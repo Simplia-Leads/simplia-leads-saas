@@ -1,7 +1,7 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 2.0 (las 6 fases del plan original completas, 11/11 roles verificados contra una acción real)
-**Fecha:** 2026-08-28
+**Versión:** 2.1 (incluye el borrado integral de contactos como acción crítica N3)
+**Fecha:** 2026-10-22
 **Estado:** Fases A, B, C, D, E y F completas y cerradas. No queda ninguna fase pendiente del plan original.
 
 ## Control de documento
@@ -19,6 +19,7 @@
 | 1.8 | 2026-08-28 | Cierra la Fase F: QA en vivo de los 5 roles internos que faltaban probar contra una acción real (`security_admin`, `technical_admin`, `support_lead`, `sales_onboarding_admin`, `auditor`) — 24/24 verificaciones. Con esto son 9 de 11 roles verificados conductualmente; `marketing_admin`/`marketing_operator` quedan solo a nivel de matriz hasta que exista la Fase E. Ver §20. |
 | 1.9 | 2026-08-28 | Fase E completa: módulo de Marketing (esquema, backend `marketing-api`, frontend). Documentado en su propio manual, `docs/campaigns/MARKETING_INTERNO_SIMPLIALEADS.md` — este documento solo referencia dónde vive. Ver §21. |
 | 2.0 | 2026-08-28 | Cierre real de `marketing_admin`/`marketing_operator` contra `marketing-api`: 20/20 verificaciones en producción (§20 corregido, §22 nuevo). La v1.9 había dado por hecho ese cierre sin evidencia propia — quedaba solo lo verificado en el manual de Marketing a nivel de motor de aprobación, no por rol. Con esto, los 11 roles internos quedan verificados conductualmente contra al menos una acción real. |
+| 2.1 | 2026-10-22 | `purge_contact` se integra al motor maker/checker: la solicitud exige `manage_operations` o `manage_clients`, MFA fresco y otra persona con `approve_critical_action`; la ejecución se enruta a `organization-integrations-api`. Ver `docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md`. |
 
 ## 1. Por qué existe
 

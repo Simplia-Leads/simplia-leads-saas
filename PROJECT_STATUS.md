@@ -1750,3 +1750,27 @@ se publicó prompt+matcher v1 y la revisión técnica quedó `approved` el
 2026-10-22 20:14:50 UTC. El rollout está en `enforce`. Las conversaciones nuevas
 ya usan el snapshot publicado; no hace falta volver a regenerar para probar esta
 versión.
+
+## 49. Borrado integral de contactos desde el portal interno (2026-10-22)
+
+Se agregó `/admin > Operación > Borrado de contactos`, visible únicamente para
+staff con `manage_operations` o `manage_clients`. Permite buscar globalmente por
+nombre, correo, teléfono, identificador, ID de contacto o ID de conversación,
+previsualizar todo el alcance y solicitar un borrado integral. No existe una
+variante de «solo historial».
+
+La acción es N3: confirmación exacta `BORRAR <ID>`, motivo, step-up MFA y
+aprobación maker/checker de otra persona. Al ejecutarse elimina primero el
+contacto mediante la API de Chatwoot, después borra en una transacción la memoria
+del bot, conversaciones, mensajes, citas, calificación y datos operativos del
+SaaS, y finalmente elimina archivos privados. Pagos finalizados o documentos
+emitidos bloquean el proceso. La medición contable agregada se conserva sin el
+enlace al evento eliminado.
+
+`cw.contact_purge_tombstones` guarda únicamente IDs técnicos e impide que una
+sincronización concurrente reviva al contacto. El smoke remoto con una
+organización/contacto sintéticos pasó 17 aserciones, incluido el bloqueo por un
+pago finalizado y el intento de
+reingesta atrasada; el fixture se limpió por completo y no se tocó ningún
+contacto real. Manual funcional, técnico y operativo:
+[`docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md`](docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md).

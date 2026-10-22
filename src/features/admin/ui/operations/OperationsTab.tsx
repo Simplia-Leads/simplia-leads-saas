@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { N8nAlertRecipientsCard } from "./N8nAlertRecipientsCard";
+import { ContactPurgePanel } from "./ContactPurgePanel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/context/useAuth";
+import { hasInternalCapability } from "@/domain/auth/internalPermissions";
 import {
     effectiveProviderStatus,
     isProviderStatusStale,
@@ -727,7 +731,7 @@ const CloseNoticeDialog = ({
     );
 };
 
-export const OperationsTab = () => {
+const ProviderOperationsPanel = () => {
     const queryClient = useQueryClient();
     const query = useQuery({
         queryKey: PROVIDER_STATUS_QUERY_KEY,
@@ -1105,6 +1109,29 @@ export const OperationsTab = () => {
                 onOpenChange={setCloseNoticeOpen}
             />
         </div>
+    );
+};
+
+export const OperationsTab = () => {
+    const { internalRoles } = useAuth();
+    const canSeeServices = hasInternalCapability(internalRoles, "manage_operations")
+        || hasInternalCapability(internalRoles, "view_analytics");
+    const canManageContacts = hasInternalCapability(internalRoles, "manage_operations")
+        || hasInternalCapability(internalRoles, "manage_clients");
+
+    return (
+        <Tabs defaultValue={canSeeServices ? "services" : "contact-purge"}>
+            <div className="-mx-1 overflow-x-auto px-1 pb-2">
+                <TabsList className="h-auto min-w-max justify-start">
+                    {canSeeServices && <TabsTrigger value="services">Estado de servicios</TabsTrigger>}
+                    {canManageContacts && <TabsTrigger value="contact-purge">Borrado de contactos</TabsTrigger>}
+                </TabsList>
+            </div>
+            {canSeeServices && <TabsContent value="services"><ProviderOperationsPanel /></TabsContent>}
+            {canManageContacts && (
+                <TabsContent value="contact-purge"><ContactPurgePanel /></TabsContent>
+            )}
+        </Tabs>
     );
 };
 

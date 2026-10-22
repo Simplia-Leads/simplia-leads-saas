@@ -2,6 +2,8 @@ import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunct
 import type { OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import type {
     AdminBillingPeriodRow,
+    AdminContactPurgeCandidate,
+    AdminContactPurgePreview,
     AdminDiscountRow,
     AdminPlanRow,
     AdminSubscriptionRow,
@@ -300,6 +302,75 @@ export const adminDeleteOrganization = async (
         reason,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo solicitar la eliminación de la organización.");
+    return result;
+};
+
+interface RawContactPurgeCandidate {
+    organization_id: string;
+    organization_name: string;
+    chatwoot_account_id: number | string;
+    chatwoot_contact_id: number | string;
+    contact_name: string | null;
+    email: string | null;
+    phone_number: string | null;
+    identifier: string | null;
+    last_activity_at: string | null;
+    conversation_ids: Array<number | string> | null;
+    conversation_count: number | string;
+}
+
+const mapContactPurgeCandidate = (row: RawContactPurgeCandidate): AdminContactPurgeCandidate => ({
+    organizationId: row.organization_id,
+    organizationName: row.organization_name,
+    chatwootAccountId: Number(row.chatwoot_account_id),
+    chatwootContactId: Number(row.chatwoot_contact_id),
+    contactName: row.contact_name,
+    email: row.email,
+    phoneNumber: row.phone_number,
+    identifier: row.identifier,
+    lastActivityAt: row.last_activity_at,
+    conversationIds: (row.conversation_ids ?? []).map(Number).filter(Number.isFinite),
+    conversationCount: Number(row.conversation_count),
+});
+
+export const adminSearchContactPurgeCandidates = async (query: string): Promise<AdminContactPurgeCandidate[]> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { items: RawContactPurgeCandidate[] }>(FUNCTION_NAME, {
+        action: "admin_search_contact_purge_candidates",
+        query,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron buscar contactos.");
+    return (result.items ?? []).map(mapContactPurgeCandidate);
+};
+
+export const adminPreviewContactPurge = async (
+    organizationId: string,
+    chatwootContactId: number,
+): Promise<AdminContactPurgePreview> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { preview: AdminContactPurgePreview }>(FUNCTION_NAME, {
+        action: "admin_preview_contact_purge",
+        organizationId,
+        chatwootContactId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo calcular el alcance del borrado.");
+    return result.preview;
+};
+
+export const adminRequestContactPurge = async (
+    organizationId: string,
+    chatwootContactId: number,
+    confirmation: string,
+    stepUpChallengeId: string,
+    reason: string,
+): Promise<PendingApproval> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
+        action: "admin_request_contact_purge",
+        organizationId,
+        chatwootContactId,
+        confirmation,
+        stepUpChallengeId,
+        reason,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo solicitar el borrado del contacto.");
     return result;
 };
 

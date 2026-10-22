@@ -27,6 +27,36 @@ export interface PendingActivationRow {
     lastActivationFailedAt: string | null;
 }
 
+export interface AdminContactPurgeCandidate {
+    organizationId: string;
+    organizationName: string;
+    chatwootAccountId: number;
+    chatwootContactId: number;
+    contactName: string | null;
+    email: string | null;
+    phoneNumber: string | null;
+    identifier: string | null;
+    lastActivityAt: string | null;
+    conversationIds: number[];
+    conversationCount: number;
+}
+
+export interface AdminContactPurgePreview {
+    contactExists: boolean;
+    conversationIds: number[];
+    conversations: number;
+    messages: number;
+    memoryRows: number;
+    appointments: number;
+    qualificationRequests: number;
+    operationalRows: number;
+    privateFiles: number;
+    paymentIntents: number;
+    finalizedPayments: number;
+    issuedDocuments: number;
+    blockedByFinancialRecords: boolean;
+}
+
 export type AdminSubscriptionStatus = "active" | "past_due" | "suspended" | "canceled";
 
 export interface AdminSubscriptionRow {

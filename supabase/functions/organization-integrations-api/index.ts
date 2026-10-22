@@ -84,6 +84,7 @@ const corsHeaders = {
 const CLIENTS_READ: InternalCapability[] = ["manage_clients", "edit_clients_commercial", "view_analytics"];
 const CLIENTS_WRITE: InternalCapability[] = ["manage_clients"];
 const CLIENTS_WRITE_OR_TECHNICAL: InternalCapability[] = ["manage_clients", "manage_operations"];
+const CONTACT_PURGE_ACCESS: InternalCapability[] = ["manage_clients", "manage_operations"];
 const FINANCE_READ: InternalCapability[] = ["manage_finance", "manage_plans", "manage_discounts", "view_analytics"];
 const FINANCE_WRITE: InternalCapability[] = ["manage_finance", "manage_plans", "manage_discounts"];
 const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]> = {
@@ -102,6 +103,9 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_remove_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
     admin_list_subscriptions: CLIENTS_READ,
     admin_delete_organization: CLIENTS_WRITE,
+    admin_search_contact_purge_candidates: CONTACT_PURGE_ACCESS,
+    admin_preview_contact_purge: CONTACT_PURGE_ACCESS,
+    admin_request_contact_purge: CONTACT_PURGE_ACCESS,
     admin_update_subscription: CLIENTS_WRITE,
     admin_list_billing_periods: FINANCE_READ,
     admin_update_billing_period_payment: FINANCE_WRITE,
@@ -1011,6 +1015,29 @@ const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId
     };
 };
 
+const deleteChatwootContact = async (
+    access: { baseUrl: string; accountId: number; apiToken: string },
+    contactId: number,
+): Promise<{ alreadyMissing: boolean }> => {
+    const response = await fetch(
+        `${access.baseUrl}/api/v1/accounts/${access.accountId}/contacts/${contactId}`,
+        {
+            method: "DELETE",
+            headers: {
+                api_access_token: access.apiToken,
+                Authorization: `Bearer ${access.apiToken}`,
+                Accept: "application/json",
+            },
+        },
+    );
+    if (response.status === 404) return { alreadyMissing: true };
+    if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).slice(0, 500);
+        throw new Error(`Chatwoot rechazó el borrado del contacto (${response.status})${detail ? `: ${detail}` : "."}`);
+    }
+    return { alreadyMissing: false };
+};
+
 // ----------------------------------------------------------------------
 // /integraciones — soporte para el catálogo de canales y su salud.
 // ----------------------------------------------------------------------
@@ -1409,6 +1436,87 @@ registerApprovalExecutor("delete_organization", async (supabase, { resourceId, r
         deletedStorageObjects,
         deletedStorageByBucket: Object.fromEntries(Object.entries(storageTargets).map(([bucket, paths]) => [bucket, paths.length])),
         warning: warnings.length ? warnings.join(" ") : undefined,
+    };
+});
+
+registerApprovalExecutor("purge_contact", async (supabase, { payload, requestedBy }) => {
+    const organizationId = cleanText(payload.organizationId);
+    const contactId = normalizeAccountId(payload.chatwootContactId);
+    if (!organizationId || !contactId) throw new Error("Solicitud de borrado de contacto inválida.");
+
+    const access = await resolveOrgChatwootAccess(supabase, organizationId);
+    if (!access) throw new Error("El negocio ya no tiene una conexión válida con Chatwoot.");
+
+    // La aprobación puede ocurrir horas después de la solicitud. Se vuelve a
+    // comprobar justo antes del DELETE remoto por si, entretanto, apareció un
+    // pago o documento contable. purge_contact_data repite la misma guarda
+    // dentro de su transacción como última defensa.
+    const { data: currentPreview, error: currentPreviewError } = await supabase.rpc("preview_contact_purge" as never, {
+        p_organization_id: organizationId,
+        p_chatwoot_contact_id: contactId,
+    } as never);
+    if (currentPreviewError) throw new Error(currentPreviewError.message);
+    const currentState = (currentPreview ?? {}) as UnknownRecord;
+    if (currentState.contactExists !== true) throw new Error("El contacto ya no existe en la copia operativa.");
+    if (currentState.blockedByFinancialRecords === true) {
+        throw new Error("El contacto adquirió pagos finalizados o documentos emitidos después de la solicitud. El borrado fue cancelado antes de tocar Chatwoot.");
+    }
+
+    // El orden es deliberado: si Chatwoot falla, no se toca la copia local.
+    // Si el borrado remoto funciona y la transacción local falla, una nueva
+    // solicitud es segura: el 404 remoto se trata como idempotencia y permite
+    // terminar la limpieza local.
+    const remote = await deleteChatwootContact(access, contactId);
+    const { data: purgeResult, error: purgeError } = await supabase.rpc("purge_contact_data" as never, {
+        p_organization_id: organizationId,
+        p_chatwoot_contact_id: contactId,
+        p_requested_by: requestedBy,
+    } as never);
+    if (purgeError) throw new Error(purgeError.message);
+
+    const result = (purgeResult ?? {}) as UnknownRecord;
+    const storageTargets = parsePurgeStorageTargets(result.storageTargets);
+    let deletedStorageObjects = 0;
+    const storageWarnings: string[] = [];
+    for (const [bucket, paths] of Object.entries(storageTargets)) {
+        for (let i = 0; i < paths.length; i += 100) {
+            const chunk = paths.slice(i, i + 100);
+            const { error } = await supabase.storage.from(bucket).remove(chunk);
+            if (error) {
+                storageWarnings.push(`${bucket}: ${error.message}`);
+                break;
+            }
+            deletedStorageObjects += chunk.length;
+            if (bucket === "lead-request-private") {
+                await (supabase as any).from("lead_file_deletion_queue")
+                    .update({ deleted_at: new Date().toISOString() })
+                    .in("storage_path", chunk);
+            }
+        }
+    }
+
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: "contact.purged",
+        resourceType: "chatwoot_contact",
+        resourceId: `${organizationId}:${contactId}`,
+        organizationId,
+        newValue: {
+            chatwootContactId: contactId,
+            conversations: result.conversations ?? 0,
+            messages: result.messages ?? 0,
+            memoryRows: result.memoryRows ?? 0,
+            deletedStorageObjects,
+            remoteAlreadyMissing: remote.alreadyMissing,
+        },
+        riskLevel: "N3",
+    });
+
+    return {
+        ...result,
+        deletedStorageObjects,
+        remoteAlreadyMissing: remote.alreadyMissing,
+        warning: storageWarnings.length ? `El contacto se borró, pero quedaron archivos por reintentar: ${storageWarnings.join(" ")}` : undefined,
     };
 });
 
@@ -2617,6 +2725,107 @@ serve(async (req) => {
                 const message = capabilityError instanceof Error ? capabilityError.message : "Tu rol interno no tiene permiso para esta acción.";
                 return jsonResponse({ ok: false, error: message }, { status: 403 });
             }
+        }
+
+        if (action === "admin_search_contact_purge_candidates") {
+            const query = cleanText(body.query);
+            if (query.length < 2) {
+                return jsonResponse({ ok: false, error: "Escribe al menos 2 caracteres o un ID completo." }, { status: 400 });
+            }
+            const { data, error } = await supabase.rpc("admin_search_contact_purge_candidates" as never, {
+                p_query: query,
+                p_limit: 20,
+            } as never);
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true, items: (data ?? []) as UnknownRecord[] });
+        }
+
+        if (action === "admin_preview_contact_purge") {
+            const organizationId = cleanText(body.organizationId);
+            const chatwootContactId = normalizeAccountId(body.chatwootContactId);
+            if (!organizationId || !chatwootContactId) {
+                return jsonResponse({ ok: false, error: "organizationId y chatwootContactId son obligatorios." }, { status: 400 });
+            }
+            const { data, error } = await supabase.rpc("preview_contact_purge" as never, {
+                p_organization_id: organizationId,
+                p_chatwoot_contact_id: chatwootContactId,
+            } as never);
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true, preview: (data ?? {}) as UnknownRecord });
+        }
+
+        if (action === "admin_request_contact_purge") {
+            const organizationId = cleanText(body.organizationId);
+            const chatwootContactId = normalizeAccountId(body.chatwootContactId);
+            const confirmation = cleanText(body.confirmation);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const reason = cleanText(body.reason);
+            if (!organizationId || !chatwootContactId) {
+                return jsonResponse({ ok: false, error: "El contacto de destino es inválido." }, { status: 400 });
+            }
+            if (confirmation !== `BORRAR ${chatwootContactId}`) {
+                return jsonResponse({ ok: false, error: `Escribe exactamente BORRAR ${chatwootContactId}.` }, { status: 400 });
+            }
+            if (!stepUpChallengeId) {
+                return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            }
+            if (reason.length < 10) {
+                return jsonResponse({ ok: false, error: "Explica el motivo del borrado con al menos 10 caracteres." }, { status: 400 });
+            }
+
+            const { data: previewValue, error: previewError } = await supabase.rpc("preview_contact_purge" as never, {
+                p_organization_id: organizationId,
+                p_chatwoot_contact_id: chatwootContactId,
+            } as never);
+            if (previewError) throw new Error(previewError.message);
+            const preview = (previewValue ?? {}) as UnknownRecord;
+            if (preview.contactExists !== true) {
+                return jsonResponse({ ok: false, error: "El contacto ya no existe en este negocio." }, { status: 404 });
+            }
+            if (preview.blockedByFinancialRecords === true) {
+                return jsonResponse({
+                    ok: false,
+                    error: "Este contacto tiene pagos finalizados o documentos emitidos. El borrado operativo está bloqueado para no destruir registros contables.",
+                }, { status: 409 });
+            }
+
+            const resourceId = `${organizationId}:${chatwootContactId}`;
+            const approvalPayload = { organizationId, chatwootContactId };
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "purge_contact",
+                resourceType: "chatwoot_contact",
+                resourceId,
+                payload: approvalPayload,
+            });
+            const request = await createApprovalRequest(supabase, profile.userId, {
+                actionType: "purge_contact",
+                resourceType: "chatwoot_contact",
+                resourceId,
+                payload: approvalPayload,
+                riskLevel: "N3",
+                reason,
+                requestStepUpChallengeId: stepUpChallengeId,
+                evidence: {
+                    organizationId,
+                    chatwootContactId,
+                    conversationIds: preview.conversationIds ?? [],
+                    conversations: preview.conversations ?? 0,
+                    messages: preview.messages ?? 0,
+                    memoryRows: preview.memoryRows ?? 0,
+                },
+            });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "contact.purge_requested",
+                resourceType: "chatwoot_contact",
+                resourceId,
+                organizationId,
+                reason,
+                riskLevel: "N3",
+                approvalRequestId: request.approvalRequestId,
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, pending: true, ...request });
         }
 
         if (action === "admin_list_trials") {
