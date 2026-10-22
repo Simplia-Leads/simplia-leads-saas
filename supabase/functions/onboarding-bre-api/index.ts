@@ -7,6 +7,7 @@ import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/c
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BOT_WEBHOOK_BASE_URLS, staleN8nBotWebhookUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
+import { normalizeOnboardingSourceInput } from "../_shared/onboarding-source-input.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 import { buildMatcherConfigFromTemplates } from "../_shared/bre-matcher.ts";
 import {
@@ -6910,7 +6911,7 @@ serve(async (req) => {
             const sources = Array.isArray(body.sources) ? body.sources : [];
             const normalized = sources.map((source: any) => {
                 const type = sourceTypes.has(source.type) ? source.type : "other";
-                const url = normalizePublicUrl(source.url);
+                const url = normalizePublicUrl(normalizeOnboardingSourceInput(type, source.url));
                 assertSourceUrlMatchesType(type, url);
                 return { type, url };
             });

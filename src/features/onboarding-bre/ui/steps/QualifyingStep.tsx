@@ -21,7 +21,28 @@ import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/Ste
 import { QualifyingConversationPreview } from "@/features/onboarding-bre/ui/steps/qualifying/QualifyingConversationPreview";
 
 const SUB_STEPS = ["como_funciona", "activar", "que_configuraras", "destinos", "para_que_sirven", "como_se_numeran", "recomendacion", "configurar"] as const;
+const GUIDE_STEPS = SUB_STEPS.slice(0, 7);
 type Decision = "yes" | "no" | null;
+
+const GuideProgressCue = ({ current }: { current: (typeof SUB_STEPS)[number] }) => {
+    const index = GUIDE_STEPS.indexOf(current);
+    if (index < 0) return null;
+    const last = index === GUIDE_STEPS.length - 1;
+    return (
+        <div className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/[0.045] px-4 py-3 text-sm" role="status">
+            <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-primary font-bold text-primary-foreground">{index + 1}</span>
+            <div className="min-w-0 flex-1">
+                <p className="font-semibold text-[#071D4F]">Guía {index + 1} de {GUIDE_STEPS.length}</p>
+                <p className="mt-0.5 leading-5 text-muted-foreground">
+                    {last
+                        ? "Última explicación: después de leerla ya podrás escribir tus preguntas y rutas."
+                        : "Lee esta explicación y pulsa Continuar. Al terminar la guía podrás configurar tus preguntas."}
+                </p>
+            </div>
+            <ChevronRight className="h-5 w-5 flex-none animate-bounce text-primary motion-reduce:animate-none" aria-hidden />
+        </div>
+    );
+};
 
 export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
     const queryClient = useQueryClient();
@@ -32,6 +53,9 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
     const activeSub = !tree.config.enabled && !["como_funciona", "activar"].includes(sub.current) ? "activar" : sub.current;
     const [decision, setDecision] = useState<Decision>(project.qualifyingTree ? (project.qualifyingTree.config.enabled ? "yes" : "no") : null);
     const [errors, setErrors] = useState<string[]>([]);
+    const [furthestVisited, setFurthestVisited] = useState(() => project.qualifyingTree?.config.enabled && project.qualifyingTree.questions.length > 0
+        ? SUB_STEPS.length - 1
+        : Math.max(0, SUB_STEPS.indexOf(sub.current)));
     const numbering = useMemo(() => qualifyingQuestionNumbering(tree.questions), [tree.questions]);
     const warnings = useMemo(() => collectQualifyingWarnings(tree), [tree]);
     const routePreviews = useMemo(() => enumerateQualifyingRoutes(tree), [tree]);
@@ -40,6 +64,11 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
         () => buildQualifyingRecommendation(catalogItemNames, project.operationalObjective?.objective),
         [catalogItemNames, project.operationalObjective?.objective],
     );
+    const goSub = (next: (typeof SUB_STEPS)[number]) => {
+        const nextIndex = SUB_STEPS.indexOf(next);
+        setFurthestVisited((current) => Math.max(current, nextIndex));
+        sub.go(next);
+    };
 
     const mutation = useMutation({
         mutationFn: () => onboardingBreApiClient.saveQualifyingTree(project.id, tree),
@@ -67,7 +96,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
         }
         // El aviso vive arriba del editor, que puede ser muy alto: sin llevar
         // la vista hasta él, el negocio pulsaba "Guardar" y no veía pasar nada.
-        sub.go("configurar");
+        goSub("configurar");
         toast.error("Revisa los avisos marcados antes de continuar.");
         requestAnimationFrame(() => {
             errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -86,13 +115,17 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
             { key: "recomendacion", label: "Recomendación", done: activeSub === "configurar" },
             { key: "configurar", label: "Configurar preguntas y rutas", done: tree.questions.length > 0, error: errors.length > 0 },
         ] : []),
-    ];
+    ].map((item) => ({
+        ...item,
+        disabled: SUB_STEPS.indexOf(item.key as (typeof SUB_STEPS)[number]) > furthestVisited,
+    }));
 
     return (
         <StepFrame draft={draftStateOf(draft)} wide showExample={activeSub === "configurar"}>
             <div className="space-y-5">
                 {mutation.isPending && <LoadingOverlay label="Guardando tus preguntas..." />}
-                <SubStepNav current={activeSub} onSelect={(key) => sub.go(key as (typeof SUB_STEPS)[number])} items={navItems} />
+                <SubStepNav current={activeSub} onSelect={(key) => goSub(key as (typeof SUB_STEPS)[number])} items={navItems} />
+                <GuideProgressCue current={activeSub} />
 
                 {activeSub === "como_funciona" && (
                     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
@@ -119,7 +152,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                                 <Lightbulb className="mt-0.5 h-5 w-5 flex-none text-primary" aria-hidden />
                                 <div><strong className="text-[#071D4F]">Te recomendamos empezar con una pregunta sencilla:</strong><p className="mt-1">{recommendation.question.question} Esta recomendación usa {recommendation.source === "business" ? "los productos y servicios que agregaste" : "un ejemplo que podrás editar"}.</p></div>
                             </div>
-                            <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("activar")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                            <Button type="button" size="lg" className="min-h-12" onClick={() => goSub("activar")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
                         </div>
                         <QualifyingConversationPreview routes={[]} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
                     </div>
@@ -139,9 +172,9 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                             </CardContent>
                         </Card>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("como_funciona")}><ChevronLeft className="mr-1 h-4 w-4" />Cómo funciona</Button>
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("como_funciona")}><ChevronLeft className="mr-1 h-4 w-4" />Cómo funciona</Button>
                             {decision === "yes"
-                                ? <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("que_configuraras")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                                ? <Button type="button" size="lg" className="min-h-12" onClick={() => goSub("que_configuraras")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
                                 : <Button type="button" size="lg" className="min-h-12" disabled={decision !== "no" || mutation.isPending} onClick={submit}>Guardar y continuar</Button>}
                         </div>
                     </div>
@@ -171,8 +204,8 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                                 </CardContent>
                             </Card>
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                                <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("activar")}><ChevronLeft className="mr-1 h-4 w-4" />Activar o desactivar</Button>
-                                <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("destinos")}>Conocer los destinos <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                                <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("activar")}><ChevronLeft className="mr-1 h-4 w-4" />Activar o desactivar</Button>
+                                <Button type="button" size="lg" className="min-h-12" onClick={() => goSub("destinos")}>Conocer los destinos <ChevronRight className="ml-2 h-4 w-4" /></Button>
                             </div>
                         </div>
                         <QualifyingConversationPreview routes={[]} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
@@ -202,8 +235,8 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                             </CardContent>
                         </Card>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("que_configuraras")}><ChevronLeft className="mr-1 h-4 w-4" />Qué configurarás</Button>
-                            <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("para_que_sirven")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("que_configuraras")}><ChevronLeft className="mr-1 h-4 w-4" />Qué configurarás</Button>
+                            <Button type="button" size="lg" className="min-h-12" onClick={() => goSub("para_que_sirven")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
                         </div>
                     </div>
                 )}
@@ -223,8 +256,8 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                             </CardHeader>
                         </Card>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("destinos")}><ChevronLeft className="mr-1 h-4 w-4" />Destinos de las rutas</Button>
-                            <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("como_se_numeran")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("destinos")}><ChevronLeft className="mr-1 h-4 w-4" />Destinos de las rutas</Button>
+                            <Button type="button" size="lg" className="min-h-12" onClick={() => goSub("como_se_numeran")}>Continuar <ChevronRight className="ml-2 h-4 w-4" /></Button>
                         </div>
                     </div>
                 )}
@@ -246,8 +279,8 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                             </CardHeader>
                         </Card>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("para_que_sirven")}><ChevronLeft className="mr-1 h-4 w-4" />Para qué sirven</Button>
-                            <Button type="button" size="lg" className="min-h-12" onClick={() => sub.go("recomendacion")}>Ver recomendación <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("para_que_sirven")}><ChevronLeft className="mr-1 h-4 w-4" />Para qué sirven</Button>
+                            <Button type="button" size="lg" className="min-h-12" onClick={() => goSub("recomendacion")}>Ver recomendación <ChevronRight className="ml-2 h-4 w-4" /></Button>
                         </div>
                     </div>
                 )}
@@ -269,10 +302,10 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                             </CardContent>
                         </Card>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("como_se_numeran")}><ChevronLeft className="mr-1 h-4 w-4" />Cómo se numeran</Button>
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("como_se_numeran")}><ChevronLeft className="mr-1 h-4 w-4" />Cómo se numeran</Button>
                             <div className="flex flex-wrap gap-2">
-                                <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("configurar")}>Configurar manualmente</Button>
-                                <Button type="button" size="lg" className="min-h-12" onClick={() => { draft.setValue(treeFromQualifyingRecommendation(recommendation)); sub.go("configurar"); }}>Usar esta recomendación <ChevronRight className="ml-2 h-4 w-4" /></Button>
+                                <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("configurar")}>Configurar manualmente</Button>
+                                <Button type="button" size="lg" className="min-h-12" onClick={() => { draft.setValue(treeFromQualifyingRecommendation(recommendation)); goSub("configurar"); }}>Usar esta recomendación <ChevronRight className="ml-2 h-4 w-4" /></Button>
                             </div>
                         </div>
                     </div>
@@ -293,7 +326,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                             {warnings.length > 0 && <Alert className="border-amber-200 bg-amber-50 text-amber-900"><AlertTitle>Recomendaciones antes de guardar</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}</ul></AlertDescription></Alert>}
                             <QualifyingTreeEditor value={tree} onChange={(next) => draft.setValue(next as QualifyingTree)} catalogItemNames={catalogItemNames} numbering={numbering} warnings={warnings} routePreviews={routePreviews} disabled={mutation.isPending} showEnabledControl={false} showIntroCopy={false} />
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                                <Button type="button" variant="outline" className="min-h-11" onClick={() => sub.go("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
+                                <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
                                 <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar preguntas y continuar</Button>
                             </div>
                         </div>

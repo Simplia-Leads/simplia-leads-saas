@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,6 +19,7 @@ import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { AgendaDayPreview } from "@/shared/ui/onboarding/examples/AgendaDayPreview";
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
+import { WeeklyScheduleEditor } from "@/features/onboarding-bre/ui/shared/WeeklyScheduleEditor";
 
 const MEETING_SUB_STEPS = ["horario", "reglas"] as const;
 
@@ -64,7 +64,6 @@ export const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProject
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
-    const updateHour = (index: number, patch: Partial<BreAgendaConfigV1["weeklyHours"][number]>) => setAgenda((current) => ({ ...current, weeklyHours: current.weeklyHours.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item) }));
     const submit = () => {
         const nextErrors = validateAgendaConfig(agendaToSave(), project.operationalObjective?.objective);
         setErrors(nextErrors);
@@ -148,19 +147,12 @@ export const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProject
                     </Card>
                 ) : sub.current === "horario" ? (
                     <Card className="shadow-card animate-fade-in">
-                        <CardContent className="space-y-3 pt-6">
-                            <p className="text-sm font-semibold text-[#071D4F]">Marca los días que atiendes y su horario</p>
-                            {/* One day per row: this step is narrow, and two columns left each
-                                row too tight for two time inputs with AM/PM (they overflowed). */}
-                            <div className="grid gap-3">
-                                {agenda.weeklyHours.map((item, index) => (
-                                    <div key={item.day} className={`grid grid-cols-[110px_1fr_1fr] items-center gap-2 rounded-lg border p-3 ${item.enabled ? "border-primary/20 bg-primary/5" : ""}`}>
-                                        <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={item.enabled} onCheckedChange={(checked) => updateHour(index, { enabled: Boolean(checked) })} />{WEEKDAY_LABELS[item.day]}</label>
-                                        <Input type="time" aria-label={`${WEEKDAY_LABELS[item.day]}: abre`} disabled={!item.enabled} value={item.startTime} onChange={(event) => updateHour(index, { startTime: event.target.value })} />
-                                        <Input type="time" aria-label={`${WEEKDAY_LABELS[item.day]}: cierra`} disabled={!item.enabled} value={item.endTime} onChange={(event) => updateHour(index, { endTime: event.target.value })} />
-                                    </div>
-                                ))}
-                            </div>
+                        <CardContent className="pt-6">
+                            <WeeklyScheduleEditor
+                                idPrefix="meeting-schedule"
+                                value={agenda.weeklyHours}
+                                onChange={(weeklyHours) => setAgenda((current) => ({ ...current, weeklyHours }))}
+                            />
                         </CardContent>
                     </Card>
                 ) : (

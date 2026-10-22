@@ -192,9 +192,10 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         // Antes había un segundo salto (gaps → internal cuando ya no quedaban
         // preguntas pendientes) que hacía IMPOSIBLE volver a "Revisa lo que
         // encontramos": al entrar, el wizard expulsaba de inmediato a "Tus
-        // números de venta". Era redundante —GapsStep ya avanza solo al
-        // responder la última pregunta— y esa pantalla sigue siendo útil
-        // después, porque desde ahí se corrige cualquier dato que encontramos.
+        // números de venta". Esa pantalla sigue siendo útil después, porque
+        // desde ahí se corrige cualquier dato que encontramos. Al responder la
+        // última pregunta GapsStep muestra primero ese resumen;
+        // el negocio avanza solo cuando pulsa su botón explícito de continuar.
         if (stage === "processing" && sourcesReady && project.contextFields.length > 0) goToStage("gaps", { replace: true });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [project?.id, project?.status, project?.currentStep, project?.contextFields.length, project?.dynamicQuestions.length, sourcesReady, stage, stageHydrated]);

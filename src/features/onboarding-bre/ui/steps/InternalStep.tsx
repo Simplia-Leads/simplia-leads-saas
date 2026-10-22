@@ -56,21 +56,22 @@ const MoneyInput = ({ id, value, error, onChange }: { id: string; value: MoneyMe
 );
 
 /** "Calcúlalo conmigo": inputs the business does know, a live result, and an explicit "Usar este valor". */
-const CalculatorPanel = ({ fields, result, currency, formula, onUse }: {
+const CalculatorPanel = ({ fields, result, currency, formula, onUse, triggerLabel = "¿No lo sabes? Calcúlalo conmigo" }: {
     fields: Array<{ id: string; label: string; hint?: string; value: number | null; onChange: (value: number | null) => void }>;
     result: number | null;
     currency: string;
     formula: string;
     onUse: (value: number) => void;
+    triggerLabel?: string;
 }) => (
     <Accordion type="single" collapsible className="rounded-2xl border border-dashed border-primary/40 bg-primary/5 px-4">
         <AccordionItem value="calc" className="border-b-0">
             <AccordionTrigger className="min-h-12 text-sm font-semibold text-[#071D4F] hover:no-underline">
-                <span className="flex items-center gap-2"><Calculator className="h-4 w-4 text-primary" aria-hidden />¿No lo sabes? Calcúlalo conmigo</span>
+                <span className="flex items-center gap-2"><Calculator className="h-4 w-4 text-primary" aria-hidden />{triggerLabel}</span>
             </AccordionTrigger>
             <AccordionContent className="space-y-3">
                 <p className="text-xs text-muted-foreground">{formula}</p>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className={`grid gap-3 ${fields.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
                     {fields.map((field) => (
                         <div key={field.id} className="space-y-1">
                             <Label htmlFor={field.id} className="text-xs">{field.label}</Label>
@@ -209,17 +210,20 @@ export const InternalStep = ({ project, onSaved }: { project: OnboardingBreProje
                 )}
 
                 {sub.current === "cac" && (
-                    <MetricCard title="CAC: cuánto te cuesta conseguir un cliente" info={INTERNAL_INFO_SEALS.cac}>
+                    <MetricCard title="CAC aproximado: cuánto te cuesta conseguir un cliente" info={INTERNAL_INFO_SEALS.cac}>
+                        <p className="rounded-xl bg-muted/50 p-3 text-sm leading-6 text-muted-foreground">
+                            No necesita ser exacto. Si ya tienes una estimación, escríbela; si no, usa el cálculo rápido con los datos de un mismo mes.
+                        </p>
                         <MoneyInput id="cac" value={data.cac} error={errors.cac} onChange={setMetric("cac")} />
                         <CalculatorPanel
-                            formula="CAC = (publicidad + otros gastos para conseguir clientes) ÷ clientes nuevos, todo del mismo periodo. Ejemplo: (1.000 + 500) ÷ 10 = 150."
+                            triggerLabel="Ayúdame a estimarlo con dos datos"
+                            formula="Suma aproximadamente lo que gastaste para atraer clientes en un mes y divídelo para los clientes nuevos de ese mismo mes. Ejemplo: 1.500 ÷ 10 = 150."
                             currency={data.cac.currency}
-                            result={calculateCac(calc.cacAds, calc.cacOther, calc.cacCustomers)}
+                            result={calculateCac(calc.cacTotal, 0, calc.cacCustomers)}
                             onUse={applyResult("cac")}
                             fields={[
-                                { id: "calc-cac-ads", label: "Gasto en publicidad", value: calc.cacAds ?? null, onChange: setCalcValue("cacAds") },
-                                { id: "calc-cac-other", label: "Otros gastos de venta", hint: "Comisiones, eventos… (opcional)", value: calc.cacOther ?? null, onChange: setCalcValue("cacOther") },
-                                { id: "calc-cac-customers", label: "Clientes nuevos", value: calc.cacCustomers ?? null, onChange: setCalcValue("cacCustomers") },
+                                { id: "calc-cac-total", label: "Gasto total para conseguir clientes", hint: "Publicidad, comisiones y ventas del mes", value: calc.cacTotal ?? null, onChange: setCalcValue("cacTotal") },
+                                { id: "calc-cac-customers", label: "Clientes nuevos del mes", hint: "Solo los nuevos, no todos tus clientes", value: calc.cacCustomers ?? null, onChange: setCalcValue("cacCustomers") },
                             ]}
                         />
                     </MetricCard>

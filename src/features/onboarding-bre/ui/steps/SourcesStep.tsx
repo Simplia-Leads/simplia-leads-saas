@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
+import { normalizeOnboardingSourceInput } from "@/features/onboarding-bre/model/sourceInput";
 import { projectKey, SOURCE_FIELDS, staggerDelay, LoadingOverlay, sourceTypeLabel, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
@@ -61,7 +62,7 @@ export const SourcesStep = ({
         mutationFn: async () => {
             const sources = [
                 ...SOURCE_FIELDS.filter((item) => !item.comingSoon)
-                    .map((item) => ({ type: item.type, url: urls[item.type]?.trim() })).filter((item) => item.url),
+                    .map((item) => ({ type: item.type, url: normalizeOnboardingSourceInput(item.type, urls[item.type]) })).filter((item) => item.url),
                 ...otherUrls.map((url) => ({ type: "other" as const, url: url.trim() })).filter((item) => item.url),
             ];
             const saved = await onboardingBreApiClient.saveSources({ projectId: project.id, sources });
@@ -151,7 +152,7 @@ export const SourcesStep = ({
             copy={{
                 title: "¿Qué redes sociales quieres que revisemos?",
                 purpose: "Son opcionales. Elige solo las que usa tu negocio y agrega su enlace público.",
-                example: "Ejemplo: selecciona Instagram y pega https://instagram.com/tuempresa.",
+                example: "Ejemplo: selecciona Instagram y escribe @tuempresa, o pega el enlace completo de tu perfil.",
                 check: "Solo aparecen seleccionadas las redes que quieres analizar; puedes seguir sin agregar ninguna.",
                 fallback: "Déjalas sin seleccionar. Podrás conectar tus canales de atención más adelante desde Integraciones.",
             }}
@@ -181,13 +182,16 @@ export const SourcesStep = ({
                                             <Label htmlFor={`source-${item.type}`} className="sr-only">Enlace de {item.label}</Label>
                                             <Input
                                                 id={`source-${item.type}`}
-                                                type="url"
+                                                type={item.type === "instagram" ? "text" : "url"}
                                                 className="min-h-11"
                                                 value={urls[item.type] || ""}
                                                 onChange={(event) => setUrl(item.type, event.target.value)}
                                                 placeholder={item.placeholder}
                                                 data-help-id={`sources.${item.type}`}
                                             />
+                                            {item.type === "instagram" && (
+                                                <p className="text-xs leading-5 text-muted-foreground">Puedes escribir solo el usuario, con o sin @. Nosotros formamos el enlace público.</p>
+                                            )}
                                         </div>
                                     )}
                                 </CardContent>

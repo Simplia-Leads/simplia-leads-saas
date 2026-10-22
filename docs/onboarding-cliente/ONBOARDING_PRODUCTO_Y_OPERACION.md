@@ -32,18 +32,18 @@ La bienvenida vive antes del progreso. Después aparecen tres partes.
 ### 3.1 Tu negocio
 
 1. `business.website`: sitio web obligatorio.
-2. `business.social`: redes opcionales seleccionadas por el negocio; LinkedIn sigue como Próximamente.
+2. `business.social`: redes opcionales seleccionadas por el negocio; Instagram acepta tanto el enlace público como `@usuario`/`usuario` y LinkedIn sigue como Próximamente.
 3. `business.analysis`: análisis de las fuentes. El proceso continúa en segundo plano y la interfaz pasa a la siguiente tarea disponible.
-4. `business.review`: confirma una pregunta a la vez; la revisión completa se abre en un diálogo amplio.
-5. `business.internal`: modelo de negocio, ticket, LTV y CAC en mini-pasos, con cálculo asistido sin persistir resultados inventados.
+4. `business.review`: confirma una pregunta a la vez; al terminar vuelve al resumen de lo encontrado para comprobar o corregir antes de avanzar. La revisión completa se abre en un diálogo amplio.
+5. `business.internal`: modelo de negocio, ticket, LTV y CAC en mini-pasos, con cálculo asistido sin persistir resultados inventados. La estimación rápida de CAC pide solo gasto total de adquisición y clientes nuevos del mismo periodo.
 6. `business.catalog`: explica para qué sirve el catálogo, permite fichas manuales o importar la plantilla existente y muestra una conversación simulada basada en las fichas actuales.
 
 ### 3.2 Tu embudo de ventas
 
-1. `funnel.qualifying`: explica las preguntas previas, permite activarlas o continuar sin ellas, presenta destinos de ruta y una recomendación determinística, y luego abre el editor completo con preview y mapa en diálogo.
+1. `funnel.qualifying`: explica las preguntas previas, permite activarlas o continuar sin ellas, presenta destinos de ruta y una recomendación determinística, y luego abre el editor completo con preview y mapa en diálogo. Las siete pantallas de guía muestran progreso y una señal animada; la navegación futura queda bloqueada hasta recorrerlas en orden.
 2. `funnel.objective`: citas presenciales o reuniones online.
 3. `funnel.locations`: solo aplica a citas presenciales; en reuniones se omite por completo.
-4. `funnel.schedule`: días, horarios, intervalo, capacidad y, para reuniones, duración y zona horaria.
+4. `funnel.schedule`: días, horarios, intervalo, capacidad y, para reuniones, duración y zona horaria. El selector semanal comparte el mismo diseño en reuniones y sedes, ofrece presets (lunes a viernes, todos o fin de semana), estados abierto/cerrado y copia del primer horario a los días activos.
 5. `funnel.lead-data`: recorre uno por uno nombre, celular, correo, identificación, dirección y ciudad; luego permite datos propios. Cada dato define si se pide, si es obligatorio y cuándo se solicita.
 6. `funnel.style`: tono y uso de emojis con conversación simulada.
 7. `funnel.summary`: resumen de los datos actuales y generación del asistente.

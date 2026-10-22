@@ -73,8 +73,9 @@ export const GapsStep = ({ project, onContinue, continueLabel }: {
         onSuccess: (updated) => {
             queryClient.setQueryData(projectKey(project.id), updated);
             draft.markSaved();
-            toast.success("Respuesta guardada");
-            if (updated.dynamicQuestions.length === 0) onContinue();
+            toast.success(updated.dynamicQuestions.length === 0
+                ? "Revisión terminada. Ya puedes comprobar toda la información."
+                : "Respuesta guardada");
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });

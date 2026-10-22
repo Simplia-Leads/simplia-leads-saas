@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,6 +14,7 @@ import { WEEKDAY_LABELS, buildSuggestedLocationsFromContext, emptyAgendaConfig, 
 import { projectKey, POLISHED_CARD_CLASS, IconBadge, staggerDelay, LoadingOverlay, toSpanishError, singularLocationLabel } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
+import { WeeklyScheduleEditor } from "@/features/onboarding-bre/ui/shared/WeeklyScheduleEditor";
 
 export const summarizeSchedule = (weeklyHours?: BreWeeklyHourV1[] | null) => {
     const enabled = (weeklyHours || []).filter((item) => item.enabled);
@@ -60,23 +60,6 @@ export const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProj
         setErrors(nextErrors);
         if (!nextErrors.length) mutation.mutate();
     };
-    const updateLocationHour = (locationIndex: number, hourIndex: number, patch: Partial<NonNullable<BreLocationV1["weeklyHours"]>[number]>) => setLocations((current) => current.map((location, itemIndex) => {
-        if (itemIndex !== locationIndex) return location;
-        const weeklyHours = location.weeklyHours || emptyAgendaConfig().weeklyHours.map((item) => ({ ...item }));
-        return {
-            ...location,
-            weeklyHours: weeklyHours.map((hour, currentHourIndex) => currentHourIndex === hourIndex ? { ...hour, ...patch } : hour),
-        };
-    }));
-    // Copies the first open day's hours to every other open day of the same
-    // location — the most common case, without typing them seven times.
-    const copyFirstDayHours = (locationIndex: number) => setLocations((current) => current.map((location, itemIndex) => {
-        if (itemIndex !== locationIndex) return location;
-        const hours = location.weeklyHours || [];
-        const first = hours.find((hour) => hour.enabled);
-        if (!first) return location;
-        return { ...location, weeklyHours: hours.map((hour) => hour.enabled ? { ...hour, startTime: first.startTime, endTime: first.endTime } : hour) };
-    }));
     return (
         <StepFrame draft={draftStateOf(draft)} wide>
         <div className="space-y-6">
@@ -120,27 +103,13 @@ export const LocationsStep = ({ project, onSaved }: { project: OnboardingBreProj
                                 <div className="space-y-2"><Label>Google Maps opcional</Label><Input value={location.googleMapsUrl || ""} onChange={(event) => updateLocation(index, { googleMapsUrl: event.target.value })} placeholder="https://maps.app.goo.gl/..." /></div>
                                 <div className="space-y-2 md:col-span-2"><Label>Ubicación</Label><Textarea value={location.address} onChange={(event) => updateLocation(index, { address: event.target.value })} placeholder="Dirección completa, ciudad y referencia" /></div>
                                 <div className="space-y-3 md:col-span-2">
-                                    <div>
-                                        <Label>Horario de esta sede</Label>
-                                        <p className="mt-1 text-xs text-muted-foreground">Activa los días que atiende esta sede y define su hora de inicio y fin.</p>
-                                    </div>
-                                    <div className="grid gap-3 sm:grid-cols-2">
-                                        {(location.weeklyHours || []).map((item, hourIndex) => (
-                                            <div key={item.day} className={`grid items-center gap-2 rounded-lg border p-3 transition-colors duration-200 grid-cols-[110px_1fr_1fr] ${item.enabled ? "border-primary/20 bg-primary/5" : ""}`}>
-                                                <label className="flex items-center gap-2 text-sm font-medium">
-                                                    <Checkbox checked={item.enabled} onCheckedChange={(checked) => updateLocationHour(index, hourIndex, { enabled: Boolean(checked) })} />
-                                                    {WEEKDAY_LABELS[item.day]}
-                                                </label>
-                                                <Input type="time" disabled={!item.enabled} value={item.startTime} onChange={(event) => updateLocationHour(index, hourIndex, { startTime: event.target.value })} />
-                                                <Input type="time" disabled={!item.enabled} value={item.endTime} onChange={(event) => updateLocationHour(index, hourIndex, { endTime: event.target.value })} />
-                                            </div>
-                                        ))}
-                                    </div>
-                                    {(location.weeklyHours || []).filter((hour) => hour.enabled).length > 1 && (
-                                        <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => copyFirstDayHours(index)}>
-                                            Usar el horario del primer día en todos los días marcados
-                                        </Button>
-                                    )}
+                                    <WeeklyScheduleEditor
+                                        idPrefix={`location-${index}-schedule`}
+                                        title="Horario de esta sede"
+                                        description="Activa sus días de atención y define la hora de inicio y fin."
+                                        value={location.weeklyHours || emptyAgendaConfig().weeklyHours.map((item) => ({ ...item }))}
+                                        onChange={(weeklyHours) => updateLocation(index, { weeklyHours })}
+                                    />
                                     <Textarea aria-label="Notas del horario de esta sede" value={location.scheduleNotes || ""} onChange={(event) => updateLocation(index, { scheduleNotes: event.target.value })} placeholder="Notas opcionales por sede: feriados, almuerzo, atención solo con cita previa, etc." />
                                 </div>
                             </div>

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * promedio"…): one small task visible at a time, while all of them stay one
  * click away. Marks which sub-modules already have data or need a fix.
  */
-export type SubStepItem = { key: string; label: string; done?: boolean; error?: boolean };
+export type SubStepItem = { key: string; label: string; done?: boolean; error?: boolean; disabled?: boolean };
 
 export const SubStepNav = ({
     items,
@@ -28,11 +28,14 @@ export const SubStepNav = ({
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    aria-disabled={item.disabled || undefined}
+                    disabled={item.disabled}
                     onClick={() => onSelect(item.key)}
                     className={cn(
                         "flex min-h-11 flex-none items-center gap-2 rounded-xl border px-3 py-2 text-sm transition",
                         active ? "border-primary bg-white font-semibold text-[#071D4F] shadow-card" : "border-border bg-white/70 text-muted-foreground hover:border-primary/40",
                         item.error && "border-destructive/60",
+                        item.disabled && "cursor-not-allowed border-border/60 bg-muted/30 opacity-55 hover:border-border/60",
                     )}
                 >
                     <span

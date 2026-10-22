@@ -8,7 +8,7 @@ export const projectKey = (projectId: string) => ["onboarding-bre", "project", p
 
 export const SOURCE_FIELDS: Array<{ type: BreSourceType; label: string; placeholder: string; required?: boolean; comingSoon?: boolean }> = [
     { type: "website", label: "Sitio web oficial", placeholder: "https://empresa.com", required: true },
-    { type: "instagram", label: "Instagram", placeholder: "https://instagram.com/empresa" },
+    { type: "instagram", label: "Instagram", placeholder: "@tuempresa o instagram.com/tuempresa" },
     { type: "facebook", label: "Facebook", placeholder: "https://facebook.com/empresa" },
     { type: "tiktok", label: "TikTok", placeholder: "https://tiktok.com/@empresa" },
     { type: "linkedin", label: "LinkedIn", placeholder: "Próximamente", comingSoon: true },
