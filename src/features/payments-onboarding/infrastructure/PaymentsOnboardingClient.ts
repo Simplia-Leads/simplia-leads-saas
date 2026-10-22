@@ -322,6 +322,7 @@ export const paymentsOnboardingClient = {
      */
     async adminApprovePayment(
         paymentIntentId: string,
+        visibleComment: string,
         internalComment: string | undefined,
         stepUpChallengeId: string,
         reason: string,
@@ -329,6 +330,7 @@ export const paymentsOnboardingClient = {
         return invokeAuthenticatedFunction<ApiBaseResponse & { approvalRequestId: string; expiresAt: string }>(FUNCTION_NAME, {
             action: "admin_approve_payment",
             paymentIntentId,
+            visibleComment,
             internalComment: internalComment ?? "",
             stepUpChallengeId,
             reason,

@@ -194,7 +194,16 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
     const mutation = useMutation({
         mutationFn: async (input: { action: "approve" | "reject" | "info"; stepUpChallengeId?: string }) => {
             if (input.action === "approve") {
-                return paymentsOnboardingClient.adminApprovePayment(payment.id, internalComment, input.stepUpChallengeId as string, reason.trim());
+                // El reto MFA queda atado también al comentario visible. Aunque al aprobar
+                // ese comentario no se envía al cliente, debe viajar sin cambios para que
+                // el backend compare exactamente el mismo payload que se reautenticó.
+                return paymentsOnboardingClient.adminApprovePayment(
+                    payment.id,
+                    visibleComment.trim(),
+                    internalComment.trim(),
+                    input.stepUpChallengeId as string,
+                    reason.trim(),
+                );
             }
             if (input.action === "reject") {
                 return paymentsOnboardingClient.adminRejectPayment(payment.id, visibleComment, internalComment, input.stepUpChallengeId as string, reason.trim());
@@ -202,7 +211,9 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
             return paymentsOnboardingClient.adminRequestInformation(payment.id, visibleComment, internalComment);
         },
         onSuccess: (_, input) => {
-            toast.success(input.action === "info" ? "Se pidió información al cliente" : "Solicitud enviada — pendiente de aprobación de otra persona.");
+            toast.success(input.action === "info"
+                ? "Se pidió información al cliente"
+                : "Solicitud enviada. Continúa en Seguridad → Aprobaciones; debe decidirla una persona autorizada.");
             setVisibleComment("");
             setInternalComment("");
             setReason("");
@@ -388,12 +399,12 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
 
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
-                                <Label htmlFor="visibleComment">Comentario visible para el cliente</Label>
+                                <Label htmlFor="visibleComment">Comentario para el cliente (rechazo o información)</Label>
                                 <Textarea
                                     id="visibleComment"
                                     value={visibleComment}
                                     onChange={(event) => setVisibleComment(event.target.value)}
-                                    placeholder="Obligatorio si rechazas o pides información."
+                                    placeholder="No se envía al aprobar. Es obligatorio si rechazas o pides información."
                                 />
                             </div>
                             <div className="space-y-2">
@@ -437,13 +448,13 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                                 disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim() || reason.trim().length < 4}
                                 onClick={() => setPendingDecision("reject")}
                             >
-                                <XCircle className="mr-2 h-4 w-4" /> Rechazar
+                                <XCircle className="mr-2 h-4 w-4" /> Solicitar rechazo
                             </Button>
                             <Button
                                 disabled={!detail || !isReviewable || mutation.isPending || reason.trim().length < 4}
                                 onClick={() => setPendingDecision("approve")}
                             >
-                                <CheckCircle2 className="mr-2 h-4 w-4" /> Aprobar
+                                <CheckCircle2 className="mr-2 h-4 w-4" /> Solicitar aprobación
                             </Button>
                         </div>
                     </div>
@@ -453,8 +464,8 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                 <StepUpDialog
                     open={Boolean(pendingDecision)}
                     onOpenChange={(next) => { if (!next) setPendingDecision(null); }}
-                    title={pendingDecision === "approve" ? "Confirmar aprobación de pago" : "Confirmar rechazo de pago"}
-                    description="Ingresa tu código 2FA para solicitar esta decisión."
+                    title={pendingDecision === "approve" ? "Confirmar solicitud de aprobación" : "Confirmar solicitud de rechazo"}
+                    description="El código 2FA crea una solicitud protegida. El pago cambia de estado cuando se decide en Seguridad → Aprobaciones."
                     target={{
                         actionType: pendingDecision === "approve" ? "approve_payment" : "reject_payment",
                         resourceType: "payment_intent",

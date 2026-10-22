@@ -75,10 +75,11 @@ export const BillingPeriodPaymentDialog = ({ row, open, onOpenChange, onSaved }:
         <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Marcar pago — {row.organizationName}</DialogTitle>
+                    <DialogTitle>Registrar pago manual — {row.organizationName}</DialogTitle>
                     <DialogDescription>
                         Período {formatDate(row.periodStart)} – {formatDate(row.periodEnd)} · Total {money.format(row.totalAmountUsd)}.
-                        Este es un marcador manual: hoy no hay cobro automático de períodos recurrentes.
+                        Esta acción no cobra al cliente ni verifica una transferencia. Úsala únicamente después de confirmar
+                        el pago por fuera de SimpliaLeads; solo actualiza el registro contable interno.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -132,7 +133,7 @@ export const BillingPeriodPaymentDialog = ({ row, open, onOpenChange, onSaved }:
                         <AlertDialogTrigger asChild>
                             <Button disabled={!hasChanges || reason.trim().length < 4 || mutation.isPending}>
                                 {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                                Solicitar cambio
+                                Solicitar registro
                             </Button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>

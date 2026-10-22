@@ -213,11 +213,18 @@ export const InvoicesTab = ({ orgFilter, onClearOrgFilter }: InvoicesTabProps) =
 
     return (
         <div className="space-y-4">
-            <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                    Historial unificado de pagos iniciales y períodos recurrentes. Los comprobantes recurrentes se revisan
-                    sobre la misma fila del período, sin duplicarla como pago inicial.
-                </p>
+            <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1 text-sm text-muted-foreground">
+                    <p>
+                        Aquí se concilian cobros y se consulta su factura; esta pantalla no realiza cargos bancarios ni emite
+                        una factura en el SRI por sí sola.
+                    </p>
+                    <p>
+                        <strong className="text-foreground">Pago inicial:</strong> revisa el comprobante que desbloquea la cuenta.{" "}
+                        <strong className="text-foreground">Período recurrente:</strong> revisa el comprobante enviado o registra
+                        manualmente un pago que ya confirmaste fuera de SimpliaLeads.
+                    </p>
+                </div>
                 <Button variant="outline" size="sm" disabled={isFetching} onClick={refetchAll}>
                     <RefreshCw className="mr-2 h-4 w-4" />
                     Actualizar
@@ -379,7 +386,7 @@ export const InvoicesTab = ({ orgFilter, onClearOrgFilter }: InvoicesTabProps) =
                                                 >
                                                     {recurringPaymentByPeriod.has(row.id)
                                                         ? <><Eye className="mr-2 h-4 w-4" /> Revisar comprobante</>
-                                                        : <><Wallet className="mr-2 h-4 w-4" /> Marcar pago</>}
+                                                        : <><Wallet className="mr-2 h-4 w-4" /> Registrar pago manual</>}
                                                 </Button>
                                             )}
                                         </TableCell>

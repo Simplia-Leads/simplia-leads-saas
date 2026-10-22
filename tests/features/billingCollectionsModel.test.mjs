@@ -9,6 +9,9 @@ const webhook = read("supabase/functions/billing-email-webhook/index.ts");
 const paymentsApi = read("supabase/functions/payments-onboarding-api/index.ts");
 const reports = read("supabase/functions/send-scheduled-reports/index.ts");
 const protectedRoute = read("src/components/ProtectedRoute.tsx");
+const paymentReviewDialog = read("src/features/admin/ui/PaymentReviewDialog.tsx");
+const paymentsClient = read("src/features/payments-onboarding/infrastructure/PaymentsOnboardingClient.ts");
+const invoicesTab = read("src/features/admin/ui/InvoicesTab.tsx");
 
 test("la migración fija la política v2 y nace con todos los switches de riesgo apagados", () => {
     for (const fragment of [
@@ -106,4 +109,24 @@ test("las alertas internas cubren comprobantes, pagos confirmados y casos D+15/D
     assert.match(dispatcher, /BILLING-INTERNAL-ESCALATION/);
     assert.match(dispatcher, /BILLING-INTERNAL-CANCELLATION-REVIEW/);
     assert.match(dispatcher, /internal_alert_sent_at/);
+});
+
+test("la aprobación conserva el comentario visible al cruzar el reto MFA y la llamada backend", () => {
+    assert.match(
+        paymentReviewDialog,
+        /adminApprovePayment\(\s*payment\.id,\s*visibleComment\.trim\(\),\s*internalComment\.trim\(\)/,
+    );
+    assert.match(
+        paymentsClient,
+        /adminApprovePayment\(\s*paymentIntentId: string,\s*visibleComment: string,\s*internalComment: string \| undefined/,
+    );
+    assert.match(
+        paymentsClient,
+        /action: "admin_approve_payment",\s*paymentIntentId,\s*visibleComment,\s*internalComment:/,
+    );
+});
+
+test("Facturas explica que el registro manual no cobra ni emite en el SRI", () => {
+    assert.match(invoicesTab, /esta pantalla no realiza cargos bancarios ni emite/);
+    assert.match(invoicesTab, /Registrar pago manual/);
 });
