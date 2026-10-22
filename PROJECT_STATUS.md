@@ -1719,3 +1719,19 @@ Pruebas manuales del usuario en Prodeseg Test el 15-oct (conversaciones 58-66): 
 - Validado en vivo (rondas 4 y 5, conversaciones 67-74): incluida la **prueba de cupo** (una hora ocupada se rechaza con alternativas y queda una sola reserva) y la entrega con Yahoo, Outlook y Hotmail.
 
 Detalle, matriz y resultados: [`docs/qualification/CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md`](docs/qualification/CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md) § Cuarta ronda. Comportamiento vigente: [`docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md`](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) v1.1.
+
+## 48. Datos del lead condicionados por Preguntas filtro (2026-10-22)
+
+`Datos que pedirá` ya no obliga a aplicar cada campo a todas las ramas. Cada dato
+estándar o propio admite una regla opcional «Solo si una respuesta filtro coincide»,
+elegida de las respuestas que guardan una variable permitida. La regla se conserva
+en `bre.lead_capture_fields`, se copia a `lead_fields_snapshot` y se puede editar
+tanto en Configuración inicial como en Asistente de Ventas.
+
+El cumplimiento es determinista y de extremo a extremo: `qualification-runtime-api`
+filtra los campos antes de mostrarlos, capturarlos, saltarlos o aceptar enlaces de
+archivo, y los RPC de captura, omisión y autorización de agenda vuelven a verificar
+la misma condición en base de datos. Un campo obligatorio bloquea solo cuando la
+respuesta de su rama coincide. Correo y ciudad permanecen globales y no configurables
+en el objetivo de reuniones. Las versiones anteriores sin condición conservan el
+comportamiento «siempre».

@@ -108,6 +108,14 @@ Las fichas escritas a mano se indexan en el RAG en cada guardado del catálogo
 una transición: «Perfecto. Para coordinar su reunión con un asesor sobre {producto},
 necesito algunos datos.». Validaciones (código, `qualification-runtime-api`):
 
+Cada dato estándar o propio puede configurarse como **siempre aplicable** o como
+**condicionado a una respuesta de Preguntas filtro**. La condición usa el valor que
+el árbol guardó, no el texto libre de la conversación. Por ejemplo, «Placa o RAMV»
+con `producto_interes = Seguro Vehicular` no aparece, no se captura y no bloquea una
+reserva de Seguro Médico. Si el campo condicionado es obligatorio, solo bloquea en
+la rama donde su condición coincide. Correo y ciudad en reuniones son requisitos
+globales del calendario y no pueden condicionarse.
+
 | Dato | Se acepta | Se rechaza |
 |---|---|---|
 | Correo | Cualquier `usuario@dominio.ext`: Gmail, Outlook, Hotmail, Yahoo, corporativos, educativos | Sin `@` o sin dominio |

@@ -30,6 +30,7 @@ import {
     type QualifyingQuestion,
     type QualifyingTree,
 } from "../_shared/qualifying-tree.ts";
+import { leadFieldConditionOptions, leadFieldConditionSummary } from "../_shared/lead-field-conditions.ts";
 import {
     buildPaymentBlock,
     type LeadPaymentPromptSettings,
@@ -555,7 +556,7 @@ const normalizeLeadFieldCaptureTiming = (field: any) =>
 const normalizeLeadFieldBlocksEarlyFlow = (field: any, required: boolean, captureTiming: string) =>
     Boolean(required && captureTiming === "conversation_start" && (field?.blocksEarlyFlow ?? field?.blocks_early_flow));
 
-const validateLeadFieldsPayload = (fields: any[], objective: string) => {
+const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?: QualifyingTree | null) => {
     assert(Array.isArray(fields), "Los datos del lead son obligatorios.");
     const normalized = fields.map((field: any, index: number) => {
         const fieldKey = leadFieldKeys.has(field?.fieldKey) ? field.fieldKey : "custom";
@@ -564,7 +565,19 @@ const validateLeadFieldsPayload = (fields: any[], objective: string) => {
         const isMeetingRequired = objective === "meetings" && MEETING_REQUIRED_LEAD_FIELD_KEYS.has(fieldKey);
         const enabled = isMeetingRequired ? true : Boolean(field?.enabled);
         const required = isMeetingRequired ? true : Boolean(enabled && field?.required);
-        const captureTiming = enabled && ["full_name", "national_id"].includes(fieldKey) ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
+        const rawConditionVariable = String(field?.conditionCaptureVariable ?? field?.condition_capture_variable ?? "").trim() || null;
+        const conditionValues = Array.isArray(field?.conditionValues ?? field?.condition_values)
+            ? [...new Set<string>((field?.conditionValues ?? field?.condition_values).map((value: unknown) => String(value).trim()).filter(Boolean))]
+            : [];
+        const conditionCaptureVariable = enabled && !isMeetingRequired && rawConditionVariable && conditionValues.length
+            ? rawConditionVariable as QualifyingCaptureVariable
+            : null;
+        if (conditionCaptureVariable) {
+            const valid = leadFieldConditionOptions(qualifying).some((option) =>
+                option.captureVariable === conditionCaptureVariable && conditionValues.includes(option.value));
+            assert(valid, `La condición de «${label}» ya no coincide con una respuesta de Preguntas filtro.`, 400);
+        }
+        const captureTiming = enabled && !conditionCaptureVariable && ["full_name", "national_id"].includes(fieldKey) ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
         const blocksEarlyFlow = normalizeLeadFieldBlocksEarlyFlow(field, required, captureTiming);
         const valueType = fieldKey === "custom" && ["text", "number"].includes(field?.valueType)
             ? field.valueType : fieldKey === "age" ? "number" : "text";
@@ -591,6 +604,8 @@ const validateLeadFieldsPayload = (fields: any[], objective: string) => {
             valueType,
             choiceOptions,
             isSensitive,
+            conditionCaptureVariable,
+            conditionValues: conditionCaptureVariable ? conditionValues : [],
         };
     });
     const enabled = normalized.filter((field: any) => field.enabled);
@@ -615,6 +630,8 @@ const leadCaptureFieldRowToDto = (field: any) => {
         valueType: field.value_type || "text",
         choiceOptions: Array.isArray(field.choice_options) ? field.choice_options : [],
         isSensitive: Boolean(field.is_sensitive),
+        conditionCaptureVariable: field.condition_capture_variable || null,
+        conditionValues: Array.isArray(field.condition_values) ? field.condition_values : [],
     };
 };
 
@@ -4300,6 +4317,7 @@ const buildOperationalAssets = (params: {
         params.catalogDocuments || { documentCount: 0, chunkCount: 0 },
     );
     const qualifyingTree = params.qualifying || null;
+    const qualifyingConditionOptions = leadFieldConditionOptions(qualifyingTree);
     const qualifyingBlockContent = qualifyingTree
         ? buildQualifyingTreeBlock(qualifyingTree, isAppointments ? "appointments" : "meetings")
         : null;
@@ -4390,9 +4408,10 @@ const buildOperationalAssets = (params: {
             .map((item: any) => `${item.day}: ${item.startTime}-${item.endTime}`)
             .join("\n");
     const enabledLeadFields = leadFieldsForObjective.filter((field: any) => field.enabled);
-    const requiredLeadFields = enabledLeadFields.filter((field: any) => field.required);
+    const unconditionalLeadFields = enabledLeadFields.filter((field: any) => !field.conditionCaptureVariable);
+    const requiredLeadFields = unconditionalLeadFields.filter((field: any) => field.required);
     const requiredLeadFieldLabels = requiredLeadFields.map((field: any) => leadFieldRequestLabel(field)).join(", ");
-    const earlyLeadFields = enabledLeadFields.filter((field: any) => field.captureTiming === "conversation_start");
+    const earlyLeadFields = unconditionalLeadFields.filter((field: any) => field.captureTiming === "conversation_start");
     const earlyRequiredLeadFields = earlyLeadFields.filter((field: any) => field.required);
     const earlyBlockingLeadFields = earlyLeadFields.filter((field: any) => field.required && field.blocksEarlyFlow);
     const earlyNonBlockingLeadFields = earlyLeadFields.filter((field: any) => !(field.required && field.blocksEarlyFlow));
@@ -4402,7 +4421,10 @@ const buildOperationalAssets = (params: {
     const earlyBlockingLeadFieldLabels = earlyBlockingLeadFields.map((field: any) => leadFieldRequestLabel(field)).join(", ");
     const leadFieldLines = enabledLeadFields
         .filter((field: any) => field.enabled)
-        .map((field: any) => `- ${leadFieldRequestLabel(field)}: ${field.required ? "obligatorio" : "opcional"}; captura: ${leadFieldCaptureTimingLabel(field)}; bloqueo: ${leadFieldBlockingLabel(field)}`)
+        .map((field: any) => {
+            const condition = leadFieldConditionSummary(field, qualifyingConditionOptions);
+            return `- ${leadFieldRequestLabel(field)}: ${field.required ? "obligatorio" : "opcional"}; captura: ${leadFieldCaptureTimingLabel(field)}; bloqueo: ${leadFieldBlockingLabel(field)}${condition ? `; pedir solo si ${condition}` : ""}`;
+        })
         .join("\n");
     const appointmentFilters = [
         {
@@ -4532,7 +4554,7 @@ const buildOperationalAssets = (params: {
         appointmentLocationQuestion: locationStrategy.promptQuestion,
     }), params.style.emoji_mode).map(applyTemplateOverride);
     const objectiveTemplateEntries = applyEmojiPolicyToTemplates(isAppointments
-        ? buildAppointmentTemplates(businessName, locationTerm, leadFieldsForObjective, lopdpText, {
+        ? buildAppointmentTemplates(businessName, locationTerm, leadFieldsForObjective.filter((field: any) => !field.conditionCaptureVariable), lopdpText, {
             agenda: params.agenda,
             emojiMode: params.style.emoji_mode,
             locationListingLines,
@@ -4541,7 +4563,7 @@ const buildOperationalAssets = (params: {
             capturedVariables: qualifyingCaptured,
             hasQualifyingTree: qualifyingEnabled,
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective, lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled }), params.style.emoji_mode).map(applyTemplateOverride);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !field.conditionCaptureVariable), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled }), params.style.emoji_mode).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
@@ -7489,7 +7511,8 @@ serve(async (req) => {
             assertBaseCompleted(project);
             const { data: objective, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
             if (objectiveError) throw objectiveError;
-            const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective);
+            const { qualifying } = await loadCatalogAndQualifying(project.id);
+            const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective, qualifying);
             // Un payload inválido no debe borrar la versión publicada del bot.
             await invalidateFromLeadFields(bre, project.id);
             assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
@@ -7507,6 +7530,8 @@ serve(async (req) => {
                 value_type: field.valueType,
                 choice_options: field.choiceOptions,
                 is_sensitive: field.isSensitive,
+                condition_capture_variable: field.conditionCaptureVariable,
+                condition_values: field.conditionValues,
                 updated_by: user.id,
             }))));
             assertDb(await bre.from("projects").update({ status: "lead_fields_configured", current_step: "style" }).eq("id", project.id));
@@ -7563,6 +7588,7 @@ serve(async (req) => {
             assert(internalAnswer, "No se encontraron los datos internos del proyecto.");
             validateInternalData(internalAnswer.value);
             const leadFields = leadFieldsResult.data || [];
+            const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
             const normalizedLeadFields = validateLeadFieldsPayload(leadFields.map((field: any) => ({
                 fieldKey: field.field_key,
                 label: normalizeLeadFieldLabel(field.field_key, field.label),
@@ -7575,7 +7601,9 @@ serve(async (req) => {
                 valueType: field.value_type || "text",
                 choiceOptions: field.choice_options || [],
                 isSensitive: Boolean(field.is_sensitive),
-            })), objective.objective);
+                conditionCaptureVariable: field.condition_capture_variable,
+                conditionValues: field.condition_values || [],
+            })), objective.objective, catalogAndQualifying.qualifying);
             const country = getContextValue(fieldsResult.data || [], "country");
             const legalTextOverride = String(body.legalTextOverride || "").trim();
             const legalRecommendation = resolveDataProtectionRecommendation(fieldsResult.data || []);
@@ -7642,7 +7670,6 @@ serve(async (req) => {
                 }
                 enrichedLocations = mergeLocationReferencesIntoRows(enrichedLocations, referenceRows);
             }
-            const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
             const brainResult = await buildOperationalAssetsWithAi({
                 project,
                 fields: fieldsResult.data || [],
@@ -8023,6 +8050,8 @@ serve(async (req) => {
                     valueType: field.value_type || "text",
                     choiceOptions: field.choice_options || [],
                     isSensitive: Boolean(field.is_sensitive),
+                    conditionCaptureVariable: field.condition_capture_variable,
+                    conditionValues: field.condition_values || [],
                 }));
                 const baseline = buildOperationalAssets({
                     project,
@@ -8174,6 +8203,8 @@ serve(async (req) => {
                         valueType: field.value_type || "text",
                         choiceOptions: field.choice_options || [],
                         isSensitive: Boolean(field.is_sensitive),
+                        conditionCaptureVariable: field.condition_capture_variable,
+                        conditionValues: field.condition_values || [],
                     })),
                     created_by: user.id,
                 }).select("*").single();
@@ -8292,6 +8323,8 @@ serve(async (req) => {
                         valueType: field.value_type || "text",
                         choiceOptions: field.choice_options || [],
                         isSensitive: Boolean(field.is_sensitive),
+                        conditionCaptureVariable: field.condition_capture_variable,
+                        conditionValues: field.condition_values || [],
                     })),
                     locations: (data.locations || []).map((location: any) => ({
                         id: location.id,
@@ -8510,7 +8543,8 @@ serve(async (req) => {
                 if (moduleKey === "lead_fields") {
                     const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
                     if (objectiveError) throw objectiveError;
-                    const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective);
+                    const { qualifying } = await loadCatalogAndQualifying(project.id);
+                    const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective, qualifying);
                     assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
                     assertDb(await bre.from("lead_capture_fields").insert(fields.map((field: any, index: number) => ({
                         project_id: project.id,
@@ -8526,6 +8560,8 @@ serve(async (req) => {
                         value_type: field.valueType,
                         choice_options: field.choiceOptions,
                         is_sensitive: field.isSensitive,
+                        condition_capture_variable: field.conditionCaptureVariable,
+                        condition_values: field.conditionValues,
                         updated_by: user.id,
                     }))));
                     summary.leadFieldCount = fields.length;

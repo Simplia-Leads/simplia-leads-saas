@@ -21,7 +21,7 @@
     "email:evidence": "node --experimental-strip-types scripts/docs_generation/render_email_evidence.mjs",
     "email:auth:dry-run": "node scripts/deploy-auth-email-brand-v2.mjs dry-run",
     "email:n8n:dry-run": "node scripts/n8n_email_brand_v2.mjs dry-run",
-    "test:unit": "node tests/features/onboardingSourceInput.test.mjs && npm run test:domain && npm run test:application && npm run test:features && npm run test:infrastructure",
+    "test:unit": "node tests/features/leadFieldConditionsParity.test.mjs && node tests/features/onboardingSourceInput.test.mjs && npm run test:domain && npm run test:application && npm run test:features && npm run test:infrastructure",
     "check": "npm run typecheck && npm run typecheck:functions && npm run typecheck:functions:full && npm run test:unit && npm run build",
     "typecheck:functions:all": "deno check supabase/functions/**/index.ts",
     "verify:n8n": "node scripts/verify-n8n.mjs",

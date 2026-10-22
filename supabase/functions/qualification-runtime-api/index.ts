@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { advanceQualifyingTurn, matchQualifyingOptionKeys, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
-import type { QualifyingTree } from "../_shared/qualifying-tree.ts";
+import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
 import { computeFreeSlots, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
 import {
@@ -12,6 +12,7 @@ import {
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
 import { QUALIFICATION_CLASSIFIER_MODEL, QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
+import { leadFieldConditionMatches } from "../_shared/lead-field-conditions.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -43,7 +44,8 @@ type RequestRow = {
 
 type LeadField = Record<string, unknown> & { fieldKey?: string; customKey?: string;
     label?: string; valueType?: string; choiceOptions?: string[]; required?: boolean;
-    enabled?: boolean; captureTiming?: string; blocksEarlyFlow?: boolean };
+    enabled?: boolean; captureTiming?: string; blocksEarlyFlow?: boolean;
+    conditionCaptureVariable?: QualifyingCaptureVariable | null; conditionValues?: string[] };
 const leadFieldKey = (field: LeadField) => field.fieldKey === "custom" ? field.customKey : field.fieldKey;
 const fieldLabel = (field: LeadField) => text(field.label || ({
     full_name: "nombre completo", email: "correo electrónico", phone: "teléfono",
@@ -356,7 +358,8 @@ serve(async (req) => {
             if (error) throw error;
             const received = new Set((data || []).map((row: { field_key: string }) => row.field_key));
             const fields = (request.lead_fields_snapshot || []) as LeadField[];
-            const enabled = fields.filter((field) => field.enabled === true);
+            const enabled = fields.filter((field) => field.enabled === true
+                && leadFieldConditionMatches(field, request.state?.captures));
             const required = enabled.filter((field) => field.required === true);
             if (request.objective === "meetings") {
                 for (const key of ["email", "city"]) {
@@ -370,6 +373,7 @@ serve(async (req) => {
             if (!received.has("email") && !received.has("phone")
                 && !required.some((field) => ["email", "phone"].includes(leadFieldKey(field) || ""))) {
                 const contact = fields.find((field) => field.enabled === true
+                    && leadFieldConditionMatches(field, request.state?.captures)
                     && ["email", "phone"].includes(leadFieldKey(field) || ""));
                 if (contact) required.push(contact);
             }
@@ -389,6 +393,7 @@ serve(async (req) => {
             const skipped = new Set(request.early_skipped_fields || []);
             const fields = (request.lead_fields_snapshot || []) as LeadField[];
             return fields.find((field) => field.enabled === true
+                && leadFieldConditionMatches(field, request.state?.captures)
                 && field.captureTiming === "conversation_start"
                 && !received.has(leadFieldKey(field) || "")
                 && !skipped.has(leadFieldKey(field) || "")) || null;
@@ -953,7 +958,9 @@ serve(async (req) => {
                         // also carries an e-mail or words stays with the pending field.
                         const phoneCandidate = message.match(/\+?\d[\d\s().-]{6,}\d/)?.[0] || "";
                         const phoneField = ((request.lead_fields_snapshot || []) as LeadField[])
-                            .find((field) => field.enabled === true && leadFieldKey(field) === "phone");
+                            .find((field) => field.enabled === true
+                                && leadFieldConditionMatches(field, request.state?.captures)
+                                && leadFieldKey(field) === "phone");
                         const strayPhone = !skip && phoneField && leadFieldKey(nextField) !== "phone"
                             && !received.has("phone") && phoneCandidate && !/@/.test(message)
                             && !/\p{L}/u.test(message.replace(phoneCandidate, ""))
@@ -1135,7 +1142,8 @@ serve(async (req) => {
             const fieldKey = text(body?.fieldKey, 80);
             const field = request.lead_fields_snapshot.find((item) =>
                 (item.fieldKey === "custom" ? item.customKey : item.fieldKey) === fieldKey
-                && item.enabled === true && item.valueType === "file");
+                && item.enabled === true && item.valueType === "file"
+                && leadFieldConditionMatches(item, request.state?.captures));
             if (!field) return json({ error: "Campo de archivo no configurado." }, 400);
             const linkSecret = Deno.env.get("LEAD_FILE_LINK_SECRET") || "";
             if (!linkSecret) return json({ error: "Carga privada no configurada." }, 503);
@@ -1157,7 +1165,8 @@ serve(async (req) => {
             }
             const field = request.lead_fields_snapshot.find((item) => {
                 const key = item.fieldKey === "custom" ? item.customKey : item.fieldKey;
-                return key === fieldKey && item.enabled === true;
+                return key === fieldKey && item.enabled === true
+                    && leadFieldConditionMatches(item, request.state?.captures);
             });
             if (!field || field.valueType === "file") return json({ error: "Campo no configurado para texto." }, 400);
             if (fieldKey === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {

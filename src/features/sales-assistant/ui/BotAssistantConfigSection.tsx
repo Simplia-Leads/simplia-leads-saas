@@ -187,7 +187,13 @@ export const BotAssistantConfigSection = ({
                 <QualifyingForm settings={settings} saving={saving} onSave={onModuleSave} />
             </TabsContent>
             <TabsContent value="lead_fields">
-                <LeadFieldsForm leadFields={settings.leadFields} saving={saving} onSave={onModuleSave} />
+                <LeadFieldsForm
+                    leadFields={settings.leadFields}
+                    qualifying={settings.qualifying}
+                    objective={settings.objective.objective}
+                    saving={saving}
+                    onSave={onModuleSave}
+                />
             </TabsContent>
             {isAppointments && (
                 <TabsContent value="locations">

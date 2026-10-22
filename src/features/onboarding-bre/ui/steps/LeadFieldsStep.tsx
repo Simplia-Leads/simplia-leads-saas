@@ -20,6 +20,8 @@ import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
 import { LeadFieldsChatPreview } from "@/shared/ui/onboarding/examples/LeadFieldsChatPreview";
+import { LeadFieldConditionControl } from "@/shared/ui/onboarding/LeadFieldConditionControl";
+import { leadFieldConditionOptions, leadFieldConditionSummary } from "@/domain/bre/leadFieldConditions";
 
 const STANDARD_FIELD_KEYS = ["full_name", "phone", "email", "national_id", "age", "city"] as const;
 const SUB_STEPS = [...STANDARD_FIELD_KEYS, "propios"] as const;
@@ -107,7 +109,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         return normalizeLeadCaptureFieldLabel(next);
     }));
     const submit = () => {
-        const nextErrors = validateLeadCaptureFields(fields, objective);
+        const nextErrors = validateLeadCaptureFields(fields, objective, project.qualifyingTree);
         setErrors(nextErrors);
         if (!nextErrors.length) {
             mutation.mutate();
@@ -148,7 +150,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         // para enviar la invitación..."). Un platform_admin fuera de view-as
         // sigue viendo el estado real, igual que con "obligatorio".
         const showEnabledControl = !isLocked || showAdminOnlyFields;
-        const showTiming = field.enabled && canAskAtStart;
+        const showTiming = field.enabled && canAskAtStart && !field.conditionCaptureVariable;
         const asksAtStart = field.captureTiming === "conversation_start";
         const standardPosition = STANDARD_FIELD_KEYS.indexOf(field.fieldKey as (typeof STANDARD_FIELD_KEYS)[number]);
         // Identidad estable para el estado de apertura/cierre — igual que los
@@ -232,6 +234,15 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                     <span><span className="block font-semibold text-[#071D4F]">¿Es obligatorio para reservar la {objectiveWord}?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">Si es opcional, se pedirá igualmente para agendar la {objectiveWord}, pero el cliente podrá continuar sin compartirlo.</span></span>
                 </label>
                 )}
+                {field.enabled && (
+                    <LeadFieldConditionControl
+                        field={field}
+                        qualifying={project.qualifyingTree}
+                        disabled={isLocked}
+                        lockedReason={isLocked ? "Este dato siempre se pide porque es necesario para crear y enviar la invitación de la reunión." : undefined}
+                        onChange={(patch) => updateField(index, patch)}
+                    />
+                )}
                 {field.enabled && !showTiming && <div className="rounded-xl bg-muted/35 p-3 md:col-span-2"><p className="text-sm font-semibold text-[#071D4F]">Cuándo se pedirá</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Cuando el cliente vaya a agendar la {objectiveWord}.</p></div>}
                 {showTiming && (
                     <div className="md:col-span-2 grid animate-fade-in gap-3 rounded-xl bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
@@ -281,9 +292,15 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         ? field.fieldKey === "custom"
         : field.fieldKey === sub.current);
     const customCount = fields.filter((field) => field.fieldKey === "custom").length;
+    const conditionOptions = leadFieldConditionOptions(project.qualifyingTree);
     const previewFields = fields
         .filter((field) => field.enabled && field.label.trim())
-        .map((field) => ({ label: field.label, required: field.required, atStart: field.captureTiming === "conversation_start" }));
+        .map((field) => ({
+            label: field.label,
+            required: field.required,
+            atStart: field.captureTiming === "conversation_start",
+            conditionLabel: leadFieldConditionSummary(field, conditionOptions),
+        }));
 
     return (
         <StepFrame draft={draftStateOf(draft)} wide copy={objective === "meetings" ? { purpose: "Son los datos del cliente que tu asistente pide para confirmar la reunión y avisarte." } : undefined}>
@@ -328,6 +345,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                                             fieldKey: "custom", customKey,
                                             label: "", enabled: true, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false,
                                             valueType: "text", choiceOptions: [], isSensitive: false,
+                                            conditionCaptureVariable: null, conditionValues: [],
                                         }]);
                                         // El que se acaba de crear abre de inmediato; los demás se
                                         // quedan como estaban.

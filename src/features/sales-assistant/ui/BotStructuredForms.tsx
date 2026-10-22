@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { LeadFieldConditionControl } from '@/shared/ui/onboarding/LeadFieldConditionControl';
+import type { QualifyingTree } from '@/domain/bre/qualifyingTree';
 import type {
     BotAgendaConfig,
     BotLeadField,
@@ -24,9 +26,11 @@ const SaveButton = ({ saving, disabled }: { saving: boolean; disabled?: boolean 
 
 export const LeadFieldsForm = ({
     leadFields,
+    qualifying,
+    objective,
     saving,
     onSave,
-}: { leadFields: BotLeadField[]; saving: boolean; onSave: SaveHandler }) => {
+}: { leadFields: BotLeadField[]; qualifying: QualifyingTree | null; objective: 'appointments' | 'meetings'; saving: boolean; onSave: SaveHandler }) => {
     const [rows, setRows] = useState<BotLeadField[]>(() => leadFields.map((row) => ({
         ...row,
         captureTiming: ['full_name', 'national_id'].includes(row.fieldKey) ? row.captureTiming : 'when_scheduling',
@@ -36,7 +40,15 @@ export const LeadFieldsForm = ({
     })));
 
     const updateRow = (index: number, patch: Partial<BotLeadField>) => {
-        setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+        setRows((prev) => prev.map((row, i) => {
+            if (i !== index) return row;
+            const locked = objective === 'meetings' && ['email', 'city'].includes(row.fieldKey);
+            const next = { ...row, ...patch };
+            if (locked) return { ...next, enabled: true, required: true, conditionCaptureVariable: null, conditionValues: [] };
+            if (!next.enabled) return { ...next, required: false, conditionCaptureVariable: null, conditionValues: [] };
+            if (next.conditionCaptureVariable) return { ...next, captureTiming: 'when_scheduling', blocksEarlyFlow: false };
+            return next;
+        }));
     };
 
     return (
@@ -133,6 +145,19 @@ export const LeadFieldsForm = ({
                                 {row.fieldKey === 'custom' && row.enabled && !row.required && row.captureTiming === 'when_scheduling' && (
                                     <p className="w-full text-xs text-amber-800">Este dato opcional no se preguntará automáticamente al agendar. Márcalo obligatorio si necesitas obtenerlo en esa etapa.</p>
                                 )}
+                                {row.enabled && (
+                                    <div className="w-full">
+                                        <LeadFieldConditionControl
+                                            field={row}
+                                            qualifying={qualifying}
+                                            disabled={objective === 'meetings' && ['email', 'city'].includes(row.fieldKey)}
+                                            lockedReason={objective === 'meetings' && ['email', 'city'].includes(row.fieldKey)
+                                                ? 'Este dato siempre se pide porque es necesario para crear y enviar la invitación de la reunión.'
+                                                : undefined}
+                                            onChange={(patch) => updateRow(index, patch)}
+                                        />
+                                    </div>
+                                )}
                             </div>
                         ))}
                     </div>
@@ -144,6 +169,7 @@ export const LeadFieldsForm = ({
                             fieldKey: 'custom', customKey: `dato_${number}`,
                             label: '', enabled: true, required: false, captureTiming: 'when_scheduling',
                             blocksEarlyFlow: false, reason: null, valueType: 'text', choiceOptions: [], isSensitive: false,
+                            conditionCaptureVariable: null, conditionValues: [],
                         }];
                     })}>
                         <Plus className="mr-2 h-4 w-4" /> Agregar dato personalizado

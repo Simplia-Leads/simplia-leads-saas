@@ -596,6 +596,8 @@ export type Database = {
           blocks_early_flow: boolean
           capture_timing: string
           choice_options: Json
+          condition_capture_variable: string | null
+          condition_values: Json
           created_at: string
           custom_key: string | null
           display_order: number
@@ -615,6 +617,8 @@ export type Database = {
           blocks_early_flow?: boolean
           capture_timing?: string
           choice_options?: Json
+          condition_capture_variable?: string | null
+          condition_values?: Json
           created_at?: string
           custom_key?: string | null
           display_order?: number
@@ -634,6 +638,8 @@ export type Database = {
           blocks_early_flow?: boolean
           capture_timing?: string
           choice_options?: Json
+          condition_capture_variable?: string | null
+          condition_values?: Json
           created_at?: string
           custom_key?: string | null
           display_order?: number

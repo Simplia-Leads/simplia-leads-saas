@@ -20,6 +20,8 @@ import {
     validateInternalBusinessData,
     validateMoneyMetric,
 } from '../../../domain/business/internalBusinessData';
+import { leadFieldConditionOptions } from '../../../domain/bre/leadFieldConditions';
+import type { QualifyingTree } from '../../../domain/bre/qualifyingTree';
 
 export { BUSINESS_MODEL_OPTIONS, validateInternalBusinessData, validateMoneyMetric };
 
@@ -97,7 +99,7 @@ export const enforceMeetingRequiredLeadFields = (
 ): BreLeadCaptureFieldV1[] =>
     fields.map((field) => (
         isMeetingRequiredLeadField(field.fieldKey, objective)
-            ? { ...field, enabled: true, required: true }
+            ? { ...field, enabled: true, required: true, conditionCaptureVariable: null, conditionValues: [] }
             : field
     ));
 
@@ -109,8 +111,14 @@ export const EMOJI_MODE_OPTIONS = [
 
 export const normalizeLeadCaptureFieldLabel = (field: BreLeadCaptureFieldV1): BreLeadCaptureFieldV1 => ({
     ...field,
-    captureTiming: field.enabled && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" ? "conversation_start" : "when_scheduling",
-    blocksEarlyFlow: Boolean(field.enabled && field.required && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" && field.blocksEarlyFlow),
+    captureTiming: field.enabled && !field.conditionCaptureVariable && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" ? "conversation_start" : "when_scheduling",
+    blocksEarlyFlow: Boolean(field.enabled && !field.conditionCaptureVariable && field.required && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" && field.blocksEarlyFlow),
+    conditionCaptureVariable: field.enabled && field.conditionCaptureVariable && field.conditionValues?.some((value) => value.trim())
+        ? field.conditionCaptureVariable
+        : null,
+    conditionValues: field.enabled && field.conditionCaptureVariable
+        ? (field.conditionValues || []).map((value) => value.trim()).filter(Boolean)
+        : [],
     valueType: field.fieldKey === "custom" && !["text", "number"].includes(field.valueType || "text") ? "text" : field.valueType,
     choiceOptions: field.fieldKey === "custom" ? [] : field.choiceOptions,
     label: field.fieldKey === "full_name"
@@ -917,7 +925,11 @@ export const validateAgendaConfig = (
     return errors;
 };
 
-export const validateLeadCaptureFields = (fields: BreLeadCaptureFieldV1[], objective: BreOperationalObjective | null | undefined) => {
+export const validateLeadCaptureFields = (
+    fields: BreLeadCaptureFieldV1[],
+    objective: BreOperationalObjective | null | undefined,
+    qualifying?: QualifyingTree | null,
+) => {
     const errors: string[] = [];
     const enabled = fields.filter((field) => field.enabled);
     if (!enabled.length) errors.push("Activa al menos un dato para capturar.");
@@ -930,6 +942,14 @@ export const validateLeadCaptureFields = (fields: BreLeadCaptureFieldV1[], objec
         }
         if (field.valueType === "choice" && (field.choiceOptions?.filter(Boolean).length ?? 0) < 2) {
             errors.push(`El campo «${field.label}» necesita al menos dos opciones.`);
+        }
+        if (field.conditionCaptureVariable) {
+            const configured = leadFieldConditionOptions(qualifying).some((option) =>
+                option.captureVariable === field.conditionCaptureVariable
+                && field.conditionValues?.includes(option.value));
+            if (!configured) errors.push(`La condición de «${field.label}» ya no coincide con una respuesta de Preguntas filtro.`);
+            if (field.captureTiming === "conversation_start") errors.push(`El campo «${field.label}» condicionado solo puede pedirse al agendar.`);
+            if (isMeetingRequiredLeadField(field.fieldKey, objective)) errors.push(`El campo «${field.label}» es necesario para reuniones y no puede depender de una respuesta filtro.`);
         }
     });
     const keys = enabled.map((field) => field.fieldKey === "custom" ? field.customKey : field.fieldKey);

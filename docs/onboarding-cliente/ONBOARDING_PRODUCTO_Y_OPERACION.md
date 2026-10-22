@@ -148,6 +148,7 @@ El smoke debe verificar como mínimo:
 - URL, atrás/adelante, recarga y borradores;
 - citas versus reuniones;
 - catálogo, preguntas y datos del lead;
+- condiciones de datos del lead basadas en respuestas guardadas por Preguntas filtro;
 - ausencia de Revisión técnica para el cliente y presencia para `platform_admin`;
 - las seis pantallas de conexión y su copy dependiente del objetivo;
 - Meta omitible y activación bloqueada si falta un requisito obligatorio;

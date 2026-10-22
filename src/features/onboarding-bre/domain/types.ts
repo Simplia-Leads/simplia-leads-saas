@@ -212,6 +212,8 @@ export interface BreLeadCaptureFieldV1 {
     valueType?: "text" | "number" | "choice" | "date" | "file";
     choiceOptions?: string[];
     isSensitive?: boolean;
+    conditionCaptureVariable?: import("@/domain/bre/qualifyingTree").QualifyingCaptureVariable | null;
+    conditionValues?: string[];
 }
 
 export type BreEmojiMode = "moderate" | "none" | "commercial_only";
