@@ -13,8 +13,9 @@ export interface OrganizationIntegrationsStatus {
     dashboardActive: boolean;
     webhookConfigured: boolean;
     webhookUrl: string | null;
-    /** Clave de OpenAI del BOT: la crea y paga el negocio, la ingresa en su configuración inicial (alimenta n8n). */
+    /** Clave de OpenAI del BOT; en trial puede ser temporal de Simplia. */
     openaiBotConfigured: boolean;
+    openaiBotKeySource: "simplia_trial" | "customer" | null;
     /** Clave de OpenAI de la APP: la crea Simplia en su Project por cliente y la carga en /admin al activar. */
     openaiAppConfigured: boolean;
     /** Grupo de WhatsApp interno de Simplia para este negocio. */
@@ -27,6 +28,8 @@ export interface OrganizationIntegrationsStatus {
     /** Meta del cliente en staging por organización (se copia a cw.* al activar Chatwoot). */
     metaAdsConfigured: boolean;
     metaCapiConfigured: boolean;
+    pendingTelegramConfigured: boolean;
+    pendingWebsiteConfigured: boolean;
     /** Objetivo operativo del proyecto BRE más reciente; Calendar + Gmail aplican a ambos objetivos. */
     operationalObjective: "appointments" | "meetings" | null;
     /** Client ID/Secret guardados en n8n — no implica que ya se completó el consentimiento de Google. */
@@ -120,6 +123,23 @@ export const savePendingMetaCapi = async (
         whatsappBusinessAccountId,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo guardar Meta CAPI.");
+};
+
+export const savePendingTelegram = async (name: string, botToken: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<{ ok: boolean; error?: string }>(FUNCTION_NAME, {
+        action: "save_pending_telegram",
+        name,
+        botToken,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo preparar Telegram.");
+};
+
+export const savePendingWebsite = async (params: CreateWebsiteChannelParams): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<{ ok: boolean; error?: string }>(FUNCTION_NAME, {
+        action: "save_pending_website",
+        ...params,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo preparar el canal del sitio web.");
 };
 
 // El negocio trae su propio cliente OAuth2 de Google Cloud para Calendar +

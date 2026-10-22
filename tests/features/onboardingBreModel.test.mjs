@@ -311,19 +311,27 @@ test("connect step requires the business's own OpenAI API key for the bot", () =
     assert.ok(connectStepProgress(withKey).complete);
 });
 
-// SL-PMO-014: Meta Ads Insights y Meta CAPI dejaron de bloquear la activación.
-// Un negocio que no hace publicidad en Meta debe poder terminar el onboarding, y
-// configurarlo después (o nunca) desde /integraciones.
-test("Meta Ads and Meta CAPI are optional requirements", () => {
+test("Telegram and website are optional onboarding requirements", () => {
     const requirements = buildConnectStepRequirements(connectStatus(), "appointments");
     const optionalKeys = requirements.filter((item) => item.optional).map((item) => item.key);
-    assert.deepEqual(optionalKeys, ["metaAds", "metaCapi"]);
+    assert.deepEqual(optionalKeys, ["telegram", "website"]);
 
     // Las obligatorias van primero: el acordeón abre por la primera pendiente y
     // no debe mandar al negocio a una tarjeta que puede saltarse.
     const requiredKeys = requirements.filter((item) => !item.optional).map((item) => item.key);
-    assert.deepEqual(requiredKeys, ["emailCalendar", "openaiBot", "notifications"]);
-    assert.deepEqual(requirements.slice(0, 3).map((item) => item.key), requiredKeys);
+    assert.deepEqual(requiredKeys, ["emailCalendar", "notifications", "openaiBot"]);
+    assert.equal(requirements.some((item) => item.key === "metaAds" || item.key === "metaCapi"), false);
+});
+
+test("trial onboarding does not ask the customer for an OpenAI key", () => {
+    const requirements = buildConnectStepRequirements(
+        connectStatus({ openaiBotConfigured: false }),
+        "appointments",
+        { requireOpenAiBot: false },
+    );
+    assert.equal(requirements.some((item) => item.key === "openaiBot"), false);
+    assert.equal(connectStepProgress(requirements).complete, true);
+    assert.equal(connectStepProgress(requirements).total, 2);
 });
 
 test("connect step progress counts only the required integrations", () => {

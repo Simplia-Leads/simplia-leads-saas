@@ -10,6 +10,8 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     save_chatwoot_credentials: 'Configuró Chatwoot',
     save_pending_meta_ads: 'Configuró Meta Ads Insights',
     save_pending_meta_capi: 'Configuró Meta CAPI',
+    save_pending_telegram: 'Preparó Telegram para la activación',
+    save_pending_website: 'Preparó el sitio web para la activación',
     save_google_calendar_credential: 'Configuró Google Calendar y Gmail',
     save_microsoft_credential: 'Configuró Microsoft 365',
     set_integration_providers: 'Cambió proveedores de correo y calendario',

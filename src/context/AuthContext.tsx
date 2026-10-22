@@ -21,6 +21,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus | null>(null);
     const [paymentGateSatisfied, setPaymentGateSatisfied] = useState(false);
     const [accessState, setAccessState] = useState<OrganizationAccessState | null>(null);
+    const [customerOpenAiKeyRequired, setCustomerOpenAiKeyRequired] = useState(false);
     const [resolvedPlanTier, setResolvedPlanTier] = useState<PlanTier | null>(null);
     const [internalRoles, setInternalRoles] = useState<InternalRoleCode[]>([]);
     const [loading, setLoading] = useState(true);
@@ -86,6 +87,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setSubscriptionStatus(null);
             setPaymentGateSatisfied(false);
             setAccessState(null);
+            setCustomerOpenAiKeyRequired(false);
             // Un platform_admin no tiene organización propia, así que esto se
             // ejecuta con orgId=null cada vez que su perfil se re-resuelve —
             // incluido cada refresh automático del access token de Supabase.
@@ -98,7 +100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
             return;
         }
-        const [secretResult, mappingResult, subscriptionResult, paymentGateResult, resolvedAccessState] = await Promise.all([
+        const [secretResult, mappingResult, subscriptionResult, paymentGateResult, resolvedAccessState, openAiRequirementResult] = await Promise.all([
             supabase.rpc('has_organization_secret', {
                 p_organization_id: orgId,
                 p_secret_key: 'chatwoot_api_token',
@@ -113,6 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 }
                 return data as OrganizationAccessState;
             }),
+            supabase.rpc('customer_openai_bot_key_required', { p_organization_id: orgId }),
         ]);
         if (secretResult.error) {
             console.error('Error checking onboarding status:', secretResult.error);
@@ -124,6 +127,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setChatwootBaseUrl((mappingResult.data?.chatwoot_base_url as string | undefined) ?? null);
         setSubscriptionStatus((subscriptionResult.data?.status as SubscriptionStatus | undefined) ?? null);
         setAccessState(resolvedAccessState);
+        if (openAiRequirementResult.error) {
+            console.error('Error checking customer OpenAI key requirement:', openAiRequirementResult.error);
+            setCustomerOpenAiKeyRequired(false);
+        } else {
+            setCustomerOpenAiKeyRequired(Boolean(openAiRequirementResult.data));
+        }
         if (paymentGateResult.error) {
             console.error('Error checking payment gate:', paymentGateResult.error);
             setPaymentGateSatisfied(false);
@@ -316,6 +325,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 subscriptionStatus,
                 paymentGateSatisfied,
                 accessState,
+                customerOpenAiKeyRequired,
                 planTier: resolvedPlanTier ?? resolvePlanTierFromAccessStatus(accessState?.status),
                 loading,
                 signIn,

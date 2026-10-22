@@ -81,7 +81,7 @@ export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
         description: "Añade el chat en vivo a tu página web con un fragmento de código.",
         chatwootChannelTypes: ["Channel::WebWidget"],
         connection: "self_service",
-        trial: { allowed: false, maxChannels: null },
+        trial: { allowed: true, maxChannels: 1 },
         // Deliberadamente NO se incluye "website": el componente "Website" de
         // Chatwoot es su web corporativa (sección Core Platform), no el widget
         // del negocio. El componente real del canal es "Live-Chat Widget".

@@ -36,6 +36,8 @@ export interface AuthContextType {
     subscriptionStatus: SubscriptionStatus | null;
     paymentGateSatisfied: boolean;
     accessState: OrganizationAccessState | null;
+    /** Tras convertir un trial, bloquea la app hasta reemplazar la key temporal de Simplia. */
+    customerOpenAiKeyRequired: boolean;
     /**
      * trial | paid — resolved via public.organization_plan_tier for the
      * EFFECTIVE organization (view-as aware, unlike accessState/onboardingCompleted/

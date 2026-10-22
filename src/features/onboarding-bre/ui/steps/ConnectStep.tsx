@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, BarChart3, Bot, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Mail, RefreshCw, Save, Sparkles, Target } from "lucide-react";
+import { AlertCircle, BarChart3, Bot, CheckCircle2, ChevronLeft, ChevronRight, Globe2, Loader2, Mail, RefreshCw, Save, Send, Sparkles, Target } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { refreshSessionBeforeLeavingApp } from "@/infrastructure/supabase/EdgeFunctionClient";
 import { fetchNotificationSettings, saveNotificationSettings, type OrganizationNotificationSettings } from "@/infrastructure/supabase/OrganizationSettingsClient";
-import { getIntegrationsStatus, requestActivation, saveGoogleCalendarCredential, saveMicrosoftCredential, savePendingMetaAds, savePendingMetaCapi, setIntegrationProviders, type OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
+import { getIntegrationsStatus, requestActivation, saveGoogleCalendarCredential, saveMicrosoftCredential, savePendingMetaAds, savePendingMetaCapi, savePendingTelegram, savePendingWebsite, setIntegrationProviders, type OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
@@ -259,6 +259,56 @@ export const NotificationEmailsCard = ({
     );
 };
 
+const PendingTelegramCard = ({ configured, onSaved }: { configured: boolean; onSaved: () => void }) => {
+    const [name, setName] = useState("Telegram");
+    const [botToken, setBotToken] = useState("");
+    const [saving, setSaving] = useState(false);
+    return (
+        <Card className="shadow-card animate-fade-in">
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">Telegram <Badge variant="outline">Opcional</Badge></CardTitle>
+                <CardDescription>Si ya tienes un bot de BotFather, déjalo preparado. Simplia creará el canal cuando active tu cuenta.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+                {configured && <Alert><CheckCircle2 className="h-4 w-4" /><AlertTitle>Telegram preparado</AlertTitle></Alert>}
+                <div className="space-y-2"><Label htmlFor="telegram-name-ob">Nombre del canal</Label><Input id="telegram-name-ob" value={name} onChange={(event) => setName(event.target.value)} disabled={saving} /></div>
+                <div className="space-y-2"><Label htmlFor="telegram-token-ob">Token de BotFather</Label><PasswordInput id="telegram-token-ob" value={botToken} onChange={(event) => setBotToken(event.target.value)} autoComplete="off" disabled={saving} /></div>
+                <Button type="button" size="sm" variant="outline" disabled={saving || !botToken.trim()} onClick={async () => {
+                    setSaving(true);
+                    try { await savePendingTelegram(name.trim(), botToken.trim()); toast.success("Telegram quedó preparado"); onSaved(); }
+                    catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo preparar Telegram."); }
+                    finally { setSaving(false); }
+                }}><Send className="mr-2 h-4 w-4" />Guardar Telegram</Button>
+            </CardContent>
+        </Card>
+    );
+};
+
+const PendingWebsiteCard = ({ configured, initialUrl, onSaved }: { configured: boolean; initialUrl: string; onSaved: () => void }) => {
+    const [name, setName] = useState("Sitio web");
+    const [websiteUrl, setWebsiteUrl] = useState(initialUrl);
+    const [saving, setSaving] = useState(false);
+    return (
+        <Card className="shadow-card animate-fade-in">
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">Sitio web <Badge variant="outline">Opcional</Badge></CardTitle>
+                <CardDescription>Prepara el chat para tu página. Cuando se active tu cuenta podrás copiar el código del widget desde Integraciones.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+                {configured && <Alert><CheckCircle2 className="h-4 w-4" /><AlertTitle>Sitio web preparado</AlertTitle></Alert>}
+                <div className="space-y-2"><Label htmlFor="website-name-ob">Nombre del canal</Label><Input id="website-name-ob" value={name} onChange={(event) => setName(event.target.value)} disabled={saving} /></div>
+                <div className="space-y-2"><Label htmlFor="website-url-ob">URL del sitio</Label><Input id="website-url-ob" type="url" placeholder="https://tunegocio.com" value={websiteUrl} onChange={(event) => setWebsiteUrl(event.target.value)} disabled={saving} /></div>
+                <Button type="button" size="sm" variant="outline" disabled={saving || !websiteUrl.trim()} onClick={async () => {
+                    setSaving(true);
+                    try { await savePendingWebsite({ name: name.trim(), websiteUrl: websiteUrl.trim() }); toast.success("El sitio web quedó preparado"); onSaved(); }
+                    catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo preparar el sitio web."); }
+                    finally { setSaving(false); }
+                }}><Globe2 className="mr-2 h-4 w-4" />Guardar sitio web</Button>
+            </CardContent>
+        </Card>
+    );
+};
+
 export const ConnectStep = ({
     project,
     routeId,
@@ -269,7 +319,7 @@ export const ConnectStep = ({
     onRouteChange: (routeId: OnboardingRouteId, options?: { replace?: boolean }) => void;
 }) => {
     const navigate = useNavigate();
-    const { refreshOnboardingStatus, role, organizationId, isAdminViewingAs, accessState } = useAuth();
+    const { refreshOnboardingStatus, role, organizationId, isAdminViewingAs, accessState, planTier, customerOpenAiKeyRequired } = useAuth();
     const queryClient = useQueryClient();
     // Bajo "Entrar como administrador" (view-as) el admin opera sobre la
     // organización del negocio (organizationId ya resuelve a la suya, ver
@@ -350,6 +400,9 @@ export const ConnectStep = ({
         notifQuery.data?.errorEmail && notifQuery.data?.doubtsEmail && notifQuery.data?.cancellationEmail,
     );
     const openaiBotConfigured = Boolean(status?.openaiBotConfigured);
+    const pendingTelegramConfigured = Boolean(status?.pendingTelegramConfigured);
+    const pendingWebsiteConfigured = Boolean(status?.pendingWebsiteConfigured);
+    const requireOpenAiBot = planTier === "paid";
     const requirements = buildConnectStepRequirements(
         {
             metaAdsConfigured,
@@ -360,8 +413,11 @@ export const ConnectStep = ({
             calendarProvider,
             notificationsConfigured,
             openaiBotConfigured,
+            pendingTelegramConfigured,
+            pendingWebsiteConfigured,
         },
         objective,
+        { requireOpenAiBot },
     );
     // Solo las obligatorias deciden si el paso está completo: Meta Ads y Meta
     // CAPI son opcionales (SL-PMO-014) y se configuran, si el negocio anuncia
@@ -398,6 +454,15 @@ export const ConnectStep = ({
         const activationAlreadyPending = !isAdminViewingAs && accessState?.status === "activation_pending";
         if (activationAlreadyPending && routeId !== "activate.waiting") onRouteChange("activate.waiting", { replace: true });
     }, [accessState?.status, isAdminViewingAs, isPlatformAdmin, onRouteChange, routeId, status, statusQuery.isLoading]);
+
+    useEffect(() => {
+        if (
+            ["activate.meta", "activate.meta-capi"].includes(routeId)
+            || (routeId === "activate.openai" && !requireOpenAiBot && !customerOpenAiKeyRequired)
+        ) {
+            onRouteChange("activate.notifications", { replace: true });
+        }
+    }, [customerOpenAiKeyRequired, onRouteChange, requireOpenAiBot, routeId]);
 
     if (isPlatformAdmin) {
         // Vista para Simplia: aquí no hay nada que llenar — las credenciales
@@ -437,7 +502,7 @@ export const ConnectStep = ({
 
     // Estado final alcanzado: todo lo del cliente está listo. Simplia
     // termina la configuración (Chatwoot) y el dashboard se habilita solo.
-    if (dashboardActive || (clientIntegrationsDone && routeId === "activate.waiting")) {
+    if (!customerOpenAiKeyRequired && (dashboardActive || (clientIntegrationsDone && routeId === "activate.waiting"))) {
         return (
             <div className="mx-auto max-w-2xl space-y-6 animate-fade-in">
                 <Card className="shadow-card">
@@ -561,24 +626,28 @@ export const ConnectStep = ({
             onConnect={handleConnectMicrosoft}
         />
     );
-    const slideRoutes: readonly OnboardingRouteId[] = CONNECT_SLIDE_ROUTE_IDS;
+    const slideRoutes: readonly OnboardingRouteId[] = customerOpenAiKeyRequired
+        ? ["activate.openai"]
+        : CONNECT_SLIDE_ROUTE_IDS.filter((stepId) => requireOpenAiBot || stepId !== "activate.openai");
     const activeSlideIndex = Math.max(0, slideRoutes.indexOf(routeId));
     const previousSlide = activeSlideIndex > 0 ? slideRoutes[activeSlideIndex - 1] : null;
     const nextSlide = activeSlideIndex < slideRoutes.length - 1 ? slideRoutes[activeSlideIndex + 1] : null;
     const activeRequirementKey = connectRequirementForStepId(routeId);
     const activeRequirement = requirements.find((item) => item.key === activeRequirementKey) ?? null;
     const currentRequiredDone = activeRequirement?.optional !== false || activeRequirement.done;
-    const navItems = [
+    const navItems = customerOpenAiKeyRequired ? [
+        { key: "activate.openai", label: "Clave propia de OpenAI", done: false },
+    ] : [
         { key: "activate.google", label: objective === "meetings" ? "Correo y agenda" : "Correo de confirmaciones", done: requirements.find((item) => item.key === "emailCalendar")?.done },
-        { key: "activate.openai", label: "Respuestas del bot", done: openaiBotConfigured },
+        { key: "activate.telegram", label: "Telegram", done: pendingTelegramConfigured },
+        { key: "activate.website", label: "Sitio web", done: pendingWebsiteConfigured },
         { key: "activate.notifications", label: "Correos de avisos", done: notificationsConfigured },
-        { key: "activate.meta", label: "Meta Ads", done: metaAdsConfigured },
-        { key: "activate.meta-capi", label: "Meta CAPI", done: metaCapiConfigured },
+        ...(requireOpenAiBot ? [{ key: "activate.openai", label: "Respuestas del bot", done: openaiBotConfigured }] : []),
         { key: "activate.waiting", label: "Activación", done: dashboardActive },
     ];
     const goNext = () => {
         if (!nextSlide) return;
-        if (routeId === "activate.meta-capi" && !clientIntegrationsDone && firstRequiredPending) {
+        if (nextSlide === "activate.waiting" && !clientIntegrationsDone && firstRequiredPending) {
             onRouteChange(stepIdForConnectRequirement(firstRequiredPending));
             return;
         }
@@ -626,13 +695,23 @@ export const ConnectStep = ({
                         <CardHeader>
                             <div className="flex items-start gap-3">
                                 <Bot className="mt-1 h-5 w-5 flex-none text-primary" aria-hidden />
-                                <div><CardTitle>Conecta las respuestas de tu bot</CardTitle><CardDescription className="mt-2 leading-6">Esta clave sirve para que tu asistente pueda responder las conversaciones de tus clientes.</CardDescription></div>
+                                <div><CardTitle>{customerOpenAiKeyRequired ? "Reemplaza la clave temporal por la de tu negocio" : "Conecta las respuestas de tu bot"}</CardTitle><CardDescription className="mt-2 leading-6">Esta clave sirve exclusivamente para que tu asistente conversacional responda a tus clientes. El consumo se cobrará directamente en tu cuenta de OpenAI.</CardDescription></div>
                             </div>
                         </CardHeader>
                     </Card>
-                    <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={handleStepSaved} />
+                    <OpenAiBotKeyCard configured={openaiBotConfigured && !customerOpenAiKeyRequired} onSaved={async () => {
+                        await queryClient.invalidateQueries({ queryKey: statusQueryKey });
+                        await refreshOnboardingStatus();
+                        if (customerOpenAiKeyRequired) navigate("/", { replace: true });
+                    }} />
                 </div>
             );
+        }
+        if (routeId === "activate.telegram") {
+            return <PendingTelegramCard configured={pendingTelegramConfigured} onSaved={handleStepSaved} />;
+        }
+        if (routeId === "activate.website") {
+            return <PendingWebsiteCard configured={pendingWebsiteConfigured} initialUrl={project.sources.find((source) => source.type === "website")?.url || ""} onSaved={handleStepSaved} />;
         }
         if (routeId === "activate.notifications") {
             return (
@@ -656,39 +735,9 @@ export const ConnectStep = ({
                 </div>
             );
         }
-        if (routeId === "activate.meta") {
-            return (
-                <div className="space-y-4">
-                    <Card className="border-primary/20 bg-primary/5 shadow-card">
-                        <CardHeader>
-                            <div className="flex items-start gap-3">
-                                <BarChart3 className="mt-1 h-5 w-5 flex-none text-primary" aria-hidden />
-                                <div><CardTitle>Trae tus campañas de Meta al dashboard</CardTitle><CardDescription className="mt-2 leading-6">Meta Ads Insights es opcional. Si lo conectas, podrás consultar el rendimiento de tus campañas y anuncios dentro del dashboard.</CardDescription></div>
-                            </div>
-                        </CardHeader>
-                    </Card>
-                    <MetaAdsCard configured={metaAdsConfigured} onSaved={handleStepSaved} />
-                </div>
-            );
-        }
-        if (routeId === "activate.meta-capi") {
-            return (
-                <div className="space-y-4">
-                    <Card className="border-primary/20 bg-primary/5 shadow-card">
-                        <CardHeader>
-                            <div className="flex items-start gap-3">
-                                <Target className="mt-1 h-5 w-5 flex-none text-primary" aria-hidden />
-                                <div><CardTitle>Devuelve a Meta los resultados de tus anuncios</CardTitle><CardDescription className="mt-2 leading-6">Meta CAPI es opcional. Sirve para avisar a Meta cuando un lead agenda o compra y así medir mejor qué anuncios generan resultados.</CardDescription></div>
-                            </div>
-                        </CardHeader>
-                    </Card>
-                    <MetaCapiCard project={project} adsConfigured={metaAdsConfigured} configured={metaCapiConfigured} onSaved={handleStepSaved} />
-                </div>
-            );
-        }
         return (
             <Card className="shadow-card">
-                <CardHeader><CardTitle>Revisa lo obligatorio antes de activar</CardTitle><CardDescription>Las conexiones de Meta son opcionales. Para solicitar la activación sí necesitamos el correo, la clave para las respuestas del bot y los correos de avisos.</CardDescription></CardHeader>
+                <CardHeader><CardTitle>Revisa lo obligatorio antes de activar</CardTitle><CardDescription>{requireOpenAiBot ? "Necesitamos el correo, tu clave de OpenAI y los correos de avisos. Telegram y sitio web son opcionales." : "Necesitamos el correo y los correos de avisos. Simplia configurará las claves de IA de tu demo; Telegram y sitio web son opcionales."}</CardDescription></CardHeader>
                 <CardContent className="space-y-3">
                     {requirements.map((item) => (
                         <div key={item.key} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
@@ -729,9 +778,7 @@ export const ConnectStep = ({
                     {missingLabel && <p className="text-sm text-muted-foreground" role="status">{missingLabel}</p>}
                     {nextSlide && (
                         <Button type="button" size="lg" className="min-h-12" disabled={!currentRequiredDone} onClick={goNext}>
-                            {routeId === "activate.meta-capi"
-                                ? clientIntegrationsDone ? (metaAdsConfigured || metaCapiConfigured ? "Continuar a activación" : "Omitir Meta y activar") : `Completar ${progress.missingLabels[0]}`
-                                : routeId === "activate.meta" && !metaAdsConfigured ? "Omitir Meta Ads" : "Continuar"}
+                            {activeRequirement?.optional && !activeRequirement.done ? "Omitir por ahora" : "Continuar"}
                             <ChevronRight className="ml-2 h-4 w-4" />
                         </Button>
                     )}

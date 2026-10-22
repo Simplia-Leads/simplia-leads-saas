@@ -6,6 +6,8 @@ export interface PendingActivationRow {
     adminEmail: string;
     completedAt: string | null;
     reviewStatus: string;
+    /** True cuando Simplia debe financiar temporalmente la key del bot. */
+    isTrial: boolean;
     /** El cliente ya completó Google + su API key de OpenAI del bot (las obligatorias). */
     clientIntegrationsReady: boolean;
     /**
@@ -17,7 +19,7 @@ export interface PendingActivationRow {
     metaCapiConfigured: boolean;
     /** Las credenciales se guardaron, pero esto no implica que la sincronización inicial haya terminado. */
     chatwootCredentialSaved: boolean;
-    /** Clave de OpenAI del bot: la carga el propio negocio en su configuración inicial. */
+    /** Clave de OpenAI del bot: propia del cliente o temporal de Simplia durante el trial. */
     openaiBotConfigured: boolean;
     /** Clave de OpenAI de la app: la carga Simplia en este mismo formulario de activación. */
     openaiAppConfigured: boolean;

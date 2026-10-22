@@ -144,11 +144,13 @@ assert.equal(journey.isOnboardingRouteApplicable("funnel.locations", "meetings")
 assert.equal(journey.isOnboardingRouteApplicable("funnel.locations", "appointments"), true);
 assert.equal(journey.isOnboardingRouteApplicable("funnel.schedule", "meetings"), true);
 assert.equal(journey.connectRequirementForStepId("activate.notifications"), "notifications");
-assert.equal(journey.connectRequirementForStepId("activate.meta-capi"), "metaCapi");
-assert.equal(journey.stepIdForConnectRequirement("metaCapi"), "activate.meta-capi");
+assert.equal(journey.connectRequirementForStepId("activate.telegram"), "telegram");
+assert.equal(journey.connectRequirementForStepId("activate.website"), "website");
+assert.equal(journey.connectRequirementForStepId("activate.meta-capi"), null);
+assert.equal(journey.stepIdForConnectRequirement("website"), "activate.website");
 assert.deepEqual(
     journey.CONNECT_SLIDE_ROUTE_IDS,
-    ["activate.google", "activate.openai", "activate.notifications", "activate.meta", "activate.meta-capi", "activate.waiting"],
+    ["activate.google", "activate.telegram", "activate.website", "activate.notifications", "activate.openai", "activate.waiting"],
     "connections are presented as six ordered slides",
 );
 

@@ -21,6 +21,7 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         subscriptionStatus,
         paymentGateSatisfied,
         accessState,
+        customerOpenAiKeyRequired,
         isAdminViewingAs,
     } = useAuth();
     const location = useLocation();
@@ -74,6 +75,12 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     // de que `LegacyOnboardingRedirect` lo traduzca.
     const isOnboardingRoute = isOnboardingPath(location.pathname);
     const isBareOnboardingRoute = isBareOnboardingPath(location.pathname);
+
+    if (customerOpenAiKeyRequired) {
+        const isOwnKeyStep = isOnboardingRoute && new URLSearchParams(location.search).get('paso') === 'activate.openai';
+        if (isHelpRoute || isOwnKeyStep) return <>{children}</>;
+        return <Navigate to={`${ONBOARDING_PATH}?paso=activate.openai`} replace />;
+    }
 
     // Ayuda siempre permanece disponible. Facturación también queda abierta
     // para clientes suspendidos/cancelados, de modo que puedan regularizarse.

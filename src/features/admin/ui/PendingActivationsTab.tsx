@@ -44,9 +44,8 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
     const [adminEmail, setAdminEmail] = useState("");
     const [adminPassword, setAdminPassword] = useState("");
     const [platformApiKey, setPlatformApiKey] = useState("");
-    // Clave de OpenAI de la APP: la crea Simplia en el Project propio de este
-    // cliente (Simplia Leads SaaS - <Negocio>) y cubre reportes + Asistente de Ventas.
-    // Es distinta de la clave del bot, que trae y paga el propio negocio.
+    // En demo Simplia carga dos claves separadas: bot temporal + app.
+    const [botOpenAiKey, setBotOpenAiKey] = useState("");
     const [appOpenAiKey, setAppOpenAiKey] = useState("");
     const [whatsappGroupUrl, setWhatsappGroupUrl] = useState("");
     const [error, setError] = useState("");
@@ -70,6 +69,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                 resolution.accountId,
                 resolution.baseUrl,
                 appOpenAiKey.trim(),
+                botOpenAiKey.trim(),
             );
         },
         onSuccess: async ({ warning: saveWarning, dashboardActive }) => {
@@ -132,10 +132,12 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
         onError: (err) => setError(err instanceof Error ? err.message : "No se pudo reintentar la activación."),
     });
 
-    const appOpenAiKeyValid = appOpenAiKey.trim().startsWith("sk-") && appOpenAiKey.trim().length >= 20;
+    const appOpenAiKeyValid = row.openaiAppConfigured || (appOpenAiKey.trim().startsWith("sk-") && appOpenAiKey.trim().length >= 20);
+    const botOpenAiKeyValid = row.openaiBotConfigured || (botOpenAiKey.trim().startsWith("sk-") && botOpenAiKey.trim().length >= 20);
     const canSubmit =
         apiToken.trim().length > 0 &&
         appOpenAiKeyValid &&
+        (!row.isTrial || botOpenAiKeyValid) &&
         resolution.accountId !== null &&
         resolution.error === null &&
         !mutation.isPending &&
@@ -334,11 +336,29 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                 <span className="h-px flex-1 bg-border" />
             </div>
             <div className="space-y-2 rounded-lg border border-dashed p-3">
+                {row.isTrial && (
+                    <div className="space-y-2 border-b pb-4">
+                        <Label htmlFor={`botOpenAiKey-${row.organizationId}`}>API key temporal del bot conversacional</Label>
+                        <PasswordInput
+                            id={`botOpenAiKey-${row.organizationId}`}
+                            autoComplete="off"
+                            placeholder={row.openaiBotConfigured ? "Ya configurada; deja vacío para conservar" : "sk-..."}
+                            value={botOpenAiKey}
+                            onChange={(event) => setBotOpenAiKey(event.target.value)}
+                            disabled={isPending}
+                            revealLabel="Mostrar API key"
+                            hideLabel="Ocultar API key"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            La paga Simplia solo durante la demo. Si el negocio compra un plan, el sistema le exigirá reemplazarla por su propia clave antes de volver a usar la app.
+                        </p>
+                    </div>
+                )}
                 <Label htmlFor={`appOpenAiKey-${row.organizationId}`}>API key de OpenAI de la app</Label>
                 <PasswordInput
                     id={`appOpenAiKey-${row.organizationId}`}
                     autoComplete="off"
-                    placeholder="sk-..."
+                    placeholder={row.openaiAppConfigured ? "Ya configurada; deja vacío para conservar" : "sk-..."}
                     value={appOpenAiKey}
                     onChange={(event) => setAppOpenAiKey(event.target.value)}
                     disabled={isPending}
@@ -348,7 +368,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                 <div className="text-xs text-muted-foreground">
                     <p>
                         Clave de <strong>Simplia</strong> (nosotros asumimos este costo). Cubre el dashboard, los reportes
-                        y Asistente de Ventas. No confundir con la del bot, que trae el negocio.
+                        y Asistente de Ventas. Es independiente de la clave temporal del bot.
                     </p>
                     <p className="mt-1">
                         Estándar: en OpenAI crea el Project{" "}
@@ -357,9 +377,7 @@ const ActivationForm = ({ row, onActivated }: { row: PendingActivationRow; onAct
                         <code className="rounded bg-muted px-1">Simplia Leads SaaS - {row.organizationName} - App</code>.
                         Un Project por cliente es lo que permite ponerle un límite de gasto propio: fíjaselo según su plan.
                     </p>
-                    {row.openaiBotConfigured
-                        ? <p className="mt-1 text-foreground">✓ El negocio ya cargó su propia key para el bot.</p>
-                        : <p className="mt-1 font-medium text-destructive">⚠ El negocio todavía no cargó su key de OpenAI para el bot.</p>}
+                    {row.openaiBotConfigured && <p className="mt-1 text-foreground">✓ La key del bot ya está configurada.</p>}
                 </div>
             </div>
             <div className="flex items-center gap-2 pt-2">
@@ -526,21 +544,6 @@ export const PendingActivationsTab = ({ orgFilter, onClearOrgFilter }: PendingAc
                                                 <Badge variant={row.clientIntegrationsReady ? "default" : "secondary"}>
                                                     {row.clientIntegrationsReady ? "Completas" : "Pendientes"}
                                                 </Badge>
-                                                {/*
-                                                  Meta es opcional (SL-PMO-014): informativo,
-                                                  nunca bloquea la activación. Si está, se copia
-                                                  a cw.meta_*_configs al guardar Chatwoot.
-                                                */}
-                                                <Badge variant="outline" className="text-[10px] font-normal">
-                                                    Meta:{" "}
-                                                    {row.metaAdsConfigured && row.metaCapiConfigured
-                                                        ? "Ads + CAPI"
-                                                        : row.metaAdsConfigured
-                                                            ? "solo Ads"
-                                                            : row.metaCapiConfigured
-                                                                ? "solo CAPI"
-                                                                : "sin configurar"}
-                                                </Badge>
                                             </div>
                                         </TableCell>
                                         <TableCell>
@@ -580,8 +583,8 @@ export const PendingActivationsTab = ({ orgFilter, onClearOrgFilter }: PendingAc
                     <CardHeader>
                         <CardTitle className="text-lg">Activar {row.organizationName}</CardTitle>
                         <CardDescription>
-                            La activación técnica conecta la cuenta de <strong>Chatwoot</strong> y la API key de{" "}
-                            <strong>OpenAI</strong> de la app. El grupo de <strong>WhatsApp</strong> puede agregarse aquí
+                            La activación técnica conecta <strong>Chatwoot</strong>, la clave temporal del <strong>bot conversacional</strong>{" "}
+                            y la clave de <strong>OpenAI de la app</strong>. El grupo de <strong>WhatsApp</strong> puede agregarse aquí
                             o administrarse después desde Conexiones técnicas.
                         </CardDescription>
                     </CardHeader>

@@ -86,9 +86,10 @@ test("describeUnknownChannel deja un nombre legible", () => {
     assert.equal(describeUnknownChannel(null), "Canal sin identificar");
 });
 
-test("en prueba gratuita solo Telegram queda abierto", () => {
+test("en prueba gratuita Telegram y sitio web quedan abiertos", () => {
     assert.equal(isChannelLockedForTier("trial", "telegram"), false);
-    for (const slug of ["whatsapp", "web_widget", "facebook", "instagram", "tiktok", "otro"]) {
+    assert.equal(isChannelLockedForTier("trial", "web_widget"), false);
+    for (const slug of ["whatsapp", "facebook", "instagram", "tiktok", "otro"]) {
         assert.equal(isChannelLockedForTier("trial", slug), true, `${slug} debería estar bloqueado en trial`);
     }
 });
@@ -105,6 +106,12 @@ test("el cupo de Telegram en trial es 1 y el plan de pago no tiene tope", () => 
     assert.equal(isChannelQuotaReached("trial", "telegram", 1), true);
     assert.equal(isChannelQuotaReached("trial", "telegram", 5), true);
     assert.equal(isChannelQuotaReached("paid", "telegram", 99), false);
+});
+
+test("el cupo del sitio web en trial también es 1", () => {
+    assert.equal(isChannelQuotaReached("trial", "web_widget", 0), false);
+    assert.equal(isChannelQuotaReached("trial", "web_widget", 1), true);
+    assert.equal(isChannelQuotaReached("paid", "web_widget", 99), false);
 });
 
 test("un canal bloqueado en trial tiene el cupo agotado desde cero", () => {

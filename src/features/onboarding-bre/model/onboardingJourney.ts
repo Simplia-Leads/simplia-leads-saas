@@ -21,6 +21,8 @@ export type OnboardingStepId =
     | "funnel.style"
     | "funnel.summary"
     | "activate.google"
+    | "activate.telegram"
+    | "activate.website"
     | "activate.openai"
     | "activate.notifications"
     | "activate.meta"
@@ -31,10 +33,10 @@ export type OnboardingRouteId = OnboardingStepId | "welcome" | "admin.review";
 
 export const CONNECT_SLIDE_ROUTE_IDS: readonly OnboardingStepId[] = [
     "activate.google",
-    "activate.openai",
+    "activate.telegram",
+    "activate.website",
     "activate.notifications",
-    "activate.meta",
-    "activate.meta-capi",
+    "activate.openai",
     "activate.waiting",
 ] as const;
 
@@ -53,6 +55,8 @@ export const ONBOARDING_STEP_IDS: readonly OnboardingStepId[] = [
     "funnel.style",
     "funnel.summary",
     "activate.google",
+    "activate.telegram",
+    "activate.website",
     "activate.openai",
     "activate.notifications",
     "activate.meta",
@@ -83,6 +87,8 @@ const STAGE_BY_STEP: Record<OnboardingStepId, WizardStage> = {
     "funnel.style": "style",
     "funnel.summary": "generate",
     "activate.google": "connect",
+    "activate.telegram": "connect",
+    "activate.website": "connect",
     "activate.openai": "connect",
     "activate.notifications": "connect",
     "activate.meta": "connect",
@@ -134,23 +140,24 @@ export const isOnboardingRouteApplicable = (
     objective: "appointments" | "meetings" | null | undefined,
 ) => routeId !== "funnel.locations" || objective !== "meetings";
 
-export type ConnectRequirementKey = "emailCalendar" | "openaiBot" | "notifications" | "metaAds" | "metaCapi";
+export type ConnectRequirementKey = "emailCalendar" | "telegram" | "website" | "openaiBot" | "notifications";
 
 export const connectRequirementForStepId = (stepId: OnboardingRouteId): ConnectRequirementKey | null => {
     if (stepId === "activate.google") return "emailCalendar";
+    if (stepId === "activate.telegram") return "telegram";
+    if (stepId === "activate.website") return "website";
     if (stepId === "activate.openai") return "openaiBot";
     if (stepId === "activate.notifications") return "notifications";
-    if (stepId === "activate.meta") return "metaAds";
-    if (stepId === "activate.meta-capi") return "metaCapi";
     return null;
 };
 
 export const stepIdForConnectRequirement = (key: ConnectRequirementKey): OnboardingStepId => {
     if (key === "emailCalendar") return "activate.google";
+    if (key === "telegram") return "activate.telegram";
+    if (key === "website") return "activate.website";
     if (key === "openaiBot") return "activate.openai";
     if (key === "notifications") return "activate.notifications";
-    if (key === "metaCapi") return "activate.meta-capi";
-    return "activate.meta";
+    return "activate.notifications";
 };
 
 export const JOURNEY_PROGRESS_VERSION = 2;

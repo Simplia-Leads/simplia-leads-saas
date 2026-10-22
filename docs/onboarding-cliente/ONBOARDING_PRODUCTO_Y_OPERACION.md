@@ -58,13 +58,15 @@ El negocio no ve el paso 8. Después de generar pasa directamente a Conecta y ac
 | Paso | Obligatorio | Para qué sirve |
 |---|---:|---|
 | `activate.google` | Sí | Define desde qué Gmail u Outlook salen las confirmaciones. Para citas solo se configura correo. Para reuniones también se elige Google Calendar/Meet o Microsoft Calendar/Teams. |
-| `activate.openai` | Sí | Guarda la clave de OpenAI del negocio que permite al bot responder conversaciones. Incluye un botón grande hacia el video guía. |
+| `activate.telegram` | No | Prepara un bot de Telegram con el token de BotFather; el canal se provisiona cuando Simplia activa Chatwoot. |
+| `activate.website` | No | Prepara el widget del sitio web; el código se consulta después desde Integraciones. |
 | `activate.notifications` | Sí | Define los correos que reciben avisos por dudas, errores y cancelaciones. |
-| `activate.meta` | No | Trae el rendimiento de campañas y anuncios de Meta al dashboard. |
-| `activate.meta-capi` | No | Avisa a Meta cuando un lead agenda o compra para medir resultados de anuncios. |
+| `activate.openai` | Solo alta pagada o conversión | Guarda la clave propia del negocio que permite al bot responder conversaciones. En demo se oculta porque Simplia carga una clave temporal. |
 | `activate.waiting` | — | Revisa requisitos, solicita la activación idempotente y espera a que Simplia conecte Chatwoot. |
 
-La activación cuenta únicamente las tres conexiones obligatorias. Meta puede quedar sin configurar y completarse después desde Integraciones.
+En demo la activación cuenta dos conexiones obligatorias: correo y correos de notificación. Telegram y sitio web son opcionales. Meta Ads y Meta CAPI ya no aparecen en el onboarding y se configuran posteriormente desde Integraciones. En un alta pagada también se exige la clave propia de OpenAI.
+
+Al activar una demo, Simplia carga desde `/admin` tres piezas técnicas: Chatwoot, `openai_api_key_bot` temporal y `openai_api_key_app`. La procedencia de la clave del bot se registra como `simplia_trial`. Cuando la organización convierte a un plan, `ProtectedRoute` obliga a abrir `activate.openai`; guardar la clave propia cambia la procedencia a `customer` y desbloquea la app. Las claves existentes anteriores a este contrato se consideran del cliente por compatibilidad.
 
 Para reuniones, correo y calendario pueden usar proveedores distintos si ambos están conectados. Para citas, `calendarProvider` no interviene en el requisito: basta el proveedor seleccionado para correo.
 
@@ -83,15 +85,15 @@ Para reuniones, correo y calendario pueden usar proveedores distintos si ambos e
 El rediseño usa los clientes existentes:
 
 - `OnboardingBreApiClient`: proyecto, fuentes, contexto, catálogo, preguntas, objetivo, sedes, agenda, datos del lead, estilo y generación.
-- `OrganizationIntegrationsClient`: estado de conexiones, credenciales Google/Microsoft, proveedores activos, OpenAI del bot, Meta y solicitud de activación.
+- `OrganizationIntegrationsClient`: estado de conexiones, credenciales Google/Microsoft, Telegram/sitio web pendientes, OpenAI del bot y solicitud de activación.
 - `OrganizationSettingsClient`: correos de notificación.
 
-No se añaden tablas, migraciones, Edge Functions ni payloads públicos. Los datos continúan en `bre.*`, las configuraciones de organización en `public.*`, los secretos en Vault y la operación Chatwoot en `cw.*`.
+La migración `20261022120000_trial_onboarding_integrations.sql` añade el estado de procedencia de la clave del bot y el staging de canales opcionales. Los tokens permanecen en Vault; la operación Chatwoot continúa en `cw.*`.
 
 Claves de IA:
 
 - `OPENAI_API_KEY`: global de Simplia para la IA del onboarding.
-- `openai_api_key_bot`: clave del negocio para las respuestas de su bot; se captura en `activate.openai`.
+- `openai_api_key_bot`: en demo la carga Simplia temporalmente desde `/admin`; al contratar, el negocio debe reemplazarla en `activate.openai` por su propia clave.
 - `openai_api_key_app`: clave que Simplia carga para funciones de la aplicación; no la pide el onboarding del cliente.
 
 ## 6. Arquitectura frontend
@@ -116,7 +118,7 @@ Los componentes de UI no consultan Supabase directamente. Usan los clientes de i
 - La revisión técnica se decide por el rol real del usuario.
 - Las claves se muestran como campos de contraseña y el backend responde solo estados `configured`, no sus valores.
 - Chatwoot no aparece en la experiencia del negocio. Simplia lo conecta desde `/admin`.
-- Meta se guarda primero como configuración pendiente por organización y se copia a `cw.*` al activar Chatwoot.
+- Telegram y sitio web se guardan como configuración pendiente por organización y se provisionan al activar Chatwoot; el token de Telegram nunca sale de Vault.
 - Las recomendaciones, ejemplos y previews no persisten valores ficticios.
 
 ## 8. Responsive y accesibilidad

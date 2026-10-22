@@ -345,6 +345,10 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         microsoftIntegrationRow,
         providersRow,
         whatsappGroupRow,
+        onboardingChannelsRow,
+        pendingTelegramTokenSet,
+        openaiBotKeyStateRow,
+        notificationSettingsRow,
     ] = await Promise.all([
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
@@ -388,6 +392,22 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
             .eq("organization_id", organizationId)
             .eq("channel_type", "whatsapp_group")
             .eq("status", "active")
+            .maybeSingle(),
+        (supabase as any)
+            .from("organization_onboarding_channels")
+            .select("telegram_requested,telegram_name,telegram_inbox_id,website_requested,website_name,website_url,website_inbox_id")
+            .eq("organization_id", organizationId)
+            .maybeSingle(),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "onboarding_telegram_bot_token" }),
+        (supabase as any)
+            .from("organization_openai_bot_key_state")
+            .select("key_source")
+            .eq("organization_id", organizationId)
+            .maybeSingle(),
+        supabase
+            .from("organization_notification_settings")
+            .select("doubts_email,error_email,cancellation_email")
+            .eq("organization_id", organizationId)
             .maybeSingle(),
     ]);
 
@@ -489,8 +509,10 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         webhookUrl: webhookSecretSet.data
             ? buildWebhookUrl(supabaseUrl, cleanText((mapping as UnknownRecord | null)?.webhook_route_token))
             : null,
-        // Clave del bot: la ingresa el negocio en su configuración inicial.
+        // En trial puede ser una clave temporal de Simplia; al convertir a
+        // pago, el cliente debe reemplazarla por una propia.
         openaiBotConfigured: Boolean(openaiBotKeySet.data),
+        openaiBotKeySource: cleanText((openaiBotKeyStateRow.data as UnknownRecord | null)?.key_source) || null,
         // Clave de la app: la carga Simplia en /admin junto con Chatwoot.
         openaiAppConfigured: Boolean(openaiAppKeySet.data),
         whatsappGroup: whatsappGroupRow.data
@@ -505,6 +527,16 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         // cw.* cuando Simplia activa la cuenta de Chatwoot.
         metaAdsConfigured: Boolean(pendingMeta?.ad_account_id && pendingMeta?.access_token),
         metaCapiConfigured: Boolean(pendingMeta?.dataset_id && pendingMeta?.access_token),
+        pendingTelegramConfigured: Boolean(
+            (onboardingChannelsRow.data as UnknownRecord | null)?.telegram_requested
+            && pendingTelegramTokenSet.data,
+        ),
+        pendingWebsiteConfigured: Boolean((onboardingChannelsRow.data as UnknownRecord | null)?.website_requested),
+        notificationsConfigured: Boolean(
+            cleanText((notificationSettingsRow.data as UnknownRecord | null)?.doubts_email)
+            && cleanText((notificationSettingsRow.data as UnknownRecord | null)?.error_email)
+            && cleanText((notificationSettingsRow.data as UnknownRecord | null)?.cancellation_email)
+        ),
         // Calendar + Gmail se configuran para ambos objetivos operativos.
         operationalObjective: breInfo?.objective ?? null,
         // googleCalendarConfigured ahora significa "conectado de verdad con
@@ -1243,6 +1275,82 @@ const assertTrialActivationReady = async (
     }
 };
 
+const provisionPendingOnboardingChannels = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    createdBy: string,
+    access: { baseUrl: string; accountId: number; apiToken: string },
+): Promise<string[]> => {
+    const warnings: string[] = [];
+    const { data } = await (supabase as any)
+        .from("organization_onboarding_channels")
+        .select("*")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+    const pending = (data as UnknownRecord | null) ?? null;
+    if (!pending) return warnings;
+
+    const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
+
+    if (pending.telegram_requested && !pending.telegram_inbox_id) {
+        try {
+            const { data: token } = await supabase.rpc("get_organization_secret", {
+                p_organization_id: organizationId,
+                p_secret_key: "onboarding_telegram_bot_token",
+            });
+            if (!cleanText(token)) throw new Error("falta el token de BotFather");
+            const inbox = await createTelegramInbox(
+                access.baseUrl, access.accountId, access.apiToken,
+                cleanText(pending.telegram_name) || "Telegram", cleanText(token),
+            );
+            const { error: provenanceError } = await supabase.from("organization_channels").insert({
+                organization_id: organizationId,
+                chatwoot_account_id: access.accountId,
+                chatwoot_inbox_id: inbox.id,
+                channel_type: "telegram",
+                created_by: createdBy,
+            });
+            if (provenanceError) throw new Error(provenanceError.message);
+            await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
+            await (supabase as any).from("organization_onboarding_channels")
+                .update({ telegram_inbox_id: inbox.id }).eq("organization_id", organizationId);
+            await supabase.rpc("delete_organization_secret", {
+                p_organization_id: organizationId,
+                p_secret_key: "onboarding_telegram_bot_token",
+            });
+        } catch (error) {
+            warnings.push(`Telegram opcional: ${errorMessage(error)}`);
+        }
+    }
+
+    if (pending.website_requested && !pending.website_inbox_id) {
+        try {
+            const inbox = await createWebWidgetInbox(access.baseUrl, access.accountId, access.apiToken, {
+                name: cleanText(pending.website_name) || "Sitio web",
+                websiteUrl: cleanText(pending.website_url),
+                welcomeTitle: cleanText(pending.website_welcome_title) || "¡Hola! 👋",
+                welcomeTagline: cleanText(pending.website_welcome_tagline) || "Escríbenos, con gusto te ayudamos.",
+                widgetColor: cleanText(pending.website_widget_color) || "#152252",
+            });
+            const { error: provenanceError } = await supabase.from("organization_channels").insert({
+                organization_id: organizationId,
+                chatwoot_account_id: access.accountId,
+                chatwoot_inbox_id: inbox.id,
+                channel_type: "web_widget",
+                created_by: createdBy,
+            });
+            if (provenanceError) throw new Error(provenanceError.message);
+            await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
+            await (supabase as any).from("organization_onboarding_channels")
+                .update({ website_inbox_id: inbox.id }).eq("organization_id", organizationId);
+        } catch (error) {
+            warnings.push(`Sitio web opcional: ${errorMessage(error)}`);
+        }
+    }
+
+    return warnings;
+};
+
 // ------------------------------------------------------------------
 // Ejecutores del motor de aprobaciones maker/checker (_shared/approvals.ts,
 // Fase C) para las acciones financieras/destructivas más críticas de este
@@ -1763,6 +1871,62 @@ serve(async (req) => {
             });
         }
 
+        if (action === "save_pending_telegram") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede preparar Telegram." }, { status: 403 }) };
+                }
+                const botToken = cleanText(body.botToken);
+                if (!botToken || !botToken.includes(":")) {
+                    return { response: jsonResponse({ ok: false, error: "Pega el token completo que te entregó BotFather." }, { status: 400 }) };
+                }
+                const { error: secretError } = await supabase.rpc("set_organization_secret", {
+                    p_organization_id: profile.organizationId,
+                    p_secret_key: "onboarding_telegram_bot_token",
+                    p_secret_value: botToken,
+                });
+                if (secretError) throw new Error(secretError.message);
+                const { error } = await (supabase as any).from("organization_onboarding_channels").upsert({
+                    organization_id: profile.organizationId,
+                    telegram_requested: true,
+                    telegram_name: cleanText(body.name) || "Telegram",
+                }, { onConflict: "organization_id" });
+                if (error) throw new Error(error.message);
+                return { resourceType: "onboarding_channel", newValue: { channelType: "telegram", configured: true }, response: jsonResponse({ ok: true }) };
+            });
+        }
+
+        if (action === "save_pending_website") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede preparar el sitio web." }, { status: 403 }) };
+                }
+                const websiteUrl = cleanText(body.websiteUrl);
+                let parsedUrl: URL;
+                try {
+                    parsedUrl = new URL(websiteUrl);
+                    if (!["http:", "https:"].includes(parsedUrl.protocol)) throw new Error("protocol");
+                } catch {
+                    return { response: jsonResponse({ ok: false, error: "Ingresa una URL válida del sitio web." }, { status: 400 }) };
+                }
+                const widgetColor = cleanText(body.widgetColor) || "#152252";
+                if (!/^#[0-9a-f]{6}$/i.test(widgetColor)) {
+                    return { response: jsonResponse({ ok: false, error: "El color debe tener formato hexadecimal, por ejemplo #152252." }, { status: 400 }) };
+                }
+                const { error } = await (supabase as any).from("organization_onboarding_channels").upsert({
+                    organization_id: profile.organizationId,
+                    website_requested: true,
+                    website_name: cleanText(body.name) || "Sitio web",
+                    website_url: parsedUrl.toString(),
+                    website_welcome_title: cleanText(body.welcomeTitle) || "¡Hola! 👋",
+                    website_welcome_tagline: cleanText(body.welcomeTagline) || "Escríbenos, con gusto te ayudamos.",
+                    website_widget_color: widgetColor,
+                }, { onConflict: "organization_id" });
+                if (error) throw new Error(error.message);
+                return { resourceType: "onboarding_channel", newValue: { channelType: "web_widget", configured: true, websiteUrl: parsedUrl.toString() }, response: jsonResponse({ ok: true }) };
+            });
+        }
+
         // El negocio trae su PROPIA clave de OpenAI para el bot conversacional
         // (SL-PMO-010): la crea y la paga él en su cuenta de OpenAI, y alimenta
         // solo los workflows de n8n. No se usa para nada de la app — eso corre
@@ -1788,15 +1952,22 @@ serve(async (req) => {
                 if (secretError) {
                     return { response: jsonResponse({ ok: false, error: secretError.message }, { status: 500 }) };
                 }
+                const { error: sourceError } = await (supabase as any)
+                    .from("organization_openai_bot_key_state")
+                    .upsert({
+                        organization_id: profile.organizationId,
+                        key_source: "customer",
+                        updated_by: profile.userId,
+                    }, { onConflict: "organization_id" });
+                if (sourceError) throw new Error(sourceError.message);
                 // Nunca se registra la key ni un fragmento de ella — solo que quedó configurada.
                 return { resourceType: "openai_bot_key", newValue: { configured: true }, response: jsonResponse({ ok: true, status: { openaiBotConfigured: true } }) };
             });
         }
 
-        // El negocio terminó sus integraciones OBLIGATORIAS (Google Calendar +
-        // Gmail y su propia API key de OpenAI para el bot): avisar a Simplia que
-        // falta solo la configuración manual de Chatwoot y la carga de la clave
-        // de la app.
+        // En trial el negocio completa correo + notificaciones y Simplia pone
+        // temporalmente ambas claves OpenAI al activar. En onboarding pagado,
+        // la clave propia del bot sí sigue siendo obligatoria.
         //
         // Meta Ads Insights y Meta CAPI ya NO se exigen (SL-PMO-014): un negocio
         // que no anuncia en Meta quedaba bloqueado sin poder entrar nunca al
@@ -1808,13 +1979,16 @@ serve(async (req) => {
                 return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede solicitar la activación." }, { status: 403 }) };
             }
             const orgStatus = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
+            const planTier = await resolveOrgPlanTier(supabase, profile.organizationId);
             const requiresEmailCalendar = requiresSchedulingIntegration(orgStatus.operationalObjective);
             if (
                 (requiresEmailCalendar && !isSchedulingIntegrationSatisfied(orgStatus, orgStatus.operationalObjective))
-                || !orgStatus.openaiBotConfigured
+                || (planTier !== "trial" && !orgStatus.openaiBotConfigured)
+                || !orgStatus.notificationsConfigured
             ) {
-                const missingEmailCalendar = requiresEmailCalendar ? "correo y calendario del negocio, y " : "";
-                return { response: jsonResponse({ ok: false, error: `Completa ${missingEmailCalendar}tu API key de OpenAI antes de solicitar la activación.` }, { status: 400 }) };
+                return { response: jsonResponse({ ok: false, error: planTier === "trial"
+                    ? "Completa la conexión de correo y los correos de notificación antes de solicitar la activación."
+                    : "Completa la conexión de correo, los correos de notificación y tu API key de OpenAI antes de solicitar la activación." }, { status: 400 }) };
             }
 
             const { data: trialActivation, error: trialActivationError } = await supabase.rpc(
@@ -2744,13 +2918,13 @@ serve(async (req) => {
                     adminEmail: ownerEmail,
                     completedAt: project.operational_completed_at ?? null,
                     reviewStatus: cleanText((reviewRow as UnknownRecord | null)?.review_status) || "pending_review",
-                    // El cliente ya completó sus integraciones OBLIGATORIAS
-                    // (correo/calendario activo y su propia API key de OpenAI
-                    // para el bot). Meta salió de esta condición en SL-PMO-014:
-                    // es opcional y no puede retener una activación.
+                    isTrial: Boolean(typedTrial),
+                    // En trial la key del bot la carga Simplia al activar; en
+                    // altas pagadas debe venir del cliente.
                     clientIntegrationsReady: Boolean(
                         (!requiresSchedulingIntegration(orgStatus.operationalObjective) || isSchedulingIntegrationSatisfied(orgStatus, orgStatus.operationalObjective))
-                        && orgStatus.openaiBotConfigured,
+                        && (typedTrial || orgStatus.openaiBotConfigured)
+                        && orgStatus.notificationsConfigured,
                     ),
                     // Informativo para Simplia: si el negocio dejó Meta listo en
                     // el onboarding, se copiará a cw.* al guardar Chatwoot.
@@ -2864,6 +3038,7 @@ serve(async (req) => {
             const targetOrganizationId = cleanText(body.targetOrganizationId);
             const apiToken = cleanText(body.apiToken);
             const accountId = normalizeAccountId(body.accountId);
+            const botOpenAiKey = cleanText(body.botOpenAiKey);
             // Clave de OpenAI de la app: la crea Simplia en el Project propio
             // de este cliente (Simplia Leads SaaS - <Negocio>) y cubre reportes + Ajustes -> Bot.
             // Obligatoria SOLO en la primera activación (sin ella el dashboard
@@ -2877,6 +3052,9 @@ serve(async (req) => {
             if (appOpenAiKey && (!appOpenAiKey.startsWith("sk-") || appOpenAiKey.length < 20)) {
                 return jsonResponse({ ok: false, error: "La API key de OpenAI de la app no tiene el formato esperado (debe empezar con \"sk-\")." }, { status: 400 });
             }
+            if (botOpenAiKey && (!botOpenAiKey.startsWith("sk-") || botOpenAiKey.length < 20)) {
+                return jsonResponse({ ok: false, error: "La API key temporal de OpenAI del bot no tiene el formato esperado (debe empezar con \"sk-\")." }, { status: 400 });
+            }
 
             const { data: org, error: orgError } = await supabase
                 .from("organizations")
@@ -2886,6 +3064,37 @@ serve(async (req) => {
             if (orgError) throw new Error(orgError.message);
             if (!org) {
                 return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
+            }
+
+            const { data: activationTrial } = await supabase
+                .from("organization_trials")
+                .select("organization_id,status")
+                .eq("organization_id", targetOrganizationId)
+                .maybeSingle();
+
+            if (botOpenAiKey) {
+                const { error: botKeyError } = await supabase.rpc("set_organization_secret", {
+                    p_organization_id: targetOrganizationId,
+                    p_secret_key: "openai_api_key_bot",
+                    p_secret_value: botOpenAiKey,
+                });
+                if (botKeyError) throw new Error(`OpenAI (bot temporal): ${botKeyError.message}`);
+                const { error: sourceError } = await (supabase as any)
+                    .from("organization_openai_bot_key_state")
+                    .upsert({
+                        organization_id: targetOrganizationId,
+                        key_source: "simplia_trial",
+                        updated_by: profile.userId,
+                    }, { onConflict: "organization_id" });
+                if (sourceError) throw new Error(`Procedencia OpenAI (bot): ${sourceError.message}`);
+            } else if (activationTrial) {
+                const { data: existingBotKey } = await supabase.rpc("get_organization_secret", {
+                    p_organization_id: targetOrganizationId,
+                    p_secret_key: "openai_api_key_bot",
+                });
+                if (!existingBotKey) {
+                    return jsonResponse({ ok: false, error: "La API key temporal de OpenAI del bot es obligatoria para activar una cuenta demo." }, { status: 400 });
+                }
             }
 
             if (appOpenAiKey) {
@@ -2908,6 +3117,14 @@ serve(async (req) => {
             const { webhookUrl, webhookConfigured, warnings } = await saveChatwootCredentialsForOrg(
                 supabase, supabaseUrl, targetOrganizationId, chatwootBaseUrl, apiToken, accountId,
             );
+
+            const channelWarnings = await provisionPendingOnboardingChannels(
+                supabase,
+                targetOrganizationId,
+                profile.userId,
+                { baseUrl: chatwootBaseUrl, accountId, apiToken },
+            );
+            warnings.push(...channelWarnings);
 
             // El cliente PUDO guardar su Meta durante el onboarding en staging
             // (la cuenta de Chatwoot no existía todavía). Ahora que existe, se

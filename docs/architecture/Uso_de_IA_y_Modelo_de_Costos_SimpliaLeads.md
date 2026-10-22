@@ -5,7 +5,7 @@ Inventario exhaustivo de cada punto del producto que llama a un modelo de OpenAI
 | Campo | Valor |
 | --- | --- |
 | Código | SIMPLIA-IA-DEC-001 |
-| Versión | 3.2 |
+| Versión | 3.3 |
 | Estado | Vigente — implementado en producción el 2026-07-30 |
 | Fecha | 2026-07-30 |
 | Responsable | Simplia - Producto y Tecnología |
@@ -21,6 +21,7 @@ Inventario exhaustivo de cada punto del producto que llama a un modelo de OpenAI
 | 3.0 | 2026-07-30 | **Modelo de 3 claves decidido por Dirección e implementado**, incluida la reconstrucción del bot de n8n con HTTP. Incorpora el hallazgo negativo sobre `options.baseURL`. |
 | 3.1 | 2026-10-13 | El bot (punto 9) y el clasificador de preguntas filtro (punto 9c, nuevo) pasan de `o3-mini` a **`gpt-4.1-mini`** para todos los negocios. Las reglas estrictas (bienvenida, nombre, opciones, derivación, etiquetas) se resuelven con código determinista; el modelo solo responde dudas e interpreta respuestas ambiguas. |
 | 3.2 | 2026-10-14 | Comparativa real de modelos (`gpt-4.1-mini` se mantiene en asistente y clasificador), mensaje de sistema cacheable, y reparto IA vs código. Ver §10. |
+| 3.3 | 2026-10-22 | En demo Simplia carga una clave temporal del bot; al convertir a pago, el cliente debe reemplazarla por su clave propia antes de recuperar acceso. |
 
 ---
 
@@ -32,9 +33,11 @@ Desde el 2026-07-30 el producto usa **tres claves de OpenAI distintas, con dueñ
 | --- | --- | --- | --- | --- |
 | **Global** (`OPENAI_API_KEY`) | **Simplia** | Toda la IA de la **configuración inicial** (onboarding) | Supabase Secrets + GCP Secret Manager | Por consola, ver §5 |
 | **App** (`openai_api_key_app`) | **Simplia** — Project propio por cliente | Todo lo de la **app**: reportes del dashboard y Asistente de Ventas. Y cualquier IA futura de la plataforma. | Vault por organización | `/admin` → Empresas → Activaciones → **Conexiones técnicas** |
-| **Bot** (`openai_api_key_bot`) | **EL NEGOCIO**, en su propia cuenta de OpenAI | El **bot conversacional de n8n** (citas y reuniones) | Vault por organización | El negocio, en su configuración inicial, paso **"API key de OpenAI"** |
+| **Bot** (`openai_api_key_bot`) | **Simplia durante la demo; EL NEGOCIO al contratar** | El **bot conversacional de n8n** (citas y reuniones) | Vault por organización + procedencia en `organization_openai_bot_key_state` | Demo: `/admin` al activar. Pago: paso obligatorio **"API key de OpenAI"** |
 
 Regla de oro para código nuevo: **si corre en la app, usa la clave `app` con la global como respaldo; si corre en n8n, usa la clave `bot`.** La IA del onboarding se queda en la global porque ocurre *antes* de que exista ninguna de las otras dos.
+
+La excepción temporal es la prueba gratuita: Simplia financia `openai_api_key_bot` para que el prospecto pruebe el asistente sin abrir una cuenta de OpenAI. Esa clave se marca `simplia_trial`; una suscripción `active`/`past_due` con esa marca activa `customer_openai_bot_key_required()`, que fuerza el reemplazo por una clave `customer`. El valor secreto nunca se copia ni se muestra.
 
 > El registro declarativo de este reparto vive en `public.billing_settings`, fila `openai_billing`:
 > `{"mode":"split_by_surface","onboarding":"simplia_global_key","app":"simplia_per_client_key","bot":"client_own_key"}`

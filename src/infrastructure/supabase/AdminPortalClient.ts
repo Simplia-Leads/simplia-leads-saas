@@ -182,6 +182,8 @@ export const adminSaveChatwootCredentials = async (
     chatwootBaseUrl?: string | null,
     /** Solo se usa durante la primera activación desde Activaciones. */
     appOpenAiKey?: string,
+    /** Solo para demo: clave temporal del bot financiada por Simplia. */
+    botOpenAiKey?: string,
 ): Promise<{ warning: string | null; dashboardActive: boolean }> => {
     const result = await invokeAuthenticatedFunction<BaseResponse & {
         status?: { dashboardActive?: boolean };
@@ -191,6 +193,7 @@ export const adminSaveChatwootCredentials = async (
         apiToken,
         accountId,
         appOpenAiKey,
+        botOpenAiKey,
         // Optional: for a self-hosted Chatwoot the backend needs the instance
         // base URL (parsed from the pasted settings URL); when omitted it falls
         // back to the shared default.

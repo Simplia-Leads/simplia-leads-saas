@@ -133,7 +133,7 @@ test("una caída del proveedor solo afecta al canal que le corresponde", () => {
     assert.equal(buildChannelCardModel(findChannelEntry("telegram"), state, "paid", NOW).health.status, "operativo");
 });
 
-test("en trial se bloquea todo menos Telegram, y Telegram tras el primero", () => {
+test("en trial Telegram y sitio web están disponibles con tope de uno", () => {
     const models = buildChannelCardModels(
         snapshot({ planTier: "trial", channels: [channel({ id: 1, channelType: "telegram" })] }),
         "trial",
@@ -142,6 +142,8 @@ test("en trial se bloquea todo menos Telegram, y Telegram tras el primero", () =
     const bySlug = Object.fromEntries(models.map((m) => [m.entry.slug, m]));
     assert.equal(bySlug.telegram.locked, false);
     assert.equal(bySlug.telegram.quotaReached, true);
+    assert.equal(bySlug.web_widget.locked, false);
+    assert.equal(bySlug.web_widget.quotaReached, false);
     assert.equal(bySlug.whatsapp.locked, true);
     assert.equal(bySlug.facebook.locked, true);
 });

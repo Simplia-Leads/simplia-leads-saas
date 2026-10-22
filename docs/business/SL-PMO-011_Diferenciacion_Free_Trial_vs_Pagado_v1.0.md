@@ -6,7 +6,7 @@ pago, y del estado de su implementación.
 | Campo | Valor |
 | --- | --- |
 | Código | SL-PMO-011 |
-| Versión | 1.2 |
+| Versión | 1.3 |
 | Estado | **Decidido e implementado** |
 | Fecha | 2026-08-04 |
 | Responsable | Simplia - Producto y Tecnología |
@@ -20,6 +20,7 @@ pago, y del estado de su implementación.
 | 1.0 | 2026-08-04 | Primera versión: matriz de diferenciación e implementación completa (fuente de verdad del tier, gating de dashboard/Ajustes, canales self-service, corte de persistencia en n8n). |
 | 1.1 | 2026-08-04 | Se agrega la **5.ª superficie**: el panel de conversación (responder al lead, cambiar su estado y pausar el bot con `agente`) queda solo para planes pagados; en prueba el historial se ve completo pero en solo lectura. |
 | 1.2 | 2026-08-13 | Corrección tras **SL-PMO-014**: el onboarding ya no exige 5 integraciones sino 3 (Meta Ads y Meta CAPI pasaron a opcionales). La superficie 2 se reformula: la configuración de Meta vive ahora en `/integraciones` → «Meta Ads y CAPI», y su candado por fin tiene un **403 real** detrás. |
+| 1.3 | 2026-10-22 | El onboarding de trial oculta Meta y OpenAI, añade Telegram/sitio web opcionales y usa una key temporal del bot financiada por Simplia. Tras pagar, el negocio debe reemplazarla por su key propia. |
 
 ---
 
@@ -32,10 +33,10 @@ negocio ya tenía todo.
 
 ## 2. La decisión
 
-**El onboarding y el prompt generado del bot NO se tocan.** Un negocio en trial completa exactamente los
-mismos pasos que uno pagado (Google Calendar + Gmail, su propia clave de OpenAI y los correos de
-notificación; Meta Ads Insights y Meta CAPI son opcionales para ambos desde **SL-PMO-014**) y recibe el
-mismo prompt conversacional. La diferenciación vive en **cinco
+El prompt generado sigue siendo el mismo, pero el onboarding de trial se simplifica: correo, Telegram opcional,
+sitio web opcional y correos de notificación. Meta Ads/CAPI se ocultan del onboarding. La clave del bot la
+carga Simplia temporalmente al activar; si el negocio paga, debe reemplazarla por su clave propia. La
+diferenciación operativa adicional vive en **cinco
 superficies de tiempo de ejecución**, deliberadamente elegidas por no requerir tocar el pipeline de
 generación del bot (`onboarding-bre-api`), que es la pieza más compleja y frágil del sistema:
 
@@ -43,15 +44,16 @@ generación del bot (`onboarding-bre-api`), que es la pieza más compleja y frá
 | --- | --- | --- | --- |
 | 1 | Persistencia de citas/reuniones agendadas por el bot | El bot confirma por chat, crea el evento de Calendar y envía los correos (lead + negocio) — pero **no** inserta en `public.scheduled_appointments` ni dispara Meta CAPI | Todo lo anterior + persiste y dispara CAPI |
 | 2 | Meta Ads Insights (tabla en Tendencias) y la pestaña «Meta Ads y CAPI» de `/integraciones` | Visible pero bloqueado con candado + CTA a `/ajustes/elegir-plan`, **y 403 del backend** en `save_config`/`test_event` desde SL-PMO-014 | Disponible |
-| 3 | Canales en Integraciones (`/integraciones`) | Solo Telegram, tope de 1 | Telegram + Sitio web, sin tope |
+| 3 | Canales en Integraciones (`/integraciones`) | Telegram y Sitio web, tope de 1 de cada uno | Telegram + Sitio web, sin tope |
 | 4 | Asistente de Ventas → "Configuración del asistente" (editar comportamiento/FAQs/plantillas/filtros, publicar/revertir versión) | Bloqueado (candado en UI + 403 en backend) | Disponible |
 | 5 | Panel de conversación (Conversaciones, Seguimiento y Calidad): responder al lead, cambiar su estado y pausar el bot con "Seguimiento manual" | **Solo lectura**: ve todo el historial, no escribe ni etiqueta | Disponible en las 3 pestañas |
 
 **Lo que se mantiene igual a propósito, incluso en trial:**
 
-- El onboarding exige lo mismo en prueba que en pago: las 3 obligatorias (Google, clave de OpenAI del bot,
-  3 correos) y las 2 opcionales de Meta. No se relajó nada **para el trial en particular**; el paso de 5 a 3
-  obligatorias fue SL-PMO-014 y aplica por igual a los dos tiers.
+- El trial exige correo y los 3 correos de notificación; Telegram y sitio web son opcionales. La key temporal
+  del bot y la key de la app las carga Simplia en `/admin` junto con Chatwoot.
+- Un alta pagada exige la key propia del bot. Una conversión desde trial queda bloqueada en `activate.openai`
+  hasta reemplazar la key marcada `simplia_trial` por una marcada `customer`.
 - El prompt que genera `onboarding-bre-api` es idéntico en trial y en pagado.
 - Asistente de Ventas → "Disponibilidad del asistente" (kill switch + horario de atención) sigue disponible en trial —
   son controles operativos básicos (apagar el bot), no personalización.

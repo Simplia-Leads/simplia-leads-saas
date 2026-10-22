@@ -258,21 +258,21 @@ Ambos creadores usan el mismo helper compartido `supabase/functions/_shared/chat
 
 **Chatwoot self-hosted (desde 2026-07-17):** un negocio puede correr su **propia instancia** de Chatwoot (URL propia). En `/admin` → Conexión Chatwoot se pega la URL de la cuenta (`parseChatwootConnectionUrl` saca base + account id); la base se guarda en `public.organization_chatwoot_accounts.chatwoot_base_url` (migración `20260717170000`) y se usa para validar + crear webhooks/labels/atributos contra la instancia del negocio, y para que el bot de n8n resuelva `url_chatwoot` por-negocio (ver [N8N_WORKFLOW.md](N8N_WORKFLOW.md), nodo Resolve Business). **Pendiente (Fase 2):** `chatwoot-proxy`/`chatwoot-sync`/`chatwoot-repair-conversations` aún usan la `CHATWOOT_BASE_URL` global, así que el dashboard leyendo datos de una instancia self-hosted todavía no fluye; y falta el re-key por colisión de `account_id` entre instancias.
 
-### 6.4 Paso final "Conecta y activa": 3 conexiones obligatorias, Chatwoot es de Simplia
+### 6.4 Paso final "Conecta y activa": flujo trial/pagado y Chatwoot interno
 
-El negocio no ve Chatwoot. `ConnectStep` presenta seis pantallas con Anterior/Continuar: correo y agenda, OpenAI del bot, correos de notificación, Meta Ads, Meta CAPI y activación. Las primeras tres conexiones son obligatorias; las dos de Meta son opcionales. El botón "Ir al dashboard" aparece solo después de que Simplia active Chatwoot.
+El negocio no ve Chatwoot. En trial `ConnectStep` presenta correo, Telegram opcional, sitio web opcional, correos de notificación y activación. Meta Ads/CAPI y OpenAI se ocultan. En un alta pagada se añade la clave propia de OpenAI. El botón "Ir al dashboard" aparece solo después de que Simplia active Chatwoot.
 
 | Integración | Obligatoria | Qué pide | Dónde se guarda |
 |---|---|---|---|
 | Correo y, si aplica, calendario | **Sí** | OAuth propio del negocio con Google o Microsoft. Citas: solo correo. Reuniones: correo + Google Calendar/Meet o Microsoft Calendar/Teams | Vault (refresh token del proveedor) |
-| API key de OpenAI del bot | **Sí** | Una key por negocio — cada cliente paga el consumo de su bot (SL-PMO-010) | Vault (`openai_api_key_bot`), acción `save_bot_openai_key` |
+| API key de OpenAI del bot | Trial: Simplia; pago: cliente | Simplia carga una key temporal durante demo; al convertir, el cliente debe reemplazarla | Vault (`openai_api_key_bot`) + `organization_openai_bot_key_state` |
 | Correos de notificación | **Sí** | Dudas / errores / cancelaciones (pueden ser el mismo) | `public.organization_notification_settings` |
-| Meta Ads Insights | No (SL-PMO-014) | Account ID + token de larga duración | **Staging**: `public.organization_pending_meta_configs` (la cuenta de Chatwoot no existe todavía, así que no hay `account_id` real donde guardarlo) |
-| Meta CAPI | No (SL-PMO-014) | Mismo token + dataset ID | Mismo staging; `event_source_url`/`system_name` se derivan solos del proyecto |
+| Telegram | No | Nombre + token BotFather; se provisiona al activar Chatwoot | Config pendiente + token en Vault |
+| Sitio web | No | URL y nombre del widget; se provisiona al activar Chatwoot | `public.organization_onboarding_channels` |
 
-**Meta dejó de ser obligatoria el 2026-08-13** (`docs/business/SL-PMO-014_...md`): un negocio que no anuncia en Meta quedaba bloqueado sin poder entrar nunca al dashboard. Sus dos tarjetas siguen visibles, marcadas "Opcional", y se configuran después —o nunca— desde `/integraciones` → pestaña "Meta Ads y CAPI" (`docs/integraciones/META_ADS_Y_CAPI.md`). El contador del paso (`connectStepProgress`) cuenta solo las obligatorias, y ni `request_activation` ni `assertTrialActivationReady` ni el arranque de la prueba las exigen ya.
+Desde 2026-10-22 Meta Ads/CAPI tampoco aparecen en el onboarding: se configuran después —o nunca— desde `/integraciones`. Telegram y sitio web son las opciones visibles. El trial permite un canal de cada tipo.
 
-Al completar las 3 obligatorias, el frontend llama a `request_activation` (acción de `organization-integrations-api`, idempotente vía `organizations.metadata.activation_requested_at`) que envía un correo a Simplia (`billing_settings.admin_notification_email`, hoy `simplia.social@gmail.com`) avisando que el negocio está listo para el paso manual. La pantalla queda mostrando "Todo listo de tu parte, nuestros técnicos están configurando tu dashboard" con polling cada 30s.
+Al completar correo y notificaciones (más OpenAI en altas pagadas), el frontend llama a `request_activation`. En una demo, `/admin` exige Chatwoot + key temporal del bot + key de la app. Si luego se crea una suscripción activa, `customer_openai_bot_key_required()` fuerza `activate.openai`; al guardar la key propia cambia la procedencia a `customer` y se desbloquea la app.
 
 **Chatwoot lo conecta Simplia desde `/admin`** (sección 13.5): al guardar token + account ID ahí, `admin_save_chatwoot_credentials` (a) valida y guarda el secreto + crea los 2 webhooks (igual que antes, sección 6.3), (b) **copia el staging de Meta a las tablas reales** `cw.meta_ads_configs`/`cw.meta_capi_configs` usando el `account_id` que recién se acaba de fijar, (c) marca `bre.technical_review_queue` como `approved`, y (d) envía el correo de activación al negocio. El gate del dashboard (`onboardingCompleted` = existe el secret `chatwoot_api_token`) se resuelve solo, sin re-login (`refreshOnboardingStatus` en un `useEffect` que observa `chatwootConfigured`).
 

@@ -945,7 +945,7 @@ export const validateStylePreference = (style: BreStylePreferenceV1 | null | und
 };
 
 export interface ConnectStepRequirement {
-    key: "emailCalendar" | "openaiBot" | "notifications" | "metaAds" | "metaCapi";
+    key: "emailCalendar" | "telegram" | "website" | "openaiBot" | "notifications";
     label: string;
     done: boolean;
     /**
@@ -966,6 +966,8 @@ export interface ConnectStepIntegrationsStatus {
     notificationsConfigured: boolean;
     /** API key de OpenAI del propio negocio: alimenta el bot conversacional de n8n. */
     openaiBotConfigured: boolean;
+    pendingTelegramConfigured?: boolean;
+    pendingWebsiteConfigured?: boolean;
 }
 
 // El negocio trae su PROPIA API key de OpenAI (SL-PMO-010): alimenta solo el
@@ -986,23 +988,35 @@ export interface ConnectStepIntegrationsStatus {
 export const buildConnectStepRequirements = (
     status: ConnectStepIntegrationsStatus,
     objective: BreOperationalObjective | null | undefined,
-): ConnectStepRequirement[] => [
-    {
+    options: { requireOpenAiBot?: boolean } = {},
+): ConnectStepRequirement[] => {
+    const requirements: ConnectStepRequirement[] = [{
         key: "emailCalendar",
         label: "Correo y calendario del negocio",
         done: isEmailCalendarIntegrationSatisfied(status, objective),
         optional: false,
+    }, {
+        key: "telegram",
+        label: "Telegram",
+        done: Boolean(status.pendingTelegramConfigured),
+        optional: true,
+    }, {
+        key: "website",
+        label: "Sitio web",
+        done: Boolean(status.pendingWebsiteConfigured),
+        optional: true,
     },
-    { key: "openaiBot", label: "API key de OpenAI", done: status.openaiBotConfigured, optional: false },
     {
         key: "notifications",
         label: "Correos de notificación",
         done: status.notificationsConfigured,
         optional: false,
-    },
-    { key: "metaAds", label: "Meta Ads Insights", done: status.metaAdsConfigured, optional: true },
-    { key: "metaCapi", label: "Meta CAPI", done: status.metaCapiConfigured, optional: true },
-];
+    }];
+    if (options.requireOpenAiBot !== false) {
+        requirements.push({ key: "openaiBot", label: "API key de OpenAI", done: status.openaiBotConfigured, optional: false });
+    }
+    return requirements;
+};
 
 const isProviderConnected = (
     status: Pick<ConnectStepIntegrationsStatus, "googleCalendarConfigured" | "microsoftConfigured">,
