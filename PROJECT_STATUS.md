@@ -8,6 +8,7 @@ Documento de referencia completo: qué es este proyecto, cómo está construido,
 
 - **Entrega durable Chatwoot → n8n:** Citas y Reuniones ya no dependen del webhook directo `fire-and-forget`. El webhook firmado de sincronización persiste cada mensaje entrante en `bot_event_deliveries`, intenta entregarlo de inmediato y un cron lo reintenta cada minuto con deduplicación, lease y backoff. Los cuatro negocios actualmente configurados para bot quedaron en `bot_delivery_mode='durable'`.
 - **Defensa contra duplicados heredados:** ambos workflows activos incluyen `DURABLE_DELIVERY_SOURCE`; un negocio durable solo procesa eventos internos con `x-simplia-delivery-id`. Esto neutraliza webhooks directos antiguos aunque una instancia de Chatwoot estuviera fuera de línea durante la migración. Las activaciones y reconexiones futuras crean únicamente el recorrido durable. Manual y diagnóstico: [`docs/operacion/ENTREGA_DURABLE_CHATWOOT_N8N.md`](docs/operacion/ENTREGA_DURABLE_CHATWOOT_N8N.md).
+- **Continuidad comercial obligatoria:** una respuesta informativa nunca vuelve a cerrar sin siguiente paso. Si P1 aún no empezó, el runtime la abre y persiste mientras el modelo responde la duda; si no existe pregunta/dato pendiente, Citas o Reuniones añaden el CTA del objetivo correspondiente. Derivaciones humanas, descalificaciones, confirmaciones y cancelaciones quedan excluidas para no insistir ni competir con otro flujo. Contrato: [`N8N_WORKFLOW.md`](N8N_WORKFLOW.md) §65.
 
 ## Estado reciente — 21 de octubre de 2026
 

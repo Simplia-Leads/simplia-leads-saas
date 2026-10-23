@@ -864,6 +864,22 @@ const REGLAS = [
         },
     },
     {
+        id: "§65 toda respuesta informativa conserva un siguiente paso comercial",
+        ambos: true,
+        porque: "2026-10-23: una consulta como «¿qué hacen ustedes?» se respondía correctamente, pero si P1 todavía no había empezado el modelo quedaba obligado a no preguntar y el runtime no adjuntaba nada. El turno moría. BOT_PARSE_RESPONSE debe conservar la pregunta/dato que entregue el runtime o añadir un CTA determinista del objetivo real; nunca lo hace después de derivar, descalificar, confirmar o cancelar.",
+        check: (w) => {
+            const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
+            return /COMMERCIAL_CONTINUATION_2026_10_23/.test(parse)
+                && /continuationAction/.test(parse)
+                && /runtime\.status === 'handoff'/.test(parse)
+                && /runtime\.status === 'disqualified'/.test(parse)
+                && /runtime\.question \|\| runtime\.field/.test(parse)
+                && /¿Desea que avancemos para coordinar una/.test(parse)
+                && /el sistema añadirá automáticamente la siguiente pregunta configurada o el CTA de agendamiento/.test(build);
+        },
+    },
+    {
         id: "§47 guarda determinista para pregunta bloqueante con respuesta ajena",
         ambos: true,
         porque: "N8N_WORKFLOW.md §46/§47: 3 refuerzos de texto en el prompt estatico no mejoraron de forma medible (~20-33% de acierto) el caso de una pregunta BLOQUEANTE con una respuesta que no encaja. El fix real es esta guarda determinista: QUALIFYING_BLOQUEANTE_NODES + QUALIFYING_ENFORCE_GATE, insertados EN SERIE entre BOT_LOAD_MEMORY y RAG_GATE (nunca como rama paralela — la primera version SI lo hizo, disparo BOT_BUILD_REQUEST dos veces por turno y rompio produccion, revertido de inmediato). BOT_BUILD_REQUEST agrega el texto a un `finalSystemContent` nuevo, nunca reasignando el `systemContent` original (`const` — reasignarlo revento con 'Assignment to constant variable' la primera vez, tambien revertido). Medido en vivo tras el fix: 10 de 10 reformularon bien.",

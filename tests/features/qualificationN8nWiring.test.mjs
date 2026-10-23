@@ -20,6 +20,13 @@ test('el clasificador semántico no contiene ejemplos de un sector específico',
     assert.doesNotMatch(classifier, /vehicular|vivienda|seguro|cotizaci[oó]n|asesor[ií]a/i);
 });
 
+test('una consulta informativa inicial abre y persiste el siguiente paso comercial', () => {
+    assert.match(runtimeApi, /An informational answer must never leave the commercial flow/);
+    assert.match(runtimeApi, /advanceQualifyingTurn\(request\.tree_snapshot, null,[\s\S]*intent: "advance"/);
+    assert.match(runtimeApi, /p_action: "answer_catalog"/);
+    assert.match(runtimeApi, /continueToBooking: next\.action === "ready_to_book"/);
+});
+
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const workflows = ['citas', 'reuniones'];
 for (const flow of workflows) {
@@ -80,6 +87,8 @@ for (const flow of workflows) {
     assert(!buildRequestCode.includes('const stableSystem = String(compiledPrompt) + identityRule;'));
     assert(buildRequestCode.includes('El runtime es el dueño exclusivo de las preguntas filtro'));
     assert(parseResponseCode.includes('Antes de P1 el modelo solo informa'));
+    assert(parseResponseCode.includes('COMMERCIAL_CONTINUATION_2026_10_23'));
+    assert(parseResponseCode.includes('¿Desea que avancemos para coordinar una '));
     assert(directReplyCode.includes("r.prompt || r.field?.question")
         || directReplyCode.includes("r.field?.question"),
     `${flow}: n8n must ask the exact lead field selected by the runtime`);

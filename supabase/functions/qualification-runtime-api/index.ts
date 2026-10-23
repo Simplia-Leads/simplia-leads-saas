@@ -843,8 +843,46 @@ serve(async (req) => {
                             duplicate: welcomed?.status === "duplicate", bookingAllowed: false });
                     }
                     if (!earlyField && turn.intent === "information") {
+                        // An informational answer must never leave the commercial flow
+                        // without a next step. Start and persist P1 now, even though the
+                        // model still answers the visitor's question first. This keeps the
+                        // next reply attached to the exact configured root (including
+                        // free-text roots) instead of depending on a later generic "sí".
+                        const start = advanceQualifyingTurn(request.tree_snapshot, null,
+                            { text: message, intent: "advance" });
+                        if (start.action === "ask" || start.action === "bypass") {
+                            const { data: started, error: startError } = await db.rpc("commit_qualification_turn", {
+                                p_request_id: request.id, p_message_id: messageId,
+                                p_expected_revision: request.revision, p_state: start.state,
+                                p_action: "answer_catalog", p_selected_option_keys: [], p_response_value: null,
+                            });
+                            if (startError) throw startError;
+                            if (started?.status === "conflict") { turn = null; continue; }
+                            const startedRequest = started?.request as RequestRow | undefined;
+                            if (!startedRequest) throw new Error("No se pudo iniciar el siguiente paso comercial.");
+                            const responseAction = firstKind === "about" ? "welcome_answer" : "answer_catalog";
+                            if (start.action === "ask" && start.question) {
+                                return json({ stage, requestId: request.id, action: responseAction,
+                                    status: "active", bookingAllowed: false, objective: request.objective,
+                                    question: { nodeKey: start.question.nodeKey, text: start.question.question,
+                                        options: start.question.options.map((option) => option.label),
+                                        answerKind: start.question.answerKind },
+                                });
+                            }
+                            // A business without filter questions still answers first and
+                            // then continues through its configured lead data or a booking CTA.
+                            const next = await presentLeadStep(startedRequest, started?.status === "duplicate");
+                            return json({ stage, requestId: request.id, action: responseAction,
+                                status: startedRequest.status, bookingAllowed: false,
+                                objective: request.objective,
+                                field: next.action === "ask_field" ? next.field : null,
+                                fieldPrompt: next.action === "ask_field" ? "ask" : undefined,
+                                continueToBooking: next.action === "ready_to_book",
+                            });
+                        }
                         return json({ stage, requestId: request.id,
-                            action: firstKind === "about" ? "welcome_answer" : "answer_catalog", bookingAllowed: false });
+                            action: firstKind === "about" ? "welcome_answer" : "answer_catalog",
+                            bookingAllowed: false, objective: request.objective });
                     }
                     if (earlyField && request.early_capture_started) {
                         const isNameField = leadFieldKey(earlyField) === "full_name";

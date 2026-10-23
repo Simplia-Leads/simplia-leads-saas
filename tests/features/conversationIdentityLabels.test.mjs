@@ -252,6 +252,23 @@ for (const flow of ['citas', 'reuniones']) {
         const other = await parse('Ahora puedo hacerle unas preguntas rápidas.', { stage: 'enforce', action: 'answer_catalog' });
         assert.match(other, /preguntas rápidas/, 'solo se filtra en ready_to_book');
     });
+
+    test(`${flow}: una respuesta informativa nunca termina sin siguiente paso comercial`, async () => {
+        const objective = flow === 'citas' ? 'appointments' : 'meetings';
+        const noun = flow === 'citas' ? 'cita' : 'reunión';
+        const open = await parse('Ayudamos a empresas a encontrar la opción adecuada.', {
+            stage: 'enforce', action: 'answer_catalog', requestId: 'req-open',
+            status: 'active', objective,
+        });
+        assert.match(open, new RegExp(`¿Desea que avancemos para coordinar una ${noun}\\?$`));
+
+        const handedOff = await parse('Nuestro equipo puede explicarle las alternativas.', {
+            stage: 'enforce', action: 'answer_catalog', requestId: 'req-human',
+            status: 'handoff', objective,
+        });
+        assert.doesNotMatch(handedOff, /Desea que avancemos/,
+            'una conversación ya derivada a una persona no recibe otro CTA');
+    });
 }
 
 // 2026-10-14: cancelar una REUNIÓN nunca borraba nada (el detector solo conocía «citas»).

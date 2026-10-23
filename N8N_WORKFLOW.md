@@ -3556,3 +3556,32 @@ lo vivo coincida con `HEAD`, toma respaldo, hace PUT y vuelve a leer ambos
 workflows. `verify:n8n` §64 comprueba el SQL, los dos branches y el final sin
 salidas. La activación de los flags en base es la migración
 `20261023180000_enable_billing_collections_automation.sql`.
+
+## §65 — Toda respuesta informativa conserva el siguiente paso comercial · 2026-10-23
+
+El objetivo transversal del asistente es conducir a una cita o reunión según el
+objetivo configurado por el negocio. Una respuesta factual puede resolver primero
+la duda del visitante, pero no puede dejar el turno sin una acción siguiente.
+
+La garantía tiene dos capas y no depende de que el modelo recuerde un CTA:
+
+1. Si la solicitud todavía está antes de P1 y llega una consulta informativa,
+   `qualification-runtime-api` inicia y persiste el nodo raíz con
+   `commit_qualification_turn`. Devuelve `answer_catalog`/`welcome_answer` junto
+   con la pregunta exacta y sus opciones. Para un negocio sin preguntas filtro,
+   devuelve el siguiente dato configurado o `continueToBooking`.
+2. `BOT_PARSE_RESPONSE`, en Citas y Reuniones, aplica
+   `COMMERCIAL_CONTINUATION_2026_10_23`. Cuando una respuesta informativa no trae
+   pregunta ni dato pendiente, añade de forma determinista «¿Desea que avancemos
+   para coordinar una cita/reunión?», usando `runtime.objective` y el objetivo del
+   workflow como respaldo.
+
+La red de seguridad no se ejecuta cuando la conversación ya fue derivada a una
+persona, quedó descalificada, ya se reservó, está confirmando una reserva o el
+cliente está cancelando/reprogramando. Si existe una pregunta filtro o dato
+pendiente, se conserva ese paso exacto y no se añade un CTA paralelo.
+
+Pruebas: `tests/features/qualificationN8nWiring.test.mjs` y
+`tests/features/conversationIdentityLabels.test.mjs`. Despliegue reproducible:
+`scripts/n8n_enforce_commercial_continuation_2026-10-23.mjs`; regla viva:
+`verify:n8n` §65.
