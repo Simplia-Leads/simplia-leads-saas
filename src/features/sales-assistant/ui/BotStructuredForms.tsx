@@ -35,6 +35,8 @@ export const LeadFieldsForm = ({
         ...row,
         captureTiming: ['full_name', 'national_id'].includes(row.fieldKey) ? row.captureTiming : 'when_scheduling',
         blocksEarlyFlow: ['full_name', 'national_id'].includes(row.fieldKey) ? row.blocksEarlyFlow : false,
+        conditionCaptureVariable: row.captureTiming === 'conversation_start' ? null : row.conditionCaptureVariable,
+        conditionValues: row.captureTiming === 'conversation_start' ? [] : row.conditionValues,
         valueType: row.fieldKey === 'custom' && !['text', 'number'].includes(row.valueType || 'text') ? 'text' : row.valueType,
         choiceOptions: row.fieldKey === 'custom' ? [] : row.choiceOptions,
     })));
@@ -46,6 +48,9 @@ export const LeadFieldsForm = ({
             const next = { ...row, ...patch };
             if (locked) return { ...next, enabled: true, required: true, conditionCaptureVariable: null, conditionValues: [] };
             if (!next.enabled) return { ...next, required: false, conditionCaptureVariable: null, conditionValues: [] };
+            if (next.captureTiming === 'conversation_start') {
+                return { ...next, conditionCaptureVariable: null, conditionValues: [] };
+            }
             if (next.conditionCaptureVariable) return { ...next, captureTiming: 'when_scheduling', blocksEarlyFlow: false };
             return next;
         }));
@@ -59,8 +64,8 @@ export const LeadFieldsForm = ({
                     Se pide cada dato por separado y se guarda al recibirlo. Una duda concreta se responde primero.
                     Solo nombre completo e identificación pueden pedirse «Al inicio», antes de las preguntas filtro; solo
                     «Bloquea inicio» pausa el avance comercial. Los datos «Al agendar» se piden antes de reservar.
-                    La fecha y hora de la cita o reunión se eligen en la agenda. Al agendar, el motor pregunta los
-                    datos obligatorios; un dato opcional de esta etapa no se solicita automáticamente.
+                    La fecha y hora de la cita o reunión se eligen en la agenda. Una condición de Preguntas filtro
+                    decide en qué rama aplica el dato; «Obligatorio» solo decide si puede omitirse en esa rama.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -142,10 +147,7 @@ export const LeadFieldsForm = ({
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 )}
-                                {row.fieldKey === 'custom' && row.enabled && !row.required && row.captureTiming === 'when_scheduling' && (
-                                    <p className="w-full text-xs text-amber-800">Este dato opcional no se preguntará automáticamente al agendar. Márcalo obligatorio si necesitas obtenerlo en esa etapa.</p>
-                                )}
-                                {row.enabled && (
+                                {row.enabled && row.captureTiming === 'when_scheduling' && (
                                     <div className="w-full">
                                         <LeadFieldConditionControl
                                             field={row}

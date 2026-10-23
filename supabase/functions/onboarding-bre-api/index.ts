@@ -569,7 +569,11 @@ const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?
         const conditionValues = Array.isArray(field?.conditionValues ?? field?.condition_values)
             ? [...new Set<string>((field?.conditionValues ?? field?.condition_values).map((value: unknown) => String(value).trim()).filter(Boolean))]
             : [];
-        const conditionCaptureVariable = enabled && !isMeetingRequired && rawConditionVariable && conditionValues.length
+        const captureTiming = enabled && ["full_name", "national_id"].includes(fieldKey)
+            ? normalizeLeadFieldCaptureTiming(field)
+            : "when_scheduling";
+        const conditionCaptureVariable = enabled && !isMeetingRequired && captureTiming === "when_scheduling"
+            && rawConditionVariable && conditionValues.length
             ? rawConditionVariable as QualifyingCaptureVariable
             : null;
         if (conditionCaptureVariable) {
@@ -577,7 +581,6 @@ const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?
                 option.captureVariable === conditionCaptureVariable && conditionValues.includes(option.value));
             assert(valid, `La condición de «${label}» ya no coincide con una respuesta de Preguntas filtro.`, 400);
         }
-        const captureTiming = enabled && !conditionCaptureVariable && ["full_name", "national_id"].includes(fieldKey) ? normalizeLeadFieldCaptureTiming(field) : "when_scheduling";
         const blocksEarlyFlow = normalizeLeadFieldBlocksEarlyFlow(field, required, captureTiming);
         const valueType = fieldKey === "custom" && ["text", "number"].includes(field?.valueType)
             ? field.valueType : fieldKey === "age" ? "number" : "text";
@@ -8710,6 +8713,16 @@ serve(async (req) => {
                     .eq("project_id", project.id)
                     .eq("version_number", candidate.version_number)
                     .eq("status", "candidate"));
+                // El árbol de una conversación abierta permanece congelado para no
+                // cambiarle la ruta a mitad del recorrido. Los datos que todavía va
+                // a pedir sí deben adoptar la publicación nueva: de otro modo un
+                // cambio puramente visible (por ejemplo quitar un texto del título)
+                // queda atrapado en el snapshot con el que empezó el chat.
+                const { data: refreshedOpenRequests, error: refreshOpenRequestsError } = await (admin as any).rpc(
+                    "refresh_open_qualification_lead_fields",
+                    { p_project_id: project.id, p_prompt_version_id: candidate.id },
+                );
+                if (refreshOpenRequestsError) throw refreshOpenRequestsError;
                 // Los borradores ANTERIORES al que se acaba de publicar quedan
                 // superados: nunca se van a publicar (eso sería ir hacia atrás, que
                 // es justo lo que hace "restaurar"). Se archivan para que dejen de
@@ -8732,7 +8745,11 @@ serve(async (req) => {
                     action: "prompt_published",
                     entity_type: "prompt_version",
                     entity_id: candidate.id,
-                    payload: { versionNumber: candidate.version_number, source: candidate.source || "onboarding" },
+                    payload: {
+                        versionNumber: candidate.version_number,
+                        source: candidate.source || "onboarding",
+                        refreshedOpenQualificationRequests: Number(refreshedOpenRequests || 0),
+                    },
                 }));
                 return json({ settings: await buildBotSettingsPayload() });
             }

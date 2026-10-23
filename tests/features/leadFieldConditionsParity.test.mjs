@@ -40,4 +40,21 @@ const migration = readFileSync(path.join(root, "supabase/migrations/202610221400
 assert.match(migration, /qualification_field_condition_matches\(v_field, v_request\.state\)/);
 assert.match(migration, /authorize_qualification_booking/);
 
+const settingsForm = readFileSync(path.join(root, "src/features/sales-assistant/ui/BotStructuredForms.tsx"), "utf8");
+const onboardingStep = readFileSync(path.join(root, "src/features/onboarding-bre/ui/steps/LeadFieldsStep.tsx"), "utf8");
+for (const source of [settingsForm, onboardingStep]) {
+    assert.match(source, /captureTiming === ['"]conversation_start['"]/);
+    assert.match(source, /conditionCaptureVariable\s*=|conditionCaptureVariable:/);
+    assert.match(source, /conditionValues\s*=|conditionValues:/);
+    assert.match(source, /captureTiming === ['"]when_scheduling['"] && \(/);
+}
+assert.doesNotMatch(settingsForm, /Este dato opcional no se preguntará automáticamente al agendar/);
+
+const publishApi = readFileSync(path.join(root, "supabase/functions/onboarding-bre-api/index.ts"), "utf8");
+const refreshMigration = readFileSync(path.join(root, "supabase/migrations/20261022170000_refresh_open_qualification_lead_fields.sql"), "utf8");
+assert.match(publishApi, /refresh_open_qualification_lead_fields/);
+assert.match(refreshMigration, /request\.closed_at is null/);
+assert.match(refreshMigration, /set lead_fields_snapshot = v_fields/);
+assert.doesNotMatch(refreshMigration, /set tree_snapshot/);
+
 console.log("ok - condiciones de datos del lead tienen paridad y defensa runtime");

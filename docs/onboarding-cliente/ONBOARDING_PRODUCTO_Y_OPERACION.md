@@ -149,6 +149,13 @@ El smoke debe verificar como mínimo:
 - citas versus reuniones;
 - catálogo, preguntas y datos del lead;
 - condiciones de datos del lead basadas en respuestas guardadas por Preguntas filtro;
+- las condiciones solo aparecen para datos que se piden al agendar: Nombre completo
+  e Identificación, cuando están «Al inicio», se solicitan antes del filtro y no
+  admiten una condición; «Obligatorio» controla si el dato puede omitirse, no la
+  rama en la que aplica;
+- al publicar, los datos pendientes de solicitudes abiertas adoptan la nueva
+  configuración y sus títulos visibles; el árbol de preguntas, las respuestas ya
+  recibidas y las solicitudes cerradas permanecen intactos;
 - ausencia de Revisión técnica para el cliente y presencia para `platform_admin`;
 - las seis pantallas de conexión y su copy dependiente del objetivo;
 - Meta omitible y activación bloqueada si falta un requisito obligatorio;

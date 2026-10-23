@@ -106,6 +106,10 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         if (safePatch.captureTiming === "when_scheduling") {
             next.blocksEarlyFlow = false;
         }
+        if (next.captureTiming === "conversation_start") {
+            next.conditionCaptureVariable = null;
+            next.conditionValues = [];
+        }
         return normalizeLeadCaptureFieldLabel(next);
     }));
     const submit = () => {
@@ -234,7 +238,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                     <span><span className="block font-semibold text-[#071D4F]">¿Es obligatorio para reservar la {objectiveWord}?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">Si es opcional, se pedirá igualmente para agendar la {objectiveWord}, pero el cliente podrá continuar sin compartirlo.</span></span>
                 </label>
                 )}
-                {field.enabled && (
+                {field.enabled && field.captureTiming === "when_scheduling" && (
                     <LeadFieldConditionControl
                         field={field}
                         qualifying={project.qualifyingTree}
@@ -243,7 +247,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                         onChange={(patch) => updateField(index, patch)}
                     />
                 )}
-                {field.enabled && !showTiming && <div className="rounded-xl bg-muted/35 p-3 md:col-span-2"><p className="text-sm font-semibold text-[#071D4F]">Cuándo se pedirá</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Cuando el cliente vaya a agendar la {objectiveWord}.</p></div>}
+                {field.enabled && !showTiming && field.captureTiming === "when_scheduling" && <div className="rounded-xl bg-muted/35 p-3 md:col-span-2"><p className="text-sm font-semibold text-[#071D4F]">Cuándo se pedirá</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Cuando el cliente vaya a agendar la {objectiveWord}.</p></div>}
                 {showTiming && (
                     <div className="md:col-span-2 grid animate-fade-in gap-3 rounded-xl bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
                         <div className="space-y-1">

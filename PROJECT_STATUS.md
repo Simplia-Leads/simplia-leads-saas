@@ -1751,6 +1751,17 @@ se publicó prompt+matcher v1 y la revisión técnica quedó `approved` el
 ya usan el snapshot publicado; no hace falta volver a regenerar para probar esta
 versión.
 
+**Corrección de publicación y UX (2026-10-22):** publicar una nueva versión
+refresca `lead_fields_snapshot` en solicitudes todavía abiertas, sin cambiar su
+árbol, respuestas ni historial y sin tocar solicitudes cerradas. Así, una edición
+del nombre visible de un dato llega también al chat que ya había comenzado y no
+queda atrapada en el snapshot anterior. En Nombre completo e Identificación, al
+elegir «Al inicio» se limpia cualquier condición y se oculta «¿Cuándo debe pedir
+este dato?», porque ocurre antes de Preguntas filtro. Para campos al agendar, la
+condición decide en qué rama se pide y «Obligatorio» decide únicamente si puede
+omitirse dentro de esa rama. Se eliminó el aviso que afirmaba que un dato opcional
+no se preguntaría automáticamente, porque contradecía ese contrato.
+
 ## 49. Borrado integral de contactos dentro del negocio (2026-10-22)
 
 La herramienta vive dentro de la app del negocio abierto mediante `Entrar como
