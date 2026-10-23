@@ -18,12 +18,15 @@ const qaOwnerId = authPage.users[0]?.id;
 if (!qaOwnerId) throw new Error("No existe un usuario de Auth para enlazar el proyecto sintético de QA.");
 const suffix = Date.now();
 const organizationId = randomUUID();
+const otherOrganizationId = randomUUID();
 const projectId = randomUUID();
 const accountId = 8_700_000_000 + (suffix % 100_000_000);
 const contactId = 8_800_000_000 + (suffix % 100_000_000);
 const conversationId = 8_900_000_000 + (suffix % 100_000_000);
 const messageId = 9_000_000_000 + (suffix % 100_000_000);
 const paymentIntentId = randomUUID();
+const otherAccountId = accountId + 1;
+const otherContactId = contactId + 1;
 
 const insert = async (schema, table, value) => {
     const query = schema === "public" ? db.from(table) : db.schema(schema).from(table);
@@ -40,6 +43,21 @@ try {
     await insert("public", "organization_chatwoot_accounts", {
         organization_id: organizationId,
         chatwoot_account_id: accountId,
+    });
+    await insert("public", "organizations", {
+        id: otherOrganizationId,
+        name: `QA Contact Purge Other ${suffix}`,
+        slug: `qa-contact-purge-other-${suffix}`,
+    });
+    await insert("public", "organization_chatwoot_accounts", {
+        organization_id: otherOrganizationId,
+        chatwoot_account_id: otherAccountId,
+    });
+    await insert("cw", "contacts_current_v2", {
+        organization_id: otherOrganizationId,
+        chatwoot_contact_id: otherContactId,
+        chatwoot_account_id: otherAccountId,
+        name: "Contacto QA Otro Negocio",
     });
     await insert("bre", "projects", {
         id: projectId,
@@ -103,12 +121,37 @@ try {
     });
 
     const { data: searchRows, error: searchError } = await db.rpc("admin_search_contact_purge_candidates", {
+        p_organization_id: organizationId,
         p_query: String(conversationId),
-        p_limit: 20,
+        p_limit: 21,
+        p_offset: 0,
     });
     if (searchError) throw searchError;
     assert.equal(searchRows.length, 1);
     assert.equal(Number(searchRows[0].chatwoot_contact_id), contactId);
+    const { data: crossTenantRows, error: crossTenantError } = await db.rpc("admin_search_contact_purge_candidates", {
+        p_organization_id: organizationId,
+        p_query: String(otherContactId),
+        p_limit: 21,
+        p_offset: 0,
+    });
+    if (crossTenantError) throw crossTenantError;
+    assert.equal(crossTenantRows.length, 0);
+    const { data: recentRows, error: recentError } = await db.rpc("admin_search_contact_purge_candidates", {
+        p_organization_id: organizationId,
+        p_query: "",
+        p_limit: 21,
+        p_offset: 0,
+    });
+    if (recentError) throw recentError;
+    assert.equal(Number(recentRows[0].chatwoot_contact_id), contactId);
+    const { data: profile, error: profileError } = await db.rpc("get_contact_purge_profile", {
+        p_organization_id: organizationId,
+        p_chatwoot_contact_id: contactId,
+    });
+    if (profileError) throw profileError;
+    assert.equal(Number(profile.leadProfile.contactId), contactId);
+    assert.equal(Number(profile.latestConversation.conversationId), conversationId);
 
     const { data: blockedPreview, error: blockedPreviewError } = await db.rpc("preview_contact_purge", {
         p_organization_id: organizationId,
@@ -173,9 +216,11 @@ try {
     if (resurrectedError) throw resurrectedError;
     assert.equal(resurrected, 0);
 
-    console.log(JSON.stringify({ ok: true, assertions: 17 }));
+    console.log(JSON.stringify({ ok: true, assertions: 21 }));
 } finally {
     const { error } = await db.from("organizations").delete().eq("id", organizationId);
     if (error) console.error(`QA cleanup failed for ${organizationId}: ${error.message}`);
+    const { error: otherError } = await db.from("organizations").delete().eq("id", otherOrganizationId);
+    if (otherError) console.error(`QA cleanup failed for ${otherOrganizationId}: ${otherError.message}`);
 }
 

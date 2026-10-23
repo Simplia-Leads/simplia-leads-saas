@@ -7,9 +7,13 @@ const root = process.cwd();
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
 
 const migration = read("supabase/migrations/20261022160000_admin_contact_purge.sql");
+const scopedMigration = read("supabase/migrations/20261022163000_scope_contact_purge_to_admin_view.sql");
 const edge = read("supabase/functions/organization-integrations-api/index.ts");
 const panel = read("src/features/admin/ui/operations/ContactPurgePanel.tsx");
 const operations = read("src/features/admin/ui/operations/OperationsTab.tsx");
+const shell = read("src/components/CustomerAppShell.tsx");
+const router = read("src/app/AppRouter.tsx");
+const page = read("src/features/admin/ui/AdminContactPurgePage.tsx");
 const approvals = read("src/features/admin/ui/security/ApprovalsPanel.tsx");
 
 test("el borrado crea una tombstone sin PII y bloquea reingestas concurrentes", () => {
@@ -65,11 +69,35 @@ test("la solicitud exige confirmación exacta, MFA y aprobación N3", () => {
     assert.match(approvals, /"purge_contact"/i);
 });
 
-test("el módulo vive únicamente en Operación del portal interno", () => {
-    assert.match(operations, /TabsTrigger value="contact-purge">Borrado de contactos/i);
-    assert.match(operations, /hasInternalCapability\(internalRoles, "manage_operations"\)/i);
+test("el módulo vive dentro del negocio abierto con Entrar como administrador", () => {
+    assert.doesNotMatch(operations, /ContactPurgePanel|contact-purge|Borrado de contactos/i);
+    assert.match(shell, /Herramientas de Simplia/i);
+    assert.match(shell, /\/administracion\/contactos/i);
+    assert.match(router, /path="\/administracion\/contactos"/i);
+    assert.match(page, /role !== "platform_admin" \|\| !isAdminViewingAs \|\| !canPurge/i);
     assert.match(panel, /adminSearchContactPurgeCandidates/i);
     assert.match(panel, /adminPreviewContactPurge/i);
     assert.match(panel, /adminRequestContactPurge/i);
+});
+
+test("listado y acciones se aíslan al negocio activo del view-as", () => {
+    assert.match(edge, /!adminViewOrganizationId \|\| profile\.organizationId !== adminViewOrganizationId/i);
+    assert.match(edge, /p_organization_id: profile\.organizationId/i);
+    assert.doesNotMatch(
+        edge.match(/if \(action === "admin_preview_contact_purge"\)[\s\S]*?if \(action === "admin_request_contact_purge"\)/i)?.[0] ?? "",
+        /body\.organizationId/i,
+    );
+    assert.match(scopedMigration, /where c\.organization_id = p_organization_id/i);
+});
+
+test("muestra recientes por páginas y la ficha del lead sin historial de mensajes", () => {
+    assert.match(scopedMigration, /p_offset integer default 0/i);
+    assert.match(scopedMigration, /last_activity_at_chatwoot[\s\S]*desc nulls last/i);
+    assert.match(scopedMigration, /get_contact_purge_profile/i);
+    assert.doesNotMatch(scopedMigration.match(/get_contact_purge_profile[\s\S]*?\$\$;/i)?.[0] ?? "", /cw\.messages_v2/i);
+    assert.match(panel, /useInfiniteQuery/i);
+    assert.match(panel, /IntersectionObserver/i);
+    assert.match(panel, /Se cargan 20 por página al desplazarte/i);
+    assert.match(panel, /Sin historial de mensajes/i);
 });
 

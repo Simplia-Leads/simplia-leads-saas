@@ -1,8 +1,11 @@
 # Borrado integral de contactos
 
-**Versión:** 1.0  
-**Fecha:** 2026-10-22  
-**Superficie:** `/admin > Operación > Borrado de contactos`  
+**Versión:** 1.1
+
+**Fecha:** 2026-10-22
+
+**Superficie:** `Entrar como administrador > Herramientas de Simplia > Borrado de contactos`
+
 **Estado:** implementado en base de datos, Edge Function y aplicación
 
 ## 1. Objetivo
@@ -15,30 +18,36 @@ memoria, cita ni calificación anterior.
 No existe una modalidad de «borrar solo el historial». El producto expone una
 única acción inequívoca: **borrado integral**.
 
-## 2. Por qué vive en Operación
+## 2. Dónde vive y quién puede verlo
 
-Es una tarea excepcional de soporte operativo, no una herramienta diaria del
-negocio ni una acción del módulo Conversaciones. Por eso:
+Es una tarea excepcional de soporte operativo y siempre necesita el contexto de
+un negocio concreto. Por eso:
 
-- solo aparece en el portal interno `/admin`;
+- el equipo entra primero al negocio desde `/admin > Empresas > Entrar como administrador`;
+- dentro de esa app aparece el grupo lateral `Herramientas de Simplia`;
+- no aparece en `/admin > Operación` ni en la navegación normal del cliente;
 - requiere `manage_operations` o `manage_clients`;
 - nunca se muestra a `company_admin`, `company_owner` u `operator`;
-- quien solo tiene `manage_clients` entra directamente a este submódulo y no
-  obtiene por ello acceso al monitoreo de proveedores.
+- el backend toma la organización del encabezado seguro de view-as y no acepta
+  un `organizationId` elegido por el navegador para buscar, previsualizar o borrar.
 
 ## 3. Flujo de uso
 
-1. Buscar por nombre, correo, teléfono, identificador, ID de contacto o ID de
-   conversación de Chatwoot.
-2. Seleccionar el resultado correcto, identificado también por negocio e ID.
-3. Revisar la vista previa de conversaciones, mensajes, memoria, citas,
+1. Abrir el negocio correcto mediante `Entrar como administrador`.
+2. La página carga automáticamente 20 contactos, ordenados de la actividad más
+   reciente a la más antigua. El scroll solicita las páginas siguientes.
+3. Opcionalmente filtrar dentro de todo el negocio por nombre, correo, teléfono,
+   identificador, ID de contacto o ID de conversación de Chatwoot.
+4. Seleccionar un contacto. La ficha muestra sus datos y los metadatos de su
+   conversación más reciente, pero deliberadamente no carga mensajes.
+5. Revisar la vista previa de conversaciones, mensajes, memoria, citas,
    calificación, archivos, datos operativos e intentos de pago alcanzados.
-4. Escribir un motivo de al menos 10 caracteres y la confirmación exacta
+6. Escribir un motivo de al menos 10 caracteres y la confirmación exacta
    `BORRAR <ID_CONTACTO>`.
-5. Completar un step-up MFA de un solo uso.
-6. Una segunda persona con `approve_critical_action` aprueba o rechaza la
+7. Completar un step-up MFA de un solo uso.
+8. Una segunda persona con `approve_critical_action` aprueba o rechaza la
    solicitud en `/admin > Seguridad > Aprobaciones`.
-7. Al aprobar, el backend elimina primero el contacto remoto de Chatwoot y solo
+9. Al aprobar, el backend elimina primero el contacto remoto de Chatwoot y solo
    después ejecuta la purga transaccional local y elimina los archivos privados.
 
 El solicitante no puede aprobar su propia solicitud, salvo la excepción global
@@ -112,8 +121,9 @@ npx deno check supabase/functions/organization-integrations-api/index.ts
 npm run check
 ```
 
-El smoke crea una organización y un contacto 100% sintéticos, comprueba búsqueda
-y vista previa, ejecuta la purga, verifica todas las tablas alcanzadas y demuestra
+El smoke crea dos organizaciones y contactos 100% sintéticos, comprueba el
+aislamiento cruzado, listado reciente, búsqueda, ficha sin mensajes y vista
+previa, ejecuta la purga, verifica todas las tablas alcanzadas y demuestra
 que una inserción atrasada no puede resucitar la identidad. El fixture se elimina
 al finalizar incluso si una aserción falla. No llama al DELETE de un contacto real
 en Chatwoot.

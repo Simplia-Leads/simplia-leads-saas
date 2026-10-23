@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bot, CircleHelp, Clock3, LayoutDashboard, LogOut, Megaphone, Plug, Settings, ShieldAlert } from 'lucide-react';
+import { Bot, CircleHelp, Clock3, LayoutDashboard, LogOut, Megaphone, Plug, Settings, ShieldAlert, UserRoundX } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -9,6 +9,7 @@ import {
     SidebarFooter,
     SidebarGroup,
     SidebarGroupContent,
+    SidebarGroupLabel,
     SidebarHeader,
     SidebarInset,
     SidebarMenu,
@@ -20,6 +21,7 @@ import {
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/context/useAuth';
 import { canManageOrganization } from '@/domain/auth/permissions';
+import { hasInternalCapability } from '@/domain/auth/internalPermissions';
 import { roleLabel } from '@/domain/auth/roleLabels';
 import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/CustomerServiceNoticeBanner';
 import { UsageAlertsBanner } from '@/features/billing/ui/UsageAlertsBanner';
@@ -44,6 +46,7 @@ const PAGE_TITLES: Record<string, string> = {
     '/asistente-de-ventas': 'Asistente de Ventas',
     '/integraciones': 'Integraciones',
     '/campanas': 'Campañas',
+    '/administracion/contactos': 'Borrado de contactos',
 };
 
 const NAV_ICONS: Record<CustomerNavItemId, typeof LayoutDashboard> = {
@@ -58,7 +61,7 @@ const NAV_ICONS: Record<CustomerNavItemId, typeof LayoutDashboard> = {
 export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
     const { pathname } = useLocation();
     const navigate = useNavigate();
-    const { role, user, signOut, accessState, isAdminViewingAs } = useAuth();
+    const { role, user, signOut, accessState, isAdminViewingAs, internalRoles } = useAuth();
     // Un platform_admin viendo un negocio ("Ver dashboard") debe ver el sidebar
     // completo tal cual lo vería ese negocio, sin importar que platform_admin no
     // sea company_owner/company_admin.
@@ -66,6 +69,10 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
     const trialActive = accessState?.status === 'trial_active';
     const viewedOrganizationName = getAdminViewTarget()?.organizationName ?? 'este negocio';
     const pageTitle = PAGE_TITLES[pathname] ?? 'SimpliaLeads';
+    const canPurgeContacts = isAdminViewingAs && (
+        hasInternalCapability(internalRoles, 'manage_operations')
+        || hasInternalCapability(internalRoles, 'manage_clients')
+    );
 
     const handleExitAdminView = () => {
         setAdminViewTarget(null);
@@ -118,6 +125,28 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                             </SidebarMenu>
                         </SidebarGroupContent>
                     </SidebarGroup>
+                    {canPurgeContacts && (
+                        <SidebarGroup className="border-t border-sidebar-border pt-3">
+                            <SidebarGroupLabel>Herramientas de Simplia</SidebarGroupLabel>
+                            <SidebarGroupContent>
+                                <SidebarMenu>
+                                    <SidebarMenuItem>
+                                        <SidebarMenuButton
+                                            asChild
+                                            isActive={pathname === '/administracion/contactos'}
+                                            tooltip="Borrado de contactos"
+                                            size="lg"
+                                        >
+                                            <Link to="/administracion/contactos">
+                                                <UserRoundX />
+                                                <span>Borrado de contactos</span>
+                                            </Link>
+                                        </SidebarMenuButton>
+                                    </SidebarMenuItem>
+                                </SidebarMenu>
+                            </SidebarGroupContent>
+                        </SidebarGroup>
+                    )}
                 </SidebarContent>
 
                 <SidebarFooter className="border-t p-3">

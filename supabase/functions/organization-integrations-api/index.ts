@@ -2729,40 +2729,71 @@ serve(async (req) => {
 
         if (action === "admin_search_contact_purge_candidates") {
             const query = cleanText(body.query);
-            if (query.length < 2) {
+            const offset = Math.max(0, Math.trunc(Number(body.offset) || 0));
+            if (query.length === 1) {
                 return jsonResponse({ ok: false, error: "Escribe al menos 2 caracteres o un ID completo." }, { status: 400 });
             }
+            if (!adminViewOrganizationId || profile.organizationId !== adminViewOrganizationId) {
+                return jsonResponse({ ok: false, error: "Entra primero al negocio desde Entrar como administrador." }, { status: 403 });
+            }
+            const pageSize = 20;
             const { data, error } = await supabase.rpc("admin_search_contact_purge_candidates" as never, {
+                p_organization_id: profile.organizationId,
                 p_query: query,
-                p_limit: 20,
+                p_limit: pageSize + 1,
+                p_offset: offset,
             } as never);
             if (error) throw new Error(error.message);
-            return jsonResponse({ ok: true, items: (data ?? []) as UnknownRecord[] });
+            const rows = (data ?? []) as UnknownRecord[];
+            const hasMore = rows.length > pageSize;
+            return jsonResponse({
+                ok: true,
+                items: rows.slice(0, pageSize),
+                nextOffset: hasMore ? offset + pageSize : null,
+            });
         }
 
         if (action === "admin_preview_contact_purge") {
-            const organizationId = cleanText(body.organizationId);
             const chatwootContactId = normalizeAccountId(body.chatwootContactId);
-            if (!organizationId || !chatwootContactId) {
-                return jsonResponse({ ok: false, error: "organizationId y chatwootContactId son obligatorios." }, { status: 400 });
+            if (!adminViewOrganizationId || profile.organizationId !== adminViewOrganizationId) {
+                return jsonResponse({ ok: false, error: "Entra primero al negocio desde Entrar como administrador." }, { status: 403 });
+            }
+            if (!chatwootContactId) {
+                return jsonResponse({ ok: false, error: "chatwootContactId es obligatorio." }, { status: 400 });
             }
             const { data, error } = await supabase.rpc("preview_contact_purge" as never, {
-                p_organization_id: organizationId,
+                p_organization_id: profile.organizationId,
                 p_chatwoot_contact_id: chatwootContactId,
             } as never);
             if (error) throw new Error(error.message);
-            return jsonResponse({ ok: true, preview: (data ?? {}) as UnknownRecord });
+            const { data: profileData, error: profileError } = await supabase.rpc("get_contact_purge_profile" as never, {
+                p_organization_id: profile.organizationId,
+                p_chatwoot_contact_id: chatwootContactId,
+            } as never);
+            if (profileError) throw new Error(profileError.message);
+            const purgeProfile = (profileData ?? {}) as UnknownRecord;
+            return jsonResponse({
+                ok: true,
+                preview: {
+                    ...((data ?? {}) as UnknownRecord),
+                    leadProfile: purgeProfile.leadProfile ?? null,
+                    latestConversation: purgeProfile.latestConversation ?? null,
+                },
+            });
         }
 
         if (action === "admin_request_contact_purge") {
-            const organizationId = cleanText(body.organizationId);
             const chatwootContactId = normalizeAccountId(body.chatwootContactId);
             const confirmation = cleanText(body.confirmation);
             const stepUpChallengeId = cleanText(body.stepUpChallengeId);
             const reason = cleanText(body.reason);
-            if (!organizationId || !chatwootContactId) {
+            if (!adminViewOrganizationId || profile.organizationId !== adminViewOrganizationId) {
+                return jsonResponse({ ok: false, error: "Entra primero al negocio desde Entrar como administrador." }, { status: 403 });
+            }
+            if (!chatwootContactId) {
                 return jsonResponse({ ok: false, error: "El contacto de destino es inválido." }, { status: 400 });
             }
+            const organizationId = profile.organizationId;
             if (confirmation !== `BORRAR ${chatwootContactId}`) {
                 return jsonResponse({ ok: false, error: `Escribe exactamente BORRAR ${chatwootContactId}.` }, { status: 400 });
             }

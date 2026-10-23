@@ -40,6 +40,7 @@ const OnboardingBreRoute = lazy(() => import("@/features/onboarding-bre/ui/Onboa
     .then((module) => ({ default: module.OnboardingBreRoute })));
 const AdminPortalPage = lazy(() => import("@/features/admin/ui/AdminPortalPage"));
 const AdminOrgDashboardView = lazy(() => import("@/features/admin/ui/AdminOrgDashboardView"));
+const AdminContactPurgePage = lazy(() => import("@/features/admin/ui/AdminContactPurgePage"));
 
 const RouteFallback = () => (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background text-sm text-muted-foreground" role="status" aria-live="polite">
@@ -127,6 +128,14 @@ export const AppRouter = () => (
                     element={
                         <ProtectedRoute>
                             <AdminOrgDashboardView />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/administracion/contactos"
+                    element={
+                        <ProtectedRoute allowedRoles={['platform_admin']}>
+                            <CustomerAppShell><AdminContactPurgePage /></CustomerAppShell>
                         </ProtectedRoute>
                     }
                 />

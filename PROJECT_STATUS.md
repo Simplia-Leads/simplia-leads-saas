@@ -1751,13 +1751,21 @@ se publicó prompt+matcher v1 y la revisión técnica quedó `approved` el
 ya usan el snapshot publicado; no hace falta volver a regenerar para probar esta
 versión.
 
-## 49. Borrado integral de contactos desde el portal interno (2026-10-22)
+## 49. Borrado integral de contactos dentro del negocio (2026-10-22)
 
-Se agregó `/admin > Operación > Borrado de contactos`, visible únicamente para
-staff con `manage_operations` o `manage_clients`. Permite buscar globalmente por
-nombre, correo, teléfono, identificador, ID de contacto o ID de conversación,
-previsualizar todo el alcance y solicitar un borrado integral. No existe una
-variante de «solo historial».
+La herramienta vive dentro de la app del negocio abierto mediante `Entrar como
+administrador`, en `Herramientas de Simplia > Borrado de contactos`. No aparece
+en `/admin > Operación` ni para usuarios del negocio. Solo staff con
+`manage_operations` o `manage_clients` puede verla. El backend resuelve el
+negocio exclusivamente desde el contexto view-as y no confía en un
+`organizationId` enviado por la pantalla.
+
+La vista carga automáticamente 20 contactos del más reciente al más antiguo y
+pagina al hacer scroll. La búsqueda recorre el negocio completo por nombre,
+correo, teléfono, identificador, ID de contacto o ID de conversación. Al
+seleccionar muestra datos del lead, atributos y resumen del chat más reciente,
+pero no carga el historial de mensajes. Después permite previsualizar todo el
+alcance y solicitar un borrado integral. No existe una variante de «solo historial».
 
 La acción es N3: confirmación exacta `BORRAR <ID>`, motivo, step-up MFA y
 aprobación maker/checker de otra persona. Al ejecutarse elimina primero el
@@ -1769,7 +1777,8 @@ enlace al evento eliminado.
 
 `cw.contact_purge_tombstones` guarda únicamente IDs técnicos e impide que una
 sincronización concurrente reviva al contacto. El smoke remoto con una
-organización/contacto sintéticos pasó 17 aserciones, incluido el bloqueo por un
+dos organizaciones/contactos sintéticos pasó 21 aserciones, incluido el aislamiento
+entre negocios, el listado reciente, la ficha del lead, el bloqueo por un
 pago finalizado y el intento de
 reingesta atrasada; el fixture se limpió por completo y no se tocó ningún
 contacto real. Manual funcional, técnico y operativo:

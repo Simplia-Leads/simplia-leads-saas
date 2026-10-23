@@ -53,7 +53,7 @@ const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: strin
     },
     operations: {
         title: "Operación",
-        description: "Supervisa proveedores, incidentes y operaciones críticas sobre datos de SimpliaLeads.",
+        description: "Supervisa proveedores, incidentes y avisos operativos de SimpliaLeads.",
     },
     marketing: {
         title: "Marketing",
@@ -85,7 +85,6 @@ export const AdminPortalPage = () => {
     const canSeeSupport = hasInternalCapability(internalRoles, "manage_support")
         || hasInternalCapability(internalRoles, "agent_support");
     const canSeeOperations = hasInternalCapability(internalRoles, "manage_operations")
-        || hasInternalCapability(internalRoles, "manage_clients")
         || hasInternalCapability(internalRoles, "view_analytics");
     const canSeeMarketing = hasInternalCapability(internalRoles, "manage_marketing")
         || hasInternalCapability(internalRoles, "operate_marketing")

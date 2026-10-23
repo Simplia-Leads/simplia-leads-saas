@@ -1,6 +1,6 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 2.1 (incluye el borrado integral de contactos como acción crítica N3)
+**Versión:** 2.2 (ubica el borrado integral dentro del negocio abierto con view-as)
 **Fecha:** 2026-10-22
 **Estado:** Fases A, B, C, D, E y F completas y cerradas. No queda ninguna fase pendiente del plan original.
 
@@ -20,6 +20,7 @@
 | 1.9 | 2026-08-28 | Fase E completa: módulo de Marketing (esquema, backend `marketing-api`, frontend). Documentado en su propio manual, `docs/campaigns/MARKETING_INTERNO_SIMPLIALEADS.md` — este documento solo referencia dónde vive. Ver §21. |
 | 2.0 | 2026-08-28 | Cierre real de `marketing_admin`/`marketing_operator` contra `marketing-api`: 20/20 verificaciones en producción (§20 corregido, §22 nuevo). La v1.9 había dado por hecho ese cierre sin evidencia propia — quedaba solo lo verificado en el manual de Marketing a nivel de motor de aprobación, no por rol. Con esto, los 11 roles internos quedan verificados conductualmente contra al menos una acción real. |
 | 2.1 | 2026-10-22 | `purge_contact` se integra al motor maker/checker: la solicitud exige `manage_operations` o `manage_clients`, MFA fresco y otra persona con `approve_critical_action`; la ejecución se enruta a `organization-integrations-api`. Ver `docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md`. |
+| 2.2 | 2026-10-22 | La superficie se mueve desde Operación global hacia la app del negocio en modo view-as. Listado, búsqueda, ficha y solicitud quedan obligatoriamente aislados a la organización del encabezado administrativo. |
 
 ## 1. Por qué existe
 

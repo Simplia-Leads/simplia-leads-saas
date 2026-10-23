@@ -39,6 +39,39 @@ export interface AdminContactPurgeCandidate {
     lastActivityAt: string | null;
     conversationIds: number[];
     conversationCount: number;
+    latestConversationId: number | null;
+    latestConversationStatus: string | null;
+    latestChannel: string | null;
+    latestInboxName: string | null;
+}
+
+export interface AdminContactPurgePage {
+    items: AdminContactPurgeCandidate[];
+    nextOffset: number | null;
+}
+
+export interface AdminContactPurgeLeadProfile {
+    contactId: number;
+    name: string | null;
+    email: string | null;
+    phoneNumber: string | null;
+    identifier: string | null;
+    availabilityStatus: string | null;
+    additionalAttributes: Record<string, unknown>;
+    customAttributes: Record<string, unknown>;
+}
+
+export interface AdminContactPurgeConversationProfile {
+    conversationId: number;
+    status: string | null;
+    channel: string | null;
+    inboxName: string | null;
+    labels: string[];
+    businessStage: string | null;
+    lastActivityAt: string | null;
+    additionalAttributes: Record<string, unknown>;
+    customAttributes: Record<string, unknown>;
+    contactCustomAttributes: Record<string, unknown>;
 }
 
 export interface AdminContactPurgePreview {
@@ -55,6 +88,8 @@ export interface AdminContactPurgePreview {
     finalizedPayments: number;
     issuedDocuments: number;
     blockedByFinancialRecords: boolean;
+    leadProfile: AdminContactPurgeLeadProfile | null;
+    latestConversation: AdminContactPurgeConversationProfile | null;
 }
 
 export type AdminSubscriptionStatus = "active" | "past_due" | "suspended" | "canceled";

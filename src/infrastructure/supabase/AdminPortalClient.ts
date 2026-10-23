@@ -3,6 +3,7 @@ import type { OrganizationIntegrationsStatus } from "@/infrastructure/supabase/O
 import type {
     AdminBillingPeriodRow,
     AdminContactPurgeCandidate,
+    AdminContactPurgePage,
     AdminContactPurgePreview,
     AdminDiscountRow,
     AdminPlanRow,
@@ -317,6 +318,10 @@ interface RawContactPurgeCandidate {
     last_activity_at: string | null;
     conversation_ids: Array<number | string> | null;
     conversation_count: number | string;
+    latest_conversation_id: number | string | null;
+    latest_conversation_status: string | null;
+    latest_channel: string | null;
+    latest_inbox_name: string | null;
 }
 
 const mapContactPurgeCandidate = (row: RawContactPurgeCandidate): AdminContactPurgeCandidate => ({
@@ -331,24 +336,33 @@ const mapContactPurgeCandidate = (row: RawContactPurgeCandidate): AdminContactPu
     lastActivityAt: row.last_activity_at,
     conversationIds: (row.conversation_ids ?? []).map(Number).filter(Number.isFinite),
     conversationCount: Number(row.conversation_count),
+    latestConversationId: row.latest_conversation_id == null ? null : Number(row.latest_conversation_id),
+    latestConversationStatus: row.latest_conversation_status,
+    latestChannel: row.latest_channel,
+    latestInboxName: row.latest_inbox_name,
 });
 
-export const adminSearchContactPurgeCandidates = async (query: string): Promise<AdminContactPurgeCandidate[]> => {
-    const result = await invokeAuthenticatedFunction<BaseResponse & { items: RawContactPurgeCandidate[] }>(FUNCTION_NAME, {
+export const adminSearchContactPurgeCandidates = async (
+    query: string,
+    offset = 0,
+): Promise<AdminContactPurgePage> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { items: RawContactPurgeCandidate[]; nextOffset: number | null }>(FUNCTION_NAME, {
         action: "admin_search_contact_purge_candidates",
         query,
+        offset,
     });
     if (!result.ok) throw new Error(result.error || "No se pudieron buscar contactos.");
-    return (result.items ?? []).map(mapContactPurgeCandidate);
+    return {
+        items: (result.items ?? []).map(mapContactPurgeCandidate),
+        nextOffset: typeof result.nextOffset === "number" ? result.nextOffset : null,
+    };
 };
 
 export const adminPreviewContactPurge = async (
-    organizationId: string,
     chatwootContactId: number,
 ): Promise<AdminContactPurgePreview> => {
     const result = await invokeAuthenticatedFunction<BaseResponse & { preview: AdminContactPurgePreview }>(FUNCTION_NAME, {
         action: "admin_preview_contact_purge",
-        organizationId,
         chatwootContactId,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo calcular el alcance del borrado.");
@@ -356,7 +370,6 @@ export const adminPreviewContactPurge = async (
 };
 
 export const adminRequestContactPurge = async (
-    organizationId: string,
     chatwootContactId: number,
     confirmation: string,
     stepUpChallengeId: string,
@@ -364,7 +377,6 @@ export const adminRequestContactPurge = async (
 ): Promise<PendingApproval> => {
     const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
         action: "admin_request_contact_purge",
-        organizationId,
         chatwootContactId,
         confirmation,
         stepUpChallengeId,
