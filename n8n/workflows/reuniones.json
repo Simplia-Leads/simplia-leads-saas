@@ -6845,7 +6845,7 @@
         [
           {
             "index": 0,
-            "node": "VERIFY_CHATWOOT_SIGNATURE",
+            "node": "BILLING_AUTOMATION_ALLOWED",
             "type": "main"
           }
         ],
@@ -8409,6 +8409,29 @@
             "type": "main"
           }
         ]
+      ]
+    },
+    "BILLING_AUTOMATION_ALLOWED": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "VERIFY_CHATWOOT_SIGNATURE",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "SUBSCRIPTION_AUTOMATION_BLOCKED",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "SUBSCRIPTION_AUTOMATION_BLOCKED": {
+      "main": [
+        []
       ]
     }
   },
@@ -11743,7 +11766,7 @@
         "options": {
           "queryReplacement": "={{ [ String($('Webhook').first().json.query?.integration ?? ''), String($('Webhook').first().json.body?.account?.id ?? '') ] }}"
         },
-        "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  coalesce(sp.emoji_mode, 'moderate') as emoji_mode,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_bot_webhook_secret') as chatwoot_bot_webhook_secret,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\n  coalesce(mcc.enabled, false) as meta_capi_enabled,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(nullif(ons.doubts_email, ''), nullif(ons.bot_events_email, '')) as handoff_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  coalesce(p.response_wait_seconds, 90) as response_wait_seconds,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog,\n  (select decrypted_secret from vault.decrypted_secrets\n   where name = 'qualification_runtime_shared_secret') as bot_runtime_secret,\n  coalesce((select stage from public.qualification_runtime_rollouts qrr\n   where qrr.organization_id = oca.organization_id), 'enforce') as qualification_stage\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.organization_id = oca.organization_id\nleft join cw.meta_ads_configs mac\n  on mac.organization_id = oca.organization_id\nleft join bre.style_preferences sp on sp.project_id = p.id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = nullif($2::text, '')::bigint\n  and (\n    oca.webhook_route_token::text = nullif($1::text, '')\n    or (\n      nullif($1::text, '') is null\n      and (\n        select count(*)\n        from public.organization_chatwoot_accounts x\n        where x.chatwoot_account_id = nullif($2::text, '')::bigint\n      ) = 1\n    )\n  )\norder by p.created_at asc\nlimit 1;\n"
+        "query": "select\n  rtrim(coalesce(oca.chatwoot_base_url, 'https://app.chatwoot.com'), '/') || '/api/v1/accounts/' || oca.chatwoot_account_id || '/' as url_chatwoot,\n  p.id as project_id,\n  coalesce(sp.emoji_mode, 'moderate') as emoji_mode,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_api_token') as chatwoot_api_token,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_bot_webhook_secret') as chatwoot_bot_webhook_secret,\n  public.organization_plan_tier(oca.organization_id) as plan_tier,\n  (select s.status\n     from public.organization_subscriptions s\n    where s.organization_id = oca.organization_id\n    order by s.updated_at desc\n    limit 1) as subscription_status,\n  public.can_run_organization_automation(oca.organization_id) as billing_automation_allowed,\n  public.get_organization_secret(oca.organization_id, 'openai_api_key_bot') as openai_api_key_bot,\n  public.get_organization_secret(oca.organization_id, 'chatwoot_webhook_secret') as chatwoot_webhook_secret,\n  mcc.dataset_id as meta_capi_dataset_id,\n  coalesce(mcc.enabled, false) as meta_capi_enabled,\n  mcc.event_source_url as meta_event_source_url,\n  mcc.system_name as meta_system_name,\n  mac.ad_account_id as meta_ads_account_id,\npublic.get_organization_secret(oca.organization_id, 'meta_ads_access_token') as meta_ads_access_token,\n  oca.organization_id,\n  o.name as organization_name,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_id')     as google_client_id,\n  public.get_organization_secret(oca.organization_id, 'google_calendar_client_secret') as google_client_secret,\n  public.get_organization_secret(oca.organization_id, 'google_oauth_refresh_token')    as google_refresh_token,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_id')          as microsoft_client_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_client_secret')      as microsoft_client_secret,\n  public.get_organization_secret(oca.organization_id, 'microsoft_tenant_id')          as microsoft_tenant_id,\n  public.get_organization_secret(oca.organization_id, 'microsoft_oauth_refresh_token') as microsoft_refresh_token,\n  coalesce(oip.email_provider, 'google')    as email_provider,\n  coalesce(oip.calendar_provider, 'google') as calendar_provider,\n  ons.bot_events_email                     as notification_email,\n  coalesce(ons.error_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')        as error_email,\n  coalesce(nullif(ons.doubts_email, ''), nullif(ons.bot_events_email, '')) as handoff_email,\n  coalesce(ons.doubts_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')       as doubts_email,\n  coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com') as cancellation_email,\n  coalesce(ons.notify_appointments, true)  as notify_appointments,\n  coalesce(ons.notify_doubts, true)        as notify_doubts,\n  p.bot_enabled,\n  coalesce(p.response_wait_seconds, 90) as response_wait_seconds,\n  -- Zona horaria REAL del negocio (la que configuro en su agenda). NO confundir\n  -- con service_hours_timezone, que es la del horario de atencion del bot: usar\n  -- esa dejaba el evento de Calendar corrido varias horas cuando el negocio\n  -- opera en otro pais que el solicitante. Ver N8N_WORKFLOW.md 13.\n  -- Cupos por bloque configurados en el onboarding. Sin esta columna el nodo\n  -- \"Does that appointment already exist?\" no puede contar y se comporta como\n  -- si el cupo fuera 1 siempre, rechazando solicitantes con huecos libres.\n  coalesce(ac.capacity_per_slot, 1) as capacity_per_slot,\n  coalesce(ac.timezone, sh.timezone, 'America/Guayaquil') as business_timezone,\n  (sh.project_id is not null) as service_hours_configured,\n  coalesce(sh.timezone, 'America/Guayaquil') as service_hours_timezone,\n  coalesce(sh.monday_enabled, false) as service_hours_monday_enabled,\n  sh.monday_start as service_hours_monday_start,\n  sh.monday_end as service_hours_monday_end,\n  coalesce(sh.tuesday_enabled, false) as service_hours_tuesday_enabled,\n  sh.tuesday_start as service_hours_tuesday_start,\n  sh.tuesday_end as service_hours_tuesday_end,\n  coalesce(sh.wednesday_enabled, false) as service_hours_wednesday_enabled,\n  sh.wednesday_start as service_hours_wednesday_start,\n  sh.wednesday_end as service_hours_wednesday_end,\n  coalesce(sh.thursday_enabled, false) as service_hours_thursday_enabled,\n  sh.thursday_start as service_hours_thursday_start,\n  sh.thursday_end as service_hours_thursday_end,\n  coalesce(sh.friday_enabled, false) as service_hours_friday_enabled,\n  sh.friday_start as service_hours_friday_start,\n  sh.friday_end as service_hours_friday_end,\n  coalesce(sh.saturday_enabled, false) as service_hours_saturday_enabled,\n  sh.saturday_start as service_hours_saturday_start,\n  sh.saturday_end as service_hours_saturday_end,\n  coalesce(sh.sunday_enabled, false) as service_hours_sunday_enabled,\n  sh.sunday_start as service_hours_sunday_start,\n  sh.sunday_end as service_hours_sunday_end,\n  -- Valores canonicos que el arbol de preguntas filtro puede escribir en\n  -- producto_interes. Sin esta lista el extractor no tiene contra que\n  -- normalizar y acaba guardando la prosa del modelo. Ver N8N_WORKFLOW.md 23.\n  -- Se sirve como TEXTO (json_agg(...)::text) a proposito: una lista con comas\n  -- dentro de una expresion de n8n ya nos mordio una vez con queryReplacement.\n  -- Valores canonicos del negocio: los que captura el arbol de preguntas\n  -- filtro Y los nombres de las fichas activas del catalogo. La union cubre\n  -- los cuatro escenarios (catalogo+arbol, solo catalogo, solo arbol, ninguno):\n  -- sin ella, un negocio con catalogo pero sin arbol no tenia contra que\n  -- emparejar y su producto nunca se detectaba. Se sirve como TEXTO a\n  -- proposito: una lista con comas dentro de una expresion de n8n ya nos\n  -- mordio con queryReplacement.\n  coalesce((\n    select json_agg(distinct valor)::text from (\n      select trim(qo.capture_value) as valor\n        from bre.qualifying_options qo\n       where qo.project_id = p.id\n         and qo.capture_variable = 'producto_interes'\n         and nullif(trim(qo.capture_value), '') is not null\n      union\n      select trim(ci.name) as valor\n        from bre.catalog_items ci\n       where ci.project_id = p.id\n         and ci.is_active\n         and nullif(trim(ci.name), '') is not null\n    ) valores\n  ), '[]') as producto_valores,\n  exists (select 1 from bre.catalog_chunks cc where cc.project_id = p.id) as has_catalog,\n  (select decrypted_secret from vault.decrypted_secrets\n   where name = 'qualification_runtime_shared_secret') as bot_runtime_secret,\n  coalesce((select stage from public.qualification_runtime_rollouts qrr\n   where qrr.organization_id = oca.organization_id), 'enforce') as qualification_stage\nfrom public.organization_chatwoot_accounts oca\njoin bre.projects p\n  on p.organization_id = oca.organization_id\njoin public.organizations o\n  on o.id = oca.organization_id\nleft join cw.meta_capi_configs mcc\n  on mcc.organization_id = oca.organization_id\nleft join cw.meta_ads_configs mac\n  on mac.organization_id = oca.organization_id\nleft join bre.style_preferences sp on sp.project_id = p.id\nleft join bre.service_hours sh\n  on sh.project_id = p.id\nleft join bre.agenda_configs ac\n  on ac.project_id = p.id\nleft join public.organization_notification_settings ons\n  on ons.organization_id = oca.organization_id\nleft join public.organization_integration_providers oip\n  on oip.organization_id = oca.organization_id\nwhere oca.chatwoot_account_id = nullif($2::text, '')::bigint\n  and (\n    oca.webhook_route_token::text = nullif($1::text, '')\n    or (\n      nullif($1::text, '') is null\n      and (\n        select count(*)\n        from public.organization_chatwoot_accounts x\n        where x.chatwoot_account_id = nullif($2::text, '')::bigint\n      ) = 1\n    )\n  )\norder by p.created_at asc\nlimit 1;\n"
       },
       "position": [
         320,
@@ -13370,6 +13393,55 @@
       "retryOnFail": true,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2
+    },
+    {
+      "id": "billing-automation-gate-reuniones",
+      "name": "BILLING_AUTOMATION_ALLOWED",
+      "notes": "Corta el bot antes de cualquier respuesta o integración cuando la suscripción está suspendida/cancelada. SL-PMO-007.",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "billing-automation-allowed-reuniones",
+              "leftValue": "={{ $json.billing_automation_allowed }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        656,
+        3152
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "billing-automation-blocked-reuniones",
+      "name": "SUBSCRIPTION_AUTOMATION_BLOCKED",
+      "notes": "Fin deliberado y auditable. No responde, no marca la conversación y no llama OpenAI, correo, calendario ni Meta.",
+      "parameters": {
+        "jsCode": "// SL-PMO-007: una suscripción suspendida/cancelada conserva el historial\n// en Chatwoot, pero no ejecuta ninguna automatización del negocio.\nreturn [{ json: {\n  blocked: true,\n  reason: 'subscription_suspended',\n  organization_id: String($json.organization_id || ''),\n  project_id: String($json.project_id || ''),\n  subscription_status: String($json.subscription_status || 'missing'),\n  stopped_at: new Date().toISOString(),\n} }];"
+      },
+      "position": [
+        880,
+        3344
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
     }
   ],
   "pinData": {

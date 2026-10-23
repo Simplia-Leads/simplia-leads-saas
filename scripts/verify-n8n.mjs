@@ -178,9 +178,12 @@ const REGLAS = [
         id: "§53 sin negocio resuelto el flujo se detiene (y alerta solo en entrantes)",
         ambos: true,
         porque: "Un webhook sin negocio identificable nunca debe seguir con datos vacíos o ajenos. Solo un mensaje ENTRANTE sin negocio es alarma real: los salientes del propio bot también pasan por Resolve Business.",
-        // Desde §56 la rama true pasa por VERIFY_CHATWOOT_SIGNATURE antes de Variables.
+        // Desde §64 la rama resuelta pasa primero por la compuerta de cobranza;
+        // solo una suscripción operable llega a firma y Variables.
         check: (w) => w.connections?.["Resolve Business"]?.main?.[0]?.[0]?.node === "BUSINESS_RESOLVED_GATE"
-            && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[0]?.[0]?.node === "VERIFY_CHATWOOT_SIGNATURE"
+            && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[0]?.[0]?.node === "BILLING_AUTOMATION_ALLOWED"
+            && w.connections?.BILLING_AUTOMATION_ALLOWED?.main?.[0]?.[0]?.node === "VERIFY_CHATWOOT_SIGNATURE"
+            && w.connections?.BILLING_AUTOMATION_ALLOWED?.main?.[1]?.[0]?.node === "SUBSCRIPTION_AUTOMATION_BLOCKED"
             && w.connections?.VERIFY_CHATWOOT_SIGNATURE?.main?.[0]?.[0]?.node === "Variables"
             && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[1]?.[0]?.node === "UNRESOLVED_INCOMING?"
             && w.connections?.["UNRESOLVED_INCOMING?"]?.main?.[0]?.[0]?.node === "Webhook sin negocio identificable"
@@ -834,6 +837,26 @@ const REGLAS = [
                 && /El runtime es el dueño exclusivo de las preguntas filtro/.test(build)
                 && /Antes de P1 el modelo solo informa/.test(parse)
                 && !/cotiz\|agend\|reserv\|asesor/.test(advance);
+        },
+    },
+    {
+        id: "§64 suspensión de cobranza corta toda automatización del negocio",
+        ambos: true,
+        porque: "2026-10-23: recordatorios, mora y suspensión solo pueden activarse cuando citas/reuniones consultan can_run_organization_automation antes de responder, usar OpenAI, enviar correo, tocar calendario o disparar Meta.",
+        check: (w) => {
+            const resolve = nodo(w, "Resolve Business");
+            const gate = nodo(w, "BILLING_AUTOMATION_ALLOWED");
+            const blocked = nodo(w, "SUBSCRIPTION_AUTOMATION_BLOCKED");
+            const resolvedTargets = w.connections?.BUSINESS_RESOLVED_GATE?.main?.[0] ?? [];
+            const allowedTargets = w.connections?.BILLING_AUTOMATION_ALLOWED?.main ?? [];
+            return /can_run_organization_automation/.test(resolve.parameters.query ?? "")
+                && /billing_automation_allowed/.test(resolve.parameters.query ?? "")
+                && gate.type === "n8n-nodes-base.if"
+                && /subscription_suspended/.test(blocked.parameters.jsCode ?? "")
+                && resolvedTargets.some((edge) => edge.node === "BILLING_AUTOMATION_ALLOWED")
+                && allowedTargets?.[0]?.[0]?.node === "VERIFY_CHATWOOT_SIGNATURE"
+                && allowedTargets?.[1]?.[0]?.node === "SUBSCRIPTION_AUTOMATION_BLOCKED"
+                && (w.connections?.SUBSCRIPTION_AUTOMATION_BLOCKED?.main?.[0] ?? []).length === 0;
         },
     },
     {

@@ -473,7 +473,7 @@ Reorganizado el 2026-07-14 de un layout plano de 2-3 pestañas a **4 módulos** 
 
 **Bug real encontrado en la revisión final de esta reorganización**: los 3 módulos que tocan pagos iniciales (Activaciones → Revisión de pago, y el nuevo Facturas) reutilizan el mismo `PaymentReviewDialog.tsx`, y la acción que antes listaba pagos (`admin_list_pending_payments`) pasó a devolver **todos** los estados por defecto (antes excluía `approved` — por eso un pago ya aprobado nunca aparecía y el problema era invisible). La combinación dejó reaprobar un pago ya `approved` a un clic de distancia en dos pestañas distintas, lo que duplicaba el `tax_documents` (registro SRI) y reenviaba el correo de acceso/registro a un cliente que ya se había registrado. Corregido con un guard doble: `reviewPayment` en `payments-onboarding-api` rechaza server-side cualquier revisión sobre un pago ya `approved`, y `PaymentReviewDialog` deshabilita los 3 botones de acción en ese estado. `rejected`/`requires_information` siguen siendo revisables — el reintento del cliente abre un `payment_intents` nuevo (`createManualBankPayment`), así que nunca reutiliza uno ya aprobado.
 
-**Correos transaccionales y recuperación de una revisión (2026-10-23):** `sendAuditedBillingEmail` ya no confunde los correos producidos por una acción explícita (comprobante recibido, pedir información, rechazo o aprobación) con la cadencia automática de cobranza. `transactional_notifications_enabled=true` permite esos mensajes aunque `notifications_enabled=false` y `dry_run=true`; recordatorios, mora y suspensión continúan apagados. Una entrega legacy `suppressed` puede reanudarse con **"Reenviar correo"**, manteniendo idempotentes los estados `processing`/`sent`/`delivered`. Si "Pedir info" fue accidental, **"Reabrir revisión"** llama a `admin_reopen_payment_review_state`: restaura intent/comprobante, libera solo la pausa correctiva y vuelve a crear la pausa `proof_pending`; no emite correo ni salta la aprobación maker/checker.
+**Correos transaccionales y recuperación de una revisión (2026-10-23):** `sendAuditedBillingEmail` ya no confunde los correos producidos por una acción explícita (comprobante recibido, pedir información, rechazo o aprobación) con la cadencia automática de cobranza. `transactional_notifications_enabled=true` permite esos mensajes de forma independiente. La cadencia automática quedó activada más tarde el mismo día mediante `20261023180000`: recordatorios y alertas de consumo por SES, mora D+1 y suspensión D+8 (`notifications_enabled=true`, `suspension_v2_enabled=true`, `dry_run=false`). Una entrega legacy `suppressed` puede reanudarse con **"Reenviar correo"**, manteniendo idempotentes los estados `processing`/`sent`/`delivered`. Si "Pedir info" fue accidental, **"Reabrir revisión"** llama a `admin_reopen_payment_review_state`: restaura intent/comprobante, libera solo la pausa correctiva y vuelve a crear la pausa `proof_pending`; no emite correo ni salta la aprobación maker/checker.
 
 ### 13.6 Wipe y bootstrap del primer platform_admin
 
@@ -610,8 +610,8 @@ Estado vigente: **implementado y desplegado; contenido audiovisual pendiente de 
 
 ## 17. Cobranzas recurrentes v2 y notificaciones (SL-PMO-007, 2026-07-25)
 
-Estado del repositorio: **implementado con feature flags apagados; no desplegado ni habilitado
-para cobros automáticos**. La fuente funcional canónica es
+Estado vigente: **recordatorios, mora y suspensión automática habilitados en producción desde
+2026-10-23; PayPhone recurrente/tokenizado e inbound por correo continúan apagados**. La fuente funcional canónica es
 `docs/business/SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.1.md`.
 
 - Política calendario `America/Guayaquil`: D-7/D-3/D-1 preventivos, D0 definitivo,
@@ -637,14 +637,15 @@ para cobros automáticos**. La fuente funcional canónica es
   La reactivación solo ocurre si `metadata.billing_dunning=true`; una suspensión manual no
   se pisa.
 - `send-scheduled-reports` omite organizaciones suspendidas/canceladas. La base expone
-  `can_run_organization_automation()` para que n8n corte bot/follow-ups/Meta CAPI; la
-  edición externa de ambos workflows aún requiere despliegue y smoke test según
-  `N8N_WORKFLOW.md`.
-- `billing_collection_features` nace con correo, suspensión v2, inbound, PayPhone mensual y
-  tokenización en `false`, más `dry_run=true`. PayPhone mensual exige proxy/VPS y Confirm
-  server-side real; tokenización exige además aprobación formal, consentimiento auditable,
-  token en Vault y matriz de errores. Ningún flag debe habilitarse con el estado técnico
-  actual.
+  `can_run_organization_automation()` y ambos workflows n8n (`citas` y `reuniones`) ya
+  consultan ese valor antes de firma, respuesta, OpenAI, correo, calendario o Meta: el branch
+  bloqueado finaliza con `subscription_suspended` sin modificar la conversación.
+- `billing_collection_features` nació apagado. `20261023180000` activó únicamente
+  `notifications_enabled`, `transactional_notifications_enabled` y `suspension_v2_enabled`,
+  con `dry_run=false`, después de un dry-run productivo sin candidatos ni saldos vencidos.
+  `inbound_proof_enabled`, PayPhone mensual y tokenización permanecen en `false`: PayPhone
+  mensual todavía exige proxy/VPS ecuatoriano y Confirm server-side; tokenización exige además
+  aprobación formal, consentimiento auditable, token en Vault y matriz de errores.
 - `support-api` versión 2 está activa y responde correctamente a preflight `OPTIONS`, resolviendo el bloqueo CORS observado desde Cloudflare.
 - `support-api` filtra contenido cliente a `published` y `audience_roles`; las acciones `admin_*` exigen `platform_admin`. La activación de Videos guía exige 12 videos publicados con URL válida de Loom; la de FAQs (activa desde el 29-07-2026) exige 2 FAQs publicadas por categoría mínima.
 - `/admin` incorpora `Soporte`: Resumen, Tickets, Canales y Contenido. Los tickets usan P0-P3, estados canónicos, SLA L-V 09:00-18:00 `America/Guayaquil`, responsables, notas, adjuntos privados y clasificación de aprendizaje.

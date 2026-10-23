@@ -9,6 +9,7 @@ const webhook = read("supabase/functions/billing-email-webhook/index.ts");
 const paymentsApi = read("supabase/functions/payments-onboarding-api/index.ts");
 const auditedBillingEmail = read("supabase/functions/_shared/audited-billing-email.ts");
 const transactionalMigration = read("supabase/migrations/20261023150000_billing_transactional_email_and_review_reopen.sql");
+const activationMigration = read("supabase/migrations/20261023180000_enable_billing_collections_automation.sql");
 const reports = read("supabase/functions/send-scheduled-reports/index.ts");
 const protectedRoute = read("src/components/ProtectedRoute.tsx");
 const paymentReviewDialog = read("src/features/admin/ui/PaymentReviewDialog.tsx");
@@ -133,6 +134,21 @@ test("los correos transaccionales no quedan silenciados por el dry-run de la cob
     assert.match(auditedBillingEmail, /features\.transactional_notifications_enabled === true/);
     assert.match(auditedBillingEmail, /\["processing", "sent", "delivered"\]/);
     assert.doesNotMatch(auditedBillingEmail, /\["processing", "sent", "delivered", "suppressed"\]/);
+});
+
+test("la cobranza automática activa recordatorios, mora y suspensión sin habilitar cobro bancario", () => {
+    for (const fragment of [
+        "'notifications_enabled', true",
+        "'transactional_notifications_enabled', true",
+        "'suspension_v2_enabled', true",
+        "'dry_run', false",
+        "'inbound_proof_enabled', false",
+        "'payphone_single_charge_enabled', false",
+        "'payphone_tokenized_enabled', false",
+    ]) {
+        assert.match(activationMigration, new RegExp(fragment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    }
+    assert.match(activationMigration, /can_run_organization_automation/);
 });
 
 test("una solicitud de información se puede reabrir sin aprobar el pago", () => {

@@ -331,6 +331,14 @@ debe revocarse y rotarse antes de cualquier despliegue. Esta implementación no 
 
 ## 10. Feature flags y despliegue
 
+**Estado productivo (2026-10-23).** Se completaron las compuertas de correo, outbox,
+heartbeats, acceso durante suspensión y corte de automatizaciones n8n. La migración
+`20261023180000_enable_billing_collections_automation.sql` habilita recordatorios/mora/
+suspensión (`notifications_enabled=true`, `suspension_v2_enabled=true`, `dry_run=false`).
+La activación se hizo después de un dry-run productivo con cero candidatos y cero períodos
+pendientes, por lo que no provocó envíos ni suspensiones retroactivas. Inbound por correo,
+PayPhone recurrente y tokenización siguen apagados porque dependen de infraestructura externa.
+
 Valor inicial:
 
 ```json

@@ -93,10 +93,12 @@ llamada a OpenAI, Gmail o evento Meta CAPI. El branch bloqueado registra el moti
 Chatwoot sigue recibiendo el mensaje entrante y conserva el historial; Simplia mantiene el acceso
 administrativo.
 
-Esta edición debe aplicarse por GET → PUT → GET en **citas y reuniones**, siguiendo el runbook de
-la sección 0. El código/migración del repositorio está preparado, pero el cambio del workflow
-externo no se considera desplegado hasta verificar ambos JSON y ejecutar una conversación de
-prueba con una organización suspendida.
+Esta edición quedó aplicada por GET → PUT → GET en **citas y reuniones** el 2026-10-23.
+`Resolve Business` devuelve `subscription_status` y `billing_automation_allowed`; el nodo
+`BILLING_AUTOMATION_ALLOWED` continúa únicamente cuando el RPC devuelve `true`. El branch
+`SUBSCRIPTION_AUTOMATION_BLOCKED` registra `subscription_suspended` y termina sin responder,
+marcar la conversación ni llamar OpenAI, correo, calendario o Meta. El script reproducible es
+`scripts/billing/deploy-billing-suspension-gate-2026-10-23.mjs`.
 
 ### `url_chatwoot` — base URL por negocio (self-hosted), corregido 2026-07-17
 
@@ -3530,3 +3532,27 @@ horarios. Las pruebas `qualificationInitialRouting`, `qualifyingRuntimeParity` y
 `qualificationN8nWiring` protegen la ausencia de vocabulario sectorial, la
 consumición única de una opción configurada y la misma conducta en citas y
 reuniones.
+
+## §64 — Suspensión de cobranza corta las automatizaciones · 2026-10-23
+
+La cobranza automática solo se habilitó después de cerrar el corte operativo en
+los dos workflows. `Resolve Business` consulta en cada webhook, sin caché:
+
+```sql
+public.can_run_organization_automation(oca.organization_id)
+    as billing_automation_allowed
+```
+
+Después de `BUSINESS_RESOLVED_GATE`, el nodo `BILLING_AUTOMATION_ALLOWED`
+permite continuar únicamente para suscripciones `active` o `past_due`. Si el
+resultado es falso, `SUBSCRIPTION_AUTOMATION_BLOCKED` registra
+`subscription_suspended` y termina sin responder en Chatwoot, marcar la
+conversación, usar OpenAI, enviar correos, tocar el calendario o disparar Meta.
+El mensaje entrante y su historial permanecen en Chatwoot.
+
+El cambio se despliega de forma reproducible mediante
+`scripts/billing/deploy-billing-suspension-gate-2026-10-23.mjs`, que exige que
+lo vivo coincida con `HEAD`, toma respaldo, hace PUT y vuelve a leer ambos
+workflows. `verify:n8n` §64 comprueba el SQL, los dos branches y el final sin
+salidas. La activación de los flags en base es la migración
+`20261023180000_enable_billing_collections_automation.sql`.

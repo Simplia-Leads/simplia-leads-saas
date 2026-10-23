@@ -42,6 +42,18 @@ for (const flow of workflows) {
     assert(nodes.get('Resolve Business').parameters.query.includes('qualification_runtime_shared_secret'));
     assert(nodes.get('Resolve Business').parameters.query.includes('qualification_runtime_rollouts'));
     assert(nodes.get('Resolve Business').parameters.query.includes('as emoji_mode'));
+    assert(nodes.get('Resolve Business').parameters.query.includes('can_run_organization_automation'));
+    assert(nodes.get('Resolve Business').parameters.query.includes('as billing_automation_allowed'));
+    assert(nodes.has('BILLING_AUTOMATION_ALLOWED'));
+    assert(nodes.has('SUBSCRIPTION_AUTOMATION_BLOCKED'));
+    assert.deepEqual(outgoing('BUSINESS_RESOLVED_GATE'), ['BILLING_AUTOMATION_ALLOWED', 'UNRESOLVED_INCOMING?']);
+    assert.deepEqual(outgoing('BILLING_AUTOMATION_ALLOWED'), [
+        'VERIFY_CHATWOOT_SIGNATURE',
+        'SUBSCRIPTION_AUTOMATION_BLOCKED',
+    ]);
+    assert.deepEqual(outgoing('SUBSCRIPTION_AUTOMATION_BLOCKED'), []);
+    assert.match(nodes.get('SUBSCRIPTION_AUTOMATION_BLOCKED').parameters.jsCode, /subscription_suspended/);
+    new AsyncFunction(nodes.get('SUBSCRIPTION_AUTOMATION_BLOCKED').parameters.jsCode);
     assert(nodes.get('Variables').parameters.assignments.assignments.some((item) =>
         item.name === 'bot_runtime_secret'));
     assert(nodes.get('Variables').parameters.assignments.assignments.some((item) =>
