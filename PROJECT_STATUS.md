@@ -1776,10 +1776,11 @@ pagina al hacer scroll. La búsqueda recorre el negocio completo por nombre,
 correo, teléfono, identificador, ID de contacto o ID de conversación. Al
 seleccionar muestra datos del lead, atributos y resumen del chat más reciente,
 pero no carga el historial de mensajes. Después permite previsualizar todo el
-alcance y solicitar un borrado integral. No existe una variante de «solo historial».
+alcance y ejecutar un borrado integral. No existe una variante de «solo historial».
 
-La acción es N3: confirmación exacta `BORRAR <ID>`, motivo, step-up MFA y
-aprobación maker/checker de otra persona. Al ejecutarse elimina primero el
+La acción es N3: confirmación exacta `BORRAR <ID>`, motivo y step-up MFA. Desde
+el 23-oct-2026 se ejecuta inmediatamente después del MFA, sin maker/checker ni
+aprobación de otra persona; las solicitudes antiguas pendientes se cancelan. Elimina primero el
 contacto mediante la API de Chatwoot, después borra en una transacción la memoria
 del bot, conversaciones, mensajes, citas, calificación y datos operativos del
 SaaS, y finalmente elimina archivos privados. Pagos finalizados o documentos
@@ -1794,3 +1795,17 @@ pago finalizado y el intento de
 reingesta atrasada; el fixture se limpió por completo y no se tocó ningún
 contacto real. Manual funcional, técnico y operativo:
 [`docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md`](docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md).
+
+## 50. Primera respuesta comercial consume P1 (2026-10-23)
+
+El motor de preguntas filtro ya no repite una intención que coincide de forma
+única con una opción raíz. Si la conversación todavía no tiene estado y el
+visitante escribe, por ejemplo, `Cotización` ante una P1 con
+`Quiero una cotización / Quiero asesoría`, el mismo turno captura esa opción y
+devuelve la siguiente pregunta. Un texto vago o ambiguo no salta P1.
+
+Además, una aceptación breve después de que el asistente ofreció avanzar admite
+prefijos conversacionales seguros (`a ver dale`, `bueno sí`, `pues adelante`).
+La decisión sigue en `qualification-runtime-api` y el motor puro compartido; los
+workflows de citas y reuniones consumen el mismo contrato, por lo que no se
+duplicó lógica específica en n8n.

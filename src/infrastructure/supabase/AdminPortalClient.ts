@@ -369,21 +369,20 @@ export const adminPreviewContactPurge = async (
     return result.preview;
 };
 
-export const adminRequestContactPurge = async (
+export const adminExecuteContactPurge = async (
     chatwootContactId: number,
     confirmation: string,
     stepUpChallengeId: string,
     reason: string,
-): Promise<PendingApproval> => {
-    const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
-        action: "admin_request_contact_purge",
+): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { purged?: boolean }>(FUNCTION_NAME, {
+        action: "admin_execute_contact_purge",
         chatwootContactId,
         confirmation,
         stepUpChallengeId,
         reason,
     });
-    if (!result.ok) throw new Error(result.error || "No se pudo solicitar el borrado del contacto.");
-    return result;
+    if (!result.ok || result.purged !== true) throw new Error(result.error || "No se pudo borrar el contacto.");
 };
 
 export const listSubscriptions = async (): Promise<AdminSubscriptionRow[]> => {

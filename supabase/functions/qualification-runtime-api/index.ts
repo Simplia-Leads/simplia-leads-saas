@@ -7,7 +7,7 @@ import { computeFreeSlots, type FreeDay, type WeeklyHours } from "../_shared/age
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
     wantsAnotherBooking, classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, titleCaseName,
-    wantsToDeclineField, normalizePhone,
+    wantsToDeclineField, normalizePhone, acceptsAdvanceOffer,
 } from "../_shared/qualification-intent.ts";
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
@@ -106,7 +106,7 @@ const classifyTurn = async (
     if (!state) return {
         text: message,
         intent: /\b(cotiz|agend|reserv|asesoria|recomend|quiero avanzar|me interesa|contrat|horarios? disponible)/.test(folded)
-            || (advanceOffered && /^(si|sip|sipi|claro|de acuerdo|adelante|ok|vale|va|dale|continuemos|por favor)[.!\s]*$/.test(folded.trim()))
+            || (advanceOffered && acceptsAdvanceOffer(message))
             ? "advance" : "information",
     };
     if (state.status !== "active") return {

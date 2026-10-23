@@ -65,6 +65,10 @@ export const wantsAnotherBooking = (message: string): boolean => {
 export const acceptsHumanHandoff = (message: string) =>
     /^(?:si|sip|sipi|claro|dale|por favor|de acuerdo|me parece|ok|vale)(?:\s+(?:gracias|por favor))?$/.test(fold(message));
 
+/** A short confirmation after the assistant explicitly offered to advance. */
+export const acceptsAdvanceOffer = (message: string): boolean =>
+    /^(?:(?:a ver|bueno|pues|entonces)\s+)*(?:si|sip|sipi|claro|de acuerdo|adelante|ok|vale|va|dale|continuemos|por favor)$/.test(fold(message));
+
 /**
  * A concrete question about the business ("a cuanto esta el seguro vehicular",
  * "que es el seguro de hogar") even without a question mark. Only consulted

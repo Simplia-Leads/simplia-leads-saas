@@ -14,7 +14,6 @@ const operations = read("src/features/admin/ui/operations/OperationsTab.tsx");
 const shell = read("src/components/CustomerAppShell.tsx");
 const router = read("src/app/AppRouter.tsx");
 const page = read("src/features/admin/ui/AdminContactPurgePage.tsx");
-const approvals = read("src/features/admin/ui/security/ApprovalsPanel.tsx");
 
 test("el borrado crea una tombstone sin PII y bloquea reingestas concurrentes", () => {
     assert.match(migration, /create table if not exists cw\.contact_purge_tombstones/i);
@@ -52,7 +51,7 @@ test("los registros contables finalizados bloquean el borrado operativo", () => 
 });
 
 test("Chatwoot se elimina antes de ejecutar la transacción local", () => {
-    const executor = edge.match(/registerApprovalExecutor\("purge_contact"[\s\S]*?\n\}\);/i)?.[0] ?? "";
+    const executor = edge.match(/const executeContactPurge =[\s\S]*?registerApprovalExecutor\("purge_contact"/i)?.[0] ?? "";
     const previewIndex = executor.indexOf('supabase.rpc("preview_contact_purge"');
     const remoteIndex = executor.indexOf("deleteChatwootContact");
     const localIndex = executor.indexOf('supabase.rpc("purge_contact_data"');
@@ -62,11 +61,14 @@ test("Chatwoot se elimina antes de ejecutar la transacción local", () => {
     assert.match(edge, /response\.status === 404[\s\S]*alreadyMissing: true/i);
 });
 
-test("la solicitud exige confirmación exacta, MFA y aprobación N3", () => {
+test("el borrado directo exige confirmación exacta y MFA sin aprobación de otra persona", () => {
     assert.match(edge, /confirmation !== `BORRAR \$\{chatwootContactId\}`/i);
     assert.match(edge, /requireVerifiedStepUp[\s\S]*actionType: "purge_contact"/i);
-    assert.match(edge, /createApprovalRequest[\s\S]*actionType: "purge_contact"[\s\S]*riskLevel: "N3"/i);
-    assert.match(approvals, /"purge_contact"/i);
+    const directAction = edge.match(/if \(action === "admin_execute_contact_purge"\)[\s\S]*?if \(action === "admin_list_trials"\)/i)?.[0] ?? "";
+    assert.match(directAction, /executeContactPurge/i);
+    assert.doesNotMatch(directAction, /createApprovalRequest/i);
+    assert.match(panel, /Después de verificar el MFA[\s\S]*se eliminarán de inmediato/i);
+    assert.doesNotMatch(panel, /aprobación de otra persona|Solicitar borrado/i);
 });
 
 test("el módulo vive dentro del negocio abierto con Entrar como administrador", () => {
@@ -77,14 +79,14 @@ test("el módulo vive dentro del negocio abierto con Entrar como administrador",
     assert.match(page, /role !== "platform_admin" \|\| !isAdminViewingAs \|\| !canPurge/i);
     assert.match(panel, /adminSearchContactPurgeCandidates/i);
     assert.match(panel, /adminPreviewContactPurge/i);
-    assert.match(panel, /adminRequestContactPurge/i);
+    assert.match(panel, /adminExecuteContactPurge/i);
 });
 
 test("listado y acciones se aíslan al negocio activo del view-as", () => {
     assert.match(edge, /!adminViewOrganizationId \|\| profile\.organizationId !== adminViewOrganizationId/i);
     assert.match(edge, /p_organization_id: profile\.organizationId/i);
     assert.doesNotMatch(
-        edge.match(/if \(action === "admin_preview_contact_purge"\)[\s\S]*?if \(action === "admin_request_contact_purge"\)/i)?.[0] ?? "",
+        edge.match(/if \(action === "admin_preview_contact_purge"\)[\s\S]*?if \(action === "admin_execute_contact_purge"\)/i)?.[0] ?? "",
         /body\.organizationId/i,
     );
     assert.match(scopedMigration, /where c\.organization_id = p_organization_id/i);

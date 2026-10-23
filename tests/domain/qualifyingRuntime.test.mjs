@@ -40,6 +40,25 @@ test("un interés comercial inicia P1 y sigue las flechas sin tope", () => {
     assert.equal(advanceQualifyingTurn(tree, done.state, { text: "Sí", intent: "advance" }).action, "idle");
 });
 
+test("una respuesta comercial que coincide con P1 se consume en el mismo turno", () => {
+    const commercial = structuredClone(tree);
+    commercial.questions[0].options = [
+        { optionKey: "quote", label: "Quiero una cotización", outcome: "continue", nextQuestionKey: "placa" },
+        { optionKey: "advice", label: "Quiero asesoría", outcome: "handoff" },
+    ];
+    const decision = advanceQualifyingTurn(commercial, null, { text: "Cotización", intent: "advance" });
+    assert.equal(decision.action, "ask");
+    assert.equal(decision.question.nodeKey, "placa");
+    assert.deepEqual(decision.selectedOptionKeys, ["quote"]);
+});
+
+test("un inicio comercial vago no salta P1", () => {
+    const decision = advanceQualifyingTurn(tree, null, { text: "Quiero avanzar", intent: "advance" });
+    assert.equal(decision.action, "ask");
+    assert.equal(decision.question.nodeKey, "tipo");
+    assert.deepEqual(decision.selectedOptionKeys, []);
+});
+
 test("Otro deriva y ninguna salida antigua califica automáticamente", () => {
     const p1 = advanceQualifyingTurn(tree, null, { text: "Quiero cotizar", intent: "advance" });
     assert.equal(advanceQualifyingTurn(tree, p1.state, { text: "2", intent: "answer" }).action, "handoff");

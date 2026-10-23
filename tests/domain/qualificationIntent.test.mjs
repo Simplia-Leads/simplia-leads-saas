@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import createJiti from 'jiti';
 
-const { classifyGlobalConversationIntent, acceptsHumanHandoff } = createJiti(import.meta.url)(
+const { classifyGlobalConversationIntent, acceptsHumanHandoff, acceptsAdvanceOffer } = createJiti(import.meta.url)(
     '../../supabase/functions/_shared/qualification-intent.ts');
 
 test('saludos normales y errores comunes reciben bienvenida', () => {
@@ -10,6 +10,15 @@ test('saludos normales y errores comunes reciben bienvenida', () => {
         assert.equal(classifyGlobalConversationIntent(text), 'greeting', text);
     }
     assert.equal(classifyGlobalConversationIntent('Hola, ¿qué venden?'), 'other');
+});
+
+test('2026-10-23: una aceptación conversacional inicia P1 solo tras una oferta vigente', () => {
+    for (const text of ['dale', 'a ver dale', 'bueno sí', 'pues adelante', 'entonces continuemos']) {
+        assert.equal(acceptsAdvanceOffer(text), true, text);
+    }
+    for (const text of ['no', 'tal vez', 'a ver qué ofrecen', 'sí, pero no quiero']) {
+        assert.equal(acceptsAdvanceOffer(text), false, text);
+    }
 });
 
 test('pedir una persona es distinto de pedir asesoría comercial', () => {

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Database, Inbox, Loader2, MessageSquareText, Search, ShieldAlert, Trash2, UserRoundX } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/useAuth";
 import { hasInternalCapability } from "@/domain/auth/internalPermissions";
 import type { AdminContactPurgeCandidate } from "@/features/admin/model/types";
-import { adminPreviewContactPurge, adminRequestContactPurge, adminSearchContactPurgeCandidates } from "@/infrastructure/supabase/AdminPortalClient";
+import { adminExecuteContactPurge, adminPreviewContactPurge, adminSearchContactPurgeCandidates } from "@/infrastructure/supabase/AdminPortalClient";
 import { getAdminViewTarget } from "@/lib/adminViewContext";
 import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 
@@ -51,6 +51,7 @@ const collectAttributes = (...sources: Array<Record<string, unknown> | undefined
 
 export const ContactPurgePanel = () => {
     const { internalRoles } = useAuth();
+    const queryClient = useQueryClient();
     const canPurge = hasInternalCapability(internalRoles, "manage_operations")
         || hasInternalCapability(internalRoles, "manage_clients");
     const organizationName = getAdminViewTarget()?.organizationName ?? "este negocio";
@@ -75,21 +76,23 @@ export const ContactPurgePanel = () => {
         queryFn: () => adminPreviewContactPurge(selected!.chatwootContactId),
         enabled: Boolean(selected),
     });
-    const requestPurge = useMutation({
-        mutationFn: (stepUpChallengeId: string) => adminRequestContactPurge(
+    const executePurge = useMutation({
+        mutationFn: (stepUpChallengeId: string) => adminExecuteContactPurge(
             selected!.chatwootContactId,
             confirmation,
             stepUpChallengeId,
             reason,
         ),
         onSuccess: () => {
-            toast.success("Solicitud creada. Otra persona debe aprobarla en Seguridad.");
+            toast.success("Contacto eliminado de Chatwoot y de SimpliaLeads.");
             setConfirmOpen(false);
             setStepUpOpen(false);
             setConfirmation("");
             setReason("");
+            setSelected(null);
+            void queryClient.invalidateQueries({ queryKey: ["admin", "contact-purge-search"] });
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo solicitar el borrado."),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo borrar el contacto."),
     });
     const { fetchNextPage, hasNextPage, isFetchingNextPage } = contactsQuery;
 
@@ -148,10 +151,10 @@ export const ContactPurgePanel = () => {
 
             <Alert>
                 <ShieldAlert className="h-4 w-4" />
-                <AlertTitle>Acción irreversible con control de dos personas</AlertTitle>
+                <AlertTitle>Acción irreversible</AlertTitle>
                 <AlertDescription>
-                    Requiere confirmación escrita, MFA y aprobación de otra persona. Los pagos finalizados y documentos emitidos
-                    bloquean el proceso para proteger la trazabilidad contable.
+                    Requiere confirmación escrita y MFA; después se ejecuta de inmediato. Los pagos finalizados y documentos
+                    emitidos bloquean el proceso para proteger la trazabilidad contable.
                 </AlertDescription>
             </Alert>
 
@@ -295,7 +298,7 @@ export const ContactPurgePanel = () => {
                                         ) : (
                                             <div className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
                                                 <div><p className="font-semibold text-destructive">Se eliminarán {affectedRows} registros y el contacto remoto.</p><p className="text-sm text-muted-foreground">Si vuelve a escribir, iniciará como un contacto completamente nuevo.</p></div>
-                                                <Button variant="destructive" onClick={openConfirmation} disabled={!canPurge || requestPurge.isPending}><Trash2 className="mr-2 h-4 w-4" /> Solicitar borrado</Button>
+                                                <Button variant="destructive" onClick={openConfirmation} disabled={!canPurge || executePurge.isPending}><Trash2 className="mr-2 h-4 w-4" /> Borrar contacto</Button>
                                             </div>
                                         )}
                                     </>
@@ -308,7 +311,7 @@ export const ContactPurgePanel = () => {
 
             <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
                 <DialogContent>
-                    <DialogHeader><DialogTitle>Confirmar solicitud de borrado</DialogTitle><DialogDescription>La solicitud no se ejecutará todavía. Después del MFA quedará esperando la aprobación de otra persona.</DialogDescription></DialogHeader>
+                    <DialogHeader><DialogTitle>Confirmar borrado integral</DialogTitle><DialogDescription>Después de verificar el MFA, el contacto y sus datos operativos se eliminarán de inmediato.</DialogDescription></DialogHeader>
                     <div className="space-y-4">
                         <div className="space-y-2"><Label htmlFor="contact-purge-reason">Motivo</Label><Textarea id="contact-purge-reason" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Ejemplo: prueba interna autorizada; el contacto debe iniciar desde cero." rows={3} /><p className="text-xs text-muted-foreground">Mínimo 10 caracteres. El motivo queda en auditoría.</p></div>
                         <div className="space-y-2"><Label htmlFor="contact-purge-confirmation">Escribe {expectedConfirmation}</Label><Input id="contact-purge-confirmation" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="off" /></div>
@@ -318,7 +321,7 @@ export const ContactPurgePanel = () => {
             </Dialog>
 
             {selected && (
-                <StepUpDialog open={stepUpOpen} onOpenChange={setStepUpOpen} title="Autorizar solicitud de borrado" description="Ingresa tu código 2FA. La eliminación seguirá requiriendo la aprobación de otra persona." target={{ actionType: "purge_contact", resourceType: "chatwoot_contact", resourceId: `${selected.organizationId}:${selected.chatwootContactId}`, payload: { organizationId: selected.organizationId, chatwootContactId: selected.chatwootContactId } }} onVerified={(challengeId) => requestPurge.mutate(challengeId)} />
+                <StepUpDialog open={stepUpOpen} onOpenChange={setStepUpOpen} title="Autorizar borrado integral" description="Ingresa tu código 2FA. Al verificarlo, la eliminación se ejecutará de inmediato y no podrá deshacerse." target={{ actionType: "purge_contact", resourceType: "chatwoot_contact", resourceId: `${selected.organizationId}:${selected.chatwootContactId}`, payload: { organizationId: selected.organizationId, chatwootContactId: selected.chatwootContactId } }} onVerified={(challengeId) => executePurge.mutate(challengeId)} />
             )}
         </div>
     );

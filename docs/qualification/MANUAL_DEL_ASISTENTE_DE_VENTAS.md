@@ -299,3 +299,18 @@ de `authorize_booking` no se pierdan por una edición futura de n8n.
 - **Respuestas desfasadas** (B16 de la auditoría del 15-oct): si el cliente escribe un mensaje justo después de la espera de agrupación, cada mensaje lanza su propia ejecución y una respuesta puede llegar un turno tarde. Riesgo conocido, sin cambio todavía.
 - Auditoría del 15-oct (B01-B20), con matriz, correcciones y QA en vivo: [`CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md`](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md) § Cuarta ronda.
 - Cerrado el 14-oct: las reservas de prueba (conversaciones 36, 39 y 41) se cancelaron en el calendario y en `scheduled_appointments`, y el respaldo de la clave del Vault se borró. La clave QA tiene 0 copias y la del bot es la original (comprobado por hash).
+
+## 17. Inicio del árbol sin repetir la intención (2026-10-23)
+
+Cuando todavía no existe estado y el primer mensaje comercial coincide de forma
+única con una opción de la pregunta raíz, el runtime usa ese mismo mensaje como
+respuesta a P1. Ejemplo: `Cotización` avanza directamente desde
+`Quiero una cotización / Quiero asesoría` a la pregunta siguiente; no vuelve a
+pedir que el usuario elija cotización. La regla es determinística y compartida
+por citas y reuniones.
+
+Mensajes vagos no saltan ninguna pregunta. Si el asistente acaba de ofrecer
+avanzar, respuestas como `a ver dale`, `bueno sí` o `pues adelante` únicamente
+inician P1; después el usuario todavía debe escoger una opción válida. Esto evita
+que el modelo invente una rama y mantiene la agenda bloqueada hasta completar
+las preguntas y datos aplicables.

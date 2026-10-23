@@ -105,7 +105,7 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_delete_organization: CLIENTS_WRITE,
     admin_search_contact_purge_candidates: CONTACT_PURGE_ACCESS,
     admin_preview_contact_purge: CONTACT_PURGE_ACCESS,
-    admin_request_contact_purge: CONTACT_PURGE_ACCESS,
+    admin_execute_contact_purge: CONTACT_PURGE_ACCESS,
     admin_update_subscription: CLIENTS_WRITE,
     admin_list_billing_periods: FINANCE_READ,
     admin_update_billing_period_payment: FINANCE_WRITE,
@@ -1439,7 +1439,12 @@ registerApprovalExecutor("delete_organization", async (supabase, { resourceId, r
     };
 });
 
-registerApprovalExecutor("purge_contact", async (supabase, { payload, requestedBy }) => {
+const executeContactPurge = async (
+    supabase: SupabaseClient,
+    payload: UnknownRecord,
+    requestedBy: string,
+    reason?: string,
+) => {
     const organizationId = cleanText(payload.organizationId);
     const contactId = normalizeAccountId(payload.chatwootContactId);
     if (!organizationId || !contactId) throw new Error("Solicitud de borrado de contacto inválida.");
@@ -1501,6 +1506,7 @@ registerApprovalExecutor("purge_contact", async (supabase, { payload, requestedB
         resourceType: "chatwoot_contact",
         resourceId: `${organizationId}:${contactId}`,
         organizationId,
+        reason,
         newValue: {
             chatwootContactId: contactId,
             conversations: result.conversations ?? 0,
@@ -1518,7 +1524,12 @@ registerApprovalExecutor("purge_contact", async (supabase, { payload, requestedB
         remoteAlreadyMissing: remote.alreadyMissing,
         warning: storageWarnings.length ? `El contacto se borró, pero quedaron archivos por reintentar: ${storageWarnings.join(" ")}` : undefined,
     };
-});
+};
+
+// Compatibilidad exclusiva con solicitudes antiguas que ya estaban pendientes
+// antes de que el borrado pasara a ejecutarse directamente tras MFA.
+registerApprovalExecutor("purge_contact", async (supabase, { payload, requestedBy }) =>
+    executeContactPurge(supabase, payload, requestedBy));
 
 registerApprovalExecutor("create_plan", async (supabase, { payload, requestedBy }) => {
     const raw = payload as UnknownRecord;
@@ -2782,7 +2793,7 @@ serve(async (req) => {
             });
         }
 
-        if (action === "admin_request_contact_purge") {
+        if (action === "admin_execute_contact_purge") {
             const chatwootContactId = normalizeAccountId(body.chatwootContactId);
             const confirmation = cleanText(body.confirmation);
             const stepUpChallengeId = cleanText(body.stepUpChallengeId);
@@ -2828,35 +2839,13 @@ serve(async (req) => {
                 resourceId,
                 payload: approvalPayload,
             });
-            const request = await createApprovalRequest(supabase, profile.userId, {
-                actionType: "purge_contact",
-                resourceType: "chatwoot_contact",
-                resourceId,
-                payload: approvalPayload,
-                riskLevel: "N3",
+            const result = await executeContactPurge(
+                supabase,
+                approvalPayload,
+                profile.userId,
                 reason,
-                requestStepUpChallengeId: stepUpChallengeId,
-                evidence: {
-                    organizationId,
-                    chatwootContactId,
-                    conversationIds: preview.conversationIds ?? [],
-                    conversations: preview.conversations ?? 0,
-                    messages: preview.messages ?? 0,
-                    memoryRows: preview.memoryRows ?? 0,
-                },
-            });
-            await logAuditEvent(supabase, {
-                actorUserId: profile.userId,
-                action: "contact.purge_requested",
-                resourceType: "chatwoot_contact",
-                resourceId,
-                organizationId,
-                reason,
-                riskLevel: "N3",
-                approvalRequestId: request.approvalRequestId,
-                ip: resolveRequestIp(req),
-            });
-            return jsonResponse({ ok: true, pending: true, ...request });
+            );
+            return jsonResponse({ ok: true, purged: true, result });
         }
 
         if (action === "admin_list_trials") {

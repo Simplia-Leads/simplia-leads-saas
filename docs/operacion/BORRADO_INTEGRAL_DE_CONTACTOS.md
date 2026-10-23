@@ -1,8 +1,8 @@
 # Borrado integral de contactos
 
-**Versión:** 1.1
+**Versión:** 1.2
 
-**Fecha:** 2026-10-22
+**Fecha:** 2026-10-23
 
 **Superficie:** `Entrar como administrador > Herramientas de Simplia > Borrado de contactos`
 
@@ -45,13 +45,12 @@ un negocio concreto. Por eso:
 6. Escribir un motivo de al menos 10 caracteres y la confirmación exacta
    `BORRAR <ID_CONTACTO>`.
 7. Completar un step-up MFA de un solo uso.
-8. Una segunda persona con `approve_critical_action` aprueba o rechaza la
-   solicitud en `/admin > Seguridad > Aprobaciones`.
-9. Al aprobar, el backend elimina primero el contacto remoto de Chatwoot y solo
+8. Inmediatamente después del MFA, el backend elimina primero el contacto remoto de Chatwoot y solo
    después ejecuta la purga transaccional local y elimina los archivos privados.
 
-El solicitante no puede aprobar su propia solicitud, salvo la excepción global
-de bootstrap de único aprobador ya documentada en el RBAC interno.
+No se crea una solicitud maker/checker ni se necesita otra persona para aprobar.
+Las solicitudes de borrado antiguas que seguían pendientes se cancelan al aplicar
+la migración `20261023120000_contact_purge_direct_after_mfa.sql`.
 
 ## 4. Alcance técnico
 
@@ -70,7 +69,7 @@ La acción elimina o desvincula, según corresponda:
 El conteo facturable monotónico de SQLs no se reescribe: se conserva como libro
 contable agregado, pero se elimina su enlace al evento de calificación borrado.
 La auditoría de la acción crítica también se conserva sin copiar nombre, correo,
-teléfono ni contenido de conversación en la solicitud de aprobación.
+teléfono ni contenido de conversación.
 
 ## 5. Protección financiera
 
@@ -80,9 +79,9 @@ La vista previa y la función transaccional bloquean la operación si existen:
 - documentos de venta ya emitidos o numerados.
 
 Esos casos necesitan un proceso legal/contable de anonimización y no se pueden
-resolver mediante un reinicio operativo. La comprobación se repite al ejecutar
-la aprobación, antes de tocar Chatwoot, y otra vez dentro de la transacción local
-para reducir la ventana de carrera entre la solicitud y su aprobación.
+resolver mediante un reinicio operativo. La comprobación se repite al ejecutar,
+antes de tocar Chatwoot, y otra vez dentro de la transacción local para reducir
+la ventana de carrera entre la vista previa y el borrado.
 
 ## 6. Orden, idempotencia y concurrencia
 
@@ -96,19 +95,14 @@ para reducir la ventana de carrera entre la solicitud y su aprobación.
   conversaciones.
 - Una segunda ejecución local devuelve `alreadyPurged=true`.
 - Los archivos de Storage se eliminan después del commit y el resultado queda
-  incluido en la evidencia de ejecución de la aprobación.
+  incluido en la respuesta auditada de ejecución.
 
 ## 7. Auditoría y privacidad
 
-Eventos principales:
-
-- `contact.purge_requested`, riesgo N3;
-- `contact.purged`, riesgo N3;
-- eventos normales del motor `approval_request.*`.
-
-La solicitud congelada guarda organización, contacto, IDs de conversación y
-conteos, pero no nombre, correo, teléfono ni mensajes. La tombstone sigue la
-misma regla.
+El evento principal es `contact.purged`, riesgo N3. Conserva el motivo, la
+organización, el ID técnico del contacto y conteos del resultado, pero no nombre,
+correo, teléfono ni mensajes. La tombstone sigue la misma regla. El desafío MFA
+es de un solo uso y queda vinculado a la misma acción, recurso y payload.
 
 ## 8. Verificación
 
@@ -130,11 +124,11 @@ en Chatwoot.
 
 ## 9. Operación y diagnóstico
 
-- Si la aprobación falla antes del DELETE remoto, no cambia nada local.
+- Si la confirmación o el MFA fallan antes del DELETE remoto, no cambia nada local.
 - Si Chatwoot responde un error distinto de `404`, la purga local no empieza.
-- Si el DELETE remoto funciona y la transacción local falla, la solicitud queda
-  en estado `failed`; el contacto ya no existe en Chatwoot y el error se debe
-  resolver antes de reintentar la purga local.
+- Si el DELETE remoto funciona y la transacción local falla, el contacto ya no
+  existe en Chatwoot; el error se debe resolver antes de reintentar la purga
+  local. El `404` remoto hace seguro ese reintento.
 - Si un archivo de Storage no se puede eliminar, la ejecución devuelve una
   advertencia con el bucket y la ruta afectados; los registros relacionales y la
   memoria ya permanecen eliminados.

@@ -253,10 +253,18 @@ export const advanceQualifyingTurn = (
         if (turn.intent !== "advance") return decision("idle", null, tree);
         const root = tree.questions.find((question) => question.isRoot);
         if (!root) return decision("handoff", null, tree);
-        return decision("ask", {
+        const initialState: QualifyingRuntimeState = {
             status: "active", nodeKey: root.nodeKey, attempts: 0,
             pendingOptionKeys: [], captures: {},
-        }, tree);
+        };
+        // The first commercial message can already be the answer to P1
+        // (for example "Cotización" when P1 offers Cotización/Asesoría).
+        // Consume it only when the deterministic matcher resolves a valid
+        // option; vague openers still receive P1 and never skip a branch.
+        if (root.answerKind !== "free_text" && selectedOptions(root, turn).length) {
+            return advanceQualifyingTurn(tree, initialState, { ...turn, intent: "answer" });
+        }
+        return decision("ask", initialState, tree);
     }
     if (current.status !== "active") {
         return decision(turn.intent === "information" ? "answer_catalog" : "idle", current, tree);
