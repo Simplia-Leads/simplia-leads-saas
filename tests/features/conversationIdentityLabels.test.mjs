@@ -22,9 +22,10 @@ for (const flow of ['citas', 'reuniones']) {
         { first: () => ({ json: runtime }) },
         lookup({ Variables: { organization_name: 'Prodeseg Test' } }),
     ).then((items) => items[0].json.output);
-    const parse = (content, runtime) => new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+    const parse = (content, runtime, message = '') => new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
         { first: () => ({ json: { choices: [{ message: { content } }] } }) },
-        lookup({ Variables: { organization_name: 'Prodeseg Test' }, QUALIFICATION_RUNTIME_ADVANCE: runtime }),
+        lookup({ Variables: { organization_name: 'Prodeseg Test' },
+            QUALIFICATION_RUNTIME_ADVANCE: runtime, 'Message & Date': { message } }),
     ).then((items) => items[0].json.output);
 
     test(`${flow}: la bienvenida es una sola plantilla, en usted y sin "asistente virtual"`, async () => {
@@ -229,9 +230,10 @@ test('el correo de derivación explica cómo encontrar la conversación y activa
 // «preguntas rápidas» después de terminar las preguntas filtro.
 for (const flow of ['citas', 'reuniones']) {
     const nodes = load(flow);
-    const parse = (content, runtime) => new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+    const parse = (content, runtime, message = '') => new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
         { first: () => ({ json: { choices: [{ message: { content } }] } }) },
-        lookup({ Variables: { organization_name: 'Prodeseg Test' }, QUALIFICATION_RUNTIME_ADVANCE: runtime }),
+        lookup({ Variables: { organization_name: 'Prodeseg Test' },
+            QUALIFICATION_RUNTIME_ADVANCE: runtime, 'Message & Date': { message } }),
     ).then((items) => items[0].json.output);
 
     test(`${flow}: la pregunta pendiente sale una sola vez aunque el modelo la repita`, async () => {
@@ -253,14 +255,32 @@ for (const flow of ['citas', 'reuniones']) {
         assert.match(other, /preguntas rápidas/, 'solo se filtra en ready_to_book');
     });
 
-    test(`${flow}: una respuesta informativa nunca termina sin siguiente paso comercial`, async () => {
+    test(`${flow}: todo turno no terminal conserva un siguiente paso comercial`, async () => {
         const objective = flow === 'citas' ? 'appointments' : 'meetings';
         const noun = flow === 'citas' ? 'cita' : 'reunión';
+        const expectedCta = new RegExp(`¿Desea que avancemos para coordinar una ${noun}\\?$`);
         const open = await parse('Ayudamos a empresas a encontrar la opción adecuada.', {
             stage: 'enforce', action: 'answer_catalog', requestId: 'req-open',
             status: 'active', objective,
         });
-        assert.match(open, new RegExp(`¿Desea que avancemos para coordinar una ${noun}\\?$`));
+        assert.match(open, expectedCta, 'una respuesta libre dentro del motor no puede cerrar el turno');
+
+        const withoutPublishedTree = await parse('Con gusto le explico cómo funciona.', {
+            stage: 'off', action: 'disabled', objective,
+        });
+        assert.match(withoutPublishedTree, expectedCta,
+            'el contrato también cubre negocios sin árbol publicado y no depende del tipo de consulta');
+
+        const booking = await parse('Ya tengo la información necesaria.', {
+            stage: 'enforce', action: 'ready_to_book', status: 'qualified', objective,
+        });
+        assert.match(booking, new RegExp(`¿Desea que revisemos los horarios disponibles para coordinar una ${noun}\\?$`),
+            'si ya calificó, la continuación debe avanzar a horarios');
+
+        const alreadyContinues = await parse('Perfecto. ¿Qué opción prefiere?', {
+            stage: 'off', action: 'disabled', objective,
+        });
+        assert.equal(alreadyContinues.match(/¿/g).length, 1, 'no duplica un siguiente paso existente');
 
         const handedOff = await parse('Nuestro equipo puede explicarle las alternativas.', {
             stage: 'enforce', action: 'answer_catalog', requestId: 'req-human',
@@ -268,6 +288,12 @@ for (const flow of ['citas', 'reuniones']) {
         });
         assert.doesNotMatch(handedOff, /Desea que avancemos/,
             'una conversación ya derivada a una persona no recibe otro CTA');
+
+        const declined = await parse('Entendido, quedamos atentos.', {
+            stage: 'off', action: 'disabled', objective,
+        }, 'No gracias, ahora no');
+        assert.doesNotMatch(declined, /Desea que avancemos/,
+            'no insiste en el mismo turno cuando el visitante rechaza avanzar');
     });
 }
 
@@ -344,7 +370,9 @@ for (const flow of ['citas', 'reuniones']) {
                 { first: () => ({ json: { choices: [{ message: { content: '👋 Bienvenido a Prodeseg.\n\nEl seguro vehicular cuesta 39,90 USD al mes.' } }] } }) },
                 lookup({ Variables: { organization_name: 'Prodeseg' }, RENDER_PROMPT_FROM_DB: { compiled_prompt: prompt },
                     QUALIFICATION_RUNTIME_ADVANCE: { stage: 'off', action: 'disabled', firstContact: true, firstKind: 'intent' } }));
-            assert.equal(out[0].json.output, 'El seguro vehicular cuesta 39,90 USD al mes.');
+            const noun = flow === 'citas' ? 'cita' : 'reunión';
+            assert.equal(out[0].json.output, 'El seguro vehicular cuesta 39,90 USD al mes.\n\n'
+                + `¿Desea que avancemos para coordinar una ${noun}?`);
         });
     }
 }

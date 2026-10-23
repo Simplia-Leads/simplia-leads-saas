@@ -864,18 +864,22 @@ const REGLAS = [
         },
     },
     {
-        id: "§65 toda respuesta informativa conserva un siguiente paso comercial",
+        id: "§65 todo turno no terminal conserva un siguiente paso comercial",
         ambos: true,
-        porque: "2026-10-23: una consulta como «¿qué hacen ustedes?» se respondía correctamente, pero si P1 todavía no había empezado el modelo quedaba obligado a no preguntar y el runtime no adjuntaba nada. El turno moría. BOT_PARSE_RESPONSE debe conservar la pregunta/dato que entregue el runtime o añadir un CTA determinista del objetivo real; nunca lo hace después de derivar, descalificar, confirmar o cancelar.",
+        porque: "2026-10-23: no basta corregir consultas informativas. Cualquier respuesta libre, aclaración, objeción o caso no clasificado puede cerrar el turno. BOT_PARSE_RESPONSE debe tratar la continuidad como invariante: conservar la pregunta/dato del runtime, respetar un siguiente paso ya presente o añadir el CTA determinista del objetivo real; nunca insiste después de derivar, descalificar, confirmar, cancelar o ante un rechazo explícito.",
         check: (w) => {
             const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
             const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
-            return /COMMERCIAL_CONTINUATION_2026_10_23/.test(parse)
-                && /continuationAction/.test(parse)
+            return /CONVERSATION_CONTINUITY_INVARIANT_2026_10_23/.test(parse)
+                && /conversationalTurn/.test(parse)
+                && /runtime\.stage === 'enforce' \|\| runtime\.stage === 'off'/.test(parse)
                 && /runtime\.status === 'handoff'/.test(parse)
                 && /runtime\.status === 'disqualified'/.test(parse)
                 && /runtime\.question \|\| runtime\.field/.test(parse)
+                && /outputRequestsReply/.test(parse)
+                && /runtime\.action === 'ready_to_book'/.test(parse)
                 && /¿Desea que avancemos para coordinar una/.test(parse)
+                && /CONTINUITY_PROMPT_2026_10_23/.test(build)
                 && /el sistema añadirá automáticamente la siguiente pregunta configurada o el CTA de agendamiento/.test(build);
         },
     },

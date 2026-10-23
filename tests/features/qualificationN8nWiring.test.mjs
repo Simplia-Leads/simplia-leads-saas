@@ -87,7 +87,9 @@ for (const flow of workflows) {
     assert(!buildRequestCode.includes('const stableSystem = String(compiledPrompt) + identityRule;'));
     assert(buildRequestCode.includes('El runtime es el dueño exclusivo de las preguntas filtro'));
     assert(parseResponseCode.includes('Antes de P1 el modelo solo informa'));
-    assert(parseResponseCode.includes('COMMERCIAL_CONTINUATION_2026_10_23'));
+    assert(parseResponseCode.includes('CONVERSATION_CONTINUITY_INVARIANT_2026_10_23'));
+    assert(parseResponseCode.includes("const conversationalTurn = runtime.stage === 'enforce' || runtime.stage === 'off'"));
+    assert(buildRequestCode.includes('CONTINUITY_PROMPT_2026_10_23'));
     assert(parseResponseCode.includes('¿Desea que avancemos para coordinar una '));
     assert(directReplyCode.includes("r.prompt || r.field?.question")
         || directReplyCode.includes("r.field?.question"),

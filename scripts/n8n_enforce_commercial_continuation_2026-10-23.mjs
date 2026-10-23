@@ -30,42 +30,73 @@ const patchWorkflow = (workflow, fallbackObjective) => {
     assert(parser?.parameters?.jsCode, "BOT_PARSE_RESPONSE missing");
     assert(request?.parameters?.jsCode, "BOT_BUILD_REQUEST missing");
 
-    const marker = "// COMMERCIAL_CONTINUATION_2026_10_23";
+    const marker = "// CONVERSATION_CONTINUITY_INVARIANT_2026_10_23";
     if (!parser.parameters.jsCode.includes(marker)) {
+        const legacyMarker = "// COMMERCIAL_CONTINUATION_2026_10_23";
         const anchor = "// QUALIFIED_ANNOUNCE_2026_10_14";
-        assert(parser.parameters.jsCode.includes(anchor), "commercial continuation anchor missing");
-        const block = `${marker}: una respuesta informativa nunca deja morir el flujo.\n` +
-`// Si el runtime tiene pregunta o dato pendiente, las reglas anteriores ya los\n` +
-`// añadieron. Si no, se agrega un CTA del objetivo real del workflow.\n` +
+        const source = parser.parameters.jsCode;
+        const anchorAt = source.indexOf(anchor);
+        assert(anchorAt >= 0, "commercial continuation anchor missing");
+        const replaceAt = source.indexOf(legacyMarker);
+        const block = `${marker}: ningún turno conversacional no terminal queda sin siguiente paso.\n` +
+`// La prioridad es: pregunta/dato exacto del runtime, pregunta interactiva ya\n` +
+`// producida por el flujo y, solo como red de seguridad, CTA del objetivo real.\n` +
 `{\n` +
 `  const turnText = String(nodeJson('Message & Date').message || '').normalize('NFD')\n` +
 `    .replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();\n` +
-`  const informationalTurn = /[?¿]/.test(turnText)\n` +
-`    || /^(?:que|cual|cuales|como|cuando|donde|por que|para que|quien|cuanto|tienen|ofrecen|venden|hacen)\\b/.test(turnText);\n` +
-`  const continuationAction = runtime.stage === 'enforce'\n` +
-`    ? ['answer_catalog', 'welcome_answer'].includes(runtime.action)\n` +
-`    : informationalTurn && ['answer_catalog', 'welcome_answer', 'disabled'].includes(runtime.action);\n` +
-`  const flowAlreadyContinues = Boolean(runtime.question || runtime.field)\n` +
-`    || /[?¿][^?¿]*[?]?[\\s\\p{Extended_Pictographic}️]*$/u.test(output);\n` +
+`  const lastQuestionAt = output.lastIndexOf('?');\n` +
+`  const afterLastQuestion = lastQuestionAt >= 0 ? output.slice(lastQuestionAt + 1).trim() : '';\n` +
+`  const optionTail = Boolean(afterLastQuestion) && afterLastQuestion.split(/\\n/)\n` +
+`    .filter(Boolean).every((line) => /^[•\\-*·✅🔹🔸\\d.)\\s]+\\p{L}/u.test(line.trim()));\n` +
+`  const outputRequestsReply = lastQuestionAt >= 0 && (!afterLastQuestion || optionTail)\n` +
+`    || /\\b(?:responda|indique|indíqueme|comparta|seleccione|elija|escriba)\\b[^.!?]{0,180}[.!]?[\\s\\p{Extended_Pictographic}️]*$/iu.test(output);\n` +
+`  const flowAlreadyContinues = Boolean(runtime.question || runtime.field) || outputRequestsReply;\n` +
 `  const terminalTurn = runtime.status === 'handoff' || runtime.status === 'disqualified'\n` +
+`    || ['handoff', 'handoff_pending', 'disqualified'].includes(String(runtime.action || ''))\n` +
 `    || runtime.reason === 'booked'\n` +
 `    || /\\b(?:cancel\\w*|anul\\w*|reprogram\\w*|elimin\\w*|dar de baja)\\b/.test(turnText)\n` +
+`    || /^(?:no|no gracias|ahora no|despues|después|prefiero no)\\b/.test(turnText)\n` +
 `    || /(?:ha sido registrad[ao]|ha sido agendad[ao]|qued[oó] (?:agendad|registrad|confirmad))/i.test(output);\n` +
-`  if (continuationAction && !flowAlreadyContinues && !terminalTurn) {\n` +
+`  const conversationalTurn = runtime.stage === 'enforce' || runtime.stage === 'off';\n` +
+`  if (conversationalTurn && !flowAlreadyContinues && !terminalTurn) {\n` +
 `    const objective = String(runtime.objective || '${fallbackObjective}');\n` +
 `    const noun = objective === 'appointments' ? 'cita' : 'reunión';\n` +
 `    output = output.replace(/(?:\\\\n|\\s)+$/g, '').trim();\n` +
 `    if (!/[\\p{L}\\d]/u.test(output)) output = 'Con gusto le ayudo con eso.';\n` +
-`    output += '\\n\\n¿Desea que avancemos para coordinar una ' + noun + '?';\n` +
+`    output += runtime.action === 'ready_to_book'\n` +
+`      ? '\\n\\n¿Desea que revisemos los horarios disponibles para coordinar una ' + noun + '?'\n` +
+`      : '\\n\\n¿Desea que avancemos para coordinar una ' + noun + '?';\n` +
 `  }\n` +
 `}\n`;
-        parser.parameters.jsCode = parser.parameters.jsCode.replace(anchor, `${block}${anchor}`);
+        parser.parameters.jsCode = replaceAt >= 0
+            ? `${source.slice(0, replaceAt)}${block}${source.slice(anchorAt)}`
+            : source.replace(anchor, `${block}${anchor}`);
     }
+    parser.parameters.jsCode = parser.parameters.jsCode.replace(
+        "const flowAlreadyContinues = Boolean(runtime.question || runtime.field) || outputRequestsReply;",
+        "const flowAlreadyContinues = Boolean(runtime.question || runtime.field)\n"
+        + "    || Boolean(runtime.action === 'welcome_answer' && welcomePartsNow.request) || outputRequestsReply;",
+    );
 
     request.parameters.jsCode = request.parameters.jsCode.replace(
         "el runtime decidirá cuándo mostrar la siguiente pregunta configurada.",
         "el sistema añadirá automáticamente la siguiente pregunta configurada o el CTA de agendamiento.",
     );
+
+    const promptMarker = "CONTINUITY_PROMPT_2026_10_23";
+    if (!request.parameters.jsCode.includes(promptMarker)) {
+        const ctaPattern = /const ctaLine = runtime\.reason !== 'booked'[\s\S]*?\? 'Después de responder,[\s\S]*?\.' : '';/;
+        assert(ctaPattern.test(request.parameters.jsCode), "commercial continuation prompt missing");
+        const noun = fallbackObjective === "appointments" ? "cita" : "reunión";
+        request.parameters.jsCode = request.parameters.jsCode.replace(ctaPattern,
+            `// ${promptMarker}: el modelo ayuda a continuar, pero BOT_PARSE_RESPONSE garantiza el contrato.\n` +
+            `const ctaLine = runtime.reason !== 'booked' && runtime.status !== 'handoff'\n` +
+            `  && runtime.status !== 'disqualified' && !runtime.question && !runtime.field\n` +
+            `  ? 'Toda respuesta no terminal debe dejar una continuación útil hacia el objetivo comercial. ` +
+            `Si no hay una pregunta o dato controlado por el sistema, cierre con una sola pregunta natural para avanzar hacia una ${noun}. ` +
+            `No insista si el cliente ya lo rechazó.' : '';`,
+        );
+    }
 
     return workflow;
 };
@@ -99,6 +130,6 @@ for (const target of targets) {
     const verified = await api("GET", target.id);
     assert(verified.active, `${target.name}: workflow inactive after update`);
     assert(verified.nodes.find((node) => node.name === "BOT_PARSE_RESPONSE")
-        ?.parameters?.jsCode?.includes("COMMERCIAL_CONTINUATION_2026_10_23"));
+        ?.parameters?.jsCode?.includes("CONVERSATION_CONTINUITY_INVARIANT_2026_10_23"));
     console.log(`${target.name}: continuidad comercial desplegada y activa`);
 }

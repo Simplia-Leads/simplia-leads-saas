@@ -3557,11 +3557,12 @@ workflows. `verify:n8n` §64 comprueba el SQL, los dos branches y el final sin
 salidas. La activación de los flags en base es la migración
 `20261023180000_enable_billing_collections_automation.sql`.
 
-## §65 — Toda respuesta informativa conserva el siguiente paso comercial · 2026-10-23
+## §65 — Todo turno no terminal conserva el siguiente paso comercial · 2026-10-23
 
 El objetivo transversal del asistente es conducir a una cita o reunión según el
-objetivo configurado por el negocio. Una respuesta factual puede resolver primero
-la duda del visitante, pero no puede dejar el turno sin una acción siguiente.
+objetivo configurado por el negocio. No es una regla exclusiva para consultas
+informativas: respuestas libres, catálogo, objeciones, aclaraciones y casos no
+clasificados tampoco pueden dejar el turno sin una acción siguiente.
 
 La garantía tiene dos capas y no depende de que el modelo recuerde un CTA:
 
@@ -3571,15 +3572,22 @@ La garantía tiene dos capas y no depende de que el modelo recuerde un CTA:
    con la pregunta exacta y sus opciones. Para un negocio sin preguntas filtro,
    devuelve el siguiente dato configurado o `continueToBooking`.
 2. `BOT_PARSE_RESPONSE`, en Citas y Reuniones, aplica
-   `COMMERCIAL_CONTINUATION_2026_10_23`. Cuando una respuesta informativa no trae
-   pregunta ni dato pendiente, añade de forma determinista «¿Desea que avancemos
-   para coordinar una cita/reunión?», usando `runtime.objective` y el objetivo del
-   workflow como respaldo.
+   `CONVERSATION_CONTINUITY_INVARIANT_2026_10_23` a **todo turno procesado por el
+   modelo**, tanto con el motor publicado (`enforce`) como sin él (`off`). La
+   prioridad es: (a) pregunta/dato exacto del runtime, (b) siguiente pregunta o
+   instrucción interactiva ya presente y (c), solo como red de seguridad, «¿Desea
+   que avancemos para coordinar una cita/reunión?». En `ready_to_book` el respaldo
+   invita específicamente a revisar horarios.
+3. `BOT_BUILD_REQUEST` refuerza el mismo contrato con
+   `CONTINUITY_PROMPT_2026_10_23`, pero el cumplimiento no depende del modelo: el
+   saneador de salida es la garantía determinista.
 
 La red de seguridad no se ejecuta cuando la conversación ya fue derivada a una
 persona, quedó descalificada, ya se reservó, está confirmando una reserva o el
-cliente está cancelando/reprogramando. Si existe una pregunta filtro o dato
-pendiente, se conserva ese paso exacto y no se añade un CTA paralelo.
+cliente está cancelando/reprogramando o rechazó explícitamente avanzar. Si existe
+una pregunta filtro o dato pendiente, se conserva ese paso exacto y no se añade un
+CTA paralelo. La información comercial sigue saliendo únicamente de la ficha,
+FAQ, catálogo y RAG del negocio; esta regla no inventa productos ni servicios.
 
 Pruebas: `tests/features/qualificationN8nWiring.test.mjs` y
 `tests/features/conversationIdentityLabels.test.mjs`. Despliegue reproducible:
