@@ -103,39 +103,44 @@ const classifyTurn = async (
     if (classifyGlobalConversationIntent(message) === "human_request") {
         return { text: message, intent: "human_request" };
     }
-    if (!state) return {
-        text: message,
-        intent: /\b(cotiz|agend|reserv|asesoria|recomend|quiero avanzar|me interesa|contrat|horarios? disponible)/.test(folded)
-            || (advanceOffered && acceptsAdvanceOffer(message))
-            ? "advance" : "information",
-    };
-    if (state.status !== "active") return {
+    const question = state
+        ? tree.questions.find((item) => item.nodeKey === state.nodeKey)
+        : tree.questions.find((item) => item.isRoot);
+    if (!state && advanceOffered && acceptsAdvanceOffer(message)) {
+        return { text: message, intent: "advance" };
+    }
+    if (state && state.status !== "active") return {
         text: message,
         intent: looksLikeInformationRequest(message) ? "information" : "answer",
     };
-    const question = tree.questions.find((item) => item.nodeKey === state.nodeKey);
+    if (!state && (!question || question.answerKind === "free_text")) {
+        return { text: message, intent: "information" };
+    }
     if (!question || question.answerKind === "free_text") {
-        // A doubt is not the answer: "que opciones hay no se como funciona" was stored as the
-        // vehicle value (live QA 2026-10-15). "que cubra hospitalización" still is an answer.
+        // A doubt is not the answer: a request to explain the choices must never
+        // be stored as the free-text value; a concrete description still is.
         const doubt = (/[?¿]/.test(message) && looksLikeInformationRequest(message))
             || looksLikeConfusion(message)
             || /\b(?:que opciones|cuales son|como funciona|no se|no estoy segur\w*|cuanto (?:cuesta|vale|sale)|precios?)\b/.test(folded);
         return { text: message, intent: doubt ? "information" : "answer" };
     }
-    // 0) A concrete question that merely mentions an option ("¿qué incluye el seguro
-    //    médico?") is answered first and the node stays active; it is not an
-    //    answer. Short replies ("médico", "el médico") still pick the option.
+    // 0) A concrete question that merely mentions an option is answered first
+    //    and the node stays active; a short reply naming it still picks it.
     if (looksLikeInformationRequest(message) && folded.trim().split(/\s+/).length >= 3) {
         return { text: message, intent: "information" };
     }
     // 1) Deterministic: numbers, ordinals, exact or misspelt labels. No model.
     const matched = matchQualifyingOptionKeys(question, message);
-    if (matched.length) return { text: message, intent: "answer", selectedOptionKeys: matched };
+    if (matched.length) return {
+        text: message,
+        intent: state ? "answer" : "advance",
+        selectedOptionKeys: matched,
+    };
     // 2) A concrete question about the catalogue keeps the active node.
     if (looksLikeInformationRequest(message)) return { text: message, intent: "information" };
     // 3) Only synonyms or genuinely ambiguous answers reach the model.
     const apiKey = await resolveApiKey();
-    if (!apiKey) return { text: message, intent: "answer" };
+    if (!apiKey) return { text: message, intent: state ? "answer" : "information" };
     try {
         const response = await fetch("https://api.openai.com/v1/chat/completions", {
             method: "POST",
@@ -148,6 +153,7 @@ const classifyTurn = async (
                     { role: "system", content: QUALIFICATION_CLASSIFIER_SYSTEM },
                     { role: "user", content: JSON.stringify({
                         question: question.question,
+                        questionState: state ? "already_asked" : "unasked_root",
                         answerKind: question.answerKind,
                         options: question.options.map((option) => ({ key: option.optionKey, label: option.label })),
                         answer: message,
@@ -156,7 +162,7 @@ const classifyTurn = async (
             }),
             signal: AbortSignal.timeout(8000),
         });
-        if (!response.ok) return { text: message, intent: "answer" };
+        if (!response.ok) return { text: message, intent: state ? "answer" : "information" };
         const payload = await response.json();
         const raw = String(payload?.choices?.[0]?.message?.content || "").trim()
             .replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -166,10 +172,11 @@ const classifyTurn = async (
         if (keys.length && (question.answerKind !== "single_choice" || keys.length === 1)
             && keys.every((key) => typeof key === "string"
                 && question.options.some((option) => option.optionKey === key))) {
-            return { text: message, intent: "answer", selectedOptionKeys: keys as string[] };
+            return { text: message, intent: state ? "answer" : "advance", selectedOptionKeys: keys as string[] };
         }
+        if (!state && parsed?.intent === "advance") return { text: message, intent: "advance" };
     } catch { /* unclear answers follow the retry or handoff path */ }
-    return { text: message, intent: "answer" };
+    return { text: message, intent: state ? "answer" : "information" };
 };
 
 serve(async (req) => {
@@ -638,15 +645,6 @@ serve(async (req) => {
                 return json({ stage, action: "offer_declined", bookingAllowed: false,
                     question: question ? { text: question.question,
                         options: question.options.map((option: { label: string }) => option.label) } : null });
-            }
-            if (!turn || turn.intent === "information") {
-                const { data: active, error: activeError } = await db.from("qualification_requests")
-                    .select("id").eq("organization_id", organizationId).eq("project_id", projectId)
-                    .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
-                if (activeError) throw activeError;
-                if (!active) turn ||= await classifyTurn(resolveBotKey,
-                    { config: { enabled: false, maxQuestionsPerConversation: 1 }, questions: [] }, null,
-                    message, body?.advanceOffered === true);
             }
             // After a confirmed booking the request is closed ('reserved'). Follow-ups
             // (cancel, reschedule, questions, thanks) belong to the regular assistant,

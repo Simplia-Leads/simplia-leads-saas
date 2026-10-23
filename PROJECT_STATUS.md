@@ -1798,16 +1798,25 @@ reingesta atrasada; el fixture se limpió por completo y no se tocó ningún
 contacto real. Manual funcional, técnico y operativo:
 [`docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md`](docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md).
 
-## 50. Primera respuesta comercial consume P1 (2026-10-23)
+## 50. P1 dirigida por configuración y árbol aislado del modelo (2026-10-23)
 
-El motor de preguntas filtro ya no repite una intención que coincide de forma
-única con una opción raíz. Si la conversación todavía no tiene estado y el
-visitante escribe, por ejemplo, `Cotización` ante una P1 con
-`Quiero una cotización / Quiero asesoría`, el mismo turno captura esa opción y
-devuelve la siguiente pregunta. Un texto vago o ambiguo no salta P1.
+El inicio de preguntas filtro no contiene vocabulario comercial codificado. Si
+la conversación todavía no tiene estado, `qualification-runtime-api` compara el
+mensaje exclusivamente con la pregunta raíz de la versión publicada: primero
+usa el matcher determinista y, si la redacción es equivalente pero no literal,
+el clasificador semántico recibe esa P1 y sus opciones. Una coincidencia única se
+consume una sola vez y continúa en el nodo configurado; un mensaje vago,
+ambiguo o informativo no omite P1.
 
-Además, una aceptación breve después de que el asistente ofreció avanzar admite
-prefijos conversacionales seguros (`a ver dale`, `bueno sí`, `pues adelante`).
-La decisión sigue en `qualification-runtime-api` y el motor puro compartido; los
-workflows de citas y reuniones consumen el mismo contrato, por lo que no se
-duplicó lógica específica en n8n.
+El modelo conversacional ya no recibe el bloque `PREGUNTAS FILTRO (ÁRBOL DE
+CALIFICACIÓN)` durante `enforce`. El árbol sigue intacto en BRE y en la versión
+publicada, pero solo el runtime puede verlo, preguntarlo y recorrerlo. Así el
+modelo puede responder información real del negocio sin adelantar, parafrasear
+ni enumerar opciones que el runtime preguntaría después. Los workflows de citas
+y reuniones aplican la misma frontera y retiran una pregunta final improvisada
+antes de P1.
+
+Una aceptación breve puede iniciar el árbol sin seleccionar una rama; entonces
+se muestra P1. La lógica no conoce nombres de productos, servicios, industrias
+ni etiquetas de un negocio concreto. Las pruebas cubren opciones arbitrarias,
+paridad browser/Edge y el cableado de ambos workflows.

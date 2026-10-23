@@ -65,6 +65,30 @@ for (const flow of ['citas', 'reuniones']) {
         assert.deepEqual(messages[messages.length - 1], { role: 'user', content: '¿cuánto cuesta?' });
     });
 
+    test(`${flow}: el modelo no recibe el árbol durante enforce`, async () => {
+        const compiled = [
+            'IDENTIDAD DEL NEGOCIO',
+            'PREGUNTAS FILTRO (ÁRBOL DE CALIFICACIÓN)',
+            'P1: ¿Qué modalidad necesita?',
+            '- Opción secreta A',
+            '- Opción secreta B',
+            'PROTECCIÓN DE DATOS PERSONALES',
+            'No solicites datos sensibles.',
+        ].join('\n');
+        const result = await new AsyncFunction('$', code('BOT_BUILD_REQUEST'))(lookup({
+            RENDER_PROMPT_FROM_DB: { compiled_prompt: compiled },
+            Variables: { openai_api_key_bot: 'k', organization_name: 'Negocio' },
+            'Message & Date': { message: 'Cuénteme más' },
+            QUALIFICATION_RUNTIME_ADVANCE: {
+                stage: 'enforce', action: 'answer_catalog', requestId: 'req-1', bookingAllowed: false,
+            },
+        }, []));
+        const sent = result[0].json.messages.map((message) => message.content).join('\n');
+        assert.match(sent, /IDENTIDAD DEL NEGOCIO/);
+        assert.match(sent, /PROTECCIÓN DE DATOS PERSONALES/);
+        assert.doesNotMatch(sent, /¿Qué modalidad necesita\?|Opción secreta A|Opción secreta B/);
+    });
+
     test(`${flow}: sin versión publicada el negocio igual recibe su plantilla de bienvenida`, () => {
         const advance = code('QUALIFICATION_RUNTIME_ADVANCE');
         assert.match(advance, /result\.stage === 'off' && !priorAssistant/);

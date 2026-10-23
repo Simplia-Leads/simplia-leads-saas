@@ -726,7 +726,8 @@ const REGLAS = [
             const matcher = nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "";
             const doubts = JSON.stringify(nodo(w, "have doubts?").parameters?.conditions ?? {});
             return /const MODEL = 'gpt-4\.1-mini';/.test(build)
-                && /REGLA DE IDENTIDAD/.test(build) && /const stableSystem = String\(compiledPrompt\) \+ identityRule;/.test(build)
+                && /REGLA DE IDENTIDAD/.test(build) && /const stableSystem = modelPrompt \+ identityRule;/.test(build)
+                && /RUNTIME_TREE_BOUNDARY_2026_10_23/.test(build)
                 && /sanitizeIdentity/.test(parse)
                 && !/asistente virtual de/.test(reply) && /Soy el asistente de/.test(reply)
                 && /runtime_override: enforce/.test(matcher) && /labels_override/.test(nodo(w, "label lead").parameters.jsonBody ?? "")
@@ -817,6 +818,22 @@ const REGLAS = [
                 && /knownFieldsLine/.test(build)
                 && gates.every((code) => /qualification-runtime-api/.test(code)
                     && /action: 'authorize_booking'/.test(code));
+        },
+    },
+    {
+        id: "§63 el runtime es dueño exclusivo del árbol de preguntas filtro",
+        ambos: true,
+        porque: "2026-10-23: el modelo conversacional veía P1 y sus opciones dentro del prompt antes de que el runtime iniciara el árbol; podía adelantarlas y luego el runtime las preguntaba de nuevo. En enforce, BOT_BUILD_REQUEST debe retirar ese bloque, impedir CTA/preguntas propias antes de P1 y QUALIFICATION_RUNTIME_ADVANCE no puede reconocer vocabulario comercial fijo.",
+        check: (w) => {
+            const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
+            const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
+            return /RUNTIME_TREE_BOUNDARY_2026_10_23/.test(build)
+                && /withoutRuntimeOwnedTree/.test(build)
+                && /const stableSystem = modelPrompt \+ identityRule;/.test(build)
+                && /El runtime es el dueño exclusivo de las preguntas filtro/.test(build)
+                && /Antes de P1 el modelo solo informa/.test(parse)
+                && !/cotiz\|agend\|reserv\|asesor/.test(advance);
         },
     },
     {

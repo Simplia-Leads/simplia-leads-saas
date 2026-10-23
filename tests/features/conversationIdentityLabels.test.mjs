@@ -110,7 +110,8 @@ for (const flow of ['citas', 'reuniones']) {
         assert.match(code, /const MODEL = 'gpt-4\.1-mini';/);
         assert.doesNotMatch(code, /o3-mini/);
         assert.match(code, /REGLA DE IDENTIDAD/);
-        assert.match(code, /const stableSystem = String\(compiledPrompt\) \+ identityRule;/);
+        assert.match(code, /const stableSystem = modelPrompt \+ identityRule;/);
+        assert.match(code, /RUNTIME_TREE_BOUNDARY_2026_10_23/);
         new AsyncFunction(code);
     });
 

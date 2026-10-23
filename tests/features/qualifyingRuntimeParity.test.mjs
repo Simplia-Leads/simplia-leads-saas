@@ -33,3 +33,36 @@ test("el runtime de navegador y Edge decide igual", () => {
         backend = right.state;
     }
 });
+
+test("la primera respuesta consume solo una opción real de la P1 configurada", () => {
+    const arbitraryTree = {
+        config: { enabled: true, maxQuestionsPerConversation: 2 },
+        questions: [{
+            nodeKey: "modalidad", question: "¿Qué modalidad necesita?", isRoot: true, isRequired: true,
+            answerKind: "single_choice", options: [
+                { optionKey: "audit", label: "Auditoría técnica", outcome: "continue", nextQuestionKey: "urgencia" },
+                { optionKey: "training", label: "Capacitación del equipo", outcome: "qualify" },
+            ],
+        }, {
+            nodeKey: "urgencia", question: "¿Qué prioridad tiene?", isRoot: false, isRequired: true,
+            answerKind: "single_choice", options: [
+                { optionKey: "normal", label: "Planificada", outcome: "qualify" },
+            ],
+        }],
+    };
+    const turn = { text: "Necesito una auditoría técnica", intent: "advance", selectedOptionKeys: ["audit"] };
+    const frontend = browser.advanceQualifyingTurn(arbitraryTree, null, turn);
+    const backend = server.advanceQualifyingTurn(arbitraryTree, null, turn);
+    assert.deepEqual(frontend, backend);
+    assert.equal(frontend.action, "ask");
+    assert.equal(frontend.question?.nodeKey, "urgencia");
+    assert.deepEqual(frontend.selectedOptionKeys, ["audit"]);
+});
+
+test("un inicio sin opción válida no omite la P1", () => {
+    const result = browser.advanceQualifyingTurn(tree, null,
+        { text: "Quiero conocer más", intent: "advance", selectedOptionKeys: [] });
+    assert.equal(result.action, "ask");
+    assert.equal(result.question?.nodeKey, "tipo");
+    assert.deepEqual(result.selectedOptionKeys, []);
+});

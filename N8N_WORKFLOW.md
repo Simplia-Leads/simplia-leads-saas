@@ -3505,3 +3505,28 @@ de validar el snapshot: tres campos dependen de «Seguro Vehicular» y uno de
 «Seguro Médico». La revisión técnica quedó aprobada, el rollout está en `enforce`
 y la clave del bot ya existe. Por tanto, las conversaciones nuevas sí pasan por
 este contrato; una versión meramente `candidate` no habría sido suficiente.
+
+## §63 — El runtime es dueño exclusivo del árbol de preguntas filtro · 2026-10-23
+
+La corrección del inicio no usa palabras de un negocio ni una tabla global de
+intenciones. `qualification-runtime-api` resuelve el primer turno contra la P1
+de `tree_snapshot`: matcher determinista, seguido del clasificador semántico con
+`questionState: unasked_root`. Si encuentra una opción única, el motor la consume
+y avanza; si solo detecta voluntad de continuar, muestra P1; si es una consulta
+informativa, responde sin cambiar de rama.
+
+En ambos workflows, `BOT_BUILD_REQUEST` aplica
+`RUNTIME_TREE_BOUNDARY_2026_10_23`: cuando el rollout está en `enforce`, conserva
+el prompt publicado pero retira de la copia enviada al modelo el bloque entre
+`PREGUNTAS FILTRO (ÁRBOL DE CALIFICACIÓN)` y la siguiente sección estable. El
+árbol no se borra ni se modifica en BRE. Así el modelo no puede anunciar,
+parafrasear o enumerar opciones antes de que `QUALIFICATION_RUNTIME_ADVANCE` las
+obtenga del runtime. La instrucción de turno refuerza la frontera y
+`BOT_PARSE_RESPONSE` retira cualquier pregunta final improvisada antes de P1.
+
+`advanceOffered` solo reconoce lenguaje conversacional genérico de continuar;
+ya no contiene términos de productos, cotizaciones, asesorías, reservas ni
+horarios. Las pruebas `qualificationInitialRouting`, `qualifyingRuntimeParity` y
+`qualificationN8nWiring` protegen la ausencia de vocabulario sectorial, la
+consumición única de una opción configurada y la misma conducta en citas y
+reuniones.

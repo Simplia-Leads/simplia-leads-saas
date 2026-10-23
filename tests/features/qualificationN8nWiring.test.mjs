@@ -1,5 +1,24 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const runtimeApi = readFileSync(new URL(
+    '../../supabase/functions/qualification-runtime-api/index.ts', import.meta.url), 'utf8');
+const classifier = readFileSync(new URL(
+    '../../supabase/functions/_shared/qualification-classifier.ts', import.meta.url), 'utf8');
+
+test('el primer turno se interpreta contra la P1 publicada, no contra palabras comerciales fijas', () => {
+    assert.match(runtimeApi, /tree\.questions\.find\(\(item\) => item\.isRoot\)/);
+    assert.match(runtimeApi, /questionState: state \? "already_asked" : "unasked_root"/);
+    assert.doesNotMatch(runtimeApi, /intent:\s*\/\\b\(cotiz\|agend\|reserv\|asesoria/);
+    assert.match(runtimeApi, /intent: state \? "answer" : "advance",\s*selectedOptionKeys: matched/);
+});
+
+test('el clasificador semántico no contiene ejemplos de un sector específico', () => {
+    assert.match(classifier, /questionState/);
+    assert.match(classifier, /sinónimos, abreviaturas o describa su significado/);
+    assert.doesNotMatch(classifier, /vehicular|vivienda|seguro|cotizaci[oó]n|asesor[ií]a/i);
+});
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const workflows = ['citas', 'reuniones'];
@@ -35,10 +54,20 @@ for (const flow of workflows) {
     assert(nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode.includes("qualification_stage || 'off'"));
     const runtimeAdvanceCode = nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode;
     const directReplyCode = nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode;
+    const buildRequestCode = nodes.get('BOT_BUILD_REQUEST').parameters.jsCode;
+    const parseResponseCode = nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode;
     assert(runtimeAdvanceCode.includes("action: 'advance'"),
         `${flow}: every turn must be delegated to qualification-runtime-api`);
     assert(runtimeAdvanceCode.includes("'ask_field'"),
         `${flow}: ask_field must remain a deterministic n8n action`);
+    assert(!runtimeAdvanceCode.includes('cotiz|agend|reserv|asesor'),
+        `${flow}: starting qualification must not hardcode one business vocabulary`);
+    assert(buildRequestCode.includes('RUNTIME_TREE_BOUNDARY_2026_10_23'));
+    assert(buildRequestCode.includes('withoutRuntimeOwnedTree'));
+    assert(buildRequestCode.includes('const stableSystem = modelPrompt + identityRule;'));
+    assert(!buildRequestCode.includes('const stableSystem = String(compiledPrompt) + identityRule;'));
+    assert(buildRequestCode.includes('El runtime es el dueño exclusivo de las preguntas filtro'));
+    assert(parseResponseCode.includes('Antes de P1 el modelo solo informa'));
     assert(directReplyCode.includes("r.prompt || r.field?.question")
         || directReplyCode.includes("r.field?.question"),
     `${flow}: n8n must ask the exact lead field selected by the runtime`);
