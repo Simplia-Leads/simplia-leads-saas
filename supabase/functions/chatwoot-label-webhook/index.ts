@@ -6,6 +6,7 @@ import { dualUpsertCw, insertTenantCw, tenantTableName } from "../_shared/tenant
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { HUMAN_QUEUE_LABEL, syncLeadAssignment } from "../_shared/lead-assignment.ts";
 import { type ChatwootAccess, reconcileDuplicateOpenConversation } from "../_shared/conversation-dedup.ts";
+import { drainBotEventDeliveries } from "../_shared/bot-event-delivery.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -549,6 +550,81 @@ serve(async (req) => {
                 headers: { ...corsHeaders, "Content-Type": "application/json" },
                 status: 401,
             });
+        }
+
+        // Durable bot ingress. Chatwoot's direct n8n webhook is fire-and-forget:
+        // a workflow publish/restart can lose a customer turn permanently. The
+        // synchronization webhook is already signed and tenant-scoped, so for
+        // organizations migrated to `durable` it persists each incoming message
+        // before attempting n8n. A one-minute cron retries anything n8n did not
+        // accept. The unique key makes Chatwoot retries harmless.
+        const messageType = String(body.message_type ?? body.message?.message_type ?? "").toLowerCase();
+        const isIncomingMessage = eventName === "message_created"
+            && (messageType === "incoming" || messageType === "0")
+            && body.private !== true;
+        if (isIncomingMessage) {
+            const { data: deliveryMapping, error: deliveryMappingError } = await supabase
+                .from("organization_chatwoot_accounts")
+                .select("bot_delivery_mode")
+                .eq("organization_id", organizationId)
+                .single();
+            if (deliveryMappingError) throw deliveryMappingError;
+
+            if ((deliveryMapping as { bot_delivery_mode?: string } | null)?.bot_delivery_mode === "durable") {
+                const { data: n8nMapping, error: n8nMappingError } = await supabase
+                    .from("integration_project_ids")
+                    .select("metadata")
+                    .eq("organization_id", organizationId)
+                    .eq("integration", "n8n")
+                    .order("updated_at", { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (n8nMappingError) throw n8nMappingError;
+
+                const workflowKey = String(asObject((n8nMapping as Record<string, unknown> | null)?.metadata).objective || "");
+                const messageId = optionalNumber(body.id ?? body.message?.id);
+                const conversationId = optionalNumber(body.conversation?.id ?? body.conversation_id);
+                if ((workflowKey === "appointments" || workflowKey === "meetings") && messageId) {
+                    const deliveryStore = supabase as any;
+                    const { error: enqueueError } = await deliveryStore
+                        .from("bot_event_deliveries")
+                        .upsert({
+                            organization_id: organizationId,
+                            chatwoot_message_id: messageId,
+                            chatwoot_conversation_id: conversationId,
+                            workflow_key: workflowKey,
+                            payload: body,
+                        } as never, {
+                            onConflict: "organization_id,chatwoot_message_id,workflow_key",
+                            ignoreDuplicates: true,
+                        });
+                    if (enqueueError) throw enqueueError;
+
+                    const { data: queued, error: queuedError } = await deliveryStore
+                        .from("bot_event_deliveries")
+                        .select("id")
+                        .eq("organization_id", organizationId)
+                        .eq("chatwoot_message_id", messageId)
+                        .eq("workflow_key", workflowKey)
+                        .single();
+                    if (queuedError) throw queuedError;
+
+                    // Immediate best effort for normal latency. A failure is
+                    // already converted back to `pending` by the helper, so it
+                    // must never make Chatwoot retry the whole sync webhook.
+                    try {
+                        await drainBotEventDeliveries(supabase as any, String(queued.id), 1);
+                    } catch (deliveryError) {
+                        console.error("Entrega inmediata del bot falló; queda en cola", deliveryError);
+                    }
+                } else {
+                    console.error("No se pudo encolar el mensaje del bot: falta objetivo o message id", {
+                        organizationId,
+                        workflowKey,
+                        hasMessageId: Boolean(messageId),
+                    });
+                }
+            }
         }
 
         // dashboard_tag_settings/label_catalog/attribute_key_catalog are keyed

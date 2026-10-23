@@ -4,7 +4,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
-import { N8N_BOT_WEBHOOK_BASE_URLS, n8nBotWebhookBaseUrl, staleN8nBotWebhookUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
+import { N8N_BOT_WEBHOOK_BASE_URLS, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
+import { ensureBotDeliverySigningSecret } from "../_shared/bot-delivery-secret.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
 import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
@@ -871,11 +872,10 @@ const saveChatwootCredentialsForOrg = async (
         warnings.push(`Webhook de sincronización: ${errorMessage(webhookError)}`);
     }
 
-    // onboarding-bre-api's save_operational_objective already picked the
-    // right fixed n8n webhook URL (citas vs reuniones) for this org and
-    // recorded it in integration_project_ids. Create that second webhook now
-    // that we finally have valid Chatwoot credentials. Idempotent —
-    // ensureChatwootWebhook reuses an existing webhook by URL.
+    // onboarding-bre-api already records the right shared workflow (citas or
+    // reuniones). Incoming bot turns now travel through the signed sync
+    // webhook + durable Supabase outbox; Chatwoot must not call n8n directly,
+    // because it does not reliably retry while a workflow is being published.
     const { data: n8nMapping } = await supabase
         .from("integration_project_ids")
         .select("metadata")
@@ -888,29 +888,26 @@ const saveChatwootCredentialsForOrg = async (
     let botWebhookConfigured = false;
     if (n8nWebhookUrl) {
         try {
-            // The per-organization route token is what lets n8n tell apart two
-            // Chatwoot instances that both number their account as 1 (incident
-            // 2026-09-24). Without it, n8n resolved the business by account id
-            // alone and answered one business's leads as the other.
-            const botWebhookUrl = withIntegrationToken(n8nBotWebhookBaseUrl(n8nWebhookUrl), webhookRouteToken);
-            const { secret: botSecret } = await ensureChatwootWebhook(chatwootBaseUrl, accountId, apiToken, botWebhookUrl, "SimpliaLeads Bot", ["message_created"]);
-            const { error: botSecretError } = await supabase.rpc("set_organization_secret", {
-                p_organization_id: organizationId,
-                p_secret_key: "chatwoot_bot_webhook_secret",
-                p_secret_value: botSecret,
-            });
-            if (botSecretError) throw new Error(botSecretError.message);
-            // Only after the routed webhook exists: retire the legacy token-less
-            // URLs and the other objective's URL, or every message fires twice.
+            await ensureBotDeliverySigningSecret(supabase as any, organizationId);
+            // Retire every direct variant. The sync webhook is already active
+            // at this point, so switching the mode after cleanup leaves one and
+            // only one source for every incoming message.
             await deleteChatwootWebhooksByUrl(
                 chatwootBaseUrl,
                 accountId,
                 apiToken,
-                staleN8nBotWebhookUrls(botWebhookUrl, webhookRouteToken),
+                Object.values(N8N_BOT_WEBHOOK_BASE_URLS)
+                    .flatMap((url) => [url, withIntegrationToken(url, webhookRouteToken)]),
+                true,
             );
+            const { error: durableModeError } = await supabase
+                .from("organization_chatwoot_accounts")
+                .update({ bot_delivery_mode: "durable" } as never)
+                .eq("organization_id", organizationId);
+            if (durableModeError) throw durableModeError;
             botWebhookConfigured = true;
         } catch (n8nWebhookError) {
-            warnings.push(`Webhook del bot: ${errorMessage(n8nWebhookError)}`);
+            warnings.push(`Entrega durable del bot: ${errorMessage(n8nWebhookError)}`);
         }
     }
 

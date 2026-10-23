@@ -3,9 +3,10 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { asInsert, BreInsert } from "../_shared/db-typing.ts";
-import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { deleteChatwootWebhooksByUrl } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
-import { N8N_BOT_WEBHOOK_BASE_URLS, staleN8nBotWebhookUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
+import { N8N_BOT_WEBHOOK_BASE_URLS, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
+import { ensureBotDeliverySigningSecret } from "../_shared/bot-delivery-secret.ts";
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { normalizeOnboardingSourceInput } from "../_shared/onboarding-source-input.ts";
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
@@ -6795,24 +6796,20 @@ serve(async (req) => {
                         (mapping as any)?.chatwoot_base_url,
                         Deno.env.get("CHATWOOT_BASE_URL"),
                     );
-                    // The route token is what lets n8n tell apart two Chatwoot
-                    // instances that both number their account as 1.
-                    const botWebhookUrl = withIntegrationToken(webhookUrl, routeToken);
-                    const { secret } = await ensureChatwootWebhook(chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken), botWebhookUrl, "SimpliaLeads Bot", ["message_created"]);
-                    assertDb(await admin.rpc("set_organization_secret", {
-                        p_organization_id: project.organization_id,
-                        p_secret_key: "chatwoot_bot_webhook_secret",
-                        p_secret_value: secret,
-                    }));
-                    // Retire every other bot-webhook variant: the other objective
-                    // (both workflows subscribed to message_created = two
-                    // contradictory replies per message) and the legacy
-                    // token-less URLs (same double reply, plus misrouting).
+                    await ensureBotDeliverySigningSecret(admin as any, project.organization_id);
+                    // The signed synchronization webhook feeds a durable outbox;
+                    // direct Chatwoot -> n8n hooks are removed because Chatwoot
+                    // can lose them during a workflow publish.
                     const borrados = await deleteChatwootWebhooksByUrl(
                         chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken),
-                        staleN8nBotWebhookUrls(botWebhookUrl, routeToken),
+                        Object.values(N8N_BOT_WEBHOOK_BASE_URLS)
+                            .flatMap((url) => [url, withIntegrationToken(url, routeToken)]),
+                        true,
                     );
-                    if (borrados) console.log(`ensureN8nBotWebhook: retirados ${borrados} webhook(s) de bot obsoletos.`);
+                    assertDb(await (admin as any).from("organization_chatwoot_accounts")
+                        .update({ bot_delivery_mode: "durable" })
+                        .eq("organization_id", project.organization_id));
+                    if (borrados) console.log(`ensureN8nBotWebhook: retirados ${borrados} webhook(s) directos; activa cola durable.`);
                 } else if (chatwootAccountId && chatwootApiToken) {
                     console.error("ensureN8nBotWebhook: la organización no tiene webhook_route_token; no se crea un webhook de bot sin ruteo por negocio.");
                 }

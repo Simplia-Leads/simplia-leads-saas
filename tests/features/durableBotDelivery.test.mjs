@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), "utf8");
+
+test("la cola durable cubre citas y reuniones con deduplicación y reintento", async () => {
+    const [migration, delivery] = await Promise.all([
+        read("supabase/migrations/20261023170000_durable_bot_event_delivery.sql"),
+        read("supabase/functions/_shared/bot-event-delivery.ts"),
+    ]);
+    assert.match(migration, /unique \(organization_id, chatwoot_message_id, workflow_key\)/i);
+    assert.match(migration, /for update of d skip locked/i);
+    assert.match(migration, /bot-event-delivery-retry/);
+    assert.match(delivery, /N8N_BOT_WEBHOOK_BASE_URLS\[row\.workflow_key\]/);
+    assert.match(delivery, /status: "pending"/);
+    assert.match(delivery, /x-chatwoot-signature/);
+});
+
+test("el webhook firmado persiste antes de llamar n8n y excluye privados/salientes", async () => {
+    const source = await read("supabase/functions/chatwoot-label-webhook/index.ts");
+    assert.match(source, /eventName === "message_created"/);
+    assert.match(source, /messageType === "incoming" \|\| messageType === "0"/);
+    assert.match(source, /body\.private !== true/);
+    const enqueueAt = source.indexOf('.from("bot_event_deliveries")');
+    const drainAt = source.indexOf("drainBotEventDeliveries", enqueueAt);
+    assert.ok(enqueueAt > 0 && drainAt > enqueueAt, "primero persiste y después intenta entregar");
+});
+
+test("las activaciones nuevas eliminan el webhook directo y habilitan durable", async () => {
+    const [admin, onboarding] = await Promise.all([
+        read("supabase/functions/organization-integrations-api/index.ts"),
+        read("supabase/functions/onboarding-bre-api/index.ts"),
+    ]);
+    for (const source of [admin, onboarding]) {
+        assert.match(source, /ensureBotDeliverySigningSecret/);
+        assert.match(source, /bot_delivery_mode: "durable"/);
+        assert.match(source, /Object\.values\(N8N_BOT_WEBHOOK_BASE_URLS\)/);
+    }
+});
+
+test("el worker exige service_role del proyecto y no un JWT cualquiera", async () => {
+    const worker = await read("supabase/functions/bot-delivery-worker/index.ts");
+    assert.match(worker, /claims\.role === "service_role"/);
+    assert.match(worker, /claims\.ref === projectRef \|\| issuer\.includes\(projectRef\)/);
+});
+
