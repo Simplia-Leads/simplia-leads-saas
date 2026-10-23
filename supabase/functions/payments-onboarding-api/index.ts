@@ -61,6 +61,8 @@ const ADMIN_ACTIONS = new Set([
     "admin_approve_payment",
     "admin_reject_payment",
     "admin_request_information",
+    "admin_reopen_payment_review",
+    "admin_resend_payment_notification",
     "admin_convert_checkout_to_registration",
     "admin_mark_tax_document_issued",
     "admin_get_invoice_pdf",
@@ -83,6 +85,8 @@ const PAYMENTS_ADMIN_ACTION_CAPABILITIES: Record<string, InternalCapability[]> =
     admin_approve_payment: FINANCE_WRITE,
     admin_reject_payment: FINANCE_WRITE,
     admin_request_information: FINANCE_WRITE,
+    admin_reopen_payment_review: FINANCE_WRITE,
+    admin_resend_payment_notification: FINANCE_WRITE,
     admin_convert_checkout_to_registration: FINANCE_WRITE,
     admin_mark_tax_document_issued: FINANCE_WRITE,
     admin_get_invoice_pdf: FINANCE_READ,
@@ -610,7 +614,7 @@ const sendBillingBestEffort = async (params: {
             visibleComment: params.visibleComment,
             appBaseUrl: cleanText(Deno.env.get("APP_BASE_URL")),
         });
-        await sendAuditedBillingEmail({
+        return await sendAuditedBillingEmail({
             supabase: params.supabase,
             organizationId: params.organizationId,
             billingPeriodId: params.billingPeriodId,
@@ -626,6 +630,7 @@ const sendBillingBestEffort = async (params: {
         });
     } catch (error) {
         console.error("payments-onboarding-api billing email warning:", errorMessage(error));
+        return null;
     }
 };
 
@@ -1998,6 +2003,114 @@ const reviewPayment = async (
     });
 
     return { ok: true, registrationUrl: "", statusUrl: link.url, paymentIntentId, status };
+};
+
+// Revierte una solicitud de información/rechazo cuando el administrador
+// comprueba que el comprobante existente sí puede revisarse. No aprueba dinero:
+// vuelve a pending_review, restaura el comprobante como under_review y retira
+// únicamente la pausa correctiva. La aprobación conserva su maker/checker.
+const reopenPaymentReview = async (
+    supabase: SupabaseClient,
+    reviewerUserId: string,
+    req: Request,
+    body: UnknownRecord,
+) => {
+    const paymentIntentId = cleanText(body.paymentIntentId);
+    const reason = cleanText(body.reason);
+    if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
+    if (reason.length < 4) throw new Error("Indica por qué reabres la revisión (mínimo 4 caracteres).");
+
+    const { data: reopened, error: reopenError } = await supabase.rpc(
+        "admin_reopen_payment_review_state" as never,
+        {
+            p_payment_intent_id: paymentIntentId,
+            p_reviewer_user_id: reviewerUserId,
+            p_reason: reason,
+        } as never,
+    );
+    if (reopenError) throw new Error(reopenError.message);
+    const result = (reopened ?? {}) as UnknownRecord;
+    const previousStatus = cleanText(result.previousStatus);
+    const organizationId = cleanText(result.organizationId);
+
+    await logAuditEvent(supabase, {
+        actorUserId: reviewerUserId,
+        action: "payment.review_reopened",
+        resourceType: "payment_intent",
+        resourceId: paymentIntentId,
+        organizationId: organizationId || null,
+        previousValue: { status: previousStatus },
+        newValue: { status: "pending_review" },
+        reason,
+        riskLevel: "N1",
+        ip: resolveClientIp(req),
+    });
+    return { ok: true, paymentIntentId, status: "pending_review" };
+};
+
+// Reintenta el correo transaccional correspondiente al estado actual. Sirve
+// especialmente para filas legacy suprimidas mientras toda la cobranza estaba
+// en dry-run; la idempotencia impide duplicar un correo ya enviado/entregado.
+const resendPaymentNotification = async (
+    supabase: SupabaseClient,
+    reviewerUserId: string,
+    req: Request,
+    body: UnknownRecord,
+) => {
+    const paymentIntentId = cleanText(body.paymentIntentId);
+    if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
+    const { data: payment, error: paymentError } = await supabase
+        .from("payment_intents")
+        .select("*, organization_billing_periods(*)")
+        .eq("id", paymentIntentId).maybeSingle();
+    if (paymentError) throw new Error(paymentError.message);
+    if (!payment) throw new Error("El pago no existe.");
+    const typed = payment as UnknownRecord;
+    const status = cleanText(typed.status);
+    if (!["requires_information", "rejected"].includes(status)) {
+        throw new Error("Este estado no tiene una notificación de corrección para reenviar.");
+    }
+    const period = typed.organization_billing_periods as UnknownRecord | undefined;
+    const periodId = cleanText(typed.billing_period_id);
+    const organizationId = cleanText(typed.organization_id) || cleanText(period?.organization_id);
+    if (!periodId || !period || !organizationId) {
+        throw new Error("El reenvío auditable está disponible para pagos recurrentes.");
+    }
+    const { data: review, error: reviewError } = await supabase.from("payment_reviews")
+        .select("visible_comment").eq("payment_intent_id", paymentIntentId)
+        .eq("review_status", status).order("reviewed_at", { ascending: false }).limit(1).maybeSingle();
+    if (reviewError) throw new Error(reviewError.message);
+    const billingContact = await resolveBillingContact(supabase, organizationId);
+    if (!billingContact.email) throw new Error("El negocio no tiene correo de facturación.");
+    const templateCode = status === "requires_information" ? "COB-10" : "COB-11";
+    const eventCode = status === "requires_information" ? "proof_requires_information" : "proof_rejected";
+    const delivery = await sendBillingBestEffort({
+        supabase,
+        organizationId,
+        billingPeriodId: periodId,
+        cycleDueAt: cleanText(period.period_end),
+        to: billingContact.email,
+        fallbackEmail: billingContact.ownerEmail,
+        templateCode,
+        eventCode,
+        organizationName: billingContact.organizationName,
+        amountUsd: period.total_amount_usd,
+        visibleComment: cleanText((review as UnknownRecord | null)?.visible_comment),
+        idempotencyKey: `billing/payment/${paymentIntentId}/${status}`,
+    });
+    if (!delivery) throw new Error("No se pudo procesar el correo de cobranza.");
+    const deliveryStatus = cleanText((delivery as UnknownRecord).status);
+    await logAuditEvent(supabase, {
+        actorUserId: reviewerUserId,
+        action: "payment.notification_resent",
+        resourceType: "payment_intent",
+        resourceId: paymentIntentId,
+        organizationId,
+        newValue: { templateCode, deliveryStatus },
+        riskLevel: "N1",
+        ip: resolveClientIp(req),
+    });
+    return { ok: true, paymentIntentId, deliveryStatus };
 };
 
 // Ejecutores del motor de aprobaciones maker/checker (_shared/approvals.ts,
@@ -3619,6 +3732,8 @@ serve(async (req) => {
                 return jsonResponse({ ok: true, pending: true, ...request });
             }
             if (action === "admin_request_information") return jsonResponse(await reviewPayment(supabase, profile.userId, req, body, "requires_information"));
+            if (action === "admin_reopen_payment_review") return jsonResponse(await reopenPaymentReview(supabase, profile.userId, req, body));
+            if (action === "admin_resend_payment_notification") return jsonResponse(await resendPaymentNotification(supabase, profile.userId, req, body));
             if (action === "admin_decide_approval_request") {
                 const approvalRequestId = cleanText(body.approvalRequestId);
                 const decision = cleanText(body.decision);

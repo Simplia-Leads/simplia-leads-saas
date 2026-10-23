@@ -182,10 +182,12 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
     const manualHold = billingContext?.holds?.find(
         (hold) => valueText(hold, "status") === "active" && valueText(hold, "hold_type") === "manual_admin",
     );
+    const paymentStatus = detail ? valueText(detail.payment, "status") : "";
     // Solo un intent que volvió explícitamente a pending_review es accionable. Los
     // rechazados/requires_information permanecen como auditoría; una corrección del
     // cliente crea o actualiza el intent y debe pasar de nuevo por pending_review.
-    const isReviewable = detail ? valueText(detail.payment, "status") === "pending_review" : false;
+    const isReviewable = paymentStatus === "pending_review";
+    const canReopenReview = ["requires_information", "rejected"].includes(paymentStatus);
 
     // Aprobar/rechazar mueven dinero real (o cierran definitivamente un
     // intento de pago) y pasan por maker/checker — un solo admin ya no
@@ -247,8 +249,31 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo actualizar la pausa."),
     });
 
+    const reopenMutation = useMutation({
+        mutationFn: () => paymentsOnboardingClient.adminReopenPaymentReview(payment.id, reason.trim()),
+        onSuccess: () => {
+            toast.success("La revisión volvió a estar pendiente; ya puedes solicitar la aprobación.");
+            setReason("");
+            onOpenChange(false);
+            onSaved();
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo reabrir la revisión."),
+    });
+
+    const resendMutation = useMutation({
+        mutationFn: () => paymentsOnboardingClient.adminResendPaymentNotification(payment.id),
+        onSuccess: ({ deliveryStatus }) => toast.success(
+            ["sent", "delivered"].includes(deliveryStatus)
+                ? "Correo enviado al cliente."
+                : "El correo quedó procesándose.",
+        ),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo reenviar el correo."),
+    });
+
     return (
-        <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
+        <Dialog open={open} onOpenChange={(next) => {
+            if (!mutation.isPending && !reopenMutation.isPending && !resendMutation.isPending) onOpenChange(next);
+        }}>
             <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{isRecurring ? "Revisión de pago recurrente" : "Revisión de pago inicial"}</DialogTitle>
@@ -418,12 +443,12 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                             </div>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="approvalReason">Motivo (para aprobar o rechazar)</Label>
+                            <Label htmlFor="approvalReason">Motivo administrativo</Label>
                             <Textarea
                                 id="approvalReason"
                                 value={reason}
                                 onChange={(event) => setReason(event.target.value)}
-                                placeholder="Por qué (mínimo 4 caracteres) — otra persona debe aprobar la decisión"
+                                placeholder="Por qué apruebas, rechazas o reabres la revisión (mínimo 4 caracteres)"
                             />
                         </div>
                     </div>
@@ -431,15 +456,39 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
 
                 <DialogFooter className="gap-2 sm:flex-col sm:items-end">
                     {detail && !isReviewable && (
-                        <p className="text-sm text-muted-foreground">
-                            Este intento no está pendiente de revisión; se conserva como historial y no admite nuevas acciones.
-                        </p>
+                        <div className="w-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                            {canReopenReview
+                                ? "La revisión quedó detenida por la solicitud de corrección. Si el comprobante existente es suficiente, reabre la revisión; esto no aprueba el pago."
+                                : "Este intento no está pendiente de revisión; se conserva como historial y no admite nuevas acciones."}
+                        </div>
                     )}
                     <div className="flex w-full flex-wrap items-center justify-between gap-2">
                         <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
                             Cerrar
                         </Button>
                         <div className="flex flex-wrap justify-end gap-2">
+                            {detail && isRecurring && canReopenReview && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={resendMutation.isPending}
+                                    onClick={() => resendMutation.mutate()}
+                                >
+                                    {resendMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                    Reenviar correo
+                                </Button>
+                            )}
+                            {detail && canReopenReview && (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    disabled={reopenMutation.isPending || reason.trim().length < 4}
+                                    onClick={() => reopenMutation.mutate()}
+                                >
+                                    {reopenMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                    Reabrir revisión
+                                </Button>
+                            )}
                             <Button variant="outline" disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate({ action: "info" })}>
                                 <AlertCircle className="mr-2 h-4 w-4" /> Pedir info
                             </Button>

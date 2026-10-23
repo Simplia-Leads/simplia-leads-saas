@@ -7,6 +7,8 @@ const migration = read("supabase/migrations/20260725160000_recurring_dunning_v2.
 const dispatcher = read("supabase/functions/send-billing-reminders/index.ts");
 const webhook = read("supabase/functions/billing-email-webhook/index.ts");
 const paymentsApi = read("supabase/functions/payments-onboarding-api/index.ts");
+const auditedBillingEmail = read("supabase/functions/_shared/audited-billing-email.ts");
+const transactionalMigration = read("supabase/migrations/20261023150000_billing_transactional_email_and_review_reopen.sql");
 const reports = read("supabase/functions/send-scheduled-reports/index.ts");
 const protectedRoute = read("src/components/ProtectedRoute.tsx");
 const paymentReviewDialog = read("src/features/admin/ui/PaymentReviewDialog.tsx");
@@ -124,6 +126,31 @@ test("la aprobación conserva el comentario visible al cruzar el reto MFA y la l
         paymentsClient,
         /action: "admin_approve_payment",\s*paymentIntentId,\s*visibleComment,\s*internalComment:/,
     );
+});
+
+test("los correos transaccionales no quedan silenciados por el dry-run de la cobranza automática", () => {
+    assert.match(transactionalMigration, /transactional_notifications_enabled', true/);
+    assert.match(auditedBillingEmail, /features\.transactional_notifications_enabled === true/);
+    assert.match(auditedBillingEmail, /\["processing", "sent", "delivered"\]/);
+    assert.doesNotMatch(auditedBillingEmail, /\["processing", "sent", "delivered", "suppressed"\]/);
+});
+
+test("una solicitud de información se puede reabrir sin aprobar el pago", () => {
+    assert.match(paymentsApi, /admin_reopen_payment_review/);
+    assert.match(paymentsApi, /action: "payment\.review_reopened"/);
+    assert.match(transactionalMigration, /admin_reopen_payment_review_state/);
+    assert.match(transactionalMigration, /set status = 'pending_review', rejected_at = null/);
+    assert.match(transactionalMigration, /set status = 'under_review'/);
+    assert.match(paymentReviewDialog, /Reabrir revisión/);
+    assert.match(paymentReviewDialog, /adminReopenPaymentReview/);
+    assert.match(paymentsClient, /action: "admin_reopen_payment_review"/);
+});
+
+test("el administrador puede reintentar un correo de corrección previamente suprimido", () => {
+    assert.match(paymentsApi, /admin_resend_payment_notification/);
+    assert.match(paymentsApi, /action: "payment\.notification_resent"/);
+    assert.match(paymentReviewDialog, /Reenviar correo/);
+    assert.match(paymentsClient, /action: "admin_resend_payment_notification"/);
 });
 
 test("Facturas explica que el registro manual no cobra ni emite en el SRI", () => {

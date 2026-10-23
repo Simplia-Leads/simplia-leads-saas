@@ -49,6 +49,8 @@ Hay **dos momentos** en la vida de un cliente:
    - **Rechazar** → el pago queda rechazado con un comentario visible; el cliente puede reintentar con un nuevo comprobante.
    - **Pedir información** → se le solicita algo (p. ej. comprobante ilegible); el cliente reenvía.
 
+Si se pidió información por error y el comprobante existente sí sirve, usar **Reabrir revisión** con un motivo. El pago vuelve a `pending_review` y el archivo a `under_review`, pero **no queda aprobado**: todavía hay que solicitar y completar la aprobación maker/checker. Si la solicitud era correcta pero el correo no llegó, usar **Reenviar correo**; los correos transaccionales de esta acción funcionan de forma independiente a los recordatorios automáticos de mora.
+
 **Qué pasa al aprobar:** el sistema, en un solo paso:
 - Marca el `payment_intent` como **`approved`** y el checkout como **`approved`**.
 - Crea **1 `tax_document`** en estado **`pending_issue`** (la factura, con los datos y montos listos).
@@ -113,6 +115,8 @@ Al aprobarse cualquier pago, queda un `tax_document` en **`pending_issue`** ("fa
 | Caso | Qué hace el equipo |
 |---|---|
 | **Comprobante ilegible / faltan datos** | "Pedir información" → el cliente reenvía; no se aprueba hasta que esté correcto. |
+| **Se pidió información por error** | "Reabrir revisión" con motivo → reutiliza el comprobante existente y lo devuelve a revisión; luego se procesa la aprobación normal. |
+| **El correo de corrección no llegó** | "Reenviar correo"; no hace falta cambiar otra vez el estado ni duplicar la solicitud. |
 | **Pago rechazado** | "Rechazar" con comentario visible; el cliente puede volver a intentar (se crea un nuevo intento de pago). |
 | **Pago con tarjeta reversado** (reloj morado en PayPhone) | No cuenta como pagado; el sistema lo expira/cancela solo. El cliente debe volver a pagar. |
 | **Cliente no paga la mensualidad** | La suscripción pasa a `suspended`/`canceled` → el sistema **bloquea el acceso al dashboard** automáticamente hasta regularizar. |

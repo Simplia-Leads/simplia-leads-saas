@@ -62,7 +62,14 @@ export const sendAuditedBillingEmail = async (params: {
         .eq("key", "billing_collection_features")
         .maybeSingle();
     const features = ((featureRow as UnknownRecord | null)?.value as UnknownRecord | undefined) ?? {};
-    const notificationsEnabled = features.notifications_enabled === true && features.dry_run !== true;
+    // Los correos transaccionales (comprobante recibido, pedir información,
+    // rechazo y confirmación) no son la cadencia automática de cobranza. El
+    // rollout de recordatorios/suspensión puede seguir en dry-run sin silenciar
+    // una acción explícita que el cliente o un administrador acaba de ejecutar.
+    // El fallback conserva el comportamiento de instalaciones que todavía no
+    // tienen el switch separado.
+    const notificationsEnabled = features.transactional_notifications_enabled === true
+        || (features.notifications_enabled === true && features.dry_run !== true);
     const row = {
         organization_id: params.organizationId,
         billing_period_id: params.billingPeriodId,
@@ -112,7 +119,10 @@ export const sendAuditedBillingEmail = async (params: {
             if (byEvent.error) throw new Error(byEvent.error.message);
             delivery = byEvent.data;
         }
-        if (["processing", "sent", "delivered", "suppressed"].includes(cleanText(delivery?.status))) return delivery;
+        // Una fila suprimida por el antiguo switch global se puede reanudar al
+        // pedir un reenvío una vez habilitado el canal transaccional. Enviados y
+        // entregados siguen siendo terminales e idempotentes.
+        if (["processing", "sent", "delivered"].includes(cleanText(delivery?.status))) return delivery;
         if (delivery) {
             const resumed = await params.supabase
                 .from("billing_notification_deliveries")

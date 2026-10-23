@@ -376,6 +376,21 @@ export const paymentsOnboardingClient = {
         }).then(ensureOk);
     },
 
+    async adminReopenPaymentReview(paymentIntentId: string, reason: string): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_reopen_payment_review",
+            paymentIntentId,
+            reason,
+        }).then(ensureOk);
+    },
+
+    async adminResendPaymentNotification(paymentIntentId: string): Promise<{ deliveryStatus: string }> {
+        return invokeAuthenticatedFunction<ApiBaseResponse & { deliveryStatus: string }>(FUNCTION_NAME, {
+            action: "admin_resend_payment_notification",
+            paymentIntentId,
+        }).then(ensureOk);
+    },
+
     async adminMarkTaxDocumentIssued(input: {
         taxDocumentId: string;
         documentNumber: string;

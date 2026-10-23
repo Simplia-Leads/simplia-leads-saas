@@ -105,7 +105,9 @@ Formato: **precondición → pasos → resultado esperado** (estados de todas la
 ### 3.4 Revisión admin (`/admin` → Activaciones → Revisión de pago)
 - **Aprobar** → `approveCheckoutPayment`: `payment_intents` `approved`, checkout `approved`, `payment_reviews` `approved`, `payment_proofs` `approved`, **1** `tax_documents` `pending_issue`, email de registro. Re-aprobar **bloqueado**. ✅ (INV-1) 🖐
 - **Rechazar** → `rejected`; el cliente reintenta creando un **nuevo** `payment_intent`. 🖐
-- **Pedir info** → `requires_information`; reintento. 🖐
+- **Pedir info** → `requires_information`; el correo transaccional sale aunque la cadencia automática permanezca en `dry_run`. 🖐
+- **Reenviar correo** → vuelve a procesar una entrega legacy `suppressed`; `processing`/`sent`/`delivered` siguen siendo idempotentes. 🖐
+- **Reabrir revisión** → desde `requires_information`/`rejected`, restaura atómicamente el intent a `pending_review`, el comprobante a `under_review` y la pausa `proof_pending`; **no aprueba** el pago. ✅ 🖐
 - **Marcar factura emitida** (`admin_mark_tax_document_issued`): sólo `document_number` + `issue_date` (SRI access key/authorization **deshabilitados** en el scope manual); `pending_issue → issued`. 🖐
 - **Gating de rol**: acciones `admin_*` sólo `platform_admin` (403 para operator/company_admin). 🖐
 
