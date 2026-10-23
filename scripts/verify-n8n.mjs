@@ -179,16 +179,20 @@ const REGLAS = [
         ambos: true,
         porque: "Un webhook sin negocio identificable nunca debe seguir con datos vacíos o ajenos. Solo un mensaje ENTRANTE sin negocio es alarma real: los salientes del propio bot también pasan por Resolve Business.",
         // Desde §64 la rama resuelta pasa primero por la compuerta de cobranza;
-        // solo una suscripción operable llega a firma y Variables.
+        // solo una suscripción operable llega a firma. Desde la entrega durable,
+        // la firma pasa por DURABLE_DELIVERY_SOURCE antes de Variables para que
+        // un webhook directo legado no procese el mismo mensaje por segunda vez.
         check: (w) => w.connections?.["Resolve Business"]?.main?.[0]?.[0]?.node === "BUSINESS_RESOLVED_GATE"
             && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[0]?.[0]?.node === "BILLING_AUTOMATION_ALLOWED"
             && w.connections?.BILLING_AUTOMATION_ALLOWED?.main?.[0]?.[0]?.node === "VERIFY_CHATWOOT_SIGNATURE"
             && w.connections?.BILLING_AUTOMATION_ALLOWED?.main?.[1]?.[0]?.node === "SUBSCRIPTION_AUTOMATION_BLOCKED"
-            && w.connections?.VERIFY_CHATWOOT_SIGNATURE?.main?.[0]?.[0]?.node === "Variables"
+            && w.connections?.VERIFY_CHATWOOT_SIGNATURE?.main?.[0]?.[0]?.node === "DURABLE_DELIVERY_SOURCE"
+            && w.connections?.DURABLE_DELIVERY_SOURCE?.main?.[0]?.[0]?.node === "Variables"
+            && (w.connections?.DURABLE_DELIVERY_SOURCE?.main?.[1] ?? []).length === 0
             && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[1]?.[0]?.node === "UNRESOLVED_INCOMING?"
             && w.connections?.["UNRESOLVED_INCOMING?"]?.main?.[0]?.[0]?.node === "Webhook sin negocio identificable"
             && (w.connections?.["UNRESOLVED_INCOMING?"]?.main?.[1] ?? []).length === 0
-            && alimentadores(w, "Variables").every((origen) => origen === "VERIFY_CHATWOOT_SIGNATURE"),
+            && alimentadores(w, "Variables").every((origen) => origen === "DURABLE_DELIVERY_SOURCE"),
         detalle: (w) => `alimentan a Variables: ${alimentadores(w, "Variables").join(", ") || "nadie"}`,
     },
     {

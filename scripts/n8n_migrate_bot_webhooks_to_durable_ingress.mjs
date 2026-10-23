@@ -109,7 +109,31 @@ for (const account of accounts || []) {
     ), `enable durable mode ${account.organization_id}`);
     migrated += 1;
     } catch (error) {
-        failures.push({ organizationId: account.organization_id, error: error instanceof Error ? error.message : String(error) });
+        const message = error instanceof Error ? error.message : String(error);
+        // Once both n8n workflows have DURABLE_DELIVERY_SOURCE, enabling the
+        // mode is safe even while an old self-hosted Chatwoot is down: if it
+        // returns later, its direct webhook lacks x-simplia-delivery-id and is
+        // ignored; the signed sync webhook feeds the outbox. Physical cleanup
+        // happens on the next reconnect.
+        if (apply && /list Chatwoot webhooks .* HTTP 5\d\d/.test(message)) {
+            let signingSecret = await getSecret(account.organization_id, "chatwoot_bot_webhook_secret");
+            if (!signingSecret) {
+                signingSecret = crypto.randomBytes(32).toString("hex");
+                await setSecret(account.organization_id, "chatwoot_bot_webhook_secret", signingSecret);
+            }
+            await json(await fetch(
+                `${REST}/organization_chatwoot_accounts?organization_id=eq.${encodeURIComponent(account.organization_id)}`,
+                {
+                    method: "PATCH",
+                    headers: { ...headers, Prefer: "return=minimal" },
+                    body: JSON.stringify({ bot_delivery_mode: "durable" }),
+                },
+            ), `enable durable mode while offline ${account.organization_id}`);
+            migrated += 1;
+            console.warn(`org ${account.organization_id}: modo durable activado; Chatwoot está offline y el webhook directo se retirará al reconectar.`);
+            continue;
+        }
+        failures.push({ organizationId: account.organization_id, error: message });
         console.error(`org ${account.organization_id}: NO MIGRADA (${failures.at(-1).error})`);
     }
 }

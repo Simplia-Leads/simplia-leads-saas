@@ -4,6 +4,11 @@ Documento de referencia completo: qué es este proyecto, cómo está construido,
 
 > Para instrucciones operativas del día a día (comandos, cómo levantar el proyecto) ver [README.md](README.md). Este documento es el "por qué" y el "hasta dónde".
 
+## Estado reciente — 23 de octubre de 2026
+
+- **Entrega durable Chatwoot → n8n:** Citas y Reuniones ya no dependen del webhook directo `fire-and-forget`. El webhook firmado de sincronización persiste cada mensaje entrante en `bot_event_deliveries`, intenta entregarlo de inmediato y un cron lo reintenta cada minuto con deduplicación, lease y backoff. Los cuatro negocios actualmente configurados para bot quedaron en `bot_delivery_mode='durable'`.
+- **Defensa contra duplicados heredados:** ambos workflows activos incluyen `DURABLE_DELIVERY_SOURCE`; un negocio durable solo procesa eventos internos con `x-simplia-delivery-id`. Esto neutraliza webhooks directos antiguos aunque una instancia de Chatwoot estuviera fuera de línea durante la migración. Las activaciones y reconexiones futuras crean únicamente el recorrido durable. Manual y diagnóstico: [`docs/operacion/ENTREGA_DURABLE_CHATWOOT_N8N.md`](docs/operacion/ENTREGA_DURABLE_CHATWOOT_N8N.md).
+
 ## Estado reciente — 21 de octubre de 2026
 
 - **El producto vive por completo en `simplialeads.com`** (dominio raíz): la app, y desde el 20-oct

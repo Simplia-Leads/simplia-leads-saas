@@ -45,3 +45,22 @@ test("el worker exige service_role del proyecto y no un JWT cualquiera", async (
     assert.match(worker, /claims\.ref === projectRef \|\| issuer\.includes\(projectRef\)/);
 });
 
+test("citas y reuniones ignoran el webhook directo cuando el negocio ya usa la cola", async () => {
+    for (const name of ["citas", "reuniones"]) {
+        const workflow = JSON.parse(await read(`n8n/workflows/${name}.json`));
+        assert.ok(workflow.nodes.some((node) => node.name === "DURABLE_DELIVERY_SOURCE"));
+        assert.match(
+            workflow.nodes.find((node) => node.name === "Resolve Business").parameters.query,
+            /oca\.bot_delivery_mode/,
+        );
+        assert.equal(
+            workflow.connections.VERIFY_CHATWOOT_SIGNATURE.main[0][0].node,
+            "DURABLE_DELIVERY_SOURCE",
+        );
+        assert.equal(
+            workflow.connections.DURABLE_DELIVERY_SOURCE.main[0][0].node,
+            "Variables",
+        );
+    }
+});
+

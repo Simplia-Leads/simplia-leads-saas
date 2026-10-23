@@ -29,6 +29,8 @@ Chatwoot
 - La restricción única absorbe reintentos de Chatwoot.
 - `organization_chatwoot_accounts.bot_delivery_mode` permite migración y rollback por negocio (`direct`/`durable`).
 - Los webhooks directos `SimpliaLeads Bot` se eliminan al activar `durable`; se conserva únicamente `SimpliaLeads Sync` en Chatwoot.
+- Los dos workflows tienen la compuerta `DURABLE_DELIVERY_SOURCE`: en modo `durable` solo continúan eventos que traen el identificador interno `x-simplia-delivery-id`. Así, un webhook directo antiguo que reaparezca después de una caída de Chatwoot queda neutralizado sin duplicar respuestas.
+- Si una instancia de Chatwoot está temporalmente fuera de línea durante la migración, el negocio puede quedar en `durable` de inmediato; la limpieza física del webhook directo se completa al reconectar, mientras la compuerta de n8n impide que ese webhook procese mensajes.
 
 ## Operación
 
@@ -52,4 +54,6 @@ order by created_at;
 ```
 
 No se deben volver a crear webhooks directos Chatwoot → n8n. La activación de Chatwoot y el cambio de objetivo eliminan cualquier variante directa y dejan `bot_delivery_mode='durable'`.
+
+La topología durable forma parte del inventario versionado de ambos workflows. Después de cualquier edición en n8n se debe ejecutar `npm run verify:n8n`; el control exige la ruta `VERIFY_CHATWOOT_SIGNATURE → DURABLE_DELIVERY_SOURCE → Variables`.
 
