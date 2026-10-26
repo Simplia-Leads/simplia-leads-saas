@@ -1,47 +1,39 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type BreLeadCaptureFieldV1, type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
-import { DEFAULT_LEAD_FIELDS, OPERATIONAL_INFO_SEALS, enforceMeetingRequiredLeadFields, isMeetingRequiredLeadField, normalizeLeadCaptureFieldLabel, normalizeLeadCaptureFieldsForUi, validateLeadCaptureFields } from "@/features/onboarding-bre/model/onboardingBreModel";
-import { projectKey, staggerDelay, LoadingOverlay, toSpanishError, InfoSeal } from "@/features/onboarding-bre/ui/shared/wizardShared";
+import { DEFAULT_LEAD_FIELDS, OPERATIONAL_INFO_SEALS, applyLeadFieldPatch, enforceMeetingRequiredLeadFields, newCustomLeadField, normalizeLeadCaptureFieldsForUi, validateLeadCaptureFields } from "@/features/onboarding-bre/model/onboardingBreModel";
+import { projectKey, LoadingOverlay, toSpanishError, InfoSeal } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
+import { LeadFieldCard, STANDARD_FIELD_KEYS } from "@/shared/ui/qualifying-flow/LeadFieldCard";
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
 import { LeadFieldsChatPreview } from "@/shared/ui/onboarding/examples/LeadFieldsChatPreview";
-import { LeadFieldConditionControl } from "@/shared/ui/onboarding/LeadFieldConditionControl";
 import { leadFieldConditionOptions, leadFieldConditionSummary } from "@/domain/bre/leadFieldConditions";
 
-const STANDARD_FIELD_KEYS = ["full_name", "phone", "email", "national_id", "age", "city"] as const;
 const SUB_STEPS = [...STANDARD_FIELD_KEYS, "propios"] as const;
 
+/**
+ * «Datos que pedirá» como paso propio. Desde 2026-10-26 solo aparece cuando el
+ * negocio NO usa preguntas filtro: con preguntas, los mismos datos se eligen
+ * dentro de «Qué preguntar antes» (generales + datos de cada ruta), con la
+ * misma tarjeta (`LeadFieldCard`) y el mismo guardado de una sola tabla.
+ */
 export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
     const { role, isAdminViewingAs } = useAuth();
     const showInternalKey = role === "platform_admin" && !isAdminViewingAs;
     const queryClient = useQueryClient();
     const objective = project.operationalObjective?.objective;
-    // El texto de este paso nombra "cita" o "reunión" según lo que el negocio
-    // eligió en "Qué quieres lograr", en vez de hablar en genérico.
-    const objectiveWord = objective === "meetings" ? "reunión" : "cita";
-    // Mostrar el interruptor "¿Es obligatorio...?" en cada uno de los 6 datos
-    // estándar sugería que el negocio podía decidirlo en todos, cuando en la
-    // práctica solo Nombre completo e Identificación lo son de verdad: los
-    // demás o quedan fijos en opcional, o ya los fuerza el sistema (Correo y
-    // Ciudad en reuniones, ver `isMeetingRequiredLeadField`). Mostrarlo de
-    // todos modos invitaba a pensar que sí se podía activar. Un platform_admin
-    // que NO está viendo como negocio (no view-as) sigue viéndolo siempre,
-    // para poder revisar/depurar el dato real guardado.
+    // Un platform_admin que NO está viendo como negocio (no view-as) ve todos
+    // los controles para revisar/depurar el dato real guardado.
     const showAdminOnlyFields = role === "platform_admin" && !isAdminViewingAs;
     const initialFields = useMemo(
         () => normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(
@@ -59,9 +51,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
     const errorRef = useRef<HTMLDivElement>(null);
     const [errors, setErrors] = useState<string[]>([]);
     // Datos propios abren/cierran como las tarjetas de Preguntas filtro: solo
-    // el que se acaba de crear empieza abierto, el resto arranca cerrado —
-    // antes cada dato propio mostraba siempre el formulario completo, sin
-    // dónde colapsarlo ni un botón de eliminar visible sin desplazarse.
+    // el que se acaba de crear empieza abierto, el resto arranca cerrado.
     const [expandedCustomKeys, setExpandedCustomKeys] = useState<Set<string>>(new Set());
     const toggleCustomExpanded = (identity: string) => setExpandedCustomKeys((current) => {
         const next = new Set(current);
@@ -85,33 +75,13 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         onSuccess: (updated) => {
             draft.markSaved();
             queryClient.setQueryData(projectKey(project.id), updated);
-            toast.success("Datos guardados");
+            toast.success("Datos guardados. Ahora revisa y crea tu asistente.");
             onSaved();
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
-    const updateField = (index: number, patch: Partial<BreLeadCaptureFieldV1>) => setFields((current) => current.map((field, fieldIndex) => {
-        if (fieldIndex !== index) return field;
-        const isLocked = isMeetingRequiredLeadField(field.fieldKey, objective);
-        const safePatch = isLocked ? { ...patch, enabled: true, required: true } : patch;
-        const next = { ...field, ...safePatch };
-        if (safePatch.enabled === false) {
-            next.required = false;
-            next.captureTiming = "when_scheduling";
-            next.blocksEarlyFlow = false;
-        }
-        if (safePatch.required === false) {
-            next.blocksEarlyFlow = false;
-        }
-        if (safePatch.captureTiming === "when_scheduling") {
-            next.blocksEarlyFlow = false;
-        }
-        if (next.captureTiming === "conversation_start") {
-            next.conditionCaptureVariable = null;
-            next.conditionValues = [];
-        }
-        return normalizeLeadCaptureFieldLabel(next);
-    }));
+    const updateField = (index: number, patch: Partial<BreLeadCaptureFieldV1>) => setFields((current) =>
+        current.map((field, fieldIndex) => (fieldIndex === index ? applyLeadFieldPatch(field, patch, objective) : field)));
     const submit = () => {
         const nextErrors = validateLeadCaptureFields(fields, objective, project.qualifyingTree);
         setErrors(nextErrors);
@@ -128,169 +98,6 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         });
     };
 
-    const renderField = (field: BreLeadCaptureFieldV1, index: number) => {
-        const isCustom = field.fieldKey === "custom";
-        const isLocked = isMeetingRequiredLeadField(field.fieldKey, objective);
-        // Nombre completo e Identificación son los únicos datos que se pueden
-        // pedir "al inicio de la conversación" (ver `showTiming` más abajo);
-        // el resto siempre se pide al agendar, así que su texto lo dice así.
-        const canAskAtStart = ["full_name", "national_id"].includes(field.fieldKey);
-        // Los datos propios (field.fieldKey === "custom") los define el propio
-        // negocio: no hay ningún sentido en el que el sistema "ya decida" si
-        // son obligatorios, así que conservan el control de "obligatorio"
-        // igual que Nombre completo e Identificación.
-        //
-        // Correo y Ciudad son distintos de Celular/Edad: solo ellos tienen una
-        // lógica de bloqueo real (`isMeetingRequiredLeadField`), y esa lógica
-        // depende del objetivo — en reuniones quedan fijos (activos y
-        // obligatorios, no hay nada que decidir), en citas no. Por eso su
-        // control se muestra o se oculta según `isLocked`, no de forma fija
-        // como los demás.
-        const canConfigureRequired = isCustom || canAskAtStart || (!isLocked && ["email", "city"].includes(field.fieldKey));
-        const showRequiredControl = canConfigureRequired || showAdminOnlyFields;
-        // Mientras el dato esté bloqueado (fijo, sin nada que decidir), ni
-        // siquiera el interruptor "¿Quieres pedir este dato?" aporta algo —
-        // queda reemplazado por el aviso de abajo ("Este dato es necesario
-        // para enviar la invitación..."). Un platform_admin fuera de view-as
-        // sigue viendo el estado real, igual que con "obligatorio".
-        const showEnabledControl = !isLocked || showAdminOnlyFields;
-        const showTiming = field.enabled && canAskAtStart && !field.conditionCaptureVariable;
-        const asksAtStart = field.captureTiming === "conversation_start";
-        const standardPosition = STANDARD_FIELD_KEYS.indexOf(field.fieldKey as (typeof STANDARD_FIELD_KEYS)[number]);
-        // Identidad estable para el estado de apertura/cierre — igual que los
-        // `nodeKey` del árbol de preguntas filtro, nunca se recalcula de lo
-        // que el usuario escribe.
-        const customIdentity = field.customKey || `custom-${index}`;
-        const customExpanded = !isCustom || expandedCustomKeys.has(customIdentity);
-        return (
-            <div key={`${field.fieldKey}-${index}`} className="grid animate-fade-in gap-4 rounded-2xl border p-4 shadow-card transition-all duration-300 hover:shadow-card-hover sm:p-5 md:grid-cols-2" style={staggerDelay(index)}>
-                {isCustom && (
-                    <div className="flex items-center gap-2 md:col-span-2">
-                        <Button type="button" variant="ghost" size="icon" aria-label={`${customExpanded ? "Cerrar" : "Abrir"} ${field.label || "dato propio"}`} aria-expanded={customExpanded} onClick={() => toggleCustomExpanded(customIdentity)}>
-                            {customExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                        </Button>
-                        <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium text-[#071D4F]" onClick={() => toggleCustomExpanded(customIdentity)}>
-                            {field.label || "Dato sin nombre"}
-                        </button>
-                        <Button
-                            type="button" variant="ghost" size="sm"
-                            className="text-destructive hover:text-destructive"
-                            aria-label={`Eliminar ${field.label || "dato propio"}`}
-                            onClick={() => removeCustomField(index, customIdentity)}
-                        >
-                            <Trash2 className="h-4 w-4" />
-                        </Button>
-                    </div>
-                )}
-                {customExpanded && <>
-                {isCustom ? <div className="md:col-span-2 space-y-3">
-                    <div className="grid gap-1.5">
-                        <Label htmlFor={`lead-label-${index}`}>Nombre del dato que verá el cliente</Label>
-                        <Input id={`lead-label-${index}`} value={field.label}
-                            placeholder="Ej. profesión o cantidad de vehículos"
-                            onChange={(event) => updateField(index, { label: event.target.value })} />
-                        <p className="text-xs text-muted-foreground">Escribe solo el dato que quieres conocer; el asistente formulará la pregunta.</p>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-[minmax(220px,360px)_1fr]">
-                        <div className="grid gap-1.5">
-                            <Label>Tipo de respuesta</Label>
-                            <Select value={field.valueType || "text"} onValueChange={(value) => updateField(index, {
-                                valueType: value as BreLeadCaptureFieldV1["valueType"],
-                                choiceOptions: value === "choice" ? (field.choiceOptions || []) : [],
-                            })}>
-                                <SelectTrigger aria-label="Tipo de respuesta"><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="text">Texto libre</SelectItem><SelectItem value="number">Número</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <p className="self-end text-xs text-muted-foreground">
-                            {field.valueType === "number" ? "Para cantidades, como número de vehículos o personas. No lo uses para teléfonos o identificaciones."
-                                : "Para respuestas abiertas, como profesión o motivo de consulta."}
-                        </p>
-                    </div>
-                    {showInternalKey && <details className="text-xs text-muted-foreground">
-                        <summary className="cursor-pointer">Identificador interno (avanzado)</summary>
-                        <div className="mt-2 grid gap-1.5">
-                            <Label htmlFor={`lead-key-${index}`}>Clave para guardar el dato</Label>
-                            <Input id={`lead-key-${index}`} value={field.customKey || ""} placeholder="dato_1"
-                                onChange={(event) => updateField(index, {
-                                    customKey: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40),
-                                })} />
-                            <p>Se genera automáticamente y el cliente no la ve. Evita cambiarla después de usar el campo.</p>
-                        </div>
-                    </details>}
-                </div> : <div className="space-y-2 md:col-span-2">
-                    <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Dato {standardPosition + 1} de {STANDARD_FIELD_KEYS.length}</p>
-                    <h2 className="font-display text-xl font-bold text-[#071D4F]">{field.label}</h2>
-                    <p className="text-sm leading-6 text-muted-foreground">{field.reason}</p>
-                    {isLocked && <p className="text-xs font-medium text-primary">Este dato es necesario para enviar la invitación de una reunión y no puede desactivarse.</p>}
-                </div>}
-                {showEnabledControl && (
-                <label className="flex min-h-14 items-start gap-3 rounded-xl border bg-white p-3 text-sm">
-                    <Checkbox className="mt-0.5" checked={field.enabled} disabled={isLocked || (field.valueType === "file" && !field.enabled)} onCheckedChange={(checked) => updateField(index, { enabled: Boolean(checked), required: checked ? field.required : false })} />
-                    <span><span className="block font-semibold text-[#071D4F]">¿Quieres pedir este dato?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{canAskAtStart ? "Actívalo para que el asistente lo solicite durante el recorrido." : `Actívalo para que el asistente lo solicite cuando vaya a agendar la ${objectiveWord}.`}</span></span>
-                </label>
-                )}
-                {showRequiredControl && (
-                <label className="flex min-h-14 items-start gap-3 rounded-xl border bg-white p-3 text-sm">
-                    <Checkbox className="mt-0.5" checked={field.required} disabled={!field.enabled || isLocked} onCheckedChange={(checked) => updateField(index, { required: Boolean(checked) })} />
-                    <span><span className="block font-semibold text-[#071D4F]">¿Es obligatorio para reservar la {objectiveWord}?</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">Si es opcional, se pedirá igualmente para agendar la {objectiveWord}, pero el cliente podrá continuar sin compartirlo.</span></span>
-                </label>
-                )}
-                {field.enabled && field.captureTiming === "when_scheduling" && (
-                    <LeadFieldConditionControl
-                        field={field}
-                        qualifying={project.qualifyingTree}
-                        disabled={isLocked}
-                        lockedReason={isLocked ? "Este dato siempre se pide porque es necesario para crear y enviar la invitación de la reunión." : undefined}
-                        onChange={(patch) => updateField(index, patch)}
-                    />
-                )}
-                {field.enabled && !showTiming && field.captureTiming === "when_scheduling" && <div className="rounded-xl bg-muted/35 p-3 md:col-span-2"><p className="text-sm font-semibold text-[#071D4F]">Cuándo se pedirá</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Cuando el cliente vaya a agendar la {objectiveWord}.</p></div>}
-                {showTiming && (
-                    <div className="md:col-span-2 grid animate-fade-in gap-3 rounded-xl bg-muted/35 p-3 md:grid-cols-[minmax(240px,360px)_1fr]">
-                        <div className="space-y-1">
-                            <Label>Cuándo pedir este dato</Label>
-                            <Select value={field.captureTiming || "when_scheduling"} onValueChange={(value) => updateField(index, { captureTiming: value as BreLeadCaptureFieldV1["captureTiming"] })}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="when_scheduling">Cuando vaya a agendar</SelectItem>
-                                    <SelectItem value="conversation_start">Al inicio de la conversación</SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <p className="text-xs text-muted-foreground">Al inicio se pide en la bienvenida, antes de las preguntas filtro. Si se pide al agendar, llega después de la rama de calificación y solo bloquea la confirmación cuando es obligatorio.</p>
-                        </div>
-                        {asksAtStart && field.required ? (
-                            <div className="rounded-lg border bg-background p-3">
-                                <label className="flex items-start gap-2 text-sm">
-                                    <Checkbox checked={Boolean(field.blocksEarlyFlow)} onCheckedChange={(checked) => updateField(index, { blocksEarlyFlow: Boolean(checked) })} />
-                                    <span>
-                                        <span className="font-medium">Bloquear flujo si no entrega este dato al inicio</span>
-                                        <span className="mt-1 block text-xs text-muted-foreground">Si queda desactivado, el asistente puede responder preguntas del negocio y volverá a pedir el dato antes de confirmar el agendamiento.</span>
-                                    </span>
-                                </label>
-                            </div>
-                        ) : !field.required && asksAtStart ? (
-                            <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
-                                Este dato se pedirá al inicio como dato opcional. Si el usuario no lo entrega, el asistente continuará el flujo y no lo usará como bloqueo.
-                            </div>
-                        ) : !field.required ? (
-                            <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
-                                Este dato se solicitará al agendar, pero el cliente podrá omitirlo y continuar el flujo normalmente.
-                            </div>
-                        ) : (
-                            <div className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">
-                                Este dato será obligatorio al momento de agendar. No se convertirá en filtro bloqueante de bienvenida.
-                            </div>
-                        )}
-                    </div>
-                )}
-                </>}
-            </div>
-        );
-    };
-
     const indexed = fields.map((field, index) => ({ field, index }));
     const visible = indexed.filter(({ field }) => sub.current === "propios"
         ? field.fieldKey === "custom"
@@ -303,7 +110,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
             label: field.label,
             required: field.required,
             atStart: field.captureTiming === "conversation_start",
-            conditionLabel: leadFieldConditionSummary(field, conditionOptions),
+            conditionLabel: leadFieldConditionSummary(field, conditionOptions, project.qualifyingTree),
         }));
 
     return (
@@ -338,22 +145,30 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                                     </p>
                                     <InfoSeal info={OPERATIONAL_INFO_SEALS.leadFields} />
                                 </div>
-                                {visible.map(({ field, index }) => renderField(field, index))}
+                                {visible.map(({ field, index }) => {
+                                    const identity = field.customKey || `custom-${index}`;
+                                    return (
+                                        <LeadFieldCard
+                                            key={`${field.fieldKey}-${index}`}
+                                            field={field}
+                                            index={index}
+                                            objective={objective}
+                                            showAdminOnlyFields={showAdminOnlyFields}
+                                            showInternalKey={showInternalKey}
+                                            expanded={expandedCustomKeys.has(identity)}
+                                            onToggleExpanded={() => toggleCustomExpanded(identity)}
+                                            onRemove={() => removeCustomField(index, identity)}
+                                            onChange={(patch) => updateField(index, patch)}
+                                        />
+                                    );
+                                })}
                                 {sub.current === "propios" && (
                                     <Button type="button" variant="outline" onClick={() => {
-                                        const taken = new Set(fields.map((field) => field.customKey));
-                                        let number = 1;
-                                        while (taken.has(`dato_${number}`)) number += 1;
-                                        const customKey = `dato_${number}`;
-                                        setFields((current) => [...current, {
-                                            fieldKey: "custom", customKey,
-                                            label: "", enabled: true, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false,
-                                            valueType: "text", choiceOptions: [], isSensitive: false,
-                                            conditionCaptureVariable: null, conditionValues: [],
-                                        }]);
+                                        const created = newCustomLeadField(fields);
+                                        setFields((current) => [...current, created]);
                                         // El que se acaba de crear abre de inmediato; los demás se
                                         // quedan como estaban.
-                                        setExpandedCustomKeys((current) => new Set(current).add(customKey));
+                                        setExpandedCustomKeys((current) => new Set(current).add(created.customKey as string));
                                     }}><Plus className="mr-2 h-4 w-4" />Agregar un dato propio</Button>
                                 )}
                             </CardContent>
@@ -378,8 +193,9 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                             <AccordionItem value="how" className="border-b-0">
                                 <AccordionTrigger className="min-h-12 text-sm font-semibold text-[#071D4F] hover:no-underline">¿En qué orden pide los datos tu asistente?</AccordionTrigger>
                                 <AccordionContent className="space-y-3 text-sm text-muted-foreground">
-                                    <p><strong className="text-foreground">Orden del diálogo.</strong> Una duda concreta sobre productos se responde primero. Los datos «Al inicio» se piden después, uno por uno; solo «Bloquear flujo» pausa el avance comercial, sin impedir respuestas informativas. Si el lead pide cotización, asesoría o agenda, recorre la rama de preguntas filtro. Los datos «Cuando vaya a agendar» se solicitan antes de reservar. Un dato ya recibido no se repite.</p>
+                                    <p><strong className="text-foreground">Orden del diálogo.</strong> Una duda concreta sobre productos se responde primero. Los datos «Al inicio» se piden después, uno por uno; solo «Bloquear flujo» pausa el avance comercial, sin impedir respuestas informativas. Los datos «Cuando vaya a agendar» se solicitan antes de reservar. Un dato ya recibido no se repite.</p>
                                     <p><strong className="text-foreground">Regla por canal.</strong> Si el lead viene de WhatsApp, el asistente no pedirá teléfono salvo que lo marques estrictamente obligatorio.</p>
+                                    <p><strong className="text-foreground">¿Quieres pedir datos distintos según lo que responda?</strong> Activa «Qué preguntar antes»: ahí eliges, en cada respuesta que lleva a la agenda, qué datos extra pedir.</p>
                                 </AccordionContent>
                             </AccordionItem>
                         </Accordion>

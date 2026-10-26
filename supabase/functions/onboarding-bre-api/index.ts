@@ -31,7 +31,13 @@ import {
     type QualifyingQuestion,
     type QualifyingTree,
 } from "../_shared/qualifying-tree.ts";
-import { leadFieldConditionOptions, leadFieldConditionSummary } from "../_shared/lead-field-conditions.ts";
+import {
+    hasLeadFieldCondition,
+    leadFieldConditionOptions,
+    leadFieldConditionSummary,
+    normalizeLeadFieldExitRefs,
+    pruneLeadFieldExitRefs,
+} from "../_shared/lead-field-conditions.ts";
 import {
     buildPaymentBlock,
     type LeadPaymentPromptSettings,
@@ -435,7 +441,11 @@ const invalidateFromLeadFields = async (bre: any, projectId: string) => {
 
 const invalidateFromAgenda = async (bre: any, projectId: string) => {
     await invalidateFromLeadFields(bre, projectId);
-    assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", projectId));
+    // Desde 2026-10-26 la agenda se configura ANTES que las preguntas y los
+    // datos (incluidos los datos de cada ruta). Borrarlos al corregir un
+    // horario obligaba a rehacer todo el paso de preguntas. Los bloqueos de
+    // reuniones (correo y ciudad) no dependen de la agenda: se reaplican al
+    // compilar, en el runtime y al volver a guardar los datos.
 };
 
 const invalidateFromLocations = async (bre: any, projectId: string) => {
@@ -573,8 +583,18 @@ const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?
         const captureTiming = enabled && ["full_name", "national_id"].includes(fieldKey)
             ? normalizeLeadFieldCaptureTiming(field)
             : "when_scheduling";
+        // Datos de ruta (2026-10-26): apuntan a salidas del árbol por clave
+        // estable. Excluyen la condición antigua por valor capturado.
+        const rawExitRefs = normalizeLeadFieldExitRefs(field?.conditionExitRefs ?? field?.condition_exit_refs);
+        const conditionExitRefs = enabled && !isMeetingRequired && captureTiming === "when_scheduling"
+            ? rawExitRefs : [];
+        if (conditionExitRefs.length) {
+            const kept = pruneLeadFieldExitRefs(conditionExitRefs, qualifying);
+            assert(kept.length === conditionExitRefs.length,
+                `«${label}» se pide en una respuesta que ya no existe en Preguntas filtro.`, 400);
+        }
         const conditionCaptureVariable = enabled && !isMeetingRequired && captureTiming === "when_scheduling"
-            && rawConditionVariable && conditionValues.length
+            && !conditionExitRefs.length && rawConditionVariable && conditionValues.length
             ? rawConditionVariable as QualifyingCaptureVariable
             : null;
         if (conditionCaptureVariable) {
@@ -610,6 +630,7 @@ const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?
             isSensitive,
             conditionCaptureVariable,
             conditionValues: conditionCaptureVariable ? conditionValues : [],
+            conditionExitRefs,
         };
     });
     const enabled = normalized.filter((field: any) => field.enabled);
@@ -636,8 +657,52 @@ const leadCaptureFieldRowToDto = (field: any) => {
         isSensitive: Boolean(field.is_sensitive),
         conditionCaptureVariable: field.condition_capture_variable || null,
         conditionValues: Array.isArray(field.condition_values) ? field.condition_values : [],
+        conditionExitRefs: normalizeLeadFieldExitRefs(field.condition_exit_refs),
     };
 };
+
+/**
+ * Fila de `bre.lead_capture_fields` → payload que entienden la validación, el
+ * compilador y los snapshots. Una sola traducción: antes había cuatro copias a
+ * mano y cada columna nueva había que recordarla en todas.
+ */
+const leadFieldRowToPayload = (field: any) => ({
+    fieldKey: field.field_key,
+    label: normalizeLeadFieldLabel(field.field_key, field.label),
+    enabled: field.enabled,
+    required: field.required,
+    captureTiming: field.capture_timing,
+    blocksEarlyFlow: field.blocks_early_flow,
+    reason: field.reason,
+    customKey: field.custom_key,
+    valueType: field.value_type || "text",
+    choiceOptions: field.choice_options || [],
+    isSensitive: Boolean(field.is_sensitive),
+    conditionCaptureVariable: field.condition_capture_variable,
+    conditionValues: field.condition_values || [],
+    conditionExitRefs: normalizeLeadFieldExitRefs(field.condition_exit_refs),
+});
+
+/** Payload ya validado → fila a insertar (delete-then-insert con `display_order` = índice). */
+const leadFieldToRow = (projectId: string, field: any, index: number, updatedBy: string) => ({
+    project_id: projectId,
+    display_order: index,
+    field_key: field.fieldKey,
+    custom_key: field.customKey,
+    label: field.label,
+    enabled: field.enabled,
+    required: field.required,
+    capture_timing: field.captureTiming,
+    blocks_early_flow: field.blocksEarlyFlow,
+    reason: field.reason,
+    value_type: field.valueType,
+    choice_options: field.choiceOptions,
+    is_sensitive: field.isSensitive,
+    condition_capture_variable: field.conditionCaptureVariable,
+    condition_values: field.conditionValues,
+    condition_exit_refs: field.conditionExitRefs || [],
+    updated_by: updatedBy,
+});
 
 const normalizeEmojiMode = (value: unknown) => {
     const mode = String(value || "");
@@ -4412,7 +4477,7 @@ const buildOperationalAssets = (params: {
             .map((item: any) => `${item.day}: ${item.startTime}-${item.endTime}`)
             .join("\n");
     const enabledLeadFields = leadFieldsForObjective.filter((field: any) => field.enabled);
-    const unconditionalLeadFields = enabledLeadFields.filter((field: any) => !field.conditionCaptureVariable);
+    const unconditionalLeadFields = enabledLeadFields.filter((field: any) => !hasLeadFieldCondition(field));
     const requiredLeadFields = unconditionalLeadFields.filter((field: any) => field.required);
     const requiredLeadFieldLabels = requiredLeadFields.map((field: any) => leadFieldRequestLabel(field)).join(", ");
     const earlyLeadFields = unconditionalLeadFields.filter((field: any) => field.captureTiming === "conversation_start");
@@ -4426,7 +4491,7 @@ const buildOperationalAssets = (params: {
     const leadFieldLines = enabledLeadFields
         .filter((field: any) => field.enabled)
         .map((field: any) => {
-            const condition = leadFieldConditionSummary(field, qualifyingConditionOptions);
+            const condition = leadFieldConditionSummary(field, qualifyingConditionOptions, qualifyingTree);
             return `- ${leadFieldRequestLabel(field)}: ${field.required ? "obligatorio" : "opcional"}; captura: ${leadFieldCaptureTimingLabel(field)}; bloqueo: ${leadFieldBlockingLabel(field)}${condition ? `; pedir solo si ${condition}` : ""}`;
         })
         .join("\n");
@@ -4558,7 +4623,7 @@ const buildOperationalAssets = (params: {
         appointmentLocationQuestion: locationStrategy.promptQuestion,
     }), params.style.emoji_mode).map(applyTemplateOverride);
     const objectiveTemplateEntries = applyEmojiPolicyToTemplates(isAppointments
-        ? buildAppointmentTemplates(businessName, locationTerm, leadFieldsForObjective.filter((field: any) => !field.conditionCaptureVariable), lopdpText, {
+        ? buildAppointmentTemplates(businessName, locationTerm, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field)), lopdpText, {
             agenda: params.agenda,
             emojiMode: params.style.emoji_mode,
             locationListingLines,
@@ -4567,7 +4632,7 @@ const buildOperationalAssets = (params: {
             capturedVariables: qualifyingCaptured,
             hasQualifyingTree: qualifyingEnabled,
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !field.conditionCaptureVariable), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled }), params.style.emoji_mode).map(applyTemplateOverride);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field)), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled }), params.style.emoji_mode).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
@@ -5592,6 +5657,8 @@ serve(async (req) => {
             catalogItems: CatalogItem[];
             catalogDocuments: { documentCount: number; chunkCount: number };
             qualifying: QualifyingTree | null;
+            /** Árbol archivado al desactivar las preguntas (para «Restaurar»). */
+            qualifyingArchive: unknown | null;
         }> => {
             const [itemsResult, documentsResult, chunksResult, configResult, questionsResult, optionsResult] =
                 await Promise.all([
@@ -5673,6 +5740,7 @@ serve(async (req) => {
                     chunkCount: chunksResult.count || 0,
                 },
                 qualifying,
+                qualifyingArchive: config?.archived_flow ?? null,
             };
         };
 
@@ -5883,12 +5951,67 @@ serve(async (req) => {
             }
         };
 
+        /**
+         * Desactivar las preguntas ARCHIVA el árbol en vez de perderlo
+         * (2026-10-26). Las filas se siguen borrando como siempre, así que el
+         * prompt, el runtime y `producto_valores` de n8n ven exactamente lo
+         * mismo que antes; solo `archived_flow` recuerda qué había. Los datos
+         * de ruta pierden su condición y quedan desactivados (sin árbol no hay
+         * ruta), pero su condición viaja en el archivo para restaurarla.
+         */
+        const archiveQualifyingFlow = async (projectId: string) => {
+            const { qualifying: current } = await loadCatalogAndQualifying(projectId);
+            if (!current?.config.enabled || !current.questions.length) return undefined;
+            const { data: rows, error } = await bre.from("lead_capture_fields").select("*").eq("project_id", projectId);
+            if (error) throw error;
+            const conditional = (rows || []).filter((row: any) => hasLeadFieldCondition(leadFieldRowToPayload(row)));
+            for (const row of conditional) {
+                assertDb(await bre.from("lead_capture_fields").update({
+                    enabled: false,
+                    required: false,
+                    condition_capture_variable: null,
+                    condition_values: [],
+                    condition_exit_refs: [],
+                }).eq("id", row.id));
+            }
+            return {
+                archivedAt: new Date().toISOString(),
+                tree: JSON.parse(JSON.stringify(current)),
+                fieldConditions: conditional.map((row: any) => ({
+                    fieldKey: row.field_key,
+                    customKey: row.custom_key,
+                    required: Boolean(row.required),
+                    conditionCaptureVariable: row.condition_capture_variable,
+                    conditionValues: row.condition_values || [],
+                    conditionExitRefs: normalizeLeadFieldExitRefs(row.condition_exit_refs),
+                })),
+            };
+        };
+
+        /** Tras guardar un árbol: ningún dato de ruta puede seguir apuntando a una salida borrada. */
+        const pruneStoredLeadFieldExitRefs = async (projectId: string, tree: QualifyingTree) => {
+            const { data: rows, error } = await bre.from("lead_capture_fields").select("id,condition_exit_refs").eq("project_id", projectId);
+            if (error) throw error;
+            for (const row of rows || []) {
+                const refs = normalizeLeadFieldExitRefs(row.condition_exit_refs);
+                if (!refs.length) continue;
+                const kept = pruneLeadFieldExitRefs(refs, tree);
+                if (kept.length === refs.length) continue;
+                assertDb(await bre.from("lead_capture_fields").update(kept.length
+                    ? { condition_exit_refs: kept }
+                    : { condition_exit_refs: [], enabled: false, required: false }).eq("id", row.id));
+            }
+        };
+
         const saveQualifyingTree = async (projectId: string, tree: QualifyingTree, updatedBy: string) => {
+            const archivedFlow = tree.config.enabled ? null : await archiveQualifyingFlow(projectId);
             assertDb(await bre.from("qualifying_config").upsert({
                 project_id: projectId,
                 enabled: tree.config.enabled,
                 max_questions_per_conversation: tree.config.maxQuestionsPerConversation,
                 ask_all_questions: true,
+                // Desactivar sin preguntas no pisa un archivo anterior.
+                ...(archivedFlow === undefined ? {} : { archived_flow: archivedFlow }),
                 updated_by: updatedBy,
                 updated_at: new Date().toISOString(),
             }, { onConflict: "project_id" }));
@@ -5896,6 +6019,7 @@ serve(async (req) => {
             // Las opciones caen por CASCADE con sus preguntas.
             assertDb(await bre.from("qualifying_questions").delete().eq("project_id", projectId));
             if (!tree.config.enabled || !tree.questions.length) return;
+            await pruneStoredLeadFieldExitRefs(projectId, tree);
 
             const { data: insertedQuestions, error: questionsError } = await bre.from("qualifying_questions")
                 .insert(tree.questions.map((question, index) => ({
@@ -6688,7 +6812,10 @@ serve(async (req) => {
                 dynamicQuestions: dynamicQuestionRequirements(contextFields),
                 internalData: internalAnswer?.value || null,
                 catalog: await getCatalogDto(projectId),
-                qualifyingTree: (await loadCatalogAndQualifying(projectId)).qualifying,
+                ...(await (async () => {
+                    const { qualifying, qualifyingArchive } = await loadCatalogAndQualifying(projectId);
+                    return { qualifyingTree: qualifying, qualifyingArchive };
+                })()),
                 completionEvent: project.completion_payload || null,
                 operationalObjective: objectiveResult.data ? {
                     objective: objectiveResult.data.objective,
@@ -7350,7 +7477,7 @@ serve(async (req) => {
                 notes: agenda.notes,
                 updated_by: user.id,
             }, { onConflict: "project_id" }));
-            assertDb(await bre.from("projects").update({ status: "agenda_configured", current_step: "lead_fields" }).eq("id", project.id));
+            assertDb(await bre.from("projects").update({ status: "agenda_configured", current_step: "style" }).eq("id", project.id));
             return json({ project: await getProjectDto(project.id) });
         }
 
@@ -7503,6 +7630,36 @@ serve(async (req) => {
             assert(errors.length === 0, errors.join(" "), 400);
 
             await saveQualifyingTree(project.id, tree, user.id);
+            // El árbol cambió: el candidato ya no refleja lo que el bot haría.
+            await invalidateGeneratedArtifacts(bre, project.id);
+            // Con el orden nuevo, «No hacer preguntas» lleva a «Datos que pedirá».
+            if (!tree.config.enabled) {
+                assertDb(await bre.from("projects").update({ current_step: "lead_fields" }).eq("id", project.id));
+            }
+            return json({ project: await getProjectDto(project.id) });
+        }
+
+        // Preguntas filtro + datos del lead en UN guardado (2026-10-26). Valida el
+        // árbol nuevo y los datos CONTRA ESE ÁRBOL antes de escribir nada: guardar
+        // por separado dejaba datos apuntando a respuestas que ya no existían.
+        if (action === "save_qualifying_flow") {
+            const project = await assertProjectAccess(String(body.projectId || ""));
+            assertBaseCompleted(project);
+            const tree = normalizeQualifyingPayload(body.qualifying);
+            const treeErrors = validateQualifyingTree(tree);
+            assert(treeErrors.length === 0, treeErrors.join(" "), 400);
+            const { data: objective, error: objectiveError } = await bre.from("operational_objectives")
+                .select("objective").eq("project_id", project.id).single();
+            if (objectiveError) throw objectiveError;
+            const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective, tree);
+
+            await saveQualifyingTree(project.id, tree, user.id);
+            await invalidateFromLeadFields(bre, project.id);
+            assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
+            assertDb(await bre.from("lead_capture_fields").insert(
+                fields.map((field, index) => leadFieldToRow(project.id, field, index, user.id)),
+            ));
+            assertDb(await bre.from("projects").update({ status: "lead_fields_configured", current_step: "generate" }).eq("id", project.id));
             return json({ project: await getProjectDto(project.id) });
         }
 
@@ -7516,25 +7673,11 @@ serve(async (req) => {
             // Un payload inválido no debe borrar la versión publicada del bot.
             await invalidateFromLeadFields(bre, project.id);
             assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
-            assertDb(await bre.from("lead_capture_fields").insert(fields.map((field, index) => ({
-                project_id: project.id,
-                display_order: index,
-                field_key: field.fieldKey,
-                custom_key: field.customKey,
-                label: field.label,
-                enabled: field.enabled,
-                required: field.required,
-                capture_timing: field.captureTiming,
-                blocks_early_flow: field.blocksEarlyFlow,
-                reason: field.reason,
-                value_type: field.valueType,
-                choice_options: field.choiceOptions,
-                is_sensitive: field.isSensitive,
-                condition_capture_variable: field.conditionCaptureVariable,
-                condition_values: field.conditionValues,
-                updated_by: user.id,
-            }))));
-            assertDb(await bre.from("projects").update({ status: "lead_fields_configured", current_step: "style" }).eq("id", project.id));
+            assertDb(await bre.from("lead_capture_fields").insert(
+                fields.map((field, index) => leadFieldToRow(project.id, field, index, user.id)),
+            ));
+            // Orden 2026-10-26: «Datos que pedirá» es el último paso antes de generar.
+            assertDb(await bre.from("projects").update({ status: "lead_fields_configured", current_step: "generate" }).eq("id", project.id));
             return json({ project: await getProjectDto(project.id) });
         }
 
@@ -7548,7 +7691,7 @@ serve(async (req) => {
                 emoji_mode: emojiMode,
                 updated_by: user.id,
             }, { onConflict: "project_id" }));
-            assertDb(await bre.from("projects").update({ status: "style_configured", current_step: "generate" }).eq("id", project.id));
+            assertDb(await bre.from("projects").update({ status: "style_configured", current_step: "qualifying" }).eq("id", project.id));
             return json({ project: await getProjectDto(project.id) });
         }
 
@@ -7589,21 +7732,7 @@ serve(async (req) => {
             validateInternalData(internalAnswer.value);
             const leadFields = leadFieldsResult.data || [];
             const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
-            const normalizedLeadFields = validateLeadFieldsPayload(leadFields.map((field: any) => ({
-                fieldKey: field.field_key,
-                label: normalizeLeadFieldLabel(field.field_key, field.label),
-                enabled: field.enabled,
-                required: field.required,
-                captureTiming: field.capture_timing,
-                blocksEarlyFlow: field.blocks_early_flow,
-                reason: field.reason,
-                customKey: field.custom_key,
-                valueType: field.value_type || "text",
-                choiceOptions: field.choice_options || [],
-                isSensitive: Boolean(field.is_sensitive),
-                conditionCaptureVariable: field.condition_capture_variable,
-                conditionValues: field.condition_values || [],
-            })), objective.objective, catalogAndQualifying.qualifying);
+            const normalizedLeadFields = validateLeadFieldsPayload(leadFields.map(leadFieldRowToPayload), objective.objective, catalogAndQualifying.qualifying);
             const country = getContextValue(fieldsResult.data || [], "country");
             const legalTextOverride = String(body.legalTextOverride || "").trim();
             const legalRecommendation = resolveDataProtectionRecommendation(fieldsResult.data || []);
@@ -8038,21 +8167,7 @@ serve(async (req) => {
             const buildSettingsAssets = (data: Awaited<ReturnType<typeof loadBotSettingsData>>, storedFaqRecommendations: any[]) => {
                 const templateOverrides: Record<string, string> = {};
                 for (const row of data.overrideRows) templateOverrides[String(row.template_key)] = String(row.content || "");
-                const leadFields = data.leadFieldRows.map((field: any) => ({
-                    fieldKey: field.field_key,
-                    label: normalizeLeadFieldLabel(field.field_key, field.label),
-                    enabled: field.enabled,
-                    required: field.required,
-                    captureTiming: field.capture_timing,
-                    blocksEarlyFlow: field.blocks_early_flow,
-                    reason: field.reason,
-                    customKey: field.custom_key,
-                    valueType: field.value_type || "text",
-                    choiceOptions: field.choice_options || [],
-                    isSensitive: Boolean(field.is_sensitive),
-                    conditionCaptureVariable: field.condition_capture_variable,
-                    conditionValues: field.condition_values || [],
-                }));
+                const leadFields = data.leadFieldRows.map(leadFieldRowToPayload);
                 const baseline = buildOperationalAssets({
                     project,
                     fields: data.fields,
@@ -8192,20 +8307,7 @@ serve(async (req) => {
                     compiled_prompt: assets.compiledPrompt,
                     input_snapshot: { settingsModule: moduleKey, ...moduleSummary },
                     qualifying_tree_snapshot: JSON.parse(JSON.stringify(data.qualifying || emptyQualifyingTree())) as Json,
-                    lead_fields_snapshot: data.leadFieldRows.map((field: any) => ({
-                        fieldKey: field.field_key,
-                        customKey: field.custom_key,
-                        label: field.label,
-                        enabled: field.enabled,
-                        required: field.required,
-                        captureTiming: field.capture_timing,
-                        blocksEarlyFlow: field.blocks_early_flow,
-                        valueType: field.value_type || "text",
-                        choiceOptions: field.choice_options || [],
-                        isSensitive: Boolean(field.is_sensitive),
-                        conditionCaptureVariable: field.condition_capture_variable,
-                        conditionValues: field.condition_values || [],
-                    })),
+                    lead_fields_snapshot: data.leadFieldRows.map(leadFieldRowToPayload),
                     created_by: user.id,
                 }).select("*").single();
                 if (promptError) throw promptError;
@@ -8311,21 +8413,9 @@ serve(async (req) => {
                     projectId: project.id,
                     catalog: await getCatalogDto(project.id),
                     qualifying: data.qualifying,
-                    leadFields: data.leadFieldRows.map((field: any) => ({
-                        fieldKey: field.field_key,
-                        label: normalizeLeadFieldLabel(field.field_key, field.label),
-                        enabled: field.enabled,
-                        required: field.required,
-                        captureTiming: field.capture_timing,
-                        blocksEarlyFlow: field.blocks_early_flow,
-                        reason: field.reason,
-                        customKey: field.custom_key,
-                        valueType: field.value_type || "text",
-                        choiceOptions: field.choice_options || [],
-                        isSensitive: Boolean(field.is_sensitive),
-                        conditionCaptureVariable: field.condition_capture_variable,
-                        conditionValues: field.condition_values || [],
-                    })),
+                    // Para «Restaurar mis preguntas» también desde Ajustes.
+                    qualifyingArchive: (await loadCatalogAndQualifying(project.id)).qualifyingArchive,
+                    leadFields: data.leadFieldRows.map(leadFieldRowToPayload),
                     locations: (data.locations || []).map((location: any) => ({
                         id: location.id,
                         name: location.name,
@@ -8372,7 +8462,7 @@ serve(async (req) => {
 
             if (action === "update_bot_settings_module") {
                 const moduleKey = String(body.module || "");
-                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "catalog", "lead_fields", "locations", "agenda", "restrictions"]);
+                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "locations", "agenda", "restrictions"]);
                 assert(settingsModules.has(moduleKey), "Módulo de ajustes no soportado.");
                 const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
                 const summary: Record<string, unknown> = {};
@@ -8540,30 +8630,31 @@ serve(async (req) => {
                     summary.qualifyingQuestionCount = tree.questions.length;
                 }
 
+                // Preguntas filtro + datos del lead en un solo guardado (2026-10-26), igual
+                // que save_qualifying_flow del onboarding: los datos se validan contra el
+                // árbol NUEVO antes de escribir nada.
+                if (moduleKey === "qualifying_flow") {
+                    const tree = normalizeQualifyingPayload(payload.qualifying);
+                    const treeErrors = validateQualifyingTree(tree);
+                    assert(treeErrors.length === 0, treeErrors.join(" "));
+                    const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
+                    if (objectiveError) throw objectiveError;
+                    const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective, tree);
+                    await saveQualifyingTree(project.id, tree, user.id);
+                    assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
+                    assertDb(await bre.from("lead_capture_fields").insert(fields.map((field: any, index: number) => leadFieldToRow(project.id, field, index, user.id))));
+                    summary.qualifyingEnabled = tree.config.enabled;
+                    summary.qualifyingQuestionCount = tree.questions.length;
+                    summary.leadFieldCount = fields.length;
+                }
+
                 if (moduleKey === "lead_fields") {
                     const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
                     if (objectiveError) throw objectiveError;
                     const { qualifying } = await loadCatalogAndQualifying(project.id);
                     const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective, qualifying);
                     assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
-                    assertDb(await bre.from("lead_capture_fields").insert(fields.map((field: any, index: number) => ({
-                        project_id: project.id,
-                        display_order: index,
-                        field_key: field.fieldKey,
-                        custom_key: field.customKey,
-                        label: field.label,
-                        enabled: field.enabled,
-                        required: field.required,
-                        capture_timing: field.captureTiming,
-                        blocks_early_flow: field.blocksEarlyFlow,
-                        reason: field.reason,
-                        value_type: field.valueType,
-                        choice_options: field.choiceOptions,
-                        is_sensitive: field.isSensitive,
-                        condition_capture_variable: field.conditionCaptureVariable,
-                        condition_values: field.conditionValues,
-                        updated_by: user.id,
-                    }))));
+                    assertDb(await bre.from("lead_capture_fields").insert(fields.map((field: any, index: number) => leadFieldToRow(project.id, field, index, user.id))));
                     summary.leadFieldCount = fields.length;
                 }
 

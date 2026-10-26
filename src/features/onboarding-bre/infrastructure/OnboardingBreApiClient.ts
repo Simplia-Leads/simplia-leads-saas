@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import type {
+    BreLeadCaptureFieldV1,
     CreateBreProjectV1,
     InternalBusinessDataV1,
     OnboardingBreProjectSummaryV1,
@@ -170,6 +171,17 @@ export class OnboardingBreApiClient {
             action: "save_qualifying_tree",
             projectId,
             qualifying,
+        });
+        return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
+    }
+
+    /** Preguntas filtro + datos del lead en un solo guardado validado en conjunto. */
+    async saveQualifyingFlow(projectId: string, qualifying: QualifyingTree, fields: BreLeadCaptureFieldV1[]) {
+        const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
+            action: "save_qualifying_flow",
+            projectId,
+            qualifying,
+            fields,
         });
         return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
     }

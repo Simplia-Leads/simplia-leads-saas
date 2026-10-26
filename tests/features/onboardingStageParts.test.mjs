@@ -50,18 +50,26 @@ assert.match(wizardSource, /const isPlatformAdmin = canSeeTechnicalReview\(role\
 assert.match(generateSource, /const isTechnicalReviewer = canSeeTechnicalReview\(role\)/, "generation routes admins to technical review");
 assert.doesNotMatch(wizardSource, /stage !== "review"/, "the funnel header remains visible while technical review is active");
 const funnel = parts.ONBOARDING_PARTS[1];
-assert.equal(funnel.stages[0], "qualifying", "the funnel starts by deciding what to ask before scheduling");
+// Orden 2026-10-26: primero lo que define el negocio, después la conversación.
+assert.equal(funnel.stages[0], "objective", "the funnel starts with what the business wants to achieve");
 assert.equal(parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "meetings" }).includes("locations"), false);
 assert.deepEqual(
     parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "meetings" }),
-    ["qualifying", "objective", "agenda", "lead_fields", "style", "generate"],
-    "online meetings omit locations but keep schedule and lead data",
+    ["objective", "agenda", "style", "qualifying", "lead_fields", "generate"],
+    "online meetings omit locations; questions and lead data come after time rules and tone",
 );
 assert.deepEqual(
     parts.applicableStagesForPart(funnel, { visibleStages: all, objective: "meetings" }),
-    ["qualifying", "objective", "agenda", "lead_fields", "style", "generate", "review"],
+    ["objective", "agenda", "style", "qualifying", "lead_fields", "generate", "review"],
     "admin funnel adds technical review after generation",
 );
+assert.deepEqual(
+    parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "appointments", qualifyingEnabled: true }),
+    ["objective", "locations", "agenda", "style", "qualifying", "generate"],
+    "with questions enabled, lead data lives inside «Qué preguntar antes»",
+);
+assert.equal(journey.isOnboardingRouteApplicable("funnel.lead-data", "appointments", true), false);
+assert.equal(journey.isOnboardingRouteApplicable("funnel.lead-data", "appointments", false), true);
 
 // --- Statuses: current wins, then done, then locked; qualifying is the optional one.
 assert.equal(parts.stageStatus("catalog", { active: "catalog", filled: true, visitable: true }), "current");
@@ -115,14 +123,29 @@ const baseWithoutQualifyingDecision = projectForBlocker({
     internalData: { businessModel: "services" },
     completionEvent: { eventType: "BaseBusinessContextCompletedV1" },
 });
-assert.equal(gating.canVisitWizardStage(baseWithoutQualifyingDecision, "objective"), false);
-assert.equal(gating.wizardStageBlocker(baseWithoutQualifyingDecision, "objective").actionStage, "qualifying");
+assert.equal(gating.canVisitWizardStage(baseWithoutQualifyingDecision, "objective"), true, "the objective no longer waits for the questions");
+assert.equal(gating.canVisitWizardStage(baseWithoutQualifyingDecision, "qualifying"), false, "questions open after the tone is chosen");
+assert.equal(gating.wizardStageBlocker(baseWithoutQualifyingDecision, "qualifying").actionStage, "style");
+const withStyle = { ...baseWithoutQualifyingDecision, agendaConfig: { timezone: "America/Guayaquil" }, stylePreference: { emojiMode: "moderate" } };
+assert.equal(gating.canVisitWizardStage(withStyle, "qualifying"), true);
+assert.equal(gating.canVisitWizardStage(withStyle, "lead_fields"), false, "lead data waits for the questions decision");
+assert.equal(gating.wizardStageBlocker(withStyle, "lead_fields").actionStage, "qualifying");
 const savedWithoutQuestions = {
-    ...baseWithoutQualifyingDecision,
+    ...withStyle,
     qualifyingTree: { config: { enabled: false, maxQuestionsPerConversation: 3 }, questions: [] },
 };
-assert.equal(gating.canVisitWizardStage(savedWithoutQuestions, "objective"), true, "an explicit no unlocks the objective");
+assert.equal(gating.canVisitWizardStage(savedWithoutQuestions, "lead_fields"), true, "an explicit no opens «Datos que pedirá»");
 assert.equal(gating.isWizardStageFilled(savedWithoutQuestions, "qualifying", "qualifying"), true, "skipping optional questions still completes the decision");
+assert.equal(gating.canVisitWizardStage(savedWithoutQuestions, "generate"), false, "creating waits for the lead data");
+const savedWithQuestions = {
+    ...withStyle,
+    qualifyingTree: { config: { enabled: true, maxQuestionsPerConversation: 3 }, questions: [{ nodeKey: "pregunta_1" }] },
+};
+assert.equal(gating.canVisitWizardStage(savedWithQuestions, "lead_fields"), false, "with questions, lead data is not a separate step");
+assert.equal(gating.isWizardStageFilled(savedWithQuestions, "qualifying", "generate"), false, "questions without saved data are not complete");
+const savedFlow = { ...savedWithQuestions, leadCaptureFields: [{ fieldKey: "full_name", enabled: true }] };
+assert.equal(gating.isWizardStageFilled(savedFlow, "qualifying", "generate"), true);
+assert.equal(gating.canVisitWizardStage(savedFlow, "generate"), true);
 
 // --- URL validation helper.
 assert.equal(parts.isWizardStage("catalog"), true);

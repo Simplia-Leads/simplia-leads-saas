@@ -16,6 +16,8 @@ export type BotSettingsModuleKey =
     | 'templates'
     | 'filters'
     | 'qualifying'
+    /** Preguntas filtro + datos del lead en un guardado (2026-10-26). */
+    | 'qualifying_flow'
     | 'catalog'
     | 'lead_fields'
     | 'locations'
@@ -43,7 +45,7 @@ export interface BotFilterRule {
 }
 
 export interface BotLeadField {
-    fieldKey: string;
+    fieldKey: import("@/domain/bre/leadCaptureFields").LeadFieldKey;
     label: string;
     enabled: boolean;
     required: boolean;
@@ -56,6 +58,8 @@ export interface BotLeadField {
     isSensitive?: boolean;
     conditionCaptureVariable?: import("@/domain/bre/qualifyingTree").QualifyingCaptureVariable | null;
     conditionValues?: string[];
+    /** Datos de ruta (2026-10-26): se eligen en el editor de preguntas; aquí se conservan al guardar. */
+    conditionExitRefs?: import("@/domain/bre/leadFieldConditions").LeadFieldExitRef[];
 }
 
 export interface BotLocation {
@@ -137,6 +141,8 @@ export interface BotSettings {
     catalog: BreCatalogV1;
     /** Árbol de preguntas filtro; `null` si el negocio nunca lo configuró. */
     qualifying: QualifyingTree | null;
+    /** Árbol archivado al desactivar las preguntas, para «Restaurar». */
+    qualifyingArchive?: import("@/domain/bre/leadCaptureFields").QualifyingArchive | null;
     leadFields: BotLeadField[];
     locations: BotLocation[];
     agenda: BotAgendaConfig;

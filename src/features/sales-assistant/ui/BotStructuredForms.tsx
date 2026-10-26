@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { LeadFieldConditionControl } from '@/shared/ui/onboarding/LeadFieldConditionControl';
+import { normalizeLeadFieldExitRefs } from '@/domain/bre/leadFieldConditions';
 import type { QualifyingTree } from '@/domain/bre/qualifyingTree';
 import type {
     BotAgendaConfig,
@@ -46,10 +47,10 @@ export const LeadFieldsForm = ({
             if (i !== index) return row;
             const locked = objective === 'meetings' && ['email', 'city'].includes(row.fieldKey);
             const next = { ...row, ...patch };
-            if (locked) return { ...next, enabled: true, required: true, conditionCaptureVariable: null, conditionValues: [] };
-            if (!next.enabled) return { ...next, required: false, conditionCaptureVariable: null, conditionValues: [] };
+            if (locked) return { ...next, enabled: true, required: true, conditionCaptureVariable: null, conditionValues: [], conditionExitRefs: [] };
+            if (!next.enabled) return { ...next, required: false, conditionCaptureVariable: null, conditionValues: [], conditionExitRefs: [] };
             if (next.captureTiming === 'conversation_start') {
-                return { ...next, conditionCaptureVariable: null, conditionValues: [] };
+                return { ...next, conditionCaptureVariable: null, conditionValues: [], conditionExitRefs: [] };
             }
             if (next.conditionCaptureVariable) return { ...next, captureTiming: 'when_scheduling', blocksEarlyFlow: false };
             return next;
@@ -147,7 +148,15 @@ export const LeadFieldsForm = ({
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 )}
-                                {row.enabled && row.captureTiming === 'when_scheduling' && (
+                                {row.enabled && normalizeLeadFieldExitRefs(row.conditionExitRefs).length > 0 && (
+                                    // Dato de ruta: se pide solo en ciertas respuestas, que se eligen en el
+                                    // editor de preguntas. Aquí se conserva tal cual al guardar.
+                                    <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-dashed bg-muted/30 p-2 text-xs text-muted-foreground">
+                                        <span>Se pide solo en {normalizeLeadFieldExitRefs(row.conditionExitRefs).length} respuesta(s) de tus preguntas filtro.</span>
+                                        <Button type="button" variant="outline" size="sm" onClick={() => updateRow(index, { conditionExitRefs: [] })}>Pedirlo siempre</Button>
+                                    </div>
+                                )}
+                                {row.enabled && row.captureTiming === 'when_scheduling' && !normalizeLeadFieldExitRefs(row.conditionExitRefs).length && (
                                     <div className="w-full">
                                         <LeadFieldConditionControl
                                             field={row}

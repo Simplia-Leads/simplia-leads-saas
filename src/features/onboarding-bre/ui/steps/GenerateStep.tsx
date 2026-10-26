@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { hasLeadFieldCondition } from "@/domain/bre/leadFieldConditions";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { canSeeTechnicalReview, type WizardStage } from "@/features/onboarding-bre/model/onboardingParts";
@@ -54,14 +55,24 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
     const isMeetings = project.operationalObjective?.objective === "meetings";
     const agenda = project.agendaConfig;
     const qualifyingCount = project.qualifyingTree?.config.enabled ? project.qualifyingTree.questions.length : 0;
+    const enabledFields = project.leadCaptureFields.filter((field) => field.enabled);
+    const generalFields = enabledFields.filter((field) => !hasLeadFieldCondition(field));
+    const routeFieldCount = enabledFields.length - generalFields.length;
+    // Orden 2026-10-26 (objetivo → tiempo → tono → preguntas y datos). Con
+    // preguntas, los datos se editan dentro de «Qué preguntar antes».
     const rows: SummaryRow[] = [
         { stage: "catalog", icon: Package, title: "Qué vendes", value: `${project.catalog?.items.length ?? 0} producto(s) o servicio(s)` },
-        { stage: "qualifying", icon: HelpCircle, title: "Qué pregunta antes", value: qualifyingCount ? `${qualifyingCount} pregunta(s)` : "Sin preguntas antes de agendar" },
         { stage: "objective", icon: Target, title: "Qué quieres lograr", value: isMeetings ? "Reuniones online" : "Citas presenciales" },
         ...(!isMeetings ? [{ stage: "locations" as WizardStage, icon: MapPin, title: "Tus sedes", value: `${project.locations.length} sede(s)` }] : []),
         { stage: "agenda", icon: CalendarClock, title: "Reglas de tiempo", value: agenda ? `Cada ${agenda.startIntervalMinutes} min · ${agenda.capacityPerSlot === 0 ? "sin límite de clientes" : `${agenda.capacityPerSlot} a la vez`}${isMeetings ? ` · reuniones de ${agenda.durationMinutes} min` : ""}` : "Pendiente" },
-        { stage: "lead_fields", icon: ListChecks, title: "Datos que pedirá", value: project.leadCaptureFields.filter((field) => field.enabled).map((field) => field.label).join(", ") || "Ninguno" },
         { stage: "style", icon: Smile, title: "Tono", value: EMOJI_LABEL[project.stylePreference?.emojiMode ?? ""] ?? "Pendiente" },
+        { stage: "qualifying", icon: HelpCircle, title: "Qué pregunta antes", value: qualifyingCount ? `${qualifyingCount} pregunta(s)` : "Sin preguntas antes de agendar" },
+        {
+            stage: qualifyingCount ? "qualifying" : "lead_fields",
+            icon: ListChecks,
+            title: "Datos que pedirá",
+            value: `${generalFields.map((field) => field.label).join(", ") || "Ninguno"}${routeFieldCount ? ` · + ${routeFieldCount} dato(s) según la ruta` : ""}`,
+        },
     ];
     return (
         <StepFrame

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { leadFieldConditionMatches } from "@/domain/bre/leadFieldConditions";
 import type { QualifyingRoutePreview } from "@/domain/bre/qualifyingRoutes";
-import type { BreOperationalObjective } from "@/features/onboarding-bre/domain/types";
+import type { BreLeadCaptureFieldV1, BreOperationalObjective } from "@/features/onboarding-bre/domain/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,12 +26,18 @@ export const QualifyingConversationPreview = ({
     fallbackQuestion,
     fallbackOptions,
     objective,
+    leadFields,
+    focusNodeKey,
 }: {
     routes: QualifyingRoutePreview[];
     businessName: string;
     fallbackQuestion: string;
     fallbackOptions: string[];
     objective?: BreOperationalObjective;
+    /** Con datos, cada ruta que llega a la agenda muestra lo que se le pediría (generales + de esa ruta). */
+    leadFields?: BreLeadCaptureFieldV1[];
+    /** Pregunta que se está editando: se prefiere una ruta que pase por ella. */
+    focusNodeKey?: string | null;
 }) => {
     const [selectedRouteId, setSelectedRouteId] = useState("ruta_1");
     const route = routes.find((item) => item.id === selectedRouteId) ?? routes[0];
@@ -38,6 +45,19 @@ export const QualifyingConversationPreview = ({
     useEffect(() => {
         if (routes.length && !routes.some((item) => item.id === selectedRouteId)) setSelectedRouteId(routes[0].id);
     }, [routes, selectedRouteId]);
+    useEffect(() => {
+        if (!focusNodeKey) return;
+        const preferred = routes.find((item) => item.steps.some((step) => step.nodeKey === focusNodeKey));
+        if (preferred) setSelectedRouteId(preferred.id);
+        // Solo al cambiar de pregunta: después, el negocio elige la ruta que quiera ver.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [focusNodeKey]);
+
+    // Misma evaluación que el runtime: camino registrado + capturas acumuladas.
+    const askedData = route?.result === "qualify" && leadFields
+        ? leadFields.filter((field) => field.enabled && field.label.trim()
+            && leadFieldConditionMatches(field, route.captures, route.path))
+        : [];
 
     const messages: ChatPreviewMessage[] = route
         ? [
@@ -47,6 +67,10 @@ export const QualifyingConversationPreview = ({
                 { from: "client" as const, text: step.answer || "La respuesta del cliente aparecerá aquí." },
             ]),
             { from: "bot", text: resultMessage(route.result, objective) },
+            ...askedData.flatMap((field) => [
+                { from: "bot" as const, text: `¿Me compartes tu ${field.label.trim().toLowerCase()}?${field.required ? "" : " (opcional)"}` },
+                { from: "client" as const, text: "…" },
+            ]),
         ]
         : [
             { from: "client", text: "Hola, quisiera conocer sus opciones." },

@@ -33,21 +33,55 @@ assert.equal(frontend.leadFieldConditionMatches(field, { producto_interes: "Segu
 assert.equal(frontend.leadFieldConditionMatches(field, { producto_interes: "Seguro Médico" }), false);
 assert.match(frontend.leadFieldConditionSummary(field, frontend.leadFieldConditionOptions(tree)), /Seguro Vehicular/);
 
+// Datos de ruta (2026-10-26): la condición apunta a una salida estable y se evalúa contra el camino real.
+const exitField = { conditionExitRefs: [{ questionKey: "producto", exit: "option", optionKey: "vehicular" }] };
+for (const [captures, path] of [
+    [{}, [{ nodeKey: "producto", exit: "option", optionKeys: ["vehicular"] }]],
+    [{}, [{ nodeKey: "producto", exit: "option", optionKeys: ["medico"] }]],
+    [{ producto_interes: "Seguro Vehicular" }, undefined],
+    [{}, [{ nodeKey: "producto", exit: "fallback", optionKeys: [] }]],
+]) {
+    assert.equal(frontend.leadFieldConditionMatches(exitField, captures, path),
+        backend.leadFieldConditionMatches(exitField, captures, path));
+}
+assert.equal(frontend.leadFieldConditionMatches(exitField, {}, [{ nodeKey: "producto", exit: "option", optionKeys: ["vehicular"] }]), true);
+assert.equal(frontend.leadFieldConditionMatches(exitField, { producto_interes: "Seguro Vehicular" }), false,
+    "sin camino registrado (solicitud antigua) un dato de ruta no se pide");
+assert.deepEqual(frontend.listQualifyingExitRefs(tree), backend.listQualifyingExitRefs(tree));
+const staleRefs = [{ questionKey: "producto", exit: "option", optionKey: "vehicular" }, { questionKey: "borrada", exit: "option", optionKey: "x" }];
+assert.deepEqual(frontend.pruneLeadFieldExitRefs(staleRefs, tree), backend.pruneLeadFieldExitRefs(staleRefs, tree));
+assert.deepEqual(frontend.pruneLeadFieldExitRefs(staleRefs, tree), [staleRefs[0]]);
+assert.deepEqual(frontend.normalizeLeadFieldExitRefs([...staleRefs, staleRefs[0], { exit: "option" }]),
+    backend.normalizeLeadFieldExitRefs([...staleRefs, staleRefs[0], { exit: "option" }]));
+assert.equal(frontend.leadFieldConditionSummary(exitField, [], tree), backend.leadFieldConditionSummary(exitField, [], tree));
+assert.equal(frontend.leadFieldConditionSummary(exitField, [], tree), "el cliente eligió «Seguro Vehicular» en P1");
+
 const runtime = readFileSync(path.join(root, "supabase/functions/qualification-runtime-api/index.ts"), "utf8");
-assert.match(runtime, /leadFieldConditionMatches\(field, request\.state\?\.captures\)/);
-assert.match(runtime, /leadFieldConditionMatches\(item, request\.state\?\.captures\)/);
+// El runtime evalúa con el camino registrado: sin él, un dato de ruta nunca se pediría.
+assert.doesNotMatch(runtime, /leadFieldConditionMatches\((field|item), request\.state\?\.captures\)/);
+assert.match(runtime, /leadFieldConditionMatches\(field, request\.state\?\.captures, request\.state\?\.path\)/);
+assert.match(runtime, /leadFieldConditionMatches\(item, request\.state\?\.captures, request\.state\?\.path\)/);
+const exitMigration = readFileSync(path.join(root, "supabase/migrations/20261026120000_lead_field_exit_conditions.sql"), "utf8");
+assert.match(exitMigration, /p_field->'conditionExitRefs'/);
+assert.match(exitMigration, /p_state->'path'/);
+assert.match(exitMigration, /p_state->'captures'->>\(p_field->>'conditionCaptureVariable'\)/, "la rama legacy se conserva");
 const migration = readFileSync(path.join(root, "supabase/migrations/20261022140000_conditional_lead_fields.sql"), "utf8");
 assert.match(migration, /qualification_field_condition_matches\(v_field, v_request\.state\)/);
 assert.match(migration, /authorize_qualification_booking/);
 
 const settingsForm = readFileSync(path.join(root, "src/features/sales-assistant/ui/BotStructuredForms.tsx"), "utf8");
+// Desde 2026-10-26 las reglas de edición del onboarding viven en el modelo
+// (`applyLeadFieldPatch`, hoy en src/domain/bre/leadCaptureFields.ts) y la condición se elige por ruta en el editor de preguntas.
+const onboardingModel = readFileSync(path.join(root, "src/domain/bre/leadCaptureFields.ts"), "utf8");
 const onboardingStep = readFileSync(path.join(root, "src/features/onboarding-bre/ui/steps/LeadFieldsStep.tsx"), "utf8");
-for (const source of [settingsForm, onboardingStep]) {
+for (const source of [settingsForm, onboardingModel]) {
     assert.match(source, /captureTiming === ['"]conversation_start['"]/);
     assert.match(source, /conditionCaptureVariable\s*=|conditionCaptureVariable:/);
     assert.match(source, /conditionValues\s*=|conditionValues:/);
-    assert.match(source, /captureTiming === ['"]when_scheduling['"] && \(/);
+    assert.match(source, /conditionExitRefs\s*=|conditionExitRefs:/, "un dato al inicio también pierde su condición por ruta");
 }
+assert.match(settingsForm, /captureTiming === ['"]when_scheduling['"] && /);
+assert.doesNotMatch(onboardingStep, /LeadFieldConditionControl/, "el onboarding ya no ofrece «¿Cuándo debe pedir este dato?»");
 assert.doesNotMatch(settingsForm, /Este dato opcional no se preguntará automáticamente al agendar/);
 
 const publishApi = readFileSync(path.join(root, "supabase/functions/onboarding-bre-api/index.ts"), "utf8");

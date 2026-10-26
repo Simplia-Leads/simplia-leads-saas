@@ -197,24 +197,13 @@ export interface BreAgendaConfigV1 {
     notes?: string | null;
 }
 
-export type BreLeadFieldKey = "full_name" | "phone" | "email" | "national_id" | "age" | "city" | "custom";
-export type BreLeadFieldCaptureTiming = "conversation_start" | "when_scheduling";
-
-export interface BreLeadCaptureFieldV1 {
-    fieldKey: BreLeadFieldKey;
-    label: string;
-    enabled: boolean;
-    required: boolean;
-    captureTiming?: BreLeadFieldCaptureTiming;
-    blocksEarlyFlow?: boolean;
-    reason?: string | null;
-    customKey?: string | null;
-    valueType?: "text" | "number" | "choice" | "date" | "file";
-    choiceOptions?: string[];
-    isSensitive?: boolean;
-    conditionCaptureVariable?: import("@/domain/bre/qualifyingTree").QualifyingCaptureVariable | null;
-    conditionValues?: string[];
-}
+// Datos del lead: el tipo vive en domain desde 2026-10-26 (lo comparten el
+// onboarding y Ajustes). Estos alias conservan los nombres históricos.
+export type BreLeadFieldKey = import("@/domain/bre/leadCaptureFields").LeadFieldKey;
+export type BreLeadFieldCaptureTiming = import("@/domain/bre/leadCaptureFields").LeadFieldCaptureTiming;
+export type BreLeadCaptureFieldV1 = import("@/domain/bre/leadCaptureFields").LeadCaptureField;
+/** Árbol y datos de ruta guardados al desactivar las preguntas, para poder restaurarlos. */
+export type QualifyingArchiveV1 = import("@/domain/bre/leadCaptureFields").QualifyingArchive;
 
 export type BreEmojiMode = "moderate" | "none" | "commercial_only";
 
@@ -320,6 +309,7 @@ export interface OnboardingBreProjectV1 extends OnboardingBreProjectSummaryV1 {
     internalData: InternalBusinessDataV1 | null;
     catalog: BreCatalogV1;
     qualifyingTree: QualifyingTree | null;
+    qualifyingArchive?: QualifyingArchiveV1 | null;
     completionEvent: BaseBusinessContextCompletedV1 | null;
     operationalObjective: OperationalObjectiveConfigV1 | null;
     locations: BreLocationV1[];

@@ -187,13 +187,28 @@ export const BotAssistantConfigSection = ({
                 <QualifyingForm settings={settings} saving={saving} onSave={onModuleSave} />
             </TabsContent>
             <TabsContent value="lead_fields">
-                <LeadFieldsForm
-                    leadFields={settings.leadFields}
-                    qualifying={settings.qualifying}
-                    objective={settings.objective.objective}
-                    saving={saving}
-                    onSave={onModuleSave}
-                />
+                {settings.qualifying?.config.enabled ? (
+                    // Con preguntas filtro, los datos (generales y de cada ruta) se editan
+                    // junto a las preguntas: un solo editor, igual que en el onboarding.
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-base">Datos del lead</CardTitle>
+                            <CardDescription>
+                                Como tu asistente hace preguntas antes de agendar, los datos se eligen en la pestaña
+                                «Preguntas filtro»: los datos generales se piden en todas las rutas y, en cada respuesta
+                                que lleva a la agenda, puedes sumar datos extra solo para esa ruta.
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
+                ) : (
+                    <LeadFieldsForm
+                        leadFields={settings.leadFields}
+                        qualifying={settings.qualifying}
+                        objective={settings.objective.objective}
+                        saving={saving}
+                        onSave={onModuleSave}
+                    />
+                )}
             </TabsContent>
             {isAppointments && (
                 <TabsContent value="locations">

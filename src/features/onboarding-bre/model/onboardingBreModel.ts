@@ -3,7 +3,6 @@ import {
     type ContextFieldV1,
     type BreAgendaConfigV1,
     type BreLeadCaptureFieldV1,
-    type BreLeadFieldKey,
     type BreLocationV1,
     type BreOperationalObjective,
     type BreStylePreferenceV1,
@@ -20,8 +19,18 @@ import {
     validateInternalBusinessData,
     validateMoneyMetric,
 } from '../../../domain/business/internalBusinessData';
-import { leadFieldConditionOptions } from '../../../domain/bre/leadFieldConditions';
-import type { QualifyingTree } from '../../../domain/bre/qualifyingTree';
+import {
+    MEETING_REQUIRED_LEAD_FIELD_KEYS,
+    applyLeadFieldPatch,
+    enforceMeetingRequiredLeadFields,
+    isMeetingRequiredLeadField,
+    newCustomLeadField,
+    nextCustomLeadFieldKey,
+    normalizeLeadCaptureFieldLabel,
+    normalizeLeadCaptureFieldsForUi,
+    restoreArchivedLeadFieldConditions,
+    validateLeadCaptureFields,
+} from '../../../domain/bre/leadCaptureFields';
 
 export { BUSINESS_MODEL_OPTIONS, validateInternalBusinessData, validateMoneyMetric };
 
@@ -83,25 +92,20 @@ export const DEFAULT_LEAD_FIELDS: BreLeadCaptureFieldV1[] = [
     { fieldKey: "city", label: "Ciudad", enabled: true, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false, reason: "Útil para citas, sedes, cobertura y filtros." },
 ];
 
-// Reuniones (Google Meet) necesita sí o sí correo (para la invitación) y
-// ciudad (para agendar en el huso horario correcto del lead) — a diferencia
-// de citas, donde el resto de campos queda libre de activar/desactivar.
-export const MEETING_REQUIRED_LEAD_FIELD_KEYS: BreLeadFieldKey[] = ["email", "city"];
-
-export const isMeetingRequiredLeadField = (
-    fieldKey: BreLeadFieldKey,
-    objective: BreOperationalObjective | null | undefined,
-) => objective === "meetings" && MEETING_REQUIRED_LEAD_FIELD_KEYS.includes(fieldKey);
-
-export const enforceMeetingRequiredLeadFields = (
-    fields: BreLeadCaptureFieldV1[],
-    objective: BreOperationalObjective | null | undefined,
-): BreLeadCaptureFieldV1[] =>
-    fields.map((field) => (
-        isMeetingRequiredLeadField(field.fieldKey, objective)
-            ? { ...field, enabled: true, required: true, conditionCaptureVariable: null, conditionValues: [] }
-            : field
-    ));
+// Reglas de los datos del lead: viven en domain desde 2026-10-26 (las usan el
+// onboarding y Ajustes con el mismo editor). Se re-exportan con los mismos nombres.
+export {
+    MEETING_REQUIRED_LEAD_FIELD_KEYS,
+    applyLeadFieldPatch,
+    enforceMeetingRequiredLeadFields,
+    isMeetingRequiredLeadField,
+    newCustomLeadField,
+    nextCustomLeadFieldKey,
+    normalizeLeadCaptureFieldLabel,
+    normalizeLeadCaptureFieldsForUi,
+    restoreArchivedLeadFieldConditions,
+    validateLeadCaptureFields,
+};
 
 export const EMOJI_MODE_OPTIONS = [
     { value: "moderate", label: "Usar emojis de forma moderada", description: "Cada mensaje tendrá al menos 1 emoji. Se conservan los emojis que pongas en productos y preguntas filtro, y tu asistente añade otros coherentes donde falten, sin saturar." },
@@ -109,31 +113,6 @@ export const EMOJI_MODE_OPTIONS = [
     { value: "commercial_only", label: "Solo en bienvenida o mensajes comerciales", description: "Tu asistente añade emojis solo en la bienvenida y en mensajes comerciales. Los que pongas en productos y preguntas filtro se conservan siempre." },
 ] as const;
 
-export const normalizeLeadCaptureFieldLabel = (field: BreLeadCaptureFieldV1): BreLeadCaptureFieldV1 => ({
-    ...field,
-    captureTiming: field.enabled && !field.conditionCaptureVariable && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" ? "conversation_start" : "when_scheduling",
-    blocksEarlyFlow: Boolean(field.enabled && !field.conditionCaptureVariable && field.required && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" && field.blocksEarlyFlow),
-    conditionCaptureVariable: field.enabled && field.conditionCaptureVariable && field.conditionValues?.some((value) => value.trim())
-        ? field.conditionCaptureVariable
-        : null,
-    conditionValues: field.enabled && field.conditionCaptureVariable
-        ? (field.conditionValues || []).map((value) => value.trim()).filter(Boolean)
-        : [],
-    valueType: field.fieldKey === "custom" && !["text", "number"].includes(field.valueType || "text") ? "text" : field.valueType,
-    choiceOptions: field.fieldKey === "custom" ? [] : field.choiceOptions,
-    label: field.fieldKey === "full_name"
-        ? "Nombre completo"
-        : field.fieldKey === "phone"
-            ? "Número Celular"
-            : field.fieldKey === "email"
-                ? "Correo Electrónico"
-                : field.fieldKey === "national_id"
-                    ? "Identificación"
-                    : field.label,
-});
-
-export const normalizeLeadCaptureFieldsForUi = (fields: BreLeadCaptureFieldV1[]): BreLeadCaptureFieldV1[] =>
-    fields.map(normalizeLeadCaptureFieldLabel);
 
 const FIELD_LABELS: Record<DynamicContextFieldKey, string> = {
     commercial_name: "Nombre comercial",
@@ -925,37 +904,6 @@ export const validateAgendaConfig = (
     return errors;
 };
 
-export const validateLeadCaptureFields = (
-    fields: BreLeadCaptureFieldV1[],
-    objective: BreOperationalObjective | null | undefined,
-    qualifying?: QualifyingTree | null,
-) => {
-    const errors: string[] = [];
-    const enabled = fields.filter((field) => field.enabled);
-    if (!enabled.length) errors.push("Activa al menos un dato para capturar.");
-    enabled.forEach((field) => {
-        if (field.valueType === "file") errors.push("La recepción de archivos está deshabilitada por ahora.");
-        if (!field.label.trim()) errors.push("Cada campo activo necesita una etiqueta visible.");
-        if (field.fieldKey === "custom" && !field.customKey?.trim()) errors.push("El campo personalizado necesita una clave interna.");
-        if (field.fieldKey === "custom" && field.customKey && !/^[a-z][a-z0-9_]{1,39}$/.test(field.customKey)) {
-            errors.push(`La clave «${field.customKey}» debe tener de 2 a 40 letras minúsculas, números o guion bajo.`);
-        }
-        if (field.valueType === "choice" && (field.choiceOptions?.filter(Boolean).length ?? 0) < 2) {
-            errors.push(`El campo «${field.label}» necesita al menos dos opciones.`);
-        }
-        if (field.conditionCaptureVariable) {
-            const configured = leadFieldConditionOptions(qualifying).some((option) =>
-                option.captureVariable === field.conditionCaptureVariable
-                && field.conditionValues?.includes(option.value));
-            if (!configured) errors.push(`La condición de «${field.label}» ya no coincide con una respuesta de Preguntas filtro.`);
-            if (field.captureTiming === "conversation_start") errors.push(`El campo «${field.label}» condicionado solo puede pedirse al agendar.`);
-            if (isMeetingRequiredLeadField(field.fieldKey, objective)) errors.push(`El campo «${field.label}» es necesario para reuniones y no puede depender de una respuesta filtro.`);
-        }
-    });
-    const keys = enabled.map((field) => field.fieldKey === "custom" ? field.customKey : field.fieldKey);
-    if (new Set(keys).size !== keys.length) errors.push("No repitas la clave de un dato del lead.");
-    return errors;
-};
 
 export const validateStylePreference = (style: BreStylePreferenceV1 | null | undefined) => {
     if (!style || !["moderate", "none", "commercial_only"].includes(style.emojiMode)) {

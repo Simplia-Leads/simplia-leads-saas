@@ -8,6 +8,10 @@ import type { WizardStage } from "./onboardingParts";
  * Do not loosen these to make navigation "easier": the server enforces the
  * same order (assertBaseCompleted in onboarding-bre-api).
  */
+/** Preguntas decididas = el negocio ya dijo «sí» (y armó el árbol) o «no». */
+export const isQualifyingDecided = (project: OnboardingBreProjectV1): boolean => Boolean(project.qualifyingTree);
+export const isQualifyingEnabled = (project: OnboardingBreProjectV1): boolean => Boolean(project.qualifyingTree?.config.enabled);
+
 export const canVisitWizardStage = (project: OnboardingBreProjectV1, target: WizardStage): boolean => {
     const baseDone = Boolean(project.completionEvent);
     if (target === "before_start") return true;
@@ -15,16 +19,23 @@ export const canVisitWizardStage = (project: OnboardingBreProjectV1, target: Wiz
     if (target === "processing") return project.sources.length > 0;
     if (target === "gaps") return project.contextFields.length > 0 && project.status !== "scraping";
     if (target === "internal") return baseDone || Boolean(project.internalData) || project.currentStep === "internal" || (project.sources.length > 0 && (project.status === "scraping" || project.dynamicQuestions.length === 0));
-    // Catálogo y preguntas filtro no leen context_fields (2026-09-16), así
-    // que se abren en cuanto hay Datos internos guardados — no hace falta
-    // esperar a que el contexto base esté cerrado.
-    if (target === "catalog" || target === "qualifying") return baseDone || Boolean(project.internalData);
-    if (target === "objective") return baseDone && (Boolean(project.qualifyingTree) || Boolean(project.operationalObjective));
+    // El catálogo no lee context_fields (2026-09-16), así que se abre en
+    // cuanto hay Datos internos guardados.
+    if (target === "catalog") return baseDone || Boolean(project.internalData);
+    // Orden 2026-10-26: objetivo → (sedes) → agenda → estilo → preguntas y
+    // datos → generar. Lo ya guardado sigue abierto: un proyecto que armó sus
+    // preguntas con el orden anterior no queda bloqueado fuera de ellas.
+    if (target === "objective") return baseDone;
     if (target === "locations") return project.operationalObjective?.objective === "appointments";
     if (target === "agenda") return Boolean(project.operationalObjective);
-    if (target === "lead_fields") return Boolean(project.agendaConfig);
-    if (target === "style") return project.leadCaptureFields.length > 0;
-    if (target === "generate") return Boolean(project.stylePreference);
+    if (target === "style") return Boolean(project.agendaConfig) || Boolean(project.stylePreference);
+    if (target === "qualifying") return (baseDone || Boolean(project.internalData))
+        && (Boolean(project.stylePreference) || isQualifyingDecided(project));
+    if (target === "lead_fields") return !isQualifyingEnabled(project)
+        && (isQualifyingDecided(project) || project.leadCaptureFields.length > 0);
+    if (target === "generate") return Boolean(project.promptVersion) || (Boolean(project.stylePreference)
+        && (isQualifyingDecided(project) || project.leadCaptureFields.length > 0)
+        && project.leadCaptureFields.length > 0);
     if (target === "review") return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
     if (target === "connect") return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
     return false;
@@ -113,23 +124,20 @@ export const wizardStageBlocker = (
         }
         return businessContextBlocker(project);
     }
-    if (target === "catalog" || target === "qualifying") {
+    if (target === "catalog" || (target === "qualifying" && !project.completionEvent && !project.internalData)) {
         return {
             message: "Antes de continuar, completa tus números de venta.",
             actionLabel: "Completar números de venta",
             actionStage: "internal",
         };
     }
-    if (target === "objective") {
-        if (!project.completionEvent) return businessContextBlocker(project);
-        if (!project.qualifyingTree && !project.operationalObjective) {
-            return {
-                message: "Primero decide si tu asistente hará preguntas antes de pasar a la cita o reunión.",
-                actionLabel: "Configurar preguntas",
-                actionStage: "qualifying",
-            };
-        }
-        return businessContextBlocker(project);
+    if (target === "objective") return businessContextBlocker(project);
+    if (target === "qualifying") {
+        return {
+            message: "Primero elige el tono y el uso de emojis de tu asistente.",
+            actionLabel: "Elegir estilo",
+            actionStage: "style",
+        };
     }
     if (target === "locations" || target === "agenda") {
         return {
@@ -140,23 +148,32 @@ export const wizardStageBlocker = (
     }
     if (target === "lead_fields") {
         return {
+            message: isQualifyingEnabled(project)
+                ? "Como tu asistente hará preguntas antes de agendar, los datos se eligen dentro de «Qué preguntar antes», en cada respuesta que lleva a la agenda."
+                : "Primero decide si tu asistente hará preguntas antes de pasar a la cita o reunión.",
+            actionLabel: isQualifyingEnabled(project) ? "Ir a mis preguntas" : "Decidir preguntas",
+            actionStage: "qualifying",
+        };
+    }
+    if (target === "style") {
+        return {
             message: "Primero configura los horarios y las reglas de tu agenda.",
             actionLabel: "Configurar horarios",
             actionStage: "agenda",
         };
     }
-    if (target === "style") {
+    if (target === "generate") {
+        if (!project.stylePreference) {
+            return {
+                message: "Primero elige el tono y el uso de emojis de tu asistente.",
+                actionLabel: "Elegir estilo",
+                actionStage: "style",
+            };
+        }
         return {
             message: "Primero elige qué datos pedirá tu asistente a cada lead.",
-            actionLabel: "Elegir datos del lead",
-            actionStage: "lead_fields",
-        };
-    }
-    if (target === "generate") {
-        return {
-            message: "Primero elige el tono y el uso de emojis de tu asistente.",
-            actionLabel: "Elegir estilo",
-            actionStage: "style",
+            actionLabel: isQualifyingEnabled(project) || !isQualifyingDecided(project) ? "Ir a mis preguntas" : "Elegir datos del lead",
+            actionStage: isQualifyingEnabled(project) || !isQualifyingDecided(project) ? "qualifying" : "lead_fields",
         };
     }
     if (target === "review" || target === "connect") {
@@ -181,7 +198,9 @@ export const isWizardStageFilled = (project: OnboardingBreProjectV1, target: Wiz
         case "gaps": return project.contextFields.length > 0 && project.dynamicQuestions.length === 0;
         case "internal": return Boolean(project.internalData);
         case "catalog": return (project.catalog?.items.length ?? 0) > 0;
-        case "qualifying": return Boolean(project.qualifyingTree);
+        // Con preguntas activas el paso incluye los datos: sin datos guardados no está completo.
+        case "qualifying": return isQualifyingDecided(project)
+            && (!isQualifyingEnabled(project) || project.leadCaptureFields.length > 0);
         case "objective": return Boolean(project.operationalObjective);
         case "locations": return project.locations.length > 0;
         case "agenda": return Boolean(project.agendaConfig);

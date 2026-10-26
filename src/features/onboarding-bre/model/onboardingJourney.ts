@@ -47,12 +47,12 @@ export const ONBOARDING_STEP_IDS: readonly OnboardingStepId[] = [
     "business.review",
     "business.internal",
     "business.catalog",
-    "funnel.qualifying",
     "funnel.objective",
     "funnel.locations",
     "funnel.schedule",
-    "funnel.lead-data",
     "funnel.style",
+    "funnel.qualifying",
+    "funnel.lead-data",
     "funnel.summary",
     "activate.google",
     "activate.telegram",
@@ -138,7 +138,10 @@ export const sectionForStepId = (stepId: OnboardingStepId): OnboardingSection =>
 export const isOnboardingRouteApplicable = (
     routeId: OnboardingRouteId,
     objective: "appointments" | "meetings" | null | undefined,
-) => routeId !== "funnel.locations" || objective !== "meetings";
+    qualifyingEnabled = false,
+) => (routeId !== "funnel.locations" || objective !== "meetings")
+    // Con preguntas activadas, los datos viven dentro de «Qué preguntar antes».
+    && (routeId !== "funnel.lead-data" || !qualifyingEnabled);
 
 export type ConnectRequirementKey = "emailCalendar" | "telegram" | "website" | "openaiBot" | "notifications";
 

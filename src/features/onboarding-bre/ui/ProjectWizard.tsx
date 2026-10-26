@@ -23,7 +23,7 @@ import {
     stageStatus,
     type StageContext,
 } from "@/features/onboarding-bre/model/onboardingParts";
-import { canVisitWizardStage, isWizardStageFilled, wizardStageBlocker } from "@/features/onboarding-bre/model/stageGating";
+import { canVisitWizardStage, isQualifyingEnabled, isWizardStageFilled, wizardStageBlocker } from "@/features/onboarding-bre/model/stageGating";
 import {
     isOnboardingStepId,
     isOnboardingRouteApplicable,
@@ -101,7 +101,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const normalizedUrlRoute = normalizeOnboardingRouteId(rawUrlRoute);
     const normalizedUrlStage = normalizedUrlRoute ? stageForRouteId(normalizedUrlRoute) : null;
     const urlRouteId = normalizedUrlRoute && normalizedUrlStage && visibleKeys.includes(normalizedUrlStage) && project
-        && isOnboardingRouteApplicable(normalizedUrlRoute, project.operationalObjective?.objective)
+        && isOnboardingRouteApplicable(normalizedUrlRoute, project.operationalObjective?.objective, isQualifyingEnabled(project))
         && canVisitWizardStage(project, normalizedUrlStage)
         ? normalizedUrlRoute
         : null;
@@ -160,7 +160,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             if (storedStep) {
                 const storedStage = stageForRouteId(storedStep);
                 if (visibleKeys.includes(storedStage)
-                    && isOnboardingRouteApplicable(storedStep, project.operationalObjective?.objective)
+                    && isOnboardingRouteApplicable(storedStep, project.operationalObjective?.objective, isQualifyingEnabled(project))
                     && canVisitWizardStage(project, storedStage)) {
                     goToRoute(storedStep, { replace: true });
                     return;
@@ -170,12 +170,13 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             if (project.sources.length === 0 && project.currentStep === "sources") next = "before_start";
             else if (project.status === "ready_for_technical_review") next = isPlatformAdmin ? "review" : "connect";
             else if (project.status === "generating_bot" || project.currentStep === "generate") next = "generate";
+            // Orden 2026-10-26: … agenda → estilo → preguntas (+ datos) → generar.
+            else if (project.currentStep === "lead_fields") next = isQualifyingEnabled(project) ? "qualifying" : "lead_fields";
+            else if (project.currentStep === "qualifying") next = "qualifying";
             else if (project.currentStep === "style") next = "style";
-            else if (project.currentStep === "lead_fields") next = "lead_fields";
             else if (project.currentStep === "agenda") next = "agenda";
             else if (project.currentStep === "locations") next = "locations";
-            else if (project.currentStep === "objective") next = project.qualifyingTree ? "objective" : "qualifying";
-            else if (project.status === "base_context_complete") next = project.qualifyingTree ? "objective" : "qualifying";
+            else if (project.currentStep === "objective" || project.status === "base_context_complete") next = "objective";
             // Catálogo/Preguntas filtro no dependen del scraping (no leen
             // context_fields) — si ya guardó Datos internos, al recargar la
             // página lo devolvemos ahí en vez de a "internal" de nuevo.
@@ -235,6 +236,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     // ProjectList, mismo criterio que usa OnboardingBreRoute más abajo).
     if (projectQuery.error || !project) return isPlatformAdmin ? <ProjectList /> : <SingleProjectRedirect />;
 
+    const qualifyingEnabled = isQualifyingEnabled(project);
     const canVisitStage = (target: WizardStage) => canVisitWizardStage(project, target);
     const isStageFilled = (target: WizardStage) => isWizardStageFilled(project, target, stage);
     const requestStage = (target: WizardStage, options: { returnTo?: OnboardingRouteId | null } = {}) => {
@@ -264,7 +266,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         && isOnboardingStepId(rawReturnRoute)
         && rawReturnRoute !== routeId
         && visibleKeys.includes(stageForRouteId(rawReturnRoute))
-        && isOnboardingRouteApplicable(rawReturnRoute, project.operationalObjective?.objective)
+        && isOnboardingRouteApplicable(rawReturnRoute, project.operationalObjective?.objective, qualifyingEnabled)
         && canVisitStage(stageForRouteId(rawReturnRoute))
         ? rawReturnRoute
         : null;
@@ -289,12 +291,12 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         "business.review",
         "business.internal",
         "business.catalog",
-        "funnel.qualifying",
         "funnel.objective",
         ...(project.operationalObjective?.objective === "meetings" ? [] : ["funnel.locations" as const]),
         "funnel.schedule",
-        "funnel.lead-data",
         "funnel.style",
+        "funnel.qualifying",
+        ...(qualifyingEnabled ? [] : ["funnel.lead-data" as const]),
         "funnel.summary",
         ...(isPlatformAdmin ? ["admin.review" as const] : []),
         "activate.google",
@@ -312,7 +314,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         }) ?? null
         : null;
 
-    const stageContext: StageContext = { visibleStages: visibleKeys, objective: project.operationalObjective?.objective };
+    const stageContext: StageContext = { visibleStages: visibleKeys, objective: project.operationalObjective?.objective, qualifyingEnabled };
     const activePart = partForStage(stage);
     const activePartStages = applicableStagesForPart(activePart, stageContext);
     const stepIndex = Math.max(0, activePartStages.indexOf(stage));
@@ -421,13 +423,14 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
                     />
                 )}
                 {stage === "internal" && <InternalStep project={project} onSaved={() => advanceFrom("catalog")} />}
-                {stage === "catalog" && <CatalogStep project={project} onSaved={() => advanceFrom("qualifying")} />}
-                {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => advanceFrom("objective")} />}
+                {stage === "catalog" && <CatalogStep project={project} onSaved={() => advanceFrom("objective")} />}
                 {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => advanceFrom(savedObjective === "meetings" ? "agenda" : "locations")} />}
-                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => advanceFrom("agenda")} /> : <AgendaStep project={project} onSaved={() => advanceFrom("lead_fields")} />)}
-                {stage === "agenda" && <AgendaStep project={project} onSaved={() => advanceFrom("lead_fields")} />}
-                {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => advanceFrom("style")} />}
-                {stage === "style" && <StyleStep project={project} onSaved={() => advanceFrom("generate")} />}
+                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => advanceFrom("agenda")} /> : <AgendaStep project={project} onSaved={() => advanceFrom("style")} />)}
+                {stage === "agenda" && <AgendaStep project={project} onSaved={() => advanceFrom("style")} />}
+                {stage === "style" && <StyleStep project={project} onSaved={() => advanceFrom("qualifying")} />}
+                {/* Con preguntas, los datos se guardan dentro del mismo paso y se va directo a crear. */}
+                {stage === "qualifying" && <QualifyingStep project={project} onSaved={(enabled) => advanceFrom(enabled ? "generate" : "lead_fields")} />}
+                {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => advanceFrom("generate")} />}
                 {stage === "generate" && (
                     <GenerateStep
                         project={project}

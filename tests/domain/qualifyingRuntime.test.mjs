@@ -174,3 +174,49 @@ test("el motor avanza con un error de escritura en vez de pedir aclaración", ()
     assert.equal(decision.action, "qualified");
     assert.deepEqual(decision.selectedOptionKeys, ["o0"]);
 });
+
+test("el motor registra el camino real del lead para los datos de ruta", () => {
+    const pathTree = {
+        config: { enabled: true, maxQuestionsPerConversation: 3 },
+        questions: [
+            {
+                nodeKey: "p1", question: "¿Qué seguro necesita?", isRoot: true, isRequired: false,
+                answerKind: "single_choice", fallbackOutcome: "continue", fallbackQuestionKey: "p3", options: [
+                    { optionKey: "auto", label: "Auto", outcome: "continue", nextQuestionKey: "p2" },
+                    { optionKey: "vida", label: "Vida", outcome: "qualify" },
+                ],
+            },
+            {
+                nodeKey: "p2", question: "¿Cuál es el modelo del vehículo?", isRoot: false, isRequired: true,
+                answerKind: "free_text", completionOutcome: "qualify", options: [],
+            },
+            {
+                nodeKey: "p3", question: "¿Para cuándo lo necesita?", isRoot: false, isRequired: true,
+                answerKind: "single_choice", options: [
+                    { optionKey: "ya", label: "Esta semana", outcome: "qualify" },
+                    { optionKey: "luego", label: "Más adelante", outcome: "handoff" },
+                ],
+            },
+        ],
+    };
+    const start = advanceQualifyingTurn(pathTree, null, { text: "quiero cotizar", intent: "advance" });
+    assert.equal(start.state.path, undefined, "preguntar P1 todavía no es responderla");
+    const auto = advanceQualifyingTurn(pathTree, start.state, { text: "1", intent: "answer" });
+    assert.deepEqual(auto.state.path, [{ nodeKey: "p1", exit: "option", optionKeys: ["auto"] }]);
+    const modelo = advanceQualifyingTurn(pathTree, auto.state, { text: "Toyota Corolla 2020", intent: "answer" });
+    assert.equal(modelo.state.status, "qualified");
+    assert.deepEqual(modelo.state.path, [
+        { nodeKey: "p1", exit: "option", optionKeys: ["auto"] },
+        { nodeKey: "p2", exit: "completion", optionKeys: [] },
+    ]);
+
+    const skipped = advanceQualifyingTurn(pathTree, start.state, { text: "prefiero no responder", intent: "answer" });
+    assert.equal(skipped.state.nodeKey, "p3");
+    assert.deepEqual(skipped.state.path, [{ nodeKey: "p1", exit: "fallback", optionKeys: [] }]);
+
+    // Una solicitud abierta antes de que existiera `path` sigue avanzando igual.
+    const legacyState = { status: "active", nodeKey: "p3", attempts: 0, pendingOptionKeys: [], captures: {} };
+    const legacy = advanceQualifyingTurn(pathTree, legacyState, { text: "esta semana", intent: "answer" });
+    assert.equal(legacy.state.status, "qualified");
+    assert.deepEqual(legacy.state.path, [{ nodeKey: "p3", exit: "option", optionKeys: ["ya"] }]);
+});

@@ -29,12 +29,12 @@ export const WIZARD_STAGE_ORDER: WizardStage[] = [
     "gaps",
     "internal",
     "catalog",
-    "qualifying",
     "objective",
     "locations",
     "agenda",
-    "lead_fields",
     "style",
+    "qualifying",
+    "lead_fields",
     "generate",
     "review",
     "connect",
@@ -66,7 +66,9 @@ export const ONBOARDING_PARTS: OnboardingPart[] = [
         // `review` se filtra por visibleStages para el negocio. Al incluirlo
         // aquí, el platform_admin lo ve como el último paso real del embudo,
         // también durante view-as, en vez de como una pantalla huérfana.
-        stages: ["qualifying", "objective", "locations", "agenda", "lead_fields", "style", "generate", "review"],
+        // Orden 2026-10-26: primero lo que define el negocio (objetivo, tiempo,
+        // tono) y al final la conversación que lo usa (preguntas + datos).
+        stages: ["objective", "locations", "agenda", "style", "qualifying", "lead_fields", "generate", "review"],
     },
     {
         id: "activate",
@@ -106,6 +108,8 @@ export type StageContext = {
     /** Stages the current viewer can see at all (review is platform-admin only). */
     visibleStages: WizardStage[];
     objective: "appointments" | "meetings" | null | undefined;
+    /** Con preguntas activadas, los datos se eligen dentro de «Qué preguntar antes». */
+    qualifyingEnabled?: boolean;
 };
 
 /** Technical review follows the authenticated role, including admin view-as. */
@@ -119,6 +123,7 @@ export const canSeeTechnicalReview = (role: string | null | undefined): boolean 
 export const isStageApplicable = (stage: WizardStage, context: StageContext): boolean => {
     if (!context.visibleStages.includes(stage)) return false;
     if (stage === "locations") return context.objective !== "meetings";
+    if (stage === "lead_fields") return !context.qualifyingEnabled;
     return true;
 };
 
@@ -167,14 +172,14 @@ export const lockedReason = (stage: WizardStage): string => {
         case "processing": return "Se abre cuando agregues tu página web.";
         case "gaps": return "Se abre cuando terminemos de leer tu información.";
         case "internal": return "Se abre cuando agregues tu página web.";
-        case "catalog":
-        case "qualifying": return "Se abre cuando guardes tus números de venta.";
-        case "objective": return "Se abre después de decidir si harás preguntas antes de agendar.";
+        case "catalog": return "Se abre cuando guardes tus números de venta.";
+        case "objective": return "Se abre cuando terminemos de preparar la información de tu negocio.";
         case "locations": return "Se abre cuando elijas citas presenciales.";
         case "agenda": return "Se abre cuando elijas qué quieres lograr.";
-        case "lead_fields": return "Se abre cuando guardes tus reglas de tiempo.";
-        case "style": return "Se abre cuando elijas los datos que pedirá tu asistente.";
-        case "generate": return "Se abre cuando elijas el tono de tu asistente.";
+        case "style": return "Se abre cuando guardes tus reglas de tiempo.";
+        case "qualifying": return "Se abre cuando elijas el tono de tu asistente.";
+        case "lead_fields": return "Se abre cuando decidas si harás preguntas antes de agendar.";
+        case "generate": return "Se abre cuando elijas los datos que pedirá tu asistente.";
         case "review":
         case "connect": return "Se abre cuando crees tu asistente.";
         default: return "Todavía no está disponible.";

@@ -16,6 +16,17 @@ export interface QualifyingRuntimeState {
     attempts: number;
     pendingOptionKeys: string[];
     captures: Record<string, string>;
+    /**
+     * Answered questions in visiting order. Route-specific lead data matches
+     * against it. Optional: requests opened before 2026-10-26 have none.
+     */
+    path?: QualifyingPathStep[];
+}
+
+export interface QualifyingPathStep {
+    nodeKey: string;
+    exit: "option" | "completion" | "fallback";
+    optionKeys: string[];
 }
 
 export interface QualifyingTurn {
@@ -217,6 +228,10 @@ const capture = (state: QualifyingRuntimeState, options: QualifyingOption[]) => 
     return { ...state, captures };
 };
 
+const recordStep = (state: QualifyingRuntimeState, step: QualifyingPathStep): QualifyingRuntimeState => ({
+    ...state, path: [...(state.path ?? []), step],
+});
+
 const noMatch = (
     tree: QualifyingTree,
     state: QualifyingRuntimeState,
@@ -226,7 +241,8 @@ const noMatch = (
     const omitted = /^(?:prefiero no(?: responder)?|no quiero responder|omitir|saltar|sin respuesta|no tengo|no aplica)$/i
         .test(fold(response));
     if (!question.isRequired && omitted) {
-        return transition(tree, state, question.fallbackOutcome ?? "handoff", question.fallbackQuestionKey);
+        return transition(tree, recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }),
+            question.fallbackOutcome ?? "handoff", question.fallbackQuestionKey);
     }
     if (state.attempts >= 1) return terminal(state, tree, "handoff");
     return decision("clarify", { ...state, attempts: 1 }, tree);
@@ -280,7 +296,8 @@ export const advanceQualifyingTurn = (
         const captures = question.captureVariable
             ? { ...current.captures, [question.captureVariable]: value }
             : current.captures;
-        return transition(tree, { ...current, captures }, question.nextQuestionKey ? "continue" : question.completionOutcome, question.nextQuestionKey);
+        const answered = recordStep({ ...current, captures }, { nodeKey: question.nodeKey, exit: "completion", optionKeys: [] });
+        return transition(tree, answered, question.nextQuestionKey ? "continue" : question.completionOutcome, question.nextQuestionKey);
     }
 
     const options = selectedOptions(question, turn);
@@ -290,7 +307,10 @@ export const advanceQualifyingTurn = (
         const prioritized = options.filter((option) => pending.includes(option.optionKey));
         if (prioritized.length !== 1) return decision("ask_priority", current, tree);
         const selected = prioritized[0];
-        const nextState = capture(current, orderedOptions(question).filter((option) => pending.includes(option.optionKey)));
+        const nextState = recordStep(
+            capture(current, orderedOptions(question).filter((option) => pending.includes(option.optionKey))),
+            { nodeKey: question.nodeKey, exit: "option", optionKeys: pending },
+        );
         const result = transition(tree, nextState, selected.outcome, selected.nextQuestionKey);
         return { ...result, selectedOptionKeys: pending };
     }
@@ -301,7 +321,9 @@ export const advanceQualifyingTurn = (
             ...current, pendingOptionKeys: options.map((option) => option.optionKey), attempts: 0,
         }, tree, options.map((option) => option.optionKey));
     }
-    const nextState = capture(current, options);
+    const nextState = recordStep(capture(current, options), {
+        nodeKey: question.nodeKey, exit: "option", optionKeys: options.map((option) => option.optionKey),
+    });
     const first = options[0];
     const result = transition(tree, nextState, first.outcome, first.nextQuestionKey);
     return { ...result, selectedOptionKeys: options.map((option) => option.optionKey) };

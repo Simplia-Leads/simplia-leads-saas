@@ -13,7 +13,7 @@
  */
 
 /** Same order as WIZARD_STAGE_ORDER in src/features/onboarding-bre/model/onboardingParts.ts. */
-const WIZARD_ORDER = ["before_start", "sources", "processing", "gaps", "internal", "catalog", "qualifying", "objective", "locations", "agenda", "lead_fields", "style", "generate", "review", "connect"];
+const WIZARD_ORDER = ["before_start", "sources", "processing", "gaps", "internal", "catalog", "objective", "locations", "agenda", "style", "qualifying", "lead_fields", "generate", "review", "connect"];
 
 /** Fictitious answers for the "Revisa lo que encontramos" questions, by context field key. */
 const gapAnswers = (business) => {

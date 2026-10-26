@@ -598,6 +598,7 @@ export type Database = {
           choice_options: Json
           condition_capture_variable: string | null
           condition_values: Json
+          condition_exit_refs: Json
           created_at: string
           custom_key: string | null
           display_order: number
@@ -619,6 +620,7 @@ export type Database = {
           choice_options?: Json
           condition_capture_variable?: string | null
           condition_values?: Json
+          condition_exit_refs?: Json
           created_at?: string
           custom_key?: string | null
           display_order?: number
@@ -640,6 +642,7 @@ export type Database = {
           choice_options?: Json
           condition_capture_variable?: string | null
           condition_values?: Json
+          condition_exit_refs?: Json
           created_at?: string
           custom_key?: string | null
           display_order?: number
@@ -1079,6 +1082,7 @@ export type Database = {
       qualifying_config: {
         Row: {
           ask_all_questions: boolean
+          archived_flow: Json | null
           created_at: string
           enabled: boolean
           max_questions_per_conversation: number
@@ -1088,6 +1092,7 @@ export type Database = {
         }
         Insert: {
           ask_all_questions?: boolean
+          archived_flow?: Json | null
           created_at?: string
           enabled?: boolean
           max_questions_per_conversation?: number
@@ -1097,6 +1102,7 @@ export type Database = {
         }
         Update: {
           ask_all_questions?: boolean
+          archived_flow?: Json | null
           created_at?: string
           enabled?: boolean
           max_questions_per_conversation?: number

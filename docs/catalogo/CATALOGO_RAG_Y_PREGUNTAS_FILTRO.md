@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.5 |
-| **Fecha** | 2026-10-14 |
+| **Versión** | 1.6 |
+| **Fecha** | 2026-10-26 |
 | **Estado** | Cambios de recorrido y UX implementados en el repositorio; requieren migración, despliegue y republicación de prompts para entrar en producción. |
 | **Alcance** | Onboarding, Ajustes → Asistente de Ventas, compilador de prompt, los dos workflows de n8n |
 
@@ -418,6 +418,18 @@ guardar, se muestran en un panel ámbar aparte:
    no llega a ningún lado, igual que si no se hubiera capturado.
 
 Cubierto por `tests/domain/qualifyingWarnings.test.mjs`.
+
+### 5.4.1 Datos del lead por ruta y editor en pasos (2026-10-26)
+
+El editor del onboarding ya no es la lista de tarjetas de §5.3: es un resumen
+«Preguntas y datos» más un editor de una pregunta en pasos, con «＋ Crear nueva
+pregunta» siempre visible en cada destino. Los datos del lead se eligen en el
+mismo lugar: generales (todas las rutas) y, en cada respuesta que llega a la
+agenda, los datos extra de esa ruta, guardados como `condition_exit_refs`
+(salida estable `node_key`/`option_key`) en vez de por valor capturado. La
+condición antigua sigue vigente. Detalle completo, runtime y compatibilidad:
+[`../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md`](../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md).
+Ajustes → Asistente de Ventas usa el mismo editor (módulo `qualifying_flow`); el editor de §5.3 (`QualifyingTreeEditor`) ya no se usa en ninguna pantalla de configuración.
 
 ### 5.5 Correcciones del prompt pendientes de prueba conversacional (2026-10-08)
 

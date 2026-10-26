@@ -40,16 +40,20 @@ La bienvenida vive antes del progreso. Después aparecen tres partes.
 
 ### 3.2 Tu embudo de ventas
 
-1. `funnel.qualifying`: explica las preguntas previas, permite activarlas o continuar sin ellas, presenta destinos de ruta y una recomendación determinística, y luego abre el editor completo con preview y mapa en diálogo. Las siete pantallas de guía muestran un indicador animado real: entrada de cada pantalla, baliza pulsante, recorrido luminoso entre los siete puntos y CTA que se desplaza hacia la derecha. La navegación futura queda bloqueada hasta recorrerlas en orden. Al llegar al editor queda visible `Guía completada` y el botón `Repetir guía`, por lo que un proyecto ya configurado también puede verla. Todo el movimiento se desactiva con `prefers-reduced-motion`.
-2. `funnel.objective`: citas presenciales o reuniones online.
-3. `funnel.locations`: solo aplica a citas presenciales; en reuniones se omite por completo.
-4. `funnel.schedule`: días, horarios, intervalo, capacidad y, para reuniones, duración y zona horaria. El selector semanal comparte el mismo diseño en reuniones y sedes, ofrece presets (lunes a viernes, todos o fin de semana), estados abierto/cerrado y copia del primer horario a los días activos.
-5. `funnel.lead-data`: recorre uno por uno nombre, celular, correo, identificación, dirección y ciudad; luego permite datos propios. Cada dato define si se pide, si es obligatorio y cuándo se solicita.
-6. `funnel.style`: tono y uso de emojis con conversación simulada.
+Orden desde 2026-10-26: primero lo que define el negocio (objetivo, tiempo, tono) y al final la conversación que lo usa (preguntas + datos). Antes las preguntas iban primero y «Datos que pedirá» varios pasos después, así que el negocio armaba sus preguntas sin saber que podía pedir datos distintos según cada respuesta. Detalle de diseño y decisiones: [`PREGUNTAS_Y_DATOS_POR_RUTA.md`](PREGUNTAS_Y_DATOS_POR_RUTA.md).
+
+1. `funnel.objective`: citas presenciales o reuniones online.
+2. `funnel.locations`: solo aplica a citas presenciales; en reuniones se omite por completo.
+3. `funnel.schedule`: días, horarios, intervalo, capacidad y, para reuniones, duración y zona horaria. El selector semanal comparte el mismo diseño en reuniones y sedes, ofrece presets (lunes a viernes, todos o fin de semana), estados abierto/cerrado y copia del primer horario a los días activos.
+4. `funnel.style`: tono y uso de emojis con conversación simulada.
+5. `funnel.qualifying` («Qué preguntar antes»): explica las preguntas previas (siete pantallas de guía con indicador animado, que se desactiva con `prefers-reduced-motion`), permite activarlas o continuar sin ellas y, si se activan, abre el editor **«Preguntas y datos»**: resumen con los **datos generales** (se piden en toda ruta que llega a la agenda) y cada pregunta con sus respuestas, destino y lo que pide al agendar; y un editor de pregunta en pasos (pregunta → respuestas → qué pasa con cada respuesta → qué datos pedir para agendar). En «¿Qué pasa con cada respuesta?» el selector ofrece siempre **«＋ Crear nueva pregunta»**, que abre la pregunta hija ahí mismo y, al guardarla, vuelve a la pregunta de origen con la respuesta ya conectada. Con preguntas activas, árbol y datos se guardan juntos (`save_qualifying_flow`).
+6. `funnel.lead-data` («Datos que pedirá»): **solo aparece si el negocio decidió no hacer preguntas**. Recorre uno por uno nombre, celular, correo, identificación, edad y ciudad; luego permite datos propios. Cada dato define si se pide, si es obligatorio y, para nombre e identificación, en qué momento se pide.
 7. `funnel.summary`: resumen de los datos actuales y generación del asistente.
 8. `admin.review`: solo `platform_admin`; revisión de AI Brain, prompt candidato, matcher y datos operativos antes de continuar.
 
 El negocio no ve el paso 8. Después de generar pasa directamente a Conecta y activa.
+
+Desactivar las preguntas ya no las pierde: el árbol y las condiciones de sus datos de ruta se archivan (`bre.qualifying_config.archived_flow`) y, al volver a activarlas, el paso ofrece «Restaurar mis preguntas». Corregir la agenda o cambiar el objetivo tampoco borra los datos del lead (`invalidateFromAgenda`).
 
 ### 3.3 Conecta y activa
 

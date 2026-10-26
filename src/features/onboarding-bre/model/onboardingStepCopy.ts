@@ -63,10 +63,10 @@ export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
     },
     qualifying: {
         title: "¿Qué necesitas saber antes de agendar?",
-        purpose: "Decide si tu asistente hará preguntas antes de pasar a la cita o reunión. Si las activas, cada respuesta puede dirigir al cliente por una ruta diferente.",
-        example: "«¿Qué servicio te interesa?» 1. Limpieza · 2. Ortodoncia · 3. Implantes",
-        check: "Cada pregunta trata una sola cosa y el cliente puede responder con el número o con sus palabras.",
-        fallback: "Es opcional. Si no necesitas filtrar a nadie, deja las preguntas desactivadas y continúa.",
+        purpose: "Decide si tu asistente hará preguntas antes de pasar a la cita o reunión. Si las activas, cada respuesta puede llevar a otra pregunta, a tu equipo o a la agenda, y en cada respuesta que llega a la agenda eliges qué datos pedir.",
+        example: "«¿Qué seguro te interesa?» Vehicular → pregunta por el valor del auto → agenda pidiendo nombre, correo y placa.",
+        check: "Cada pregunta trata una sola cosa, cada respuesta tiene un destino y sabes qué datos se piden en cada ruta.",
+        fallback: "Es opcional. Si no necesitas filtrar a nadie, desactiva las preguntas y elige los datos en el paso siguiente.",
     },
     objective: {
         title: "¿Qué quieres que pase al final de la conversación?",
@@ -91,7 +91,7 @@ export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
     },
     lead_fields: {
         title: "¿Qué datos debe pedir tu asistente?",
-        purpose: "Son los datos del cliente que tu asistente pide para confirmar la cita y avisarte.",
+        purpose: "Son los datos del cliente que tu asistente pide para confirmar la cita y avisarte. Si más adelante activas preguntas filtro, podrás pedir datos distintos según cada respuesta.",
         example: "Nombre completo y correo, para enviarle la confirmación.",
         check: "Solo pides lo que de verdad usas. Cada dato muestra para qué sirve.",
         fallback: "Si dudas, deja nombre y correo: pedir menos datos hace que más clientes terminen de agendar.",

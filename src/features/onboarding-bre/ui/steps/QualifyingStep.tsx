@@ -5,20 +5,23 @@ import { toast } from "sonner";
 import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { collectQualifyingWarnings, qualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
 import { enumerateQualifyingRoutes } from "@/domain/bre/qualifyingRoutes";
-import { QualifyingTreeEditor } from "@/shared/ui/qualifying/QualifyingTreeEditor";
+import type { QuestionEditFrame } from "@/domain/bre/qualifyingFlow";
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
+import { type BreLeadCaptureFieldV1, type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
+import { DEFAULT_LEAD_FIELDS, enforceMeetingRequiredLeadFields, normalizeLeadCaptureFieldsForUi, restoreArchivedLeadFieldConditions, validateLeadCaptureFields } from "@/features/onboarding-bre/model/onboardingBreModel";
 import { buildQualifyingRecommendation, treeFromQualifyingRecommendation } from "@/features/onboarding-bre/model/qualifyingRecommendations";
 import { projectKey, LoadingOverlay, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { QualifyingConversationPreview } from "@/features/onboarding-bre/ui/steps/qualifying/QualifyingConversationPreview";
+import { QualifyingFlowEditor } from "@/shared/ui/qualifying-flow/QualifyingFlowEditor";
+import { useAuth } from "@/context/useAuth";
 
 const SUB_STEPS = ["como_funciona", "activar", "que_configuraras", "destinos", "para_que_sirven", "como_se_numeran", "recomendacion", "configurar"] as const;
 const GUIDE_STEPS = SUB_STEPS.slice(0, 7);
@@ -101,10 +104,26 @@ const GuideProgressCue = ({
     );
 };
 
-export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
+export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: (enabled: boolean) => void }) => {
     const queryClient = useQueryClient();
+    const { role, isAdminViewingAs } = useAuth();
+    const objective = project.operationalObjective?.objective;
     const draft = useStepDraft<QualifyingTree>(project.id, "qualifying", project.qualifyingTree || emptyQualifyingTree());
     const tree = draft.value;
+    // Preguntas y datos se editan juntos (2026-10-26): los datos viven en la
+    // misma tabla que el paso «Datos que pedirá», solo que aquí se eligen por
+    // ruta. Borradores separados por slot, mismo paso.
+    const initialFields = useMemo(
+        () => normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(
+            project.leadCaptureFields.length ? project.leadCaptureFields : DEFAULT_LEAD_FIELDS,
+            objective,
+        )),
+        [project.leadCaptureFields, objective],
+    );
+    const fieldsDraft = useStepDraft<BreLeadCaptureFieldV1[]>(project.id, "qualifying", initialFields, "fields");
+    const fields = fieldsDraft.value;
+    const navDraft = useStepDraft<QuestionEditFrame[]>(project.id, "qualifying", [], "nav");
+    const archive = project.qualifyingArchive && project.qualifyingArchive.tree.questions.length ? project.qualifyingArchive : null;
     const sub = useSubStep(SUB_STEPS);
     const errorRef = useRef<HTMLDivElement>(null);
     const activeSub = !tree.config.enabled && !["como_funciona", "activar"].includes(sub.current) ? "activar" : sub.current;
@@ -121,6 +140,18 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
         () => buildQualifyingRecommendation(catalogItemNames, project.operationalObjective?.objective),
         [catalogItemNames, project.operationalObjective?.objective],
     );
+    // Ideas para el primer paso de una pregunta: la recomendación con el
+    // catálogo real primero; ninguna impone un límite de preguntas.
+    const suggestions = useMemo(() => [
+        {
+            question: recommendation.question.question,
+            options: recommendation.question.options.map((option) => option.label),
+            note: recommendation.source === "business" ? "con tus productos" : undefined,
+        },
+        { question: "¿Es para uso personal o para tu empresa?", options: ["Personal", "Empresa"] },
+        { question: "¿Para cuándo lo necesitas?", options: ["Esta semana", "Este mes", "Solo estoy averiguando"] },
+    ], [recommendation]);
+    const editingKey = navDraft.value.length ? navDraft.value[navDraft.value.length - 1].questionKey : null;
     const goSub = (next: (typeof SUB_STEPS)[number]) => {
         const nextIndex = SUB_STEPS.indexOf(next);
         setFurthestVisited((current) => Math.max(current, nextIndex));
@@ -128,14 +159,22 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
     };
 
     const mutation = useMutation({
-        mutationFn: () => onboardingBreApiClient.saveQualifyingTree(project.id, tree),
+        // Con preguntas, árbol y datos van juntos y el servidor los valida en
+        // conjunto. Sin preguntas solo se guarda la decisión: el árbol queda
+        // archivado y los datos se eligen en «Datos que pedirá».
+        mutationFn: () => tree.config.enabled
+            ? onboardingBreApiClient.saveQualifyingFlow(project.id, tree,
+                normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(fields, objective)))
+            : onboardingBreApiClient.saveQualifyingTree(project.id, tree),
         onSuccess: (updated) => {
             draft.markSaved();
+            fieldsDraft.markSaved();
+            navDraft.markSaved();
             queryClient.setQueryData(projectKey(project.id), updated);
             toast.success(tree.config.enabled
-                ? "Preguntas guardadas. Ahora elige qué quieres lograr."
-                : "Continuamos sin preguntas previas. Ahora elige qué quieres lograr.");
-            onSaved();
+                ? "Preguntas y datos guardados. Ahora revisa y crea tu asistente."
+                : "Continuamos sin preguntas previas. Ahora elige qué datos pedirá tu asistente.");
+            onSaved(tree.config.enabled);
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
@@ -144,8 +183,17 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
         setDecision(next);
         draft.setValue((current) => ({ ...current, config: { ...current.config, enabled: next === "yes" } }));
     };
+    const restoreArchive = () => {
+        if (!archive) return;
+        draft.setValue({ ...archive.tree, config: { ...archive.tree.config, enabled: true } });
+        fieldsDraft.setValue((current) => restoreArchivedLeadFieldConditions(current, archive));
+        toast.success(`Recuperamos tus ${archive.tree.questions.length} pregunta(s) anteriores. Revísalas y guarda para activarlas.`);
+        goSub("configurar");
+    };
     const submit = () => {
-        const nextErrors = validateQualifyingTree(tree);
+        const nextErrors = tree.config.enabled
+            ? [...validateQualifyingTree(tree), ...validateLeadCaptureFields(fields, objective, tree)]
+            : validateQualifyingTree(tree);
         setErrors(nextErrors);
         if (nextErrors.length === 0) {
             mutation.mutate();
@@ -230,6 +278,19 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                                 </button>
                             </CardContent>
                         </Card>
+                        {archive && decision === "yes" && tree.questions.length === 0 && (
+                            <Alert className="border-primary/30 bg-primary/5">
+                                <RotateCcw className="h-4 w-4" />
+                                <AlertTitle>Tienes {archive.tree.questions.length} pregunta(s) guardadas de antes</AlertTitle>
+                                <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                                    <span>Las guardamos cuando desactivaste las preguntas, con los datos que pedía cada ruta.</span>
+                                    <Button type="button" variant="outline" className="min-h-11" onClick={restoreArchive}>Restaurar mis preguntas</Button>
+                                </AlertDescription>
+                            </Alert>
+                        )}
+                        {decision === "no" && tree.questions.length > 0 && (
+                            <p className="text-sm text-muted-foreground">Al desactivarlas guardaremos tus preguntas para que puedas restaurarlas después.</p>
+                        )}
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("como_funciona")}><ChevronLeft className="mr-1 h-4 w-4" />Cómo funciona</Button>
                             {decision === "yes"
@@ -309,8 +370,9 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                                 <CardDescription className="leading-6">
                                     Filtran y dirigen al cliente: averiguan qué necesita y deciden el siguiente paso
                                     (por ejemplo, qué producto busca o qué tan urgente es). No son para pedir sus
-                                    datos de contacto — nombre, correo y teléfono se configuran aparte, en «Datos
-                                    del lead».
+                                    datos de contacto: nombre, correo y teléfono se eligen en esta misma pantalla,
+                                    como «Datos generales», y en cada respuesta que lleva a la agenda puedes sumar
+                                    datos extra solo para esa ruta (por ejemplo, la placa si eligió seguro vehicular).
                                 </CardDescription>
                             </CardHeader>
                         </Card>
@@ -383,13 +445,27 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                                 </div>
                             )}
                             {warnings.length > 0 && <Alert className="border-amber-200 bg-amber-50 text-amber-900"><AlertTitle>Recomendaciones antes de guardar</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}</ul></AlertDescription></Alert>}
-                            <QualifyingTreeEditor value={tree} onChange={(next) => draft.setValue(next as QualifyingTree)} catalogItemNames={catalogItemNames} numbering={numbering} warnings={warnings} routePreviews={routePreviews} disabled={mutation.isPending} showEnabledControl={false} showIntroCopy={false} />
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
-                                <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar preguntas y continuar</Button>
-                            </div>
+                            <QualifyingFlowEditor
+                                tree={tree}
+                                fields={fields}
+                                stack={navDraft.value}
+                                objective={objective}
+                                numbering={numbering}
+                                suggestions={suggestions}
+                                catalogItemNames={catalogItemNames}
+                                onTreeChange={(next) => draft.setValue(next)}
+                                onFieldsChange={(next) => fieldsDraft.setValue(next)}
+                                onStackChange={(next) => navDraft.setValue(next)}
+                                showAdminControls={role === "platform_admin" && !isAdminViewingAs}
+                            />
+                            {editingKey === null && (
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
+                                    <Button size="lg" className="min-h-12" disabled={mutation.isPending || tree.questions.length === 0} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar preguntas y datos</Button>
+                                </div>
+                            )}
                         </div>
-                        <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={project.operationalObjective?.objective} />
+                        <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={objective} leadFields={fields} focusNodeKey={editingKey} />
                     </div>
                 )}
                 </div>
