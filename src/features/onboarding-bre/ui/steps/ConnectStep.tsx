@@ -33,6 +33,7 @@ import {
     stepIdForConnectRequirement,
     type OnboardingRouteId,
 } from "@/features/onboarding-bre/model/onboardingJourney";
+import { BotCostEstimateCard } from "@/shared/ui/integrations/BotCostEstimateCard";
 
 export const MetaAdsCard = ({
     configured,
@@ -886,6 +887,9 @@ export const ConnectStep = ({
                     </p>
                 )}
             </div>
+
+            {/* Lo primero que se ve después de generar el asistente: cuánto costará en su OpenAI. */}
+            <BotCostEstimateCard projectId={project.id} objective={objective} />
 
             <SubStepNav current={routeId} items={navItems} onSelect={(key) => onRouteChange(key as OnboardingRouteId)} />
 

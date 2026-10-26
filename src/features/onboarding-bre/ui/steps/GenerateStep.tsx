@@ -15,6 +15,7 @@ import { projectKey, LoadingOverlay, toSpanishError, isEcuadorProject } from "@/
 import { dataProtectionRecommendationForProject } from "@/features/onboarding-bre/ui/shared/dataProtectionRecommendations";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
+import { BotCostEstimateCard } from "@/shared/ui/integrations/BotCostEstimateCard";
 
 const EMOJI_LABEL: Record<string, string> = { moderate: "Emojis moderados", none: "Sin emojis", commercial_only: "Emojis solo en bienvenida y ofertas" };
 
@@ -140,6 +141,7 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
                 ) : (
                     <Alert><Bot className="h-4 w-4" /><AlertTitle>Crearemos tu asistente</AlertTitle><AlertDescription>La generación puede tardar unos minutos. Cuando termine, pasarás automáticamente a «Conecta y activa».</AlertDescription></Alert>
                 )}
+                {alreadyReady && <BotCostEstimateCard projectId={project.id} objective={project.operationalObjective?.objective ?? null} />}
                 <div className="flex justify-end">
                     {alreadyReady
                         ? <Button size="lg" className="min-h-12" onClick={onReady}>{isTechnicalReviewer ? "Ver revisión técnica" : planTier === "trial" ? "Continuar" : "Continuar a conectar mis cuentas"}</Button>

@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { asInsert, BreInsert } from "../_shared/db-typing.ts";
+import { estimateBotCost, resolveBotCostPricing } from "../_shared/bot-cost-estimate.ts";
 import { deleteChatwootWebhooksByUrl } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BOT_WEBHOOK_BASE_URLS, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
@@ -7051,6 +7052,38 @@ serve(async (req) => {
         }
 
         if (action === "get_project") return json({ project: await getProjectDto(String(body.projectId || "")) });
+
+        // Costo estimado del asistente (2026-10-26): solo lectura, sin modelo.
+        // En el wizard llega projectId; en la app se usa el proyecto del negocio.
+        // Precios y supuestos en billing_settings.bot_cost_estimate (opcional).
+        if (action === "estimate_bot_cost") {
+            let costProjectId = String(body.projectId || "").trim();
+            if (costProjectId) {
+                await assertProjectAccess(costProjectId);
+            } else {
+                assert(activeOrganizationId, "Tu perfil no tiene una organización activa.", 403);
+                const { data: orgProject, error: orgProjectError } = await bre.from("projects").select("id")
+                    .eq("organization_id", activeOrganizationId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+                if (orgProjectError) throw orgProjectError;
+                assert(orgProject, "Tu negocio no tiene un asistente todavía.", 404);
+                costProjectId = orgProject.id;
+            }
+            const [{ data: version, error: versionError }, { data: setting }, loaded] = await Promise.all([
+                bre.from("prompt_versions").select("compiled_prompt,status,version_number").eq("project_id", costProjectId)
+                    .order("version_number", { ascending: false }).limit(1).maybeSingle(),
+                admin.from("billing_settings").select("value").eq("key", "bot_cost_estimate").maybeSingle(),
+                loadCatalogAndQualifying(costProjectId),
+            ]);
+            if (versionError) throw versionError;
+            if (!version?.compiled_prompt) return json({ estimate: null });
+            const estimate = estimateBotCost({
+                promptChars: String(version.compiled_prompt).length,
+                hasCatalog: loaded.catalogItems.length > 0 || loaded.catalogDocuments.chunkCount > 0,
+                catalogItems: loaded.catalogItems.length,
+                tree: loaded.qualifying,
+            }, resolveBotCostPricing(setting?.value));
+            return json({ estimate });
+        }
 
         if (action === "get_dynamic_questions") {
             const project = await getProjectDto(String(body.projectId || ""));

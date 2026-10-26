@@ -41,6 +41,7 @@ import { BotAssistantConfigSection } from './BotAssistantConfigSection';
 import { ObjectiveSwitchCard } from './ObjectiveSwitchCard';
 import { ServiceHoursForm } from './ServiceHoursForm';
 import { ResponseWaitForm } from './ResponseWaitForm';
+import { BotCostEstimateCard } from '@/shared/ui/integrations/BotCostEstimateCard';
 
 interface SaveFeedback {
     changedBlocks: string[];
@@ -368,6 +369,8 @@ export const SalesAssistantPage = () => {
                 </p>
 
                 <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={loadOpenAiStatus} />
+
+                <BotCostEstimateCard objective={settings.objective.objective} />
 
                 <ObjectiveSwitchCard
                     projectId={settings.projectId}

@@ -90,6 +90,38 @@
   - Estudio Contable Horizonte (prueba): `?paso=activate.google` redirige a `activate.telegram`; se ve «Antes de terminar»; no aparecen OpenAI ni avisos; aparece el aviso de correo bloqueado.
 - **n8n:** `node scripts/n8n_scheduling_mode.mjs` sin `--apply` aplica limpio sobre lo vivo (10 cambios en citas, 13 en reuniones). El SQL del modo se probó contra la base real.
 
+## 5bis. Costo estimado del asistente (2026-10-26)
+
+**Qué ve el negocio.** Una tarjeta «Costo estimado de tu asistente» (`src/shared/ui/integrations/BotCostEstimateCard.tsx`) con:
+- el costo **por mensaje**;
+- el costo **por lead hasta agendar**, ambos en centavos de dólar;
+- qué lo mueve: preguntas filtro y catálogo;
+- consejos para bajarlo.
+
+**Dónde aparece:**
+- en el resumen ya generado («Revisa y crea»);
+- al inicio del cierre del onboarding, que es lo primero que se ve después de generar;
+- en Asistente de Ventas → pestaña «Cuenta», junto a la clave de OpenAI.
+
+Nunca se muestra la fórmula.
+
+**El cálculo.** Acción `estimate_bot_cost` de `onboarding-bre-api`, de solo lectura y sin modelo. Recibe `projectId` en el wizard; en la app usa el proyecto de la organización. El cálculo puro está en `_shared/bot-cost-estimate.ts`, con pruebas en `tests/features/botCostEstimate.test.mjs`.
+- **Por mensaje:**
+  - prompt compilado más reciente (caracteres / 4 = tokens), 90 % desde la caché de OpenAI;
+  - más la memoria de la conversación (700 tokens);
+  - más el contexto del catálogo, si lo tiene (500 tokens);
+  - más la respuesta (180 tokens), a precios de `gpt-4.1-mini`.
+- **Flujo:** bienvenida + preguntas filtro + pedido de datos (un mensaje) + horario + «¿Confirmo?» + confirmación.
+  - El más corto usa la ruta más corta hasta la agenda.
+  - El más largo usa la más larga, y suma una duda de catálogo y un dato obligatorio que se vuelve a pedir.
+- **Por lead:** (corto + largo) / 2 × 1,5 × costo por mensaje.
+
+**Parametrizable.** Para cambiar precios, modelo o supuestos (por ejemplo, si el bot de n8n cambia de modelo), se escribe la fila `billing_settings` con la clave `bot_cost_estimate`. Ejemplo: `{"model":"gpt-4.1-mini","inputUsdPerMillion":0.4,"cachedInputUsdPerMillion":0.1,"outputUsdPerMillion":1.6,"leadMultiplier":1.5}`. No hay que redesplegar. Los valores que falten o no sean números válidos usan los de `DEFAULT_BOT_COST_PRICING`.
+
+**Medido en vivo (2026-10-26):**
+- PRODESEG: 0,25 ctv por mensaje y ≈ 3,0 ctv por lead (7 a 9 mensajes).
+- Estudio Contable Horizonte: 0,26 ctv y ≈ 2,7 ctv.
+
 ## 6. PRODESEG real (2026-10-26)
 
 - El borrador tenía las preguntas desactivadas desde las 16:26 UTC; el árbol estaba en `archived_flow`.
