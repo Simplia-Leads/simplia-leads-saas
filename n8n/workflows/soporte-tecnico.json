@@ -331,7 +331,7 @@
   "meta": {
     "templateCredsSetupCompleted": true
   },
-  "name": "Technical Support Simplia Leads",
+  "name": "Technical Support Simplia Leads SaaS",
   "nodeGroups": [],
   "nodes": [
     {
@@ -343,8 +343,8 @@
         "width": 520
       },
       "position": [
-        -420,
-        -60
+        -416,
+        -64
       ],
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1
@@ -354,8 +354,8 @@
       "name": "Error Trigger",
       "parameters": {},
       "position": [
-        180,
-        200
+        192,
+        208
       ],
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1
@@ -368,7 +368,7 @@
       },
       "position": [
         400,
-        200
+        208
       ],
       "type": "n8n-nodes-base.code",
       "typeVersion": 2
@@ -392,8 +392,8 @@
         "query": "insert into public.n8n_error_logs\n  (workflow_name, node_name, error_message, error_payload, severity)\nvalues ($1, $2, $3, $4::jsonb, $5);"
       },
       "position": [
-        620,
-        200
+        624,
+        208
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -415,8 +415,8 @@
         "query": "select * from public.n8n_alert_targets();"
       },
       "position": [
-        840,
-        200
+        848,
+        208
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -441,8 +441,8 @@
         "subject": "=[SimpliaLeads] Error en {{ $('Build Error Report').item.json.workflow_name }}"
       },
       "position": [
-        1060,
-        200
+        1072,
+        208
       ],
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
@@ -456,7 +456,7 @@
       },
       "position": [
         1280,
-        200
+        208
       ],
       "type": "n8n-nodes-base.code",
       "typeVersion": 2
@@ -497,8 +497,8 @@
         "template": "aviso_crash|es"
       },
       "position": [
-        1500,
-        200
+        1504,
+        208
       ],
       "type": "n8n-nodes-base.whatsApp",
       "typeVersion": 1.1,
@@ -560,5 +560,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 21
+  "versionCounter": 22
 }
