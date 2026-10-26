@@ -4,7 +4,7 @@
 |---|---|
 | Versión | 1.0 |
 | Fecha | 2026-10-26 |
-| Estado | Código listo y verificado (`npm run check` en verde, navegador real, prueba en seco de n8n). **Despliegue pendiente de confirmación**: funciones, n8n y frontend. |
+| Estado | 2026-10-26: **n8n aplicado en producción** (citas y reuniones, `verify:n8n` 117/117) y **PRODESEG restaurado**. **Pendiente**: desplegar las 5 funciones (el clasificador de permisos bloqueó `--no-verify-jwt`) y después el frontend, que depende de ellas. |
 | Alcance | Onboarding (`ConnectStep`), `/integraciones?tab=correo`, aviso en la app, `request_activation`, regreso de OAuth, motor de calificación (`qualification-runtime-api`), compilador de prompt y workflows `citas`/`reuniones`. |
 
 ## 1. Qué cambió para el negocio
@@ -90,7 +90,20 @@
   - Estudio Contable Horizonte (prueba): `?paso=activate.google` redirige a `activate.telegram`; se ve «Antes de terminar»; no aparecen OpenAI ni avisos; aparece el aviso de correo bloqueado.
 - **n8n:** `node scripts/n8n_scheduling_mode.mjs` sin `--apply` aplica limpio sobre lo vivo (10 cambios en citas, 13 en reuniones). El SQL del modo se probó contra la base real.
 
-## 6. Pendiente
+## 6. PRODESEG real (2026-10-26)
+
+- El borrador tenía las preguntas desactivadas desde las 16:26 UTC; el árbol estaba en `archived_flow`.
+- Placa, Cédula y Valor del vehículo estaban apagados, y «Edades y géneros» sin condición.
+- El asistente publicado (v2) nunca se vio afectado.
+- Se restauró con `save_qualifying_flow`, usando la sesión del dueño:
+  - las 4 preguntas;
+  - generales: Nombre, Correo y Ciudad obligatorios; Identificación y Celular opcionales;
+  - Placa y Valor obligatorios, y Cédula opcional, en Cotización → Vehicular;
+  - Edad obligatoria en Vida, Accidentes y Médico → «Para mí»;
+  - Edades y géneros obligatorio en Médico → cónyuge, familia u otra persona.
+- Verificado por SQL: archivo limpio y v2 intacta. Llega al bot cuando el negocio genere y publique la v3.
+
+## 7. Pendiente
 
 - **Despliegue, con confirmación:**
   1. `qualification-runtime-api` (`--no-verify-jwt`), `onboarding-bre-api` (`--no-verify-jwt`), `organization-integrations-api`, `google-calendar-oauth-callback` y `microsoft-oauth-callback` (`--no-verify-jwt`). Leer `verify_jwt` en vivo antes de cada una.
