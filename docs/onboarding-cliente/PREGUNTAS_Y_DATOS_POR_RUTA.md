@@ -4,7 +4,7 @@
 |---|---|
 | Versión | 1.0 |
 | Fecha | 2026-10-26 |
-| Estado | Implementado y verificado en el repositorio (`npm run check` en verde, recorrido real en navegador). **No desplegado**: requiere migración + Edge Functions + frontend, con confirmación previa (PRODESEG es cliente real). |
+| Estado | **En producción desde el 2026-10-26** (con confirmación del usuario): migración `20261026120000`, `onboarding-bre-api` v155 y `qualification-runtime-api` v28 (ambas con `verify_jwt = false`), frontend `6332132` en `simplialeads.com`. Los asistentes ya publicados no cambian hasta que cada negocio genere y publique de nuevo. |
 | Alcance | Onboarding (`/configuracion-inicial`), Ajustes → Asistente de Ventas (mismo editor), motor de calificación (`qualification-runtime-api` + SQL) y compilador de prompt. |
 | Origen | Pedido del negocio: GAP 1 («Datos que pedirá» aparecía después de «Qué preguntar antes» y nadie descubría que se podían pedir datos según la respuesta) y GAP 2 (nadie descubría que una respuesta podía llevar a otra pregunta), con el prototipo `Tu embudo de ventas.html` como guía de UI. |
 
@@ -70,9 +70,12 @@
 - `tests/domain/qualifyingFlow.test.mjs` (16 pruebas: escenario de seguros, motor real vs editor, conversión con la forma real de PRODESEG, condición antigua rota, rama compartida, crear/cancelar sin huérfanos, borrar con reemplazo, bucles, poda) y nuevas aserciones en `qualifyingRuntime`, `leadFieldConditionsParity` y `onboardingStageParts`.
 - Recorrido real en Chromium sobre el dev server con la cuenta de pruebas de «Clínica Buena Vida», bloqueando por red toda escritura (`save_*`, `generate_*`, `finalize_*`): 1440 px y 375 px, crear hija, breadcrumb, dato de ruta «Placa del vehículo», volver con el foco en la respuesta de origen, resumen con la placa, sin scroll horizontal, sin errores de la app. El proyecto de prueba tenía preguntas pero 0 datos (los había borrado la cascada vieja de agenda): el gating nuevo lo deja en «Qué preguntar antes» como paso pendiente.
 
+### 7.1 Prueba del backend desplegado (2026-10-26, sin IA)
+
+Contra el negocio de prueba «Clínica Buena Vida», con sesión real de su dueño y llamadas HTTP a `onboarding-bre-api` en producción: (1) `save_qualifying_flow` con un dato de ruta → 200 y `condition_exit_refs` guardado por claves; (2) una referencia a una respuesta inexistente → 400 «se pide en una respuesta que ya no existe»; (3) `save_qualifying_tree` desactivado → archivo con 1 pregunta y 1 condición, árbol borrado, dato de ruta desactivado; (4) restaurar → pregunta y dato de ruta de vuelta, archivo limpio; (5) limpieza → el negocio quedó con su pregunta y 3 datos generales (antes tenía 0: los había borrado la cascada vieja de agenda).
+
 ## 8. Pendiente
 
-- **Despliegue** (con confirmación): migración → `onboarding-bre-api` y `qualification-runtime-api` (verificar `verify_jwt` antes) → frontend. Los asistentes publicados no cambian hasta que cada negocio genere y publique de nuevo.
-- **Prueba de backend sin IA** contra un negocio de prueba (`save_qualifying_flow`, archivo y restauración) y **conversación real** que confirme que la placa solo se pide en la rama vehicular: esta última exige el «aprobado» de costo de `docs/qa/BATERIA_CONVERSACIONAL.md`.
+- **Conversación real** que confirme que un dato de ruta solo se pide en su rama: la hace el usuario por su cuenta (exige el «aprobado» de costo de `docs/qa/BATERIA_CONVERSACIONAL.md`).
 - **Clips de ayuda** de `qualifying` / `lead_fields` (`onboardingMediaManifest`) muestran el editor anterior: hay que regrabarlos.
 - Una condición antigua convertida que apunta a una pregunta anterior (p. ej. PRODESEG: «Seguro Vehicular» en P1) se muestra en las salidas siguientes como «se pedirá según la respuesta anterior»; para dejar de pedirla en una sola rama hay que quitarla desde esa respuesta.
