@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, CornerDownRight, ListChecks, MessageSquareText, Plus, Star, ToggleLeft, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CornerDownRight, ListChecks, MessageSquareText, Plus, Star, Trash2, X } from "lucide-react";
 import { leadFieldExitRefId, type LeadFieldExitRef } from "@/domain/bre/leadFieldConditions";
 import {
     agendaExitsOfQuestion,
@@ -144,19 +144,9 @@ export const QuestionWizard = ({
         updateQuestion({ options: [...question.options, { optionKey, label: "", outcome: "handoff", displayOrder }] });
     };
     const removeOption = (optionKey: string) => updateQuestion({ options: question.options.filter((option) => option.optionKey !== optionKey) });
-    const setKind = (kind: QualifyingAnswerKind | "yes_no") => {
+    const setKind = (kind: QualifyingAnswerKind) => {
         if (kind === "free_text") {
             updateQuestion({ answerKind: "free_text", options: [], completionOutcome: "handoff", nextQuestionKey: null, captureVariable: null });
-            return;
-        }
-        if (kind === "yes_no") {
-            updateQuestion({
-                answerKind: "single_choice", captureVariable: null, nextQuestionKey: null, completionOutcome: null,
-                options: [
-                    { optionKey: "opcion_si", label: "Sí", outcome: "handoff", displayOrder: 0 },
-                    { optionKey: "opcion_no", label: "No", outcome: "handoff", displayOrder: 1 },
-                ],
-            });
             return;
         }
         if (question.answerKind === "free_text") {
@@ -223,9 +213,7 @@ export const QuestionWizard = ({
     };
     const isLast = slideIndex === slides.length - 1;
     const exitsOfQuestion = listQualifyingExits(tree).filter((exit) => exit.questionKey === question.nodeKey);
-    const kindValue: QualifyingAnswerKind | "yes_no" = question.answerKind === "single_choice"
-        && question.options.length === 2 && question.options[0]?.label === "Sí" && question.options[1]?.label === "No"
-        ? "yes_no" : question.answerKind;
+    const kindValue: QualifyingAnswerKind = question.answerKind;
 
     return (
         <Card className="border-primary/25 shadow-card">
@@ -320,11 +308,10 @@ export const QuestionWizard = ({
 
                 {slide === "answers" && (
                     <div className="space-y-4">
-                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Tipo de respuesta">
+                        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tipo de respuesta">
                             {([
-                                ["single_choice", ListChecks, "Opciones", "Elige una"],
+                                ["single_choice", ListChecks, "Opciones", "El cliente elige una"],
                                 ["multi_choice", ListChecks, "Varias opciones", "Puede elegir varias"],
-                                ["yes_no", ToggleLeft, "Sí / No", "Dos opciones listas"],
                                 ["free_text", MessageSquareText, "Respuesta libre", "Escribe lo que quiera"],
                             ] as const).map(([value, Icon, title, text]) => (
                                 <button

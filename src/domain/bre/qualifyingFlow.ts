@@ -268,7 +268,7 @@ export const setLeadFieldOnExit = <F extends FlowLeadField>(
     return withRefs(field, on ? [...without, exit] : without);
 });
 
-/** «Usar los mismos datos que…»: copia los datos de ruta de una salida a otra. */
+/** «Copiar los datos extra de «X»»: copia los datos de ruta de una salida a otra. */
 export const copyExitLeadFields = <F extends FlowLeadField>(
     tree: QualifyingTree,
     fields: F[],

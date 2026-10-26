@@ -13,7 +13,7 @@ import {
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 import type { QualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
 import type { LeadCaptureField, LeadFieldObjective } from "@/domain/bre/leadCaptureFields";
-import { GeneralLeadFieldsSheet } from "./GeneralLeadFieldsSheet";
+import { GeneralLeadFieldsDialog } from "./GeneralLeadFieldsDialog";
 import { QualifyingFlowOverview } from "./QualifyingFlowOverview";
 import { QuestionWizard, type QuestionSuggestion } from "./QuestionWizard";
 
@@ -157,7 +157,7 @@ export const QualifyingFlowEditor = ({
                     onOpenGeneral={() => setGeneralOpen(true)}
                 />
             )}
-            <GeneralLeadFieldsSheet
+            <GeneralLeadFieldsDialog
                 open={generalOpen}
                 onOpenChange={setGeneralOpen}
                 fields={fields}

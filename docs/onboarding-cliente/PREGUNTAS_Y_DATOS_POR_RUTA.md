@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.0 |
+| Versión | 1.1 |
 | Fecha | 2026-10-26 |
 | Estado | **En producción desde el 2026-10-26** (con confirmación del usuario): migración `20261026120000`, `onboarding-bre-api` v155 y `qualification-runtime-api` v28 (ambas con `verify_jwt = false`), frontend `6332132` en `simplialeads.com`. Los asistentes ya publicados no cambian hasta que cada negocio genere y publique de nuevo. |
 | Alcance | Onboarding (`/configuracion-inicial`), Ajustes → Asistente de Ventas (mismo editor), motor de calificación (`qualification-runtime-api` + SQL) y compilador de prompt. |
@@ -12,15 +12,15 @@
 
 1. **Orden del embudo**: objetivo → sedes (solo citas) → reglas de tiempo → tono y emojis → **qué preguntar antes** → **datos que pedirá** → revisa y crea. Antes las preguntas iban primero.
 2. **«Qué preguntar antes» incluye los datos.** Con preguntas activas, el paso «Datos que pedirá» desaparece: los datos se eligen dentro del mismo editor.
-   - **Datos generales**: se piden en toda ruta que llega a la agenda. Se editan una sola vez (hoja «Datos generales»).
-   - **Datos de esta ruta**: en cada respuesta que lleva a la agenda se marcan los datos extra que solo esa ruta necesita (p. ej. placa si eligió seguro vehicular). Un dato propio se crea una sola vez y se reutiliza.
+   - **Datos generales**: se piden en toda ruta que llega a la agenda. Se editan una sola vez, en la ventana centrada «Datos generales», que recorre los datos por secciones (uno por pestaña, más «Datos propios») con «Anterior» / «Siguiente dato», igual que el paso «Datos que pedirá».
+   - **Datos de esta ruta**: en cada respuesta que lleva a la agenda se marcan los datos extra que solo esa ruta necesita (p. ej. placa si eligió seguro vehicular). «＋ Agregar otro dato» abre una ventana para crear el dato ahí mismo (nombre, texto libre o número, y si es obligatorio para agendar); queda marcado en esa ruta. Un dato propio se crea una sola vez: si ya existe uno con el mismo nombre, se reutiliza en vez de duplicarse. Para no marcar lo mismo en cada respuesta, cada ruta ofrece botones «Copiar los datos extra de «X»» con una frase que explica para qué sirven (reemplazó al desplegable «Usar los mismos datos que…», que el negocio no entendía).
    - El último paso de cada pregunta («¿Qué datos pedirás para agendar?») es obligatorio si alguna respuesta va a la agenda, y termina con la frase «Cuando alguien llegue por «X» le pediremos: …».
 3. **Sin preguntas**, «Datos que pedirá» sigue existiendo como paso propio, con la misma tarjeta de datos (`LeadFieldCard`) y la misma tabla.
 4. **«＋ Crear nueva pregunta»** aparece siempre en «¿Qué pasa con cada respuesta?», también en la primera pregunta. Abre la hija en el mismo panel, con un breadcrumb («Pregunta 1 › «Seguro Vehicular» › Pregunta 2»). «Guardar y volver» devuelve a la pregunta de origen con el foco en esa respuesta; «Cancelar esta pregunta» la borra junto con lo creado dentro y restaura el destino anterior. Las preguntas que formarían un bucle aparecen deshabilitadas («crearía un bucle»).
 5. **«Agregar otra pregunta»** desde el resumen pide «¿desde qué respuesta se llega?»: nunca se crea una pregunta que nadie alcanza.
 6. **Desactivar las preguntas las archiva** y al reactivarlas se ofrece «Restaurar mis preguntas».
 7. **Se eliminó «¿Cuándo debe pedir este dato?»** (siempre / solo si una respuesta coincide) del onboarding. Se conserva, renombrado «¿En qué momento lo pide?», el momento al inicio / al agendar de nombre e identificación.
-8. El atajo «Sí / No» precarga dos opciones en un `single_choice`; no es un tipo nuevo de respuesta.
+8. «¿Cómo responde el cliente?» ofrece solo tres tipos: **Opciones** (elige una), **Varias opciones** y **Respuesta libre**. El atajo «Sí / No» de la primera versión se quitó a pedido del negocio (un Sí/No es una pregunta de Opciones con dos respuestas).
 
 ## 2. Modelo de datos
 
@@ -49,11 +49,11 @@
 ## 5. Frontend
 
 - Dominio puro: `src/domain/bre/qualifyingFlow.ts` (salidas, datos efectivos por salida, conversión antigua, crear/cancelar/borrar pregunta, bucles). Solo frontend, sin espejo Deno.
-- Editor: `ui/steps/qualifying/{QualifyingFlowEditor, QualifyingFlowOverview, QuestionWizard, DestinationSelect, ExitLeadFieldsPanel, GeneralLeadFieldsSheet}.tsx`. La pila de edición vive en el borrador local `sl-onb-draft:<proyecto>:qualifying:nav` (sobrevive al refresco); árbol y datos en los slots `main` y `fields`. Nada va al servidor hasta «Guardar preguntas y datos».
-- `LeadFieldCard` (tarjeta de un dato) y `applyLeadFieldPatch` (reglas de edición) son compartidos por «Datos que pedirá» y la hoja de datos generales.
+- Editor: `src/shared/ui/qualifying-flow/{QualifyingFlowEditor, QualifyingFlowOverview, QuestionWizard, DestinationSelect, ExitLeadFieldsPanel, GeneralLeadFieldsDialog}.tsx`. La pila de edición vive en el borrador local `sl-onb-draft:<proyecto>:qualifying:nav` (sobrevive al refresco); árbol y datos en los slots `main` y `fields`. Nada va al servidor hasta «Guardar preguntas y datos».
+- `LeadFieldCard` (tarjeta de un dato) y `applyLeadFieldPatch` (reglas de edición) son compartidos por «Datos que pedirá» y la ventana de datos generales.
 - La vista simulada pide, al final de cada ruta que llega a la agenda, los datos que se pedirían ahí (misma función que el runtime).
 - **Ajustes → Asistente de Ventas usa el mismo editor** (mismo día): la pestaña «Preguntas filtro» es ahora «Preguntas filtro y datos del lead», con interruptor para activarlas, «Restaurar mis preguntas» y el editor compartido; guarda con el módulo nuevo `qualifying_flow` de `update_bot_settings_module` (mismas validaciones que `save_qualifying_flow`; desactivar sigue usando el módulo `qualifying`, que archiva). La pestaña «Datos del lead» solo edita cuando no hay preguntas; con preguntas muestra un aviso que remite a «Preguntas filtro», para que no haya dos editores del mismo dato. Si el negocio vuelve a desactivar, `LeadFieldsForm` conserva `conditionExitRefs` al guardar.
-- Para que las dos superficies compartan el editor sin importarse entre funciones: el editor vive en `src/shared/ui/qualifying-flow/` (`QualifyingFlowEditor`, `QualifyingFlowOverview`, `QuestionWizard`, `DestinationSelect`, `ExitLeadFieldsPanel`, `GeneralLeadFieldsSheet`, `LeadFieldCard`) y las reglas de los datos del lead en `src/domain/bre/leadCaptureFields.ts` (tipos, `applyLeadFieldPatch`, `validateLeadCaptureFields`, reuniones, restaurar archivo). `onboardingBreModel.ts` las re-exporta con los mismos nombres y `BreLeadCaptureFieldV1` es un alias del tipo de dominio.
+- Para que las dos superficies compartan el editor sin importarse entre funciones: el editor vive en `src/shared/ui/qualifying-flow/` (`QualifyingFlowEditor`, `QualifyingFlowOverview`, `QuestionWizard`, `DestinationSelect`, `ExitLeadFieldsPanel`, `GeneralLeadFieldsDialog`, `LeadFieldCard`) y las reglas de los datos del lead en `src/domain/bre/leadCaptureFields.ts` (tipos, `applyLeadFieldPatch`, `validateLeadCaptureFields`, reuniones, restaurar archivo). `onboardingBreModel.ts` las re-exporta con los mismos nombres y `BreLeadCaptureFieldV1` es un alias del tipo de dominio.
 - Se borró `GuidedQualifyingEditor.tsx` (código muerto). `QualifyingTreeEditor` (shared) ya no lo usa ninguna pantalla de configuración; se conserva porque `QualifyingMapDiagram` importa sus tipos.
 
 ## 6. Descartado y por qué
@@ -73,6 +73,10 @@
 ### 7.1 Prueba del backend desplegado (2026-10-26, sin IA)
 
 Contra el negocio de prueba «Clínica Buena Vida», con sesión real de su dueño y llamadas HTTP a `onboarding-bre-api` en producción: (1) `save_qualifying_flow` con un dato de ruta → 200 y `condition_exit_refs` guardado por claves; (2) una referencia a una respuesta inexistente → 400 «se pide en una respuesta que ya no existe»; (3) `save_qualifying_tree` desactivado → archivo con 1 pregunta y 1 condición, árbol borrado, dato de ruta desactivado; (4) restaurar → pregunta y dato de ruta de vuelta, archivo limpio; (5) limpieza → el negocio quedó con su pregunta y 3 datos generales (antes tenía 0: los había borrado la cascada vieja de agenda).
+
+### 7.2 Ajustes de interfaz pedidos sobre PRODESEG (2026-10-26, segunda vuelta)
+
+Revisando el editor con la configuración real de PRODESEG, el negocio pidió: (1) que «Editar datos generales» se abra en el centro y con secciones, no como panel lateral → `GeneralLeadFieldsSheet` se reemplazó por `GeneralLeadFieldsDialog`; (2) solo tres tipos de respuesta → se quitó el atajo «Sí / No» de `QuestionWizard`; (3) en el paso 4 de 4, un «Agregar otro dato» que abra una interfaz para crearlo → ventana «Nuevo dato para «X»» en `ExitLeadFieldsPanel`, con la píldora «Obligatorio / Opcional» por dato; (4) el desplegable «Seguro de Vida / Hogar…» no se entendía → botones «Copiar los datos extra de «X»» con explicación. Solo interfaz: sin cambios de backend, migraciones ni prompt. Verificado en Chromium sobre el dev server (Clínica Buena Vida, escrituras bloqueadas por red): ventana centrada con 4 secciones, exactamente 3 tipos de respuesta, desplegable viejo ausente, 6 botones de copia en 3 rutas, dato «Placa del vehículo» creado como obligatorio y visible en la vista simulada, sin errores de la app.
 
 ## 8. Pendiente
 

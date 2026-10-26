@@ -12,7 +12,9 @@ import {
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { LeadCaptureField, LeadFieldObjective } from "@/domain/bre/leadCaptureFields";
 import { isMeetingRequiredLeadField, newCustomLeadField } from "@/domain/bre/leadCaptureFields";
@@ -43,7 +45,8 @@ export const ExitLeadFieldsPanel = ({
     onFieldsChange: (fields: LeadCaptureField[]) => void;
     onEditGeneral: () => void;
 }) => {
-    const [newLabel, setNewLabel] = useState("");
+    const [creating, setCreating] = useState(false);
+    const [draft, setDraft] = useState<{ label: string; valueType: "text" | "number"; required: boolean }>({ label: "", valueType: "text", required: false });
     const data = leadFieldsForExit(tree, fields, exit.ref);
     const exitId = leadFieldExitRefId(exit.ref);
     // Candidatos: todo dato que NO se pide ya a todos. Correo y ciudad en
@@ -59,18 +62,20 @@ export const ExitLeadFieldsPanel = ({
     const setRequired = (field: LeadCaptureField, required: boolean) => onFieldsChange(fields.map((item) =>
         leadFieldIdentity(item) === leadFieldIdentity(field) ? { ...item, required } : item));
     const createCustom = () => {
-        const label = newLabel.trim();
+        const label = draft.label.trim();
         if (!label) return;
         const existing = fields.find((field) => field.fieldKey === "custom" && field.label.trim().toLowerCase() === label.toLowerCase());
         if (existing) {
             // Mismo significado = mismo dato: se reutiliza, no se duplica.
-            toggle(existing, true);
+            const attached = setLeadFieldOnExit(tree, fields, leadFieldIdentity(existing), exit.ref, true);
+            onFieldsChange(attached.map((item) => leadFieldIdentity(item) === leadFieldIdentity(existing) ? { ...item, required: draft.required } : item));
         } else {
-            const created = newCustomLeadField(fields, label, false);
+            const created = { ...newCustomLeadField(fields, label, false), valueType: draft.valueType, required: draft.required };
             const withField = [...fields, created];
             onFieldsChange(setLeadFieldOnExit(tree, withField, leadFieldIdentity(created), exit.ref, true));
         }
-        setNewLabel("");
+        setCreating(false);
+        setDraft({ label: "", valueType: "text", required: false });
     };
     const inherited = data.varies.filter((field) => !isOnThisExit(field));
     const askedHere = [...data.general, ...data.route];
@@ -106,45 +111,93 @@ export const ExitLeadFieldsPanel = ({
                                     <button
                                         type="button"
                                         aria-pressed={field.required}
+                                        aria-label={`${fieldName(field)}: ${field.required ? "obligatorio" : "opcional"}. Cambiar`}
                                         onClick={() => setRequired(field, !field.required)}
-                                        className={`min-h-8 rounded-full border px-3 text-xs font-semibold ${field.required ? "border-primary bg-primary text-white" : "border-border text-muted-foreground"}`}
+                                        className={`min-h-8 rounded-full border px-3 text-xs font-semibold ${field.required ? "border-primary bg-primary text-white" : "border-border bg-white text-muted-foreground"}`}
                                     >
-                                        Obligatorio
+                                        {field.required ? "Obligatorio" : "Opcional"}
                                     </button>
                                 )}
                             </div>
                         );
                     })}
                 </div>
-                <div className="flex flex-wrap gap-2 pt-1">
-                    <Input
-                        value={newLabel}
-                        maxLength={60}
-                        aria-label="Nuevo dato propio para esta ruta"
-                        placeholder="Otro dato (ej: placa del vehículo)"
-                        className="min-h-11 min-w-0 flex-1"
-                        onChange={(event) => setNewLabel(event.target.value)}
-                        onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); createCustom(); } }}
-                    />
-                    <Button type="button" variant="outline" className="min-h-11" disabled={!newLabel.trim()} onClick={createCustom}><Plus className="mr-1 h-4 w-4" />Agregar dato</Button>
-                </div>
-                <p className="text-xs text-muted-foreground">«Obligatorio» aplica al dato en todas las rutas donde lo pidas. Un dato propio se crea una sola vez y puedes reutilizarlo en otras respuestas.</p>
+                <Button type="button" variant="outline" className="min-h-11" onClick={() => setCreating(true)}>
+                    <Plus className="mr-1 h-4 w-4" />Agregar otro dato
+                </Button>
+                <p className="text-xs text-muted-foreground">Marca los datos que solo necesita esta respuesta. «Obligatorio» u «Opcional» se aplica al dato en todas las respuestas donde lo pidas.</p>
             </fieldset>
 
             {otherSiblings.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <Copy className="h-4 w-4 text-muted-foreground" aria-hidden />
-                    <Select onValueChange={(siblingId) => {
-                        const source = otherSiblings.find((sibling) => sibling.id === siblingId);
-                        if (source) onFieldsChange(copyExitLeadFields(tree, fields, source.ref, exit.ref));
-                    }}>
-                        <SelectTrigger className="min-h-10 w-auto min-w-[220px]" aria-label="Usar los mismos datos que otra respuesta"><SelectValue placeholder="Usar los mismos datos que…" /></SelectTrigger>
-                        <SelectContent>
-                            {otherSiblings.map((sibling) => <SelectItem key={sibling.id} value={sibling.id}>«{sibling.label}»</SelectItem>)}
-                        </SelectContent>
-                    </Select>
+                <div className="space-y-2 rounded-xl border border-dashed bg-white/60 p-3">
+                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <Copy className="h-4 w-4 flex-none" aria-hidden />
+                        ¿Esta respuesta necesita los mismos datos extra que otra? Cópialos con un clic en vez de marcarlos otra vez:
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        {otherSiblings.map((sibling) => (
+                            <Button
+                                key={sibling.id}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="min-h-10"
+                                onClick={() => onFieldsChange(copyExitLeadFields(tree, fields, sibling.ref, exit.ref))}
+                            >
+                                Copiar los datos extra de «{sibling.label}»
+                            </Button>
+                        ))}
+                    </div>
                 </div>
             )}
+
+            <Dialog open={creating} onOpenChange={setCreating}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Nuevo dato para «{exit.label}»</DialogTitle>
+                        <DialogDescription>
+                            El asistente lo pedirá solo a quien llegue a la agenda por esta respuesta. Después podrás
+                            marcarlo también en otras respuestas.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        <div className="grid gap-1.5">
+                            <Label htmlFor={`new-field-${exitId}`}>Nombre del dato que verá el cliente</Label>
+                            <Input
+                                id={`new-field-${exitId}`}
+                                value={draft.label}
+                                maxLength={60}
+                                placeholder="Ej: placa del vehículo"
+                                onChange={(event) => setDraft((value) => ({ ...value, label: event.target.value }))}
+                                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); createCustom(); } }}
+                            />
+                            <p className="text-xs text-muted-foreground">Escribe solo el dato; el asistente formulará la pregunta.</p>
+                        </div>
+                        <div className="grid gap-1.5">
+                            <Label>Tipo de respuesta</Label>
+                            <Select value={draft.valueType} onValueChange={(value) => setDraft((current) => ({ ...current, valueType: value as "text" | "number" }))}>
+                                <SelectTrigger aria-label="Tipo de respuesta"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="text">Texto libre</SelectItem>
+                                    <SelectItem value="number">Número</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <p className="text-xs text-muted-foreground">Número sirve para cantidades (personas, vehículos); no lo uses para teléfonos o identificaciones.</p>
+                        </div>
+                        <label className="flex items-start gap-3 rounded-xl border bg-white p-3 text-sm">
+                            <Checkbox className="mt-0.5" checked={draft.required} onCheckedChange={(checked) => setDraft((value) => ({ ...value, required: Boolean(checked) }))} />
+                            <span>
+                                <span className="block font-semibold text-[#071D4F]">¿Es obligatorio para agendar?</span>
+                                <span className="mt-1 block text-xs text-muted-foreground">Si es opcional, se pedirá igual, pero el cliente podrá continuar sin darlo.</span>
+                            </span>
+                        </label>
+                    </div>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setCreating(false)}>Cancelar</Button>
+                        <Button type="button" disabled={!draft.label.trim()} onClick={createCustom}>Agregar dato</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {inherited.length > 0 && (
                 <p className="text-xs leading-5 text-muted-foreground">
