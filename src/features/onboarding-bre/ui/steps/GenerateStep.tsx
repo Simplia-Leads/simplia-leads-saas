@@ -21,7 +21,7 @@ const EMOJI_LABEL: Record<string, string> = { moderate: "Emojis moderados", none
 type SummaryRow = { stage: WizardStage; icon: LucideIcon; title: string; value: string };
 
 export const GenerateStep = ({ project, onReady, onEditStage }: { project: OnboardingBreProjectV1; onReady: () => void; onEditStage?: (stage: WizardStage) => void }) => {
-    const { role } = useAuth();
+    const { role, planTier } = useAuth();
     // El rol platform_admin conserva la revisión técnica incluso cuando entra
     // a un negocio con view-as. El cliente nunca recibe esta ruta.
     const isTechnicalReviewer = canSeeTechnicalReview(role);
@@ -142,7 +142,7 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
                 )}
                 <div className="flex justify-end">
                     {alreadyReady
-                        ? <Button size="lg" className="min-h-12" onClick={onReady}>{isTechnicalReviewer ? "Ver revisión técnica" : "Continuar a conectar mis cuentas"}</Button>
+                        ? <Button size="lg" className="min-h-12" onClick={onReady}>{isTechnicalReviewer ? "Ver revisión técnica" : planTier === "trial" ? "Continuar" : "Continuar a conectar mis cuentas"}</Button>
                         : <Button size="lg" className="min-h-12" disabled={mutation.isPending || requiresManualLegalText} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}Generar mi asistente</Button>}
                 </div>
             </div>

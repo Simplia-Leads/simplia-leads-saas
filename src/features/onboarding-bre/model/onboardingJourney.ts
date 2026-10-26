@@ -40,6 +40,24 @@ export const CONNECT_SLIDE_ROUTE_IDS: readonly OnboardingStepId[] = [
     "activate.waiting",
 ] as const;
 
+/**
+ * Pantallas del cierre según el plan (2026-10-26). En prueba solo Telegram y
+ * Sitio web, ambos opcionales: el correo está bloqueado y la clave de OpenAI la
+ * pone Simplia. En pago: correo (opcional), clave de OpenAI (obligatoria) y
+ * avisos solo si ya hay un correo conectado que los envíe.
+ */
+export const connectSlideRoutesFor = (
+    planTier: "trial" | "paid" | null | undefined,
+    emailConnected: boolean,
+): OnboardingStepId[] => planTier === "trial"
+    ? ["activate.telegram", "activate.website", "activate.waiting"]
+    : [
+        "activate.google",
+        "activate.openai",
+        ...(emailConnected ? ["activate.notifications" as const] : []),
+        "activate.waiting",
+    ];
+
 export const ONBOARDING_STEP_IDS: readonly OnboardingStepId[] = [
     "business.website",
     "business.social",

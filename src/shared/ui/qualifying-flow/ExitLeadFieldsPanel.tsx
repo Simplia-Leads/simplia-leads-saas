@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Check, Copy, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { hasLeadFieldCondition, leadFieldExitRefId } from "@/domain/bre/leadFieldConditions";
 import {
-    copyExitLeadFields,
     exitRefsOfField,
     leadFieldIdentity,
     leadFieldsForExit,
@@ -12,6 +11,7 @@ import {
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,14 +25,15 @@ const listNames = (fields: LeadCaptureField[]) => fields.map((field) => `${field
 /**
  * Qué datos pedirá el asistente cuando un cliente llega a la agenda por ESTA
  * respuesta. Los datos generales se heredan (no se vuelven a marcar en cada
- * ruta); aquí solo se eligen los extra de esta ruta.
+ * ruta); aquí solo se eligen los extra de esta ruta. Cada respuesta se
+ * pliega para no saturar el paso cuando la pregunta tiene muchas.
  */
 export const ExitLeadFieldsPanel = ({
     exit,
     tree,
     fields,
     objective,
-    siblingExits,
+    defaultOpen = false,
     onFieldsChange,
     onEditGeneral,
 }: {
@@ -40,11 +41,11 @@ export const ExitLeadFieldsPanel = ({
     tree: QualifyingTree;
     fields: LeadCaptureField[];
     objective: LeadFieldObjective | null | undefined;
-    /** Otras salidas a agenda de la misma pregunta, para copiar sus datos. */
-    siblingExits: QualifyingExit[];
+    defaultOpen?: boolean;
     onFieldsChange: (fields: LeadCaptureField[]) => void;
     onEditGeneral: () => void;
 }) => {
+    const [open, setOpen] = useState(defaultOpen);
     const [creating, setCreating] = useState(false);
     const [draft, setDraft] = useState<{ label: string; valueType: "text" | "number"; required: boolean }>({ label: "", valueType: "text", required: false });
     const data = leadFieldsForExit(tree, fields, exit.ref);
@@ -79,14 +80,21 @@ export const ExitLeadFieldsPanel = ({
     };
     const inherited = data.varies.filter((field) => !isOnThisExit(field));
     const askedHere = [...data.general, ...data.route];
-    const otherSiblings = siblingExits.filter((sibling) => sibling.id !== exit.id);
+    const extraCount = data.route.length;
 
     return (
-        <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4">
-            <div>
-                <p className="text-sm font-semibold text-[#071D4F]">Si responde «{exit.label}» → puede agendar</p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">Antes de confirmar, el asistente pedirá estos datos. Los generales ya se piden en todas las rutas.</p>
-            </div>
+        <Collapsible open={open} onOpenChange={setOpen} className="rounded-2xl border border-emerald-200 bg-emerald-50/40">
+            <CollapsibleTrigger className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl p-4 text-left">
+                <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-[#071D4F]">Si responde «{exit.label}» → puede agendar</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {extraCount ? `${extraCount} ${extraCount === 1 ? "dato extra" : "datos extra"} además de los generales` : "Solo los datos generales"}
+                    </span>
+                </span>
+                <ChevronDown className={`h-5 w-5 flex-none text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+            </CollapsibleTrigger>
+            <CollapsibleContent className="space-y-4 px-4 pb-4">
+            <p className="text-xs leading-5 text-muted-foreground">Antes de confirmar, el asistente pedirá estos datos. Los generales ya se piden en todas las rutas.</p>
 
             <div className="rounded-xl border bg-white p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -127,29 +135,6 @@ export const ExitLeadFieldsPanel = ({
                 </Button>
                 <p className="text-xs text-muted-foreground">Marca los datos que solo necesita esta respuesta. «Obligatorio» u «Opcional» se aplica al dato en todas las respuestas donde lo pidas.</p>
             </fieldset>
-
-            {otherSiblings.length > 0 && (
-                <div className="space-y-2 rounded-xl border border-dashed bg-white/60 p-3">
-                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Copy className="h-4 w-4 flex-none" aria-hidden />
-                        ¿Esta respuesta necesita los mismos datos extra que otra? Cópialos con un clic en vez de marcarlos otra vez:
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                        {otherSiblings.map((sibling) => (
-                            <Button
-                                key={sibling.id}
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="min-h-10"
-                                onClick={() => onFieldsChange(copyExitLeadFields(tree, fields, sibling.ref, exit.ref))}
-                            >
-                                Copiar los datos extra de «{sibling.label}»
-                            </Button>
-                        ))}
-                    </div>
-                </div>
-            )}
 
             <Dialog open={creating} onOpenChange={setCreating}>
                 <DialogContent>
@@ -204,14 +189,15 @@ export const ExitLeadFieldsPanel = ({
                     También se pedirá, según la respuesta anterior del cliente: {listNames(inherited).join(", ")}.
                 </p>
             )}
+            </CollapsibleContent>
 
-            <div className="flex items-start gap-2 rounded-xl bg-white p-3 text-sm text-[#071D4F]">
+            <div className="mx-4 mb-4 flex items-start gap-2 rounded-xl bg-white p-3 text-sm text-[#071D4F]">
                 <Check className="mt-0.5 h-4 w-4 flex-none text-emerald-600" aria-hidden />
                 <p>
                     Cuando alguien llegue por «{exit.label}» le pediremos: <strong>{askedHere.length ? listNames(askedHere).join(", ") : "ningún dato"}</strong>.
                     {objective === "meetings" && " Correo y ciudad siempre se piden para enviar la invitación."}
                 </p>
             </div>
-        </div>
+        </Collapsible>
     );
 };

@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { buildOAuthCallbackUrl, verifyOAuthState } from "../_shared/oauth-state.ts";
+import { isOrganizationActivated, oauthReturnUrl } from "../_shared/oauth-return.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
@@ -13,11 +14,6 @@ const cleanText = (value: unknown) => String(value ?? "").trim();
 
 const buildMicrosoftOAuthCallbackUrl = (supabaseUrl: string): string =>
     buildOAuthCallbackUrl(supabaseUrl, "microsoft-oauth-callback");
-
-const redirectPath = (returnBaseUrl: string, breProjectId: string | null, result: "connected" | "error") =>
-    breProjectId
-        ? `${returnBaseUrl}/configuracion-inicial/${breProjectId}?ms=${result}`
-        : `${returnBaseUrl}/configuracion-inicial?ms=${result}`;
 
 serve(async (req) => {
     try {
@@ -31,6 +27,7 @@ serve(async (req) => {
         }
 
         let returnBaseUrl = appBaseUrl;
+        let activated = false;
         let debugSupabase: SupabaseClient | null = null;
         let debugOrgId: string | null = null;
         let debugBaseMetadata: UnknownRecord = {};
@@ -48,7 +45,7 @@ serve(async (req) => {
         };
         const redirectToApp = async (breProjectId: string | null, result: "connected" | "error", step?: string, detail?: unknown) => {
             if (result === "error" && step) await writeDebug(step, detail);
-            return Response.redirect(redirectPath(returnBaseUrl, breProjectId, result), 302);
+            return Response.redirect(oauthReturnUrl(returnBaseUrl, { activated, breProjectId, param: "ms", result }), 302);
         };
 
         const verified = await verifyOAuthState(url.searchParams.get("state") ?? "", stateSecret, MICROSOFT_PROVIDER);
@@ -58,6 +55,7 @@ serve(async (req) => {
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         debugSupabase = supabase;
         debugOrgId = verified.organizationId;
+        activated = await isOrganizationActivated(supabase, verified.organizationId);
 
         const { data: mapping } = await supabase
             .from("integration_project_ids")

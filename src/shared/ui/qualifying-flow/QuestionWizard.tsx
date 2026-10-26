@@ -419,14 +419,14 @@ export const QuestionWizard = ({
 
                 {slide === "data" && (
                     <div className="space-y-4">
-                        {agendaExits.map((exit) => (
+                        {agendaExits.map((exit, index) => (
                             <ExitLeadFieldsPanel
                                 key={exit.id}
                                 exit={exit}
                                 tree={tree}
                                 fields={fields}
                                 objective={objective}
-                                siblingExits={agendaExits}
+                                defaultOpen={index === 0}
                                 onFieldsChange={onFieldsChange}
                                 onEditGeneral={onOpenGeneral}
                             />

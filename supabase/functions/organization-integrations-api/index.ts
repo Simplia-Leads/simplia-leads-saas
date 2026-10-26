@@ -1264,16 +1264,16 @@ const assertTrialActivationReady = async (
 ) => {
     const status = await getStatusForOrg(supabase, supabaseUrl, organizationId);
     const accountId = normalizeAccountId(status.chatwootAccountId);
-    const schedulingRequired = requiresSchedulingIntegration(status.operationalObjective);
     // Meta ya no entra aquí (SL-PMO-014): es opcional, así que su ausencia no
     // puede impedir que arranque la prueba de un negocio que no anuncia en Meta.
     // Si el negocio SÍ dejó configuración Meta en staging, la copia a cw.* ya
     // ocurrió antes de llegar aquí y sus fallos se reportan como warning.
+    // El correo tampoco (2026-10-26): en prueba no se puede conectar y el
+    // agendamiento corre en modo demostración.
     if (
         !accountId ||
         !status.chatwootConfigured ||
-        !status.webhookConfigured ||
-        (schedulingRequired && !isSchedulingIntegrationSatisfied(status, status.operationalObjective))
+        !status.webhookConfigured
     ) {
         throw new Error("La activación técnica sigue incompleta; vuelve a guardar las credenciales después de corregir las integraciones.");
     }
@@ -1895,6 +1895,11 @@ serve(async (req) => {
                 if (!requireOrgAdmin(profile)) {
                     return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar Google Calendar y Gmail." }, { status: 403 }) };
                 }
+                // En prueba el correo y el calendario están bloqueados (2026-10-26):
+                // la prueba no agenda de verdad. Se habilita al elegir un plan.
+                if (await resolveOrgPlanTier(supabase, profile.organizationId) === "trial") {
+                    return { response: jsonResponse({ ok: false, error: "El correo y el calendario están disponibles al elegir un plan." }, { status: 403 }) };
+                }
                 const clientId = cleanText(body.clientId);
                 const clientSecret = cleanText(body.clientSecret);
                 if (!clientId || !clientSecret) {
@@ -1923,6 +1928,11 @@ serve(async (req) => {
             return await auditedAction(orgActionAuditCtx(), async () => {
                 if (!requireOrgAdmin(profile)) {
                     return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede configurar Microsoft 365." }, { status: 403 }) };
+                }
+                // En prueba el correo y el calendario están bloqueados (2026-10-26):
+                // la prueba no agenda de verdad. Se habilita al elegir un plan.
+                if (await resolveOrgPlanTier(supabase, profile.organizationId) === "trial") {
+                    return { response: jsonResponse({ ok: false, error: "El correo y el calendario están disponibles al elegir un plan." }, { status: 403 }) };
                 }
                 const tenantId = cleanText(body.tenantId);
                 const clientId = cleanText(body.clientId);
@@ -2096,15 +2106,12 @@ serve(async (req) => {
             }
             const orgStatus = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
             const planTier = await resolveOrgPlanTier(supabase, profile.organizationId);
-            const requiresEmailCalendar = requiresSchedulingIntegration(orgStatus.operationalObjective);
-            if (
-                (requiresEmailCalendar && !isSchedulingIntegrationSatisfied(orgStatus, orgStatus.operationalObjective))
-                || (planTier !== "trial" && !orgStatus.openaiBotConfigured)
-                || !orgStatus.notificationsConfigured
-            ) {
-                return { response: jsonResponse({ ok: false, error: planTier === "trial"
-                    ? "Completa la conexión de correo y los correos de notificación antes de solicitar la activación."
-                    : "Completa la conexión de correo, los correos de notificación y tu API key de OpenAI antes de solicitar la activación." }, { status: 400 }) };
+            // Desde 2026-10-26 el correo y los avisos son opcionales: sin correo el
+            // asistente agenda sin evento ni correos (modo `no_email`), y en prueba
+            // el correo ni siquiera se puede conectar. Solo un negocio de pago
+            // necesita su propia clave de OpenAI; en prueba la pone Simplia.
+            if (planTier !== "trial" && !orgStatus.openaiBotConfigured) {
+                return { response: jsonResponse({ ok: false, error: "Conecta tu API key de OpenAI antes de solicitar la activación." }, { status: 400 }) };
             }
 
             const { data: trialActivation, error: trialActivationError } = await supabase.rpc(
@@ -2151,7 +2158,7 @@ serve(async (req) => {
                             brandMode: "internal",
                             title: "Completa la activación del negocio",
                             paragraphsHtml: [
-                                `El negocio <strong>${orgName}</strong> llegó al estado final de su onboarding: completó Meta Ads Insights, Meta CAPI y las integraciones requeridas.`,
+                                `El negocio <strong>${orgName}</strong> llegó al estado final de su onboarding (plan ${planTier === "trial" ? "de prueba" : "de pago"}). Correo y calendario: ${isSchedulingIntegrationSatisfied(orgStatus, orgStatus.operationalObjective) ? "conectados" : "sin conectar (agendamiento sin correo)"}.`,
                                 `Correo del administrador: <strong>${ownerEmail || "desconocido"}</strong>`,
                                 "Falta el paso manual de Simplia: crear su cuenta de Chatwoot e ingresar el API access token y el account ID en el portal interno. Al guardarlos, su dashboard se habilita y el cliente recibe el correo de activación.",
                             ],
@@ -3152,12 +3159,10 @@ serve(async (req) => {
                     reviewStatus: cleanText((reviewRow as UnknownRecord | null)?.review_status) || "pending_review",
                     isTrial: Boolean(typedTrial),
                     // En trial la key del bot la carga Simplia al activar; en
-                    // altas pagadas debe venir del cliente.
-                    clientIntegrationsReady: Boolean(
-                        (!requiresSchedulingIntegration(orgStatus.operationalObjective) || isSchedulingIntegrationSatisfied(orgStatus, orgStatus.operationalObjective))
-                        && (typedTrial || orgStatus.openaiBotConfigured)
-                        && orgStatus.notificationsConfigured,
-                    ),
+                    // altas pagadas debe venir del cliente. Correo y avisos son
+                    // opcionales desde 2026-10-26.
+                    clientIntegrationsReady: Boolean(typedTrial || orgStatus.openaiBotConfigured),
+                    schedulingIntegrationConnected: isSchedulingIntegrationSatisfied(orgStatus, orgStatus.operationalObjective),
                     // Informativo para Simplia: si el negocio dejó Meta listo en
                     // el onboarding, se copiará a cw.* al guardar Chatwoot.
                     metaAdsConfigured: orgStatus.metaAdsConfigured,

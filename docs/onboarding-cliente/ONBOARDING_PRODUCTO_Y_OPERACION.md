@@ -184,3 +184,9 @@ Se revierte inmediatamente a la versión registrada si hay loop de autenticació
 - No hay autoguardado al servidor por tecla; varias acciones disparan análisis o invalidaciones de negocio.
 - La reanudación exacta entre dispositivos llega hasta lo que ya guardó el backend. Los borradores solo se recuperan en el mismo navegador.
 - El editor compartido de Asistente de Ventas y las páginas Ajustes, Facturación y Dashboard no cambian por este recorrido.
+
+## 12. Cierre por plan (2026-10-26)
+
+- **Prueba:** tras «Generar mi asistente», la pantalla «Antes de terminar» (Telegram y Sitio web, opcionales) y luego la espera. Correo y calendario quedan bloqueados.
+- **Pago:** correo y calendario opcionales, clave de OpenAI obligatoria y avisos solo si hay correo conectado. Telegram y Sitio web no aparecen.
+- Detalle: `docs/onboarding-cliente/CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md`.

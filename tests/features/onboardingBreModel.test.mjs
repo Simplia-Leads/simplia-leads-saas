@@ -251,109 +251,84 @@ const connectStatus = (overrides = {}) => ({
     ...overrides,
 });
 
-test("connect step requirements include business email and calendar for appointments", () => {
-    const incomplete = buildConnectStepRequirements(
-        connectStatus({ googleCalendarConfigured: false }),
-        "appointments",
-    );
-    const emailCalendar = incomplete.find((i) => i.key === "emailCalendar");
-    assert.equal(emailCalendar.label, "Correo y calendario del negocio");
-    assert.equal(emailCalendar.done, false);
-    assert.equal(emailCalendar.optional, false);
-
-    const complete = buildConnectStepRequirements(connectStatus(), "appointments");
-    assert.ok(complete.filter((item) => !item.optional).every((item) => item.done));
-});
-
-test("connect step requirements accept Microsoft as the active provider", () => {
-    const complete = buildConnectStepRequirements(
-        connectStatus({
-            googleCalendarConfigured: false,
-            microsoftConfigured: true,
-            emailProvider: "microsoft",
-            calendarProvider: "microsoft",
-        }),
-        "meetings",
-    );
-    assert.equal(complete.find((i) => i.key === "emailCalendar").done, true);
-});
-
-test("connect step requirements require the active calendar provider for meetings", () => {
-    const incomplete = buildConnectStepRequirements(
-        connectStatus({
-            googleCalendarConfigured: true,
-            microsoftConfigured: false,
-            emailProvider: "google",
-            calendarProvider: "microsoft",
-            notificationsConfigured: false,
-        }),
-        "meetings",
-    );
-    assert.equal(incomplete.find((i) => i.key === "emailCalendar").done, false);
-    assert.equal(incomplete.find((i) => i.key === "notifications").done, false);
-
-    const complete = buildConnectStepRequirements(connectStatus(), "meetings");
-    assert.ok(complete.filter((item) => !item.optional).every((item) => item.done));
-});
-
-// El negocio trae su propia API key de OpenAI para el bot de n8n (SL-PMO-010).
-// Es un requisito bloqueante más del paso de integraciones: sin ella no se
-// solicita la activación, porque el asistente no podría responder.
-test("connect step requires the business's own OpenAI API key for the bot", () => {
+// Desde 2026-10-26 el cierre depende del plan: en pago solo la clave propia de
+// OpenAI es obligatoria; el correo es opcional (sin él se agenda sin evento ni
+// correos) y los avisos solo existen si ya hay un correo que los envíe.
+test("paid connect step: only the business's own OpenAI key is required", () => {
     const missingKey = buildConnectStepRequirements(connectStatus({ openaiBotConfigured: false }), "appointments");
     const openai = missingKey.find((i) => i.key === "openaiBot");
     assert.equal(openai.label, "API key de OpenAI");
-    assert.equal(openai.done, false);
     assert.equal(openai.optional, false);
-    assert.equal(connectStepProgress(missingKey).done, 2, "faltando la key del bot quedan 2 de 3");
-
-    const withKey = buildConnectStepRequirements(connectStatus(), "appointments");
-    assert.ok(connectStepProgress(withKey).complete);
+    assert.deepEqual(missingKey.filter((item) => !item.optional).map((item) => item.key), ["openaiBot"]);
+    assert.equal(connectStepProgress(missingKey).complete, false);
+    assert.ok(connectStepProgress(buildConnectStepRequirements(connectStatus(), "appointments")).complete);
 });
 
-test("Telegram and website are optional onboarding requirements", () => {
-    const requirements = buildConnectStepRequirements(connectStatus(), "appointments");
-    const optionalKeys = requirements.filter((item) => item.optional).map((item) => item.key);
-    assert.deepEqual(optionalKeys, ["telegram", "website"]);
-
-    // Las obligatorias van primero: el acordeón abre por la primera pendiente y
-    // no debe mandar al negocio a una tarjeta que puede saltarse.
-    const requiredKeys = requirements.filter((item) => !item.optional).map((item) => item.key);
-    assert.deepEqual(requiredKeys, ["emailCalendar", "notifications", "openaiBot"]);
-    assert.equal(requirements.some((item) => item.key === "metaAds" || item.key === "metaCapi"), false);
-});
-
-test("trial onboarding does not ask the customer for an OpenAI key", () => {
-    const requirements = buildConnectStepRequirements(
-        connectStatus({ openaiBotConfigured: false }),
-        "appointments",
-        { requireOpenAiBot: false },
+test("paid connect step: email and calendar are optional and do not block activation", () => {
+    const withoutEmail = buildConnectStepRequirements(
+        connectStatus({ googleCalendarConfigured: false, notificationsConfigured: false }),
+        "meetings",
     );
-    assert.equal(requirements.some((item) => item.key === "openaiBot"), false);
-    assert.equal(connectStepProgress(requirements).complete, true);
-    assert.equal(connectStepProgress(requirements).total, 2);
+    const emailCalendar = withoutEmail.find((i) => i.key === "emailCalendar");
+    assert.equal(emailCalendar.label, "Correo y calendario del negocio");
+    assert.equal(emailCalendar.done, false);
+    assert.equal(emailCalendar.optional, true);
+    assert.ok(connectStepProgress(withoutEmail).complete, "sin correo igual se puede activar");
+});
+
+test("paid connect step: notification emails only appear once an email provider is connected", () => {
+    const withoutEmail = buildConnectStepRequirements(connectStatus({ googleCalendarConfigured: false }), "appointments");
+    assert.equal(withoutEmail.some((item) => item.key === "notifications"), false);
+    const withEmail = buildConnectStepRequirements(connectStatus({ notificationsConfigured: false }), "appointments");
+    const notifications = withEmail.find((item) => item.key === "notifications");
+    assert.equal(notifications.optional, true);
+    assert.equal(notifications.done, false);
+    assert.ok(connectStepProgress(withEmail).complete);
+});
+
+test("paid connect step: Microsoft and the meetings calendar rule still decide emailCalendar", () => {
+    const microsoft = buildConnectStepRequirements(
+        connectStatus({ googleCalendarConfigured: false, microsoftConfigured: true, emailProvider: "microsoft", calendarProvider: "microsoft" }),
+        "meetings",
+    );
+    assert.equal(microsoft.find((i) => i.key === "emailCalendar").done, true);
+    const wrongCalendar = buildConnectStepRequirements(
+        connectStatus({ microsoftConfigured: false, emailProvider: "google", calendarProvider: "microsoft" }),
+        "meetings",
+    );
+    assert.equal(wrongCalendar.find((i) => i.key === "emailCalendar").done, false);
+    assert.equal(wrongCalendar.some((item) => item.key === "notifications"), true, "el correo activo sí está conectado");
+});
+
+test("trial connect step: only optional Telegram and website, nothing blocks", () => {
+    const requirements = buildConnectStepRequirements(
+        connectStatus({ googleCalendarConfigured: false, openaiBotConfigured: false, notificationsConfigured: false }),
+        "appointments",
+        { planTier: "trial" },
+    );
+    assert.deepEqual(requirements.map((item) => item.key), ["telegram", "website"]);
+    assert.ok(requirements.every((item) => item.optional));
+    assert.ok(connectStepProgress(requirements).complete);
+    assert.equal(requirements.some((item) => item.key === "metaAds" || item.key === "metaCapi"), false);
 });
 
 test("connect step progress counts only the required integrations", () => {
     const withoutMeta = connectStepProgress(buildConnectStepRequirements(connectStatus(), "appointments"));
-    assert.equal(withoutMeta.total, 3);
-    assert.equal(withoutMeta.done, 3);
+    assert.equal(withoutMeta.total, 1);
     assert.equal(withoutMeta.complete, true, "sin Meta el paso se completa igual");
     assert.deepEqual(withoutMeta.missingLabels, []);
 
-    // Meta a medias (solo Ads) tampoco bloquea: CAPI puede quedarse pendiente.
+    // Meta a medias (solo Ads) tampoco bloquea.
     const halfMeta = connectStepProgress(
         buildConnectStepRequirements(connectStatus({ metaAdsConfigured: true }), "appointments"),
     );
     assert.equal(halfMeta.complete, true);
-    assert.equal(halfMeta.total, 3);
 
     const missingRequired = connectStepProgress(
-        buildConnectStepRequirements(connectStatus({ notificationsConfigured: false }), "meetings"),
+        buildConnectStepRequirements(connectStatus({ openaiBotConfigured: false, notificationsConfigured: false }), "meetings"),
     );
     assert.equal(missingRequired.complete, false);
-    assert.equal(missingRequired.done, 2);
-    assert.deepEqual(missingRequired.missingLabels, ["Correos de notificación"]);
+    assert.deepEqual(missingRequired.missingLabels, ["API key de OpenAI"]);
 });
 
 test("buildGoogleCalendarAuthUrl requests Gmail and Calendar for appointments", () => {

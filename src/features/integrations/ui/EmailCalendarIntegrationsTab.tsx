@@ -16,10 +16,12 @@ import {
     MicrosoftIntegrationCard,
 } from "@/shared/ui/integrations/EmailCalendarIntegrationCards";
 import { buildGoogleCalendarAuthUrl, buildMicrosoftAuthUrl } from "@/features/onboarding-bre/model/onboardingBreModel";
+import { isFeatureLockedForTier, type PlanTier } from "@/domain/billing/planTier";
+import { PlanLockedOverlay } from "@/shared/ui/PlanLockedOverlay";
 
 const STATUS_QUERY_KEY = ["integrations", "email-calendar-status"];
 
-export const EmailCalendarIntegrationsTab = () => {
+export const EmailCalendarIntegrationsTab = ({ tier }: { tier: PlanTier }) => {
     const queryClient = useQueryClient();
     const [searchParams, setSearchParams] = useSearchParams();
     const statusQuery = useQuery({
@@ -123,7 +125,7 @@ export const EmailCalendarIntegrationsTab = () => {
         />
     );
 
-    return (
+    const panel = (
         <EmailCalendarSetupPanel
             objective={objective}
             googleConnected={googleConnected}
@@ -138,4 +140,17 @@ export const EmailCalendarIntegrationsTab = () => {
             }}
         />
     );
+    // En prueba el agendamiento es de demostración: el 403 real lo devuelve
+    // organization-integrations-api al guardar credenciales.
+    if (isFeatureLockedForTier(tier, "email_calendar")) {
+        return (
+            <PlanLockedOverlay
+                title="Correo y calendario"
+                description="En la prueba gratuita tu asistente no agenda de verdad: registra el interés sin crear eventos ni enviar correos. Conecta tu correo al elegir un plan."
+            >
+                {panel}
+            </PlanLockedOverlay>
+        );
+    }
+    return panel;
 };

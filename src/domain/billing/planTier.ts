@@ -17,13 +17,16 @@ export type PlanTier = "trial" | "paid";
 // - Cobros (SL-PMO-016): a trial cannot charge real money to a real consumer
 //   — the real gate is the RLS write policy on organization_payment_settings
 //   (organization_plan_tier = 'paid'), this is only the UI overlay.
+// - Correo y calendario del negocio (2026-10-26): la prueba no agenda de verdad
+//   (modo demostración); el 403 real está en organization-integrations-api.
 export type TrialLockedFeature =
     | "meta_ads_insights"
     | "meta_capi"
     | "website_channel"
     | "assistant_config"
     | "conversation_panel"
-    | "lead_payments";
+    | "lead_payments"
+    | "email_calendar";
 
 export const isFeatureLockedForTier = (tier: PlanTier, _feature: TrialLockedFeature): boolean =>
     tier === "trial";

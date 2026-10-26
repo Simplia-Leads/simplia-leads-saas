@@ -3593,3 +3593,16 @@ Pruebas: `tests/features/qualificationN8nWiring.test.mjs` y
 `tests/features/conversationIdentityLabels.test.mjs`. Despliegue reproducible:
 `scripts/n8n_enforce_commercial_continuation_2026-10-23.mjs`; regla viva:
 `verify:n8n` §65.
+
+## §66 — Agendamiento sin correo y datos en un solo mensaje · 2026-10-26
+
+Script: `scripts/n8n_scheduling_mode.mjs` (con respaldo previo en `scripts/.n8n_backups/`; sin `--apply` solo informa). Detalle de producto: `docs/onboarding-cliente/CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md`.
+
+- `Resolve Business` calcula `scheduling_mode`. Valores: `demo` (prueba), `no_email` (falta el correo activo y, en reuniones, el calendario) o `real`. La señal es la misma que usa la app: `integration_project_ids.metadata.status = 'connected'`. `Variables` lo expone, con `real` por defecto.
+- Si el modo no es `real`:
+  - los 5 nodos Code de correo de cada workflow no envían;
+  - en reuniones, `Create an event` devuelve un evento vacío dentro del mismo nodo (otros lo leen por nombre), y `send link meeting id` dice «Un asesor le compartirá el enlace de la reunión antes de la hora»;
+  - `BOT_PARSE_RESPONSE` quita «Invitación enviada a…», «Plataforma…» y el aviso de spam de la confirmación; el troceador de reuniones conserva la línea del asesor.
+- `create new appointment` guarda `metadata.scheduling_mode`.
+- `RESPONSE_CHUNKER_FINAL` ya no separa una lista de una introducción terminada en «:». Los datos del lead ahora se piden todos juntos desde `qualification-runtime-api`, que mantiene `ask_field` con la pregunta agrupada, así que `QUALIFICATION_DIRECT_REPLY` no cambió.
+- Al implementarlo, los 4 negocios activos quedaban en `real`: ninguno cambió de comportamiento al agendar.

@@ -126,7 +126,7 @@ const IntegrationsPage = () => {
                 </TabsContent>
 
                 <TabsContent value="correo" className="space-y-6">
-                    <EmailCalendarIntegrationsTab />
+                    <EmailCalendarIntegrationsTab tier={tier} />
                 </TabsContent>
 
                 <TabsContent value="cobros" className="space-y-6">

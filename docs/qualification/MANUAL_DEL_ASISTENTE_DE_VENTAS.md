@@ -319,3 +319,13 @@ breve puede iniciar el flujo, pero sin opción válida solo muestra P1. Si el mo
 intentara cerrar la respuesta informativa con una pregunta propia antes de P1,
 `BOT_PARSE_RESPONSE` la retira de forma genérica, sin comparar etiquetas de un
 negocio. La agenda sigue bloqueada hasta completar preguntas y datos aplicables.
+
+## 18. Datos en un solo mensaje y agendamiento sin correo (2026-10-26)
+
+- Los datos para agendar se piden **todos juntos** en un mensaje («Para continuar, compártame por favor: • …»), sin decir cuáles son opcionales.
+  - Si falta un obligatorio, se pide solo ese.
+  - Si falta un opcional, se sigue sin volver a pedirlo.
+  - Correo y teléfono se leen sin modelo; el resto lo extrae `gpt-4.1-mini` con la clave del bot del negocio.
+- Si el negocio de pago no conectó su correo (modo `no_email`), la cita o reunión se guarda igual, pero sin evento, enlace ni correos. La confirmación no promete invitación: «Un asesor le compartirá el enlace…».
+- En prueba (modo `demo`) no se crea evento ni se envían correos.
+- Detalle: `docs/onboarding-cliente/CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md`.

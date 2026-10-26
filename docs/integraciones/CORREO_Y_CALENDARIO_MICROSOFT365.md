@@ -150,3 +150,10 @@ plantilla nunca menciona plataforma de reunión), y ningún correo de ninguno de
 - Los client secrets de Azure expiran; el negocio debe reemplazarlos cuando Azure los venza.
 - El refresh token de Microsoft puede rotar; v1 no persiste el token rotado desde n8n.
 - `*.onmicrosoft.com` no debe considerarse validacion de entregabilidad final. Si un NDR devuelve `550 5.7.708`, la integracion puede estar funcionando aunque el destino rechace el correo por reputacion/politica de Microsoft 365.
+
+## Correo opcional y bloqueado en prueba (2026-10-26)
+
+- Conectar correo y calendario dejó de ser obligatorio en el onboarding de pago. Sin correo, el asistente agenda en modo `no_email`: guarda la cita, pero no crea el evento ni envía correos.
+- En la prueba gratuita queda bloqueado, con `PlanLockedOverlay` en la interfaz y un 403 en `save_google_calendar_credential` / `save_microsoft_credential`.
+- Al conectarlo desde `/integraciones?tab=correo`, el OAuth vuelve ahí (`_shared/oauth-return.ts`) si el negocio ya está activo.
+- Detalle: `docs/onboarding-cliente/CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md`.

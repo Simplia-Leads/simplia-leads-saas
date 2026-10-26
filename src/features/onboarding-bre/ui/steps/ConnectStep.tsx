@@ -24,11 +24,11 @@ import { OpenAiBotKeyCard } from "@/shared/ui/integrations/OpenAiBotKeyCard";
 import { WebsiteInstallationGuideButton } from "@/shared/ui/integrations/WebsiteInstallationGuideButton";
 import { BrandPattern, BrandWordmark } from "@/shared/ui/brand";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
-import { buildConnectStepRequirements, connectStepProgress, buildGoogleCalendarAuthUrl, buildMicrosoftAuthUrl } from "@/features/onboarding-bre/model/onboardingBreModel";
+import { buildConnectStepRequirements, connectStepProgress, buildGoogleCalendarAuthUrl, buildMicrosoftAuthUrl, isEmailProviderConnected } from "@/features/onboarding-bre/model/onboardingBreModel";
 import { LoadingOverlay, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { N8nBotWebhookCard } from "@/features/onboarding-bre/ui/admin/aiBrainReview";
 import {
-    CONNECT_SLIDE_ROUTE_IDS,
+    connectSlideRoutesFor,
     connectRequirementForStepId,
     stepIdForConnectRequirement,
     type OnboardingRouteId,
@@ -407,7 +407,10 @@ export const ConnectStep = ({
     const openaiBotConfigured = Boolean(status?.openaiBotConfigured);
     const pendingTelegramConfigured = Boolean(status?.pendingTelegramConfigured);
     const pendingWebsiteConfigured = Boolean(status?.pendingWebsiteConfigured);
-    const requireOpenAiBot = planTier === "paid";
+    const isTrial = planTier === "trial";
+    const requireOpenAiBot = !isTrial;
+    const emailConnected = isEmailProviderConnected({ googleCalendarConfigured, microsoftConfigured, emailProvider });
+    const connectSlides = connectSlideRoutesFor(planTier, emailConnected);
     const requirements = buildConnectStepRequirements(
         {
             metaAdsConfigured,
@@ -422,7 +425,7 @@ export const ConnectStep = ({
             pendingWebsiteConfigured,
         },
         objective,
-        { requireOpenAiBot },
+        { planTier: isTrial ? "trial" : "paid" },
     );
     // Solo las obligatorias deciden si el paso está completo: Meta Ads y Meta
     // CAPI son opcionales (SL-PMO-014) y se configuran, si el negocio anuncia
@@ -460,14 +463,15 @@ export const ConnectStep = ({
         if (activationAlreadyPending && routeId !== "activate.waiting") onRouteChange("activate.waiting", { replace: true });
     }, [accessState?.status, isAdminViewingAs, isPlatformAdmin, onRouteChange, routeId, status, statusQuery.isLoading]);
 
+    // Una pantalla que no aplica a este plan (o los antiguos pasos de Meta) lleva
+    // a la primera del cierre que sí aplica. Se espera al estado: sin él no se
+    // sabe si hay correo conectado y los avisos parecerían no existir.
     useEffect(() => {
-        if (
-            ["activate.meta", "activate.meta-capi"].includes(routeId)
-            || (routeId === "activate.openai" && !requireOpenAiBot && !customerOpenAiKeyRequired)
-        ) {
-            onRouteChange("activate.notifications", { replace: true });
+        if (isPlatformAdmin || customerOpenAiKeyRequired || !status) return;
+        if (!(connectSlides as readonly string[]).includes(routeId)) {
+            onRouteChange(connectSlides[0], { replace: true });
         }
-    }, [customerOpenAiKeyRequired, onRouteChange, requireOpenAiBot, routeId]);
+    }, [connectSlides, customerOpenAiKeyRequired, isPlatformAdmin, onRouteChange, routeId, status]);
 
     if (isPlatformAdmin) {
         // Vista para Simplia: aquí no hay nada que llenar — las credenciales
@@ -620,14 +624,26 @@ export const ConnectStep = ({
                         ) : (
                             <>
                                 <p className="text-sm text-muted-foreground">
-                                    Completaste tus {progress.total} integraciones obligatorias
-                                    ({requirements.filter((item) => !item.optional).map((item) => item.label).join(", ")})
-                                    y ya avisamos a nuestro equipo.
+                                    {isTrial
+                                        ? "Tu asistente ya está creado y avisamos a nuestro equipo. "
+                                        : "Ya tenemos lo necesario y avisamos a nuestro equipo. "}
                                     Estamos creando la cuenta de mensajería de tu negocio y conectándola con tu asistente —
                                     te avisaremos por correo cuando tu dashboard esté activo (normalmente en unas horas).
                                     Si anuncias en Meta, podrás conectar Meta Ads y Meta CAPI desde <strong>Integraciones</strong>
                                     {" "}en cuanto tu dashboard esté listo.
                                 </p>
+                                {isTrial && (
+                                    <p className="rounded-xl border bg-muted/40 p-3 text-sm text-muted-foreground">
+                                        En la prueba gratuita tu asistente conversa, califica y registra el interés, pero no agenda de verdad:
+                                        no crea eventos ni envía correos. Al elegir un plan conectas tu correo y el agendamiento pasa a ser real.
+                                    </p>
+                                )}
+                                {!isTrial && !emailConnected && (
+                                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                        Sin correo conectado, tus citas y reuniones se guardan en el dashboard, pero no se crea el evento
+                                        ni se envían correos. Puedes conectarlo cuando quieras en <strong>Integraciones → Correo y Calendario</strong>.
+                                    </p>
+                                )}
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <span className="flex items-center gap-2 text-sm text-muted-foreground">
                                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -707,7 +723,7 @@ export const ConnectStep = ({
     );
     const slideRoutes: readonly OnboardingRouteId[] = customerOpenAiKeyRequired
         ? ["activate.openai"]
-        : CONNECT_SLIDE_ROUTE_IDS.filter((stepId) => requireOpenAiBot || stepId !== "activate.openai");
+        : connectSlides;
     const activeSlideIndex = Math.max(0, slideRoutes.indexOf(routeId));
     const previousSlide = activeSlideIndex > 0 ? slideRoutes[activeSlideIndex - 1] : null;
     const nextSlide = activeSlideIndex < slideRoutes.length - 1 ? slideRoutes[activeSlideIndex + 1] : null;
@@ -716,14 +732,25 @@ export const ConnectStep = ({
     const currentRequiredDone = activeRequirement?.optional !== false || activeRequirement.done;
     const navItems = customerOpenAiKeyRequired ? [
         { key: "activate.openai", label: "Clave propia de OpenAI", done: false },
-    ] : [
-        { key: "activate.google", label: objective === "meetings" ? "Correo y agenda" : "Correo de confirmaciones", done: requirements.find((item) => item.key === "emailCalendar")?.done },
-        { key: "activate.telegram", label: "Telegram", done: pendingTelegramConfigured },
-        { key: "activate.website", label: "Sitio web", done: pendingWebsiteConfigured },
-        { key: "activate.notifications", label: "Correos de avisos", done: notificationsConfigured },
-        ...(requireOpenAiBot ? [{ key: "activate.openai", label: "Respuestas del bot", done: openaiBotConfigured }] : []),
-        { key: "activate.waiting", label: "Activación", done: dashboardActive },
-    ];
+    ] : connectSlides.map((key) => ({
+        key,
+        label: {
+            "activate.google": objective === "meetings" ? "Correo y agenda (opcional)" : "Correo de confirmaciones (opcional)",
+            "activate.openai": "Respuestas del bot",
+            "activate.notifications": "Correos de avisos (opcional)",
+            "activate.telegram": "Telegram (opcional)",
+            "activate.website": "Sitio web (opcional)",
+            "activate.waiting": "Activación",
+        }[key as string] ?? key,
+        done: {
+            "activate.google": requirements.find((item) => item.key === "emailCalendar")?.done,
+            "activate.openai": openaiBotConfigured,
+            "activate.notifications": notificationsConfigured,
+            "activate.telegram": pendingTelegramConfigured,
+            "activate.website": pendingWebsiteConfigured,
+            "activate.waiting": dashboardActive,
+        }[key as string] ?? false,
+    }));
     const goNext = () => {
         if (!nextSlide) return;
         if (nextSlide === "activate.waiting" && !clientIntegrationsDone && firstRequiredPending) {
@@ -747,6 +774,13 @@ export const ConnectStep = ({
                                             ? "Elige la cuenta desde la que saldrán los correos y si tus reuniones se crearán en Google Calendar con Google Meet o en Microsoft Calendar con Teams. Las confirmaciones también llegarán al correo conectado."
                                             : "Elige la cuenta desde la que tu asistente enviará las confirmaciones de citas. Para citas presenciales solo configuramos el correo: no necesitas conectar Meet ni Teams."}
                                     </CardDescription>
+                                    <p className="mt-3 rounded-xl border bg-white p-3 text-sm leading-6 text-muted-foreground">
+                                        <strong className="text-[#071D4F]">Es opcional.</strong> Si lo dejas para después, tu asistente igual agenda y
+                                        guarda cada {objective === "meetings" ? "reunión" : "cita"} en tu dashboard, pero no crea el evento
+                                        {objective === "meetings" ? " ni el enlace de la reunión" : ""} y no envía correos: ni la confirmación al cliente
+                                        ni tus avisos de nuevas citas, pedidos de asesor o cancelaciones. Lo conectas cuando quieras en
+                                        {" "}<strong>Integraciones → Correo y Calendario</strong>.
+                                    </p>
                                 </div>
                             </div>
                         </CardHeader>
@@ -816,7 +850,7 @@ export const ConnectStep = ({
         }
         return (
             <Card className="shadow-card">
-                <CardHeader><CardTitle>Revisa lo obligatorio antes de activar</CardTitle><CardDescription>{requireOpenAiBot ? "Necesitamos el correo, tu clave de OpenAI y los correos de avisos. Telegram y sitio web son opcionales." : "Necesitamos el correo y los correos de avisos. Simplia configurará las claves de IA de tu demo; Telegram y sitio web son opcionales."}</CardDescription></CardHeader>
+                <CardHeader><CardTitle>{isTrial ? "Antes de terminar" : "Revisa lo obligatorio antes de activar"}</CardTitle><CardDescription>{isTrial ? "Telegram y tu sitio web son opcionales. Simplia configura las claves de IA de tu prueba." : "Solo la clave de OpenAI es obligatoria. El correo es opcional, y los avisos se configuran una vez conectado el correo."}</CardDescription></CardHeader>
                 <CardContent className="space-y-3">
                     {requirements.map((item) => (
                         <div key={item.key} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
@@ -836,13 +870,21 @@ export const ConnectStep = ({
         <div className="space-y-6 animate-fade-in">
             <div>
                 <p className="text-sm text-muted-foreground">
-                    Completa las {progress.total} conexiones obligatorias. Cada una tiene su guía paso a paso. Al terminar,
-                    nuestro equipo hace la configuración final y te avisamos por correo cuando tu asistente esté activo.
+                    {isTrial
+                        ? "Tu asistente ya está creado. Si quieres, conecta Telegram o tu sitio web; si no, continúa y nuestro equipo activa tu prueba."
+                        : "Cada conexión tiene su guía paso a paso. Al terminar, nuestro equipo hace la configuración final y te avisamos por correo cuando tu asistente esté activo."}
                 </p>
-                <div className="mt-3 flex items-center gap-3">
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full gradient-primary transition-all duration-500" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
-                    <span className="whitespace-nowrap text-sm font-medium text-muted-foreground">{progress.done}/{progress.total}</span>
-                </div>
+                {progress.total > 0 && (
+                    <div className="mt-3 flex items-center gap-3">
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full gradient-primary transition-all duration-500" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
+                        <span className="whitespace-nowrap text-sm font-medium text-muted-foreground">{progress.done}/{progress.total} obligatorias</span>
+                    </div>
+                )}
+                {isTrial && (
+                    <p className="mt-3 rounded-xl border bg-muted/40 p-3 text-sm text-muted-foreground">
+                        <strong className="text-[#071D4F]">Correo y calendario:</strong> disponible al elegir un plan. En la prueba tu asistente no agenda de verdad: registra el interés sin crear eventos ni enviar correos.
+                    </p>
+                )}
             </div>
 
             <SubStepNav current={routeId} items={navItems} onSelect={(key) => onRouteChange(key as OnboardingRouteId)} />

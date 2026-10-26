@@ -27,6 +27,7 @@ import { canVisitWizardStage, isQualifyingEnabled, isWizardStageFilled, wizardSt
 import {
     isOnboardingStepId,
     isOnboardingRouteApplicable,
+    connectSlideRoutesFor,
     normalizeOnboardingRouteId,
     readJourneyProgress,
     routeIdForStage,
@@ -71,7 +72,7 @@ const STEP_PARAM = "paso";
 const RETURN_PARAM = "volver";
 
 export const ProjectWizard = ({ projectId }: { projectId: string }) => {
-    const { role } = useAuth();
+    const { role, planTier } = useAuth();
     // La revisión técnica pertenece al rol real, no a la organización vista:
     // un platform_admin debe conservarla también al entrar a un negocio con
     // view-as. Las integraciones sí continúan usando isAdminViewingAs dentro
@@ -299,12 +300,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         ...(qualifyingEnabled ? [] : ["funnel.lead-data" as const]),
         "funnel.summary",
         ...(isPlatformAdmin ? ["admin.review" as const] : []),
-        "activate.google",
-        "activate.openai",
-        "activate.notifications",
-        "activate.meta",
-        "activate.meta-capi",
-        "activate.waiting",
+        ...connectSlideRoutesFor(planTier, true),
     ];
     const routeIndex = routeSequence.indexOf(routeId);
     const previousRoute = routeIndex > 0
@@ -318,10 +314,12 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     const activePart = partForStage(stage);
     const activePartStages = applicableStagesForPart(activePart, stageContext);
     const stepIndex = Math.max(0, activePartStages.indexOf(stage));
+    // En prueba el cierre no conecta cuentas: solo Telegram o el sitio web, si quiere.
+    const trialClosing = (part: { id: string }) => planTier === "trial" && part.id === "activate";
     const headerParts = ONBOARDING_PARTS.map((part) => ({
         id: part.id,
-        label: part.label,
-        summary: part.summary,
+        label: trialClosing(part) ? "Antes de terminar" : part.label,
+        summary: trialClosing(part) ? "Telegram o tu sitio web, si quieres" : part.summary,
         ...partProgress(part, stageContext, isStageFilled),
         active: part.id === activePart.id,
         disabled: entryStageForPart(part, stageContext, canVisitStage, isStageFilled) === null,

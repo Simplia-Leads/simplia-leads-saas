@@ -5,6 +5,7 @@ import { toJson } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { attachN8nGoogleCalendarOAuthToken, N8N_BASE_URL } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, verifyGoogleOAuthState } from "../_shared/google-oauth-state.ts";
+import { isOrganizationActivated, oauthReturnUrl } from "../_shared/oauth-return.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
@@ -31,6 +32,7 @@ serve(async (req) => {
         // del wizard) apenas se verifica — así el usuario vuelve al dominio
         // exacto donde estaba, sin depender de una URL hardcodeada por entorno.
         let returnBaseUrl = appBaseUrl;
+        let activated = false;
         // DIAGNÓSTICO TEMPORAL (2026-07-27): antes de redirigir con error,
         // dejamos el motivo exacto en integration_project_ids.metadata.last_error
         // para poder auditar la falla sin depender del navegador del negocio.
@@ -52,10 +54,7 @@ serve(async (req) => {
         };
         const redirectToApp = async (breProjectId: string | null, result: "connected" | "error", step?: string, detail?: unknown) => {
             if (result === "error" && step) await writeDebug(step, detail);
-            const target = breProjectId
-                ? `${returnBaseUrl}/configuracion-inicial/${breProjectId}?gcal=${result}`
-                : `${returnBaseUrl}/configuracion-inicial?gcal=${result}`;
-            return Response.redirect(target, 302);
+            return Response.redirect(oauthReturnUrl(returnBaseUrl, { activated, breProjectId, param: "gcal", result }), 302);
         };
 
         const stateToken = url.searchParams.get("state") ?? "";
@@ -66,6 +65,7 @@ serve(async (req) => {
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         debugSupabase = supabase;
         debugOrgId = verified.organizationId;
+        activated = await isOrganizationActivated(supabase, verified.organizationId);
 
         const { data: mapping } = await supabase
             .from("integration_project_ids")

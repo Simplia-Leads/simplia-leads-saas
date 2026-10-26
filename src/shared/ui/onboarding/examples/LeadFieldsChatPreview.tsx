@@ -2,8 +2,8 @@ import { WhatsAppChatPreview, type ChatPreviewMessage } from "./WhatsAppChatPrev
 
 /**
  * How the assistant would ask for the data the business just selected, so it
- * can see the cost of each extra question. Wording is illustrative: the real
- * assistant phrases each request itself and never repeats a datum it has.
+ * can see the cost of each extra question. The data asked when booking go in
+ * ONE message, like the real assistant; it never repeats a datum it has.
  */
 export type LeadFieldPreviewItem = { label: string; required: boolean; atStart: boolean; conditionLabel?: string | null };
 
@@ -27,11 +27,14 @@ export const LeadFieldsChatPreview = ({
         ...atStart.flatMap((field) => [{ from: "bot" as const, text: ask(field) }, { from: "client" as const, text: "…" }]),
         { from: "bot", text: "¡Perfecto! Tengo espacio el jueves a las 10:00. ¿Te sirve?" },
         { from: "client", text: "Sí" },
-        ...whenScheduling.flatMap((field) => [{ from: "bot" as const, text: ask(field) }, { from: "client" as const, text: "…" }]),
-        ...conditional.flatMap((field) => [
-            { from: "bot" as const, text: `Como elegiste ${field.conditionLabel?.split(": ").slice(1).join(": ") || "esa opción"}, ${ask(field).replace(/^¿/, "¿")}` },
+        // Los datos para agendar van todos en un solo mensaje y sin «opcional»,
+        // igual que el asistente real (2026-10-26).
+        ...(whenScheduling.length + conditional.length ? [
+            { from: "bot" as const, text: whenScheduling.length + conditional.length === 1
+                ? ask([...whenScheduling, ...conditional][0])
+                : ["Para continuar, compártame por favor:", ...[...whenScheduling, ...conditional].map((field) => `• ${field.label.trim()}`)].join("\n") },
             { from: "client" as const, text: "…" },
-        ]),
+        ] : []),
         { from: "bot", text: `Listo, tu ${booking} quedó agendada ✅` },
     ];
     return (

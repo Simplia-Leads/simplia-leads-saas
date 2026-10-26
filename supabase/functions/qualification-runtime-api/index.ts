@@ -13,6 +13,11 @@ import {
 // The deterministic matcher runs first, so most turns never reach the classifier.
 import { QUALIFICATION_CLASSIFIER_MODEL, QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
 import { leadFieldConditionMatches, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
+import {
+    LEAD_EXTRACTION_MODEL, LEAD_EXTRACTION_SYSTEM, buildLeadExtractionUserContent, extractDeterministicLeadValues,
+    groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadFieldTurnMessageId, parseLeadExtraction,
+    type GroupableLeadField,
+} from "../_shared/lead-field-grouping.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -178,6 +183,45 @@ const classifyTurn = async (
         if (!state && parsed?.intent === "advance") return { text: message, intent: "advance" };
     } catch { /* unclear answers follow the retry or handoff path */ }
     return { text: message, intent: state ? "answer" : "information" };
+};
+
+/**
+ * Datos del lead pedidos juntos (2026-10-26): correo y teléfono sin modelo; el
+ * resto en UNA llamada a gpt-4.1-mini con la clave del bot del negocio, solo si
+ * quedan datos de texto por resolver. Sin clave o con error, devuelve lo que
+ * se pudo leer sin modelo: el motor vuelve a pedir lo obligatorio que falte.
+ */
+const extractLeadValues = async (
+    resolveApiKey: () => Promise<string | null>,
+    fields: GroupableLeadField[],
+    message: string,
+): Promise<Record<string, string>> => {
+    const values = extractDeterministicLeadValues(fields, message);
+    const rest = fields.filter((field) => !values[field.key]);
+    if (!rest.length) return values;
+    const apiKey = await resolveApiKey();
+    if (!apiKey) return values;
+    try {
+        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+            body: JSON.stringify({
+                model: LEAD_EXTRACTION_MODEL,
+                temperature: 0,
+                response_format: { type: "json_object" },
+                messages: [
+                    { role: "system", content: LEAD_EXTRACTION_SYSTEM },
+                    { role: "user", content: buildLeadExtractionUserContent(rest, message) },
+                ],
+            }),
+            signal: AbortSignal.timeout(8000),
+        });
+        if (!response.ok) return values;
+        const payload = await response.json();
+        return { ...parseLeadExtraction(String(payload?.choices?.[0]?.message?.content || ""), rest.map((field) => field.key)), ...values };
+    } catch {
+        return values;
+    }
 };
 
 serve(async (req) => {
@@ -388,10 +432,10 @@ serve(async (req) => {
             const skipped = new Set(request.skipped_fields || []);
             const requiredKeys = new Set(required.map((field) => leadFieldKey(field)));
             const ordered = [...enabled, ...required.filter((field) => !enabled.includes(field))];
-            const nextField = ordered.find((field) =>
-                !received.has(leadFieldKey(field) || "") && !skipped.has(leadFieldKey(field) || "")) || null;
-            return { received, nextField: nextField && requiredKeys.has(leadFieldKey(nextField))
-                ? { ...nextField, required: true } : nextField };
+            const pending = ordered
+                .filter((field) => !received.has(leadFieldKey(field) || "") && !skipped.has(leadFieldKey(field) || ""))
+                .map((field) => requiredKeys.has(leadFieldKey(field)) ? { ...field, required: true } : field);
+            return { received, pending, nextField: pending[0] || null };
         };
         const earlyFieldProgress = async (request: RequestRow) => {
             const { data, error } = await db.from("lead_request_values")
@@ -523,13 +567,31 @@ serve(async (req) => {
             return value.trim();
         };
 
-        const presentLeadStep = async (request: RequestRow, duplicate = false) => {
-            const { nextField } = await leadFieldProgress(request);
+        /** Los datos que se piden juntos: todos menos archivos (necesitan enlace propio). */
+        const groupableFields = (fields: LeadField[]): GroupableLeadField[] => fields
+            .filter((field) => field.valueType !== "file")
+            .map((field) => ({ key: leadFieldKey(field) || "", label: fieldLabel(field),
+                valueType: String(field.valueType || "text"), required: field.required === true }));
+        /**
+         * Pregunta del siguiente paso de datos. Con dos o más pendientes se piden
+         * TODOS en un solo mensaje y sin decir cuáles son opcionales (2026-10-26);
+         * `field` sigue siendo el primero para no romper a n8n, y `fields` trae la lista.
+         */
+        const presentLeadFields = async (request: RequestRow, pending: LeadField[], lead?: string) => {
+            const field = await presentField(request, pending[0]);
+            const group = groupableFields(pending);
+            if (group.length < 2 || pending[0].valueType === "file") return { field, fields: group };
+            const labels = group.map((item) => groupedLeadFieldLabel(item.key, item.label));
+            return { field: { ...field, question: groupedLeadFieldsQuestion(labels, lead) },
+                fields: group.map((item) => ({ ...item, label: groupedLeadFieldLabel(item.key, item.label) })) };
+        };
+        const presentLeadStep = async (request: RequestRow, duplicate = false, lead?: string) => {
+            const { nextField, pending } = await leadFieldProgress(request);
             if (nextField) return {
                 stage, requestId: request.id, status: request.status,
                 action: "ask_field", duplicate, bookingAllowed: false,
                 objective: request.objective, product: request.state?.captures?.producto_interes || null,
-                field: await presentField(request, nextField),
+                ...(await presentLeadFields(request, pending, lead)),
             };
             const { data, error } = await db.rpc("authorize_qualification_booking", { p_request_id: request.id });
             if (error) throw error;
@@ -876,7 +938,7 @@ serve(async (req) => {
                             return json({ stage, requestId: request.id, action: responseAction,
                                 status: startedRequest.status, bookingAllowed: false,
                                 objective: request.objective,
-                                field: next.action === "ask_field" ? next.field : null,
+                                field: next.action === "ask_field" && "field" in next ? next.field : null,
                                 fieldPrompt: next.action === "ask_field" ? "ask" : undefined,
                                 continueToBooking: next.action === "ready_to_book",
                             });
@@ -986,7 +1048,62 @@ serve(async (req) => {
                     }
                 }
                 if (request.status === "qualified" || request.status === "bypass") {
-                    const { nextField, received } = await leadFieldProgress(request);
+                    const { nextField, received, pending } = await leadFieldProgress(request);
+                    const group = groupableFields(pending);
+                    // Dos o más datos pendientes: se pidieron juntos y se leen juntos
+                    // (2026-10-26). Con uno solo se sigue el camino de siempre (nombre por
+                    // partes, teléfono suelto, reintento de un dato mal escrito).
+                    if (nextField && group.length >= 2 && nextField.valueType !== "file") {
+                        const skip = wantsToDeclineField(message);
+                        const country = await resolveBusinessCountry();
+                        const extracted = await extractLeadValues(resolveBotKey, group, message);
+                        const errors: string[] = [];
+                        let capturedAny = false;
+                        for (const field of pending) {
+                            const key = leadFieldKey(field) || "";
+                            let value = extracted[key];
+                            if (!value) continue;
+                            if (key === "full_name") {
+                                const parts = parsePersonNameParts(value);
+                                value = parts.full || value;
+                            }
+                            const error = validateLeadValue(field, value, country);
+                            if (error) {
+                                if (field.required === true) errors.push(error);
+                                continue;
+                            }
+                            const { data: captured, error: captureError } = await db.rpc("record_qualification_field_turn", {
+                                p_request_id: request.id, p_message_id: leadFieldTurnMessageId(messageId, key),
+                                p_field_key: key, p_value: normalizeLeadValue(field, value, country), p_source: "chat",
+                            });
+                            if (captureError) throw captureError;
+                            if (["captured", "duplicate", "field_already_present"].includes(captured?.status)) capturedAny = true;
+                        }
+                        // Ni un dato y no se negó: es una pregunta o un comentario. Se
+                        // responde y se vuelven a pedir todos juntos.
+                        if (!capturedAny && !skip) {
+                            return json({ stage, requestId: request.id, action: "answer_catalog", bookingAllowed: false,
+                                ...(await presentLeadFields(request, pending)) });
+                        }
+                        // Lo opcional que no dio se omite y no se vuelve a pedir.
+                        for (const field of pending) {
+                            const key = leadFieldKey(field) || "";
+                            if (field.required === true || extracted[key]) continue;
+                            const { error: skipError } = await db.rpc("skip_qualification_lead_field", {
+                                p_request_id: request.id, p_message_id: leadFieldTurnMessageId(messageId, key),
+                                p_field_key: key,
+                            });
+                            if (skipError) throw skipError;
+                        }
+                        if (capturedAny) await recordQualifiedBranch(request.id);
+                        const refreshed = (await getRequest(request.id)) || request;
+                        const nextStep = await presentLeadStep(refreshed, false, "Gracias. Para continuar, aún necesito:");
+                        if (nextStep.action !== "ask_field") return json(nextStep);
+                        const firstMissing = (await leadFieldProgress(refreshed)).nextField;
+                        return json({ ...nextStep,
+                            prompt: skip && !capturedAny && firstMissing ? requiredFieldExplanation(firstMissing) : undefined,
+                            error: errors.length ? errors.join(" ") : undefined });
+                    }
                     if (nextField) {
                         const skip = wantsToDeclineField(message);
                         const country = await resolveBusinessCountry();
@@ -1042,7 +1159,7 @@ serve(async (req) => {
                                     source_message_id: messageId, source: "chat", prompt_version_id: request.prompt_version_id,
                                 });
                                 return json({ stage, requestId: request.id, action: "ask_field", bookingAllowed: false,
-                                    error: `${optionalError} Es opcional: si prefiere no darlo, escriba "no".`,
+                                    error: optionalError,
                                     field: await presentField(request, nextField) });
                             }
                         }

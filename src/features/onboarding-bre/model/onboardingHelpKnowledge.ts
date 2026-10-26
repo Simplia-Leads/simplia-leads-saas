@@ -124,9 +124,16 @@ const factEntries: HelpEntry[] = [
     {
         id: "activation",
         question: "¿Cuándo se activa mi asistente?",
-        answer: "Cuando completes las conexiones obligatorias, nuestro equipo hace la configuración final y te avisamos por correo cuando tu asistente esté activo.",
+        answer: "En la prueba gratuita, apenas creas tu asistente. En un plan, cuando conectas tu clave de OpenAI (es lo único obligatorio). Después nuestro equipo hace la configuración final y te avisamos por correo cuando tu asistente esté activo.",
         stages: ["connect", "generate"],
         keywords: ["activa", "activar", "cuando", "listo", "funciona"],
+    },
+    {
+        id: "email-optional",
+        question: "¿Tengo que conectar mi correo y calendario?",
+        answer: "No es obligatorio. Sin correo, tu asistente igual agenda y guarda cada cita o reunión en tu dashboard, pero no crea el evento ni el enlace de la reunión, y no se envían correos (ni la confirmación al cliente ni tus avisos). Lo conectas cuando quieras en Integraciones → Correo y Calendario. En la prueba gratuita el correo se habilita al elegir un plan.",
+        stages: ["connect"],
+        keywords: ["correo", "gmail", "outlook", "calendario", "obligatorio", "opcional", "despues", "prueba"],
     },
     {
         id: "secrets",

@@ -67,10 +67,13 @@ export const QualifyingConversationPreview = ({
                 { from: "client" as const, text: step.answer || "La respuesta del cliente aparecerá aquí." },
             ]),
             { from: "bot", text: resultMessage(route.result, objective) },
-            ...askedData.flatMap((field) => [
-                { from: "bot" as const, text: `¿Me compartes tu ${field.label.trim().toLowerCase()}?${field.required ? "" : " (opcional)"}` },
+            // Todos los datos en un solo mensaje y sin «opcional», igual que el asistente real.
+            ...(askedData.length ? [
+                { from: "bot" as const, text: askedData.length === 1
+                    ? `¿Me compartes tu ${askedData[0].label.trim().toLowerCase()}?`
+                    : ["Para continuar, compártame por favor:", ...askedData.map((field) => `• ${field.label.trim()}`)].join("\n") },
                 { from: "client" as const, text: "…" },
-            ]),
+            ] : []),
         ]
         : [
             { from: "client", text: "Hola, quisiera conocer sus opciones." },

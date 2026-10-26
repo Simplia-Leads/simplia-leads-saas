@@ -78,6 +78,12 @@ Contra el negocio de prueba «Clínica Buena Vida», con sesión real de su due�
 
 Revisando el editor con la configuración real de PRODESEG, el negocio pidió: (1) que «Editar datos generales» se abra en el centro y con secciones, no como panel lateral → `GeneralLeadFieldsSheet` se reemplazó por `GeneralLeadFieldsDialog`; (2) solo tres tipos de respuesta → se quitó el atajo «Sí / No» de `QuestionWizard`; (3) en el paso 4 de 4, un «Agregar otro dato» que abra una interfaz para crearlo → ventana «Nuevo dato para «X»» en `ExitLeadFieldsPanel`, con la píldora «Obligatorio / Opcional» por dato; (4) el desplegable «Seguro de Vida / Hogar…» no se entendía → botones «Copiar los datos extra de «X»» con explicación. Solo interfaz: sin cambios de backend, migraciones ni prompt. **En producción desde el 2026-10-26** (commit `4571dfb`, versión del Worker `d0f5535c`). Se desplegó a mano con `wrangler deploy` porque el push a `main` no disparó Workers Builds: GitHub mostraba 0 check-runs para ese commit diez minutos después, en medio de cortes de conexión con `api.github.com`. Si un push no aparece en `simplialeads.com` en un par de minutos, revisar los check-runs del commit antes de esperar más. Verificado en Chromium sobre el dev server (Clínica Buena Vida, escrituras bloqueadas por red): ventana centrada con 4 secciones, exactamente 3 tipos de respuesta, desplegable viejo ausente, 6 botones de copia en 3 rutas, dato «Placa del vehículo» creado como obligatorio y visible en la vista simulada, sin errores de la app.
 
+### 7.3 Paso 4 plegable y sin copiar (2026-10-26, tercera vuelta)
+
+- Se quitó el bloque «¿Esta respuesta necesita los mismos datos extra que otra?…».
+- Cada respuesta que va a la agenda se pliega, con la primera abierta; la frase «Cuando alguien llegue por…» se ve siempre.
+- La vista previa pide todos los datos en una sola burbuja y sin «(opcional)», igual que el asistente real (`CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md` §3).
+
 ## 8. Pendiente
 
 - **Conversación real** que confirme que un dato de ruta solo se pide en su rama: la hace el usuario por su cuenta (exige el «aprobado» de costo de `docs/qa/BATERIA_CONVERSACIONAL.md`).

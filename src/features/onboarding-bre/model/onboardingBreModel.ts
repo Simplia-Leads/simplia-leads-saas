@@ -951,40 +951,56 @@ export interface ConnectStepIntegrationsStatus {
 // no hace publicidad en Meta quedaba bloqueado sin poder entrar nunca al
 // dashboard. Se configuran cuando el negocio quiera desde /integraciones, que
 // pasó a ser el único lugar donde se cambian.
-// Las obligatorias van primero a propósito: el acordeón del paso abre por la
-// primera pendiente, y no debe mandar al negocio a una tarjeta que puede saltarse.
+// Desde 2026-10-26 el cierre depende del plan:
+// - Prueba: correo y calendario quedan bloqueados (la prueba no agenda de
+//   verdad) y la clave de OpenAI la pone Simplia, así que solo quedan Telegram y
+//   Sitio web, los dos opcionales.
+// - Pago: el correo es OPCIONAL (sin él el agendamiento se guarda en el
+//   dashboard sin evento ni correos), la clave propia de OpenAI es la única
+//   obligatoria, y los avisos solo aparecen si ya conectó un correo que los envíe.
+// Las obligatorias van primero: la navegación salta a la primera pendiente.
 export const buildConnectStepRequirements = (
     status: ConnectStepIntegrationsStatus,
     objective: BreOperationalObjective | null | undefined,
-    options: { requireOpenAiBot?: boolean } = {},
+    options: { planTier?: "trial" | "paid" } = {},
 ): ConnectStepRequirement[] => {
-    const requirements: ConnectStepRequirement[] = [{
-        key: "emailCalendar",
-        label: "Correo y calendario del negocio",
-        done: isEmailCalendarIntegrationSatisfied(status, objective),
-        optional: false,
-    }, {
-        key: "telegram",
-        label: "Telegram",
-        done: Boolean(status.pendingTelegramConfigured),
-        optional: true,
-    }, {
-        key: "website",
-        label: "Sitio web",
-        done: Boolean(status.pendingWebsiteConfigured),
-        optional: true,
-    },
-    {
-        key: "notifications",
-        label: "Correos de notificación",
-        done: status.notificationsConfigured,
-        optional: false,
-    }];
-    if (options.requireOpenAiBot !== false) {
-        requirements.push({ key: "openaiBot", label: "API key de OpenAI", done: status.openaiBotConfigured, optional: false });
+    if (options.planTier === "trial") {
+        return [{
+            key: "telegram",
+            label: "Telegram",
+            done: Boolean(status.pendingTelegramConfigured),
+            optional: true,
+        }, {
+            key: "website",
+            label: "Sitio web",
+            done: Boolean(status.pendingWebsiteConfigured),
+            optional: true,
+        }];
+    }
+    const requirements: ConnectStepRequirement[] = [
+        { key: "openaiBot", label: "API key de OpenAI", done: status.openaiBotConfigured, optional: false },
+        {
+            key: "emailCalendar",
+            label: "Correo y calendario del negocio",
+            done: isEmailCalendarIntegrationSatisfied(status, objective),
+            optional: true,
+        },
+    ];
+    if (isEmailProviderConnected(status)) {
+        requirements.push({
+            key: "notifications",
+            label: "Correos de notificación",
+            done: status.notificationsConfigured,
+            optional: true,
+        });
     }
     return requirements;
 };
+
+/** El proveedor activo de correo está conectado: sin él no sale ningún correo (ni avisos). */
+export const isEmailProviderConnected = (
+    status: Pick<ConnectStepIntegrationsStatus, "googleCalendarConfigured" | "microsoftConfigured" | "emailProvider">,
+): boolean => isProviderConnected(status, status.emailProvider);
 
 const isProviderConnected = (
     status: Pick<ConnectStepIntegrationsStatus, "googleCalendarConfigured" | "microsoftConfigured">,
