@@ -118,6 +118,11 @@ Nunca se muestra la fórmula.
 
 **Parametrizable.** Para cambiar precios, modelo o supuestos (por ejemplo, si el bot de n8n cambia de modelo), se escribe la fila `billing_settings` con la clave `bot_cost_estimate`. Ejemplo: `{"model":"gpt-4.1-mini","inputUsdPerMillion":0.4,"cachedInputUsdPerMillion":0.1,"outputUsdPerMillion":1.6,"leadMultiplier":1.5}`. No hay que redesplegar. Los valores que falten o no sean números válidos usan los de `DEFAULT_BOT_COST_PRICING`.
 
+**Moneda y formato.** El costo se muestra con formato de moneda real: «$0,0026» por mensaje y «$2,60 por cada 1.000 mensajes»; «≈ $0,027» por lead y «$2,73 por cada 100 leads». Ya no se muestran centavos sueltos («0,2 ctv»).
+- Hay un selector de moneda: USD, EUR, MXN, COP, PEN, CLP, ARS, GTQ, DOP y BOB. La elección se guarda en el navegador (`sl-cost-currency`).
+- Las tasas viajan en la respuesta (`exchangeRates`) y se cambian en `billing_settings.bot_cost_estimate.exchangeRates`, en unidades por 1 USD, sin redesplegar. Para agregar una moneda basta con su código de 3 letras.
+- La tarjeta avisa que OpenAI cobra en dólares y que la conversión es aproximada.
+
 **Medido en vivo (2026-10-26):**
 - PRODESEG: 0,25 ctv por mensaje y ≈ 3,0 ctv por lead (7 a 9 mensajes).
 - Estudio Contable Horizonte: 0,26 ctv y ≈ 2,7 ctv.

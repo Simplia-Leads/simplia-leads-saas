@@ -33,6 +33,13 @@ export type BotCostPricing = {
     catalogContextTokensPerMessage: number;
     /** Margen sobre el promedio de mensajes (repreguntas, dudas, correcciones). */
     leadMultiplier: number;
+    /** Unidades de cada moneda por 1 USD, para mostrar el costo en la moneda que elija el negocio. */
+    exchangeRates: Record<string, number>;
+};
+
+/** Tasas aproximadas por defecto; se actualizan en billing_settings.bot_cost_estimate.exchangeRates. */
+export const DEFAULT_EXCHANGE_RATES: Record<string, number> = {
+    USD: 1, EUR: 0.92, MXN: 18.5, COP: 4000, PEN: 3.75, CLP: 950, ARS: 1000, GTQ: 7.7, DOP: 60, BOB: 6.9,
 };
 
 export const DEFAULT_BOT_COST_PRICING: BotCostPricing = {
@@ -46,6 +53,7 @@ export const DEFAULT_BOT_COST_PRICING: BotCostPricing = {
     historyTokensPerMessage: 700,
     catalogContextTokensPerMessage: 500,
     leadMultiplier: 1.5,
+    exchangeRates: DEFAULT_EXCHANGE_RATES,
 };
 
 /** Solo números finitos y no negativos sobrescriben los valores por defecto. */
@@ -54,10 +62,19 @@ export const resolveBotCostPricing = (raw: unknown): BotCostPricing => {
     const pricing = { ...DEFAULT_BOT_COST_PRICING };
     for (const key of Object.keys(DEFAULT_BOT_COST_PRICING) as Array<keyof BotCostPricing>) {
         const value = source[key];
-        if (key === "model") {
+        if (key === "exchangeRates") {
+            const rates: Record<string, number> = { ...DEFAULT_EXCHANGE_RATES };
+            if (value && typeof value === "object") {
+                for (const [code, rate] of Object.entries(value as Record<string, unknown>)) {
+                    if (/^[A-Z]{3}$/.test(code) && typeof rate === "number" && Number.isFinite(rate) && rate > 0) rates[code] = rate;
+                }
+            }
+            rates.USD = 1;
+            pricing.exchangeRates = rates;
+        } else if (key === "model") {
             if (typeof value === "string" && value.trim()) pricing.model = value.trim();
         } else if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
-            (pricing as Record<string, number | string>)[key] = value;
+            (pricing as unknown as Record<string, number | string>)[key] = value;
         }
     }
     pricing.cacheHitRatio = Math.min(1, pricing.cacheHitRatio);
@@ -113,6 +130,7 @@ export type BotCostEstimate = {
     qualifyingQuestions: { shortest: number; longest: number };
     hasCatalog: boolean;
     recommendations: string[];
+    exchangeRates: Record<string, number>;
 };
 
 /**
@@ -160,5 +178,6 @@ export const estimateBotCost = (input: BotCostInput, pricing: BotCostPricing = D
         qualifyingQuestions,
         hasCatalog: input.hasCatalog,
         recommendations,
+        exchangeRates: pricing.exchangeRates,
     };
 };

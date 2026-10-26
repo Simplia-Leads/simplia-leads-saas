@@ -15,6 +15,8 @@ export type BotCostEstimate = {
     qualifyingQuestions: { shortest: number; longest: number };
     hasCatalog: boolean;
     recommendations: string[];
+    /** Unidades de cada moneda por 1 USD (billing_settings.bot_cost_estimate.exchangeRates). */
+    exchangeRates?: Record<string, number>;
 };
 
 /** Sin projectId se usa el asistente del negocio de la sesión (app ya activa). */

@@ -79,3 +79,12 @@ test("recommendations follow what drives the cost", () => {
     assert.equal(light.recommendations.length, 1);
     assert.match(light.recommendations[0], /liviana/);
 });
+
+test("exchange rates are overridable, USD stays 1 and invalid codes are ignored", () => {
+    const pricing = cost.resolveBotCostPricing({ exchangeRates: { MXN: 20, usd: 5, EUR: -1, USD: 3 } });
+    assert.equal(pricing.exchangeRates.MXN, 20);
+    assert.equal(pricing.exchangeRates.USD, 1);
+    assert.equal(pricing.exchangeRates.EUR, cost.DEFAULT_EXCHANGE_RATES.EUR);
+    assert.equal(pricing.exchangeRates.usd, undefined);
+    assert.equal(cost.estimateBotCost({ promptChars: 1000, hasCatalog: false, catalogItems: 0, tree: null }, pricing).exchangeRates.MXN, 20);
+});
