@@ -4,7 +4,7 @@
 |---|---|
 | Versión | 1.0 |
 | Fecha | 2026-10-26 |
-| Estado | 2026-10-26: **n8n aplicado en producción** (citas y reuniones, `verify:n8n` 117/117) y **PRODESEG restaurado**. **Pendiente**: desplegar las 5 funciones (el clasificador de permisos bloqueó `--no-verify-jwt`) y después el frontend, que depende de ellas. |
+| Estado | **En producción desde el 2026-10-26**: n8n (citas y reuniones, `verify:n8n` 117/117), las 5 funciones (`qualification-runtime-api` v29, `onboarding-bre-api` v157, `organization-integrations-api` v139 —desplegada por el usuario desde su terminal porque el clasificador de permisos la bloqueaba—, callbacks de Google v54 y Microsoft v9, todas con `verify_jwt = false`) y el frontend (`22b1333`, verificado en `simplialeads.com`). PRODESEG restaurado. |
 | Alcance | Onboarding (`ConnectStep`), `/integraciones?tab=correo`, aviso en la app, `request_activation`, regreso de OAuth, motor de calificación (`qualification-runtime-api`), compilador de prompt y workflows `citas`/`reuniones`. |
 
 ## 1. Qué cambió para el negocio
