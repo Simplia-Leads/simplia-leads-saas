@@ -4292,6 +4292,16 @@ serve(async (req) => {
             if (maxRedemptions !== null && (!Number.isInteger(maxRedemptions) || maxRedemptions <= 0)) {
                 return jsonResponse({ ok: false, error: "max_redemptions debe ser un entero positivo." }, { status: 400 });
             }
+            const onboardingPriceUsd = body.onboarding_price_usd !== undefined && body.onboarding_price_usd !== null
+                ? Number(body.onboarding_price_usd) : null;
+            const recurringPlanDiscountPercent = body.recurring_plan_discount_percent !== undefined
+                ? Number(body.recurring_plan_discount_percent) : 0;
+            if (onboardingPriceUsd !== null && (!Number.isFinite(onboardingPriceUsd) || onboardingPriceUsd < 0)) {
+                return jsonResponse({ ok: false, error: "onboarding_price_usd debe ser un número mayor o igual a 0." }, { status: 400 });
+            }
+            if (!Number.isFinite(recurringPlanDiscountPercent) || recurringPlanDiscountPercent < 0 || recurringPlanDiscountPercent > 100) {
+                return jsonResponse({ ok: false, error: "recurring_plan_discount_percent debe estar entre 0 y 100." }, { status: 400 });
+            }
 
             // Guarda las fechas TAL COMO las manda el frontend (sin convertir
             // a ISO todavía) — el hash de step-up se calcula sobre este mismo
@@ -4300,6 +4310,9 @@ serve(async (req) => {
             // conversión a ISO justo antes de insertar.
             const payload = {
                 code, label, discount_type: discountType, value, applies_to: appliesTo,
+                onboarding_price_usd: onboardingPriceUsd,
+                onboarding_fee_option_code: onboardingPriceUsd !== null ? "single" : null,
+                recurring_plan_discount_percent: recurringPlanDiscountPercent,
                 starts_at: body.starts_at ? cleanText(body.starts_at) : null,
                 ends_at: body.ends_at ? cleanText(body.ends_at) : null,
                 max_redemptions: maxRedemptions,

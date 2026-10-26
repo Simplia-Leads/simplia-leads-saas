@@ -127,9 +127,13 @@ export interface CheckoutCatalog {
 
 export interface CheckoutDiscountTerms {
     code: string;
+    label: string;
     discountType: "percent" | "fixed_amount";
     value: number;
     appliesTo: "onboarding" | "subscription" | "annual" | "initial_total";
+    onboardingPriceUsd: number | null;
+    onboardingFeeOptionCode: string | null;
+    recurringPlanDiscountPercent: number;
 }
 
 export interface PaymentProofSummary {

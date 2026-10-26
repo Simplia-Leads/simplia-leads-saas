@@ -988,7 +988,13 @@ const resolveActiveDiscount = async (supabase: SupabaseClient, discountCode: str
         .or(`ends_at.is.null,ends_at.gte.${nowIso}`)
         .maybeSingle();
     if (discountError) throw new Error(discountError.message);
-    return (discountRow as UnknownRecord | null) ?? null;
+    const typedDiscount = (discountRow as UnknownRecord | null) ?? null;
+    if (!typedDiscount) return null;
+    const maxRedemptions = typedDiscount.max_redemptions === null || typedDiscount.max_redemptions === undefined
+        ? null
+        : asNumber(typedDiscount.max_redemptions);
+    if (maxRedemptions !== null && asNumber(typedDiscount.redeemed_count) >= maxRedemptions) return null;
+    return typedDiscount;
 };
 
 const getCheckoutCatalog = async (supabase: SupabaseClient, discountCode = "") => {
@@ -1017,9 +1023,15 @@ const getCheckoutCatalog = async (supabase: SupabaseClient, discountCode = "") =
         discount: discountRow
             ? {
                 code: cleanText(discountRow.code),
+                label: cleanText(discountRow.label),
                 discountType: cleanText(discountRow.discount_type),
                 value: asNumber(discountRow.value),
                 appliesTo: cleanText(discountRow.applies_to) || "initial_total",
+                onboardingPriceUsd: discountRow.onboarding_price_usd === null || discountRow.onboarding_price_usd === undefined
+                    ? null
+                    : asNumber(discountRow.onboarding_price_usd),
+                onboardingFeeOptionCode: cleanText(discountRow.onboarding_fee_option_code) || null,
+                recurringPlanDiscountPercent: asNumber(discountRow.recurring_plan_discount_percent),
             }
             : null,
     };
@@ -1087,21 +1099,37 @@ const createCheckoutIntent = async (
     const planAnnualDiscount = asNumber((plan as UnknownRecord).annual_discount_percent, asNumber(annualSettings.default_discount_percent));
     const annualDiscountPercent = billingCycle === "annual" ? planAnnualDiscount : 0;
     const annualPrice = asNumber((plan as UnknownRecord).annual_price_usd) || money(monthlyPrice * 12 * (1 - annualDiscountPercent / 100));
-    const subscriptionAmount = billingCycle === "annual" ? annualPrice : monthlyPrice;
-    const onboardingAmount = asNumber(fee.amount_usd);
-    const onboardingTax = fee.plus_iva === true ? money(onboardingAmount * ivaRate) : 0;
+    const listSubscriptionAmount = billingCycle === "annual" ? annualPrice : monthlyPrice;
+    const listOnboardingAmount = asNumber(fee.amount_usd);
 
     let discount: UnknownRecord | null = null;
-    let discountAmount = 0;
     if (discountCode) {
         discount = await resolveActiveDiscount(supabase, discountCode);
-        if (!discount) throw new Error("El descuento no existe o no está activo.");
+        if (!discount) throw new Error("El descuento no existe, no está activo o agotó sus usos.");
+        const requiredFeeCode = cleanText(discount.onboarding_fee_option_code);
+        if (requiredFeeCode && cleanText(fee.code) !== requiredFeeCode) {
+            throw new Error("Este código promocional requiere la modalidad de onboarding indicada en la oferta.");
+        }
+    }
+
+    const recurringPlanDiscountPercent = Math.min(100, Math.max(0, asNumber(discount?.recurring_plan_discount_percent)));
+    const recurringDiscountAmount = money(listSubscriptionAmount * recurringPlanDiscountPercent / 100);
+    const subscriptionAmount = money(listSubscriptionAmount - recurringDiscountAmount);
+    const onboardingPriceOverride = discount?.onboarding_price_usd;
+    const onboardingAmount = onboardingPriceOverride === null || onboardingPriceOverride === undefined
+        ? listOnboardingAmount
+        : money(Math.max(0, Math.min(listOnboardingAmount, asNumber(onboardingPriceOverride))));
+    const onboardingDiscountAmount = money(listOnboardingAmount - onboardingAmount);
+    const onboardingTax = fee.plus_iva === true ? money(onboardingAmount * ivaRate) : 0;
+
+    let legacyDiscountAmount = 0;
+    if (discount) {
         const base = cleanText(discount.applies_to) === "onboarding"
             ? onboardingAmount
             : cleanText(discount.applies_to) === "subscription" || cleanText(discount.applies_to) === "annual"
                 ? subscriptionAmount
                 : subscriptionAmount + onboardingAmount + onboardingTax;
-        discountAmount = cleanText(discount.discount_type) === "percent"
+        legacyDiscountAmount = cleanText(discount.discount_type) === "percent"
             ? money(base * asNumber(discount.value) / 100)
             : money(Math.min(base, asNumber(discount.value)));
     }
@@ -1111,8 +1139,9 @@ const createCheckoutIntent = async (
         if (redemptionError) console.error("No se pudo incrementar redeemed_count:", redemptionError.message);
     }
 
-    const total = money(Math.max(0, subscriptionAmount + onboardingAmount + onboardingTax - discountAmount));
-    const subtotal = money(Math.max(0, subscriptionAmount + onboardingAmount - discountAmount));
+    const total = money(Math.max(0, subscriptionAmount + onboardingAmount + onboardingTax - legacyDiscountAmount));
+    const subtotal = money(Math.max(0, subscriptionAmount + onboardingAmount - legacyDiscountAmount));
+    const totalDiscountAmount = money(recurringDiscountAmount + onboardingDiscountAmount + legacyDiscountAmount);
     const token = randomToken();
     const tokenHash = await sha256Hex(token);
 
@@ -1129,7 +1158,22 @@ const createCheckoutIntent = async (
             onboarding_fee_option_code: cleanText(fee.code),
             onboarding_fee_snapshot: toJson(fee),
             discount_id: discount ? cleanText(discount.id) || null : null,
-            discount_snapshot: toJson(discount ? { code: discount.code, label: discount.label, amount_usd: discountAmount, type: discount.discount_type, value: discount.value } : {}),
+            discount_snapshot: toJson(discount ? {
+                code: discount.code,
+                label: discount.label,
+                amount_usd: totalDiscountAmount,
+                legacy_amount_usd: legacyDiscountAmount,
+                type: discount.discount_type,
+                value: discount.value,
+                applies_to: discount.applies_to,
+                onboarding_price_usd: onboardingAmount,
+                onboarding_list_price_usd: listOnboardingAmount,
+                onboarding_fee_option_code: cleanText(fee.code),
+                recurring_plan_discount_percent: recurringPlanDiscountPercent,
+                recurring_duration: recurringPlanDiscountPercent > 0 ? "lifetime" : "none",
+                initial_subscription_list_price_usd: listSubscriptionAmount,
+                initial_subscription_price_usd: subscriptionAmount,
+            } : {}),
             annual_discount_percent: annualDiscountPercent,
             business_name: businessName,
             tax_id: taxId,
@@ -1145,7 +1189,9 @@ const createCheckoutIntent = async (
             metadata: {
                 subscription_amount_usd: subscriptionAmount,
                 onboarding_amount_usd: onboardingAmount,
-                discount_amount_usd: discountAmount,
+                discount_amount_usd: totalDiscountAmount,
+                recurring_discount_amount_usd: recurringDiscountAmount,
+                onboarding_discount_amount_usd: onboardingDiscountAmount,
             },
         })
         .select("*")

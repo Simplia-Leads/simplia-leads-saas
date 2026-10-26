@@ -84,15 +84,15 @@ Esta es la pregunta más directa que se hizo, así que la respuesta va primero y
 - **Cifra honesta: del orden de 20 negocios de tráfico típico por worker**, no 30-60. Hoy (5 negocios de prueba, 1.7 + 0.4 ejecuciones/hora) están al **1-3% de esa capacidad pico**, no al 0.1% como sugería un cálculo más optimista sin corregir por hora pico ni por utilización máxima operable.
 
 **El cuello de botella real no es n8n.** Orden de quién se satura primero al crecer:
-1. ~~OpenAI TPM compartido~~ — **descartado tras verificar la arquitectura real**: `openai_api_key_bot` es una clave **por negocio**, que cada cliente crea y paga en su propia cuenta de OpenAI (documentado en CLAUDE.md, confirmado que desde 2026-07-31 no queda ninguna credencial de OpenAI compartida en los workflows). No hay techo de TPM compartido entre tenants — cada uno tiene el suyo, aislado. Sigue siendo un límite *por negocio* individual (uno muy conversacional podría chocar con su propio tier), pero no es un riesgo de colapso de plataforma.
+1. ~~OpenAI TPM compartido~~ — **descartado tras verificar la arquitectura real**: `openai_api_key_bot` es una clave **por negocio**. Simplia financia una temporal durante la demo y cada cliente crea y paga la suya al contratar. Desde 2026-07-31 no queda ninguna credencial OpenAI fija compartida en los workflows. No hay un único techo de TPM entre tenants: cada clave conserva su límite por negocio.
 2. Chatwoot (instancia única) y los tiers de mensajería de WhatsApp por número de negocio.
 3. Gmail del negocio para el envío de correos del bot — techo de producto (cuota diaria de envío), no de infraestructura.
-4. Postgres de n8n, por volumen de filas de `execution_data` (158-169 nodos por ejecución).
+4. Postgres de n8n, por volumen de filas de `execution_data` (los snapshots versionados actuales tienen 189 nodos en Citas y 191 en Reuniones).
 5. **Slots del worker de n8n — el último de la lista, y el más barato y rápido de escalar** (subir réplicas es un ajuste de configuración, no una migración).
 
 ## 4. Decisión: NO migrar fuera de n8n ahora — con umbrales para reabrirlo
 
-**Por qué no ahora**: el modo cola ya está desplegado y escala horizontalmente sin reescribir nada; el uso de CPU es 0.7%; los dos workflows del bot son ~327 nodos de lógica de negocio verificada en producción — reescribirlos es un riesgo grande sin beneficio medible con la carga actual.
+**Por qué no ahora**: el modo cola ya está desplegado y escala horizontalmente sin reescribir nada; el uso de CPU es 0.7%; los dos workflows del bot suman 380 nodos en los snapshots versionados actuales — reescribirlos es un riesgo grande sin beneficio medible con la carga actual.
 
 **El argumento real a favor de salir de n8n nunca fue el rendimiento — es la seguridad del cambio y el aislamiento entre tenants.** Es un workflow único, compartido por todos los negocios, sin tests automatizados, sin entorno de staging, sin despliegue canario. Un edit que rompe algo rompe a todos los negocios a la vez. Y todo el multi-tenant se apoya en que cada uno de los ~22 nodos Postgres del flujo filtre correctamente por la organización que resolvió `Resolve Business` — si alguno no lo hiciera, sería fuga de datos entre negocios, no solo un bug de disponibilidad.
 
@@ -109,9 +109,9 @@ Esta es la pregunta más directa que se hizo, así que la respuesta va primero y
 
 | | **A. Quedarse en n8n, ajustar config** | **B. Patrón estrangulador (parcial)** | **C. Migrar todo a backend propio** |
 |---|---|---|---|
-| **Qué es** | Mantener los 2 workflows, aplicar los ajustes de §7 (timeouts, healthcheck, exportar JSON a git) | Sacar RAG + efectos externos (Gmail/Calendar/CAPI) a un servicio propio con idempotencia; n8n sigue orquestando el resto | Reescribir los 327 nodos como backend (Node/Python) con tests, staging, despliegue por tenant |
+| **Qué es** | Mantener los 2 workflows, aplicar los ajustes de §7 (timeouts, healthcheck, exportar JSON a git) | Sacar RAG + efectos externos (Gmail/Calendar/CAPI) a un servicio propio con idempotencia; n8n sigue orquestando el resto | Reescribir los 380 nodos actuales como backend (Node/Python) con tests, staging, despliegue por tenant |
 | **Esfuerzo** | Bajo (días) | Medio (semanas) | Alto (meses) — el equivalente a reconstruir el producto conversacional entero |
-| **Riesgo de la migración en sí** | Ninguno (no se toca el flujo) | Bajo-medio, incremental y reversible por pieza | Alto — 327 nodos de lógica de negocio probada en producción, sin red de pruebas automatizada hoy |
+| **Riesgo de la migración en sí** | Ninguno (no se toca el flujo) | Bajo-medio, incremental y reversible por pieza | Alto — 380 nodos de lógica de negocio probada en producción, sin red de pruebas automatizada hoy |
 | **Costo de infraestructura** | ~$15-25/mes (igual + healthcheck/timeouts) | +1 servicio pequeño (~$10-20/mes) | Backend propio + posible mantener n8n para lo que quede (probablemente **más** caro en infra, y bastante más en ingeniería) |
 | **Resuelve el cuello de botella real (§3)** | No lo necesita — el cuello de botella no es n8n | Parcialmente (aísla lo que más varía) | Sí, pero para un problema que hoy no existe |
 | **Resuelve el problema real (cambio inseguro, sin tests)** | No | Parcialmente | Sí, si se construye con tests/staging desde el inicio |

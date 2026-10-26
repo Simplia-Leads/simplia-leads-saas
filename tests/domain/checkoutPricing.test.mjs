@@ -126,3 +126,51 @@ test("anual con descuento del plan derivado + descuento sobre 'annual'", () => {
     assert.equal(c.subtotalUsd, 6136.28); // 5929.2 + 800 - 592.92
     assert.equal(c.totalUsd, 6256.28); // 6136.28 + 120
 });
+
+test("promoción compuesta: onboarding 800→300 y 15% permanente en Starter mensual", () => {
+    const c = computeCheckoutCharges({
+        billingCycle: "monthly",
+        monthlyPriceUsd: 149,
+        onboardingFee: SINGLE_FEE,
+        ivaRate: IVA,
+        discount: {
+            discountType: "fixed_amount",
+            value: 0,
+            appliesTo: "initial_total",
+            onboardingPriceUsd: 300,
+            recurringPlanDiscountPercent: 15,
+        },
+    });
+    assert.equal(c.listSubscriptionAmountUsd, 149);
+    assert.equal(c.subscriptionAmountUsd, 126.65);
+    assert.equal(c.recurringDiscountAmountUsd, 22.35);
+    assert.equal(c.listOnboardingAmountUsd, 800);
+    assert.equal(c.onboardingAmountUsd, 300);
+    assert.equal(c.onboardingDiscountAmountUsd, 500);
+    assert.equal(c.taxUsd, 45); // IVA se recalcula sobre el precio promocional real, no sobre $800.
+    assert.equal(c.discountAmountUsd, 522.35);
+    assert.equal(c.totalUsd, 471.65);
+});
+
+test("promoción compuesta se suma al ahorro anual del plan sin descontar dos veces el onboarding", () => {
+    const c = computeCheckoutCharges({
+        billingCycle: "annual",
+        monthlyPriceUsd: 549,
+        annualDiscountPercent: 10,
+        onboardingFee: SINGLE_FEE,
+        ivaRate: IVA,
+        discount: {
+            discountType: "fixed_amount",
+            value: 0,
+            appliesTo: "initial_total",
+            onboardingPriceUsd: 300,
+            recurringPlanDiscountPercent: 15,
+        },
+    });
+    assert.equal(c.listSubscriptionAmountUsd, 5929.2); // ya incluye el 10% anual del plan
+    assert.equal(c.recurringDiscountAmountUsd, 889.38);
+    assert.equal(c.subscriptionAmountUsd, 5039.82);
+    assert.equal(c.onboardingAmountUsd, 300);
+    assert.equal(c.taxUsd, 45);
+    assert.equal(c.totalUsd, 5384.82);
+});

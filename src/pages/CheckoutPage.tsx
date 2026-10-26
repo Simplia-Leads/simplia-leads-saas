@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Building2, Check, CreditCard, FileText, Loader2, Mail, MapPin, MessageCircle, Phone, Receipt, ShieldCheck, Target, Upload } from "lucide-react";
+import { ArrowRight, Building2, Check, CreditCard, FileText, Loader2, Mail, MapPin, MessageCircle, Phone, Receipt, ShieldCheck, Tag, Target, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -96,8 +96,9 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
     const isTrialConversion = mode === "trial";
     const { accessState, refreshAccessState } = useAuth();
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const discountCode = searchParams.get("discount")?.trim() || "";
+    const [discountDraft, setDiscountDraft] = useState(discountCode);
     const catalogQuery = useQuery({
         queryKey: ["payments-onboarding", "catalog", discountCode],
         queryFn: () => paymentsOnboardingClient.getCheckoutCatalog(discountCode),
@@ -155,7 +156,12 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
         if (!catalog) return;
         const popular = catalog.plans.find((plan) => plan.isPopular) ?? catalog.plans[0];
         if (popular) setSelectedPlanCode((current) => current || popular.code);
-        if (catalog.onboardingFeeOptions[0]) setSelectedFeeCode((current) => current || catalog.onboardingFeeOptions[0].code);
+        const requiredFeeCode = catalog.discount?.onboardingFeeOptionCode;
+        if (requiredFeeCode && catalog.onboardingFeeOptions.some((fee) => fee.code === requiredFeeCode)) {
+            setSelectedFeeCode(requiredFeeCode);
+        } else if (catalog.onboardingFeeOptions[0]) {
+            setSelectedFeeCode((current) => current || catalog.onboardingFeeOptions[0].code);
+        }
     }, [catalog]);
 
     useEffect(() => {
@@ -184,7 +190,13 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
             onboardingFee: { amountUsd: currentFee.amountUsd, plusIva: currentFee.plusIva },
             ivaRate: catalog?.ivaRate ?? 0.15,
             discount: catalog?.discount
-                ? { discountType: catalog.discount.discountType, value: catalog.discount.value, appliesTo: catalog.discount.appliesTo }
+                ? {
+                    discountType: catalog.discount.discountType,
+                    value: catalog.discount.value,
+                    appliesTo: catalog.discount.appliesTo,
+                    onboardingPriceUsd: catalog.discount.onboardingPriceUsd,
+                    recurringPlanDiscountPercent: catalog.discount.recurringPlanDiscountPercent,
+                }
                 : null,
         });
     }, [currentPlan, currentFee, billingCycle, catalog?.ivaRate, catalog?.discount]);
@@ -374,6 +386,14 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
         openStepAndScroll(step);
     };
 
+    const applyDiscountCode = () => {
+        const nextCode = discountDraft.trim().toUpperCase();
+        const nextParams = new URLSearchParams(searchParams);
+        if (nextCode) nextParams.set("discount", nextCode);
+        else nextParams.delete("discount");
+        setSearchParams(nextParams, { replace: true });
+    };
+
     /** "Continuar": valida sólo ese paso y abre el siguiente. */
     const continueFromStep = (step: CheckoutStepId) => {
         const pending = missingRequirements.find((requirement) => requirement.step === step);
@@ -462,6 +482,8 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                             <div className="grid gap-4 md:grid-cols-3">
                                 {catalog.plans.map((plan) => {
                                     const selected = plan.code === selectedPlanCode;
+                                    const recurringPercent = catalog.discount?.recurringPlanDiscountPercent ?? 0;
+                                    const promotionalMonthlyPrice = Math.round(plan.monthlyPriceUsd * (1 - recurringPercent / 100) * 100) / 100;
                                     return (
                                         <button
                                             key={plan.code}
@@ -473,7 +495,14 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                                 <span className="font-display text-lg font-bold">{plan.name}</span>
                                                 {selected && <Check className="h-5 w-5 text-primary" />}
                                             </div>
-                                            <p className="mt-2 font-display text-3xl font-extrabold">{money.format(plan.monthlyPriceUsd)}</p>
+                                            {recurringPercent > 0 ? (
+                                                <div className="mt-2">
+                                                    <p className="text-sm text-muted-foreground line-through">{money.format(plan.monthlyPriceUsd)}</p>
+                                                    <p className="font-display text-3xl font-extrabold text-emerald-700">{money.format(promotionalMonthlyPrice)}</p>
+                                                </div>
+                                            ) : (
+                                                <p className="mt-2 font-display text-3xl font-extrabold">{money.format(plan.monthlyPriceUsd)}</p>
+                                            )}
                                             <p className="text-xs text-muted-foreground">mensual · IVA incluido</p>
                                             <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                                                 <span>{numberFormatter.format(plan.includedQualifiedLeads)} SQLs</span>
@@ -506,12 +535,56 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     id="onboardingFee"
                                     value={selectedFeeCode}
                                     onChange={(event) => setSelectedFeeCode(event.target.value)}
+                                    disabled={Boolean(catalog.discount?.onboardingFeeOptionCode)}
                                     className="h-11 w-full rounded-md border border-input bg-white px-3 text-sm"
                                 >
                                     {catalog.onboardingFeeOptions.map((fee) => (
-                                        <option key={fee.code} value={fee.code}>{fee.label}</option>
+                                        <option key={fee.code} value={fee.code}>
+                                            {fee.code === catalog.discount?.onboardingFeeOptionCode && catalog.discount.onboardingPriceUsd !== null
+                                                ? `1 pago promocional de ${money.format(catalog.discount.onboardingPriceUsd)} + IVA`
+                                                : fee.label}
+                                        </option>
                                     ))}
                                 </select>
+                            </div>
+                            <div className="space-y-2 rounded-xl border bg-muted/25 p-4">
+                                <Label htmlFor="discountCode">Código promocional</Label>
+                                <div className="flex gap-2">
+                                    <Input
+                                        id="discountCode"
+                                        value={discountDraft}
+                                        onChange={(event) => setDiscountDraft(event.target.value.toUpperCase())}
+                                        onKeyDown={(event) => {
+                                            if (event.key === "Enter") {
+                                                event.preventDefault();
+                                                applyDiscountCode();
+                                            }
+                                        }}
+                                        placeholder="Escribe tu código"
+                                    />
+                                    <Button type="button" variant="outline" onClick={applyDiscountCode} disabled={catalogQuery.isFetching}>
+                                        {catalogQuery.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Tag className="mr-2 h-4 w-4" />}
+                                        Aplicar
+                                    </Button>
+                                </div>
+                                {discountCode && catalog.discount && (
+                                    <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+                                        <p className="font-semibold">Código {catalog.discount.code} aplicado</p>
+                                        <p>
+                                            {catalog.discount.onboardingPriceUsd !== null
+                                                ? `Onboarding a ${money.format(catalog.discount.onboardingPriceUsd)} antes de IVA. `
+                                                : ""}
+                                            {catalog.discount.recurringPlanDiscountPercent > 0
+                                                ? `${catalog.discount.recurringPlanDiscountPercent}% de descuento permanente sobre la base del plan.`
+                                                : catalog.discount.label}
+                                        </p>
+                                    </div>
+                                )}
+                                {discountCode && !catalog.discount && !catalogQuery.isFetching && (
+                                    <p className="text-xs font-semibold text-red-600">
+                                        El código &quot;{discountCode}&quot; no existe, no está activo o agotó sus usos.
+                                    </p>
+                                )}
                             </div>
                         </CheckoutSection>
 
@@ -786,12 +859,12 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     {discountCode && catalog && (
                                         catalog.discount ? (
                                             <div className="flex items-center justify-between text-emerald-700">
-                                                <span>Descuento ({discountCode})</span>
+                                                <span>Promoción ({discountCode})</span>
                                                 <strong>-{money.format(charges?.discountAmountUsd ?? 0)}</strong>
                                             </div>
                                         ) : (
                                             <p className="text-xs font-semibold text-red-600">
-                                                El código &quot;{discountCode}&quot; no existe o no está activo.
+                                                El código &quot;{discountCode}&quot; no existe, no está activo o agotó sus usos.
                                             </p>
                                         )
                                     )}

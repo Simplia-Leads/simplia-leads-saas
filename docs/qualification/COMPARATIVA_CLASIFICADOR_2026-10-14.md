@@ -1,5 +1,7 @@
 # Comparativa de modelos — Prodeseg Test (2026-10-14)
 
+> **Documento histórico de evaluación.** No es un inventario del runtime. El modelo vigente del bot y del clasificador es `gpt-4.1-mini`; consulte `docs/architecture/Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md`.
+
 Generado por `scripts/qualification/model-benchmark.mjs` con el prompt real renderizado y la misma disposición de mensajes de `BOT_BUILD_REQUEST`. Puntuación determinista (sin modelo juez): identidad, trato de usted, plantillas indebidas, precios fuera del catálogo, cierre con pregunta cuando se prohíbe, ofrecer agenda tras derivar, confirmar reservas no autorizadas y longitud.
 
 | Modelo | Fallos asistente | Clasificador | Llamadas | Tokens entrada (cacheados) | Tokens salida (razonamiento) | Costo real |

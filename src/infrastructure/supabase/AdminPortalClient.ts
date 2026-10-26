@@ -100,6 +100,9 @@ interface RawDiscountRow {
     discount_type: string;
     value: number | string;
     applies_to: string;
+    onboarding_price_usd: number | string | null;
+    onboarding_fee_option_code: string | null;
+    recurring_plan_discount_percent: number | string;
     starts_at: string | null;
     ends_at: string | null;
     max_redemptions: number | string | null;
@@ -154,6 +157,11 @@ const mapDiscountRow = (row: RawDiscountRow): AdminDiscountRow => ({
     discountType: row.discount_type as AdminDiscountRow["discountType"],
     value: Number(row.value),
     appliesTo: row.applies_to as AdminDiscountRow["appliesTo"],
+    onboardingPriceUsd: row.onboarding_price_usd === null || row.onboarding_price_usd === undefined
+        ? null
+        : Number(row.onboarding_price_usd),
+    onboardingFeeOptionCode: row.onboarding_fee_option_code ?? null,
+    recurringPlanDiscountPercent: Number(row.recurring_plan_discount_percent ?? 0),
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     maxRedemptions: row.max_redemptions === null || row.max_redemptions === undefined ? null : Number(row.max_redemptions),

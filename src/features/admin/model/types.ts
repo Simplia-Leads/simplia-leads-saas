@@ -204,6 +204,9 @@ export interface AdminDiscountRow {
     discountType: DiscountType;
     value: number;
     appliesTo: DiscountAppliesTo;
+    onboardingPriceUsd: number | null;
+    onboardingFeeOptionCode: string | null;
+    recurringPlanDiscountPercent: number;
     startsAt: string | null;
     endsAt: string | null;
     maxRedemptions: number | null;

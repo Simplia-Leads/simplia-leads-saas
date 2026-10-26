@@ -29,7 +29,12 @@ const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD
 const formatDate = (value: string) => new Date(value).toLocaleDateString("es-EC", { dateStyle: "medium" });
 
 const formatDiscountValue = (row: AdminDiscountRow): string =>
-    row.discountType === "percent" ? `${row.value}%` : money.format(row.value);
+    row.onboardingPriceUsd !== null || row.recurringPlanDiscountPercent > 0
+        ? [
+            row.onboardingPriceUsd !== null ? `Onboarding ${money.format(row.onboardingPriceUsd)}` : "",
+            row.recurringPlanDiscountPercent > 0 ? `${row.recurringPlanDiscountPercent}% permanente` : "",
+        ].filter(Boolean).join(" + ")
+        : row.discountType === "percent" ? `${row.value}%` : money.format(row.value);
 
 const formatValidity = (row: AdminDiscountRow): string => {
     if (!row.startsAt && !row.endsAt) return "Sin límite";
@@ -53,6 +58,9 @@ const CreateDiscountDialog = ({ open, onOpenChange, onSaved }: CreateDiscountDia
     const [discountType, setDiscountType] = useState<DiscountType>("percent");
     const [value, setValue] = useState("");
     const [appliesTo, setAppliesTo] = useState<DiscountAppliesTo>("initial_total");
+    const [compoundPromotion, setCompoundPromotion] = useState(false);
+    const [onboardingPriceUsd, setOnboardingPriceUsd] = useState("300");
+    const [recurringPlanDiscountPercent, setRecurringPlanDiscountPercent] = useState("15");
     const [startsAt, setStartsAt] = useState("");
     const [endsAt, setEndsAt] = useState("");
     const [maxRedemptions, setMaxRedemptions] = useState("");
@@ -62,9 +70,12 @@ const CreateDiscountDialog = ({ open, onOpenChange, onSaved }: CreateDiscountDia
     const buildPayload = () => ({
         code: code.trim().toUpperCase(),
         label: label.trim(),
-        discount_type: discountType,
-        value: Number(value),
-        applies_to: appliesTo,
+        discount_type: compoundPromotion ? "fixed_amount" : discountType,
+        value: compoundPromotion ? 0 : Number(value),
+        applies_to: compoundPromotion ? "initial_total" : appliesTo,
+        onboarding_price_usd: compoundPromotion ? Number(onboardingPriceUsd) : null,
+        onboarding_fee_option_code: compoundPromotion ? "single" : null,
+        recurring_plan_discount_percent: compoundPromotion ? Number(recurringPlanDiscountPercent) : 0,
         starts_at: startsAt || null,
         ends_at: endsAt || null,
         max_redemptions: maxRedemptions.trim() === "" ? null : Number(maxRedemptions),
@@ -81,7 +92,12 @@ const CreateDiscountDialog = ({ open, onOpenChange, onSaved }: CreateDiscountDia
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo solicitar el descuento."),
     });
 
-    const canSave = code.trim().length > 0 && label.trim().length > 0 && value.trim().length > 0 && reason.trim().length >= 4;
+    const canSave = code.trim().length > 0
+        && label.trim().length > 0
+        && (compoundPromotion
+            ? onboardingPriceUsd.trim().length > 0 && recurringPlanDiscountPercent.trim().length > 0
+            : value.trim().length > 0)
+        && reason.trim().length >= 4;
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!mutation.isPending) onOpenChange(next); }}>
@@ -117,6 +133,50 @@ const CreateDiscountDialog = ({ open, onOpenChange, onSaved }: CreateDiscountDia
                         </div>
                     </div>
 
+                    <div className="flex items-start justify-between gap-4 rounded-xl border bg-muted/30 p-4">
+                        <div>
+                            <Label htmlFor="compound-promotion">Promoción compuesta y permanente</Label>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Fija el onboarding y conserva un porcentaje sobre la base del plan en cada renovación.
+                            </p>
+                        </div>
+                        <Switch
+                            id="compound-promotion"
+                            checked={compoundPromotion}
+                            onCheckedChange={setCompoundPromotion}
+                            disabled={mutation.isPending}
+                        />
+                    </div>
+
+                    {compoundPromotion ? (
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-2">
+                                <Label htmlFor="discount-onboarding-price">Precio final onboarding (USD, antes de IVA)</Label>
+                                <Input
+                                    id="discount-onboarding-price"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={onboardingPriceUsd}
+                                    onChange={(event) => setOnboardingPriceUsd(event.target.value)}
+                                    disabled={mutation.isPending}
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="discount-recurring-percent">Descuento permanente del plan (%)</Label>
+                                <Input
+                                    id="discount-recurring-percent"
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    step="0.01"
+                                    value={recurringPlanDiscountPercent}
+                                    onChange={(event) => setRecurringPlanDiscountPercent(event.target.value)}
+                                    disabled={mutation.isPending}
+                                />
+                            </div>
+                        </div>
+                    ) : <>
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-2">
                             <Label>Tipo</Label>
@@ -158,6 +218,7 @@ const CreateDiscountDialog = ({ open, onOpenChange, onSaved }: CreateDiscountDia
                             </SelectContent>
                         </Select>
                     </div>
+                    </>}
 
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-2">
@@ -314,7 +375,7 @@ export const DiscountsPanel = () => {
                                     <TableHead>Código</TableHead>
                                     <TableHead>Etiqueta</TableHead>
                                     <TableHead>Tipo y valor</TableHead>
-                                    <TableHead>Aplica a</TableHead>
+                                    <TableHead>Aplicación</TableHead>
                                     <TableHead>Vigencia</TableHead>
                                     <TableHead>Redenciones</TableHead>
                                     <TableHead>Activo</TableHead>
@@ -328,7 +389,11 @@ export const DiscountsPanel = () => {
                                         <TableCell>
                                             <Badge variant="outline">{formatDiscountValue(row)}</Badge>
                                         </TableCell>
-                                        <TableCell>{DISCOUNT_APPLIES_TO_LABELS[row.appliesTo] ?? row.appliesTo}</TableCell>
+                                        <TableCell>
+                                            {row.onboardingPriceUsd !== null || row.recurringPlanDiscountPercent > 0
+                                                ? "Onboarding + base del plan"
+                                                : DISCOUNT_APPLIES_TO_LABELS[row.appliesTo] ?? row.appliesTo}
+                                        </TableCell>
                                         <TableCell className="text-sm">{formatValidity(row)}</TableCell>
                                         <TableCell className="text-sm">{formatRedemptions(row)}</TableCell>
                                         <TableCell>

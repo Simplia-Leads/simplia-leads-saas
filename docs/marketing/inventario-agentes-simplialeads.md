@@ -1,7 +1,9 @@
 # Inventario comercial de agentes SimpliaLeads
 
-Fecha de auditoria: 2026-09-02  
+Fecha de auditoria técnica: 2026-10-23
 Regla de conteo: defendible amplio. Cuenta IA generativa, automatizaciones autonomas y motores deterministas cuando cada uno tiene una responsabilidad operativa completa.
+
+Los modelos vigentes no se infieren del nombre comercial de cada agente. La fuente canónica es `docs/architecture/Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md`: bot y clasificador `gpt-4.1-mini`, audio `whisper-1`, RAG `text-embedding-3-small`, onboarding fuerte `gpt-5.4`, y validación/enriquecimiento/reportes `gpt-5.4-mini`.
 
 ## Cifra recomendada
 
@@ -117,8 +119,8 @@ SimpliaLeads combina IA conversacional, scoring, agenda automatizada, reportes e
 
 - `README.md`: resumen del SaaS, onboarding BRE, bot n8n, reportes y arquitectura.
 - `N8N_WORKFLOW.md`: funcionamiento de citas/reuniones, memoria, OpenAI, Whisper, RAG, Meta CAPI, agenda y Gmail/Calendar.
-- `n8n/workflows/citas.json`: workflow activo, 158 nodos.
-- `n8n/workflows/reuniones.json`: workflow activo, 169 nodos.
+- `n8n/workflows/citas.json`: workflow activo, 189 nodos en el snapshot versionado.
+- `n8n/workflows/reuniones.json`: workflow activo, 191 nodos en el snapshot versionado.
 - `n8n/workflows/campanas.json`: workflow activo, 13 nodos.
 - `n8n/workflows/soporte-tecnico.json`: workflow activo, 8 nodos.
 - `workers/onboarding-bre/app/`: scraping, normalizacion, social y catalogo/RAG.

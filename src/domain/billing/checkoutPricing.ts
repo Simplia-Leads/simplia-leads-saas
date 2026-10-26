@@ -26,6 +26,10 @@ export interface CheckoutDiscount {
   discountType: DiscountType;
   value: number;
   appliesTo: DiscountAppliesTo;
+  /** Precio promocional final del onboarding, antes de IVA. Null/undefined conserva el precio normal. */
+  onboardingPriceUsd?: number | null;
+  /** Descuento permanente sobre la base del plan (no sobre excedentes). */
+  recurringPlanDiscountPercent?: number;
 }
 
 export interface OnboardingFeeTerms {
@@ -47,9 +51,13 @@ export interface CheckoutPricingInput {
 }
 
 export interface CheckoutCharges {
+  listSubscriptionAmountUsd: number;
   subscriptionAmountUsd: number;
+  listOnboardingAmountUsd: number;
   onboardingAmountUsd: number;
   onboardingTaxUsd: number;
+  recurringDiscountAmountUsd: number;
+  onboardingDiscountAmountUsd: number;
   discountAmountUsd: number;
   subtotalUsd: number;
   taxUsd: number;
@@ -67,9 +75,21 @@ export function computeCheckoutCharges(input: CheckoutPricingInput): CheckoutCha
   const annualDiscountPercent = input.billingCycle === "annual" ? asNumber(input.annualDiscountPercent) : 0;
   const derivedAnnual = money(monthlyPrice * 12 * (1 - annualDiscountPercent / 100));
   const annualPrice = asNumber(input.annualPriceUsd) || derivedAnnual;
-  const subscriptionAmount = input.billingCycle === "annual" ? annualPrice : monthlyPrice;
+  const listSubscriptionAmount = input.billingCycle === "annual" ? annualPrice : monthlyPrice;
 
-  const onboardingAmount = asNumber(input.onboardingFee.amountUsd);
+  const recurringDiscountPercent = Math.min(
+    100,
+    Math.max(0, asNumber(input.discount?.recurringPlanDiscountPercent)),
+  );
+  const recurringDiscountAmount = money((listSubscriptionAmount * recurringDiscountPercent) / 100);
+  const subscriptionAmount = money(listSubscriptionAmount - recurringDiscountAmount);
+
+  const listOnboardingAmount = asNumber(input.onboardingFee.amountUsd);
+  const onboardingOverride = input.discount?.onboardingPriceUsd;
+  const onboardingAmount = typeof onboardingOverride === "number" && Number.isFinite(onboardingOverride)
+    ? money(Math.max(0, Math.min(listOnboardingAmount, onboardingOverride)))
+    : listOnboardingAmount;
+  const onboardingDiscountAmount = money(listOnboardingAmount - onboardingAmount);
   const onboardingTax = input.onboardingFee.plusIva ? money(onboardingAmount * asNumber(input.ivaRate)) : 0;
 
   let discountAmount = 0;
@@ -90,10 +110,14 @@ export function computeCheckoutCharges(input: CheckoutPricingInput): CheckoutCha
   const subtotal = money(Math.max(0, subscriptionAmount + onboardingAmount - discountAmount));
 
   return {
+    listSubscriptionAmountUsd: listSubscriptionAmount,
     subscriptionAmountUsd: subscriptionAmount,
+    listOnboardingAmountUsd: listOnboardingAmount,
     onboardingAmountUsd: onboardingAmount,
     onboardingTaxUsd: onboardingTax,
-    discountAmountUsd: discountAmount,
+    recurringDiscountAmountUsd: recurringDiscountAmount,
+    onboardingDiscountAmountUsd: onboardingDiscountAmount,
+    discountAmountUsd: money(recurringDiscountAmount + onboardingDiscountAmount + discountAmount),
     subtotalUsd: subtotal,
     taxUsd: onboardingTax,
     totalUsd: total,

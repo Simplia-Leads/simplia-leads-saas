@@ -46,7 +46,7 @@ vez de correrla completa — el runner lo bloquea por defecto en ese rango (ver
 `--confirm-cost`/`--confirm-cost-high`/`--max-turnos`/`--max-costo` abajo). Si se
 usa un modelo barato alternativo (Gemini/Groq/OpenRouter) para abaratar una
 corrida grande, hay que aclarar que su comportamiento puede diferir del modelo
-real (`o3-mini`, el que usa el bot en producción) y que no reemplaza una
+real (`gpt-4.1-mini`, el que usa el bot en producción) y que no reemplaza una
 validación final pequeña con el modelo real — esa validación final se hace
 siempre con una muestra chica, nunca con la batería completa.
 
@@ -66,7 +66,7 @@ Negocios: <ej. test3 (Coriesgos)>
 Suites: <ej. memoria>
 Casos estimados: <N>
 Turnos estimados: <N>
-Modelo: <ej. o3-mini (bot de n8n en producción)>
+Modelo: <ej. gpt-4.1-mini (bot de n8n en producción)>
 API key: <ej. OPENAI_QA_API_KEY del negocio test3 — nunca el valor secreto>
 Costo estimado: <min – prom – max, ej. $0.05 – $0.10 – $0.30 USD>
 Entorno: <QA (negocios test3-test4 en producción) | PRODUCCIÓN real>
@@ -318,8 +318,8 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
 
 1. Escribe contactos y citas de prueba en el Chatwoot y el embudo de los negocios de prueba
    reales. Los limpia al terminar (`--limpiar` los borra a mano).
-2. **Cada turno lo paga la clave OpenAI del propio negocio** (`openai_api_key_bot`
-   de `test3` y `test4`) — por eso esa clave debe ser una dedicada a QA
+2. **Cada turno usa la clave OpenAI asignada a ese negocio** (`openai_api_key_bot`
+   de `test3` y `test4`) — por eso en negocios de prueba debe ser una dedicada a QA
    (`OPENAI_QA_API_KEY`, ver la sección de costo arriba) y nunca la de un
    cliente real. Ver esa sección para los límites/candados obligatorios antes de
    correr nada real.

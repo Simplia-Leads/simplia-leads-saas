@@ -5,22 +5,12 @@ Registro de la decisión de Dirección sobre quién asume el costo de IA en cada
 | Campo | Valor |
 | --- | --- |
 | Código | SL-PMO-010 |
-| Versión | 3.0 |
+| Versión | 4.0 |
 | Estado | **Decidido, implementado y verificado en producción** |
-| Fecha | 2026-07-30 |
+| Fecha | 2026-10-23 |
 | Responsable | Simplia - Producto y Tecnología |
 | Audiencia | Dirección, Gerencia |
 | Detalle técnico | `docs/architecture/Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md` |
-
-## Control documental
-
-| Versión | Fecha | Cambio |
-| --- | --- | --- |
-| 1.0 | 2026-07-30 | Propuesta inicial (recomendaba que Simplia asumiera todo). |
-| 2.0 | 2026-07-30 | Análisis ampliado y opción de Project por cliente. |
-| 3.0 | 2026-07-30 | **Decisión de Dirección y su implementación.** El modelo adoptado difiere de la recomendación de las versiones anteriores: el negocio asume el costo del bot. |
-
----
 
 ## 1. La decisión
 
@@ -30,17 +20,15 @@ Se adopta un **reparto por superficie**: quién paga depende de qué parte del p
 | --- | --- | --- |
 | **Configuración inicial** (onboarding) | **Simplia**, con una clave global única | Es parte del servicio de configuración que Simplia ya cobra en el *onboarding fee* ($800 único / 2×$450 / 12×$85 + IVA). |
 | **La app** (dashboard, reportes, Asistente de Ventas, y toda funcionalidad futura de la plataforma) | **Simplia**, con una clave por cliente en un Project propio de OpenAI | Es producto de Simplia. La clave por cliente permite ver el costo de cada negocio por separado y ponerle un tope. |
-| **El bot conversacional** (citas y reuniones) | **El propio negocio**, con su cuenta de OpenAI | Es el único consumo que escala con la actividad comercial del cliente: mientras más conversaciones tenga, más cuesta. Que lo pague quien lo genera protege el margen sin límite de volumen. |
-
-Esto reemplaza el modelo anterior, en el que Simplia asumía el 100% con una sola clave global.
+| **El bot conversacional** (citas y reuniones) | **Simplia durante la demo; el negocio después de contratar**, con su cuenta de OpenAI | Es el único consumo que escala con la actividad comercial diaria. La clave temporal permite probar el producto; la conversión a pago obliga a reemplazarla por una clave del cliente. |
 
 ---
 
 ## 2. Dónde usa IA el producto
 
-Son **9 puntos** en 4 áreas. No hay ningún otro lugar del producto que use IA.
+El inventario siguiente contiene todas las superficies activas. Scraping, compilación de prompt, agenda, rutas, etiquetas y memoria son código determinístico o servicios externos, no llamadas a un modelo.
 
-### Configuración inicial — 5 puntos · clave de Simplia
+### Configuración inicial · clave de Simplia
 
 | Punto | Qué hace | Modelo |
 | --- | --- | --- |
@@ -49,6 +37,7 @@ Son **9 puntos** en 4 áreas. No hay ningún otro lugar del producto que use IA.
 | Validación de campo | Valida cada dato que el operador confirma (≈11 por onboarding) | `gpt-5.4-mini` |
 | Geo Enricher (alta) | Enriquece las sedes con referencias geográficas | `gpt-5.4-mini` |
 | Geo Enricher (refresco) | Vuelve a correr si las referencias quedaron vencidas | `gpt-5.4-mini` |
+| Embeddings del RAG | Indexa documentos, contexto y catálogo | `text-embedding-3-small` |
 
 Volumen: **una vez por negocio nuevo**. Es costo de venta.
 
@@ -61,13 +50,22 @@ Volumen: **una vez por negocio nuevo**. Es costo de venta.
 
 Volumen bajo: un clic = una llamada; máximo un envío diario por negocio. No se envían las conversaciones completas a OpenAI, solo estadísticas agregadas y una muestra de 40 filas.
 
-### Asistente de Ventas — 1 punto · clave de la app (Simplia)
+### Asistente de Ventas · clave de la app (Simplia)
 
-De los 8 módulos editables, **solo "Sedes" usa IA**. Los otros 7 (comportamiento, FAQs, plantillas, filtros, campos de lead, agenda, restricciones) **no gastan nada**: recompilan el prompt de forma determinística reutilizando lo que la IA ya generó en el onboarding. Publicar y revertir versiones tampoco gasta.
+De los 9 módulos editables, **solo "Sedes" usa un modelo generativo** (`gpt-5.4-mini`). Los otros 8 (`internal_data`, comportamiento, FAQs, plantillas, filtros, campos de lead, agenda y restricciones) recompilan el prompt de forma determinística. El catálogo usa `text-embedding-3-small` al indexarse. Publicar y revertir versiones no consume IA.
 
-### Bot conversacional (n8n) — 1 punto · clave del negocio
+### Bot conversacional (n8n) · clave bot
 
-Los dos flujos (Citas y Reuniones) usan **`o3-mini`** para conversar y **Whisper** para transcribir notas de voz. Ambos corren ya con la clave del propio negocio. **Se dispara con cada mensaje entrante de cada conversación** — es, por lejos, el punto de mayor volumen y el único que crece con la actividad diaria del cliente.
+Los dos flujos activos, Citas y Reuniones, usan:
+
+| Uso | Modelo vigente |
+| --- | --- |
+| Conversación | `gpt-4.1-mini`, temperatura `0.3` |
+| Clasificación de respuestas ambiguas a preguntas filtro | `gpt-4.1-mini`, temperatura `0`, JSON |
+| Consulta semántica del RAG | `text-embedding-3-small` |
+| Transcripción de notas de voz | `whisper-1` |
+
+Todo corre con `openai_api_key_bot`: temporal de Simplia durante la demo y propiedad del negocio después de contratar. Las llamadas del chat son el punto de mayor volumen y crecen con la actividad diaria del cliente.
 
 ---
 
@@ -90,7 +88,7 @@ A cada Project de cliente se le fija un **límite de gasto mensual** acorde a su
 
 ### Lo que hace el cliente
 
-En su configuración inicial aparece un paso nuevo, **"API key de OpenAI"**, con instrucciones paso a paso: crear su cuenta, agregar saldo, crear un proyecto `Simplia Leads - Bot`, generar la clave con ese mismo nombre y pegarla. **Sin esa clave no puede solicitar la activación**, porque su asistente no podría responder.
+Durante la demo Simplia carga una clave temporal. Cuando el negocio contrata, la app lo lleva obligatoriamente a **"API key de OpenAI"** para crear su cuenta, agregar saldo, crear el proyecto `Simplia Leads - Bot`, generar la clave y reemplazar la temporal. No puede continuar usando la app pagada mientras conserve una clave marcada `simplia_trial`.
 
 ---
 

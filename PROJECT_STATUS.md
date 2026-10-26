@@ -333,10 +333,12 @@ Cada fase se probó de punta a punta con datos sintéticos/desechables (usuarios
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM_*` | Global | Supabase secrets (`RESEND_API_KEY`/`RESEND_FROM_EMAIL` retirados el 2026-10-07, ver `docs/email/MIGRACION_RESEND_A_SES.md`) |
 | `OPENAI_REPORT_MODEL`, `OPENAI_REPORT_REASONING_EFFORT` | Global (Simplia decide el modelo) | Supabase secrets |
 | `OPENAI_API_KEY` (onboarding BRE / AI Brain) | **Global** — Simplia paga por todos los negocios | Supabase secrets |
-| `BRE_WORKER_SECRET`, `BRE_NORMALIZATION_MODEL`, `BRE_VALIDATION_MODEL` | Global | Supabase secrets |
+| `BRE_WORKER_SECRET`, `BRE_NORMALIZATION_MODEL`, `BRE_BRAIN_MODEL`, `BRE_VALIDATION_MODEL`, `BRE_GEO_ENRICHER_MODEL` | Global | Supabase secrets; el modelo normalizador real también se configura en Cloud Run |
 | `CHATWOOT_BASE_URL` / `VITE_CHATWOOT_BASE_URL` | Global (siempre `https://app.chatwoot.com`) | Supabase secrets + build del frontend |
 | `chatwoot_api_token`, `chatwoot_webhook_secret` | **Por negocio** | Vault (`organization_integration_secrets`) |
-| `openai_api_key` (reportes + bot de n8n) | **Por negocio**, obligatorio desde el onboarding (sección 6.4) — Opción B: el negocio conecta y paga su propia cuenta de OpenAI | Vault — `generate-ai-report`/el bot usan esta si existe, y solo caen al `OPENAI_API_KEY` global (Simplia) como fallback mientras un negocio no la haya configurado todavía |
+| `openai_api_key_app` | **Por negocio**, creada y pagada por Simplia | Vault — reportes y Geo Enricher de la app; `OPENAI_API_KEY` global como respaldo |
+| `openai_api_key_bot` | **Por negocio**: temporal de Simplia durante demo; propia del cliente después de contratar | Vault — bot n8n, clasificador, embedding de consulta y transcripción de voz |
+| `openai_api_key` | Legacy, sin uso | Vault; no debe volver a conectarse al runtime |
 
 ---
 
@@ -427,8 +429,8 @@ Fuente: `Nuevo_Esquema_Pricing_SimpliaLeads_Opcion_B` (workbook + `.md` del equi
 | Plan | Precio/mes | SQLs incluidos | SQL extra | WhatsApp incluido | Msg extra |
 |---|---|---|---|---|---|
 | Starter | $149 | 30 | $4.50 | 200 | $0.05 |
-| Growth ⭐ | $549 | 150 | $4.00 | 1,200 | $0.04 |
-| Scale | $1,099 | 350 | $3.50 | 3,000 | $0.035 |
+| Growth ⭐ | $499 | 150 | $4.00 | 1,200 | $0.04 |
+| Scale | $999 | 350 | $3.50 | 3,000 | $0.035 |
 
 Onboarding fee (pago único, aparte): 1 pago de $800+IVA / 2 pagos de $450+IVA / 12 cuotas de $70+IVA. Sembrado en `public.subscription_plans`/`public.billing_settings` (migraciones `20260706122000`, `20260707120000`).
 
@@ -499,7 +501,7 @@ Implementado julio 2026, sobre `payments-onboarding-api` (Edge Function nueva, s
 - `terms_documents`/`terms_acceptances` — T&C versionados (código + versión, contenido en markdown simple) con auditoría de quién aceptó qué versión, IP y user-agent. Desde 2026-08-20 el documento vigente de contratación es **SL-LEGAL-001 v1.0** (49 secciones), generado desde `docs/legal/` con `scripts/legal/build-terms-migration.mjs`; la evidencia guarda además `document_version` y el texto exacto de la casilla (§49). Ver `docs/legal/README.md`.
 - `checkout_access_tokens` — magic links de un solo uso, con propósito (`status`/`registration`) y vencimiento de 14 días, para que el prospecto recupere su estado o su enlace de registro sin necesitar cuenta.
 - `payment_bank_accounts` — catálogo de cuentas bancarias (multi-país/banco) que se muestran en el checkout para transferir.
-- `billing_discounts` — códigos de descuento (ver sección 13.5, módulo Planes) aplicados en `createCheckoutIntent` vía `?discount=CODIGO` en la URL del checkout; el descuento reduce el total del checkout **una sola vez**, `close_due_billing_periods()` no lo vuelve a aplicar en renovaciones futuras (el `discount_snapshot` de la suscripción queda guardado pero no se lee en el cierre de período — limitación conocida, no un bug).
+- `billing_discounts` — códigos promocionales (ver sección 13.5, módulo Planes) que el prospecto puede escribir directamente en `/checkout` o recibir vía `?discount=CODIGO`. Además de los descuentos simples heredados, desde `20261025120000_lifetime_launch_promotion.sql` soporta promociones compuestas: precio final del onboarding antes de IVA (`onboarding_price_usd`) + porcentaje permanente sobre la base del plan (`recurring_plan_discount_percent`). El checkout congela ambos beneficios en `organization_subscriptions.discount_snapshot`; `close_due_billing_periods()` lee ese snapshot en cada renovación, incluso si el código después se desactiva para nuevos clientes o el negocio cambia de plan. El porcentaje no reduce excedentes de SQL/WhatsApp. El código vigente de lanzamiento es `LANZAMIENTO`: onboarding de un pago a USD 300 + IVA y 15% permanente sobre Starter/Growth/Scale.
 
 **`cleanup_stale_checkout_requests()`** (cron diario 06:17 UTC, migración `20260713170000`): expira checkouts vencidos (30 días) y, para los que terminaron en `rejected`/`expired`/`canceled` sin convertirse y llevan más de 90 días sin actividad, borra tokens de acceso, borra los archivos y filas de `payment_proofs`, anonimiza IP/user-agent de `terms_acceptances`, borra comentarios de `payment_reviews`, y anonimiza los datos personales del propio `checkout_intents` (nombre, RUC, dirección, teléfonos, correos) marcando `metadata.pii_anonymized_at` — retención de PII acotada para solicitudes que nunca se convirtieron en cliente real.
 
@@ -739,7 +741,7 @@ Jefatura entregó una revisión funcional del Centro de Ayuda y Facturación con
 - **Tokens Meta (C07)**: migrados de columnas en texto plano a Supabase Vault (`_shared/meta-secrets.ts`, vault-first con fallback y auto-cura), con acción `revoke_token` y botón "Revocar token" en ambas integraciones. `Resolve Business` en n8n (citas y reuniones) actualizado a mano en la UI para leer ambos tokens por Vault — ver `N8N_WORKFLOW.md`.
 - **FAQs (C08)**: interruptor dividido en `faqs_enabled`/`videos_enabled` — FAQs ya **activas** en producción (23 publicadas, cobertura mínima de 2 por categoría en las 6 exigidas, incluidas las 2 categorías nuevas `zero_data`/`sql`); Videos guía sigue apagado hasta los 12 Loom.
 - **Jerga "BRE" (C09)**: eliminada de texto **y** de ruta — `/onboarding-bre` → `/configuracion-inicial`, con redirect permanente (`LegacyOnboardingRedirect`) porque ya hay correos reales enviados con la ruta vieja. Nueva versión de T&C (`2026-07-p2`) sin el término, sin tocar la versión ya firmada.
-- **OpenAI (C11)**: en su momento se decidió que Simplia asumiera todo con una key global (SL-PMO-009). ⚠️ **Superado el 2026-07-30 por SL-PMO-010**: ahora son 3 claves por superficie — la global de Simplia solo para el onboarding, una por cliente (de Simplia) para la app, y **la del bot la crea y paga el propio negocio**. Verificado en vivo el 2026-07-31 en citas y reuniones.
+- **OpenAI (C11)**: rigen 3 claves por superficie — la global de Simplia para onboarding, una clave app de Simplia por cliente y una clave bot por organización. En demo la clave bot es temporal y financiada por Simplia; al contratar, el cliente debe reemplazarla por la suya. Citas y Reuniones resuelven esa clave por negocio.
 - **Ajustes (C12)**: el bloqueo técnico real que impedía que "Publicar"/"Rollback" tuvieran efecto (`Bring BRE bot version` ignoraba `status`) quedó corregido — ver sección 17 arriba. El módulo Ajustes → Bot en sí sigue en construcción; el Video 19 no se graba hasta que pase QA.
 - **n8n — protocolo de edición reconfirmado**: la API pública de n8n rechaza con 400 cualquier `PUT` que incluya `settings.binaryMode`/`availableInMCP`, incluso reenviándolos tal cual los devuelve un `GET`. Los dos cambios de esta sección (Meta Vault, versión publicada) se aplicaron a mano en la UI de n8n y se verificaron después por lectura — mismos `settings`, mismo número de nodos, mismos nodos deshabilitados en ambos workflows.
 - **Pendiente real, no de contenido**: prueba en vivo del kill switch/horario de atención (ya implementado y verificado por código desde antes de esta revisión, nunca antes exercised en producción con un toggle real); endurecimiento no urgente del cálculo de zona horaria en `activation schedule`; verificación end-to-end de Google Calendar/Gmail con un negocio real. Ninguno bloquea nada de lo ya desplegado.

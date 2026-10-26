@@ -90,8 +90,12 @@ Configura secrets globales del SaaS:
 npx supabase secrets set BRE_WORKER_SECRET="<secret>" --project-ref imfgvtcqisknzuyzhsur
 npx supabase secrets set OPENAI_API_KEY="<openai-api-key>" --project-ref imfgvtcqisknzuyzhsur
 npx supabase secrets set BRE_NORMALIZATION_MODEL="gpt-5.4" --project-ref imfgvtcqisknzuyzhsur
+npx supabase secrets set BRE_BRAIN_MODEL="gpt-5.4" --project-ref imfgvtcqisknzuyzhsur
 npx supabase secrets set BRE_VALIDATION_MODEL="gpt-5.4-mini" --project-ref imfgvtcqisknzuyzhsur
+npx supabase secrets set BRE_GEO_ENRICHER_MODEL="gpt-5.4-mini" --project-ref imfgvtcqisknzuyzhsur
 ```
+
+`BRE_NORMALIZATION_MODEL` debe configurarse también en el Cloud Run Job: allí se selecciona el modelo real del normalizador; en Supabase se usa para mantener correcta la auditoría. Los embeddings del worker y del catálogo usan `text-embedding-3-small`.
 
 Las API keys por negocio no deben vivir como secrets globales si cambian por cliente. Deben guardarse desde onboarding o configuración del negocio, ligadas a `organization_id` y, si aplica, a `bre_project_id`.
 
