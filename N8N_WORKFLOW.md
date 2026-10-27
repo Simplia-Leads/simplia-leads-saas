@@ -3606,3 +3606,9 @@ Script: `scripts/n8n_scheduling_mode.mjs` (con respaldo previo en `scripts/.n8n_
 - `create new appointment` guarda `metadata.scheduling_mode`.
 - `RESPONSE_CHUNKER_FINAL` ya no separa una lista de una introducción terminada en «:». Los datos del lead ahora se piden todos juntos desde `qualification-runtime-api`, que mantiene `ask_field` con la pregunta agrupada, así que `QUALIFICATION_DIRECT_REPLY` no cambió.
 - Al implementarlo, los 4 negocios activos quedaban en `real`: ninguno cambió de comportamiento al agendar.
+
+## §67 — Un emoji por cada dato pedido al lead · 2026-10-26
+
+Con el modo de emojis «Moderado», `RESPONSE_CHUNKER_FINAL` añade un emoji a cada viñeta que no tiene. Su tabla (`bulletPool`) solo conocía temas de productos, así que en la lista de datos pedidos juntos (§66) únicamente «Placa o RAMV del vehículo» recibía 🚗, por la palabra «vehículo», y el resto no recibía ninguno. Lo detectó el usuario en una conversación real de PRODESEG.
+
+`scripts/n8n_lead_field_emojis.mjs` agrega patrones para los datos del lead **antes** que los de productos: 👤 nombre, 📱 contacto, ✉️ correo, 🪪 identificación/cédula, 📍 ciudad, 🎂 edad, 👨‍👩‍👧 edades y géneros, 🔢 placa/RAMV, 💵 valor/monto. Así la placa deja de llevar el emoji del auto, y las opciones de producto («Seguro Vehicular» → 🚗) siguen igual. «Sin emojis» y «Solo comercial» no cambian. Aplicado a citas y reuniones, con `verify:n8n` 117/117.
