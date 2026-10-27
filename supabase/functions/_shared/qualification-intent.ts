@@ -51,6 +51,17 @@ export const classifyFirstMessage = (message: string): FirstMessageKind => {
 };
 
 /**
+ * The visitor explicitly asks to book, typos included («ahendar», «agedame», «agendame»).
+ * Used to undo a handoff when the visitor wants to book after all (2026-10-27).
+ */
+export const wantsToBook = (message: string): boolean => {
+    const value = fold(message);
+    return classifyFirstMessage(message) === "booking"
+        || /\ba[gjh]e?n?d[aeo]\w*/.test(value)
+        || /\b(?:quiero|quisiera|necesito|deseo|puedo|podria)\b.{0,20}\b(?:cita|reunion|turno)\b/.test(value);
+};
+
+/**
  * After a confirmed booking, only a NEW booking reopens qualification
  * ("quiero agendar otra reunión", "otra cita para mi esposa"). Cancelling,
  * rescheduling or asking about the booked one stays with the regular assistant.

@@ -456,6 +456,29 @@ for (const flow of ['citas', 'reuniones']) {
         assert.match(line, /plantilla de confirmación completa/);
         assert.match(line, /no preguntes «¿Confirmo…\?»/);
     });
+    test(`${flow}: el día se reconoce con dos letras mal escritas, sin confundir palabras comunes`, () => {
+        assert.match(resolve('para el ienres a las 10 porfa'), /viernes 30\/10\/2026 a las 10:00 .*ESTÁ LIBRE/);
+        assert.equal(resolve('tienes a las 10?'), '', '«tienes» no es «viernes»');
+    });
+    test(`${flow}: pedir agendar tras una derivación responde «Con gusto le ayudo a agendar»`, async () => {
+        const out = await new AsyncFunction('$input', '$', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)(
+            { first: () => ({ json: { action: 'offer_declined', reason: 'booking_requested',
+                question: { text: '¿Qué te gustaría hacer ahora?', options: ['Quiero agendar una cita'] } } }) },
+            lookup({ Variables: { organization_name: 'Prodeseg' } }),
+        ).then((items) => items[0].json.output);
+        assert.match(out, /^Con gusto le ayudo a agendar\.\n\n¿Qué te gustaría hacer ahora\?\n• Quiero agendar una cita$/);
+    });
+    if (flow === 'reuniones') {
+        test('reuniones: sin enlace, la confirmación es corta y dice que un asesor enviará el enlace', async () => {
+            const item = { output: 'Listo, Luis Gomez. Su reunión ha sido registrada correctamente.\n📅 Reunión agendada:\n2026-10-30 a las 10:30, hora de Quito, Ecuador\n📅 Para el equipo:\n2026-10-30 a las 10:30, hora del negocio\n• Ciudad: Quito\nInicio del evento: 2026-10-30T10:30:00-05:00\nFin del evento: 2026-10-30T11:00:00-05:00\nDescripcion: Reunión comercial\nUn asesor le compartirá el enlace de la reunión antes de la hora.' };
+            const result = await new AsyncFunction('$json', '$', '$input', nodes.get('RESPONSE_CHUNKER_FINAL').parameters.jsCode)(item,
+                lookup({ Variables: { emoji_mode: 'moderate' } }), { first: () => ({ json: item }), all: () => [{ json: item }] });
+            const text = Object.values(result[0].json).filter(Boolean).join('\n');
+            assert.match(text, /¡Listo, Luis! Ya tenemos sus datos y su reunión quedó registrada para el viernes 30\/10\/2026 a las 10:30 \(hora de Quito, Ecuador\)\./);
+            assert.match(text, /Un asesor le compartirá el enlace de la reunión antes de la hora\./);
+            assert.doesNotMatch(text, /Para el equipo|Inicio del evento|Fin del evento|Descripcion/);
+        });
+    }
     test(`${flow}: una hora ocupada recibe las horas libres reales más cercanas`, () => {
         assert.match(resolve('el viernes a las 11'), /NO está libre.*10:00, 10:30/);
     });

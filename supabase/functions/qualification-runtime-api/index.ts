@@ -7,7 +7,7 @@ import { computeFreeSlots, type FreeDay, type WeeklyHours } from "../_shared/age
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
     wantsAnotherBooking, classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, titleCaseName,
-    wantsToDeclineField, normalizePhone, acceptsAdvanceOffer,
+    wantsToDeclineField, normalizePhone, acceptsAdvanceOffer, wantsToBook,
 } from "../_shared/qualification-intent.ts";
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
@@ -778,13 +778,19 @@ serve(async (req) => {
                     // one the visitor asked for, stays.
                     const declinesHuman = /\bno\s+(?:quiero|queria|queiro|necesito|deseo|quise|pedi)\b.{0,25}\b(?:asesor\w*|ayuda|persona|humano|agente|que me (?:llamen|contacten|escriban))\b|\bprefiero (?:seguir|continuar)\b|\b(?:sigamos|continuemos) (?:aqui|aca|por aqui)\b/
                         .test(message.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase());
-                    if (!handled && declinesHuman && globalIntent !== "human_request") {
+                    // 2026-10-27 (Test 100 en vivo): pedir agendar también deshace la derivación,
+                    // aunque la haya causado una opción del negocio («Necesito orientación primero»).
+                    // Antes el cliente insistía cinco veces y el bot solo repetía que lo atendería
+                    // una persona. Pedir una persona en el mismo mensaje la mantiene.
+                    const asksToBook = wantsToBook(message);
+                    if (!handled && (declinesHuman || asksToBook) && globalIntent !== "human_request") {
                         const { data: lastTurn } = await db.from("qualification_turns")
                             .select("action,selected_option_keys,node_key_before").eq("request_id", request.id)
                             .order("created_at", { ascending: false }).limit(1).maybeSingle();
                         const failureHandoff = lastTurn?.action === "handoff"
                             && !(lastTurn.selected_option_keys || []).length && Boolean(lastTurn.node_key_before);
-                        if (failureHandoff) {
+                        const bookingResume = asksToBook && lastTurn?.action === "handoff" && Boolean(lastTurn.node_key_before);
+                        if (failureHandoff || bookingResume) {
                             const nodeKey = String(lastTurn?.node_key_before);
                             const resumed = { ...(request.state || {}), status: "active", nodeKey, attempts: 0, pendingOptionKeys: [] };
                             const { data: committed, error: resumeError } = await db.rpc("commit_qualification_turn", {
@@ -797,7 +803,8 @@ serve(async (req) => {
                             const question = active ? { nodeKey: active.nodeKey, text: active.question,
                                 options: active.options.map((option) => option.label), answerKind: active.answerKind } : null;
                             return json({ stage, requestId: request.id, status: "active", bookingAllowed: false,
-                                action: looksLikeInformationRequest(message) ? "answer_catalog" : "offer_declined", question });
+                                action: !asksToBook && looksLikeInformationRequest(message) ? "answer_catalog" : "offer_declined",
+                                reason: asksToBook ? "booking_requested" : undefined, question });
                         }
                     }
                     // Handed off is not muted: until a person turns on "Seguimiento manual"

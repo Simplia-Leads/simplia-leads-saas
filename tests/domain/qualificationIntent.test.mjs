@@ -130,3 +130,13 @@ test('2026-10-15: teléfono por país del negocio y datos opcionales que se salt
     for (const text of ['no', 'no tengo', 'paso', 'después', 'prefiero no']) assert.equal(wantsToDeclineField(text), true, text);
     assert.equal(wantsToDeclineField('0991234567'), false);
 });
+
+test('2026-10-27: pedir agendar se reconoce aunque venga mal escrito (deshace una derivación)', () => {
+    const { wantsToBook } = createJiti(import.meta.url)('../../supabase/functions/_shared/qualification-intent.ts');
+    for (const text of ['agendar cita quiro', 'quiero ahendar cita', 'ya pues agedame', 'agendame porfa', 'quiero una cita']) {
+        assert.equal(wantsToBook(text), true, text);
+    }
+    for (const text of ['orientacon', 'hola', 'que hacen?', 'Necesito orientación primero', 'gracias']) {
+        assert.equal(wantsToBook(text), false, text);
+    }
+});

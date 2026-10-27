@@ -3681,3 +3681,26 @@ Visto en vivo en VISIT360 Ecuador (reuniones, motor en `enforce`), cuando el cli
 Pruebas: `tests/features/conversationIdentityLabels.test.mjs`, que corre el bloque real del nodo con los mensajes de esa conversación. Regla viva: `verify:n8n` §71.
 
 **Límite conocido:** en un negocio sin versión publicada («Test 100»), el agendamiento lo sigue llevando el modelo con el prompt, sin `freeSlots`. Ahí solo aplican `noWaitLine` y la LOPDP. Para el flujo determinista completo hay que publicar la versión.
+
+## §72 — Confirmación sin enlace, derivación reversible, día mal escrito y bienvenida con descripción · 2026-10-27
+
+Visto en vivo en VISIT360 Ecuador (reuniones, sin correo) y en Test 100 (citas, prueba):
+
+1. **Confirmación de reunión sin enlace.** Sin correo ni calendario (modo `no_email`/`demo`, §66), la confirmación se enviaba entera: «Para el equipo», «Inicio/Fin del evento» en formato ISO y «Descripcion». El troceador de reuniones solo la reconocía si traía Google Meet e invitación, y esas líneas se quitan en ese modo. Ahora `RESPONSE_CHUNKER_FINAL` arma un mensaje corto:
+   - «✅ ¡Listo, Luis! Ya tenemos sus datos y su reunión quedó registrada para el viernes 30/10/2026 a las 10:30 (hora de Quito, Ecuador).»
+   - «💻 Un asesor le compartirá el enlace de la reunión antes de la hora.»
+
+   Si la LOPDP va antes, se conserva. La memoria guarda la plantilla completa, así que la extracción de la reserva no cambia.
+2. **«ienres» no era «viernes».** El resolutor del §71 toleraba un solo error. Ahora usa la distancia de Damerau: hasta dos errores, pero solo si la palabra comparte casi todas las letras del día. «ienres» es viernes; «tienes» no.
+3. **La derivación se deshace si el cliente pide agendar** (`qualification-runtime-api`, `wantsToBook` en `_shared/qualification-intent.ts`).
+   - En Test 100, la opción «Necesito orientación primero» derivaba a una persona. Después, el cliente pidió agendar cinco veces y el bot siempre contestó que lo atendería una persona.
+   - Ahora, si el mensaje pide agendar (incluso mal escrito: «ahendar», «agedame», «agendame») y no pide una persona, el embudo vuelve a la pregunta donde se derivó.
+   - Esa respuesta empieza con «Con gusto le ayudo a agendar.» (`offer_declined` con `reason: booking_requested`).
+4. **Instrucción interna filtrada al cliente.** `PLANTILLA_CLIENTE_INTERESADO` (citas) incluía el texto de `buildAppointmentLocationStrategy().instruction`, que es para el modelo: «Existe una sola sede confirmada… No preguntes ciudad ni sector…». La estrategia tiene ahora `customerLine` («Le atendemos en Sede norte.»), y es lo único que llega a la plantilla.
+5. **La bienvenida generada dice qué hace el negocio.**
+   - `shortBusinessSummary` toma la primera frase de la propuesta de valor, con un máximo de 220 caracteres. Si empieza con un verbo («Ayuda a…»), le antepone el nombre del negocio.
+   - Esa frase entra en `PLANTILLA_BIENVENIDA` (citas y reuniones), en `PLANTILLA_CLIENTE_INTERESADO` y en «Le contamos que…».
+   - Si el negocio editó su plantilla en Asistente de Ventas, se respeta su texto tal cual (`applyTemplateOverride`).
+   - Solo aplica a versiones compiladas desde hoy. VISIT360 y Test 100 se recompilaron sin IA (`regenerate_bot_settings`) y se publicaron.
+
+Script de n8n: `scripts/n8n_friendly_confirmation_2026-10-27.mjs`. Pruebas: `tests/features/conversationIdentityLabels.test.mjs` y `tests/domain/qualificationIntent.test.mjs`.

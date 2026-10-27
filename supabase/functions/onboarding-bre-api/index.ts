@@ -1171,6 +1171,20 @@ const formatJsonBlock = (value: unknown) => JSON.stringify(value ?? {}, null, 2)
 
 const sourceText = (value: string, fallback: string) => value && value.trim() ? value.trim() : fallback;
 
+// 2026-10-27: la bienvenida GENERADA dice en una frase qué hace el negocio; un saludo sin
+// eso no le dice nada al cliente. Si el negocio edita la plantilla, manda su texto.
+const SUMMARY_OPENING_VERB = /^(ayuda|ofrece|brinda|conecta|vende|presta|organiza|facilita|acompaña|asesora|diseña|desarrolla|comercializa|distribuye|provee|gestiona|crea|realiza|impulsa|protege)\b/i;
+const shortBusinessSummary = (text: unknown, businessName: string): string => {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    const first = (clean.match(/^.*?[.!?](?=\s|$)/) || [clean])[0].trim();
+    let short = first.length > 220 ? `${first.slice(0, 217).replace(/\s+\S*$/, "")}…` : first;
+    if (SUMMARY_OPENING_VERB.test(short) && businessName && !short.toLowerCase().includes(businessName.toLowerCase())) {
+        short = `${businessName} ${short.charAt(0).toLowerCase()}${short.slice(1)}`;
+    }
+    return /[.!?…]$/.test(short) ? short : `${short}.`;
+};
+
 const splitReferenceWords = (value: string) => Array.from(new Set(value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -2478,6 +2492,7 @@ const buildAppointmentLocationStrategy = (locations: any[]) => {
             locationCount,
             promptQuestion: "No hay sedes confirmadas; no se puede confirmar una cita.",
             instruction: "No confirmes citas porque no existe ninguna sede configurada.",
+            customerLine: "Por ahora estamos confirmando nuestros puntos de atención; un asesor le indicará dónde atenderle.",
         };
     }
     if (locationCount === 1) {
@@ -2485,6 +2500,7 @@ const buildAppointmentLocationStrategy = (locations: any[]) => {
             mode: "single_location",
             locationCount,
             promptQuestion: `¿Desea agendar su cita en ${firstLocationName}?`,
+            customerLine: `Le atendemos en ${firstLocationName}.`,
             instruction: `Existe una sola sede confirmada: ${firstLocationName}. No preguntes ciudad ni sector para iniciar el agendamiento. Invita directamente a agendar en esa sede. Si el usuario pregunta si hay otras sedes, explica que por ahora solo está confirmada ${firstLocationName}.`,
         };
     }
@@ -2493,6 +2509,7 @@ const buildAppointmentLocationStrategy = (locations: any[]) => {
             mode: locationCount <= 3 ? "direct_few_locations" : "same_city_locations",
             locationCount,
             promptQuestion: "¿En cuál de estas sedes le gustaría agendar su cita?",
+            customerLine: "Para ayudarle a agendar, elija la sede donde desea atenderse.",
             instruction: locationCount <= 3
                 ? "Hay tres sedes o menos. No preguntes primero la ciudad: lista las sedes disponibles con dirección, horario y Google Maps cuando exista, y pide que elija una."
                 : "Las sedes parecen pertenecer a una misma ciudad o zona. No preguntes primero la ciudad: muestra las sedes y pide elegir la más conveniente.",
@@ -2502,6 +2519,7 @@ const buildAppointmentLocationStrategy = (locations: any[]) => {
         mode: "ask_city_first",
         locationCount,
         promptQuestion: "¿Me indica desde qué ciudad nos escribe para guiarle mejor?",
+        customerLine: "Contamos con varias sedes; para guiarle mejor necesito saber desde dónde nos escribe.",
         instruction: "Hay más de tres sedes en distintas ciudades o zonas. Primero pregunta ciudad, zona o referencia para filtrar y luego muestra solo las sedes compatibles.",
     };
 };
@@ -3241,7 +3259,10 @@ const buildUniversalTemplates = (
     const isAppointments = Boolean(options?.isAppointments);
     const locationTerm = options?.locationTerm || "sedes";
     const locationTermOne = locationTermSingular(locationTerm);
-    const valueText = sourceText(valueProposition, "Podemos ayudarle con información y agendamiento según su necesidad.").replace(/\n/g, " ");
+    // 2026-10-27: misma frase corta que la bienvenida, con el nombre del negocio si el texto
+    // empezaba por un verbo («Ayuda a personas…» → «Prodeseg ayuda a personas…»).
+    const valueText = shortBusinessSummary(valueProposition, businessName)
+        || "Podemos ayudarle con información y agendamiento según su necesidad.";
     const locationQuestion = options?.appointmentLocationQuestion || `¿En cuál de nuestras ${locationTerm} le gustaría agendar su cita?`;
     const personalizedLopdp = lopdpText.includes("[nombre]")
         ? lopdpText
@@ -3313,6 +3334,8 @@ const buildAppointmentTemplates = (
         /** Hay preguntas filtro. NO es lo mismo que capturesProduct: un árbol
          *  puede calificar sin llenar `producto_interes`, y aun así va primero. */
         hasQualifyingTree?: boolean;
+        /** Una frase de qué hace el negocio, para la bienvenida generada. */
+        businessSummary?: string;
     },
 ) => {
     const locationTermOne = locationTermSingular(locationTerm);
@@ -3365,8 +3388,8 @@ const buildAppointmentTemplates = (
     const appointmentDataLines = `${appointmentDataFieldLines}• Fecha de Visita\\n• Hora de Visita\\n`;
     const incompleteDataLines = `${requiredMissingLines}• La fecha en que desea visitarnos\\n• La hora en que desea visitarnos\\n`;
     const welcomeContent = welcomeFields.length
-        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName}.`)}\\n\nPara brindarle información detallada y una atención personalizada, necesitamos los siguientes datos:\\n\n${welcomeFieldLines}`
-        : `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName}.`)}\\n\nPuedo ayudarle a elegir la ${locationTermOne} más conveniente y dejar encaminada su cita de forma rápida y ordenada.\\n\n${locationQuestion}\\n`;
+        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName}.`)}\\n\n${options?.businessSummary ? `${options.businessSummary}\\n\n` : ""}Para brindarle información detallada y una atención personalizada, necesitamos los siguientes datos:\\n\n${welcomeFieldLines}`
+        : `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName}.`)}\\n\n${options?.businessSummary ? `${options.businessSummary}\\n\n` : ""}Puedo ayudarle a elegir la ${locationTermOne} más conveniente y dejar encaminada su cita de forma rápida y ordenada.\\n\n${locationQuestion}\\n`;
     const welcomeMissingContent = welcomeBlockingFields.length
         ? `¡Gracias por compartir su información!\\n\nPara dejar todo listo, aún necesito:\\n\n${welcomeBlockingMissingLines}\\nCuando tenga esa información, compártala por aquí.\\n`
         : `¡Gracias por compartir su información!\\n\nNo existen datos bloqueantes pendientes al inicio. Puedo continuar con información del negocio y volver a pedir los datos obligatorios antes de confirmar la cita.\\n`;
@@ -3457,6 +3480,8 @@ const buildMeetingTemplates = (
         /** Hay preguntas filtro. NO es lo mismo que capturesProduct: un árbol
          *  puede calificar sin llenar `producto_interes`, y aun así va primero. */
         hasQualifyingTree?: boolean;
+        /** Una frase de qué hace el negocio, para la bienvenida generada. */
+        businessSummary?: string;
     },
 ) => {
     const enabledFields = leadFields.filter((field: any) => field.enabled);
@@ -3499,8 +3524,8 @@ const buildMeetingTemplates = (
         // queda vacío aunque el árbol lo haya capturado.
         + buildQualifyingConfirmationLines(options?.capturedVariables || [], false);
     const welcomeContent = welcomeFields.length
-        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName} y con gusto le ayudo.`)}\\n\nPara atenderle mejor, compártame:\\n\n${welcomeFieldLines}`
-        : `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName}.`)}\\n\nLe ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión.\\n\n¿En qué puedo ayudarle hoy?\\n`;
+        ? `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName} y con gusto le ayudo.`)}\\n\n${options?.businessSummary ? `${options.businessSummary}\\n\n` : ""}Para atenderle mejor, compártame:\\n\n${welcomeFieldLines}`
+        : `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Hola! Bienvenido a ${businessName}. Soy el asistente de ${businessName}.`)}\\n\n${options?.businessSummary ? `${options.businessSummary}\\n\n` : ""}Le ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión.\\n\n¿En qué puedo ayudarle hoy?\\n`;
     const welcomeMissingContent = welcomeBlockingFields.length
         ? `¡Gracias por compartir su información!\\n\nPara continuar, aún necesito:\\n\n${welcomeBlockingMissingLines}\\nCuando tenga esa información, compártala por aquí.\\n`
         : `¡Gracias por compartir su información!\\n\nNo existen datos bloqueantes pendientes al inicio. Puedo continuar con información del negocio y volver a pedir los datos obligatorios antes de confirmar la reunión.\\n`;
@@ -4631,7 +4656,9 @@ const buildOperationalAssets = (params: {
         isAppointments,
         locationTerm,
         emojiMode: params.style.emoji_mode,
-        appointmentLocationInstruction: locationStrategy.instruction,
+        // 2026-10-27: `instruction` es para el modelo («No preguntes ciudad…») y se filtraba
+        // tal cual en PLANTILLA_CLIENTE_INTERESADO, que lee el cliente.
+        appointmentLocationInstruction: locationStrategy.customerLine,
         appointmentLocationQuestion: locationStrategy.promptQuestion,
     }), params.style.emoji_mode).map(applyTemplateOverride);
     const objectiveTemplateEntries = applyEmojiPolicyToTemplates(isAppointments
@@ -4643,8 +4670,9 @@ const buildOperationalAssets = (params: {
             capturesProduct: qualifyingCapturesProduct,
             capturedVariables: qualifyingCaptured,
             hasQualifyingTree: qualifyingEnabled,
+            businessSummary: shortBusinessSummary(valueProposition || services, businessName),
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field)), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled }), params.style.emoji_mode).map(applyTemplateOverride);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field)), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled, businessSummary: shortBusinessSummary(valueProposition || services, businessName) }), params.style.emoji_mode).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
