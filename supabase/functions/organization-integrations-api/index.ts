@@ -1985,7 +1985,7 @@ serve(async (req) => {
                 }
                 // En prueba el correo y el calendario están bloqueados (2026-10-26):
                 // la prueba no agenda de verdad. Se habilita al elegir un plan.
-                if (await resolveOrgPlanTier(supabase, profile.organizationId) === "trial") {
+                if (!profile.isPlatformAdmin && await resolveOrgPlanTier(supabase, profile.organizationId) === "trial") {
                     return { response: jsonResponse({ ok: false, error: "El correo y el calendario están disponibles al elegir un plan." }, { status: 403 }) };
                 }
                 const clientId = cleanText(body.clientId);
@@ -2019,7 +2019,7 @@ serve(async (req) => {
                 }
                 // En prueba el correo y el calendario están bloqueados (2026-10-26):
                 // la prueba no agenda de verdad. Se habilita al elegir un plan.
-                if (await resolveOrgPlanTier(supabase, profile.organizationId) === "trial") {
+                if (!profile.isPlatformAdmin && await resolveOrgPlanTier(supabase, profile.organizationId) === "trial") {
                     return { response: jsonResponse({ ok: false, error: "El correo y el calendario están disponibles al elegir un plan." }, { status: 403 }) };
                 }
                 const tenantId = cleanText(body.tenantId);
@@ -2317,7 +2317,8 @@ serve(async (req) => {
             const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier] = await Promise.all([
                 loadChannelProviderStatus(supabase),
                 loadLastInboundByInbox(supabase, profile.organizationId, access.accountId),
-                resolveOrgPlanTier(supabase, profile.organizationId),
+                // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
+                profile.isPlatformAdmin ? Promise.resolve("paid" as const) : resolveOrgPlanTier(supabase, profile.organizationId),
             ]);
 
             // Se devuelven TODOS los inboxes, no solo los tipos conocidos: el
@@ -2371,7 +2372,7 @@ serve(async (req) => {
                 if (!access) {
                     return { response: jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 }) };
                 }
-                const telegramGate = await enforceChannelPlanGate(supabase, profile.organizationId, "telegram");
+                const telegramGate = profile.isPlatformAdmin ? null : await enforceChannelPlanGate(supabase, profile.organizationId, "telegram");
                 if (telegramGate) return { response: telegramGate };
                 const inbox = await createTelegramInbox(access.baseUrl, access.accountId, access.apiToken, cleanText(body.name) || "Telegram", botToken);
                 const { error: insertError } = await supabase.from("organization_channels").insert({
@@ -2400,7 +2401,7 @@ serve(async (req) => {
                 }
                 // 403 aquí es la aplicación real de la regla — el candado de la UI
                 // solo evita que se llegue a intentarlo.
-                const websiteGate = await enforceChannelPlanGate(supabase, profile.organizationId, "web_widget");
+                const websiteGate = profile.isPlatformAdmin ? null : await enforceChannelPlanGate(supabase, profile.organizationId, "web_widget");
                 if (websiteGate) return { response: websiteGate };
                 const websiteUrl = cleanText(body.websiteUrl);
                 if (!websiteUrl) {
@@ -2450,7 +2451,7 @@ serve(async (req) => {
                 if (!requireOrgAdmin(profile)) {
                     return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede conectar canales." }, { status: 403 }) };
                 }
-                const whatsappGate = await enforceChannelPlanGate(supabase, profile.organizationId, "whatsapp");
+                const whatsappGate = profile.isPlatformAdmin ? null : await enforceChannelPlanGate(supabase, profile.organizationId, "whatsapp");
                 if (whatsappGate) return { response: whatsappGate };
 
                 const phoneNumber = cleanText(body.phoneNumber);
@@ -2526,7 +2527,7 @@ serve(async (req) => {
                         }, { status: 400 }),
                     };
                 }
-                const reconnectGate = await enforceChannelPlanGate(supabase, profile.organizationId, slug);
+                const reconnectGate = profile.isPlatformAdmin ? null : await enforceChannelPlanGate(supabase, profile.organizationId, slug);
                 if (reconnectGate) return { response: reconnectGate };
 
                 const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
@@ -2645,7 +2646,7 @@ serve(async (req) => {
                 if (!OAUTH_HANDOFF_SLUGS.has(slug)) {
                     return { response: jsonResponse({ ok: false, error: "Ese canal no usa este mecanismo de conexión." }, { status: 400 }) };
                 }
-                const handoffGate = await enforceChannelPlanGate(supabase, profile.organizationId, slug);
+                const handoffGate = profile.isPlatformAdmin ? null : await enforceChannelPlanGate(supabase, profile.organizationId, slug);
                 if (handoffGate) return { response: handoffGate };
 
                 const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
@@ -2956,10 +2957,25 @@ serve(async (req) => {
                     .in("organization_id", organizationIds)
                     .order("created_at", { ascending: false })
                 : { data: [] as UnknownRecord[] };
+            // projectId/chatwootConfigured habilitan «Ver onboarding» y «Entrar como
+            // administrador». El tipo del frontend ya los esperaba, pero esta acción nunca
+            // los devolvía y los dos botones quedaban deshabilitados en toda prueba (2026-10-27).
+            const { data: trialProjects } = organizationIds.length
+                ? await supabase.schema("bre").from("projects")
+                    .select("id,organization_id,created_at")
+                    .in("organization_id", organizationIds)
+                    .order("created_at", { ascending: false })
+                : { data: [] as UnknownRecord[] };
             const items = await Promise.all(trialRows.map(async (trial) => {
                 const organizationId = cleanText(trial.organization_id);
                 const latestCheckout = ((checkouts ?? []) as UnknownRecord[])
                     .find((checkout) => cleanText(checkout.organization_id) === organizationId);
+                const project = ((trialProjects ?? []) as UnknownRecord[])
+                    .find((row) => cleanText(row.organization_id) === organizationId);
+                const { data: chatwootTokenSet } = await supabase.rpc("has_organization_secret", {
+                    p_organization_id: organizationId,
+                    p_secret_key: "chatwoot_api_token",
+                });
                 return {
                     organizationId,
                     organizationName: cleanText((trial.organizations as UnknownRecord | null)?.name) || "Negocio sin nombre",
@@ -2974,6 +2990,8 @@ serve(async (req) => {
                     convertedAt: trial.converted_at ?? null,
                     cleanupStartedAt: trial.cleanup_started_at ?? null,
                     latestCheckout: latestCheckout ?? null,
+                    projectId: project ? cleanText(project.id) : null,
+                    chatwootConfigured: Boolean(chatwootTokenSet),
                 };
             }));
             return jsonResponse({ ok: true, items });

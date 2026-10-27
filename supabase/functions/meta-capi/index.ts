@@ -586,7 +586,8 @@ serve(async (req) => {
         //    TRIAL_PERSIST_GATE de n8n y del frontend; duplicarlo aquí rompería
         //    a un negocio que pasa de prueba a pagado a mitad de conversación.
         if (action === "save_config" || action === "test_event") {
-            if (await isTrialOrganization(supabase, organizationId)) {
+            // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
+            if (!authProfile.isPlatformAdmin && await isTrialOrganization(supabase, organizationId)) {
                 return jsonResponse(
                     { ok: false, error: "Meta CAPI se habilita en el plan completo." },
                     { status: 403 },

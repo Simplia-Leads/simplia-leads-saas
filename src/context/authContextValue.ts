@@ -43,8 +43,15 @@ export interface AuthContextType {
      * EFFECTIVE organization (view-as aware, unlike accessState/onboardingCompleted/
      * subscriptionStatus which are a known gap — see PROJECT_STATUS.md §14.7).
      * Defaults to 'paid' (resolvePlanTierFromAccessStatus) until the RPC resolves.
+     *
+     * Since 2026-10-27 this is the tier that GATES the UI for whoever is using it:
+     * a platform_admin viewing a business as admin gets 'paid' (no trial locks), so
+     * Simplia can configure a trial business fully. The business itself still gets
+     * its real tier. Use businessPlanTier to SHOW which plan the business is on.
      */
     planTier: PlanTier;
+    /** The business's real tier, unaffected by view-as. For display only, never for gating. */
+    businessPlanTier: PlanTier;
     loading: boolean;
     signIn: (email: string, pass: string) => Promise<{ error: AuthError | null }>;
     signUp: (email: string, pass: string, businessName: string, billing: SignUpBillingData) => Promise<{ error: AuthError | null }>;

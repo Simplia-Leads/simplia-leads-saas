@@ -8230,7 +8230,8 @@ serve(async (req) => {
             // PlanLockedOverlay, pero el gate real vive aquí — nunca confiar
             // solo en el frontend para esto.
             const promptMutatingActions = new Set(["update_bot_settings_module", "publish_prompt_version", "rollback_prompt_version"]);
-            if (promptMutatingActions.has(action)) {
+            // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
+            if (promptMutatingActions.has(action) && !isAdminViewingAs) {
                 const { data: planTier, error: planTierError } = await admin.rpc("organization_plan_tier", {
                     p_organization_id: activeOrganizationId,
                 });

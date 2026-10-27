@@ -131,7 +131,8 @@ serve(async (req) => {
         // /custom_attributes, PUT /contacts/:id — el flujo humano de la pestaña
         // Seguimiento) se dejan intactas para no romper de rebote lo que un
         // negocio en prueba ya podía hacer antes.
-        if (method === "POST" && SEND_MESSAGE_PATH.test(path)) {
+        // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
+        if (method === "POST" && SEND_MESSAGE_PATH.test(path) && !authContext.isPlatformAdmin) {
             const { data: planTier, error: planTierError } = await supabase.rpc(
                 "organization_plan_tier",
                 { p_organization_id: organizationId },

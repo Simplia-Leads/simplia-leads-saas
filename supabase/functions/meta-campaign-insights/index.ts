@@ -653,7 +653,8 @@ serve(async (req) => {
         // credencial nunca debe impedirse, y el tercero porque una prueba sin
         // configuración ya devuelve su propio error explicativo.
         if (action === "save_config") {
-            if (await isTrialOrganization(supabase, organizationId)) {
+            // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
+            if (!authProfile.isPlatformAdmin && await isTrialOrganization(supabase, organizationId)) {
                 return jsonResponse(
                     { ok: false, error: "Meta Ads Insights se habilita en el plan completo." },
                     { status: 403 },

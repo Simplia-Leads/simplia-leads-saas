@@ -313,6 +313,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { error };
     };
 
+    const businessPlanTier: PlanTier = resolvedPlanTier ?? resolvePlanTierFromAccessStatus(accessState?.status);
+
     return (
         <AuthContext.Provider
             value={{
@@ -326,7 +328,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 paymentGateSatisfied,
                 accessState,
                 customerOpenAiKeyRequired,
-                planTier: resolvedPlanTier ?? resolvePlanTierFromAccessStatus(accessState?.status),
+                // Simplia entrando como administrador no tiene las restricciones de la prueba
+                // (2026-10-27); el negocio sí. El backend aplica la misma regla.
+                planTier: isAdminViewingAs ? 'paid' : businessPlanTier,
+                businessPlanTier,
                 loading,
                 signIn,
                 signUp,

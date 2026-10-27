@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { onboardingProjectPath } from "@/app/routes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, LayoutDashboard, Loader2, RefreshCw, RotateCcw, Search, TimerReset, Trash2 } from "lucide-react";
+import { TrialDetailSheet } from "@/features/admin/ui/TrialDetailSheet";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,7 @@ export const TrialsTab = () => {
     const query = useQuery({ queryKey, queryFn: listTrials, refetchInterval: 60_000 });
     const [search, setSearch] = useState("");
     const [overrideEmail, setOverrideEmail] = useState("");
+    const [selectedId, setSelectedId] = useState<string | null>(null);
     const actionMutation = useMutation({
         mutationFn: async (input: { action: "extend" | "retry" | "reactivate" | "purge"; row: AdminTrialRow }) => {
             if (input.action === "extend") return adminExtendOnboarding(input.row.organizationId, 24);
@@ -150,7 +152,7 @@ export const TrialsTab = () => {
                                     const risky = duePassed || ["payment_due", "expired", "cleanup_pending"].includes(row.status);
                                     const paymentStatus = String(row.latestCheckout?.status ?? "Sin checkout");
                                     return (
-                                        <TableRow key={row.organizationId}>
+                                        <TableRow key={row.organizationId} className="cursor-pointer" onClick={() => setSelectedId(row.organizationId)}>
                                             <TableCell><p className="font-medium">{row.organizationName}</p><p className="text-xs text-muted-foreground">{row.adminEmail}</p></TableCell>
                                             <TableCell><Badge variant={risky ? "destructive" : "secondary"}>{STATUS_LABELS[row.status]}</Badge></TableCell>
                                             <TableCell className="min-w-36"><Progress value={progressFor(row)} /><p className="mt-1 text-xs text-muted-foreground">{Math.round(progressFor(row))}% del reloj</p></TableCell>
@@ -158,7 +160,7 @@ export const TrialsTab = () => {
                                             <TableCell className="text-xs">{paymentStatus}</TableCell>
                                             <TableCell>{risky ? <span className="flex items-center gap-1 text-xs font-semibold text-destructive"><AlertTriangle className="h-3.5 w-3.5" /> Riesgo de limpieza</span> : "—"}</TableCell>
                                             <TableCell>
-                                                <div className="flex justify-end gap-1">
+                                                <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
                                                     {row.projectId ? (
                                                         <Button size="icon" variant="ghost" title="Ver onboarding" asChild>
                                                             <Link to={onboardingProjectPath(row.projectId)}>
@@ -195,6 +197,17 @@ export const TrialsTab = () => {
                     </CardContent>
                 </Card>
             )}
+            {(() => {
+                const selected = (query.data ?? []).find((item) => item.organizationId === selectedId) ?? null;
+                return (
+                    <TrialDetailSheet
+                        row={selected}
+                        statusLabel={selected ? STATUS_LABELS[selected.status] : ""}
+                        onOpenChange={(open) => { if (!open) setSelectedId(null); }}
+                        onChanged={() => void queryClient.invalidateQueries({ queryKey })}
+                    />
+                );
+            })()}
         </div>
     );
 };
