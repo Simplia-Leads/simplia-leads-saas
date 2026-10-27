@@ -8235,7 +8235,19 @@ serve(async (req) => {
                     p_organization_id: activeOrganizationId,
                 });
                 if (planTierError) throw planTierError;
-                assert(planTier !== "trial", "Editar la configuración del asistente se habilita en el plan completo.", 403);
+                // 2026-10-27: una prueba sí puede publicar la PRIMERA versión (la que genera el
+                // onboarding). Sin publicar, su bot nunca usa el motor de calificación y la prueba
+                // no muestra el producto real. Editar, republicar y restaurar siguen bloqueados.
+                let firstPublication = false;
+                if (planTier === "trial" && action === "publish_prompt_version") {
+                    const { count, error: publishedCountError } = await bre.from("prompt_versions")
+                        .select("id", { count: "exact", head: true })
+                        .eq("project_id", project.id)
+                        .not("published_at", "is", null);
+                    if (publishedCountError) throw publishedCountError;
+                    firstPublication = (count ?? 0) === 0;
+                }
+                assert(planTier !== "trial" || firstPublication, "Editar la configuración del asistente se habilita en el plan completo.", 403);
             }
 
             const loadBotSettingsData = async () => {

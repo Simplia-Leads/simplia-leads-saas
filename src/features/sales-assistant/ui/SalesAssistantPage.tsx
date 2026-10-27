@@ -390,6 +390,23 @@ export const SalesAssistantPage = () => {
                     borrador hasta que publiques una nueva versión.
                 </p>
 
+                {isTrial && !settings.publishedVersion && settings.pendingCandidate && (
+                    // 2026-10-27: la prueba puede publicar su PRIMERA versión (la del onboarding);
+                    // sin eso su asistente no usa las preguntas filtro ni el agendamiento guiado.
+                    // El backend solo lo permite si el proyecto nunca publicó nada.
+                    <div className="flex flex-col gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <p className="text-sm font-semibold">Activa tu asistente</p>
+                            <p className="text-sm text-muted-foreground">
+                                Publica la versión que creaste en la configuración inicial para que tu asistente
+                                haga tus preguntas filtro y agende en las conversaciones.
+                            </p>
+                        </div>
+                        <Button onClick={() => setPublishOpen(true)} disabled={publishing}>
+                            Publicar v{settings.pendingCandidate.versionNumber}
+                        </Button>
+                    </div>
+                )}
                 {isTrial ? (
                     <PlanLockedOverlay
                         title="Configuración del asistente"
