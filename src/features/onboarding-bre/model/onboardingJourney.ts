@@ -29,7 +29,7 @@ export type OnboardingStepId =
     | "activate.meta-capi"
     | "activate.waiting";
 
-export type OnboardingRouteId = OnboardingStepId | "welcome" | "admin.review";
+export type OnboardingRouteId = OnboardingStepId | "coordination" | "welcome" | "admin.review";
 
 export const CONNECT_SLIDE_ROUTE_IDS: readonly OnboardingStepId[] = [
     "activate.google",
@@ -88,7 +88,7 @@ export const isOnboardingStepId = (value: unknown): value is OnboardingStepId =>
     typeof value === "string" && STEP_ID_SET.has(value);
 
 export const isOnboardingRouteId = (value: unknown): value is OnboardingRouteId =>
-    value === "welcome" || value === "admin.review" || isOnboardingStepId(value);
+    value === "coordination" || value === "welcome" || value === "admin.review" || isOnboardingStepId(value);
 
 const STAGE_BY_STEP: Record<OnboardingStepId, WizardStage> = {
     "business.website": "sources",
@@ -135,7 +135,7 @@ const DEFAULT_ROUTE_BY_STAGE: Record<WizardStage, OnboardingRouteId> = {
 export const routeIdForStage = (stage: WizardStage): OnboardingRouteId => DEFAULT_ROUTE_BY_STAGE[stage];
 
 export const stageForRouteId = (routeId: OnboardingRouteId): WizardStage => {
-    if (routeId === "welcome") return "before_start";
+    if (routeId === "coordination" || routeId === "welcome") return "before_start";
     if (routeId === "admin.review") return "review";
     return STAGE_BY_STEP[routeId];
 };

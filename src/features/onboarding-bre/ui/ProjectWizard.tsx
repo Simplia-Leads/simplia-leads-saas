@@ -44,6 +44,7 @@ import { AppShell } from "@/features/onboarding-bre/ui/AppShell";
 import { ProjectList } from "@/features/onboarding-bre/ui/ProjectList";
 import { type WizardStage, STAGES } from "@/features/onboarding-bre/ui/wizardStages";
 import { BeforeStartStep } from "@/features/onboarding-bre/ui/steps/BeforeStartStep";
+import { CoordinationStep } from "@/features/onboarding-bre/ui/steps/CoordinationStep";
 import { SourcesStep } from "@/features/onboarding-bre/ui/steps/SourcesStep";
 import { ProcessingStep } from "@/features/onboarding-bre/ui/steps/ProcessingStep";
 import { GapsStep } from "@/features/onboarding-bre/ui/steps/GapsStep";
@@ -106,7 +107,8 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         && canVisitWizardStage(project, normalizedUrlStage)
         ? normalizedUrlRoute
         : null;
-    const routeId: OnboardingRouteId = urlRouteId ?? fallbackRouteId;
+    const coordinationRequired = Boolean(project && !project.coordinationRequest);
+    const routeId: OnboardingRouteId = coordinationRequired ? "coordination" : (urlRouteId ?? fallbackRouteId);
     const stage: WizardStage = stageForRouteId(routeId);
 
     useEffect(() => {
@@ -151,6 +153,10 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         if (!project) return;
         if (!stageHydrated) {
             setStageHydrated(true);
+            if (!project.coordinationRequest) {
+                goToRoute("coordination", { replace: true });
+                return;
+            }
             if (urlRouteId) {
                 // Old links such as ?paso=qualifying stay valid, but the URL is
                 // rewritten once to the stable customer-facing id.
@@ -285,6 +291,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
     };
 
     const routeSequence: OnboardingRouteId[] = [
+        "coordination",
         "welcome",
         "business.website",
         "business.social",
@@ -358,7 +365,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         stage,
         objective: project.operationalObjective?.objective ?? null,
         eyebrow: stage === "before_start"
-            ? "Antes de comenzar"
+            ? routeId === "coordination" ? "Empecemos con el pie derecho" : "Antes de comenzar"
             : stage === "review"
                 ? "Revisión interna de Simplia"
                 : `${activePart.label} · Paso ${stepIndex + 1} de ${activePartStages.length}`,
@@ -402,7 +409,16 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             )}
             {showBackgroundAnalysisBanner && <BackgroundAnalysisBanner run={project.latestRun} />}
             <StepFrameProvider key={routeId} value={frame}>
-                {stage === "before_start" && <BeforeStartStep onContinue={() => goToRoute("business.website")} />}
+                {routeId === "coordination" && (
+                    <CoordinationStep
+                        projectId={project.id}
+                        onCompleted={(updated) => {
+                            queryClient.setQueryData(projectKey(project.id), updated);
+                            goToRoute("welcome", { returnTo: null });
+                        }}
+                    />
+                )}
+                {routeId === "welcome" && <BeforeStartStep onContinue={() => goToRoute("business.website")} />}
                 {stage === "sources" && (
                     <SourcesStep
                         project={project}

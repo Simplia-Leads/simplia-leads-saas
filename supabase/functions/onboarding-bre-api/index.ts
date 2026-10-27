@@ -43,6 +43,8 @@ import {
     buildPaymentBlock,
     type LeadPaymentPromptSettings,
 } from "../_shared/lead-payments-prompt-block.ts";
+import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
+import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 
 /**
  * Lineas de la plantilla de confirmacion para las capturas del arbol.
@@ -88,6 +90,13 @@ const dynamicFieldKeys = new Set([
     "communication_tone",
     "faqs",
 ]);
+
+const escapeCoordinationHtml = (value: unknown): string => String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 
 const sourceTypes = new Set([
     "website", "instagram", "facebook", "tiktok", "linkedin", "youtube", "other",
@@ -6669,15 +6678,16 @@ serve(async (req) => {
 
         const getProjectDto = async (projectId: string) => {
             const project = await assertProjectAccess(projectId);
-            const [membersResult, sourcesResult, runsResult, fieldsResult, answersResult, n8nWebhookResult] = await Promise.all([
+            const [membersResult, sourcesResult, runsResult, fieldsResult, answersResult, n8nWebhookResult, coordinationResult] = await Promise.all([
                 bre.from("project_members").select("user_id").eq("project_id", projectId),
                 bre.from("sources").select("*").eq("project_id", projectId).order("created_at"),
                 bre.from("scrape_runs").select("*").eq("project_id", projectId).order("created_at", { ascending: false }).limit(1),
                 bre.from("context_fields").select("*").eq("project_id", projectId).order("category").order("field_key"),
                 bre.from("section_answers").select("*").eq("project_id", projectId),
                 admin.from("integration_project_ids").select("external_project_id,metadata").eq("bre_project_id", projectId).eq("integration", "n8n").maybeSingle(),
+                bre.from("onboarding_coordination_requests").select("*").eq("project_id", projectId).maybeSingle(),
             ]);
-            for (const result of [membersResult, sourcesResult, runsResult, fieldsResult, answersResult]) if (result.error) throw result.error;
+            for (const result of [membersResult, sourcesResult, runsResult, fieldsResult, answersResult, coordinationResult]) if (result.error) throw result.error;
             const latestRun = runsResult.data?.[0] || null;
             let sourceRunRows: any[] = [];
             if (latestRun) {
@@ -6770,6 +6780,15 @@ serve(async (req) => {
                 currentStep: project.current_step,
                 assignedUserIds: (membersResult.data || []).map((member: any) => member.user_id),
                 updatedAt: project.updated_at,
+                coordinationRequest: coordinationResult.data ? {
+                    method: coordinationResult.data.contact_method,
+                    countryCode: coordinationResult.data.phone_country_code,
+                    phone: coordinationResult.data.phone_number,
+                    email: coordinationResult.data.email,
+                    consentAt: coordinationResult.data.consent_at,
+                    requestedAt: coordinationResult.data.requested_at,
+                    updatedAt: coordinationResult.data.updated_at,
+                } : null,
                 sources: (sourcesResult.data || []).map((source: any) => ({
                     id: source.id,
                     type: source.source_type,
@@ -7052,6 +7071,94 @@ serve(async (req) => {
         }
 
         if (action === "get_project") return json({ project: await getProjectDto(String(body.projectId || "")) });
+
+        if (action === "save_coordination_request") {
+            const projectId = String(body.projectId || "").trim();
+            const project = await assertProjectAccess(projectId);
+            assert(project.organization_id, "El proyecto no tiene una organización asociada.", 409);
+            assert(body.consent === true, "Autoriza el contacto para solicitar la coordinación.");
+
+            const method = String(body.method || "");
+            assert(method === "phone" || method === "email", "Elige WhatsApp o correo electrónico.");
+            const countryCode = method === "phone" ? String(body.countryCode || "").trim() : null;
+            const phone = method === "phone" ? String(body.phone || "").replace(/\D/g, "") : null;
+            const email = method === "email" ? String(body.email || "").trim().toLowerCase() : null;
+            if (method === "phone") {
+                assert(/^\+[1-9]\d{0,3}$/.test(countryCode || "") && /^\d{7,15}$/.test(phone || ""), "Escribe un número de WhatsApp válido.");
+            } else {
+                assert(Boolean(email && email.length <= 240 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)), "Escribe un correo electrónico válido.");
+            }
+
+            const { data: existing, error: existingError } = await bre.from("onboarding_coordination_requests")
+                .select("contact_method,phone_country_code,phone_number,email,requested_at")
+                .eq("project_id", projectId)
+                .maybeSingle();
+            if (existingError) throw existingError;
+            const now = new Date().toISOString();
+            const changed = !existing
+                || existing.contact_method !== method
+                || existing.phone_country_code !== countryCode
+                || existing.phone_number !== phone
+                || existing.email !== email;
+            assertDb(await bre.from("onboarding_coordination_requests").upsert({
+                project_id: projectId,
+                organization_id: project.organization_id,
+                requested_by: user.id,
+                contact_method: method,
+                phone_country_code: countryCode,
+                phone_number: phone,
+                email,
+                consent_at: now,
+                requested_at: existing?.requested_at || now,
+            }, { onConflict: "project_id" }));
+            assertDb(await bre.from("audit_logs").insert({
+                project_id: projectId,
+                actor_id: user.id,
+                actor_type: "user",
+                action: existing ? "onboarding_coordination_updated" : "onboarding_coordination_requested",
+                entity_type: "onboarding_coordination_request",
+                entity_id: projectId,
+                payload: { method, notificationRequired: changed },
+            }));
+
+            if (changed) {
+                try {
+                    if (hasEmailCredentials()) {
+                        const [{ data: organization }, recipients] = await Promise.all([
+                            admin.from("organizations").select("name").eq("id", project.organization_id).maybeSingle(),
+                            resolveAdminNotificationEmails(admin),
+                        ]);
+                        const organizationName = String(organization?.name || project.name || "Negocio sin nombre").trim();
+                        const contact = method === "phone" ? `${countryCode} ${phone}` : email || "No informado";
+                        const appBaseUrl = String(Deno.env.get("APP_BASE_URL") || "").replace(/\/$/, "");
+                        await sendSimpliaEmail({
+                            role: "operations",
+                            to: recipients,
+                            subject: `[SimpliaLeads][Onboarding][Coordinación] ${organizationName}`,
+                            html: renderSimpliaEmail({
+                                templateId: existing ? "ONB-INTERNAL-COORDINATION-UPDATED" : "ONB-INTERNAL-COORDINATION-REQUESTED",
+                                audience: "internal",
+                                preheader: `${organizationName} compartió su medio de contacto antes de iniciar el onboarding.`,
+                                eyebrow: "ONBOARDING · COORDINACIÓN",
+                                senderRole: "operations",
+                                brandMode: "internal",
+                                title: existing ? "Datos de coordinación actualizados" : "Nueva coordinación solicitada",
+                                paragraphsHtml: [
+                                    `El negocio <strong>${escapeCoordinationHtml(organizationName)}</strong> está listo para iniciar su configuración.`,
+                                    `<strong>Medio preferido:</strong> ${method === "phone" ? "WhatsApp" : "Correo electrónico"}<br><strong>Contacto:</strong> ${escapeCoordinationHtml(contact)}<br><strong>Usuario:</strong> ${escapeCoordinationHtml(user.email || "No informado")}`,
+                                    "Coordina las dos sesiones de acompañamiento: una capacitación de 1 hora y una sesión de soporte de 30 minutos.",
+                                ],
+                                ...(appBaseUrl ? { cta: { label: "Abrir SimpliaLeads", url: `${appBaseUrl}/admin` } } : {}),
+                            }),
+                        });
+                    }
+                } catch (notificationError) {
+                    console.error("No se pudo notificar la coordinación del onboarding:", errorMessage(notificationError));
+                }
+            }
+
+            return json({ project: await getProjectDto(projectId) });
+        }
 
         // Costo estimado del asistente (2026-10-26): solo lectura, sin modelo.
         // En el wizard llega projectId; en la app se usa el proyecto del negocio.

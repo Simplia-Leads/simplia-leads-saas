@@ -112,6 +112,16 @@ export interface OnboardingBreProjectSummaryV1 {
     updatedAt: string;
 }
 
+export interface OnboardingCoordinationRequestV1 {
+    method: "phone" | "email";
+    countryCode: string | null;
+    phone: string | null;
+    email: string | null;
+    consentAt: string;
+    requestedAt: string;
+    updatedAt: string;
+}
+
 export interface ScrapeSourceProgressV1 {
     sourceId: string;
     sourceType: BreSourceType;
@@ -302,6 +312,7 @@ export const DYNAMIC_CONTEXT_FIELD_KEYS = [
 export type DynamicContextFieldKey = typeof DYNAMIC_CONTEXT_FIELD_KEYS[number];
 
 export interface OnboardingBreProjectV1 extends OnboardingBreProjectSummaryV1 {
+    coordinationRequest: OnboardingCoordinationRequestV1 | null;
     sources: OnboardingBreSourceV1[];
     latestRun: ScrapeRunV1 | null;
     contextFields: ContextFieldV1[];
@@ -365,6 +376,15 @@ export interface BaseBusinessContextCompletedV1 {
 export interface CreateBreProjectV1 {
     name: string;
     assignedUserIds: string[];
+}
+
+export interface SaveOnboardingCoordinationRequestV1 {
+    projectId: string;
+    method: "phone" | "email";
+    countryCode: string | null;
+    phone: string | null;
+    email: string | null;
+    consent: boolean;
 }
 
 export interface SaveBreSourcesV1 {

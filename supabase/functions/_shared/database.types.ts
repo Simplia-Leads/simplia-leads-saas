@@ -898,6 +898,60 @@ export type Database = {
           },
         ]
       }
+      onboarding_coordination_requests: {
+        Row: {
+          consent_at: string
+          contact_method: string
+          email: string | null
+          organization_id: string
+          phone_country_code: string | null
+          phone_number: string | null
+          project_id: string
+          requested_at: string
+          requested_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          consent_at: string
+          contact_method: string
+          email?: string | null
+          organization_id: string
+          phone_country_code?: string | null
+          phone_number?: string | null
+          project_id: string
+          requested_at?: string
+          requested_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          consent_at?: string
+          contact_method?: string
+          email?: string | null
+          organization_id?: string
+          phone_country_code?: string | null
+          phone_number?: string | null
+          project_id?: string
+          requested_at?: string
+          requested_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onboarding_coordination_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onboarding_coordination_requests_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_members: {
         Row: {
           created_at: string

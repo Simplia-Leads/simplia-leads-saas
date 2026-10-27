@@ -13,6 +13,7 @@ import type {
     SaveBreSourcesV1,
     SaveContextAnswerV1,
     SaveOperationalObjectiveV1,
+    SaveOnboardingCoordinationRequestV1,
 } from "../domain/types";
 import { buildDynamicQuestions } from "../model/onboardingBreModel";
 import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
@@ -61,6 +62,14 @@ export class OnboardingBreApiClient {
 
     async getProject(projectId: string): Promise<OnboardingBreProjectV1> {
         const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({ action: "get_project", projectId });
+        return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
+    }
+
+    async saveCoordinationRequest(input: SaveOnboardingCoordinationRequestV1): Promise<OnboardingBreProjectV1> {
+        const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
+            action: "save_coordination_request",
+            ...input,
+        });
         return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
     }
 

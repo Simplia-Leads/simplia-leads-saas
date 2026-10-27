@@ -27,7 +27,16 @@ La ruta `admin.review` se valida en dos capas: no forma parte de las etapas visi
 
 ## 3. Recorrido visible
 
-La bienvenida vive antes del progreso. Después aparecen tres partes.
+La coordinación y la bienvenida viven antes del progreso. Después aparecen tres partes.
+
+### 3.0 Coordinación obligatoria
+
+Antes de mostrar la bienvenida de prerrequisitos, `?paso=coordination` presenta dos pantallas:
+
+1. el alcance completo del acompañamiento: configuración inicial, funnel comercial, una capacitación de 1 hora y una sesión de soporte de 30 minutos, para un total de dos sesiones;
+2. el medio de coordinación. WhatsApp es la opción principal y exige código de país, número válido y consentimiento. Debajo se ofrece, con menor jerarquía, coordinar por correo electrónico.
+
+`Solicitar coordinación` permanece bloqueado por validación hasta que exista uno de los dos medios y el consentimiento. Al guardar, `onboarding-bre-api` crea o actualiza `bre.onboarding_coordination_requests`, registra auditoría y envía una notificación interna idempotente cuando el dato es nuevo o cambió. Solo entonces se abre la bienvenida de prerrequisitos y, después, las tres partes existentes. La compuerta aplica por igual a organizaciones de prueba y de pago; escribir manualmente otro `?paso=` no la evita.
 
 ### 3.1 Tu negocio
 
@@ -77,6 +86,7 @@ Para reuniones, correo y calendario pueden usar proveedores distintos si ambos e
 ## 4. Estado y persistencia
 
 - El servidor es la fuente de verdad de etapas, datos guardados y estado de integraciones.
+- La coordinación previa se guarda por proyecto en `bre.onboarding_coordination_requests`; no depende de `localStorage` y sobrevive a dispositivo, recarga y cierre de sesión.
 - `model/onboardingJourney.ts` traduce los estados existentes a identificadores visibles y estables.
 - El último paso se guarda por proyecto en `localStorage` como `sl-onb-progress:v2:<projectId>` con `v`, `stepId` y `updatedAt`.
 - Los formularios no secretos usan borradores locales versionados y con debounce. Al guardar en el backend se elimina el borrador correspondiente.
@@ -88,7 +98,7 @@ Para reuniones, correo y calendario pueden usar proveedores distintos si ambos e
 
 El rediseño usa los clientes existentes:
 
-- `OnboardingBreApiClient`: proyecto, fuentes, contexto, catálogo, preguntas, objetivo, sedes, agenda, datos del lead, estilo y generación.
+- `OnboardingBreApiClient`: coordinación previa, proyecto, fuentes, contexto, catálogo, preguntas, objetivo, sedes, agenda, datos del lead, estilo y generación.
 - `OrganizationIntegrationsClient`: estado de conexiones, credenciales Google/Microsoft, Telegram/sitio web pendientes, OpenAI del bot y solicitud de activación.
 - `OrganizationSettingsClient`: correos de notificación.
 
@@ -110,6 +120,7 @@ Claves de IA:
 | Prerrequisitos y mensajes de bloqueo | `src/features/onboarding-bre/model/stageGating.ts` |
 | Copy común | `src/features/onboarding-bre/model/onboardingStepCopy.ts` |
 | Pantallas | `src/features/onboarding-bre/ui/steps/` |
+| Coordinación previa y validación | `CoordinationStep.tsx` + `model/onboardingCoordination.ts` |
 | Revisión técnica | `src/features/onboarding-bre/ui/admin/aiBrainReview.tsx` |
 | Shell, ayuda y borradores | `src/features/onboarding-bre/ui/shared/` |
 | Controles compartidos de integraciones | `src/shared/ui/integrations/` |
@@ -131,6 +142,7 @@ Los componentes de UI no consultan Supabase directamente. Usan los clientes de i
 - Objetivo mínimo de 44 px para controles interactivos.
 - Foco visible, labels asociados y estados que no dependen únicamente del color.
 - Contenido primero y preview después en móvil/tablet; dos columnas cuando hay espacio.
+- La coordinación conserva una sola columna para el formulario, WhatsApp como opción principal y correo como alternativa textual de menor jerarquía.
 - Sin overflow horizontal en 390×844, 1024×768, 1366×768, 1440×900 y 1920×1080.
 - Transiciones breves y respeto de `prefers-reduced-motion`.
 - Los mapas y revisiones extensas se abren en diálogos grandes, no como páginas saturadas.
@@ -149,6 +161,7 @@ npx wrangler deploy --dry-run
 El smoke debe verificar como mínimo:
 
 - cliente nuevo y proyecto parcial;
+- compuerta de coordinación para prueba y pago, teléfono válido, alternativa por correo, consentimiento, persistencia y bloqueo al manipular `?paso=`;
 - URL, atrás/adelante, recarga y borradores;
 - citas versus reuniones;
 - catálogo, preguntas y datos del lead;

@@ -10,6 +10,7 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const parts = jiti("../../src/features/onboarding-bre/model/onboardingParts.ts");
 const journey = jiti("../../src/features/onboarding-bre/model/onboardingJourney.ts");
+const coordination = jiti("../../src/features/onboarding-bre/model/onboardingCoordination.ts");
 const gating = jiti("../../src/features/onboarding-bre/model/stageGating.ts");
 const { ONBOARDING_STEP_COPY } = jiti("../../src/features/onboarding-bre/model/onboardingStepCopy.ts");
 const draft = jiti("../../src/features/onboarding-bre/model/stepDraft.ts");
@@ -154,6 +155,8 @@ assert.equal(parts.isWizardStage(null), false);
 
 // --- Stable v2 route ids map to the unchanged backend stages. Legacy links
 // still open, then the router can canonicalize them.
+assert.equal(journey.stageForRouteId("coordination"), "before_start");
+assert.equal(journey.normalizeOnboardingRouteId("coordination"), "coordination");
 assert.equal(journey.stageForRouteId("business.website"), "sources");
 assert.equal(journey.stageForRouteId("business.social"), "sources");
 assert.equal(journey.stageForRouteId("funnel.qualifying"), "qualifying");
@@ -189,6 +192,37 @@ assert.equal(journey.readJourneyProgress("project-1"), "funnel.style");
 progressValues.set(journey.journeyProgressStorageKey("project-2"), JSON.stringify({ v: 1, stepId: "funnel.style" }));
 assert.equal(journey.readJourneyProgress("project-2"), null, "unknown progress versions never override server state");
 delete global.window;
+
+// --- Coordination is a mandatory persisted gate before the three parts.
+assert.deepEqual(coordination.validateOnboardingCoordination({
+    method: "phone",
+    countryCode: "+593",
+    phone: "099 999 9999",
+    email: "",
+    consent: true,
+}), {});
+assert.ok(coordination.validateOnboardingCoordination({
+    method: "phone",
+    countryCode: "+593",
+    phone: "123",
+    email: "",
+    consent: true,
+}).phone);
+assert.deepEqual(coordination.validateOnboardingCoordination({
+    method: "email",
+    countryCode: "+593",
+    phone: "",
+    email: "equipo@empresa.com",
+    consent: true,
+}), {});
+assert.ok(coordination.validateOnboardingCoordination({
+    method: "email",
+    countryCode: "+593",
+    phone: "",
+    email: "correo-invalido",
+    consent: false,
+}).consent);
+assert.match(wizardSource, /coordinationRequired \? "coordination"/, "missing coordination hard-gates every later URL");
 
 // --- Drafts: restored only while the saved value is still the one it started from.
 const server = { urls: { website: "https://a.com" }, otherUrls: [] };
