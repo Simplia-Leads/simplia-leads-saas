@@ -896,6 +896,21 @@ const REGLAS = [
         },
     },
     {
+        id: "§69 la pregunta filtro se muestra bien y un saludo no la rompe",
+        ambos: true,
+        porque: "2026-10-27 (VISIT360 Ecuador, motor en enforce): «/start» contaba como intención (sin bienvenida), la pregunta salía tal como la escribió el negocio («A donde quieres viajar», opciones en minúscula) y un «hola» a mitad de la pregunta recibía «no logré identificar su respuesta». Solo cambia la presentación; la configuración y el emparejamiento no.",
+        check: (w) => {
+            const direct = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
+            const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
+            const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
+            return /QUESTION_POLISH_2026_10_27/.test(direct)
+                && /const qText = polishQuestion\(q\.text\)/.test(direct)
+                && /incomingIsGreeting \? '¡Hola! 😊 Con gusto seguimos\.'/.test(direct)
+                && /polishQuestion\(runtime\.question\.text\)/.test(parse)
+                && advance.includes("if (/^\\/start\\b/i.test(String(message || '').trim())) return 'greeting';");
+        },
+    },
+    {
         id: "§47 guarda determinista para pregunta bloqueante con respuesta ajena",
         ambos: true,
         porque: "N8N_WORKFLOW.md §46/§47: 3 refuerzos de texto en el prompt estatico no mejoraron de forma medible (~20-33% de acierto) el caso de una pregunta BLOQUEANTE con una respuesta que no encaja. El fix real es esta guarda determinista: QUALIFYING_BLOQUEANTE_NODES + QUALIFYING_ENFORCE_GATE, insertados EN SERIE entre BOT_LOAD_MEMORY y RAG_GATE (nunca como rama paralela — la primera version SI lo hizo, disparo BOT_BUILD_REQUEST dos veces por turno y rompio produccion, revertido de inmediato). BOT_BUILD_REQUEST agrega el texto a un `finalSystemContent` nuevo, nunca reasignando el `systemContent` original (`const` — reasignarlo revento con 'Assignment to constant variable' la primera vez, tambien revertido). Medido en vivo tras el fix: 10 de 10 reformularon bien.",

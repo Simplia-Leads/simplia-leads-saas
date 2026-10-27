@@ -373,7 +373,7 @@ for (const flow of ['citas', 'reuniones']) {
         'quiero agendar una reunión', 'quisiera una cita', 'necesito reservar un turno', '¿puedo agendar mañana?',
         '¿cuánto cuesta el seguro vehicular?', 'información del seguro médico', 'quiero un seguro para mi carro',
         '¿cuánto cuesta la cita?', 'qué seguros tienen', 'me llamo Ana Pérez', 'hola, ¿cubren hospitalización?',
-        'buenas, quisiera más información', 'coordinar una reunión', 'Buenos días 😊', 'gracias', 'quiero cotizar', 'ok'];
+        'buenas, quisiera más información', 'coordinar una reunión', 'Buenos días 😊', 'gracias', 'quiero cotizar', 'ok', '/start'];
     for (const flow of ['citas', 'reuniones']) {
         const nodes = load(flow);
         const advance = nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode;
@@ -385,6 +385,22 @@ for (const flow of ['citas', 'reuniones']) {
         const reply = (runtime) => new AsyncFunction('$input', '$', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)(
             { first: () => ({ json: runtime }) }, lookup({ Variables: { organization_name: 'Prodeseg Test' } }),
         ).then((items) => items[0].json.output);
+        test(`${flow}: «/start» de Telegram es una apertura con bienvenida`, () => {
+            assert.equal(n8nClassify('/start'), 'greeting');
+        });
+        test(`${flow}: la pregunta filtro se muestra con ¿? y opciones con mayúscula (2026-10-27)`, async () => {
+            const question = { text: 'A donde quieres viajar', options: ['Costa', 'sierra', 'amazonia'] };
+            const asked = await reply({ action: 'ask', firstContact: false, question });
+            assert.equal(asked, '¿A donde quieres viajar?\n\n• Costa\n• Sierra\n• Amazonia');
+            const greeted = await new AsyncFunction('$input', '$', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)(
+                { first: () => ({ json: { action: 'clarify', firstContact: false, question } }) },
+                lookup({ Variables: { organization_name: 'Prodeseg Test' }, 'Message & Date': { message: 'hola' } }),
+            ).then((items) => items[0].json.output);
+            assert.match(greeted, /^¡Hola! 😊 Con gusto seguimos\.\n\n¿A donde quieres viajar\?/, 'un «hola» a mitad de la pregunta no es una respuesta inválida');
+            assert.doesNotMatch(greeted, /no logré identificar/);
+            const kept = await reply({ action: 'ask', firstContact: false, question: { text: '¿Qué le gustaría proteger?', options: ['Vehicular'] } });
+            assert.match(kept, /^¿Qué le gustaría proteger\?/, 'una pregunta bien escrita no se toca');
+        });
         test(`${flow}: P1 solo lleva bienvenida si el primer mensaje era una apertura`, async () => {
             const question = { text: '¿Qué le gustaría proteger?', options: ['Vehicular', 'Hogar'] };
             assert.match(await reply({ action: 'ask', firstContact: true, firstKind: 'greeting', question }), /^👋 ¡Hola! Bienvenido a Prodeseg Test/);

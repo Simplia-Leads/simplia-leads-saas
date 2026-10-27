@@ -36,6 +36,8 @@ const BOOKING_WANT = /\b(?:quiero|quisiera|necesito|deseo|gustaria|puedo|podria|
  * flow — neither gets the welcome. Mirrored in n8n (QUALIFICATION_RUNTIME_ADVANCE).
  */
 export const classifyFirstMessage = (message: string): FirstMessageKind => {
+    // Telegram abre todo chat nuevo con «/start»: es una apertura sin tema (2026-10-27).
+    if (/^\/start\b/i.test(String(message || "").trim())) return "greeting";
     const value = fold(message).replace(/\bh?o+l+a+s?\b/g, "hola").replace(/\s+/g, " ").trim();
     if (!value) return "greeting";
     if (BOOKING_VERB.test(value) || BOOKING_WANT.test(value)) return "booking";

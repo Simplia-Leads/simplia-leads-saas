@@ -3629,3 +3629,21 @@ Corrige la red de seguridad del §65. En vivo (VISIT360 Ecuador, reuniones) el b
 Pruebas: `tests/features/conversationIdentityLabels.test.mjs` cubre los dos casos con las frases reales de esa conversación, y la confirmación seguida de cancelación. Regla viva: `verify:n8n` §68. Desplegado en citas y reuniones y exportado a `n8n/workflows/*.json`.
 
 Que este negocio haga las preguntas filtro con el modelo, y no con el motor determinista, se debe a que no ha publicado una versión. Al publicar desde Asistente de Ventas, el motor toma el control de las preguntas (§63).
+
+## §69 — Pregunta filtro bien presentada y saludos que no rompen el flujo · 2026-10-27
+
+Visto en vivo en VISIT360 Ecuador (reuniones), justo después de publicar la v1. Al publicar, el motor pasó a `enforce` y quedaron a la vista tres defectos de presentación:
+
+1. **«/start» contaba como «intención».** Por eso, en vez de la bienvenida del negocio, salía «Con gusto le ayudo.» y la pregunta. Ahora `classifyFirstMessage` trata `/start` como apertura (`greeting`). El cambio se hizo en las dos copias, `_shared/qualification-intent.ts` y la de `QUALIFICATION_RUNTIME_ADVANCE`, porque la prueba de paridad las compara.
+2. **La pregunta salía tal como la escribió el negocio**: «A donde quieres viajar», sin signos, y opciones en minúscula («sierra», «amazonia»). `QUALIFICATION_DIRECT_REPLY` y la línea «Para continuar:» de `BOT_PARSE_RESPONSE` usan ahora `polishQuestion`/`polishOption`. Si la pregunta no termina en `?`, `.`, `:` o `!`, le añaden «¿…?», y ponen mayúscula inicial a la pregunta y a las opciones. **Solo cambia la presentación**: la configuración guardada y el emparejamiento de respuestas, que hace `qualification-runtime-api` contra la base, no cambian. Una pregunta bien escrita sale igual que antes.
+3. **Un «hola» a mitad de la pregunta** recibía «Disculpe, no logré identificar su respuesta». Ahora un saludo (o `/start`) en un `clarify` responde «¡Hola! 😊 Con gusto seguimos.» y repite la pregunta.
+
+Script: `scripts/n8n_qualifying_question_polish_2026-10-27.mjs`. Regla viva: `verify:n8n` §69. Pruebas: `tests/features/conversationIdentityLabels.test.mjs`. También se redesplegó `qualification-runtime-api`, por su copia del clasificador.
+
+## §70 — Una prueba gratuita activa vuelve a tener bot · 2026-10-27
+
+**Las pruebas gratuitas activas estuvieron sin bot entre el 2026-10-23 y el 2026-10-27.** La compuerta de cobranza del §64 corta el flujo cuando `can_run_organization_automation()` devuelve false (nodo `SUBSCRIPTION_AUTOMATION_BLOCKED`). Esa función solo aceptaba suscripciones `active`/`past_due`, y una prueba gratuita no tiene suscripción. En vivo, «Test 100» (`trial_active`) no respondió a ningún mensaje.
+
+Migración `20261027130000_active_trial_can_run_automation.sql`: ahora también vale una prueba en `trial_active` con `trial_ends_at` sin vencer. Campañas y Meta CAPI ya excluyen las pruebas por su cuenta con `organization_plan_tier()`, así que el cambio solo vuelve a encender el bot. Las pruebas en `onboarding` siguen en false, porque todavía no tienen Chatwoot.
+
+**Dos conversaciones para un mismo contacto nuevo no es un fallo nuestro.** En la misma prueba, «/start» y «hola» llegaron en el mismo segundo, y Chatwoot abrió dos conversaciones (IDs 1 y 2) para el mismo contacto: una carrera propia de Chatwoot ante un contacto que todavía no existe. Las dos llegaron a n8n (HTTP 200 en `bot_event_deliveries`). El bot no respondió por la compuerta de arriba, no por la duplicación.
