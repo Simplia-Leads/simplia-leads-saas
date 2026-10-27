@@ -10,8 +10,16 @@ Todos los negocios que había el 2026-10-26 eran de prueba o test, salvo PRODESE
 |---|---|---|---|
 | `SIMPLIA100` | 100 % del total del periodo (plan + extras de SQL y WhatsApp) | Sin fin | Todos los negocios salvo PRODESEG, incluidas las pruebas gratuitas cuando pasen a pago |
 | `PRODESEG4` | 100 % del total del periodo | Periodos que **empiezan** antes del 2027-02-26 | PRODESEG: su historial más los periodos del 17-nov, 17-dic, 17-ene y 17-feb. **Desde el 17-mar-2027 paga el precio real** |
+| `PAYPHONE1` (2026-10-27) | Primer pago: **cobro real de $1,00**. Mensualidades: 100 % del total | Sin fin y sin límite de usos | Probar PayPhone en producción con una tarjeta real |
 
 Los dos códigos dejan también en $0 el pago inicial (onboarding + primer mes), porque tienen `onboarding_price_usd = 0`.
+
+**Cómo da PAYPHONE1 exactamente $1,00** (migración `20261027120000_discount_payphone1.sql`):
+- el plan del primer periodo queda al 100 %;
+- el onboarding queda a $0,87;
+- las tres opciones de onboarding llevan IVA del 15 %, así que el IVA es $0,13 y el total $1,00 con cualquier plan, ciclo y forma de pago.
+
+El comprobante sale con el precio real, la línea de descuento y total $1,00. Las mensualidades quedan en $0 («Sin costo») a propósito: si quedaran en $1 serían periodos `pending`, que entran a cobranza y a suspensión, porque el cobro recurrente no está automatizado. **Si alguna vez cambia el IVA o una opción de onboarding deja de llevar IVA, el total deja de ser $1,00 exacto; hay que ajustar `onboarding_price_usd`.**
 
 ## Cómo funciona
 
