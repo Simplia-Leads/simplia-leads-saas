@@ -884,6 +884,18 @@ const REGLAS = [
         },
     },
     {
+        id: "§68 el CTA de agendar solo cuando la conversación no tiene otro paso",
+        ambos: true,
+        porque: "2026-10-27 (VISIT360 Ecuador, en vivo): el CTA salía en cada pregunta filtro porque la pregunta no era lo último de la respuesta («¿…? Esto nos ayudará…»). Cualquier pregunta de la respuesta cuenta como siguiente paso, y con una cita/reunión confirmada en la memoria (más reciente que su cancelación) no se vuelve a ofrecer agendar.",
+        check: (w) => {
+            const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
+            return /CONTINUITY_ONLY_WHEN_IDLE_2026_10_27/.test(parse)
+                && /const outputRequestsReply = lastQuestionAt >= 0\n/.test(parse)
+                && /\|\| bookingOnRecord/.test(parse)
+                && /BOT_LOAD_MEMORY/.test(parse);
+        },
+    },
+    {
         id: "§47 guarda determinista para pregunta bloqueante con respuesta ajena",
         ambos: true,
         porque: "N8N_WORKFLOW.md §46/§47: 3 refuerzos de texto en el prompt estatico no mejoraron de forma medible (~20-33% de acierto) el caso de una pregunta BLOQUEANTE con una respuesta que no encaja. El fix real es esta guarda determinista: QUALIFYING_BLOQUEANTE_NODES + QUALIFYING_ENFORCE_GATE, insertados EN SERIE entre BOT_LOAD_MEMORY y RAG_GATE (nunca como rama paralela — la primera version SI lo hizo, disparo BOT_BUILD_REQUEST dos veces por turno y rompio produccion, revertido de inmediato). BOT_BUILD_REQUEST agrega el texto a un `finalSystemContent` nuevo, nunca reasignando el `systemContent` original (`const` — reasignarlo revento con 'Assignment to constant variable' la primera vez, tambien revertido). Medido en vivo tras el fix: 10 de 10 reformularon bien.",

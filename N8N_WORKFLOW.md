@@ -3612,3 +3612,20 @@ Script: `scripts/n8n_scheduling_mode.mjs` (con respaldo previo en `scripts/.n8n_
 Con el modo de emojis «Moderado», `RESPONSE_CHUNKER_FINAL` añade un emoji a cada viñeta que no tiene. Su tabla (`bulletPool`) solo conocía temas de productos, así que en la lista de datos pedidos juntos (§66) únicamente «Placa o RAMV del vehículo» recibía 🚗, por la palabra «vehículo», y el resto no recibía ninguno. Lo detectó el usuario en una conversación real de PRODESEG.
 
 `scripts/n8n_lead_field_emojis.mjs` agrega patrones para los datos del lead **antes** que los de productos: 👤 nombre, 📱 contacto, ✉️ correo, 🪪 identificación/cédula, 📍 ciudad, 🎂 edad, 👨‍👩‍👧 edades y géneros, 🔢 placa/RAMV, 💵 valor/monto. Así la placa deja de llevar el emoji del auto, y las opciones de producto («Seguro Vehicular» → 🚗) siguen igual. «Sin emojis» y «Solo comercial» no cambian. Aplicado a citas y reuniones, con `verify:n8n` 117/117.
+
+## §68 — El CTA de agendar, solo cuando la conversación no tiene otro paso · 2026-10-27
+
+Corrige la red de seguridad del §65. En vivo (VISIT360 Ecuador, reuniones) el bot añadía «¿Desea que avancemos para coordinar una reunión?» **en cada pregunta filtro**. Ese negocio no tiene versión publicada con instantánea (`reason: no_published_snapshot`), así que el motor de calificación queda en `off` y el modelo hace las preguntas por su cuenta. La red solo contaba como «ya pregunta algo» una respuesta que **terminaba** en `?`. «¿…a qué región…? Puede ser la Costa, la Sierra o la Amazonía.» no terminaba así, y recibía el CTA.
+
+`scripts/n8n_continuity_only_when_idle_2026-10-27.mjs` (marcador `CONTINUITY_ONLY_WHEN_IDLE_2026_10_27`, en `BOT_PARSE_RESPONSE` de citas y reuniones):
+
+- **Cualquier pregunta de la respuesta cuenta como siguiente paso**, aunque después venga una aclaración. El CTA queda solo para respuestas que no preguntan nada: información suelta, «gracias», etc. Así la conversación no muere.
+- **Con una cita/reunión ya confirmada no se vuelve a ofrecer agendar.** El nodo recorre `BOT_LOAD_MEMORY` del mensaje más reciente al más antiguo:
+  - si encuentra «ha sido agendada», «ha sido registrada correctamente» o «se mantiene como estaba agendada», hay reserva vigente;
+  - si antes encuentra «quedó marcada para cancelación», «ha sido cancelada» o «fue cancelada», no la hay.
+
+  Con el motor en `enforce` esto ya lo cubría `runtime.reason === 'booked'`. Lo nuevo cubre los negocios en `off`. **Si se cambia el texto de `PLANTILLA_CONFIRMACION`, `PLANTILLA_CONFIRMACION_REUNION` o de las plantillas de cancelación, revisar estas frases.**
+
+Pruebas: `tests/features/conversationIdentityLabels.test.mjs` cubre los dos casos con las frases reales de esa conversación, y la confirmación seguida de cancelación. Regla viva: `verify:n8n` §68. Desplegado en citas y reuniones y exportado a `n8n/workflows/*.json`.
+
+Que este negocio haga las preguntas filtro con el modelo, y no con el motor determinista, se debe a que no ha publicado una versión. Al publicar desde Asistente de Ventas, el motor toma el control de las preguntas (§63).

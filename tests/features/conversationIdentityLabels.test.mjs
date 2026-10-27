@@ -295,6 +295,40 @@ for (const flow of ['citas', 'reuniones']) {
         assert.doesNotMatch(declined, /Desea que avancemos/,
             'no insiste en el mismo turno cuando el visitante rechaza avanzar');
     });
+
+    // 2026-10-27 (VISIT360 Ecuador en vivo): el CTA salía en cada pregunta filtro
+    // porque la pregunta no era lo último de la respuesta.
+    test(`${flow}: no se ofrece agendar mientras el asistente está preguntando algo`, async () => {
+        const objective = flow === 'citas' ? 'appointments' : 'meetings';
+        const asking = await parse('Gracias por compartir su presupuesto de 500 dólares.\nPara continuar, ¿podría indicarme qué tipo de pasaporte tiene? Esto es importante para ofrecerle opciones de viaje adecuadas.', {
+            stage: 'off', action: 'disabled', reason: 'no_published_snapshot', objective,
+        });
+        assert.doesNotMatch(asking, /Desea que avancemos/, 'una pregunta filtro ya es el siguiente paso');
+        const withHint = await parse('Perfecto, ¿a qué región de Ecuador le gustaría viajar? Puede ser la Costa, la Sierra o la Amazonía.', {
+            stage: 'off', action: 'disabled', objective,
+        });
+        assert.doesNotMatch(withHint, /Desea que avancemos/);
+    });
+
+    test(`${flow}: con una cita/reunión ya confirmada no se vuelve a ofrecer agendar`, async () => {
+        const objective = flow === 'citas' ? 'appointments' : 'meetings';
+        const noun = flow === 'citas' ? 'cita' : 'reunión';
+        const withMemory = (memory) => (name) => ({
+            first: () => ({ json: ({ Variables: { organization_name: 'Prodeseg Test' },
+                QUALIFICATION_RUNTIME_ADVANCE: { stage: 'off', action: 'disabled', objective }, 'Message & Date': { message: 'gracias' } })[name] ?? {} }),
+            all: () => name === 'BOT_LOAD_MEMORY' ? memory.map((content) => ({ json: { message: { type: 'ai', data: { content } } } })) : [],
+        });
+        const run = (memory) => new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+            { first: () => ({ json: { choices: [{ message: { content: 'Con gusto, quedamos atentos.' } }] } }) },
+            withMemory(memory),
+        ).then((items) => items[0].json.output);
+        const confirmation = flow === 'citas' ? '¡Su cita ha sido agendada con éxito!' : 'Listo, Ana. Su reunión ha sido registrada correctamente.';
+        assert.doesNotMatch(await run([confirmation]), /Desea que avancemos/, 'ya hay una reserva vigente');
+        const cancelled = flow === 'citas' ? 'Listo Ana. La cita seleccionada quedó marcada para cancelación.' : 'Listo Ana. La reunión seleccionada quedó marcada para cancelación.';
+        assert.match(await run([cancelled, confirmation]), new RegExp(`¿Desea que avancemos para coordinar una ${noun}\\?$`),
+            'si la última novedad es una cancelación, vuelve a ofrecer agendar');
+        assert.match(await run([]), new RegExp(`¿Desea que avancemos para coordinar una ${noun}\\?$`), 'sin reserva sí lo ofrece');
+    });
 }
 
 // 2026-10-14: cancelar una REUNIÓN nunca borraba nada (el detector solo conocía «citas»).
