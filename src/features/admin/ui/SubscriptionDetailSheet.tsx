@@ -40,6 +40,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 import { OrganizationConnectionsSection } from "@/features/admin/ui/OrganizationConnectionsSection";
+import { OrganizationDiscountSection } from "@/features/admin/ui/OrganizationDiscountSection";
 import type { SubscriptionPlan } from "@/infrastructure/supabase/SubscriptionPlansClient";
 import { adminDeleteOrganization, adminUpdateSubscription } from "@/infrastructure/supabase/AdminPortalClient";
 import {
@@ -320,6 +321,12 @@ export const SubscriptionDetailSheet = ({
                             </div>
                         </section>
 
+                        <Separator />
+
+                        <OrganizationDiscountSection
+                            organizationId={row.organizationId}
+                            organizationName={row.organizationName}
+                        />
                         <Separator />
 
                         <section className="space-y-2">

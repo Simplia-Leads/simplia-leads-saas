@@ -639,6 +639,48 @@ export const adminUpdateDiscount = async (
     return result;
 };
 
+export interface OrganizationDiscountState {
+    assigned: {
+        code: string;
+        label: string;
+        percent: number;
+        scope: "base" | "total";
+        endsAt: string | null;
+        assignedAt: string;
+        note: string | null;
+    } | null;
+    /** Solicitud aún sin decidir: `code` null significa «quitar el código». */
+    pending: { code: string | null } | null;
+}
+
+/** Código de descuento asignado a un negocio (docs/admin/CODIGOS_DESCUENTO_INTERNOS.md). */
+export const getOrganizationDiscount = async (organizationId: string): Promise<OrganizationDiscountState> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & OrganizationDiscountState>(FUNCTION_NAME, {
+        action: "admin_get_organization_discount",
+        organizationId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cargar el código de descuento del negocio.");
+    return { assigned: result.assigned ?? null, pending: result.pending ?? null };
+};
+
+/** Pide asignar (`code`) o quitar (`null`) el código del negocio; lo aprueba otra persona. */
+export const adminSetOrganizationDiscount = async (
+    organizationId: string,
+    code: string | null,
+    stepUpChallengeId: string,
+    reason: string,
+): Promise<PendingApproval> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & PendingApproval>(FUNCTION_NAME, {
+        action: "admin_set_organization_discount",
+        organizationId,
+        code: code ?? "",
+        stepUpChallengeId,
+        reason,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo solicitar el cambio de código.");
+    return result;
+};
+
 /** Correo(s) internos de Simplia que reciben avisos (ej. "negocio listo para activar"). */
 export const getNotificationEmails = async (): Promise<string[]> => {
     const result = await invokeAuthenticatedFunction<BaseResponse & { emails: string[] }>(FUNCTION_NAME, {

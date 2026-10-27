@@ -42,7 +42,7 @@ const decideApprovalRequestByActionType = (
     decision: "approved" | "rejected",
     stepUpChallengeId: string,
 ) => {
-    if (["delete_organization", "purge_contact", "create_plan", "update_plan", "create_discount", "update_discount", "update_billing_period_payment"].includes(actionType)) {
+    if (["delete_organization", "purge_contact", "create_plan", "update_plan", "create_discount", "update_discount", "update_billing_period_payment", "set_organization_discount"].includes(actionType)) {
         return adminDecideOrgApprovalRequest(approvalRequestId, decision, stepUpChallengeId);
     }
     if (actionType === "approve_payment" || actionType === "reject_payment") {
@@ -85,6 +85,7 @@ const ACTION_LABELS: Record<string, string> = {
     update_plan: "Actualizar plan",
     create_discount: "Crear descuento",
     update_discount: "Actualizar descuento",
+    set_organization_discount: "Código de descuento de un negocio",
     update_billing_period_payment: "Marcar pago de período",
     approve_payment: "Aprobar pago",
     reject_payment: "Rechazar pago",
@@ -108,6 +109,9 @@ const describePayload = (request: ApprovalRequestRow) => {
     }
     const name = payload.name;
     if (typeof name === "string") return `Nombre: ${name}`;
+    if (request.action_type === "set_organization_discount") {
+        return typeof payload.code === "string" && payload.code ? `Asignar código: ${payload.code}` : "Quitar el código del negocio";
+    }
     const code = payload.code;
     if (typeof code === "string") return `Código: ${code}`;
     const rewardStatus = payload.rewardStatus;

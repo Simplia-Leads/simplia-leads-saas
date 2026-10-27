@@ -117,6 +117,8 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_list_discounts: FINANCE_READ,
     admin_create_discount: FINANCE_WRITE,
     admin_update_discount: FINANCE_WRITE,
+    admin_get_organization_discount: FINANCE_READ,
+    admin_set_organization_discount: FINANCE_WRITE,
     admin_get_notification_emails: FINANCE_READ,
     admin_update_notification_emails: FINANCE_WRITE,
     // Finanzas → Métricas (/admin): 7 lecturas agregadas nuevas — ninguna
@@ -1630,6 +1632,48 @@ registerApprovalExecutor("update_discount", async (supabase, { resourceId, paylo
         riskLevel: "N2",
     });
     return { discountId };
+});
+
+/**
+ * Código de una solicitud `set_organization_discount` aún pendiente para el
+ * negocio: string (asignar), null (quitar) o undefined si no hay ninguna.
+ */
+const pendingOrganizationDiscountRequest = async (supabase: SupabaseClient, organizationId: string) => {
+    const { data, error } = await supabase
+        .from("approval_requests")
+        .select("payload")
+        .eq("action_type", "set_organization_discount")
+        .eq("resource_id", organizationId)
+        .eq("status", "pending")
+        .gt("expires_at", new Date().toISOString())
+        .limit(1)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return undefined;
+    const code = ((data.payload ?? {}) as UnknownRecord).code;
+    return typeof code === "string" && code ? code : null;
+};
+
+// Asignar o quitar el código de descuento de un negocio (2026-10-26). Código
+// vacío = quitar. Los periodos ya cerrados no cambian; aplica desde el próximo.
+registerApprovalExecutor("set_organization_discount", async (supabase, { resourceId, payload, requestedBy }) => {
+    const organizationId = resourceId;
+    if (!organizationId) throw new Error("Solicitud de código de descuento inválida.");
+    const code = cleanText((payload as UnknownRecord).code);
+    const note = cleanText((payload as UnknownRecord).note);
+    const { data, error } = code
+        ? await supabase.rpc("apply_discount_to_organization", { p_organization_id: organizationId, p_code: code, p_note: note || undefined })
+        : await supabase.rpc("remove_discount_from_organization", { p_organization_id: organizationId });
+    if (error) throw new Error(error.message);
+    await logAuditEvent(supabase, {
+        actorUserId: requestedBy,
+        action: code ? "organization.discount_assigned" : "organization.discount_removed",
+        resourceType: "organization",
+        resourceId: organizationId,
+        newValue: { code: code || null, result: data },
+        riskLevel: "N2",
+    });
+    return { organizationId, code: code || null };
 });
 
 registerApprovalExecutor("update_billing_period_payment", async (supabase, { resourceId, payload, requestedBy }) => {
@@ -4486,6 +4530,92 @@ serve(async (req) => {
                 resourceType: "billing_discount",
                 resourceId: discountId,
                 newValue: updates,
+                reason,
+                riskLevel: "N2",
+                approvalRequestId: request.approvalRequestId,
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, pending: true, ...request });
+        }
+
+        // Código de descuento asignado a un negocio (2026-10-26,
+        // docs/admin/CODIGOS_DESCUENTO_INTERNOS.md). Asignar o quitar pasa por
+        // maker/checker igual que crear o editar un descuento: cambia lo que
+        // ese negocio paga cada mes.
+        if (action === "admin_get_organization_discount") {
+            const organizationId = cleanText(body.organizationId);
+            if (!organizationId) return jsonResponse({ ok: false, error: "Falta el negocio." }, { status: 400 });
+            const { data: assigned, error: assignedError } = await supabase
+                .from("organization_assigned_discounts")
+                .select("assigned_at, note, billing_discounts(code, label, recurring_plan_discount_percent, recurring_discount_scope, recurring_ends_at)")
+                .eq("organization_id", organizationId)
+                .maybeSingle();
+            if (assignedError) throw new Error(assignedError.message);
+            const discount = (assigned as UnknownRecord | null)?.billing_discounts as UnknownRecord | null | undefined;
+            const pending = await pendingOrganizationDiscountRequest(supabase, organizationId);
+            return jsonResponse({
+                ok: true,
+                assigned: assigned && discount
+                    ? {
+                        code: discount.code,
+                        label: discount.label,
+                        percent: Number(discount.recurring_plan_discount_percent ?? 0),
+                        scope: discount.recurring_discount_scope === "total" ? "total" : "base",
+                        endsAt: discount.recurring_ends_at ?? null,
+                        assignedAt: (assigned as UnknownRecord).assigned_at,
+                        note: (assigned as UnknownRecord).note ?? null,
+                    }
+                    : null,
+                pending: pending === undefined ? null : { code: pending },
+            });
+        }
+
+        if (action === "admin_set_organization_discount") {
+            const organizationId = cleanText(body.organizationId);
+            const code = cleanText(body.code).toUpperCase();
+            const reason = cleanText(body.reason);
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            if (!organizationId) return jsonResponse({ ok: false, error: "Falta el negocio." }, { status: 400 });
+            if (reason.length < 4) return jsonResponse({ ok: false, error: "Escribe el motivo de la solicitud." }, { status: 400 });
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (code) {
+                const { data: discount, error } = await supabase
+                    .from("billing_discounts")
+                    .select("is_active, recurring_plan_discount_percent")
+                    .eq("code", code)
+                    .maybeSingle();
+                if (error) throw new Error(error.message);
+                if (!discount) return jsonResponse({ ok: false, error: `El código ${code} no existe.` }, { status: 400 });
+                if (!discount.is_active) return jsonResponse({ ok: false, error: `El código ${code} está desactivado.` }, { status: 400 });
+                if (!(Number(discount.recurring_plan_discount_percent ?? 0) > 0)) {
+                    return jsonResponse({ ok: false, error: `El código ${code} no tiene descuento mensual; solo sirve en el checkout.` }, { status: 400 });
+                }
+            }
+            if ((await pendingOrganizationDiscountRequest(supabase, organizationId)) !== undefined) {
+                return jsonResponse({ ok: false, error: "Ya hay una solicitud de código pendiente para este negocio." }, { status: 409 });
+            }
+            const payload = { code: code || null };
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "set_organization_discount",
+                resourceType: "organization",
+                resourceId: organizationId,
+                payload,
+            });
+            const request = await createApprovalRequest(supabase, profile.userId, {
+                actionType: "set_organization_discount",
+                resourceType: "organization",
+                resourceId: organizationId,
+                payload: { ...payload, note: reason },
+                riskLevel: "N2",
+                reason,
+                requestStepUpChallengeId: stepUpChallengeId,
+            });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "organization.discount_change_requested",
+                resourceType: "organization",
+                resourceId: organizationId,
+                newValue: payload,
                 reason,
                 riskLevel: "N2",
                 approvalRequestId: request.approvalRequestId,

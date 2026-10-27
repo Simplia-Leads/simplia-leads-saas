@@ -1,6 +1,6 @@
 # Códigos de descuento internos: SIMPLIA100 y PRODESEG4
 
-**Versión 1.0, 2026-10-26.** Migración `20261026150000_recurring_discounts_gross_net.sql`.
+**Versión 1.1, 2026-10-26.** Migraciones `20261026150000_recurring_discounts_gross_net.sql` y `20261026170000_remove_organization_discount.sql`.
 
 ## Para qué existen
 
@@ -61,6 +61,23 @@ Simulación en `begin … rollback` contra producción:
 - El cierre de noviembre de Test 3 y de PRODESEG generó periodos `waived` con las líneas plan +999 y descuento −999.
 - Con el fin de PRODESEG4 ya vencido, el periodo salió en $999, `pending` y sin línea de descuento.
 
-## Pendiente
+## Asignar o quitar un código desde /admin
 
-`/admin` todavía no tiene pantalla para asignar o quitar un código a un negocio. Por ahora se hace con `apply_discount_to_organization` (SQL, `service_role`).
+En **/admin → Empresas → Suscripciones**, al abrir un negocio, la sección **«Código de descuento»** muestra:
+- el código asignado, con su porcentaje, su alcance y su fecha de fin;
+- una solicitud pendiente, si la hay.
+
+**Asignar o cambiar:**
+1. Pulsa «Asignar código» (o «Cambiar código»).
+2. Elige uno de los códigos activos con descuento mensual. Se crean en Finanzas → Planes → Descuentos.
+3. Escribe el motivo y confirma con tu código 2FA.
+
+**Quitar:** pulsa «Quitar código», escribe el motivo y confirma con 2FA. Desde el próximo periodo, el negocio paga el precio real.
+
+Ninguna de las dos acciones se ejecuta al momento: crea una solicitud que **otra persona** aprueba en **Seguridad → Aprobaciones** (maker/checker, como crear o editar un descuento). Mientras siga pendiente, no se puede pedir otra para el mismo negocio.
+
+Por debajo:
+- Acciones `admin_get_organization_discount` (lectura) y `admin_set_organization_discount` (solicitud) en `organization-integrations-api`.
+- El ejecutor `set_organization_discount` llama a `apply_discount_to_organization` o a `remove_discount_from_organization`.
+- Quitar un código borra la asignación y deja la parte recurrente del snapshot en 0 %. Los periodos ya cerrados no cambian, porque son historial facturado.
+- La solicitud y su ejecución quedan en `audit_events` (`organization.discount_change_requested`, `organization.discount_assigned`, `organization.discount_removed`).

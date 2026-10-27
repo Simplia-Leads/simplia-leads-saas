@@ -11481,6 +11481,14 @@ export type Database = {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: boolean
       }
+      apply_discount_to_organization: {
+        Args: { p_organization_id: string; p_code: string; p_note?: string }
+        Returns: Json
+      }
+      remove_discount_from_organization: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
       increment_discount_redemption: {
         Args: { p_discount_id: string }
         Returns: undefined
