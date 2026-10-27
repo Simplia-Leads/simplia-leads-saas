@@ -36,6 +36,7 @@ export const PDF_COLORS = {
     text: [0.06, 0.09, 0.16] as PdfColor, // neutral body text (not a brand-restricted color)
     muted: [0.373, 0.435, 0.549] as PdfColor, // #5F6F8C
     border: [0.875, 0.867, 0.929] as PdfColor, // #DFDDED
+    success: [0.016, 0.471, 0.341] as PdfColor, // #047857 — línea de descuento
 };
 
 const colorOp = (color: PdfColor) => `${color[0]} ${color[1]} ${color[2]}`;

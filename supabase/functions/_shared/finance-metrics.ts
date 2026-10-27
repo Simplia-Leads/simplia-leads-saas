@@ -83,10 +83,26 @@ export interface SubscriptionForMrr {
     monthlyPriceUsd: number;
     annualPriceUsd: number | null;
     annualDiscountPercent: number;
+    /**
+     * Descuento recurrente vigente HOY sobre el plan (0–100, 2026-10-26):
+     * SIMPLIA100/PRODESEG4 = 100, FUNDADOR15 = 15. El MRR es neto (lo que se
+     * cobra); el de lista y los descuentos se reportan aparte para que cuadre.
+     */
+    recurringDiscountPercent?: number;
+}
+
+/** Mensualidad equivalente ya descontada: la que de verdad se cobra. */
+export function netMonthlyUsd(sub: SubscriptionForMrr): number {
+    const percent = Math.min(100, Math.max(0, safeNumber(sub.recurringDiscountPercent ?? 0)));
+    return round2(monthlyEquivalentUsd(sub) * (1 - percent / 100));
 }
 
 export interface MrrArrSnapshot {
     mrrUsd: number;
+    /** MRR a precio de lista, sin descuentos recurrentes. */
+    listMrrUsd: number;
+    /** Lo que se deja de cobrar cada mes por códigos de descuento (lista − neto). */
+    recurringDiscountsUsd: number;
     arrUsd: number;
     activeOrganizationsCount: number;
     monthlyCycleCount: number;
@@ -97,18 +113,22 @@ export interface MrrArrSnapshot {
 export function computeMrrArrSnapshot(subscriptions: SubscriptionForMrr[]): MrrArrSnapshot {
     const active = subscriptions.filter((sub) => sub.status === "active");
     let mrrUsd = 0;
+    let listMrrUsd = 0;
     let monthlyCycleCount = 0;
     let annualCycleCount = 0;
     for (const sub of active) {
-        mrrUsd += monthlyEquivalentUsd(sub);
+        mrrUsd += netMonthlyUsd(sub);
+        listMrrUsd += monthlyEquivalentUsd(sub);
         if (sub.billingCycle === "annual") annualCycleCount += 1;
         else monthlyCycleCount += 1;
     }
     mrrUsd = round2(mrrUsd);
+    listMrrUsd = round2(listMrrUsd);
+    const recurringDiscountsUsd = round2(listMrrUsd - mrrUsd);
     const arrUsd = round2(mrrUsd * 12);
     const activeOrganizationsCount = active.length;
     const averageRevenuePerAccountUsd = activeOrganizationsCount > 0 ? round2(mrrUsd / activeOrganizationsCount) : 0;
-    return { mrrUsd, arrUsd, activeOrganizationsCount, monthlyCycleCount, annualCycleCount, averageRevenuePerAccountUsd };
+    return { mrrUsd, listMrrUsd, recurringDiscountsUsd, arrUsd, activeOrganizationsCount, monthlyCycleCount, annualCycleCount, averageRevenuePerAccountUsd };
 }
 
 // ------------------------------------------------------------------
@@ -314,7 +334,7 @@ export function computeSubscriptionDistribution(
     for (const sub of active) {
         const existing = byPlanMap.get(sub.planCode) ?? { planCode: sub.planCode, planName: sub.planName, count: 0, mrrUsd: 0 };
         existing.count += 1;
-        existing.mrrUsd = round2(existing.mrrUsd + monthlyEquivalentUsd(sub));
+        existing.mrrUsd = round2(existing.mrrUsd + netMonthlyUsd(sub));
         byPlanMap.set(sub.planCode, existing);
     }
     const byPlan = Array.from(byPlanMap.values()).sort((a, b) => b.mrrUsd - a.mrrUsd);
@@ -325,7 +345,7 @@ export function computeSubscriptionDistribution(
             organizationName: sub.organizationName,
             planCode: sub.planCode,
             billingCycle: sub.billingCycle,
-            mrrUsd: round2(monthlyEquivalentUsd(sub)),
+            mrrUsd: round2(netMonthlyUsd(sub)),
         }))
         .sort((a, b) => (b.mrrUsd !== a.mrrUsd ? b.mrrUsd - a.mrrUsd : a.organizationName.localeCompare(b.organizationName)))
         .slice(0, Math.max(0, topN));

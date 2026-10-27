@@ -89,6 +89,13 @@ const CASES = [
         label: "waived payment — amountDueUsd is zero",
         input: buildInput({ document: { paymentStatus: "waived" } }),
     },
+    {
+        label: "100% discount code — list price, discount line and total 0",
+        input: {
+            ...buildInput({ document: { totalUsd: 0, paymentStatus: "waived" } }),
+            period: { ...BASE_PERIOD, discount: { code: "SIMPLIA100", amountUsd: 549 + 72 + 5.6 } },
+        },
+    },
 ];
 
 for (const { label, input } of CASES) {
@@ -110,4 +117,21 @@ test("INVOICE_TITLES / INVOICE_AMOUNT_LABELS son idénticos", () => {
     assert.deepEqual(frontend.INVOICE_TITLES, backend.INVOICE_TITLES);
     assert.deepEqual(frontend.INVOICE_AMOUNT_LABELS, backend.INVOICE_AMOUNT_LABELS);
     assert.equal(frontend.INVOICE_RECEIPT_LEGAL_NOTICE, backend.INVOICE_RECEIPT_LEGAL_NOTICE);
+});
+
+test("a 100% discount code keeps the real price and adds a negative line to reach 0", () => {
+    const input = {
+        ...buildInput({ document: { totalUsd: 0, paymentStatus: "waived" } }),
+        period: { ...BASE_PERIOD, discount: { code: "PRODESEG4", amountUsd: 549 + 72 + 5.6 } },
+    };
+    for (const model of [frontend, backend]) {
+        const view = model.buildInvoiceViewModel(input);
+        assert.equal(view.lineItems[0].amountUsd, 549, "el plan conserva su precio real");
+        const discount = view.lineItems.at(-1);
+        assert.equal(discount.description, "Descuento PRODESEG4");
+        assert.equal(discount.kind, "discount");
+        assert.equal(discount.amountUsd, -626.6);
+        assert.equal(view.totalUsd, 0);
+        assert.equal(view.amountDueUsd, 0);
+    }
 });

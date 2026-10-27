@@ -29,6 +29,8 @@ export interface CheckoutStepState {
     acceptedTerms: boolean;
     paymentMethod: CheckoutPaymentMethod;
     proofFileCount: number;
+    /** Total $0 por un código de descuento: no hay pago ni comprobante que pedir. */
+    zeroTotal?: boolean;
 }
 
 /** A single unmet requirement, with the step the customer has to go back to. */
@@ -69,7 +71,7 @@ export const missingCheckoutRequirements = (state: CheckoutStepState): CheckoutR
 
     if (!state.acceptedTerms) missing.push({ step: "terms", label: "Aceptar los Términos y Condiciones" });
 
-    if (state.paymentMethod === "manual_bank" && state.proofFileCount < 1) {
+    if (!state.zeroTotal && state.paymentMethod === "manual_bank" && state.proofFileCount < 1) {
         missing.push({ step: "payment", label: "Sube al menos un comprobante de la transferencia" });
     }
     if (state.proofFileCount > MAX_CHECKOUT_PROOF_FILES) {

@@ -125,7 +125,7 @@ export const InvoiceDetailDialog = ({ invoiceId, open, onOpenChange }: {
                                     </thead>
                                     <tbody>
                                         {invoice.lineItems.map((item, index) => (
-                                            <tr key={`${item.description}-${index}`} className={index % 2 === 0 ? 'bg-muted/40' : ''}>
+                                            <tr key={`${item.description}-${index}`} className={`${index % 2 === 0 ? 'bg-muted/40' : ''} ${item.kind === 'discount' ? 'font-semibold text-emerald-700' : ''}`}>
                                                 <td className="px-3 py-2">{item.description}</td>
                                                 <td className="px-3 py-2 text-right">{item.quantity}</td>
                                                 <td className="px-3 py-2 text-right">{money.format(item.unitPriceUsd)}</td>

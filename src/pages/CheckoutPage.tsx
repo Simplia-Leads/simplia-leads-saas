@@ -201,6 +201,9 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
         });
     }, [currentPlan, currentFee, billingCycle, catalog?.ivaRate, catalog?.discount]);
     const totalEstimate = charges?.totalUsd ?? 0;
+    // Total $0 por un código (SIMPLIA100, PRODESEG4…): no se pide método ni comprobante.
+    // El servidor vuelve a verificar el $0 en confirm_zero_total_checkout.
+    const zeroTotal = Boolean(catalog?.discount) && Boolean(charges) && totalEstimate === 0;
 
     // Modelo de pasos (puro, `src/domain/billing/checkoutSteps.ts`). Sustituye a la
     // validación nativa del navegador: un input `required` dentro de un paso plegado
@@ -218,7 +221,9 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
         acceptedTerms,
         paymentMethod,
         proofFileCount: proofFiles.length,
+        zeroTotal,
     }), [
+        zeroTotal,
         selectedPlanCode,
         selectedFeeCode,
         businessName,
@@ -295,6 +300,25 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
         onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo enviar el pago."),
     });
 
+    const zeroTotalMutation = useMutation({
+        mutationFn: async () => {
+            if (!catalog || !currentPlan || !currentFee) throw new Error("Selecciona plan y onboarding.");
+            if (!acceptedTerms) throw new Error("Debes aceptar los Términos y Condiciones.");
+            let checkout = await createInitialCheckout();
+            if (!checkout.token) throw new Error("No se recibió token de checkout.");
+            const token = checkout.token;
+            checkout = await paymentsOnboardingClient.acceptTerms(token, catalog.terms.id);
+            checkout = await paymentsOnboardingClient.confirmZeroTotalCheckout(token);
+            return { token, checkout };
+        },
+        onSuccess: ({ token }) => {
+            void refreshAccessState();
+            toast.success(isTrialConversion ? "Listo: tu plan quedó activo sin costo." : "Listo: te enviamos el enlace para crear tu cuenta.");
+            navigate(`/checkout/status/${token}`, { replace: true });
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "No se pudo confirmar."),
+    });
+
     const payphoneMutation = useMutation({
         mutationFn: async () => {
             if (!catalog || !currentPlan || !currentFee) throw new Error("Selecciona plan y onboarding.");
@@ -362,7 +386,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
 
     const annualEnabled = Boolean(catalog.annualPlanSettings.enabled);
     const payphoneEnabled = (catalog.paymentProvider?.online ?? []).includes("payphone");
-    const isSubmitting = submitMutation.isPending || payphoneMutation.isPending;
+    const isSubmitting = submitMutation.isPending || payphoneMutation.isPending || zeroTotalMutation.isPending;
     const bankAccounts = catalog.bankAccounts.length > 0
         ? catalog.bankAccounts
         : catalog.bankAccount
@@ -415,7 +439,8 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
             toast.error(pending ? `Falta completar: ${pending.label}` : "Completa los datos pendientes.");
             return;
         }
-        if (paymentMethod === "payphone") payphoneMutation.mutate();
+        if (zeroTotal) zeroTotalMutation.mutate();
+        else if (paymentMethod === "payphone") payphoneMutation.mutate();
         else submitMutation.mutate();
     };
 
@@ -429,7 +454,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
     const termsSummary = acceptedTerms
         ? `Aceptados · versión ${catalog.terms.version}`
         : "Pendiente: sin aceptarlos no puedes pagar";
-    const paymentSummary = paymentMethod === "payphone"
+    const paymentSummary = zeroTotal ? "Sin pago: el descuento cubre el total" : paymentMethod === "payphone"
         ? (cajitaConfig ? "Tarjeta · completa el pago en el recuadro seguro" : "Tarjeta de crédito o débito")
         : proofFiles.length > 0
             ? `Transferencia bancaria · ${proofFiles.length} ${proofFiles.length === 1 ? "comprobante" : "comprobantes"}`
@@ -714,6 +739,17 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                             locked={Boolean(cajitaConfig)}
                             onToggle={() => toggleStep("payment")}
                         >
+                            {zeroTotal ? (
+                                <Alert className="border-emerald-200 bg-emerald-50">
+                                    <Check className="h-4 w-4 text-emerald-700" />
+                                    <AlertTitle className="text-emerald-900">No hay nada que pagar</AlertTitle>
+                                    <AlertDescription className="text-emerald-900">
+                                        Tu código de descuento cubre el total. Confirma abajo y {isTrialConversion ? "tu plan se activa de inmediato" : "te enviamos el enlace para crear tu cuenta"}.
+                                        Tu factura se emite igual, con el precio real y el descuento aplicado.
+                                    </AlertDescription>
+                                </Alert>
+                            ) : (
+                            <>
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <button
                                     type="button"
@@ -794,6 +830,8 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     <div id="pp-button" className={cajitaConfig ? "rounded-xl border bg-white p-4" : "hidden"} />
                                 </div>
                             )}
+                            </>
+                            )}
 
                             {/*
                               El botón de confirmación vive AQUÍ, junto al método elegido, y ya no en la
@@ -829,10 +867,14 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     >
                                         {isSubmitting
                                             ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                            : zeroTotal
+                                                ? <Check className="mr-2 h-4 w-4" />
                                             : paymentMethod === "payphone"
                                                 ? <CreditCard className="mr-2 h-4 w-4" />
                                                 : <Upload className="mr-2 h-4 w-4" />}
-                                        {paymentMethod === "payphone"
+                                        {zeroTotal
+                                            ? "Confirmar sin pago"
+                                            : paymentMethod === "payphone"
                                             ? (cajitaConfig ? "Paga en el recuadro de arriba" : "Pagar con tarjeta")
                                             : "Enviar pago a revisión"}
                                     </Button>

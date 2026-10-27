@@ -54,6 +54,8 @@ test("computeMrrArrSnapshot: 0 subscriptions returns all zeros, no NaN/Infinity"
     const snapshot = computeMrrArrSnapshot([]);
     assert.deepEqual(snapshot, {
         mrrUsd: 0,
+        listMrrUsd: 0,
+        recurringDiscountsUsd: 0,
         arrUsd: 0,
         activeOrganizationsCount: 0,
         monthlyCycleCount: 0,
@@ -301,4 +303,16 @@ test("computeTaxDocumentStatus: non-numeric totalUsd does not break the sum", ()
     ]);
     assert.equal(result.totalPendingIssueUsd, 0);
     assert.equal(result.totalPendingIssueCount, 1);
+});
+
+test("computeMrrArrSnapshot: recurring discounts make MRR net and are reported apart", () => {
+    const sub = (organizationId, recurringDiscountPercent) => ({
+        organizationId, status: "active", billingCycle: "monthly", monthlyPriceUsd: 1099,
+        annualPriceUsd: null, annualDiscountPercent: 0, recurringDiscountPercent,
+    });
+    const snapshot = computeMrrArrSnapshot([sub("simplia100", 100), sub("fundador15", 15), sub("full", 0)]);
+    assert.equal(snapshot.listMrrUsd, 3297);
+    assert.equal(snapshot.mrrUsd, 0 + 934.15 + 1099);
+    assert.equal(snapshot.recurringDiscountsUsd, 1099 + 164.85);
+    assert.equal(snapshot.arrUsd, Math.round(snapshot.mrrUsd * 12 * 100) / 100);
 });

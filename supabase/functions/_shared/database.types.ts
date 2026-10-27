@@ -5914,6 +5914,11 @@ export type Database = {
           label: string
           max_redemptions: number | null
           metadata: Json
+          onboarding_fee_option_code: string | null
+          onboarding_price_usd: number | null
+          recurring_discount_scope: string
+          recurring_ends_at: string | null
+          recurring_plan_discount_percent: number
           redeemed_count: number
           starts_at: string | null
           updated_at: string
@@ -5930,6 +5935,11 @@ export type Database = {
           label: string
           max_redemptions?: number | null
           metadata?: Json
+          onboarding_fee_option_code?: string | null
+          onboarding_price_usd?: number | null
+          recurring_discount_scope?: string
+          recurring_ends_at?: string | null
+          recurring_plan_discount_percent?: number
           redeemed_count?: number
           starts_at?: string | null
           updated_at?: string
@@ -5946,6 +5956,11 @@ export type Database = {
           label?: string
           max_redemptions?: number | null
           metadata?: Json
+          onboarding_fee_option_code?: string | null
+          onboarding_price_usd?: number | null
+          recurring_discount_scope?: string
+          recurring_ends_at?: string | null
+          recurring_plan_discount_percent?: number
           redeemed_count?: number
           starts_at?: string | null
           updated_at?: string
@@ -8397,10 +8412,52 @@ export type Database = {
           },
         ]
       }
+      organization_assigned_discounts: {
+        Row: {
+          assigned_at: string
+          assigned_by: string | null
+          discount_id: string
+          note: string | null
+          organization_id: string
+        }
+        Insert: {
+          assigned_at?: string
+          assigned_by?: string | null
+          discount_id: string
+          note?: string | null
+          organization_id: string
+        }
+        Update: {
+          assigned_at?: string
+          assigned_by?: string | null
+          discount_id?: string
+          note?: string | null
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_assigned_discounts_discount_id_fkey"
+            columns: ["discount_id"]
+            isOneToOne: false
+            referencedRelation: "billing_discounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_assigned_discounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_billing_periods: {
         Row: {
           base_price_usd: number
           created_at: string
+          discount_amount_usd: number
+          discount_code: string | null
+          list_total_usd: number | null
           dunning_policy_version: number
           extra_lead_price_usd: number
           extra_leads: number
@@ -8428,6 +8485,9 @@ export type Database = {
         Insert: {
           base_price_usd: number
           created_at?: string
+          discount_amount_usd?: number
+          discount_code?: string | null
+          list_total_usd?: number | null
           dunning_policy_version?: number
           extra_lead_price_usd: number
           extra_leads: number
@@ -8455,6 +8515,9 @@ export type Database = {
         Update: {
           base_price_usd?: number
           created_at?: string
+          discount_amount_usd?: number
+          discount_code?: string | null
+          list_total_usd?: number | null
           dunning_policy_version?: number
           extra_lead_price_usd?: number
           extra_leads?: number

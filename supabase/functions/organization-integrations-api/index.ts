@@ -69,6 +69,7 @@ import {
     computeUsageAndDiscountImpact,
     computeTaxDocumentStatus,
 } from "../_shared/finance-metrics.ts";
+import { resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -3906,10 +3907,20 @@ serve(async (req) => {
         // tests/features/financeMetrics.test.mjs).
         // ============================================================
 
+        // Descuento recurrente vigente del periodo en curso (SIMPLIA100, PRODESEG4,
+        // FUNDADOR15…): misma regla que close_due_billing_periods(). Con alcance
+        // «total» o «base», el MRR (que no incluye extras) se descuenta igual.
+        const currentRecurringDiscountPercent = (row: UnknownRecord) => resolveRecurringDiscount(
+            row.discount_snapshot as never,
+            cleanText(row.current_period_start) || new Date().toISOString(),
+            1,
+            0,
+        ).percent;
+
         if (action === "admin_finance_get_mrr_snapshot") {
             const { data, error } = await supabase
                 .from("organization_subscriptions")
-                .select("organization_id, status, billing_cycle, subscription_plans(monthly_price_usd, annual_price_usd, annual_discount_percent)");
+                .select("organization_id, status, billing_cycle, current_period_start, discount_snapshot, subscription_plans(monthly_price_usd, annual_price_usd, annual_discount_percent)");
             if (error) throw new Error(error.message);
             const rows = ((data ?? []) as UnknownRecord[]).map((row) => {
                 const plan = (row.subscription_plans ?? {}) as UnknownRecord;
@@ -3920,6 +3931,7 @@ serve(async (req) => {
                     monthlyPriceUsd: Number(plan.monthly_price_usd ?? 0),
                     annualPriceUsd: plan.annual_price_usd === null || plan.annual_price_usd === undefined ? null : Number(plan.annual_price_usd),
                     annualDiscountPercent: Number(plan.annual_discount_percent ?? 0),
+                    recurringDiscountPercent: currentRecurringDiscountPercent(row),
                 };
             });
             return jsonResponse({ ok: true, snapshot: computeMrrArrSnapshot(rows) });
@@ -3971,7 +3983,7 @@ serve(async (req) => {
             const topNRaw = Number(body.topN);
             const { data, error } = await supabase
                 .from("organization_subscriptions")
-                .select("organization_id, status, billing_cycle, organizations(name), subscription_plans(code, name, monthly_price_usd, annual_price_usd, annual_discount_percent)");
+                .select("organization_id, status, billing_cycle, current_period_start, discount_snapshot, organizations(name), subscription_plans(code, name, monthly_price_usd, annual_price_usd, annual_discount_percent)");
             if (error) throw new Error(error.message);
             const rows = ((data ?? []) as UnknownRecord[]).map((row) => {
                 const plan = (row.subscription_plans ?? {}) as UnknownRecord;
@@ -3986,6 +3998,7 @@ serve(async (req) => {
                     annualDiscountPercent: Number(plan.annual_discount_percent ?? 0),
                     planCode: cleanText(plan.code) || "—",
                     planName: cleanText(plan.name) || "—",
+                    recurringDiscountPercent: currentRecurringDiscountPercent(row),
                 };
             });
             const distribution = computeSubscriptionDistribution(rows, Number.isFinite(topNRaw) && topNRaw > 0 ? topNRaw : undefined);

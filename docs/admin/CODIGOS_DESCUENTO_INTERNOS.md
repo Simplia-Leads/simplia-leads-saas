@@ -1,0 +1,66 @@
+# Códigos de descuento internos: SIMPLIA100 y PRODESEG4
+
+**Versión 1.0, 2026-10-26.** Migración `20261026150000_recurring_discounts_gross_net.sql`.
+
+## Para qué existen
+
+Todos los negocios que había el 2026-10-26 eran de prueba o test, salvo PRODESEG, y ninguno debía pagar. Aun así, cada cobro tiene que quedar **facturado** con su precio real, una línea «Descuento <código>» y un total de $0. Así no se distorsionan las métricas de `/admin`.
+
+| Código | Descuento | Hasta | Para |
+|---|---|---|---|
+| `SIMPLIA100` | 100 % del total del periodo (plan + extras de SQL y WhatsApp) | Sin fin | Todos los negocios salvo PRODESEG, incluidas las pruebas gratuitas cuando pasen a pago |
+| `PRODESEG4` | 100 % del total del periodo | Periodos que **empiezan** antes del 2027-02-26 | PRODESEG: su historial más los periodos del 17-nov, 17-dic, 17-ene y 17-feb. **Desde el 17-mar-2027 paga el precio real** |
+
+Los dos códigos dejan también en $0 el pago inicial (onboarding + primer mes), porque tienen `onboarding_price_usd = 0`.
+
+## Cómo funciona
+
+- **`billing_discounts`**:
+  - `recurring_discount_scope`: `base` descuenta solo el plan (es el caso de FUNDADOR15, que no cambia); `total` descuenta plan + extras.
+  - `recurring_ends_at`: el descuento aplica a los periodos que empiezan antes de esa fecha. Sin fecha, aplica para siempre.
+- **`organization_assigned_discounts`** guarda el código de cada negocio. Se asigna con `public.apply_discount_to_organization(org, código, nota)`, que solo puede llamar `service_role`. La función copia el descuento a `organization_subscriptions.discount_snapshot`.
+- **Periodos.** `close_due_billing_periods()` guarda tres montos:
+  - el bruto, en `list_total_usd`;
+  - el descuento, en `discount_amount_usd` y `discount_code`;
+  - el neto, en `base_price_usd` y `total_amount_usd`, como siempre.
+- **Un neto 0 por descuento nace `waived`**, con `paid_at` y la nota «Descuento X: sin costo.». La cobranza y la suspensión solo miran periodos `pending`, así que nunca lo tocan.
+- **Comprobante.** `create_invoice_for_billing_period()` arma las líneas con el plan a precio de lista, los extras y una línea negativa «Descuento X» (`kind: "discount"`).
+  - Subtotal, IVA y total van sobre el neto, porque el CHECK `total = subtotal + tax` lo exige.
+  - En el pago inicial, el descuento queda en `tax_documents.metadata.discount`.
+- **Avisos previos al cobro.** El trigger `skip_zero_total_upcoming_notice` descarta los avisos `upcoming_*` cuando el próximo periodo saldría en $0 por un código vigente con alcance `total`.
+- **La regla está en dos sitios.** Uno es `close_due_billing_periods` (SQL). El otro es `_shared/recurring-discount.ts`, que usan el estimado del mes y las métricas; sus pruebas están en `tests/features/recurringDiscount.test.mjs`. Si se cambia uno, hay que cambiar el otro.
+
+## Registrar un negocio que no paga nada
+
+En `/checkout`:
+
+1. Elige cualquier plan, mensual o anual, y cualquier forma de pago del onboarding.
+2. Escribe `SIMPLIA100` en el código de descuento. El total baja a $0 y el paso de pago muestra «No hay nada que pagar».
+3. Pulsa «Confirmar sin pago». La acción `confirm_zero_total_checkout` (`payments-onboarding-api`) comprueba en el servidor que el total sea 0 y que haya un código aplicado. Después aprueba igual que un pago revisado a mano (`approveCheckoutPayment`): llega el correo de acceso y se genera el comprobante con el precio real y la línea de descuento.
+4. Las mensualidades siguientes salen igual: precio real, descuento, total $0 y estado «Sin costo».
+
+Una prueba gratuita con un código asignado lo usa sola al convertirse a pago, sin escribirlo (`createCheckoutIntent` lo busca en `organization_assigned_discounts`).
+
+## Reescritura del historial (2026-10-26)
+
+La migración dejó en $0 todo lo que ya existía:
+
+- periodos;
+- comprobantes de periodo y de pago inicial;
+- `payment_intents` y `checkout_intents`.
+
+Las cifras originales quedan en `metadata.original_amounts`; en los periodos, dentro de `plan_snapshot`. Además se borra `pdf_storage_path`, para que el PDF se regenere con la línea de descuento.
+
+Antes de cambiar nada, la migración se detiene si hay algún documento ya emitido en el SRI: con número o autorización, o en estado `issued`/`sent`. Ese día no había ninguno.
+
+## Verificación hecha
+
+Simulación en `begin … rollback` contra producción:
+
+- La reescritura dejó 4 periodos `waived` en $0, con un bruto de $999 cada uno.
+- El cierre de noviembre de Test 3 y de PRODESEG generó periodos `waived` con las líneas plan +999 y descuento −999.
+- Con el fin de PRODESEG4 ya vencido, el periodo salió en $999, `pending` y sin línea de descuento.
+
+## Pendiente
+
+`/admin` todavía no tiene pantalla para asignar o quitar un código a un negocio. Por ahora se hace con `apply_discount_to_organization` (SQL, `service_role`).

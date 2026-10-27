@@ -37,6 +37,8 @@ export interface InvoiceLineItem {
     quantity: number;
     unitPriceUsd: number;
     amountUsd: number;
+    /** «discount»: línea negativa de un código de descuento (se pinta en verde). */
+    kind?: "charge" | "discount";
 }
 
 export interface BillingPeriodLineInput {
@@ -48,6 +50,12 @@ export interface BillingPeriodLineInput {
     extraWhatsappMessages: number;
     extraWhatsappMessagePriceUsd: number;
     extraWhatsappAmountUsd: number;
+    /**
+     * Código de descuento aplicado (SIMPLIA100, PRODESEG4, FUNDADOR15…). Con
+     * descuento, `basePriceUsd` es el precio de LISTA del plan y la línea del
+     * descuento resta `amountUsd`: la factura muestra el precio real y el ahorro.
+     */
+    discount?: { code: string; amountUsd: number } | null;
 }
 
 const money = (value: number): number => Math.round(value * 100) / 100;
@@ -78,6 +86,16 @@ export function buildInvoiceLineItems(input: BillingPeriodLineInput, expectedTot
             quantity: input.extraWhatsappMessages,
             unitPriceUsd: money(input.extraWhatsappMessagePriceUsd),
             amountUsd: money(input.extraWhatsappAmountUsd),
+        });
+    }
+
+    if (input.discount && input.discount.amountUsd > 0) {
+        items.push({
+            description: `Descuento ${input.discount.code}`,
+            quantity: 1,
+            unitPriceUsd: -money(input.discount.amountUsd),
+            amountUsd: -money(input.discount.amountUsd),
+            kind: "discount",
         });
     }
 

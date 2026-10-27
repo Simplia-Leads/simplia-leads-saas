@@ -113,7 +113,18 @@ export const PlanUsageSection = ({ subscription, estimate }: {
                     <div className="flex items-center justify-between text-sm"><span className="text-muted-foreground">Valor base del plan</span><span className="font-medium">{money.format(estimate.base_price_usd)}</span></div>
                     <div className="flex items-center justify-between text-sm"><span className="text-muted-foreground">SQLs adicionales ({estimate.extra_leads})</span><span className="font-medium">{money.format(estimate.lead_extras_usd)}</span></div>
                     <div className="flex items-center justify-between text-sm"><span className="text-muted-foreground">WhatsApp adicional ({estimate.extra_whatsapp_messages})</span><span className="font-medium">{money.format(estimate.whatsapp_extras_usd)}</span></div>
-                    <div className="flex items-center justify-between border-t pt-2 text-base font-semibold text-[#071D4F]"><span>Total estimado</span><span>{money.format(estimate.estimated_amount_usd)}</span></div>
+                    {Boolean(estimate.discount_amount_usd) && estimate.discount_code && (
+                        <div className="flex items-center justify-between text-sm font-semibold text-emerald-700"><span>Descuento {estimate.discount_code}</span><span>-{money.format(Number(estimate.discount_amount_usd))}</span></div>
+                    )}
+                    <div className="flex items-center justify-between border-t pt-2 text-base font-semibold text-[#071D4F]">
+                        <span>Total estimado</span>
+                        <span className="flex items-baseline gap-2">
+                            {Boolean(estimate.discount_amount_usd) && estimate.list_amount_usd !== undefined && (
+                                <span className="text-sm font-normal text-muted-foreground line-through">{money.format(estimate.list_amount_usd)}</span>
+                            )}
+                            {money.format(estimate.estimated_amount_usd)}
+                        </span>
+                    </div>
                     <p className="pt-1 text-xs text-muted-foreground">
                         Estimado con corte {fmtDateTime(estimate.cutoff_at)}. El monto definitivo se confirma al cerrar el período el {fmtDate(estimate.next_renewal_at)}.
                     </p>

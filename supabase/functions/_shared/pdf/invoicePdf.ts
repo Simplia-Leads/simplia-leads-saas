@@ -13,7 +13,7 @@ import { PdfDocument, PDF_PAGE, PDF_COLORS, wrapText, charsForWidth, textWidth }
 import type { InvoiceViewModel } from "../invoice-model.ts";
 
 const money = (value: number): string =>
-    `USD ${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    `${value < 0 ? "-" : ""}USD ${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const formatDate = (iso: string | null): string => {
     if (!iso) return "—";
@@ -111,16 +111,18 @@ export function renderInvoicePdf(invoice: InvoiceViewModel): Uint8Array {
         doc.rect(PDF_PAGE.margin, doc.cursorY - rowHeight + 4, contentWidth, rowHeight, undefined, PDF_COLORS.border);
         colX = PDF_PAGE.margin;
         const descWidth = columns[0].width * contentWidth;
-        doc.text(wrapText(item.description, charsForWidth(descWidth - 16, 8))[0] ?? "", colX + 8, doc.cursorY - 13, 8, false, PDF_COLORS.text);
+        // Descuento (2026-10-26): línea negativa en verde, así se lee el ahorro sobre el precio real.
+        const lineColor = item.kind === "discount" ? PDF_COLORS.success : PDF_COLORS.text;
+        doc.text(wrapText(item.description, charsForWidth(descWidth - 16, 8))[0] ?? "", colX + 8, doc.cursorY - 13, 8, item.kind === "discount", lineColor);
         colX += descWidth;
         const qtyWidth = columns[1].width * contentWidth;
         doc.textRight(String(item.quantity), colX + qtyWidth - 8, doc.cursorY - 13, 8, false, PDF_COLORS.text);
         colX += qtyWidth;
         const priceWidth = columns[2].width * contentWidth;
-        doc.textRight(money(item.unitPriceUsd), colX + priceWidth - 8, doc.cursorY - 13, 8, false, PDF_COLORS.text);
+        doc.textRight(money(item.unitPriceUsd), colX + priceWidth - 8, doc.cursorY - 13, 8, false, lineColor);
         colX += priceWidth;
         const amountWidth = columns[3].width * contentWidth;
-        doc.textRight(money(item.amountUsd), colX + amountWidth - 8, doc.cursorY - 13, 8, true, PDF_COLORS.text);
+        doc.textRight(money(item.amountUsd), colX + amountWidth - 8, doc.cursorY - 13, 8, true, lineColor);
         doc.moveBy(-rowHeight);
     });
     doc.moveBy(-8);

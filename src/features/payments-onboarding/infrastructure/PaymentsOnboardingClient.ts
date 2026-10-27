@@ -253,6 +253,15 @@ export const paymentsOnboardingClient = {
         return { redirectUrl: response.redirectUrl, clientTransactionId: response.clientTransactionId, checkout: response.checkout };
     },
 
+    /** Total $0 por código de descuento: el servidor verifica el $0 y aprueba sin pago. */
+    async confirmZeroTotalCheckout(token: string): Promise<CheckoutState> {
+        const response = await invokePublic<ApiBaseResponse & { checkout: CheckoutState }>({
+            action: "confirm_zero_total_checkout",
+            token,
+        });
+        return response.checkout;
+    },
+
     async confirmPayphonePayment(input: { token: string; id: string; clientTransactionId: string }): Promise<CheckoutState> {
         const response = await invokePublic<ApiBaseResponse & { checkout: CheckoutState }>({
             action: "confirm_payphone_payment",
@@ -645,6 +654,10 @@ export interface MyBillingPeriod {
     whatsapp_extras_amount_usd: number | string;
     paid_at: string | null;
     payment_note: string | null;
+    /** Descuento por código (2026-10-26): total de lista, monto descontado y código. */
+    list_total_usd?: number | string | null;
+    discount_amount_usd?: number | string | null;
+    discount_code?: string | null;
     qualificationRuleBreakdown?: { legacy: number; explicit: number; effectiveAt: string } | null;
 }
 
@@ -682,6 +695,10 @@ export interface MyBillingOverview {
         base_price_usd: number;
         lead_extras_usd: number;
         whatsapp_extras_usd: number;
+        /** Total antes del descuento y descuento por código (2026-10-26). */
+        list_amount_usd?: number;
+        discount_code?: string | null;
+        discount_amount_usd?: number;
         estimated_amount_usd: number;
         qualificationRuleBreakdown?: { legacy: number; explicit: number; effectiveAt: string } | null;
     } | null;

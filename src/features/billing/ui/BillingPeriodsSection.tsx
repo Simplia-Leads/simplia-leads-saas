@@ -13,7 +13,7 @@ import {
 } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
 import { fmtDate, fmtDateTime, money } from './billingFormat';
 
-const STATUS_LABELS: Record<string, string> = { pending: 'Pendiente', paid: 'Pagado', waived: 'Condonado' };
+const STATUS_LABELS: Record<string, string> = { pending: 'Pendiente', paid: 'Pagado', waived: 'Sin costo' };
 const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline'> = { pending: 'default', paid: 'secondary', waived: 'outline' };
 const NOTIFICATION_LABELS: Record<string, string> = {
     COB01: 'Aviso D-7',
@@ -163,7 +163,16 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                         </CardHeader>
                         <CardContent className="space-y-3">
                             <div>
-                                <p className="text-lg font-semibold text-[#071D4F]">{money.format(Number(period.total_amount_usd))}</p>
+                                {Number(period.discount_amount_usd) > 0 && period.discount_code ? (
+                                    // Descuento (2026-10-26): el precio real tachado, el código y lo que se paga.
+                                    <p className="flex flex-wrap items-baseline gap-2">
+                                        <span className="text-sm text-muted-foreground line-through">{money.format(Number(period.list_total_usd) || Number(period.total_amount_usd) + Number(period.discount_amount_usd))}</span>
+                                        <span className="text-lg font-semibold text-[#071D4F]">{money.format(Number(period.total_amount_usd))}</span>
+                                        <Badge variant="outline" className="border-emerald-300 text-emerald-700">Descuento {period.discount_code}</Badge>
+                                    </p>
+                                ) : (
+                                    <p className="text-lg font-semibold text-[#071D4F]">{money.format(Number(period.total_amount_usd))}</p>
+                                )}
                                 <p className="text-xs text-muted-foreground">Plan {period.plan_code} · política de cobranza v{period.dunning_policy_version}</p>
                                 <div className="mt-2 grid gap-x-6 gap-y-0.5 text-xs text-muted-foreground sm:grid-cols-2">
                                     <span>Base: {money.format(Number(period.base_price_usd))}</span>

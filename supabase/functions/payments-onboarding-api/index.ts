@@ -22,6 +22,7 @@ import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor 
 import { logAuditEvent } from "../_shared/audit-log.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1067,7 +1068,14 @@ const createCheckoutIntent = async (
     const planCode = cleanText(body.planCode) || "starter";
     const billingCycle = cleanText(body.billingCycle) === "annual" ? "annual" : "monthly";
     const onboardingFeeOptionCode = cleanText(body.onboardingFeeOptionCode);
-    const discountCode = cleanText(body.discountCode);
+    let discountCode = cleanText(body.discountCode);
+    // Código asignado al negocio (organization_assigned_discounts, 2026-10-26): al
+    // convertir una prueba se aplica solo si el negocio no escribió otro código.
+    if (!discountCode && context.organizationId) {
+        const { data: assigned } = await supabase.from("organization_assigned_discounts")
+            .select("billing_discounts(code)").eq("organization_id", context.organizationId).maybeSingle();
+        discountCode = cleanText(((assigned as UnknownRecord | null)?.billing_discounts as UnknownRecord | undefined)?.code);
+    }
 
     if (businessName.length < 2) throw new Error("Nombre del negocio obligatorio.");
     if (!adminEmail.includes("@")) throw new Error("Correo administrativo inválido.");
@@ -1170,7 +1178,11 @@ const createCheckoutIntent = async (
                 onboarding_list_price_usd: listOnboardingAmount,
                 onboarding_fee_option_code: cleanText(fee.code),
                 recurring_plan_discount_percent: recurringPlanDiscountPercent,
-                recurring_duration: recurringPlanDiscountPercent > 0 ? "lifetime" : "none",
+                // «total» (plan + extras, SIMPLIA100/PRODESEG4) o «base» (solo el plan, FUNDADOR15),
+                // y hasta cuándo: close_due_billing_periods() lo lee de la suscripción.
+                recurring_discount_scope: cleanText(discount.recurring_discount_scope) === "total" ? "total" : "base",
+                recurring_ends_at: cleanText(discount.recurring_ends_at) || null,
+                recurring_duration: recurringPlanDiscountPercent > 0 ? (cleanText(discount.recurring_ends_at) ? "until_date" : "lifetime") : "none",
                 initial_subscription_list_price_usd: listSubscriptionAmount,
                 initial_subscription_price_usd: subscriptionAmount,
             } : {}),
@@ -1187,6 +1199,9 @@ const createCheckoutIntent = async (
             tax_usd: onboardingTax,
             total_amount_usd: total,
             metadata: {
+                // Total de lista (sin ningún descuento): la factura inicial lo muestra
+                // tachado junto a la línea «Descuento <código>» (2026-10-26).
+                list_total_usd: money(listSubscriptionAmount + listOnboardingAmount + (fee.plus_iva === true ? money(listOnboardingAmount * ivaRate) : 0)),
                 subscription_amount_usd: subscriptionAmount,
                 onboarding_amount_usd: onboardingAmount,
                 discount_amount_usd: totalDiscountAmount,
@@ -1684,6 +1699,34 @@ const markTaxDocumentIssued = async (supabase: SupabaseClient, reviewerUserId: s
 // Efectos secundarios de un pago APROBADO, compartidos por la revisión manual del admin y la
 // confirmación automática de PayPhone. Idempotente en tax_documents: si el intent ya tiene una
 // factura registrada (p. ej. el navegador confirmó y luego llegó el webhook), no se duplica.
+/**
+ * Factura inicial con descuento (2026-10-26): guarda en metadata.discount el total
+ * de lista y lo descontado, para que pantalla y PDF muestren el precio real tachado
+ * y la línea «Descuento <código>». Best-effort: nunca bloquea la aprobación.
+ */
+const attachDiscountToInitialInvoice = async (supabase: SupabaseClient, paymentIntentId: string, checkout: UnknownRecord) => {
+    try {
+        const snapshot = (checkout.discount_snapshot ?? {}) as UnknownRecord;
+        const meta = (checkout.metadata ?? {}) as UnknownRecord;
+        const code = cleanText(snapshot.code);
+        const listTotal = asNumber(meta.list_total_usd);
+        const total = asNumber(checkout.total_amount_usd);
+        if (!code || listTotal <= total) return;
+        const { data: doc } = await supabase.from("tax_documents").select("id, metadata")
+            .eq("payment_intent_id", paymentIntentId).maybeSingle();
+        if (!doc) return;
+        const typed = doc as UnknownRecord;
+        await supabase.from("tax_documents").update({
+            metadata: toJson({
+                ...((typed.metadata ?? {}) as UnknownRecord),
+                discount: { code, list_total_usd: listTotal, discount_amount_usd: money(listTotal - total) },
+            }),
+        }).eq("id", cleanText(typed.id));
+    } catch (error) {
+        console.error(`No se pudo marcar el descuento en la factura de ${paymentIntentId}:`, errorMessage(error));
+    }
+};
+
 const approveCheckoutPayment = async (
     supabase: SupabaseClient,
     req: Request,
@@ -1769,6 +1812,7 @@ const approveCheckoutPayment = async (
             source: opts.source,
         });
 
+        await attachDiscountToInitialInvoice(supabase, paymentIntentId, checkout);
         return { token: "", url, conversion };
     }
 
@@ -1830,6 +1874,8 @@ const approveCheckoutPayment = async (
             console.error(`No se pudo crear tax_document para payment_intent ${paymentIntentId}:`, taxDocumentError.message);
         }
     }
+
+    await attachDiscountToInitialInvoice(supabase, paymentIntentId, checkout);
 
     const link = await sendCheckoutAccessEmail({
         supabase,
@@ -2306,6 +2352,49 @@ const preparePayphonePayment = async (supabase: SupabaseClient, req: Request, bo
 };
 
 // Público: llamado por la página de estado cuando PayPhone redirige de vuelta con id + clientTransactionId.
+/**
+ * Checkout en $0 por un código de descuento (2026-10-26: SIMPLIA100, PRODESEG4).
+ * No hay nada que cobrar, así que no se pide transferencia ni tarjeta: se crea el
+ * pago en $0 y se aprueba con la MISMA ruta que el pago manual y PayPhone
+ * (approveCheckoutPayment), que crea la cuenta o convierte la prueba, emite la
+ * factura (con el precio real tachado) y envía los correos de siempre.
+ * El servidor verifica el $0 y el código: el navegador nunca decide el monto.
+ */
+const confirmZeroTotalCheckout = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
+    const token = cleanText(body.token);
+    if (!token) throw new Error("token es obligatorio.");
+    const checkout = await findCheckoutByToken(supabase, token);
+    const status = cleanText(checkout.status);
+    if (status === "checkout_created") throw new Error("Debes aceptar los Términos y Condiciones antes de continuar.");
+    if (["approved", "converted", "canceled", "expired"].includes(status)) {
+        return { ok: true, paymentStatus: "approved", checkout: await buildCheckoutDto(supabase, checkout, token) };
+    }
+    const code = cleanText(((checkout.discount_snapshot ?? {}) as UnknownRecord).code);
+    if (asNumber(checkout.total_amount_usd) > 0 || !code) {
+        throw new Error("Este checkout tiene un monto a pagar; elige un método de pago.");
+    }
+    const { data: payment, error: insertError } = await supabase.from("payment_intents").insert({
+        checkout_intent_id: checkout.id,
+        provider: "manual_bank",
+        status: "pending_review",
+        provider_reference: `DESCUENTO-${code}`,
+        currency: checkout.currency,
+        amount_subtotal_usd: 0,
+        tax_usd: 0,
+        total_amount_usd: 0,
+        due_at: new Date().toISOString(),
+        metadata: { source: "zero_total_discount", discount_code: code },
+    }).select("*").single();
+    if (insertError) throw new Error(insertError.message);
+    await approveCheckoutPayment(supabase, req, payment as UnknownRecord, checkout, {
+        source: "zero_total_discount",
+        internalComment: `Total $0 por el código ${code}: aprobado sin pago.`,
+        visibleComment: `Descuento ${code} aplicado: no hay nada que pagar.`,
+    });
+    const { data: fresh } = await supabase.from("checkout_intents").select("*").eq("id", cleanText(checkout.id)).maybeSingle();
+    return { ok: true, paymentStatus: "approved", checkout: await buildCheckoutDto(supabase, (fresh as UnknownRecord | null) ?? checkout, token) };
+};
+
 const confirmPayphonePayment = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
     const token = cleanText(body.token);
     const transactionId = cleanText(body.id ?? body.transactionId);
@@ -2724,7 +2813,7 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
                 .eq("status", "active")
             : Promise.resolve({ data: [] as UnknownRecord[] }),
         supabase.from("organization_subscriptions")
-            .select("status,current_period_start,next_renewal_at,subscription_plans(code,name,monthly_price_usd,included_qualified_leads,extra_lead_price_usd,included_whatsapp_messages,extra_whatsapp_message_price_usd)")
+            .select("status,current_period_start,next_renewal_at,discount_snapshot,subscription_plans(code,name,monthly_price_usd,included_qualified_leads,extra_lead_price_usd,included_whatsapp_messages,extra_whatsapp_message_price_usd)")
             .eq("organization_id", member.organizationId)
             .maybeSingle(),
         getSettings(supabase, ["payment_bank_account_public", "billing_collection_features"]),
@@ -2757,6 +2846,13 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         const basePriceUsd = money(asNumber(plan.monthly_price_usd));
         const leadExtrasUsd = money(extraLeads * asNumber(plan.extra_lead_price_usd));
         const whatsappExtrasUsd = money(extraWhatsappMessages * asNumber(plan.extra_whatsapp_message_price_usd));
+        // Mismo descuento recurrente que aplicará close_due_billing_periods() al cerrar.
+        const estimateDiscount = resolveRecurringDiscount(
+            typedSubscription.discount_snapshot as never,
+            cleanText(typedSubscription.current_period_start),
+            basePriceUsd,
+            money(leadExtrasUsd + whatsappExtrasUsd),
+        );
         // Desglose (Video 18 §2, "Próximo pago"): el cliente debe ver base,
         // extras de SQL y extras de WhatsApp por separado, no solo el total.
         currentEstimate = {
@@ -2775,7 +2871,10 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             base_price_usd: basePriceUsd,
             lead_extras_usd: leadExtrasUsd,
             whatsapp_extras_usd: whatsappExtrasUsd,
-            estimated_amount_usd: money(basePriceUsd + leadExtrasUsd + whatsappExtrasUsd),
+            list_amount_usd: estimateDiscount.listTotalUsd,
+            discount_code: estimateDiscount.code,
+            discount_amount_usd: estimateDiscount.discountAmountUsd,
+            estimated_amount_usd: estimateDiscount.netTotalUsd,
         };
     }
     const { data: cutover, error: cutoverError } = await supabase
@@ -3411,26 +3510,47 @@ const invoiceViewModelFromDocRow = async (supabase: SupabaseClient, doc: Unknown
         extraWhatsappMessages: 0,
         extraWhatsappMessagePriceUsd: 0,
         extraWhatsappAmountUsd: 0,
+        discount: null as { code: string; amountUsd: number } | null,
     };
     let paymentStatus: "pending" | "paid" | "waived" = "pending";
+    // Pago inicial con descuento (2026-10-26): el documento guarda el total de lista y el
+    // descuento en metadata.discount, así la factura muestra el precio real tachado y $0.
+    const docDiscount = ((doc.metadata ?? {}) as UnknownRecord).discount as UnknownRecord | undefined;
+    if (docDiscount && asNumber(docDiscount.discount_amount_usd) > 0 && cleanText(docDiscount.code)) {
+        period.basePriceUsd = asNumber(docDiscount.list_total_usd);
+        period.discount = { code: cleanText(docDiscount.code), amountUsd: asNumber(docDiscount.discount_amount_usd) };
+    }
 
     if (cleanText(doc.billing_period_id)) {
         const { data: periodRow } = await supabase
             .from("organization_billing_periods")
-            .select("plan_code, base_price_usd, extra_leads, extra_lead_price_usd, extras_amount_usd, extra_whatsapp_messages, extra_whatsapp_message_price_usd, whatsapp_extras_amount_usd, payment_status")
+            .select("plan_code, plan_snapshot, base_price_usd, list_total_usd, discount_amount_usd, discount_code, extra_leads, extra_lead_price_usd, extras_amount_usd, extra_whatsapp_messages, extra_whatsapp_message_price_usd, whatsapp_extras_amount_usd, payment_status")
             .eq("id", cleanText(doc.billing_period_id))
             .maybeSingle();
         if (periodRow) {
             const p = periodRow as UnknownRecord;
+            const snapshot = (p.plan_snapshot ?? {}) as UnknownRecord;
+            const extrasAmount = asNumber(p.extras_amount_usd);
+            const whatsappAmount = asNumber(p.whatsapp_extras_amount_usd);
+            // Descuento: columnas nuevas (2026-10-26) o, en periodos anteriores con
+            // FUNDADOR15, el plan_snapshot. Con descuento la línea del plan va a precio de lista.
+            const discountAmount = asNumber(p.discount_amount_usd) || asNumber(snapshot.recurring_discount_amount_usd);
+            const discountCode = cleanText(p.discount_code) || cleanText(snapshot.discount_code);
+            const hasDiscount = discountAmount > 0 && Boolean(discountCode);
+            const listTotal = asNumber(p.list_total_usd);
+            const listBase = listTotal > 0
+                ? money(listTotal - extrasAmount - whatsappAmount)
+                : asNumber(snapshot.list_base_price_usd) || money(asNumber(p.base_price_usd) + discountAmount);
             period = {
                 planName: cleanText(p.plan_code) || "SimpliaLeads",
-                basePriceUsd: asNumber(p.base_price_usd),
+                basePriceUsd: hasDiscount ? listBase : asNumber(p.base_price_usd),
                 extraLeads: asNumber(p.extra_leads),
                 extraLeadPriceUsd: asNumber(p.extra_lead_price_usd),
-                extraLeadsAmountUsd: asNumber(p.extras_amount_usd),
+                extraLeadsAmountUsd: extrasAmount,
                 extraWhatsappMessages: asNumber(p.extra_whatsapp_messages),
                 extraWhatsappMessagePriceUsd: asNumber(p.extra_whatsapp_message_price_usd),
-                extraWhatsappAmountUsd: asNumber(p.whatsapp_extras_amount_usd),
+                extraWhatsappAmountUsd: whatsappAmount,
+                discount: hasDiscount ? { code: discountCode, amountUsd: discountAmount } : null,
             };
             const status = cleanText(p.payment_status);
             paymentStatus = (status === "paid" || status === "waived" ? status : "pending") as typeof paymentStatus;
@@ -3891,6 +4011,7 @@ serve(async (req) => {
         if (action === "get_checkout_status") return jsonResponse(await getCheckoutStatus(supabase, body));
         if (action === "prepare_payphone_payment" || action === "create_payphone_link") return jsonResponse(await preparePayphonePayment(supabase, req, body));
         if (action === "confirm_payphone_payment") return jsonResponse(await confirmPayphonePayment(supabase, req, body));
+        if (action === "confirm_zero_total_checkout") return jsonResponse(await confirmZeroTotalCheckout(supabase, req, body));
         if (action === "prepare_payphone_cajita") return jsonResponse(await preparePayphoneCajita(supabase, req, body));
         if (action === "confirm_payphone_cajita") return jsonResponse(await confirmPayphoneCajita(supabase, req, body));
         if (action === "receive_payphone_webhook") return jsonResponse(await handlePayphoneNotification(supabase, req, body));
