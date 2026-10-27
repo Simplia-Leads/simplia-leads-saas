@@ -911,6 +911,20 @@ const REGLAS = [
         },
     },
     {
+        id: "§71 agendar directo con la hora resuelta en código y LOPDP una vez",
+        ambos: true,
+        porque: "2026-10-27 (VISIT360 Ecuador, en vivo): el modelo dijo que el viernes 10:00 no estaba libre aunque el sistema la tenía libre, pidió «¿confirmo su reunión?», con «se» volvió a ofrecer horarios desde cero, y el aviso LOPDP nunca salió. El día y la hora se resuelven en código contra los horarios libres reales, la confirmación va directa, y la LOPDP sale una vez tras recibir los datos.",
+        check: (w) => {
+            const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
+            return /BOOKING_DIRECT_2026_10_27/.test(build)
+                && /chosenSlotLine,\n  noWaitLine,/.test(build)
+                && !/pregunta «¿Confirmo su ' \+ bookingNoun/.test(build)
+                && /LOPD_ALWAYS_2026_10_27/.test(parse)
+                && /runtime\.action === 'ready_to_book' && runtime\.lopdPending === true/.test(parse);
+        },
+    },
+    {
         id: "§47 guarda determinista para pregunta bloqueante con respuesta ajena",
         ambos: true,
         porque: "N8N_WORKFLOW.md §46/§47: 3 refuerzos de texto en el prompt estatico no mejoraron de forma medible (~20-33% de acierto) el caso de una pregunta BLOQUEANTE con una respuesta que no encaja. El fix real es esta guarda determinista: QUALIFYING_BLOQUEANTE_NODES + QUALIFYING_ENFORCE_GATE, insertados EN SERIE entre BOT_LOAD_MEMORY y RAG_GATE (nunca como rama paralela — la primera version SI lo hizo, disparo BOT_BUILD_REQUEST dos veces por turno y rompio produccion, revertido de inmediato). BOT_BUILD_REQUEST agrega el texto a un `finalSystemContent` nuevo, nunca reasignando el `systemContent` original (`const` — reasignarlo revento con 'Assignment to constant variable' la primera vez, tambien revertido). Medido en vivo tras el fix: 10 de 10 reformularon bien.",

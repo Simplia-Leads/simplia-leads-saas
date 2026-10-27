@@ -3647,3 +3647,37 @@ Script: `scripts/n8n_qualifying_question_polish_2026-10-27.mjs`. Regla viva: `ve
 Migración `20261027130000_active_trial_can_run_automation.sql`: ahora también vale una prueba en `trial_active` con `trial_ends_at` sin vencer. Campañas y Meta CAPI ya excluyen las pruebas por su cuenta con `organization_plan_tier()`, así que el cambio solo vuelve a encender el bot. Las pruebas en `onboarding` siguen en false, porque todavía no tienen Chatwoot.
 
 **Dos conversaciones para un mismo contacto nuevo no es un fallo nuestro.** En la misma prueba, «/start» y «hola» llegaron en el mismo segundo, y Chatwoot abrió dos conversaciones (IDs 1 y 2) para el mismo contacto: una carrera propia de Chatwoot ante un contacto que todavía no existe. Las dos llegaron a n8n (HTTP 200 en `bot_event_deliveries`). El bot no respondió por la compuerta de arriba, no por la duplicación.
+
+## §71 — Agendar directo, con la hora resuelta en código, y LOPDP una vez · 2026-10-27
+
+Visto en vivo en VISIT360 Ecuador (reuniones, motor en `enforce`), cuando el cliente ya había dado todos sus datos:
+
+- Pidió «el viernes a las 10» y **el modelo contestó que no estaba disponible**. El runtime sí la tenía en `freeSlots`, y no había ninguna reserva.
+- Eligió 10:30 y el bot preguntó «¿confirmo su reunión?». Contestó «se» (por «sí»), el bot no lo entendió y **volvió a ofrecer horarios desde cero**. Con «ya te dije pues», otra vez lo mismo.
+- **El aviso LOPDP nunca salió.** Solo se añadía en la confirmación final, y con los datos pedidos todos juntos (§66) el nombre llega en el mismo mensaje que el resto; la respuesta siguiente es del modelo.
+
+`scripts/n8n_booking_direct_and_lopd_2026-10-27.mjs` cambia citas y reuniones en tres puntos:
+
+1. **La elección de horario se resuelve en código** (`BOT_BUILD_REQUEST`, marcador `BOOKING_DIRECT_2026_10_27`).
+   - Se lee el día del mensaje del cliente: día de la semana, con tolerancia a errores de escritura como «vienres»; «hoy», «mañana» o «pasado mañana»; o una fecha dd/mm.
+   - Se lee la hora: «10», «10:30», «a las 3», «3 pm», «15h30».
+   - Si el mensaje solo trae la hora, el día sale del último que ofreció el asistente.
+   - Si el cliente dice «sí», «se», «ok» o «ya te dije», se recupera la última elección del historial.
+   - Luego se compara con `runtime.freeSlots`:
+     - **hora libre y datos completos** → se ordena la plantilla de confirmación de inmediato, sin resumen previo ni «¿Confirmo…?»;
+     - **hora libre pero falta algún dato** → se pide solo ese dato;
+     - **hora ocupada** → se ofrecen las 4 horas libres más cercanas de ese mismo día;
+     - **día sin horarios** → se informa y se ofrecen los días que sí tienen.
+
+   El paso 3 de «PASOS PARA AGENDAR» ya no pide «¿Confirmo…?». Para todos los turnos se añade `noWaitLine`: el bot nunca dice que «va a validar la disponibilidad» ni pide que espere.
+2. **Límite de zona horaria:** en reuniones la hora la escribe el cliente en su propia zona. Solo se resuelve en código si es la misma del negocio: citas, cliente sin ciudad, o negocio en `America/Guayaquil` con una ciudad ecuatoriana. En cualquier otro caso, el modelo convierte la hora como antes (§38).
+3. **LOPDP una sola vez** (`BOT_PARSE_RESPONSE`, marcador `LOPD_ALWAYS_2026_10_27`):
+   - **Con motor:** va en la primera respuesta después de recibir los datos (`ready_to_book` con `lopdPending`), con el nombre del cliente.
+   - **Sin motor:** va cuando el modelo pide datos personales o confirma.
+   - **En la confirmación:** sigue saliendo si todavía faltaba.
+   - Para no repetirla, se busca en la memoria la frase de la plantilla del negocio que va **después** de `[nombre]`; con el nombre ya puesto, la parte anterior no coincide.
+   - El pedido de datos del motor (`QUALIFICATION_DIRECT_REPLY`) no cambia.
+
+Pruebas: `tests/features/conversationIdentityLabels.test.mjs`, que corre el bloque real del nodo con los mensajes de esa conversación. Regla viva: `verify:n8n` §71.
+
+**Límite conocido:** en un negocio sin versión publicada («Test 100»), el agendamiento lo sigue llevando el modelo con el prompt, sin `freeSlots`. Ahí solo aplican `noWaitLine` y la LOPDP. Para el flujo determinista completo hay que publicar la versión.

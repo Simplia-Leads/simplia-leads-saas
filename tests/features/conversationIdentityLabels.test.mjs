@@ -427,6 +427,54 @@ for (const flow of ['citas', 'reuniones']) {
     }
 }
 
+// 2026-10-27 (VISIT360 Ecuador en vivo): el modelo dijo que el viernes 10:00 no estaba libre
+// aunque sí lo estaba, pidió «¿confirmo?» y con «se» volvió a ofrecer horarios. La elección
+// se resuelve en código contra los horarios libres reales.
+for (const flow of ['citas', 'reuniones']) {
+    const nodes = load(flow);
+    const code = nodes.get('BOT_BUILD_REQUEST').parameters.jsCode;
+    const start = code.indexOf('// BOOKING_DIRECT_2026_10_27');
+    const end = code.indexOf("const noWaitLine");
+    const block = code.slice(start, end);
+    const days = [
+        { date: '2026-10-28', label: 'miércoles 28/10/2026', slots: ['09:00', '09:30', '10:00', '10:30'] },
+        { date: '2026-10-30', label: 'viernes 30/10/2026', slots: ['09:00', '09:30', '10:00', '10:30', '15:00'] },
+    ];
+    const ai = (content) => ({ message: { type: 'ai', data: { content } } });
+    const human = (content) => ({ message: { type: 'human', data: { content } } });
+    const resolve = (message, history = [], knownFields = { ciudad: 'Quito' }) => new Function(
+        'runtime', 'freeSlotDays', 'currentMessage', 'currentPlain', 'lastAssistantText', 'history',
+        block + '\nreturn chosenSlotLine;',
+    )({ objective: flow === 'citas' ? 'appointments' : 'meetings', knownFields, missingFields: [], freeSlots: { timezone: 'America/Guayaquil', days } },
+        days, message, message.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase(),
+        [...history].reverse().find((item) => item.message.type === 'ai')?.message.data.content || '', history);
+
+    test(`${flow}: una hora libre que pide el cliente se agenda directo, sin «¿Confirmo?»`, () => {
+        assert(start > 0 && end > start, 'bloque del resolutor presente');
+        const line = resolve('puede el vienres a las 10?');
+        assert.match(line, /^EL CLIENTE ELIGIÓ el viernes 30\/10\/2026 a las 10:00 .*ESTÁ LIBRE/);
+        assert.match(line, /plantilla de confirmación completa/);
+        assert.match(line, /no preguntes «¿Confirmo…\?»/);
+    });
+    test(`${flow}: una hora ocupada recibe las horas libres reales más cercanas`, () => {
+        assert.match(resolve('el viernes a las 11'), /NO está libre.*10:00, 10:30/);
+    });
+    test(`${flow}: solo la hora toma el día que acababa de ofrecer el asistente`, () => {
+        const history = [ai('Le puedo ofrecer estas opciones para el viernes 30/10/2026:\n• 09:00\n• 10:30')];
+        assert.match(resolve('si 10:30', history), /viernes 30\/10\/2026 a las 10:30 .*ESTÁ LIBRE/);
+    });
+    test(`${flow}: «se» o «ya te dije» recuperan la elección anterior`, () => {
+        const history = [
+            ai('Le puedo ofrecer estas opciones para el viernes 30/10/2026:\n• 09:00\n• 10:30'),
+            human('si 10:30'),
+            ai('Para el viernes 30/10/2026 a las 10:30, con los datos Justin, ¿confirmo su reunión?'),
+        ];
+        assert.match(resolve('se', history), /viernes 30\/10\/2026 a las 10:30 .*ESTÁ LIBRE/);
+        assert.match(resolve('ya te dije pues', history), /viernes 30\/10\/2026 a las 10:30/);
+        assert.equal(resolve('gracias'), '', 'sin día ni hora no se decide nada');
+    });
+}
+
 // 2026-10-15: auditoría de las pruebas en vivo (explicar la pregunta, LOPD una vez, transición, spam, cancelar).
 for (const flow of ['citas', 'reuniones']) {
     const nodes = load(flow);
@@ -454,6 +502,24 @@ for (const flow of ['citas', 'reuniones']) {
         const partial = await reply({ action: 'ask_field', prompt: 'Gracias, Jaime. ¿Me comparte también su apellido?',
             field: { key: 'full_name', question: 'Para atenderle mejor, ¿me comparte su nombre y apellido?' } });
         assert.equal(partial, 'Gracias, Jaime. ¿Me comparte también su apellido?', 'sin el pedido duplicado');
+    });
+    test(`${flow}: la LOPD sale en la respuesta que sigue a los datos y nunca dos veces (2026-10-27)`, async () => {
+        const parse = (content, runtime, memory = []) => new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
+            { first: () => ({ json: { choices: [{ message: { content } }] } }) },
+            (name) => ({
+                first: () => ({ json: ({ Variables: { organization_name: 'Prodeseg' }, RENDER_PROMPT_FROM_DB: { compiled_prompt: prompt },
+                    QUALIFICATION_RUNTIME_ADVANCE: runtime, 'Message & Date': { message: 'x' } })[name] ?? {} }),
+                all: () => name === 'BOT_LOAD_MEMORY' ? memory.map((content) => ({ json: { message: { type: 'ai', data: { content } } } })) : [],
+            }),
+        ).then((items) => items[0].json.output);
+        const slots = 'Tengo estos horarios disponibles:\n📅 Martes 27/10/2026\n• 15:00\n¿Cuál prefiere?';
+        const afterData = await parse(slots, { stage: 'enforce', action: 'ready_to_book', lopdPending: true, knownFields: { nombre: 'Justin Gomezcoello' } });
+        assert.match(afterData, /^🔒 ¡Recuerde Justin! Al registrar sus datos acepta la LOPDP\.\n\nTengo estos horarios/);
+        const again = await parse(slots, { stage: 'enforce', action: 'ready_to_book', lopdPending: true, knownFields: { nombre: 'Justin' } },
+            ['🔒 ¡Recuerde Justin! Al registrar sus datos acepta la LOPDP.']);
+        assert.doesNotMatch(again, /LOPDP/, 'ya se envió: no se repite');
+        const offAsks = await parse('Para dejar todo listo, compártame su nombre completo y su correo.', { stage: 'off', action: 'disabled' });
+        assert.match(offAsks, /^🔒 ¡Recuerde! Al registrar sus datos acepta la LOPDP\.\n\nPara dejar todo listo/, 'sin motor, va al pedir datos');
     });
     test(`${flow}: la confirmación de la reserva avisa de revisar spam y lleva la LOPD si faltaba`, async () => {
         const out = await new AsyncFunction('$input', '$', nodes.get('BOT_PARSE_RESPONSE').parameters.jsCode)(
