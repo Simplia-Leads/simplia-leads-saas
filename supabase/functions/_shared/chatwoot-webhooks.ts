@@ -36,6 +36,69 @@ const findWebhookSecretByUrl = async (baseUrl: string, accountId: number, apiTok
  * Best-effort a propósito: no poder limpiar un webhook viejo no debe abortar el
  * cambio de objetivo. Devuelve cuántos borró para poder registrarlo.
  */
+/**
+ * Borra los webhooks de SimpliaLeads que llevan el token de OTRO negocio.
+ *
+ * Incidente 2026-10-27: un negocio borrado dejó sus webhooks Sync y Bot
+ * (`?integration=<su token>`) en una cuenta de Chatwoot que después se conectó
+ * a otro negocio. El Bot viejo seguía mandando cada mensaje a n8n, que no podía
+ * identificar al negocio y disparaba una alerta por mensaje.
+ *
+ * Es seguro porque una cuenta (instancia + account_id) pertenece a un solo
+ * negocio a la vez (índice único organization_chatwoot_accounts_instance_account_key):
+ * cualquier otro token en ESTA cuenta es un resto. Solo toca URLs cuya base
+ * está en `ownedBaseUrls`; nunca un webhook ajeno a SimpliaLeads.
+ */
+export const deleteForeignSimpliaWebhooks = async (
+    baseUrl: string,
+    accountId: number,
+    apiToken: string,
+    ownedBaseUrls: string[],
+    keepRouteToken: string,
+): Promise<number> => {
+    if (!keepRouteToken) return 0;
+    const owned = new Set(ownedBaseUrls.map(withoutQuery));
+    const listResponse = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/webhooks`, {
+        headers: { api_access_token: apiToken },
+        signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+    });
+    if (!listResponse.ok) return 0;
+    const listPayload = await listResponse.json().catch(() => ({} as UnknownRecord));
+    const webhooks = (listPayload?.payload?.webhooks as UnknownRecord[] | undefined) || [];
+    let deleted = 0;
+    for (const webhook of webhooks) {
+        const url = String(webhook.url || "");
+        if (!owned.has(withoutQuery(url))) continue;
+        const token = routeTokenOf(url);
+        if (!token || token === keepRouteToken) continue;
+        const response = await fetch(`${baseUrl}/api/v1/accounts/${accountId}/webhooks/${webhook.id}`, {
+            method: "DELETE",
+            headers: { api_access_token: apiToken },
+            signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+        });
+        if (response.ok) deleted += 1;
+    }
+    return deleted;
+};
+
+const withoutQuery = (url: string) => {
+    try {
+        const parsed = new URL(url);
+        parsed.search = "";
+        return parsed.toString();
+    } catch {
+        return url;
+    }
+};
+
+const routeTokenOf = (url: string) => {
+    try {
+        return new URL(url).searchParams.get("integration") || "";
+    } catch {
+        return "";
+    }
+};
+
 export const deleteChatwootWebhooksByUrl = async (
     baseUrl: string,
     accountId: number,

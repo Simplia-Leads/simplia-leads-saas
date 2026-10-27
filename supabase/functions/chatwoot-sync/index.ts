@@ -7,7 +7,8 @@ import { toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { dualUpsertCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
-import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { N8N_BOT_WEBHOOK_BASE_URLS } from "../_shared/n8n-bot-webhook.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1150,6 +1151,23 @@ serve(async (req) => {
                         webhookRouting = { migrated: true };
                     } catch (webhookError) {
                         webhookRouting = { migrated: false, warning: errorMessage(webhookError) };
+                    }
+                }
+                // Barrido diario de webhooks de SimpliaLeads con el token de
+                // otro negocio en esta cuenta (restos de un negocio borrado o
+                // movido). Best-effort: nunca frena la sincronización.
+                if (mode === "full" && target.webhookRouteToken) {
+                    try {
+                        const removed = await deleteForeignSimpliaWebhooks(
+                            target.chatwootBaseUrl,
+                            target.chatwootAccountId,
+                            target.apiToken,
+                            [`${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`, ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS)],
+                            target.webhookRouteToken,
+                        );
+                        if (removed) console.log(`chatwoot-sync: retirados ${removed} webhook(s) de otro negocio`, { organizationId: target.organizationId });
+                    } catch (foreignError) {
+                        console.warn("chatwoot-sync: no se pudieron revisar webhooks ajenos", errorMessage(foreignError));
                     }
                 }
                 const result = await syncAccount({

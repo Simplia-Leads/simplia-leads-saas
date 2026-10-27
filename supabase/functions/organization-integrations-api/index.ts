@@ -3,7 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typing.ts";
-import { deleteChatwootWebhooksByUrl, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
+import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { N8N_BOT_WEBHOOK_BASE_URLS, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
 import { ensureBotDeliverySigningSecret } from "../_shared/bot-delivery-secret.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
@@ -863,6 +863,17 @@ const saveChatwootCredentialsForOrg = async (
             apiToken,
             [buildWebhookUrl(supabaseUrl)],
         );
+        // Restos de un negocio anterior en esta misma cuenta (p. ej. uno
+        // borrado): su Bot directo seguía llamando a n8n con un token que ya
+        // no resuelve a nadie y disparaba una alerta por mensaje (2026-10-27).
+        const foreignDeleted = await deleteForeignSimpliaWebhooks(
+            chatwootBaseUrl,
+            accountId,
+            apiToken,
+            [buildWebhookUrl(supabaseUrl), ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS)],
+            webhookRouteToken,
+        );
+        if (foreignDeleted) console.log(`[chatwoot-activation] retirados ${foreignDeleted} webhook(s) de otro negocio`, { organizationId });
         const { error: routedAtError } = await supabase
             .from("organization_chatwoot_accounts")
             .update({ webhook_routed_at: new Date().toISOString() } as never)
@@ -1402,12 +1413,44 @@ registerApprovalExecutor("delete_organization", async (supabase, { resourceId, r
     if (!org) throw new Error("La organización ya no existe.");
     const orgName = cleanText((org as UnknownRecord).name);
 
+    // Los webhooks del negocio en su Chatwoot se leen ANTES del purge, que
+    // borra el mapeo y el token, y se retiran DESPUÉS de que el purge salió
+    // bien. Sin esto quedaban vivos: el Bot directo seguía llamando a n8n con
+    // un token que ya no resuelve a nadie (incidente 2026-10-27, una alerta
+    // por mensaje en la cuenta que luego se conectó a otro negocio).
+    const { data: chatwootMapping } = await supabase
+        .from("organization_chatwoot_accounts")
+        .select("chatwoot_account_id, chatwoot_base_url, webhook_route_token")
+        .eq("organization_id", targetOrganizationId)
+        .maybeSingle();
+    const { data: chatwootApiToken } = await supabase.rpc("get_organization_secret", {
+        p_organization_id: targetOrganizationId,
+        p_secret_key: "chatwoot_api_token",
+    });
+
     const { data: purgeResult, error: purgeError } = await supabase.rpc("purge_organization_data", {
         p_organization_id: targetOrganizationId,
     });
     if (purgeError) throw new Error(purgeError.message);
 
     const warnings: string[] = [];
+    const routeToken = cleanText((chatwootMapping as UnknownRecord | null)?.webhook_route_token);
+    const chatwootAccountId = Number((chatwootMapping as UnknownRecord | null)?.chatwoot_account_id || 0);
+    if (routeToken && chatwootAccountId && chatwootApiToken) {
+        try {
+            await deleteChatwootWebhooksByUrl(
+                resolveOrganizationChatwootBaseUrl((chatwootMapping as UnknownRecord).chatwoot_base_url, Deno.env.get("CHATWOOT_BASE_URL")),
+                chatwootAccountId,
+                String(chatwootApiToken),
+                [
+                    buildWebhookUrl(Deno.env.get("SUPABASE_URL") ?? "", routeToken),
+                    ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS).map((url) => withIntegrationToken(url, routeToken)),
+                ],
+            );
+        } catch (webhookError) {
+            warnings.push(`Webhooks de Chatwoot: ${errorMessage(webhookError)}`);
+        }
+    }
     const storageTargets = parsePurgeStorageTargets(purgeResult);
     let deletedStorageObjects = 0;
     for (const [bucket, paths] of Object.entries(storageTargets)) {
