@@ -189,9 +189,20 @@ export const parsePersonNameParts = (message: string): { full: string | null; fi
 };
 
 /** "no", "no tengo", "paso", "después": the visitor declines an optional field. */
-export const wantsToDeclineField = (message: string): boolean =>
-    /^(?:no|nop|nel|no gracias|no tengo|no quiero|no deseo|prefiero no(?: darlo| darla| compartirlo| decirlo)?|ahora no|mejor no|paso|despues|luego|mas tarde|omitir|saltar|no aplica|no lo tengo|no tengo (?:celular|telefono|numero|correo|email)|sin (?:telefono|celular|correo)|no quiero responder|prefiero no responder)(?: gracias| por ahora| por el momento)?$/
-        .test(fold(message));
+export const wantsToDeclineField = (message: string): boolean => {
+    const value = fold(message);
+    if (/^(?:no|nop|nel|no gracias|no tengo|no quiero|no deseo|prefiero no(?: darlo| darla| compartirlo| decirlo)?|ahora no|mejor no|paso|despues|luego|mas tarde|omitir|saltar|no aplica|no lo tengo|no tengo (?:celular|telefono|numero|correo|email)|sin (?:telefono|celular|correo)|no quiero responder|prefiero no responder)(?: gracias| por ahora| por el momento)?$/
+        .test(value)) return true;
+    // A longer, explicit refusal that names the data ("prefiero no dar mi número de teléfono",
+    // "ya te dije que no quiero dar mi correo"). Live QA 2026-10-28 (Coriesgos): it was read as a
+    // question and the optional phone was asked again. Never a question, and the refusal verb
+    // must open the sentence (after a short filler), so "¿por qué piden mi teléfono?" is not one.
+    if (/[?¿]/.test(message)) return false;
+    const stripped = value.replace(/[,.!;:]+/g, " ").replace(/\s+/g, " ").trim()
+        .replace(/^(?:(?:ya )?(?:te|le) dije que|entiendo pero|gracias pero|es que|pues|bueno|mejor)\s+/, "");
+    return /^(?:prefiero no|no quiero|no deseo|no voy a|no pienso|no puedo|no me gusta|no te doy|no le doy|no doy|no comparto|no brindo)\b/.test(stripped)
+        && /\b(?:numero|telefono|celular|whatsapp|correo|email|mail|contacto|dato|datos)\b/.test(stripped);
+};
 
 /**
  * Phone number normalised for the business's country (ISO-3166 alpha-2, from its

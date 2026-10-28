@@ -141,6 +141,17 @@ test('2026-10-27: pedir agendar se reconoce aunque venga mal escrito (deshace un
     }
 });
 
+test('2026-10-28: un rechazo largo que nombra el dato también se salta (teléfono opcional)', () => {
+    for (const text of ['Prefiero no dar mi número de teléfono.', 'ya te dije que prefiero no dar mi número', 'No quiero dar mi correo',
+        'no voy a compartir mi celular', 'Entiendo, pero prefiero no dar mi teléfono']) {
+        assert.equal(wantsToDeclineField(text), true, text);
+    }
+    for (const text of ['¿por qué piden mi teléfono?', '0991234567', 'no sé si tengo cita', 'quiero agendar para el viernes',
+        'mi número es 0991234567', 'no quiero esa sede']) {
+        assert.equal(wantsToDeclineField(text), false, text);
+    }
+});
+
 test('2026-10-28: sin preguntas filtro, solo un «sí» o pedir agendar inicia los datos', () => {
     const { acceptsBookingConsent } = createJiti(import.meta.url)('../../supabase/functions/_shared/qualification-intent.ts');
     for (const text of ['sí', 'Si, claro', 'dale', 'claro, con gusto', 'ok', 'por favor', 'a ver, sí']) {

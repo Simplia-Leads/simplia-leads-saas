@@ -62,7 +62,9 @@ for (const [label, id] of Object.entries(WORKFLOWS)) {
         const objetivo = valores[nodo.name];
         if (objetivo === undefined) { console.log(`${label}: Wait sin perfil definido: "${nodo.name}"`); continue; }
         const antes = nodo.parameters?.amount;
-        if (String(antes).replace("=", "") === String(objetivo)) continue;
+        // Ambos lados sin el «=» inicial: el valor de producción de Wait_0s es una expresión («={{ … }}»)
+        // y comparar solo uno lo hacía parecer siempre distinto (2026-10-28: repetía el PUT y salía con error).
+        if (String(antes).replace(/^=/, "") === String(objetivo).replace(/^=/, "")) continue;
         nodo.parameters = { ...nodo.parameters, amount: objetivo };
         cambios.push(`${nodo.name}: ${antes} -> ${objetivo}`);
     }
@@ -78,7 +80,7 @@ for (const [label, id] of Object.entries(WORKFLOWS)) {
     const after = await api("GET", `/workflows/${id}`);
     const ok = after.active === true && after.settings?.binaryMode === "separate"
         && after.nodes.filter((n) => n.type === "n8n-nodes-base.wait")
-            .every((n) => String(n.parameters?.amount).replace("=", "") === String(valores[n.name]));
+            .every((n) => String(n.parameters?.amount).replace(/^=/, "") === String(valores[n.name]).replace(/^=/, ""));
     console.log(`  ${ok ? "OK  aplicado y verificado" : "MAL verificacion posterior"}`);
     if (!ok) process.exit(1);
 }
