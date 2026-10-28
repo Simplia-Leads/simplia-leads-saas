@@ -7,7 +7,7 @@ import { computeFreeSlots, type FreeDay, type WeeklyHours } from "../_shared/age
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
     wantsAnotherBooking, classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, titleCaseName,
-    wantsToDeclineField, normalizePhone, acceptsAdvanceOffer, wantsToBook,
+    wantsToDeclineField, normalizePhone, acceptsAdvanceOffer, wantsToBook, acceptsBookingConsent,
 } from "../_shared/qualification-intent.ts";
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
@@ -119,6 +119,15 @@ const classifyTurn = async (
         text: message,
         intent: looksLikeInformationRequest(message) ? "information" : "answer",
     };
+    // A business without filter questions has no root to answer: "information" would be returned for
+    // every message and the request would never reach `bypass`, so the visitor's name/phone were
+    // never read and the assistant asked the same thing forever (Coriesgos, 2026-10-28). Only an
+    // explicit wish to book (or a plain «sí» to the booking offer) starts the data step.
+    if (!state && (!tree.config.enabled || !tree.questions.length)
+        && !looksLikeInformationRequest(message)
+        && (wantsToBook(message) || acceptsBookingConsent(message))) {
+        return { text: message, intent: "advance" };
+    }
     if (!state && (!question || question.answerKind === "free_text")) {
         return { text: message, intent: "information" };
     }
@@ -942,6 +951,15 @@ serve(async (req) => {
                             // A business without filter questions still answers first and
                             // then continues through its configured lead data or a booking CTA.
                             const next = await presentLeadStep(startedRequest, started?.status === "duplicate");
+                            if (next.action === "ask_field") {
+                                // Answer first and OFFER to book («¿Desea agendar su cita?»): the data is
+                                // requested only after the visitor agrees (classifyTurn → advance → bypass).
+                                // Asking for the name right after an answer left the request `active` and
+                                // never booked (Coriesgos, 2026-10-28).
+                                return json({ stage, requestId: request.id, action: responseAction,
+                                    status: startedRequest.status, bookingAllowed: false,
+                                    objective: request.objective, offerBooking: true });
+                            }
                             return json({ stage, requestId: request.id, action: responseAction,
                                 status: startedRequest.status, bookingAllowed: false,
                                 objective: request.objective,

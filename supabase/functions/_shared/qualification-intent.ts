@@ -83,6 +83,19 @@ export const acceptsAdvanceOffer = (message: string): boolean =>
     /^(?:(?:a ver|bueno|pues|entonces)\s+)*(?:si|sip|sipi|claro|de acuerdo|adelante|ok|vale|va|dale|continuemos|por favor)$/.test(fold(message));
 
 /**
+ * Consent to start booking from a business WITHOUT filter questions («sí», «claro, quiero
+ * agendar», «dale, con gusto»). A question mark or an information request is never consent
+ * («sí, ¿y cuánto cuesta?»), so those keep being answered first (2026-10-28, Coriesgos).
+ */
+export const acceptsBookingConsent = (message: string): boolean => {
+    if (/[?¿]/.test(message)) return false;
+    const value = fold(message).replace(/[,.!;:]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!value || value.split(" ").length > 8) return false;
+    return /^(?:(?:a ver|bueno|pues|entonces)\s+)*(?:si|sip|sipi|claro|dale|ok|okay|vale|va|de acuerdo|por supuesto|con gusto|adelante|perfecto|listo|por favor)\b/.test(value)
+        && !/\b(?:no|nada|luego|despues|mas tarde|todavia)\b/.test(value);
+};
+
+/**
  * A concrete question about the business ("a cuanto esta el seguro vehicular",
  * "que es el seguro de hogar") even without a question mark. Only consulted
  * after option matching failed, so "quiero el vehicular" is never swallowed.

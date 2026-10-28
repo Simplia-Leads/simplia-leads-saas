@@ -140,3 +140,14 @@ test('2026-10-27: pedir agendar se reconoce aunque venga mal escrito (deshace un
         assert.equal(wantsToBook(text), false, text);
     }
 });
+
+test('2026-10-28: sin preguntas filtro, solo un «sí» o pedir agendar inicia los datos', () => {
+    const { acceptsBookingConsent } = createJiti(import.meta.url)('../../supabase/functions/_shared/qualification-intent.ts');
+    for (const text of ['sí', 'Si, claro', 'dale', 'claro, con gusto', 'ok', 'por favor', 'a ver, sí']) {
+        assert.equal(acceptsBookingConsent(text), true, text);
+    }
+    for (const text of ['no', 'no gracias', 'sí, ¿y cuánto cuesta?', 'sí pero luego', 'Juan Pérez 0991234567',
+        'qué seguros tienen', 'hola', 'quiero un seguro de vida para toda mi familia y mis hijos']) {
+        assert.equal(acceptsBookingConsent(text), false, text);
+    }
+});

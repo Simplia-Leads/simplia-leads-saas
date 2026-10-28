@@ -3715,3 +3715,16 @@ Visto en vivo en Test 100 (citas): la confirmación que lee el cliente mostraba 
 - **`RESPONSE_CHUNKER_FINAL` de citas** (`scripts/n8n_cita_confirmation_clean_2026-10-27.mjs`, marcador `CITA_CONFIRMATION_CLEAN_2026_10_27`) quita la línea de zona horaria y la de requisitos de lo que se **envía**, y muestra la fecha legible: «miércoles 28/10/2026».
 - **La plantilla conserva «Zona horaria: [time_zone]» a propósito.** `EXTRACT_CONFIRMATION_TEMPLATE` lee esa línea desde la memoria para guardar `appointment_timezone`, así que quitarla de la plantilla dejaría la reserva sin zona horaria. No quitarla de `PLANTILLA_CONFIRMACION`.
 - **La frase de requisitos se quitó también de la plantilla** generada (`buildAppointmentTemplates` en `onboarding-bre-api`), porque nadie la lee. Test 100 se recompiló sin IA y se publicó la v4.
+
+## §74 — Negocio sin preguntas filtro: ofrecer agendar y leer los datos después del «sí» · 2026-10-28
+
+**Síntoma (Test 3 / Coriesgos, citas, 0 preguntas filtro, 2 datos: nombre + teléfono).** El asistente respondía y pedía el nombre, pero al recibirlo no lo entendía, volvía a pedir lo mismo y nunca agendaba. En la base, todas las solicitudes de Coriesgos seguían `status=active`, `state=null`, `early_capture_started=false`, con solo turnos `welcome`/`answer_catalog` y ninguna fila en `qualification_field_turns`.
+
+**Causa raíz (`qualification-runtime-api`, `classifyTurn`).** Con estado nulo y sin pregunta raíz (árbol vacío o desactivado) devolvía **siempre** `intent: "information"`. La rama «información» confirma `answer_catalog` con `state = null` (para un árbol vacío `advanceQualifyingTurn` devuelve `bypass` con estado nulo), así que la solicitud **nunca pasa a `bypass`**; el bloque que lee nombre/teléfono solo corre en `qualified`/`bypass` o con `early_capture_started`. Cada mensaje volvía a entrar por «información» y repetía la pregunta. VISIT360 y Test 100 tienen árbol con preguntas, por eso nunca lo vieron.
+
+**Corrección (solo afecta a negocios sin árbol con preguntas).**
+- `classifyTurn`: sin árbol y sin estado, un mensaje que no es consulta y pide agendar (`wantsToBook`) o consiente (`acceptsBookingConsent`, nuevo en `_shared/qualification-intent.ts`: «sí», «claro, con gusto», «dale»…; nunca con `?`, «no», «luego» ni más de 8 palabras) pasa a `advance` → `bypass` → `presentLeadStep` pide los datos agrupados.
+- Rama «información» sin árbol: si quedan datos por pedir, responde **sin pedirlos** (`offerBooking: true`, sin `field`) y n8n cierra con el CTA «¿Desea agendar su cita?» (`ctaLine` de `BOT_BUILD_REQUEST` + red de seguridad de `BOT_PARSE_RESPONSE`, §68). Los datos se piden solo tras el «sí». Sin datos pendientes se conserva el comportamiento anterior (`continueToBooking`).
+- Sin cambios en n8n ni en la base. Prueba: `tests/domain/qualificationIntent.test.mjs`.
+
+**Desplegada:** `qualification-runtime-api` v32 con `--no-verify-jwt` (`verify_jwt=false` verificado en vivo). Los negocios con preguntas filtro no pasan por estas ramas.
