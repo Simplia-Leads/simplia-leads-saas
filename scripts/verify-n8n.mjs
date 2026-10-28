@@ -370,7 +370,10 @@ const REGLAS = [
         porque: "La deteccion exigia el ancla Y 'google meet' Y 'invitacion enviada a', con un comentario que afirmaba que las tres son texto fijo de la plantilla. No lo son: el 2026-08-17 el modelo omitio 'Plataforma: Google Meet' (ejecucion 11742) y la reunion se perdio ENTERA en silencio — sin evento, sin correos, sin fila, sin error— despues de haberle dicho al cliente que estaba confirmada. Ahora es ancla Y (una de las dos). Citas se deja como esta a proposito: su segunda marca es la linea 'le esperamos el ... a las ... en ...', que SI lleva los datos que hay que extraer, asi que exigirla no es decorativo. La logica esta probada en tests/features/deteccionConfirmacionReuniones.test.mjs.",
         check: (w) => {
             const c = nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? "";
-            return /hasMeetingAnchor && \(hasMeetPlatform \|\| hasInvitationLabel\)/.test(c)
+            // 2026-10-28: sin correo ni calendario (§66) se quitan «Plataforma» e «Invitación enviada a»; la
+            // fecha con hora de la plantilla es una tercera marca (MEETING_NO_EMAIL_BLOCK). Sigue siendo "ancla Y
+            // (una de las marcas)", nunca las tres a la vez.
+            return /hasMeetingAnchor && \(hasMeetPlatform \|\| hasInvitationLabel(?: \|\| hasMeetingDateLine)?\)/.test(c)
                 && !/hasMeetingAnchor && hasMeetPlatform && hasInvitationLabel/.test(c);
         },
     },
