@@ -888,8 +888,9 @@ export const ConnectStep = ({
                 )}
             </div>
 
-            {/* Lo primero que se ve después de generar el asistente: cuánto costará en su OpenAI. */}
-            <BotCostEstimateCard projectId={project.id} objective={objective} />
+            {/* Lo primero que se ve después de generar el asistente: cuánto costará en su OpenAI.
+                En prueba no aplica: la IA de la prueba la paga Simplia, no su OpenAI. */}
+            {!isTrial && <BotCostEstimateCard projectId={project.id} objective={objective} />}
 
             <SubStepNav current={routeId} items={navItems} onSelect={(key) => onRouteChange(key as OnboardingRouteId)} />
 

@@ -370,7 +370,8 @@ export const SalesAssistantPage = () => {
 
                 <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={loadOpenAiStatus} />
 
-                <BotCostEstimateCard objective={settings.objective.objective} />
+                {/* En prueba no aplica: la IA de la prueba la paga Simplia, no su OpenAI. */}
+                {!isTrial && <BotCostEstimateCard objective={settings.objective.objective} />}
 
                 <ObjectiveSwitchCard
                     projectId={settings.projectId}

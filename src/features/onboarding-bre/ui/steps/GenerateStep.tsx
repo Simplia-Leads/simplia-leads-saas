@@ -141,7 +141,8 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
                 ) : (
                     <Alert><Bot className="h-4 w-4" /><AlertTitle>Crearemos tu asistente</AlertTitle><AlertDescription>La generación puede tardar unos minutos. Cuando termine, pasarás automáticamente a «Conecta y activa».</AlertDescription></Alert>
                 )}
-                {alreadyReady && <BotCostEstimateCard projectId={project.id} objective={project.operationalObjective?.objective ?? null} />}
+                {/* En prueba no aplica: la IA de la prueba la paga Simplia, no su OpenAI. */}
+                {alreadyReady && planTier !== "trial" && <BotCostEstimateCard projectId={project.id} objective={project.operationalObjective?.objective ?? null} />}
                 <div className="flex justify-end">
                     {alreadyReady
                         ? <Button size="lg" className="min-h-12" onClick={onReady}>{isTechnicalReviewer ? "Ver revisión técnica" : planTier === "trial" ? "Continuar" : "Continuar a conectar mis cuentas"}</Button>
