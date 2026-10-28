@@ -3704,3 +3704,14 @@ Visto en vivo en VISIT360 Ecuador (reuniones, sin correo) y en Test 100 (citas, 
    - Solo aplica a versiones compiladas desde hoy. VISIT360 y Test 100 se recompilaron sin IA (`regenerate_bot_settings`) y se publicaron.
 
 Script de n8n: `scripts/n8n_friendly_confirmation_2026-10-27.mjs`. Pruebas: `tests/features/conversationIdentityLabels.test.mjs` y `tests/domain/qualificationIntent.test.mjs`.
+
+## §73 — Confirmación de cita más amigable · 2026-10-27
+
+Visto en vivo en Test 100 (citas): la confirmación que lee el cliente mostraba tres cosas de más:
+- «Zona horaria: America/Guayaquil»;
+- «Por favor, no olvide llevar los requisitos o documentos indicados para su cita.». La mayoría de los negocios no pide requisitos, y la frase hace que el cliente pregunte cuáles;
+- la fecha en formato técnico: «2026-10-28».
+
+- **`RESPONSE_CHUNKER_FINAL` de citas** (`scripts/n8n_cita_confirmation_clean_2026-10-27.mjs`, marcador `CITA_CONFIRMATION_CLEAN_2026_10_27`) quita la línea de zona horaria y la de requisitos de lo que se **envía**, y muestra la fecha legible: «miércoles 28/10/2026».
+- **La plantilla conserva «Zona horaria: [time_zone]» a propósito.** `EXTRACT_CONFIRMATION_TEMPLATE` lee esa línea desde la memoria para guardar `appointment_timezone`, así que quitarla de la plantilla dejaría la reserva sin zona horaria. No quitarla de `PLANTILLA_CONFIRMACION`.
+- **La frase de requisitos se quitó también de la plantilla** generada (`buildAppointmentTemplates` en `onboarding-bre-api`), porque nadie la lee. Test 100 se recompiló sin IA y se publicó la v4.

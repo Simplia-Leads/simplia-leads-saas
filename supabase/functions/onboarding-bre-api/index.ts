@@ -3462,7 +3462,7 @@ const buildAppointmentTemplates = (
         // datos al inicio (y por tanto no hubo BIENVENIDA_CON_DATOS), queda
         // PLANTILLA_LOPDP suelta, cuyo caso de uso es literalmente "antes de
         // pedir datos personales o antes de confirmar si todavía no se envió".
-        { name: "PLANTILLA_CONFIRMACION", content: `${withTemplateEmoji(options?.emojiMode, "ok", "Hemos recibido todos sus datos, le agradecemos mucho [nombre].")}\\n\n¡Su cita ha sido agendada con éxito!\\n\nLe esperamos el [fecha] a las [hora] en la ${locationTermOne} [agencia].\\nZona horaria: [time_zone]\\n${phoneConfirmationLine}${confirmationExtraLines ? `${confirmationExtraLines}\\n` : ""}Por favor, no olvide llevar los requisitos o documentos indicados para su cita.\\n\nSerá un placer recibirle y brindarle la atención que corresponde.\\n` },
+        { name: "PLANTILLA_CONFIRMACION", content: `${withTemplateEmoji(options?.emojiMode, "ok", "Hemos recibido todos sus datos, le agradecemos mucho [nombre].")}\\n\n¡Su cita ha sido agendada con éxito!\\n\nLe esperamos el [fecha] a las [hora] en la ${locationTermOne} [agencia].\\nZona horaria: [time_zone]\\n${phoneConfirmationLine}${confirmationExtraLines ? `${confirmationExtraLines}\\n` : ""}Será un placer recibirle y brindarle la atención que corresponde.\\n` },
     ];
 };
 
