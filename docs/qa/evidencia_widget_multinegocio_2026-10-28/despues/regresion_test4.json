@@ -1,0 +1,42 @@
+[
+  {
+    "id": "R01",
+    "name": "Info y rechazo (sin preguntas): no pide datos",
+    "expect": "Responde y ofrece reunión; no pide email/ciudad.",
+    "conversationId": 1,
+    "labels": [
+      "desinteresado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con Prodeseg.\nPuedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial. ⏎ ¿Desea revisar la solución que mejor encaja con su empresa? ✨"
+      },
+      {
+        "who": "user",
+        "text": "¿qué seguros tienen?"
+      },
+      {
+        "who": "bot",
+        "text": "Estos son nuestros productos y servicios:\n• 🚗 Seguro Vehiculos ⏎ Si desea el detalle de alguno, pregúnteme por su nombre. 📝 ⏎ 📅 ¿Desea que avancemos para coordinar una reunión?"
+      },
+      {
+        "who": "user",
+        "text": "no gracias, solo preguntaba"
+      },
+      {
+        "who": "bot",
+        "text": "⚠️ Apreciamos mucho su tiempo.\nSi en otra ocasión desea conocer más sobre nuestros servicios, será un placer atenderle.\nProdeseg siempre estará a su disposición."
+      }
+    ],
+    "evidence": {
+      "requests": [],
+      "appointments": []
+    }
+  }
+]

@@ -59,7 +59,9 @@ const reanchor = (text) => text.replace(/\b(domingo|lunes|martes|miércoles|juev
 const deepMap = (value) => typeof value === 'string' ? reanchor(value)
   : Array.isArray(value) ? value.map(deepMap)
   : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, deepMap(v)])) : value;
-suite.scenarios = deepMap(suite.scenarios);
+// `keepDates: true` deja el escenario con sus fechas literales: los de disponibilidad a 30 días piden
+// precisamente una fecha lejana (2026-10-28, §75/§76).
+suite.scenarios = suite.scenarios.map((scenario) => (scenario.keepDates ? scenario : deepMap(scenario)));
 
 const { base, account, orgId, projectId, websiteToken: knownToken } = suite.chatwoot;
 const [{ token }] = await sql(`select public.get_organization_secret('${orgId}','chatwoot_api_token') token`);

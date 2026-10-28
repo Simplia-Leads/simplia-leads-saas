@@ -33,3 +33,31 @@ test('hoy solo ofrece horas con margen y respeta capacidad y solapes', () => {
         booked: [{ date: '2026-10-15', time: '10:00' }] });
     assert.ok(shared.find((day) => day.date === '2026-10-15').slots.includes('10:00'), 'cupo 2: sigue libre');
 });
+
+// 2026-10-28: el asistente solo conocía los seis primeros días abiertos y rechazaba cualquier fecha
+// posterior aunque el día estuviera vacío («el jueves 12 de noviembre» con hoy 28/10).
+const { renderAvailabilityWindow } = createJiti(import.meta.url)('../../supabase/functions/_shared/agenda-slots.ts');
+
+test('la ventana de 30 días cubre fechas que la lista corta de seis días no alcanza', () => {
+    const now = new Date('2026-10-28T15:00:00Z'); // miércoles 10:00 en Quito
+    const short = computeFreeSlots({ ...base, now, booked: [] });
+    const window = computeFreeSlots({ ...base, now, booked: [], horizonDays: 30, maxDays: 30 });
+    assert.equal(short.length, 6);
+    assert.ok(!short.some((day) => day.date === '2026-11-12'), 'el 12/11 no está en la lista corta');
+    const thursday = window.find((day) => day.date === '2026-11-12');
+    assert.ok(thursday && thursday.slots.includes('10:00'), 'el 12/11 a las 10:00 sí está libre en la ventana');
+    assert.ok(window.length > 18 && window.every((day) => day.date <= '2026-11-27'), '30 días naturales, solo días abiertos');
+    assert.ok(window.every((day) => !/sábado|domingo/.test(day.label)));
+});
+
+test('la ventana respeta cupos ocupados y se resume en rangos', () => {
+    const now = new Date('2026-10-28T15:00:00Z');
+    const window = computeFreeSlots({ ...base, now, horizonDays: 30, maxDays: 30,
+        booked: [{ date: '2026-11-12', time: '10:00:00' }, { date: '2026-11-12', time: '15:30:00' }] });
+    const text = renderAvailabilityWindow(window, 30);
+    assert.match(text, /- jueves 12\/11\/2026: 09:00–09:30, 10:30–15:00, 16:00–16:30/);
+    assert.match(text, /- viernes 13\/11\/2026: 09:00–16:30/);
+    assert.equal(text.split('\n').length, window.length, 'una línea por día');
+    assert.ok(text.length < 2500, 'cabe en el prompt: ' + text.length);
+    assert.equal(renderAvailabilityWindow([{ date: '2026-11-12', label: 'jueves 12/11/2026', slots: ['10:00'] }], 30), '- jueves 12/11/2026: 10:00');
+});

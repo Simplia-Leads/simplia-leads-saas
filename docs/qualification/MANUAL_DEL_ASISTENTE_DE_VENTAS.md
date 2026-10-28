@@ -329,3 +329,30 @@ negocio. La agenda sigue bloqueada hasta completar preguntas y datos aplicables.
 - Si el negocio de pago no conectó su correo (modo `no_email`), la cita o reunión se guarda igual, pero sin evento, enlace ni correos. La confirmación no promete invitación: «Un asesor le compartirá el enlace…».
 - En prueba (modo `demo`) no se crea evento ni se envían correos.
 - Detalle: `docs/onboarding-cliente/CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md`.
+
+## 19. Agenda a 30 días, reservas que solo confirman lo elegido y datos opcionales (2026-10-28)
+
+Cómo actúa hoy el asistente al agendar, tras el QA en vivo por el widget de Chatwoot (informe: [`docs/qa/REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md`](../qa/REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md); detalle técnico: `N8N_WORKFLOW.md` §75 y §76).
+
+**Qué fechas acepta.**
+- Ofrece las primeras opciones (la lista corta de seis días abiertos), pero **acepta cualquier hora libre de los próximos 30 días**. Pedir «el jueves 12 de noviembre a las 10:00» con el día vacío se agenda; antes se rechazaba.
+- Si la hora pedida está ocupada, ofrece las horas libres más cercanas **del mismo día**.
+- Si el día está cerrado, dice que no hay horarios y ofrece los días que sí tienen.
+- Si la fecha está más allá de los 30 días, responde que todavía no se agenda tan adelante («solo podemos agendar hasta el jueves 26 de noviembre») y ofrece la fecha libre más cercana.
+- Entiende «12 de noviembre», «jueves 12», `12/11`, «mañana» y una hora suelta tras hablar de un día concreto.
+
+**Cuándo confirma.** Solo cuando el cliente **eligió** un día y una hora, o respondió «sí» a una propuesta concreta del asistente.
+- Si el modelo intenta confirmar otra fecha (por ejemplo, el primer hueco de la lista tras un «sí, revisemos los horarios»), el sistema no agenda: pregunta «¿Confirma que desea su cita/reunión el … a las …?».
+- Si el horario ya lo llenó otra conversación, el cliente recibe solo «Ese horario acaba de completarse…», sin una confirmación falsa antes.
+- Para cancelar sirve «la 1», «cita número 1» o «quiero cancelar la cita 1», no solo «1».
+
+**Datos del lead.**
+- **Un dato opcional no bloquea.** Se pide una vez en el mensaje agrupado y, si no lo dan, se omite; «prefiero no dar mi número de teléfono» también cuenta como rechazo. La regla antigua de «al menos un medio de contacto» ya no existe (ni en el motor ni en `authorize_qualification_booking`).
+- **En reuniones, correo y ciudad siguen siendo obligatorios** aunque el negocio no tenga correo conectado: un asesor puede ver los datos en el chat y agendar a mano.
+- La reserva guarda el correo del lead aunque la plantilla de confirmación del negocio no lo muestre.
+- Una reunión de un negocio **sin correo ni calendario conectados** (`no_email`) se guarda en `scheduled_appointments` con `metadata.scheduling_mode = no_email`. Entre el 26 y el 28 de octubre esas reuniones se confirmaban al cliente y **no se guardaban**.
+
+**Límites conocidos.**
+- Un mensaje de solo emojis (un 👍) no recibe respuesta, a propósito.
+- Si el calendario del negocio falla (token vencido o cuenta sin buzón; Test 4 devolvía 404 de Microsoft), el cliente ya recibió la confirmación y la reserva no se guarda; n8n avisa a soporte, el cliente no. Pendiente de decisión.
+- La ventana de 30 días es una constante del motor, no una opción por negocio.

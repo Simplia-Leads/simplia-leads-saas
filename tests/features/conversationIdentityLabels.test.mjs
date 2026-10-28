@@ -360,7 +360,7 @@ for (const flow of ['citas', 'reuniones']) {
     test(`${flow}: el modelo recibe los horarios libres reales calculados por el sistema`, () => {
         const code = nodes.get('BOT_BUILD_REQUEST').parameters.jsCode;
         assert.match(code, /FREE_SLOTS_2026_10_14/);
-        assert.match(code, /qualifiedLine,\n  freeSlotsLine,\n  firstDirectLine,\n/);
+        assert.match(code, /qualifiedLine,\n  freeSlotsLine,\n  windowLine,\n  firstDirectLine,\n/, '2026-10-28: la ventana de 30 días va justo tras la lista corta');
         assert.match(code, /un «sí» sin hora no basta/);
     });
 }
@@ -443,10 +443,10 @@ for (const flow of ['citas', 'reuniones']) {
     const ai = (content) => ({ message: { type: 'ai', data: { content } } });
     const human = (content) => ({ message: { type: 'human', data: { content } } });
     const resolve = (message, history = [], knownFields = { ciudad: 'Quito' }) => new Function(
-        'runtime', 'freeSlotDays', 'currentMessage', 'currentPlain', 'lastAssistantText', 'history',
+        'runtime', 'freeSlotDays', 'slotWindowDays', 'slotWindowSize', 'currentMessage', 'currentPlain', 'lastAssistantText', 'history',
         block + '\nreturn chosenSlotLine;',
     )({ objective: flow === 'citas' ? 'appointments' : 'meetings', knownFields, missingFields: [], freeSlots: { timezone: 'America/Guayaquil', days } },
-        days, message, message.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase(),
+        days, days, 0, message, message.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase(),
         [...history].reverse().find((item) => item.message.type === 'ai')?.message.data.content || '', history);
 
     test(`${flow}: una hora libre que pide el cliente se agenda directo, sin «¿Confirmo?»`, () => {

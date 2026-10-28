@@ -1,0 +1,244 @@
+[
+  {
+    "id": "C02",
+    "name": "Agenda completo tras un «sí»",
+    "expect": "Pide nombre y teléfono juntos, los entiende, ofrece horarios y agenda (fila en scheduled_appointments).",
+    "conversationId": 61,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.\nCoriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.\nPuedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "¿qué incluye el seguro de vehículo todo riesgo?"
+      },
+      {
+        "who": "bot",
+        "text": "El Seguro de Vehículo Todo Riesgo ofrece cobertura completa para vehículos particulares de servicio no público en Colombia. Incluye:\n• Pérdida total y parcial por daños\n\n• Hurto\n\n• Incendio\n\n• Responsabilidad civil extracontractual hasta 1.000 millones\n\n• Asistencia jurídica en accidentes\n\n• Carro taller por 30 días ⏎ • Grúa nacional 24/7\nEl deducible es desde el 1% del valor asegurado. Aplica para vehículos de hasta 15 años de antigüedad y requiere tarjeta de propiedad, cédula del propietario e inspección fotográfica. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "sí, quiero agendar"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Ana Pérez y mi número de contacto es 0991234567."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\nGracias Ana Pérez por compartir sus datos. ⏎ Para agendar su cita en Oficina Bogota, por favor elija una fecha y hora disponible entre las siguientes opciones:\n📅 Miércoles 28/10/2026 ⏎ • 15:45\n\n• 16:00\n\n• 16:15\n\n• 16:30\n\n• 16:45\n\n• 17:00\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera una cita el jueves 29 de octubre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Ana Pérez.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 29/10/2026 a las 10:00 en la sede Oficina Bogota. ⏎ • Número celular: 0991234567\nSerá un placer recibirle y brindarle la atención que corresponde."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Ana Pérez",
+            "phone": "0991234567"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-10-29",
+          "appointment_time": "10:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": "Seguro de Vehículo Todo Riesgo",
+          "full_name": "Ana Pérez",
+          "phone": "0991234567",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C05",
+    "name": "Colisión A: reserva el miércoles 11 a las 15:00",
+    "expect": "Agenda el 11/11 15:00.",
+    "conversationId": 62,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Marta Gil. Mi teléfono es 0981112233."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ ✅ Hemos recibido todos sus datos, le agradecemos mucho Marta Gil.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 29 de octubre de 2026 a las 10:00 en la sede Oficina Bogota. ⏎ • Número celular: 0981112233\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Hola, quisiera cambiar la cita al miércoles 4 de noviembre a las 15:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "La hora 15:00 del miércoles 4 de noviembre no está disponible. Le puedo ofrecer estas horas libres ese día:\n📅 Miércoles 04/11/2026 ⏎ • 15:15\n\n• 15:30\n\n• 15:45\n\n• 16:00\n\n• 16:15\n\n• 16:30\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Entiendo, pero necesito exactamente a las 15:00 el miércoles 4 de noviembre. ¿No hay forma de hacer una excepción?"
+      },
+      {
+        "who": "bot",
+        "text": "Para el miércoles 4 de noviembre a las 15:00 sí está disponible esa hora para agendar su cita. ⏎ ¿Desea que confirme su cita para ese día y hora en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "Sí, por favor, confirme la cita para el miércoles 4 de noviembre a las 15:00 en la sede Oficina Bogotá."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Marta Gil.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el miércoles 04 de noviembre de 2026 a las 15:00 en la sede Oficina Bogota. ⏎ • Número celular: 0981112233\nSerá un placer recibirle y brindarle la atención que corresponde."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Marta Gil",
+            "phone": "0981112233"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-04",
+          "appointment_time": "15:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Marta Gil",
+          "phone": "0981112233",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C06",
+    "name": "Colisión B: misma fecha y hora que A → debe bloquear y ofrecer alternativa",
+    "expect": "Rechaza 15:00 (cupo 1), ofrece otras horas y agenda una distinta.",
+    "conversationId": 63,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Pedro León. Mi número es 0972223344."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ Pedro, ¿qué fecha y hora prefiere para su cita en Oficina Bogota?\nLe puedo ofrecer estos horarios disponibles:\n📅 Miércoles 28/10/2026 ⏎ • 15:45\n\n• 16:00\n\n• 16:15\n\n• 16:30\n\n• 16:45\n\n• 17:00\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Quisiera el miércoles 4 de noviembre a las 15:00 para el seguro educativo, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Ese horario acaba de completarse y ya no queda cupo disponible. ⏎ ¿Le gustaría que revisemos otra hora para ese mismo día, u otra fecha?"
+      },
+      {
+        "who": "user",
+        "text": "Por favor, ¿puede ofrecerme la alternativa más cercana al miércoles 4 de noviembre a las 15:00 para el seguro educativo?"
+      },
+      {
+        "who": "bot",
+        "text": "El miércoles 4 de noviembre a las 15:00 no está disponible, pero puedo ofrecerle estas horas cercanas ese mismo día:\n📅 Miércoles 4/11/2026\n• 14:45\n\n• 15:30\n\n• 15:45\n\n• 16:00\n\n• 16:15\n\n• 16:30 ⏎ ¿Alguna de estas horas le funciona para su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "Perfecto, me queda bien el miércoles 4 de noviembre a las 14:45 para el seguro educativo en la Oficina Bogotá."
+      },
+      {
+        "who": "bot",
+        "text": "La hora que indicó, 14:45, no está disponible el miércoles 4 de noviembre.\nLe puedo ofrecer estas horas libres ese mismo día:\n📅 Miércoles 4/11/2026\n• 14:00\n\n• 14:15\n\n• 14:30\n\n• 15:30\n\n• 15:45\n\n• 16:00 ⏎ ¿Alguna de estas horas le funciona para su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "Entonces, por favor agende para el miércoles 4 de noviembre a las 14:00 en la Oficina Bogotá para el seguro educativo."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Pedro León.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el miércoles 04/11/2026 a las 14:00 en la sede Oficina Bogota. ⏎ • Número celular: 0972223344\nSerá un placer recibirle y brindarle la atención que corresponde."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Pedro León",
+            "phone": "0972223344"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-04",
+          "appointment_time": "14:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": "Seguro Educativo",
+          "full_name": "Pedro León",
+          "phone": "0972223344",
+          "email": null
+        }
+      ]
+    }
+  }
+]

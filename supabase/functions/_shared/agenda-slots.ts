@@ -33,6 +33,29 @@ const addDays = (isoDate: string, days: number) => {
     return value.toISOString().slice(0, 10);
 };
 
+/**
+ * Every free START time of the given days in a compact form (2026-10-28): consecutive steps collapse
+ * into a range, e.g. `- jueves 12/11/2026: 08:00–09:45, 10:30–17:30`. The short list the model OFFERS
+ * keeps showing the first days in full; this one lets it answer "¿el 12 de noviembre a las 10?" for any
+ * day of the window without a prompt of hundreds of times (30 days × 40 starts would be ~5k tokens).
+ */
+export const renderAvailabilityWindow = (days: FreeDay[], intervalMinutes: number): string => {
+    const step = Math.max(5, Math.round(intervalMinutes || 30));
+    return days.map((day) => {
+        const starts = day.slots.map(toMinutes).filter((value): value is number => value !== null);
+        const ranges: string[] = [];
+        let from = starts[0];
+        let previous = starts[0];
+        for (const start of starts.slice(1).concat(Number.NaN)) {
+            if (start - previous === step) { previous = start; continue; }
+            ranges.push(from === previous ? toClock(from) : `${toClock(from)}–${toClock(previous)}`);
+            from = start;
+            previous = start;
+        }
+        return `- ${day.label}: ${ranges.join(", ")}`;
+    }).join("\n");
+};
+
 export const computeFreeSlots = (options: {
     timezone: string;
     intervalMinutes: number;

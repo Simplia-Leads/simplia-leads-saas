@@ -1,0 +1,71 @@
+[
+  {
+    "id": "C03",
+    "name": "Agenda dando solo el nombre (teléfono opcional)",
+    "expect": "No bloquea por el teléfono opcional y agenda.",
+    "conversationId": 70,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Luis Mora"
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\n📅 Jueves 29/10/2026 ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\n📅 Viernes 30/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera el viernes 30 de octubre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Luis Mora.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el viernes 30/10/2026 a las 10:00 en la sede Oficina Bogota.\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "¿Podría confirmarme si la sede Oficina Bogotá es la que prefiere para su cita?"
+      },
+      {
+        "who": "bot",
+        "text": "¡Claro! La sede confirmada para su cita es Oficina Bogota, ubicada en Bogotá D.C., Colombia.\nEl horario de atención es de lunes a viernes de 08:00 a 17:30. ⏎ ¿Desea que mantengamos esta sede para su cita?"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Luis Mora"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-10-30",
+          "appointment_time": "10:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Luis Mora",
+          "phone": null,
+          "email": null
+        }
+      ]
+    }
+  }
+]

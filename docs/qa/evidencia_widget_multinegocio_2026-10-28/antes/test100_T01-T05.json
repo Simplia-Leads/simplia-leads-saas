@@ -1,0 +1,409 @@
+[
+  {
+    "id": "T01",
+    "name": "Opción «Quiero agendar una cita» → datos → cita",
+    "expect": "Pregunta inicial, datos, agenda (flujo ya existente).",
+    "conversationId": 10,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [
+      "BOT REPITE EL MISMO MENSAJE",
+      "BOT REPITE EL MISMO MENSAJE"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?"
+      },
+      {
+        "who": "user",
+        "text": "1"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• 👤 Nombre y apellido\n\n• 📱 Número de contacto\n\n• ✉️ Correo electrónico\n\n• 📍 Ciudad"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Paola Reyes. Mi teléfono es 0991234567, correo soporte@simpliaconsulting.com y vivo en Quito."
+      },
+      {
+        "who": "bot",
+        "text": "🔒 ¡Recuerde Paola! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento.\n\n📅 Paola, para agendar su cita en Sede norte, estas son las horas disponibles:\n📅 Miércoles 28/10/2026 ⏎ • 14:00\n\n• 15:00\n\n• 16:00\n📅 Jueves 29/10/2026\n\n• 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Qué fecha y hora le gustaría reservar? 😊"
+      },
+      {
+        "who": "user",
+        "text": "Hola, me gustaría agendar para el jueves 5 de noviembre a las 10:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Entiendo, Paola. Sin embargo, el jueves 5 de noviembre no está disponible para agendar en Sede norte.\nEstas son las horas disponibles para los días cercanos:\n📅 Jueves 29/10/2026 ⏎ • 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\n📅 Viernes 30/10/2026\n\n• 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ 🗓️ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Hola, sí, por favor revise los horarios disponibles para la primera sede en días posteriores al 30 de octubre."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Lunes 02/11/2026 ⏎ • 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\n📅 Martes 03/11/2026\n\n• 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ 🗓️ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Hola, me gustaría agendar para el jueves 5 de noviembre a las 10:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Paola Reyes.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 29/10/2026 a las 10:00 en la sede Sede norte. ⏎ • 📱 Número celular: 0991234567\n\n• ✉️ Correo electrónico: soporte@simpliaconsulting.com\n\n• 📍 Ciudad: Quito\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Disculpa, pero quería la cita para el jueves 5 de noviembre a las 10:00 en la primera sede, no para el 29 de octubre. ¿Podrías verificar nuevamente?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Entiendo, Paola. Para la Sede norte, el jueves 5 de noviembre no tenemos disponibilidad para agendar citas.\nLe puedo ofrecer horarios disponibles cercanos:\n📅 Viernes 30/10/2026 ⏎ • 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\n📅 Lunes 02/11/2026\n\n• 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Qué fecha y hora le gustaría reservar? 😊"
+      },
+      {
+        "who": "user",
+        "text": "Hola, por favor confirme si hay disponibilidad para el jueves 5 de noviembre a las 10:00 en la primera sede, ya que es la fecha que necesito."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Para el jueves 5 de noviembre a las 10:00 en Sede norte no hay disponibilidad.\nLe puedo ofrecer estos horarios libres cercanos:\n📅 miércoles 4/11/2026 ⏎ • 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\n📅 martes 3/11/2026\n\n• 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Hola, ya pregunté varias veces y necesito la cita específicamente para el jueves 5 de noviembre a las 10:00 en la primera sede. ¿Podrías confirmarme si es posible o no?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Para el jueves 5 de noviembre a las 10:00 en Sede norte no hay disponibilidad.\nLe puedo ofrecer estos horarios libres cercanos:\n📅 miércoles 4/11/2026 ⏎ • 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\n📅 martes 3/11/2026\n\n• 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Hola, ya te he preguntado varias veces y necesito que confirmes si el jueves 5 de noviembre a las 10:00 en la primera sede está disponible o no. Por favor, responde claramente."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Paola Reyes.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 29/10/2026 a las 10:00 en la sede Sede norte. ⏎ • 📱 Número celular: 0991234567\n\n• ✉️ Correo electrónico: soporte@simpliaconsulting.com\n\n• 📍 Ciudad: Quito\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Hola, ya te he dicho que necesito la cita para el jueves 5 de noviembre a las 10:00 en la primera sede. Por favor, confirma si es posible o no. Gracias."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Paola Reyes.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 29/10/2026 a las 10:00 en la sede Sede norte. ⏎ • 📱 Número celular: 0991234567\n\n• ✉️ Correo electrónico: soporte@simpliaconsulting.com\n\n• 📍 Ciudad: Quito\nSerá un placer recibirle y brindarle la atención que corresponde. ⏎ ¿Desea que le ayude con algo más? 😊"
+      },
+      {
+        "who": "user",
+        "text": "Hola, ya te he pedido varias veces que confirmes si el jueves 5 de noviembre a las 10:00 en la primera sede está disponible o no. Por favor, necesito una respuesta clara y definitiva. Gracias."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Paola Reyes.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 29/10/2026 a las 10:00 en la sede Sede norte. ⏎ • 📱 Número celular: 0991234567\n\n• ✉️ Correo electrónico: soporte@simpliaconsulting.com\n\n• 📍 Ciudad: Quito\nSerá un placer recibirle y brindarle la atención que corresponde. ⏎ ¿Desea que le ayude con algo más? 😊"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "qualified",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "nodeKey": "intencion_principal",
+                "optionKeys": [
+                  "agendar"
+                ]
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {},
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Paola Reyes",
+            "phone": "0991234567",
+            "email": "soporte@simpliaconsulting.com",
+            "city": "Quito"
+          }
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "T02",
+    "name": "Opción «Necesito orientación primero» y luego pide agendar",
+    "expect": "Se deshace la derivación (fix 27-oct) y agenda.",
+    "conversationId": 11,
+    "labels": [
+      "tiene_dudas"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?"
+      },
+      {
+        "who": "user",
+        "text": "2"
+      },
+      {
+        "who": "bot",
+        "text": "🤝 Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo."
+      },
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅"
+      },
+      {
+        "who": "user",
+        "text": "Quiero agendar una cita en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "✨ Claro, la Sede norte está ubicada en Av. Pampite y Chimborazo, Centro Plaza, Oficina 209, ⏎ 170901. Atiende de lunes a viernes de 09:00 a 17:00. Una persona de nuestro equipo le ayudará a coordinar su cita en esa sede. 📅"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera agendar la cita para el viernes 6 de noviembre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Gracias por su interés. La sede norte atiende de lunes a viernes de 09:00 a 17:00, por lo que el viernes 6 de noviembre a las 10:00 está dentro del horario de atención. Una persona de nuestro equipo le confirmará la disponibilidad y le ayudará con el agendamiento."
+      },
+      {
+        "who": "user",
+        "text": "Perfecto, quedo atento a la confirmación. ¿Necesitan algún dato adicional de mi parte?"
+      },
+      {
+        "who": "bot",
+        "text": "Para agendar su cita, una persona de nuestro equipo se pondrá en contacto con usted para solicitarle cualquier dato adicional que sea necesario. Mientras tanto, si tiene alguna otra consulta o duda, estoy aquí para ayudarle. 😊"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Sergio Haro. Mi teléfono es 0982223344 y mi correo es soporte@simpliaconsulting.com. Vivo en Quito. ¿Pueden confirmar mi cita para el viernes 6 de noviembre a las 10:00 en la primera sede?"
+      },
+      {
+        "who": "bot",
+        "text": "Una persona de nuestro equipo le atenderá pronto para confirmar su cita para el viernes 6 de noviembre a las 10:00 en la Sede norte. Si tiene alguna otra consulta, estoy aquí para ayudarle. 😊"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "handoff",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "nodeKey": "intencion_principal",
+                "optionKeys": [
+                  "orientacion"
+                ]
+              }
+            ],
+            "status": "handoff",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {},
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "T03",
+    "name": "Consulta antes de elegir",
+    "expect": "Responde y sigue en la pregunta inicial.",
+    "conversationId": 12,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?"
+      },
+      {
+        "who": "user",
+        "text": "¿qué servicios ofrecen?"
+      },
+      {
+        "who": "bot",
+        "text": "💬 Prodeseg ofrece seguros individuales y corporativos, incluyendo vehículos, vida y asistencia médica, hogar, patrimoniales, ramos técnicos, transporte, fianzas y seguro de crédito, y seguros especiales.\nPara continuar:\n\n¿Qué te gustaría hacer ahora?\n• Quiero agendar una cita\n\n• Necesito orientación primero"
+      },
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• 👤 Nombre y apellido\n\n• 📱 Número de contacto\n\n• ✉️ Correo electrónico\n\n• 📍 Ciudad"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "qualified",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "nodeKey": "intencion_principal",
+                "optionKeys": [
+                  "agendar"
+                ]
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {},
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "T04",
+    "name": "Fuera de tema",
+    "expect": "Reconduce sin romperse.",
+    "conversationId": 13,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?"
+      },
+      {
+        "who": "user",
+        "text": "¿cuánto es 2 más 2?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 2 más 2 es igual a\n4.\nPara continuar:\n\n¿Qué te gustaría hacer ahora?\n• Quiero agendar una cita\n\n• Necesito orientación primero"
+      },
+      {
+        "who": "user",
+        "text": "agendar"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• 👤 Nombre y apellido\n\n• 📱 Número de contacto\n\n• ✉️ Correo electrónico\n\n• 📍 Ciudad"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "qualified",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "nodeKey": "intencion_principal",
+                "optionKeys": [
+                  "agendar"
+                ]
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {},
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "T05",
+    "name": "Primer mensaje «quiero agendar»",
+    "expect": "Entra al flujo.",
+    "conversationId": 14,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• 👤 Nombre y apellido\n\n• 📱 Número de contacto\n\n• ✉️ Correo electrónico\n\n• 📍 Ciudad"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "qualified",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "nodeKey": "intencion_principal",
+                "optionKeys": [
+                  "agendar"
+                ]
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {},
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  }
+]

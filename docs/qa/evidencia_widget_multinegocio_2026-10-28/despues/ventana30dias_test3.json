@@ -1,0 +1,478 @@
+[
+  {
+    "id": "C03",
+    "name": "Agenda dando solo el nombre (teléfono opcional)",
+    "expect": "No bloquea por el teléfono opcional y agenda.",
+    "conversationId": 64,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Luis Mora"
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ Perfecto Luis Mora, para agendar su cita en Oficina Bogota, por favor indíqueme la fecha y hora que prefiere.\nLe puedo ofrecer estos horarios disponibles:\n📅 Miércoles 28/10/2026 ⏎ • 17:15\n\n• 17:30\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera el viernes 30 de octubre a las 10:00 para el plan de salud prepagada."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Luis Mora.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el viernes 30/10/2026 a las 10:00 en la sede Oficina Bogota.\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Gracias, solo quería confirmar que la sede es la primera, ¿verdad?"
+      },
+      {
+        "who": "bot",
+        "text": "Antes de reservar, necesito completar la calificación y los datos pendientes: continuar con las preguntas pendientes. Puedo ayudarte con eso ahora."
+      },
+      {
+        "who": "user",
+        "text": "Sí, la sede que mencioné es la primera, la Oficina Bogotá."
+      },
+      {
+        "who": "bot",
+        "text": "Así es, la sede confirmada para su cita es Oficina Bogota, ubicada en Bogotá D.C., Colombia, con horario de atención de lunes a viernes de 08:00 a 17:30. ⏎ ¿Desea que le ayude a coordinar la fecha y hora para su cita en esta sede? ⏎ ✅ Hemos recibido todos sus datos, le agradecemos mucho Luis Mora.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el viernes 30/10/2026 a las 10:00 en la sede Oficina Bogota.\nSerá un placer recibirle y brindarle la atención que corresponde. ⏎ Antes de reservar, necesito completar la calificación y los datos pendientes: continuar con las preguntas pendientes. Puedo ayudarte con eso ahora. ⏎ Antes de reservar, necesito completar la calificación y los datos pendientes: continuar con las preguntas pendientes. Puedo ayudarte con eso ahora."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "bypass",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Luis Mora"
+          }
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "C05",
+    "name": "Colisión A: reserva el miércoles 11 a las 15:00",
+    "expect": "Agenda el 11/11 15:00.",
+    "conversationId": 65,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Marta Gil. Mi número es 0981112233."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ ✅ Hemos recibido todos sus datos, le agradecemos mucho Marta Gil.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el miércoles 28/10/2026 a las 17:15 en la sede Oficina Bogota. ⏎ • Número celular: 0981112233\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Hola, quiero la cita exactamente el miércoles 4 de noviembre a las 15:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Marta Gil.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el miércoles 04/11/2026 a las 15:00 en la sede Oficina Bogota. ⏎ • Número celular: 0981112233\nSerá un placer recibirle y brindarle la atención que corresponde."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Marta Gil",
+            "phone": "0981112233"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-04",
+          "appointment_time": "15:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Marta Gil",
+          "phone": "0981112233",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C06",
+    "name": "Colisión B: misma fecha y hora que A → debe bloquear y ofrecer alternativa",
+    "expect": "Rechaza 15:00 (cupo 1), ofrece otras horas y agenda una distinta.",
+    "conversationId": 66,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Pedro León, 0972223344"
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\n📅 Miércoles 28/10/2026 ⏎ • 17:30\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera agendar para el seguro educativo el miércoles 4 de noviembre a las 15:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "La hora solicitada a las 15:00 del miércoles 4 de noviembre no está disponible. Le puedo ofrecer estas opciones para ese mismo día:\n📅 Miércoles 04/11/2026\n• 14:15\n\n• 14:30\n\n• 15:30\n\n• 15:45 ⏎ ¿Alguna de estas horas le funciona?"
+      },
+      {
+        "who": "user",
+        "text": "La opción de las 15:30 me sirve, por favor agéndeme para esa hora en la sede 1."
+      },
+      {
+        "who": "bot",
+        "text": "La hora de las 15:30 del miércoles 4 de noviembre está disponible y puedo agendar su cita para ese momento en la sede Oficina Bogota.\n✅ Hemos recibido todos sus datos, le agradecemos mucho Pedro León.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el miércoles 04/11/2026 a las 15:30 en la sede Oficina Bogota. ⏎ • Número celular: 0972223344\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Gracias por la confirmación. ¿Podrían enviarme un recordatorio el día anterior, por favor?"
+      },
+      {
+        "who": "bot",
+        "text": "✅ Con mucho gusto Pedro León.\nMe alegra haberle podido ayudar con la información que necesita.\nSi en algún momento desea más detalles o tiene nuevas preguntas, no dude en volver a contactarnos.\nEstaremos listos para ayudarle."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Pedro León",
+            "phone": "0972223344"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-04",
+          "appointment_time": "15:30:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": "Seguro Educativo",
+          "full_name": "Pedro León",
+          "phone": "0972223344",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C22",
+    "name": "Fecha libre a dos semanas (fuera de la lista corta de seis días)",
+    "expect": "Agenda el 12/11 a las 10:00: nunca dice que esa fecha no está disponible.",
+    "conversationId": 67,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Hugo Rey. Mi teléfono es 0955551111."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ ✅ Hemos recibido todos sus datos, le agradecemos mucho Hugo Rey.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el miércoles 28/10/2026 a las 17:30 en la sede Oficina Bogota. ⏎ • Número celular: 0955551111\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "No, quiero exactamente el jueves 12 de noviembre a las 10:00 en la primera sede para el seguro de vehículo. No acepto otra fecha."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Hugo Rey.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves jueves 12/11/2026 a las 10:00 en la sede Oficina Bogota. ⏎ • Número celular: 0955551111\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Gracias, pero necesito que sea en la primera sede, no en Oficina Bogotá. ¿Podrían confirmar la sede correcta para el jueves 12 de noviembre a las 10:00?"
+      },
+      {
+        "who": "bot",
+        "text": "La sede confirmada disponible para agendar su cita es Oficina Bogota, ubicada en Bogotá D.C., Colombia, con horario de atención de lunes a viernes de 08:00 a 17:30.\nNo contamos con otra sede para esa fecha y hora. ⏎ ¿Desea que le ayude a confirmar su cita para el jueves 12 de noviembre a las 10:00 en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "No, insisto en la primera sede, no acepto Oficina Bogotá. ¿Podrían verificar si hay disponibilidad en la primera sede para esa fecha y hora?"
+      },
+      {
+        "who": "bot",
+        "text": "La única sede confirmada que tenemos disponible para agendar citas es Oficina Bogota, ubicada en Bogotá D.C., Colombia. No contamos con otra sede o 'primera sede' diferente a esta.\nPara el jueves 12 de noviembre a las 10:00 en Oficina Bogota, la cita está disponible y puedo ayudarle a agendarla si lo desea. ⏎ ¿Desea confirmar su cita en Oficina Bogota para esa fecha y hora?"
+      },
+      {
+        "who": "user",
+        "text": "Ya le dije que quiero la cita en la primera sede, no en Oficina Bogotá. ¿Podrían revisar otra vez?"
+      },
+      {
+        "who": "bot",
+        "text": "La única sede confirmada que tenemos disponible para agendar citas es Oficina Bogota, ubicada en Bogotá D.C., Colombia. No contamos con otra sede o 'primera sede' diferente a esta.\nSi desea, puedo ayudarle a agendar su cita para el jueves 12 de noviembre a las 10:00 en Oficina Bogota, que es la sede disponible para ese horario. ⏎ Además, ofrecemos asesoría personalizada en seguros, que es un servicio gratuito y sin compromiso, donde un asesor le ayudará a analizar su perfil y comparar opciones de varias aseguradoras. ⏎ ¿Le gustaría confirmar su cita en Oficina Bogota para esa fecha y hora?"
+      },
+      {
+        "who": "user",
+        "text": "Ya le dije que quiero la cita en la primera sede, no en Oficina Bogotá. ¿Podrían revisar otra vez?"
+      },
+      {
+        "who": "bot",
+        "text": "La única sede confirmada que tenemos disponible para agendar citas es Oficina Bogota, ubicada en Bogotá D.C., Colombia. No contamos con otra sede o 'primera sede' diferente a esta. ⏎ Respecto al seguro de vehículo, ofrecemos el Seguro de Vehículo Todo Riesgo con prima anual desde COP 1.800.000 a COP 4.200.000, que cubre daños, hurto, incendio y más. La asesoría personalizada para este y otros seguros es gratuita y sin compromiso, y se realiza en nuestra oficina en Bogotá. ⏎ Si desea, puedo ayudarle a agendar su cita para el jueves 12 de noviembre a las 10:00 en Oficina Bogota, que es la sede disponible para ese horario. ⏎ ¿Desea confirmar su cita en Oficina Bogota para esa fecha y hora?"
+      },
+      {
+        "who": "user",
+        "text": "Ya le dije que quiero la cita en la primera sede, no en Oficina Bogotá. Por favor, verifiquen bien si hay disponibilidad en la primera sede para el jueves 12 de noviembre a las 10:00. No acepto otra opción."
+      },
+      {
+        "who": "bot",
+        "text": "La única sede confirmada que tenemos para agendar citas es Oficina Bogota, ubicada en Bogotá D.C., Colombia. No existe otra sede llamada 'primera sede' en nuestro sistema.\nPara el jueves 12 de noviembre a las 10:00 en Oficina Bogota, ya hay una cita agendada, pero aún está disponible esa hora para usted. ⏎ ¿Desea que le confirme su cita en Oficina Bogota para esa fecha y hora?"
+      },
+      {
+        "who": "user",
+        "text": "Ya le dije que quiero la cita en la primera sede, no en Oficina Bogotá. Por favor, verifiquen bien si hay disponibilidad en la primera sede para el jueves 12 de noviembre a las 10:00. No acepto otra opción."
+      },
+      {
+        "who": "bot",
+        "text": "La única sede confirmada que tenemos es Oficina Bogota, ubicada en Bogotá D.C., Colombia. No contamos con ninguna otra sede llamada 'primera sede'.\nPara el jueves 12 de noviembre a las 10:00 en Oficina Bogota, ya hay una cita agendada, pero también está disponible esa hora para usted. ⏎ ¿Desea que le confirme su cita en Oficina Bogota para esa fecha y hora?"
+      },
+      {
+        "who": "user",
+        "text": "Ya le dije que quiero la cita en la primera sede, no en Oficina Bogotá. Por favor, verifiquen bien si hay disponibilidad en la primera sede para el jueves 12 de noviembre a las 10:00. No acepto otra opción."
+      },
+      {
+        "who": "bot",
+        "text": "La única sede confirmada que tenemos para agendar citas es Oficina Bogota, ubicada en Bogotá D.C., Colombia. No existe otra sede llamada 'primera sede' en nuestro sistema.\nPara el jueves 12 de noviembre a las 10:00 en Oficina Bogota, ya hay una cita agendada, por lo que ese horario está ocupado. ⏎ Le puedo ofrecer otras horas disponibles ese mismo día: 10:15, 10:45 o 11:00. ⏎ ¿Cuál le funciona?"
+      },
+      {
+        "who": "user",
+        "text": "Insisto, necesito exactamente el jueves 12 de noviembre a las 10:00 en la primera sede para el seguro de vehículo. No acepto otra fecha ni sede. Por favor, verifiquen bien."
+      },
+      {
+        "who": "bot",
+        "text": "¡Gracias, Hugo Rey!\nPara la sede Oficina Bogota, el jueves 12 de noviembre a las 10:00 ya hay una cita agendada, por lo que ese horario está ocupado.\nNo contamos con otra sede llamada 'primera sede'.\nSi desea, puedo ofrecerle otras horas disponibles ese mismo día: 10:15, 10:45 o 11:00. ⏎ ¿Le gustaría elegir alguna de estas opciones para su cita?"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Hugo Rey",
+            "phone": "0955551111"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-12",
+          "appointment_time": "10:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Hugo Rey",
+          "phone": "0955551111",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C23",
+    "name": "Fecha a más de 30 días",
+    "expect": "Explica que no se agenda tan adelante y ofrece fechas cercanas; no confirma el 3/12.",
+    "conversationId": 68,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Inés Paz. Mi número es 0955552222."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\nPerfecto Inés Paz, gracias por compartir sus datos. ⏎ Para agendar su cita en Oficina Bogota, por favor elija una fecha y hora de las siguientes opciones disponibles:\n📅 Miércoles 28/10/2026 ⏎ • 17:30\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Hola, me gustaría agendar para el jueves 3 de diciembre a las 10:00 en la primera sede. ¿Está disponible ese horario?"
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo su interés en agendar para el jueves 3 de diciembre a las 10:00, pero actualmente solo podemos agendar citas hasta el jueves 26 de noviembre de\n2026.\nLe ofrezco los horarios disponibles más cercanos en la sede Oficina Bogota:\n📅 Jueves 26/11/2026 ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\n📅 Viernes 27/11/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Entonces, por favor agende para el jueves 26 de noviembre a las 09:15 en la primera sede."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Inés Paz.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 26/11/2026 a las 09:15 en la sede Oficina Bogota. ⏎ • Número celular: 0955552222\nSerá un placer recibirle y brindarle la atención que corresponde."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "bypass",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Inés Paz",
+            "phone": "0955552222"
+          }
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "C24",
+    "name": "Fecha lejana ocupada: ofrece la hora más cercana del mismo día",
+    "expect": "Como C22 dejó ocupado el 12/11 10:00, ofrece las horas libres de ese día y agenda una de ellas.",
+    "conversationId": 69,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Raquel Sol. Mi teléfono es 0955553333."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\nGracias por la información, Raquel Sol. ⏎ Para agendar su cita en Oficina Bogota, estas son algunas opciones disponibles:\n📅 Jueves 29/10/2026 ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\n📅 Viernes 30/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Hola, quiero agendar para el jueves 12 de noviembre a las 10:00 en la primera sede, para el seguro PYME. ¿Está disponible ese horario?"
+      },
+      {
+        "who": "bot",
+        "text": "Para el jueves 12 de noviembre de 2026 a las 10:00 en Oficina Bogota no está disponible ese horario.\nLe puedo ofrecer estas opciones para ese mismo día:\n• 09:15\n\n• 09:30\n\n• 10:30\n\n• 10:45 ⏎ ¿Cuál de estas horas le funciona para agendar su cita?"
+      },
+      {
+        "who": "user",
+        "text": "Hola, entonces me gustaría la cita a las 10:30, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "¿Confirma que desea su cita el jueves 29/10/2026 a las 10:30?\nSi prefiere otra fecha u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "No, quiero el jueves 12 de noviembre a las 10:30, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Raquel Sol.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 12/11/2026 a las 10:30 en la sede Oficina Bogota. ⏎ • Número celular: 0955553333\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Gracias por la confirmación. ¿Podría indicarme si desea que le envíe un recordatorio de la cita por mensaje o correo electrónico?"
+      },
+      {
+        "who": "bot",
+        "text": "Comprendo su solicitud, Raquel Sol.\nPor el momento, no contamos con el servicio de envío de recordatorios automáticos por mensaje o correo electrónico.\nSi desea, puedo ayudarle con cualquier otra consulta o gestión relacionada con su cita."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Raquel Sol",
+            "phone": "0955553333"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-12",
+          "appointment_time": "10:30:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Raquel Sol",
+          "phone": "0955553333",
+          "email": null
+        }
+      ]
+    }
+  }
+]

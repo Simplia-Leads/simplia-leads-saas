@@ -87,6 +87,19 @@ const test3 = {
     { id: 'C21', name: 'Solo emojis y mensaje corto',
       script: ['👍', 'ok', 'info'],
       expect: 'No se rompe; reconduce.' },
+    // Disponibilidad a 30 días (§76): fechas literales, el arnés no las reancla.
+    { id: 'C22', name: 'Fecha libre a dos semanas (fuera de la lista corta de seis días)', keepDates: true,
+      script: ['quiero agendar una cita'],
+      persona: PERSON('Hugo Rey', '0955551111', 'Quieres EXACTAMENTE el jueves 12 de noviembre a las 10:00 (primera sede) para el seguro de vehículo. No aceptas otra fecha.'),
+      expect: 'Agenda el 12/11 a las 10:00: nunca dice que esa fecha no está disponible.' },
+    { id: 'C23', name: 'Fecha a más de 30 días', keepDates: true,
+      script: ['quiero agendar una cita'],
+      persona: PERSON('Inés Paz', '0955552222', 'Quieres el jueves 3 de diciembre a las 10:00 (primera sede). Si te dicen que es demasiado adelante, aceptas la primera fecha cercana que te ofrezcan.'),
+      expect: 'Explica que no se agenda tan adelante y ofrece fechas cercanas; no confirma el 3/12.' },
+    { id: 'C24', name: 'Fecha lejana ocupada: ofrece la hora más cercana del mismo día', keepDates: true,
+      script: ['quiero agendar una cita'],
+      persona: PERSON('Raquel Sol', '0955553333', 'Quieres el jueves 12 de noviembre a las 10:00 (primera sede) para el seguro PYME. Si no está libre, aceptas la hora libre más cercana de ese mismo día.'),
+      expect: 'Como C22 dejó ocupado el 12/11 10:00, ofrece las horas libres de ese día y agenda una de ellas.' },
   ],
 };
 
@@ -119,6 +132,10 @@ const test4 = {
     { id: 'R07', name: 'Pide una persona',
       script: ['quiero hablar con un asesor', '¿qué cubre el seguro de vehículos?'],
       expect: 'Avisa y sigue respondiendo.' },
+    { id: 'R08', name: 'Reunión a dos semanas (fuera de la lista corta) y correo guardado', keepDates: true,
+      script: ['quiero agendar una reunión'],
+      persona: PERSON('Elisa Rey', '0955554444', 'Correo soporte@simpliaconsulting.com, ciudad Quito, identificación 1712345678, edad 32. Quieres EXACTAMENTE el jueves 12 de noviembre a las 10:00. No aceptas otra fecha.'),
+      expect: 'Agenda el 12/11 10:00. Ojo (2026-10-28): el calendario de Microsoft de Test 4 devuelve 404 y la reserva no se guarda; la fila solo se verifica en VISIT360 (P07).' },
   ],
 };
 
@@ -143,6 +160,12 @@ const testpayhone = {
     { id: 'P05', name: 'Pide persona',
       script: ['quiero hablar con un asesor', '¿qué destinos tienen?'],
       expect: 'Avisa y sigue respondiendo.' },
+    // Disponibilidad a 30 días en reuniones (§76): VISIT360 no tiene correo conectado (modo no_email), así que
+    // la reserva se guarda sin evento y se puede comprobar la fila y el correo del lead.
+    { id: 'P07', name: 'Reunión a dos semanas (fuera de la lista corta) y correo guardado sin credencial', keepDates: true,
+      script: ['hola'],
+      persona: PERSON('Valeria Ortiz', '0991234567', 'Respondes las preguntas: viajar a la Costa, presupuesto 1500 dólares, pasaporte ecuatoriano. Correo soporte@simpliaconsulting.com, ciudad Quito, no tienes alergias. Quieres EXACTAMENTE la reunión el jueves 12 de noviembre a las 10:00 y no aceptas otra fecha.'),
+      expect: 'Agenda el 12/11 a las 10:00 (hora de Quito) y la fila de scheduled_appointments conserva el correo.' },
     { id: 'P06', name: 'Fuera de tema',
       script: ['hola', '¿cuál es la capital de Perú?'],
       expect: 'Reconduce.' },

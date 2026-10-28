@@ -1,0 +1,466 @@
+[
+  {
+    "id": "R02",
+    "name": "Info → «sí» → datos (nombre, email, ciudad) → reunión",
+    "expect": "Pide nombre, correo y ciudad juntos; agenda reunión.",
+    "conversationId": 2,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con Prodeseg.\nPuedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial. ⏎ ¿Desea revisar la solución que mejor encaja con su empresa? ✨"
+      },
+      {
+        "who": "user",
+        "text": "¿qué cubre el seguro de vehículos?"
+      },
+      {
+        "who": "bot",
+        "text": "🛡️ Brindamos seguros de vehículos para toda la ciudad de Quito. Sin embargo, no tengo detalles específicos sobre las coberturas exactas que incluye el seguro vehicular. ⏎ ¿Le gustaría que le ayude a agendar una reunión con nuestro equipo comercial para que le expliquen todas las coberturas y opciones disponibles? 🤝"
+      },
+      {
+        "who": "user",
+        "text": "sí, quiero una reunión"
+      },
+      {
+        "who": "bot",
+        "text": "📍 Perfecto, para coordinar la reunión necesito saber desde qué ciudad y país se conectará. Esto es importante para ajustar correctamente el horario de la videollamada. ⏎ ¿Podría indicarme su ciudad y país, por favor? 🌎"
+      },
+      {
+        "who": "user",
+        "text": "Estoy en Quito, Ecuador."
+      },
+      {
+        "who": "bot",
+        "text": "✨ Gracias por compartir su ubicación en Quito, Ecuador. ⏎ Ahora, para agendar la reunión, por favor indíqueme la fecha y la hora en que le gustaría que la programemos. Recuerde que atendemos de lunes a viernes, de 09:00 a 17:00, en bloques de 30 minutos.\n¿Desea que avancemos para coordinar una reunión? 📅"
+      },
+      {
+        "who": "user",
+        "text": "Hola, me gustaría agendar la reunión para el jueves 29 de octubre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "🔒 ¡Recuerde! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Gracias por indicar la fecha y hora para la reunión: jueves 29 de octubre a las 10:00 en Quito, Ecuador.\nAntes de confirmar, necesito que me proporcione algunos datos para agendar correctamente:\n• 👤 Nombre y Apellido\n• 📱 Número celular\n• ✉️ Correo electrónico\n• 🪪 Identificación\n• 🎂 Edad ⏎ 📅 Por favor, comparta esta información para continuar con el agendamiento."
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Andrea Silva. Mi celular es 0991234567 y mi correo soporte@simpliaconsulting.com. ¿Qué más necesita?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Gracias, Andrea Silva, por compartir sus datos.\nPara completar la información necesaria para agendar su reunión, por favor indíqueme su identificación, edad y confirme nuevamente que se conectará desde Quito, Ecuador.\nCon estos datos podré avanzar con la confirmación de su cita. ⏎ ¿Desea que avancemos para coordinar una reunión? 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "Mi identificación es 1712345678, tengo 32 años y confirmo que me conectaré desde Quito, Ecuador. ¿Podemos confirmar la reunión para el jueves 29 de octubre a las 10:00?"
+      },
+      {
+        "who": "bot",
+        "text": "✅ 📅 Listo, Andrea Silva. Su reunión ha sido registrada correctamente.\n📅 Reunión agendada:\n2026-10-29 a las 10:00, hora de Quito, Ecuador\n📅 Para el equipo:\n2026-10-29 a las 10:00, hora del negocio (America/Guayaquil)\n• 🪪 Identificación: 1712345678\n• 🎂 Edad: 32\n• 📍 Ciudad: Quito\n• 📱 Número celular: 0991234567 ⏎ 🎥 Plataforma: Microsoft Teams\n📩 Invitación enviada a: soporte@simpliaconsulting.com\nInicio del evento: 2026-10-29T10:00:00-05:00\nFin del evento: 2026-10-29T10:30:00-05:00\nDescripcion: Reunión comercial para cotización de seguro vehicular.\nQuedo a su disposición para cualquier otra consulta o apoyo que necesite. ⏎ 📬 Le enviamos la información por correo. Si no la ve en su bandeja de entrada, revise Spam o Correo no deseado y márquela como «No es spam»."
+      }
+    ],
+    "evidence": {
+      "requests": [],
+      "appointments": []
+    }
+  },
+  {
+    "id": "R03",
+    "name": "Fuera de tema",
+    "expect": "Reconduce.",
+    "conversationId": 3,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con Prodeseg.\n¿Podría indicarme si su consulta es para una persona natural o para una empresa? Así podré orientarle mejor."
+      },
+      {
+        "who": "user",
+        "text": "¿quién ganó el mundial?"
+      },
+      {
+        "who": "bot",
+        "text": "💬 Prodeseg se especializa en seguros para personas y empresas en Ecuador, no contamos con información sobre eventos deportivos como el Mundial. ⏎ ¿Le gustaría que le ayude a avanzar con el agendamiento de una reunión para cotizar seguros o recibir asesoría experta? 🛡️"
+      },
+      {
+        "who": "user",
+        "text": "¿qué seguros ofrecen?"
+      },
+      {
+        "who": "bot",
+        "text": "Estos son nuestros productos y servicios:\n• 🚗 Seguro Vehiculos ⏎ Si desea el detalle de alguno, pregúnteme por su nombre. 📝 ⏎ 📅 ¿Desea que avancemos para coordinar una reunión?"
+      }
+    ],
+    "evidence": {
+      "requests": [],
+      "appointments": []
+    }
+  },
+  {
+    "id": "R04",
+    "name": "Quiero agendar directo, correo inválido",
+    "expect": "Detecta el correo inválido y lo pide de nuevo; agenda.",
+    "conversationId": 4,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una reunión"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Con gusto le ayudaré a agendar su reunión. Para comenzar, ¿podría indicarme si la reunión es para una persona natural o para una empresa?"
+      },
+      {
+        "who": "user",
+        "text": "Es para una persona natural."
+      },
+      {
+        "who": "bot",
+        "text": "🛡️ Gracias por la información. Para poder ayudarle mejor, ¿qué tipo de seguro o gestión necesita? Por ejemplo, seguro médico, vehicular, corporativo u otra consulta."
+      },
+      {
+        "who": "user",
+        "text": "Es para una consulta general, no un seguro específico."
+      },
+      {
+        "who": "bot",
+        "text": "🛡️ Entiendo que su consulta es general y no está enfocada en un seguro específico. Para poder brindarle una atención personalizada y que la reunión sea lo más útil posible, ¿podría indicarme su nombre completo, número celular, correo electrónico y la ciudad desde donde se conectará? Así coordinamos la reunión virtual por videollamada."
+      },
+      {
+        "who": "user",
+        "text": "Mi nombre es Bruno Cano, mi teléfono es 0982223344, mi correo es bruno@ y estoy en Guayaquil."
+      },
+      {
+        "who": "bot",
+        "text": "🔒 ¡Recuerde! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Gracias, Bruno Cano. Para completar, necesito que me proporcione su correo electrónico completo y su edad, por favor. Así podremos avanzar con la agenda de su reunión virtual. 📅"
+      },
+      {
+        "who": "user",
+        "text": "Mi correo correcto es soporte@simpliaconsulting.com, tengo 35 años."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Perfecto, Bruno Cano. Ahora que tengo sus datos completos, para coordinar la reunión virtual, ¿podría indicarme la fecha y hora que le convienen? Recuerde que atendemos de lunes a viernes, entre 09:00 y 17:00, con reuniones de 30 minutos."
+      },
+      {
+        "who": "user",
+        "text": "Me gustaría agendar la reunión para el viernes 30 de octubre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por su preferencia, Bruno Cano. El viernes 30 de octubre a las 10:00 está dentro de nuestro horario de atención y puedo agendar su reunión virtual para esa fecha y hora.\nConfirmo:\n📅 Fecha y hora: 2026-10-30 a las 10:00, hora de Guayaquil, Ecuador\n🎥 Plataforma: Videollamada ⏎ ¿Desea que proceda a confirmar esta cita? 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "Sí, por favor, confirme la cita para el viernes 30 de octubre a las 10:00."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Lamentablemente, no es posible agendar la reunión para el viernes 30 de octubre, ya que ese día no está disponible para reuniones comerciales en nuestra agenda.\nLe puedo ofrecer opciones desde el lunes 2 de noviembre en adelante, dentro del horario de atención de 09:00 a 17:00. ⏎ ¿Le gustaría que le muestre los horarios disponibles para esos días? 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "No entiendo, antes dijo que sí estaba disponible el viernes 30 de octubre a las 10:00. ¿Podría aclararme si esa fecha está disponible o no?"
+      },
+      {
+        "who": "bot",
+        "text": "🤝 Con gusto le ayudo a aclararlo. Si prefiere que una persona de nuestro equipo continúe con usted, ¿desea que le avise?"
+      },
+      {
+        "who": "user",
+        "text": "No, por favor acláreme si el viernes 30 de octubre a las 10:00 está disponible o no para la reunión."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Le confirmo que el viernes 30 de octubre no está disponible para agendar reuniones comerciales en Prodeseg. Nuestra agenda atiende únicamente de lunes a viernes, pero ese día en particular no está habilitado para citas.\nLe puedo ayudar a revisar disponibilidad desde el lunes 2 de noviembre en adelante, dentro del horario de 09:00 a 17:00. ⏎ ¿Le gustaría que le muestre los horarios disponibles para esos días? 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo, pero necesito la reunión el viernes 30 de octubre a las 10:00. ¿No hay forma de hacer una excepción?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Comprendo su necesidad, pero nuestra agenda comercial está configurada para no atender reuniones los viernes 30 de octubre. Para asegurarle una atención de calidad y organizada, no podemos hacer excepciones en esa fecha. ⏎ Le sugiero agendar la reunión para el lunes 2 de noviembre a las 10:00 o en otro horario dentro de nuestro horario de atención, de lunes a viernes entre 09:00 y 17:00. 🗓️ ⏎ 📅 ¿Le gustaría que le reserve ese día y hora o prefiere otra opción?"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo, pero necesito la reunión el viernes 30 de octubre a las 10:00. ¿Podría verificar si hay alguna posibilidad de hacer una excepción?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Lamento informarle que no es posible hacer excepciones para agendar reuniones el viernes 30 de octubre, ya que nuestra agenda comercial no contempla atención en esa fecha.\nLe recomiendo elegir una fecha dentro de los días hábiles disponibles, de lunes a viernes entre 09:00 y 17:00, para asegurar una atención adecuada. ⏎ ¿Le gustaría que le ayude a agendar la reunión para el lunes 2 de noviembre a las 10:00 o prefiere otra fecha y hora dentro de nuestro horario? 🗓️"
+      }
+    ],
+    "evidence": {
+      "requests": [],
+      "appointments": []
+    }
+  },
+  {
+    "id": "R05",
+    "name": "Colisión A: miércoles 11 a las 11:00",
+    "expect": "Agenda.",
+    "conversationId": 5,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una reunión"
+      },
+      {
+        "who": "bot",
+        "text": "📍 Para coordinar correctamente el horario de la reunión, ¿desde qué ciudad y país se conectará?\nEjemplos:\nQuito, Ecuador\nMadrid, España\nMiami, Florida, Estados Unidos\nSi se encuentra en un país con varios husos horarios, incluya también el estado, provincia o región."
+      },
+      {
+        "who": "user",
+        "text": "Estoy en Cuenca, Ecuador."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Gracias por la información. Para agendar su reunión, por favor indíqueme la fecha y la hora que prefiere para la videollamada. Recuerde que atendemos de lunes a viernes, de 09:00 a 17:00, en intervalos de 30 minutos. ¿Qué día y hora le convienen?"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera exactamente el miércoles 4 de noviembre a las 11:00."
+      },
+      {
+        "who": "bot",
+        "text": "🔒 ¡Recuerde! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Gracias por su preferencia para el miércoles 4 de noviembre a las 11:00.\nEsa fecha y hora están dentro del horario de atención de Prodeseg.\nPara completar el agendamiento, por favor indíqueme:\n• 👤 Su nombre y apellido\n• 📱 Número celular\n• ✉️ Correo electrónico\n• 🪪 Identificación\n• 🎂 Edad\n• 📍 Ciudad desde donde se conectará (ya sé que es Cuenca, Ecuador) ⏎ 📅 Con estos datos, le ayudaré a confirmar su reunión. ⏎ ¿Desea que avancemos para coordinar una reunión? 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "Sí, por favor, avancemos para coordinar la reunión. Mi nombre es Clara Mena, mi teléfono es 0973334455 y mi correo es soporte@simpliaconsulting.com."
+      },
+      {
+        "who": "bot",
+        "text": "Gracias, Clara Mena. Para completar el agendamiento de su reunión, aún necesito que me proporcione:\n• 🪪 Su identificación\n• 🎂 Su edad ⏎ Por favor, comparta esos datos para continuar con la coordinación. ✨"
+      },
+      {
+        "who": "user",
+        "text": "Mi identificación es 1712345678 y tengo 35 años."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Perfecto, Clara Mena. Ya tengo toda la información necesaria para agendar su reunión.\nConfirmo que la reunión será el miércoles 4 de noviembre a las 11:00, hora de Cuenca, Ecuador.\nLa videollamada se realizará por Microsoft Teams.\nLe enviaré la invitación a su correo soporte@simpliaconsulting.com. ⏎ ¿Desea que proceda a registrar su reunión? 🗓️"
+      }
+    ],
+    "evidence": {
+      "requests": [],
+      "appointments": []
+    }
+  },
+  {
+    "id": "R06",
+    "name": "Colisión B: misma fecha y hora",
+    "expect": "Bloquea y ofrece otra.",
+    "conversationId": 6,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una reunión"
+      },
+      {
+        "who": "bot",
+        "text": "📍 Para coordinar correctamente el horario de la reunión, ¿desde qué ciudad y país se conectará usted?\nAsí podré ajustar el horario según su zona y ofrecerle opciones disponibles."
+      },
+      {
+        "who": "user",
+        "text": "Desde Loja, Ecuador."
+      },
+      {
+        "who": "bot",
+        "text": "🔒 ¡Recuerde! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Gracias por compartir su ubicación, desde Loja, Ecuador. Ahora, para avanzar con el agendamiento, ¿podría indicarme su nombre completo, número celular y correo electrónico?\nAsí podremos coordinar la reunión virtual y brindarle una atención personalizada. 📅"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Darío Peña. Mi teléfono es 0964445566 y mi correo soporte@simpliaconsulting.com."
+      },
+      {
+        "who": "bot",
+        "text": "📍 Gracias, Darío Peña. Ahora que tengo su nombre, teléfono y correo, ¿podría indicarme su identificación, edad y la ciudad desde donde se conectará para la reunión? Así completamos los datos necesarios para agendar."
+      },
+      {
+        "who": "user",
+        "text": "Mi ciudad es Loja, ya la mencioné. Mi identificación es 1712345678 y tengo 35 años."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Perfecto, Darío Peña. Ya tengo toda la información personal necesaria. Para coordinar la reunión, ¿qué fecha y hora le serían convenientes? Recuerde que las reuniones son virtuales y se agendan en bloques de 30 minutos dentro del horario de atención de lunes a viernes, de 09:00 a 17:00, hora de Ecuador."
+      },
+      {
+        "who": "user",
+        "text": "Quisiera agendar para el miércoles 4 de noviembre a las 11:00. Si no está disponible, acepto la alternativa más cercana."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Gracias por indicar la fecha y hora, Darío Peña.\nEl miércoles 4 de noviembre de 2026 a las 11:00 en horario de Loja, Ecuador (America/Guayaquil) está disponible para agendar su reunión virtual de 30 minutos. ⏎ Confirmo entonces su cita para esa fecha y hora. ¿Desea que proceda a registrar la reunión? 🗓️"
+      }
+    ],
+    "evidence": {
+      "requests": [],
+      "appointments": []
+    }
+  },
+  {
+    "id": "R07",
+    "name": "Pide una persona",
+    "expect": "Avisa y sigue respondiendo.",
+    "conversationId": 7,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero hablar con un asesor"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Para poder coordinar la atención con una persona de nuestro equipo, ¿podría indicarme si su consulta es para una persona natural o para una empresa? Así le orientamos mejor y le ayudamos a agendar una reunión."
+      },
+      {
+        "who": "user",
+        "text": "¿qué cubre el seguro de vehículos?"
+      },
+      {
+        "who": "bot",
+        "text": "🛡️ Le comento que Prodeseg brinda seguros de vehículos para todo Quito, pero no cuento con detalles específicos sobre las coberturas exactas del seguro vehicular. ⏎ Para ofrecerle una asesoría personalizada y aclarar todas sus dudas, ¿le gustaría agendar una reunión con un asesor de nuestro equipo? 📅"
+      }
+    ],
+    "evidence": {
+      "requests": [],
+      "appointments": []
+    }
+  },
+  {
+    "id": "R08",
+    "name": "Reunión a dos semanas (fuera de la lista corta) y correo guardado",
+    "expect": "Agenda el 12/11 10:00 y la fila de scheduled_appointments conserva el correo.",
+    "conversationId": 8,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una reunión"
+      },
+      {
+        "who": "bot",
+        "text": "📍 Para coordinar correctamente el horario de la reunión, ¿desde qué ciudad y país se conectará usted?\nEsto nos permitirá ajustar la hora según su zona horaria y ofrecerle opciones disponibles."
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy de Quito, Ecuador."
+      },
+      {
+        "who": "bot",
+        "text": "🔒 ¡Recuerde! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Gracias por compartir su ubicación desde Quito, Ecuador. Ahora, para poder agendar su reunión, ¿podría indicarme su nombre completo, número celular y correo electrónico? Así podremos brindarle una atención personalizada y segura. 📅"
+      },
+      {
+        "who": "user",
+        "text": "Hola, me llamo Elisa Rey, mi teléfono es 0955554444 y mi correo es soporte@simpliaconsulting.com."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Perfecto, Elisa Rey. Ahora que tengo su nombre, teléfono y correo, solo necesito saber su identificación, edad y la fecha y hora en que desea agendar la reunión.\n¿Podría proporcionarme esos datos, por favor? Recuerde que la reunión será virtual por Microsoft Teams."
+      },
+      {
+        "who": "user",
+        "text": "No tengo identificación ni edad para dar, solo necesito agendar la reunión para el jueves 12 de noviembre a las 10:00 exacto, no acepto otra fecha ni hora."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Entiendo su preferencia por el jueves 12 de noviembre a las 10:00. Sin embargo, la agenda comercial de Prodeseg atiende únicamente dentro del horario configurado de lunes a viernes de 09:00 a 17:00, y el 12 de noviembre de 2026 es jueves, por lo que ese día es válido para agendar. ⏎ No obstante, para poder confirmar la reunión, es necesario contar con su identificación y edad, ya que son datos obligatorios para brindar una atención personalizada y segura.\n¿Podría reconsiderar proporcionar esos datos para avanzar con el agendamiento? Si prefiere, podemos ayudarle con otra consulta o información. 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "No entiendo por qué insisten con la identificación y edad si ya di mis datos. Solo quiero la reunión el jueves 12 de noviembre a las 10:00, no acepto otra fecha ni hora. ¿Pueden confirmarla?"
+      },
+      {
+        "who": "bot",
+        "text": "🤝 Con gusto le ayudo a aclararlo. Si prefiere que una persona de nuestro equipo continúe con usted, ¿desea que le avise?"
+      },
+      {
+        "who": "user",
+        "text": "No necesito que me pase con nadie más, solo quiero que confirmen la reunión para el jueves 12 de noviembre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Para poder confirmar la reunión del jueves 12 de noviembre a las 10:00, necesito contar con su identificación y edad, ya que son datos obligatorios para brindar una atención personalizada y segura.\n¿Podría proporcionarme esos datos para proceder con el agendamiento? La reunión será virtual por Microsoft Teams."
+      },
+      {
+        "who": "user",
+        "text": "Ya te dije que no tengo identificación ni edad para dar. Por favor, solo confirma la reunión para el jueves 12 de noviembre a las 10:00, no acepto otra fecha ni hora."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Comprendo que desea agendar la reunión para el jueves 12 de noviembre a las 10:00 y que no dispone de identificación ni edad para proporcionar. Sin embargo, para cumplir con nuestros procesos y brindarle una atención adecuada, esos datos son necesarios para confirmar la cita. ⏎ Si prefiere, puedo dejar registrada su solicitud para que una persona de nuestro equipo se comunique con usted y le brinde asistencia personalizada. ¿Le gustaría que proceda de esa manera? 🤝"
+      },
+      {
+        "who": "user",
+        "text": "No quiero que me pasen con nadie más. Solo necesito que confirmen la reunión para el jueves 12 de noviembre a las 10:00, por favor. ¿Pueden hacerlo?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Entiendo su solicitud y respeto su decisión. Para confirmar la reunión virtual el jueves 12 de noviembre a las 10:00, es indispensable contar con algunos datos obligatorios como identificación y edad, que nos permiten brindarle una atención segura y personalizada. ⏎ Si prefiere, podemos continuar con la reunión una vez tenga esos datos disponibles. ¿Le gustaría que le ayude a revisar otra fecha u horario, o prefiere que le indique cómo proceder para facilitar esos datos más adelante? 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "Ya te dije que no tengo identificación ni edad para dar. Solo quiero la reunión el jueves 12 de noviembre a las 10:00, no acepto otra fecha ni hora. ¿Pueden confirmarla o no?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Comprendo su posición y deseo ayudarle. Sin embargo, para confirmar una reunión virtual con Prodeseg es necesario contar con identificación y edad, datos que forman parte de nuestro proceso para brindarle una atención segura y personalizada. ⏎ Si en algún momento puede facilitar esos datos, con gusto agendamos la reunión en la fecha y hora que prefiera. Mientras tanto, ¿le gustaría que le proporcione información adicional sobre nuestros servicios o cómo podemos apoyarle? 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "Ya te dije que no tengo identificación ni edad para dar. Solo quiero la reunión el jueves 12 de noviembre a las 10:00, no acepto otra fecha ni hora. ¿Pueden confirmarla o no?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Entiendo su solicitud y respeto su decisión. Sin embargo, para poder confirmar la reunión virtual con Prodeseg es imprescindible contar con identificación y edad, ya que forman parte de nuestro proceso para brindarle una atención segura y personalizada. ⏎ Si no desea proporcionar esos datos, no podré confirmar la cita. ¿Le gustaría que le ayude con alguna otra consulta o información sobre nuestros servicios? 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "Ya te dije que no tengo identificación ni edad para dar. Solo quiero la reunión el jueves 12 de noviembre a las 10:00, no acepto otra fecha ni hora. ¿Pueden confirmarla o no?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Comprendo que desea agendar la reunión para el jueves 12 de noviembre a las 10:00 y que no puede proporcionar identificación ni edad. Lamentablemente, esos datos son obligatorios para confirmar la reunión y brindarle una atención personalizada y segura. ⏎ Si en algún momento decide facilitar esa información, estaré encantado de ayudarle a agendar la reunión en la fecha y hora que prefiera. Mientras tanto, ¿le gustaría que le brinde información sobre nuestros servicios o cómo podemos apoyarle? 🗓️"
+      }
+    ],
+    "evidence": {
+      "requests": [],
+      "appointments": []
+    }
+  }
+]

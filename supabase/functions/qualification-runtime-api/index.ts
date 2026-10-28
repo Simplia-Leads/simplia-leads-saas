@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { advanceQualifyingTurn, matchQualifyingOptionKeys, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
 import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
-import { computeFreeSlots, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
+import { computeFreeSlots, renderAvailabilityWindow, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
     wantsAnotherBooking, classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, titleCaseName,
@@ -24,6 +24,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 
 const text = (value: unknown, max = 500): string => String(value ?? "").trim().slice(0, max);
+/** How many days ahead a customer can book (2026-10-28). It used to be the first six open days. */
+const AVAILABILITY_WINDOW_DAYS = 30;
 const uuid = (value: unknown): string | null => {
     const candidate = text(value, 36);
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidate)
@@ -431,13 +433,10 @@ serve(async (req) => {
                     }
                 }
             }
-            if (!received.has("email") && !received.has("phone")
-                && !required.some((field) => ["email", "phone"].includes(leadFieldKey(field) || ""))) {
-                const contact = fields.find((field) => field.enabled === true
-                    && leadFieldConditionMatches(field, request.state?.captures, request.state?.path)
-                    && ["email", "phone"].includes(leadFieldKey(field) || ""));
-                if (contact) required.push(contact);
-            }
+            // 2026-10-28: aquí había una regla «al menos un medio de contacto» que PROMOVÍA el primer campo de
+            // contacto opcional a obligatorio cuando no había correo ni teléfono. Un dato opcional ya no
+            // bloquea: se pide una vez en el mensaje agrupado y, si no lo dan, se omite (QA en vivo, Coriesgos:
+            // el teléfono «opcional» se exigía y se repetía el recordatorio sin salida).
             const skipped = new Set(request.skipped_fields || []);
             const requiredKeys = new Set(required.map((field) => leadFieldKey(field)));
             const ordered = [...enabled, ...required.filter((field) => !enabled.includes(field))];
@@ -616,7 +615,8 @@ serve(async (req) => {
                 .map((row: { field_key: string; field_value: string }) =>
                     [names[row.field_key] || row.field_key, text(row.field_value, 200)]));
             // Real free slots computed in code: the model only offers and accepts these.
-            let freeSlots: { timezone: string; days: FreeDay[] } | null = null;
+            let freeSlots: { timezone: string; days: FreeDay[];
+                window?: { days: number; intervalMinutes: number; list: FreeDay[]; text: string } } | null = null;
             try {
                 const { data: agenda } = await db.schema("bre").from("agenda_configs")
                     .select("timezone,start_interval_minutes,duration_minutes,capacity_per_slot,weekly_hours")
@@ -627,15 +627,25 @@ serve(async (req) => {
                         .select("appointment_date,appointment_time").eq("bre_project_id", projectId)
                         .in("status", ["scheduled", "pending_payment"]).gte("appointment_date", since);
                     const timezone = text(agenda.timezone, 60) || "America/Guayaquil";
-                    freeSlots = { timezone, days: computeFreeSlots({
-                        timezone, intervalMinutes: Number(agenda.start_interval_minutes) || 30,
+                    const intervalMinutes = Number(agenda.start_interval_minutes) || 30;
+                    const slotOptions = {
+                        timezone, intervalMinutes,
                         durationMinutes: Number(agenda.duration_minutes) || 30,
                         capacity: Number(agenda.capacity_per_slot) || 1,
                         weeklyHours: agenda.weekly_hours as WeeklyHours,
                         booked: (booked || []).map((row) => ({
                             date: String(row.appointment_date || ""), time: String(row.appointment_time || "") })),
                         now: new Date(),
-                    }) };
+                    };
+                    // The short list (first days, every start) is what the model OFFERS. The window is the
+                    // compact view of the next 30 days it ACCEPTS from (2026-10-28): before, only the first
+                    // six open days existed for it, so "el jueves 12" was refused with the day empty.
+                    const windowDays = computeFreeSlots({ ...slotOptions, horizonDays: AVAILABILITY_WINDOW_DAYS, maxDays: AVAILABILITY_WINDOW_DAYS });
+                    freeSlots = { timezone, days: computeFreeSlots(slotOptions),
+                        // `list` feeds the code that resolves the day and hour the customer asked for;
+                        // `text` is the compact view the model reads for anything code cannot resolve.
+                        window: { days: AVAILABILITY_WINDOW_DAYS, intervalMinutes, list: windowDays,
+                            text: renderAvailabilityWindow(windowDays, intervalMinutes) } };
                 }
             } catch (slotError) {
                 console.warn("free slots unavailable", slotError instanceof Error ? slotError.message : slotError);

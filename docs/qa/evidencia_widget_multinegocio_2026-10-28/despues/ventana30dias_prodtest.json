@@ -1,0 +1,128 @@
+[
+  {
+    "id": "S01",
+    "name": "Bienvenida, nombre, pregunta, reserva",
+    "expect": "Flujo con árbol intacto.",
+    "conversationId": 82,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝"
+      },
+      {
+        "who": "user",
+        "text": "Ana Pérez"
+      },
+      {
+        "who": "bot",
+        "text": "✨ Mucho gusto, Ana. ⏎ 🔒 ¡Recuerde Ana! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?\n• 🚗 Vehicular\n• 🩺 Médico\n• 💙 De Vida\n• 🏠 Hogar\n• 🩹 Accidentes Personales\n• Otro"
+      },
+      {
+        "who": "user",
+        "text": "2"
+      },
+      {
+        "who": "bot",
+        "text": "🛡️ ¿El seguro médico sería solo para ti o también para alguien más?\n• Para mí\n• Para mí y mi cónyuge\n• Para mí y mi familia\n• Otro"
+      },
+      {
+        "who": "user",
+        "text": "Para mí"
+      },
+      {
+        "who": "bot",
+        "text": "🛡️ ¿Qué te gustaría priorizar en tu cobertura médica?"
+      },
+      {
+        "who": "user",
+        "text": "Priorizaría hospitalización y consultas, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su reunión con un asesor sobre Seguro Médico, necesito algunos datos.\nPara continuar, compártame por favor:\n• 📱 Número de contacto\n• ✉️ Correo electrónico\n• 📍 Ciudad"
+      },
+      {
+        "who": "user",
+        "text": "Mi número es 0991234567, mi correo es soporte@simpliaconsulting.com y vivo en Quito."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Tengo estos horarios disponibles para una reunión de 15 minutos:\n📅 Jueves 29/10/2026\n• 09:00\n• 09:30\n• 10:00\n• 10:30\n• 11:00\n• 11:30 ⏎ 📅 Viernes 30/10/2026\n• 09:00\n• 09:30\n• 10:00\n• 10:30\n• 11:00\n• 11:30 ⏎ Si prefiere otro día u hora, dígamelo y lo reviso. ¿Cuál prefiere? 😊"
+      },
+      {
+        "who": "user",
+        "text": "Prefiero el jueves 29 de octubre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "✅ 📅 Listo, Ana Pérez. Su reunión ha sido registrada correctamente.\n📅 Reunión agendada:\n2026-10-29 a las 10:00, hora de Quito, Ecuador\n• Número celular: 0991234567\n🎥 Plataforma: Google Meet\n📩 Invitación enviada a: soporte@simpliaconsulting.com\n📬 Le enviamos la información por correo. Si no la ve en su bandeja de entrada, revise Spam o Correo no deseado y márquela como «No es spam». ⏎ 🎥 Link de la reunión: https://meet.google.com/yaa-ujjf-eir"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "nodeKey": "pregunta_1",
+                "optionKeys": [
+                  "opcion_2"
+                ]
+              },
+              {
+                "exit": "option",
+                "nodeKey": "pregunta_5",
+                "optionKeys": [
+                  "opcion_1"
+                ]
+              },
+              {
+                "exit": "completion",
+                "nodeKey": "pregunta_6",
+                "optionKeys": []
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {
+              "producto_interes": "Seguro Médico",
+              "necesidad_principal": "Priorizaría hospitalización y consultas, por favor."
+            },
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": true,
+          "vals": {
+            "full_name": "Ana Pérez",
+            "phone": "0991234567",
+            "email": "soporte@simpliaconsulting.com",
+            "city": "Quito"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-10-29",
+          "appointment_time": "10:00:00",
+          "status": "scheduled",
+          "agency": null,
+          "product": "Seguro Médico",
+          "full_name": "Ana Pérez",
+          "phone": "0991234567",
+          "email": "soporte@simpliaconsulting.com"
+        }
+      ]
+    }
+  }
+]

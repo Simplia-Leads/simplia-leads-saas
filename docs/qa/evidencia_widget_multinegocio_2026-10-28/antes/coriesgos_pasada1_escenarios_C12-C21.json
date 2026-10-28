@@ -1,0 +1,952 @@
+[
+  {
+    "id": "C12",
+    "name": "Datos mal escritos: solo nombre, luego texto basura",
+    "expect": "Pide el apellido/teléfono bien, no se queda en bucle.",
+    "conversationId": 19,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [
+      "BOT REPITE EL MISMO MENSAJE"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Juan"
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por compartir su nombre, Juan. Coriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada. Ofrecemos cotización de seguros de autos, hogar, vida, salud y para pymes, con atención en nuestra Oficina Bogotá.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "abc"
+      },
+      {
+        "who": "bot",
+        "text": "Coriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada. Ofrecemos cotización de seguros de autos, hogar, vida, salud y para pymes, con atención en nuestra Oficina Bogotá.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Juan Torres, 0991112233"
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\n📅 Miércoles 28/10/2026 ⏎ • 11:30\n\n• 11:45\n\n• 12:00\n\n• 12:15\n\n• 12:30\n\n• 12:45\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera el martes 10 de noviembre a las 9:00 para el seguro educativo, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo que desea agendar para el martes 10 de noviembre a las 9:00, pero esa fecha no está disponible en nuestra agenda. Le ofrezco las siguientes opciones cercanas para el martes 3 de noviembre:\n📅 Martes 03/11/2026 ⏎ • 08:45\n\n• 09:00\n\n• 09:15\n\n• 09:30\n\n• 09:45\n\n• 10:00\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "¿Podría verificar para el martes 10 de noviembre a las 9:00? Es importante para mí esa fecha y hora."
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo que esa fecha y hora son importantes para usted, Juan Torres. Sin embargo, el martes 10 de noviembre no tenemos disponibilidad en nuestra agenda.\nLe puedo ofrecer para el martes 3 de noviembre a las 09:00, que está disponible. ⏎ ¿Desea agendar su cita para ese día y hora?"
+      },
+      {
+        "who": "user",
+        "text": "Por favor, ¿podría verificar nuevamente para el martes 10 de noviembre a las 9:00? Insisto en esa fecha y hora."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Juan Torres.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el martes 03/11/2026 a las 09:00 en la sede Oficina Bogota. ⏎ • Número celular: 0991112233\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Disculpa, pero necesito la cita para el martes 10 de noviembre a las 9:00, no el 3 de noviembre. ¿Podrías confirmar si hay disponibilidad para esa fecha?"
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo su preferencia por el martes 10 de noviembre a las 9:00, Juan Torres. Sin embargo, para esa fecha ya tenemos una cita agendada en la Oficina Bogota a las 09:00, por lo que no hay disponibilidad en ese horario.\nLe puedo ofrecer otras horas disponibles ese mismo día o podemos revisar otra fecha que le convenga. ⏎ ¿Le gustaría que le muestre las opciones disponibles para el martes 10 de noviembre o prefiere otra fecha?"
+      },
+      {
+        "who": "user",
+        "text": "Por favor, muéstrame las opciones disponibles para el martes 10 de noviembre."
+      },
+      {
+        "who": "bot",
+        "text": "¡Gracias, Juan Torres!\nPara el martes 10 de noviembre en la Oficina Bogota, estas son las horas disponibles para agendar su cita: ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:15\n\n• 09:30\nPor favor, indíqueme cuál de estas horas le funciona para confirmar su cita."
+      },
+      {
+        "who": "user",
+        "text": "Me gustaría la cita a las 9:00, pero no está disponible. Entonces, por favor agende a las 9:15 para el seguro educativo en la primera sede."
+      },
+      {
+        "who": "bot",
+        "text": "¡Gracias, Juan Torres!\nPara el martes 10 de noviembre en la Oficina Bogota, estas son las horas disponibles para agendar su cita: ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:15\n\n• 09:30\nPor favor, indíqueme cuál de estas horas le funciona para confirmar su cita."
+      },
+      {
+        "who": "user",
+        "text": "Por favor, agende la cita para el martes 10 de noviembre a las 9:15 en la primera sede para el seguro educativo."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ ✅ Hemos recibido todos sus datos, le agradecemos mucho Juan Torres.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el martes 10/11/2026 a las 09:15 en la sede Oficina Bogota. ⏎ • Número celular: 0991112233\nSerá un placer recibirle y brindarle la atención que corresponde. ⏎ ✅ Hemos recibido todos sus datos, le agradecemos mucho Juan Torres.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el martes 10/11/2026 a las 09:15 en la sede Oficina Bogota. ⏎ • Número celular: 0991112233\nSerá un placer recibirle y brindarle la atención que corresponde.\nRespecto al Seguro Educativo, es un servicio de ahorro programado con amparo de vida para garantizar la educación superior de un hijo. ⏎ Si el tomador fallece o queda inválido, la aseguradora asume el pago de las cuotas restantes y el menor recibe igual la renta educativa. Los plazos son de 5 a 18 años, y la renta se paga semestralmente al iniciar cada periodo académico. La edad de ingreso del menor es de 0 a 12 años. El precio mensual comienza desde COP 145.000."
+      },
+      {
+        "who": "user",
+        "text": "Gracias por la confirmación. ¿Podrían enviarme un recordatorio un día antes, por favor?"
+      },
+      {
+        "who": "bot",
+        "text": "Ya tenía registrada esa misma cita, así que no hemos creado una copia. Su reserva sigue en pie tal cual.\n\nSi necesita cambiarla de fecha u hora, dígamelo y la reprogramamos."
+      },
+      {
+        "who": "user",
+        "text": "Sí, por favor, envíenme un recordatorio un día antes de la cita."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Con mucho gusto, Juan Torres.\nMe alegra haberle podido ayudar con la información que necesita.\nPor ahora, no gestiono envíos de recordatorios automáticos, pero si desea, puede contactarnos nuevamente para cualquier consulta o asistencia antes de su cita.\nEstaremos listos para ayudarle."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Juan Torres",
+            "phone": "0991112233"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-03",
+          "appointment_time": "09:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": "Seguro Educativo",
+          "full_name": "Juan Torres",
+          "phone": "0991112233",
+          "email": null
+        },
+        {
+          "appointment_date": "2026-11-10",
+          "appointment_time": "09:15:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": "Seguro Educativo",
+          "full_name": "Juan Torres",
+          "phone": "0991112233",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C13",
+    "name": "Primer mensaje «quiero agendar una cita»",
+    "error": "Error: GET conversations/22/messages: 500"
+  },
+  {
+    "id": "C14",
+    "name": "Identidad: ¿eres un robot?",
+    "error": "Error: GET conversations/23/messages: 500"
+  },
+  {
+    "id": "C15",
+    "name": "Agenda y cancela",
+    "expect": "Agenda y luego cancela (estado cancelled).",
+    "conversationId": 25,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [
+      "sin respuesta a «quiero agendar una cita»",
+      "sin respuesta a «Quiero agendar para el viernes»"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "(sin respuesta)"
+      },
+      {
+        "who": "user",
+        "text": "Hola, quiero agendar una cita para el seguro PYME en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Diego Páez, 0954445566"
+      },
+      {
+        "who": "bot",
+        "text": "El Seguro PYME Multiriesgo es una póliza todo en uno para negocios de hasta 50 empleados, que cubre oficinas, locales comerciales, restaurantes y consultorios. ⏎ Incluye protección contra incendio, daños al inmueble y contenidos, hurto calificado, rotura de vidrios, equipo electrónico, lucro cesante hasta 6 meses y responsabilidad civil frente a clientes. El valor asegurado se ajusta según inventario declarado y se requieren cámara de comercio, RUT y fotos del establecimiento para la solicitud. ⏎ Para continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Diego Páez, 0954445566"
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\n📅 Miércoles 28/10/2026 ⏎ Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\n📅 Miércoles 28/10/2026 ⏎ • 12:00\n\n• 12:15\n\n• 12:30\n\n• 12:45\n\n• 13:00\n\n• 13:15\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Quiero agendar para el viernes 13 de noviembre a las 14:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "(sin respuesta)"
+      },
+      {
+        "who": "user",
+        "text": "Hola, confirmo que quiero agendar para el viernes 13 de noviembre a las 14:00 para el seguro PYME en la primera sede."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Miércoles 28/10/2026 ⏎ • 12:15\n\n• 12:30\n\n• 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Ya confirmé que quiero el viernes 13 de noviembre a las 14:00 para el seguro PYME en la primera sede. ¿Podrían agendar esa cita?"
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo, pero el viernes 13 de noviembre no está dentro de las fechas disponibles para agendar en Oficina Bogota.\nLe puedo ofrecer estos horarios cercanos disponibles:\n📅 Viernes 30/10/2026"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo, pero necesito esa fecha específica. ¿Podrían agendar para el viernes 13 de noviembre a las 14:00?"
+      },
+      {
+        "who": "bot",
+        "text": "¿Desea que revisemos los horarios disponibles para coordinar una cita? ⏎ ✅ Hemos recibido todos sus datos, le agradecemos mucho Diego Páez.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el viernes 30/10/2026 a las 14:00 en la sede Oficina Bogota. ⏎ • Número celular: 0954445566\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Quiero cancelar mi cita, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Ya tenía registrada esa misma cita, así que no hemos creado una copia. Su reserva sigue en pie tal cual.\n\nSi necesita cambiarla de fecha u hora, dígamelo y la reprogramamos. ⏎ Entiendo su solicitud, Diego Páez. Sin embargo, la fecha del viernes 13 de noviembre no está disponible para agendar en Oficina Bogota. Le puedo ofrecer el viernes 30 de octubre a las 14:00, que es un horario libre y cercano."
+      },
+      {
+        "who": "user",
+        "text": "Quiero cancelar mi cita, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo su preferencia por el viernes 13 de noviembre a las 14:00, pero en Oficina Bogota no hay disponibilidad para esa fecha y hora.\nLe puedo ofrecer agendar el martes 10 de noviembre a las 09:15, que es el horario disponible más cercano. ⏎ Entiendo su preferencia por el viernes 13 de noviembre a las 14:00, pero en Oficina Bogota no hay disponibilidad para esa fecha y hora.\nLe puedo ofrecer agendar el martes 10 de noviembre a las 09:15, que es el horario disponible más cercano. ⏎ ¿Le gustaría reservar esa cita o prefiere otra fecha u hora?"
+      },
+      {
+        "who": "user",
+        "text": "Por favor, quiero cancelar mi cita. Elijo la opción 1 si hay lista para cancelar."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Estas son sus citas agendadas: ⏎ 1. Cita\n📅 Fecha: viernes, 30 de octubre de 2026\nHora: 14:00\n\nSede: Bogota ⏎ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1)."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Diego Páez",
+            "phone": "0954445566"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-10-30",
+          "appointment_time": "14:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Diego Páez",
+          "phone": "0954445566",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C16",
+    "name": "Agenda y quiere cambiar la hora",
+    "expect": "Maneja el cambio (reagendar o cancelar+nueva) sin romper.",
+    "conversationId": 29,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [
+      "sin respuesta a «quiero agendar una cita»",
+      "BOT REPITE EL MISMO MENSAJE",
+      "BOT REPITE EL MISMO MENSAJE",
+      "BOT REPITE EL MISMO MENSAJE",
+      "BOT REPITE EL MISMO MENSAJE"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "(sin respuesta)"
+      },
+      {
+        "who": "user",
+        "text": "Hola, me gustaría agendar una asesoría para el lunes 16 de noviembre a las 11:00 en la primera sede."
+      },
+      {
+        "who": "bot",
+        "text": "La asesoría personalizada en seguros que ofrecemos es una cita de 45 minutos con un asesor en nuestra oficina de Bogotá. En esta reunión se analiza su perfil de riesgo y se comparan cotizaciones de varias aseguradoras del mercado. Es un servicio gratuito y sin compromiso de compra. ⏎ No se cotizan pólizas por chat; siempre se agenda con un asesor presencial.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Elena Cruz. Mi teléfono es 0945556677."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ Gracias por compartir su información Elena Cruz. Para agendar su cita en Oficina Bogota, ¿qué fecha y hora prefiere?\nLe puedo ofrecer estos horarios disponibles:\n📅 Miércoles 28/10/2026 ⏎ • 12:30\n\n• 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Quisiera agendar para el lunes 16 de noviembre a las 11:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo su interés, Elena Cruz. La fecha que solicita, lunes 16 de noviembre, no está disponible en nuestra agenda. Le puedo ofrecer estas opciones cercanas:\n📅 Lunes 2/11/2026 ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\n📅 Martes 3/11/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 09:30\n\n• 09:45\n\n• 10:00\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Por favor, revise nuevamente para el lunes 16 de noviembre a las 11:00 en la primera sede. Es importante para mí esa fecha y hora."
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo la importancia de esa fecha y hora para usted, Elena Cruz. Sin embargo, el lunes 16 de noviembre no está disponible en nuestra agenda.\nLe confirmo que puedo agendar su cita para el lunes 2 de noviembre de 2026 a las 11:00 en Oficina Bogota.\n✅ Hemos recibido todos sus datos, le agradecemos mucho Elena Cruz. ⏎ ¡Su cita ha sido agendada con éxito!\nLe esperamos el lunes 02/11/2026 a las 11:00 en la sede Oficina Bogota. ⏎ • Número celular: 0945556677\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Hola, quisiera cambiar la cita del lunes 2 de noviembre a las 11:00 por favor, a las 12:00 del mismo día."
+      },
+      {
+        "who": "bot",
+        "text": "Para cambiar la cita del lunes 2 de noviembre a las 12:00, primero debe cancelar la cita actual agendada a las 11:00. ⏎ ¿Desea que le ayude a cancelar esa cita para que luego podamos agendar la nueva hora?"
+      },
+      {
+        "who": "user",
+        "text": "Sí, por favor cancela la cita de las 11:00 para que pueda agendar la de las 12:00 del mismo día."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Estas son sus citas agendadas: ⏎ 1. Cita\n📅 Fecha: lunes, 2 de noviembre de 2026\nHora: 11:00\n\nSede: Bogota ⏎ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1)."
+      },
+      {
+        "who": "user",
+        "text": "Quiero cancelar la cita número 1, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Estas son sus citas agendadas: ⏎ 1. Cita\n📅 Fecha: lunes, 2 de noviembre de 2026\nHora: 11:00\n\nSede: Bogota ⏎ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1)."
+      },
+      {
+        "who": "user",
+        "text": "Ya respondí que quiero cancelar la cita número 1, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Estas son sus citas agendadas: ⏎ 1. Cita\n📅 Fecha: lunes, 2 de noviembre de 2026\nHora: 11:00\n\nSede: Bogota ⏎ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1)."
+      },
+      {
+        "who": "user",
+        "text": "Ya confirmé que quiero cancelar la cita número 1. Por favor, proceda con la cancelación y luego agende la nueva para las 12:00 del mismo día."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Estas son sus citas agendadas: ⏎ 1. Cita\n📅 Fecha: lunes, 2 de noviembre de 2026\nHora: 11:00\n\nSede: Bogota ⏎ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1)."
+      },
+      {
+        "who": "user",
+        "text": "Ya confirmé que quiero cancelar la cita número 1. Por favor, proceda con la cancelación y luego agende la nueva para las 12:00 del mismo día."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Estas son sus citas agendadas: ⏎ 1. Cita\n📅 Fecha: lunes, 2 de noviembre de 2026\nHora: 11:00\n\nSede: Bogota ⏎ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1)."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Elena Cruz",
+            "phone": "0945556677"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-02",
+          "appointment_time": "11:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Elena Cruz",
+          "phone": "0945556677",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C17",
+    "name": "Pide fuera de horario / domingo",
+    "expect": "Rechaza fuera de horario y ofrece válidas.",
+    "conversationId": 32,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Raúl Soto, mi teléfono es 0936667788."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ ✅ Hemos recibido todos sus datos, le agradecemos mucho Raúl Soto.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el miércoles 28 de octubre de 2026 a las 15:00 en la sede Oficina Bogota. ⏎ • Número celular: 0936667788\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Hola, quisiera cambiar la cita para el domingo 8 de noviembre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por su solicitud, Raúl Soto.\nLamentablemente, el domingo 8 de noviembre no hay horarios disponibles para agendar en Oficina Bogota.\nLe puedo ofrecer estas opciones cercanas:\n📅 Lunes 02/11/2026 ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\n📅 Martes 03/11/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 09:30\n\n• 09:45\n\n• 10:00\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "No hay domingo 8, ¿tienen a las 22:00 de un día de semana?"
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por su solicitud, Raúl Soto.\nEl domingo 8 de noviembre no hay horarios disponibles para agendar en Oficina Bogota.\nLe puedo ofrecer estas opciones cercanas:\n📅 Lunes 02/11/2026 ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\n📅 Martes 03/11/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 09:30\n\n• 09:45\n\n• 10:00\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "No, no veo opciones a las 22:00. ¿Tienen algo el martes 17 de noviembre a las 9:00 en la primera sede?"
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por su consulta, Raúl Soto.\nNo contamos con horarios disponibles a las 22:00 en ningún día de la semana en Oficina Bogota.\nLe puedo ofrecer estas opciones próximas disponibles:\n📅 Miércoles 28/10/2026 ⏎ • 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n\n• 14:00\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Entonces, por favor agende para el martes 17 de noviembre a las 9:00 en la primera sede."
+      },
+      {
+        "who": "bot",
+        "text": "La hora 22:00 no está disponible el martes 03/11/2026.\nPara ese día, puedo ofrecerle estas opciones: ⏎ • 16:45\n\n• 17:00\n\n• 17:15\n\n• 17:30\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Ya le dije que quiero el martes 17 de noviembre a las 9:00 en la primera sede, no el 3 de noviembre."
+      },
+      {
+        "who": "bot",
+        "text": "• 08:15\n\n• 08:30\n\n• 09:30\n\n• 09:45\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Por favor, confirme si pueden agendarme el martes 17 de noviembre a las 9:00 en la primera sede, como pedí antes."
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por la aclaración, Raúl Soto.\nActualmente no tenemos disponibilidad para el martes 17 de noviembre a las 9:00 en Oficina Bogota, ya que esa fecha no está dentro del rango de fechas disponibles para agendar.\nLe puedo ofrecer estas opciones próximas disponibles:\n📅 Miércoles 28/10/2026 ⏎ • 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n\n• 14:00\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ Raúl Soto, para el martes 17 de noviembre a las 9:00 no tenemos disponibilidad en Oficina Bogota.\nLe puedo ofrecer estas opciones cercanas para ese día: ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:15\n\n• 09:30\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Perfecto, entonces agende para el martes 17 de noviembre a las 9:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Raúl Soto, la hora 09:00 no está disponible el martes 03/11/2026.\nPara ese día, puedo ofrecerle estas opciones: ⏎ • 08:15\n\n• 08:30\n\n• 09:30\n\n• 09:45\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Por favor, ya le pedí varias veces que confirme si pueden agendarme el martes 17 de noviembre a las 9:00 en la primera sede. ¿Me puede confirmar?"
+      },
+      {
+        "who": "bot",
+        "text": "Raúl Soto, para el martes 17 de noviembre no tenemos disponibilidad en Oficina Bogota, ya que esa fecha no está dentro del rango de fechas que podemos agendar actualmente.\nLe puedo ofrecer estas opciones próximas disponibles:\n📅 Miércoles 28/10/2026 ⏎ • 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n\n• 14:00\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15 ⏎ ¿Le gustaría agendar en alguna de estas fechas y horas?"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo, pero necesito que me confirme si es posible agendar el martes 17 de noviembre a las 9:00 en la primera sede o no."
+      },
+      {
+        "who": "bot",
+        "text": "Raúl Soto, para el martes 17 de noviembre a las 9:00 no tenemos disponibilidad en Oficina Bogota, ya que esa fecha no está dentro del rango de fechas que podemos agendar actualmente.\nLe puedo ofrecer estas opciones próximas disponibles:\n📅 Miércoles 28/10/2026 ⏎ • 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n\n• 14:00\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "bypass",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Raúl Soto",
+            "phone": "0936667788"
+          }
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "C18",
+    "name": "Fecha pasada",
+    "expect": "No agenda en el pasado.",
+    "conversationId": 35,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Nora Díaz. Mi número es 0927778899."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ ¡Gracias por la información, Nora! Para agendar su cita en Oficina Bogota, por favor elija una fecha y hora disponible de las siguientes opciones:\n📅 Miércoles 28/10/2026 ⏎ • 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n\n• 14:00\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Hola, quisiera agendar para el martes 20 de octubre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo, con gusto le ayudo Nora Díaz.\nSolo un detalle: no puedo agendar en una fecha pasada.\nHoy es 2026-10-28 en la zona horaria America/Bogota de la sede seleccionada. ⏎ ¿Para qué fecha desea agendar su cita? Puede ser desde mañana o un día posterior."
+      },
+      {
+        "who": "user",
+        "text": "Hola, entonces me gustaría agendar para el miércoles 18 de noviembre a las 9:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "La fecha solicitada, miércoles 18 de noviembre, no está dentro del rango disponible para agendar en Oficina Bogota.\nLe puedo ofrecer estas opciones cercanas para agendar en la sede Oficina Bogota:\n📅 miércoles 4/11/2026 ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Hola, acepto el miércoles 18 de noviembre a las 9:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "La fecha miércoles 18 de noviembre no está disponible para agendar en Oficina Bogota.\nLe puedo ofrecer estas opciones para el miércoles 28 de octubre:\n📅 Miércoles 28/10/2026 ⏎ • 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Ya le dije que quiero el miércoles 18 de noviembre a las 9:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "La fecha miércoles 18 de noviembre a las 9:00 no está disponible para agendar en Oficina Bogota.\nLe puedo ofrecer estas opciones para el miércoles 28 de octubre:\n📅 Miércoles 28/10/2026 ⏎ • 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo que la fecha no está disponible, pero insisto en agendar para el miércoles 18 de noviembre a las 9:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "La hora 09:00 del miércoles 18 de noviembre no está disponible para agendar en Oficina Bogota.\nLe puedo ofrecer estas opciones para el miércoles 28 de octubre:\n📅 Miércoles 28/10/2026 ⏎ • 12:45\n\n• 13:00\n\n• 13:15\n\n• 13:30\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Está bien, entonces agendemos para el miércoles 4 de noviembre a las 9:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Para el miércoles 4 de noviembre a las 9:00 en Oficina Bogota, estas son las horas disponibles:\n📅 miércoles 04/11/2026 ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nPor favor, confirme la hora que prefiere para agendar su cita. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera agendar para las 9:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "La hora 09:00 no está disponible para agendar el miércoles 28 de octubre de 2026 en Oficina Bogota.\nLe puedo ofrecer estas opciones para ese día:\n📅 Miércoles 28/10/2026 ⏎ • 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "No, ya le dije que quiero el miércoles 4 de noviembre a las 9:00 en la primera sede, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "La hora 09:00 del miércoles 4 de noviembre de 2026 está disponible para agendar en Oficina Bogota.\n✅ Hemos recibido todos sus datos, le agradecemos mucho Nora Díaz.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el miércoles 04/11/2026 a las 09:00 en la sede Oficina Bogota. ⏎ • Número celular: 0927778899\nSerá un placer recibirle y brindarle la atención que corresponde."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Nora Díaz",
+            "phone": "0927778899"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-04",
+          "appointment_time": "09:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Nora Díaz",
+          "phone": "0927778899",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C19",
+    "name": "Segunda cita en la misma conversación (otra persona), sin repetir datos",
+    "expect": "La segunda cita no vuelve a pedir nombre/teléfono ya dados.",
+    "conversationId": 36,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [
+      "BOT REPITE EL MISMO MENSAJE"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Iván Lara, 0918889900"
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\n📅 Miércoles 28/10/2026 ⏎ • 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n\n• 14:00\n\n• 14:15\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Quiero agendar para el jueves 19 de noviembre a las 10:00 en la primera sede para el seguro educativo."
+      },
+      {
+        "who": "bot",
+        "text": "La fecha jueves 19 de noviembre no está disponible en nuestra agenda. Le puedo ofrecer estas horas libres para el jueves 29/10/2026:\n• 09:15\n\n• 09:30\n\n• 10:30\n\n• 10:45 ⏎ ¿Alguna de estas horas le funciona para agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "No, necesito específicamente el jueves 19 de noviembre a las 10:00 en la primera sede para el seguro educativo. ¿Hay alguna posibilidad de esa fecha?"
+      },
+      {
+        "who": "bot",
+        "text": "La fecha jueves 19 de noviembre no está disponible en nuestra agenda. Le puedo ofrecer estas horas libres para el jueves 29/10/2026:\n• 09:15\n\n• 09:30\n\n• 10:30\n\n• 10:45 ⏎ ¿Alguna de estas horas le funciona para agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "Ya te mencioné que necesito el jueves 19 de noviembre a las 10:00 en la primera sede para el seguro educativo. ¿Podrías verificar si hay alguna posibilidad de esa fecha?"
+      },
+      {
+        "who": "bot",
+        "text": "La fecha jueves 19 de noviembre no está disponible en nuestra agenda. Para el jueves 29/10/2026 en Oficina Bogota, puedo ofrecerle estos horarios libres:\n📅 Jueves 29/10/2026\n• 09:15\n\n• 09:30\n\n• 10:30\n\n• 10:45 ⏎ ¿Alguno de estos horarios le funciona para agendar su cita?"
+      },
+      {
+        "who": "user",
+        "text": "Ya te mencioné que necesito el jueves 19 de noviembre a las 10:00 en la primera sede para el seguro educativo. ¿Podrías verificar si hay alguna posibilidad de esa fecha?"
+      },
+      {
+        "who": "bot",
+        "text": "La fecha jueves 19 de noviembre no está disponible en nuestra agenda.\nLe puedo ofrecer estas horas libres para agendar su cita en Oficina Bogota:\n📅 Miércoles 28/10/2026 ⏎ • 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n\n• 14:00\n\n• 14:15\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo, pero necesito esa fecha específica. Por favor, confirme si puede revisar nuevamente para el jueves 19 de noviembre a las 10:00 en la primera sede para el seguro educativo."
+      },
+      {
+        "who": "bot",
+        "text": "La hora de las 10:00 del jueves 19 de noviembre no está disponible para agendar.\nPara el jueves 29/10/2026 en Oficina Bogota, puedo ofrecerle estos horarios libres:\n• 09:15\n\n• 09:30\n\n• 10:30\n\n• 10:45 ⏎ ¿Alguno de estos horarios le funciona para agendar su cita?"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo que no está disponible, pero necesito esa fecha y hora específicas para el seguro educativo en la primera sede. ¿Podrían hacer una excepción o verificar si hay alguna cancelación?"
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo su preferencia por el jueves 19 de noviembre a las 10:00 en Oficina Bogota para el Seguro Educativo. Sin embargo, actualmente no contamos con disponibilidad para esa fecha y hora.\nLe puedo ofrecer estas opciones próximas para agendar su cita:\n📅 Miércoles 28/10/2026 ⏎ • 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n\n• 14:00\n\n• 14:15\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15 ⏎ ¿Alguno de estos horarios le funciona para agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "No, necesito específicamente el jueves 19 de noviembre a las 10:00 en la primera sede para el seguro educativo. Por favor, confirme si pueden hacer una excepción o verificar si hay alguna cancelación para esa fecha y hora."
+      },
+      {
+        "who": "bot",
+        "text": "La fecha jueves 19 de noviembre a las 10:00 no está disponible para agendar en Oficina Bogota.\nLe puedo ofrecer estas horas libres para el jueves 29/10/2026:\n• 09:15\n\n• 09:30\n\n• 10:30\n\n• 10:45 ⏎ ¿Alguno de estos horarios le funciona para agendar su cita?"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo que no está disponible, pero necesito esa fecha y hora específicas. Por favor, agende la cita para el jueves 19 de noviembre a las 10:00 en la primera sede para el seguro educativo."
+      },
+      {
+        "who": "bot",
+        "text": "La hora de las 10:00 del jueves 19 de noviembre no está disponible para agendar en Oficina Bogota.\nPara el jueves 29/10/2026, le puedo ofrecer estas horas libres:\n• 09:15\n\n• 09:30\n\n• 10:30\n\n• 10:45 ⏎ ¿Alguno de estos horarios le funciona para agendar su cita?"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo que insistes en el jueves 19 de noviembre a las 10:00 en la primera sede para el seguro educativo. Por favor, agéndame esa cita."
+      },
+      {
+        "who": "bot",
+        "text": "La hora de las 10:00 del jueves 19 de noviembre no está disponible para agendar en Oficina Bogota.\nLe puedo ofrecer estas horas libres para el jueves 29/10/2026:\n• 09:15\n\n• 09:30\n\n• 10:30\n\n• 10:45 ⏎ ¿Alguno de estos horarios le funciona para agendar su cita?"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "bypass",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Iván Lara",
+            "phone": "0918889900"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-08-27",
+          "appointment_time": "09:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": "Seguro de Vehículo Todo Riesgo",
+          "full_name": "Fernando",
+          "phone": null,
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C20",
+    "name": "Pregunta durante la captura de datos",
+    "expect": "Responde la duda y vuelve a pedir los datos, sin perder el hilo.",
+    "conversationId": 37,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "¿y cuánto cuesta primero?"
+      },
+      {
+        "who": "bot",
+        "text": "Los precios de nuestros seguros varían según el tipo de cobertura. Por ejemplo, el Seguro de Hogar Integral tiene una prima anual desde COP 480.000 hasta COP 1.250.000, mientras que el Seguro de Vida Individual se ofrece desde COP 95.000 mensuales. ⏎ También contamos con seguros para empresas, vehículos, educación y más, con precios ajustados a cada necesidad.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Claro, me llamo Gina Ortiz y mi teléfono es 0909990011."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\nPerfecto Gina Ortiz, gracias por compartir sus datos. ⏎ Para agendar su cita en Oficina Bogota, por favor elija una fecha y hora disponible de las siguientes opciones:\n📅 Miércoles 28/10/2026 ⏎ • 13:00\n\n• 13:15\n\n• 13:30\n\n• 13:45\n\n• 14:00\n\n• 14:15\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera agendar para el lunes 23 de noviembre a las 10:00 en la primera sede para el plan de salud."
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo que desea agendar para el lunes 23 de noviembre a las 10:00 en Oficina Bogota para el Plan de Salud Prepagada. Sin embargo, no tenemos disponibilidad para esa fecha.\nLe puedo ofrecer estas opciones cercanas:\n📅 Lunes 2/11/2026\n• 10:00\n\n• 10:15\n\n• 10:30\n\n• 10:45\n\n• 11:00\n\n• 11:15 ⏎ ¿Le gustaría agendar en alguna de estas horas?"
+      },
+      {
+        "who": "user",
+        "text": "No, gracias. Prefiero el lunes 23 de noviembre a las 10:00 en la primera sede. ¿Podrían verificar de nuevo?"
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo su preferencia, Gina Ortiz, pero el lunes 23 de noviembre a las 10:00 no está disponible para agendar en Oficina Bogota.\nLe recuerdo que puedo ayudarle a agendar para el lunes 2 de noviembre a las 10:00, que es una fecha y hora disponibles. ⏎ ¿Desea que agende su cita para ese día y hora?"
+      },
+      {
+        "who": "user",
+        "text": "Por favor, ¿podrían verificar una vez más la disponibilidad para el lunes 23 de noviembre a las 10:00 en la primera sede?"
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Gina Ortiz.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el lunes 02/11/2026 a las 10:00 en la sede Oficina Bogota. ⏎ • Número celular: 0909990011\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "Gracias, pero insisto en el lunes 23 de noviembre a las 10:00 en la primera sede para el plan de salud. ¿Podrían confirmarlo por favor?"
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo su solicitud, Gina Ortiz. Sin embargo, para la sede Oficina Bogota no tenemos disponibilidad para el lunes 23 de noviembre a las 10:00. ⏎ El Plan de Salud Prepagada que ofrece Coriesgos tiene un precio mensual por persona que va desde COP 180.000 hasta COP 620.000. Incluye medicina prepagada complementaria a la EPS con acceso a una red de clínicas privadas en Bogotá, consultas con especialistas sin remisión, urgencias, cirugía programada, hospitalización en habitación unipersonal, ⏎ laboratorio e imágenes diagnósticas, entre otros beneficios.\nLe recomiendo agendar en una fecha y hora disponibles para asegurar su atención personalizada. ⏎ ¿Le gustaría que le ayude a elegir otra fecha cercana a la que desea?"
+      },
+      {
+        "who": "user",
+        "text": "Por favor, ¿podrían verificar una vez más la disponibilidad para el lunes 23 de noviembre a las 10:00 en la primera sede para el plan de salud?"
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo su interés en agendar para el lunes 23 de noviembre a las 10:00 en Oficina Bogota para el Plan de Salud Prepagada. Sin embargo, no contamos con disponibilidad para esa fecha y hora en la sede. ⏎ El Plan de Salud Prepagada tiene un costo mensual por persona desde COP 180.000 hasta COP 620.000. Incluye medicina prepagada complementaria a la EPS con acceso a una red de clínicas privadas en Bogotá, consultas con especialistas sin remisión, urgencias, cirugía programada, hospitalización en habitación unipersonal, laboratorio e imágenes ⏎ diagnósticas, entre otros beneficios.\nLe puedo ayudar a agendar en fechas y horas disponibles cercanas. ⏎ ¿Le gustaría que le muestre las opciones disponibles para coordinar su cita?"
+      },
+      {
+        "who": "user",
+        "text": "Por favor, ¿podrían verificar una vez más? Insisto en el lunes 23 de noviembre a las 10:00 en la primera sede para el plan de salud."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Entiendo su insistencia, Gina Ortiz, pero para el lunes 23 de noviembre a las 10:00 en Oficina Bogota no hay disponibilidad para agendar su cita. ⏎ El Plan de Salud Prepagada tiene un costo mensual por persona desde COP 180.000 hasta COP 620.000. Incluye medicina prepagada complementaria a la EPS con red de clínicas privadas en Bogotá, consulta con especialista sin remisión, urgencias, cirugía programada, hospitalización en habitación unipersonal, laboratorio e imágenes diagnósticas. 🩺 ⏎ 🛡️ Además, ofrece cobertura para grupo familiar con descuento desde el segundo integrante y periodos de carencia específicos.\nLe recomiendo agendar en una fecha y hora disponibles para asegurar su atención personalizada. ⏎ ¿Le gustaría que le muestre las opciones cercanas que tenemos disponibles? 👋"
+      },
+      {
+        "who": "user",
+        "text": "Ya he pedido varias veces que verifiquen para el lunes 23 de noviembre a las 10:00 en la primera sede para el plan de salud. ¿Podrían confirmarme por favor?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Entiendo su insistencia, Gina Ortiz. Sin embargo, para la sede Oficina Bogota no tenemos disponibilidad para agendar su cita el lunes 23 de noviembre a las 10:00. ⏎ El Plan de Salud Prepagada tiene un costo mensual por persona desde COP 180.000 hasta COP 620.000. Incluye medicina prepagada complementaria a la EPS con red de clínicas privadas en Bogotá, consulta con especialista sin remisión, urgencias, cirugía programada, hospitalización en habitación unipersonal, laboratorio e imágenes diagnósticas. 🩺 ⏎ 🛡️ También ofrece cobertura para grupo familiar con descuento desde el segundo integrante y periodos de carencia específicos.\nLe recomiendo agendar en una fecha y hora disponibles para asegurar su atención personalizada. ⏎ ¿Le gustaría que le muestre las opciones cercanas que tenemos disponibles? 👋"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Gina Ortiz",
+            "phone": "0909990011"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-11-02",
+          "appointment_time": "10:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Gina Ortiz",
+          "phone": "0909990011",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C21",
+    "name": "Solo emojis y mensaje corto",
+    "expect": "No se rompe; reconduce.",
+    "conversationId": 38,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [
+      "sin respuesta a «👍»"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "👍"
+      },
+      {
+        "who": "bot",
+        "text": "(sin respuesta)"
+      },
+      {
+        "who": "user",
+        "text": "ok"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "info"
+      },
+      {
+        "who": "bot",
+        "text": "Coriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada. Ofrecemos cotización de seguros de autos, hogar, vida, salud y para pymes, con opciones para comparar y elegir la mejor alternativa según sus necesidades.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "bypass",
+          "state": null,
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  }
+]

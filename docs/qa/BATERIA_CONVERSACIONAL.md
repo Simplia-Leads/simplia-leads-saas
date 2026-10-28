@@ -327,6 +327,17 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
    publicar crea versión.
 4. `correo/` envía correos **de verdad** desde el Gmail del negocio.
 
+## Arnés por el widget de Chatwoot (2026-10-28)
+
+`scripts/qa/widget-multi-business-suite.mjs` (+ `widget-multi-business-scenarios.mjs`) es un segundo arnés, **independiente de la batería de arriba**: cada turno es un mensaje real de un visitante por la API pública del widget de Chatwoot, así que recorre el webhook firmado, n8n y el motor tal como lo haría un cliente. Los escenarios abiertos usan un visitante simulado (`gpt-4.1-mini`) y la evidencia sale de `qualification_requests`, `scheduled_appointments` y las etiquetas. Resultados y lecciones: [`REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md`](./REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md).
+
+Reglas que costó aprender:
+- **Un negocio a la vez.** Cuatro suites en paralelo saturaron los Chatwoot autoalojados (500/502/404) y parecían fallos del asistente. Exige `--confirm-cost` y `--max-turns`.
+- **Las fechas del guion deben caer dentro de la ventana que se quiere probar.** El arnés reancla toda fecha «día D de mes» a los próximos 7 días; los escenarios que piden una fecha lejana llevan `keepDates: true` (la ventana de disponibilidad es de 30 días desde el 2026-10-28).
+- **Limpiar las citas de la corrida antes de repetir** (cupo 1 por horario) y no fiarse de la columna de citas: la evidencia se busca por `conversation_id` y los Chatwoot de prueba reinician su numeración, así que aparecen filas viejas de otras corridas.
+- **Cambiar la clave del bot y el Wait deja al negocio en modo prueba.** Hacerlo siempre desde un solo proceso con `trap` que restaure (claves originales desde un respaldo, `node scripts/n8n_set_wait_seconds.mjs --produccion --apply`) y comprobar al final que ninguna clave es la de QA.
+- **Que el asistente diga «registrada» no prueba nada**: comprobar siempre que hay fila en `scheduled_appointments`. Así se encontró que las reuniones sin correo conectado no se guardaban.
+
 ## Ver también
 
 - `N8N_WORKFLOW.md` §22-§36 — los defectos que encontró y cómo se arreglaron.

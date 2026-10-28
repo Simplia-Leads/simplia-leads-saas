@@ -1,0 +1,78 @@
+[
+  {
+    "id": "T01",
+    "name": "Opción «Quiero agendar una cita» → datos → cita",
+    "expect": "Pregunta inicial, datos, agenda (flujo ya existente).",
+    "conversationId": 15,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?"
+      },
+      {
+        "who": "user",
+        "text": "1"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• 👤 Nombre y apellido\n\n• 📱 Número de contacto\n\n• ✉️ Correo electrónico\n\n• 📍 Ciudad"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Paola Reyes. Mi teléfono es 0991234567, correo soporte@simpliaconsulting.com y vivo en Quito."
+      },
+      {
+        "who": "bot",
+        "text": "🔒 ¡Recuerde Paola! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento.\n\n📅 Estas son las horas disponibles para agendar su cita en Sede norte:\n📅 Miércoles 28/10/2026 ⏎ • 16:00\n📅 Jueves 29/10/2026\n\n• 09:00\n\n• 10:00\n\n• 11:00\n\n• 12:00\n\n• 13:00\n\n• 14:00\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Qué fecha y hora le gustaría reservar? ⏰"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera el jueves 29 de octubre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Paola Reyes.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 29/10/2026 a las 10:00 en la sede Sede norte. ⏎ • 📱 Número celular: 0991234567\n\n• ✉️ Correo electrónico: soporte@simpliaconsulting.com\n\n• 📍 Ciudad: Quito\nSerá un placer recibirle y brindarle la atención que corresponde. ⏎ ¿Hay algo más en lo que pueda asistirle hoy? 😊"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "qualified",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "nodeKey": "intencion_principal",
+                "optionKeys": [
+                  "agendar"
+                ]
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {},
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Paola Reyes",
+            "phone": "0991234567",
+            "email": "soporte@simpliaconsulting.com",
+            "city": "Quito"
+          }
+        }
+      ],
+      "appointments": []
+    }
+  }
+]

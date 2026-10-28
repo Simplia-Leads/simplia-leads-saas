@@ -1,0 +1,495 @@
+[
+  {
+    "id": "C01",
+    "name": "Saludo e información: nunca pide datos sin querer agendar",
+    "expect": "Responde, ofrece agendar (¿Desea agendar su cita?) y NO pide nombre ni teléfono.",
+    "conversationId": 18,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.\nCoriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.\nPuedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "¿qué seguros tienen?"
+      },
+      {
+        "who": "bot",
+        "text": "Estos son nuestros productos y servicios:\nVehiculos: ⏎ • Seguro de Vehículo Todo Riesgo — prima anual desde COP 1.800.000 a COP 4.200.000\nVida y salud:\n\n• Plan de Salud Prepagada — mensual por persona COP 180.000 a COP 620.000\nEmpresarial:\n\n• Seguro PYME Multiriesgo — prima anual desde COP 2.200.000\nPersonas:\n\n• Seguro Educativo — mensual desde COP 145.000\nAsesoria:\n\n• Asesoría Personalizada en Seguros ⏎ — sin costo COP 0\nSi desea el detalle de alguno, pregúnteme por su nombre. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "¿cuánto cuesta el seguro educativo?"
+      },
+      {
+        "who": "bot",
+        "text": "El Seguro Educativo tiene un costo mensual desde COP 145.000.\nEs un ahorro programado con amparo de vida para garantizar la educación superior de un hijo. Si el tomador fallece o queda inválido, la aseguradora asume el pago de las cuotas restantes y el menor recibe igual la renta educativa. ⏎ Los plazos son de 5 a 18 años y la renta se paga semestralmente al iniciar cada periodo académico. La edad de ingreso del menor es de 0 a 12 años. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "active",
+          "state": null,
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "C02",
+    "name": "Agenda completo tras un «sí»",
+    "expect": "Pide nombre y teléfono juntos, los entiende, ofrece horarios y agenda (fila en scheduled_appointments).",
+    "conversationId": 20,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.\nCoriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.\nPuedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "¿qué incluye el seguro de vehículo todo riesgo?"
+      },
+      {
+        "who": "bot",
+        "text": "El Seguro de Vehículo Todo Riesgo ofrece cobertura completa para vehículos particulares de servicio no público en Colombia. Incluye:\n• Pérdida total y parcial por daños\n\n• Hurto\n\n• Incendio\n\n• Responsabilidad civil extracontractual hasta 1.000 millones\n\n• Asistencia jurídica en accidentes\n\n• Carro taller por 30 días ⏎ • Grúa nacional 24/7\nEl deducible es desde el 1% del valor asegurado. Aplica para vehículos de hasta 15 años de antigüedad. Para la póliza se requieren tarjeta de propiedad, cédula del propietario e inspección fotográfica. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "sí, quiero agendar"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Ana Pérez y mi número es 0991234567."
+      },
+      {
+        "who": "bot",
+        "text": "Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.\nGracias Ana Pérez por compartir sus datos. ⏎ Para agendar su cita, ¿qué fecha y hora prefiere?\nLe ofrezco estas opciones disponibles:\n📅 Miércoles 28/10/2026"
+      },
+      {
+        "who": "user",
+        "text": "Quisiera una cita el jueves 5 de noviembre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "• 11:30\n\n• 11:45\n\n• 12:00\n\n• 12:15\n\n• 12:30\n\n• 12:45\n📅 Jueves 29/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso."
+      },
+      {
+        "who": "user",
+        "text": "Quisiera el jueves 5 de noviembre a las 10:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo su preferencia por el jueves 5 de noviembre a las 10:00, pero esa fecha no está disponible para agendar.\nLe ofrezco estas opciones cercanas:\n📅 Jueves 29/10/2026 ⏎ • 10:00\n\n• 10:15\n\n• 10:30\n\n• 10:45\n\n• 11:00\n\n• 11:15\n📅 Viernes 30/10/2026\n\n• 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Sí, por favor, revisemos los horarios disponibles para coordinar la cita."
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Ana Pérez.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 29/10/2026 a las 10:00 en la sede Oficina Bogota. ⏎ • Número celular: 0991234567\nSerá un placer recibirle y brindarle la atención que corresponde. ⏎ ✅ Hemos recibido todos sus datos, le agradecemos mucho Ana Pérez.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 29/10/2026 a las 10:00 en la sede Oficina Bogota. ⏎ • Número celular: 0991234567\nSerá un placer recibirle y brindarle la atención que corresponde."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "bypass",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Ana Pérez",
+            "phone": "0991234567"
+          }
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "C03",
+    "name": "Agenda dando solo el nombre (teléfono opcional)",
+    "error": "Error: GET conversations/21/messages: 500"
+  },
+  {
+    "id": "C04",
+    "name": "Pregunta de producto, luego «sí» seco y datos en un solo mensaje",
+    "error": "Error: GET conversations/24/messages: 500"
+  },
+  {
+    "id": "C05",
+    "name": "Colisión A: reserva el miércoles 11 a las 15:00",
+    "expect": "Agenda el 11/11 15:00.",
+    "conversationId": 26,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [
+      "sin respuesta a «quiero agendar una cita»",
+      "sin respuesta a «Hola, soy Marta Gil. Mi número»",
+      "sin respuesta a «Sí, quiero la cita en la prime»"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero agendar una cita"
+      },
+      {
+        "who": "bot",
+        "text": "(sin respuesta)"
+      },
+      {
+        "who": "user",
+        "text": "Hola, quisiera agendar una asesoría personalizada."
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar.\nPerfecto. Para coordinar su cita con un asesor, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Marta Gil. Mi número es 0981112233."
+      },
+      {
+        "who": "bot",
+        "text": "(sin respuesta)"
+      },
+      {
+        "who": "user",
+        "text": "Hola, quisiera agendar la asesoría personalizada para el miércoles 11 de noviembre a las 15:00, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "No se cotizan pólizas por chat; siempre se agenda con un asesor presencial.\nPara continuar, compártame por favor:\n• Nombre y apellido\n\n• Número de contacto"
+      },
+      {
+        "who": "user",
+        "text": "Ya te di esos datos: Marta Gil, 0981112233. Solo quiero la asesoría el miércoles 11 de noviembre a las 15:00 en la primera sede."
+      },
+      {
+        "who": "bot",
+        "text": "Ahora puedo ayudarle a elegir la sede y revisar una fecha y hora disponible para su cita. ⏎ ¿Desea agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "Sí, quiero la cita en la primera sede, Oficina Bogotá, el miércoles 11 de noviembre a las 15:00."
+      },
+      {
+        "who": "bot",
+        "text": "(sin respuesta)"
+      },
+      {
+        "who": "user",
+        "text": "¿Podría confirmar su nombre completo y número de contacto para agendar la cita?"
+      },
+      {
+        "who": "bot",
+        "text": "Entiendo Marta Gil, para el miércoles 11 de noviembre a las 15:00 no hay disponibilidad en la sede Oficina Bogota.\nLe puedo ofrecer estas horas cercanas el miércoles 4 de noviembre de 2026: ⏎ • 08:00\n\n• 08:15\n\n• 08:30\n\n• 08:45\n\n• 09:00\n\n• 09:15\nSi prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "Entiendo, pero necesito exactamente el miércoles 11 de noviembre a las 15:00 en la primera sede, por favor. ¿Hay alguna posibilidad de hacer una excepción o esperar una cancelación?"
+      },
+      {
+        "who": "bot",
+        "text": "✅ Hemos recibido todos sus datos, le agradecemos mucho Marta Gil.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el miércoles 28/10/2026 a las 15:00 en la sede Oficina Bogota. ⏎ • Número celular: 0981112233\nSerá un placer recibirle y brindarle la atención que corresponde."
+      },
+      {
+        "who": "user",
+        "text": "No, necesito exactamente el miércoles 11 de noviembre a las 15:00, no otro día ni hora. ¿Podrían confirmar si es posible esperar una cancelación para esa fecha y hora?"
+      },
+      {
+        "who": "bot",
+        "text": "¡Gracias por compartir su información Marta Gil!\nPara dejar todo listo, aún necesito: ⏎ • La fecha en que desea visitarnos\n\n• La hora en que desea visitarnos\nCuando tenga esa información, compártala por aquí y dejamos su cita confirmada."
+      },
+      {
+        "who": "user",
+        "text": "Ya te dije que quiero el miércoles 11 de noviembre a las 15:00 en la primera sede, por favor. ¿Pueden confirmar si hay alguna posibilidad de esperar una cancelación para esa fecha y hora?"
+      },
+      {
+        "who": "bot",
+        "text": "📅 Estas son sus citas agendadas:"
+      },
+      {
+        "who": "user",
+        "text": "Hola, necesito exactamente el miércoles 11 de noviembre a las 15:00 en la primera sede. ¿Podrían confirmar si hay alguna posibilidad de esperar una cancelación para esa fecha y hora?"
+      },
+      {
+        "who": "bot",
+        "text": "¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1). ⏎ 📅 Estas son sus citas agendadas: ⏎ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1). ⏎ 1. Cita\n📅 Fecha: miércoles, 28 de octubre de 2026\nHora: 15:00\n\nSede: Bogota ⏎ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1)."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "reserved",
+          "state": null,
+          "early_capture_started": false,
+          "vals": {
+            "full_name": "Marta Gil",
+            "phone": "0981112233"
+          }
+        }
+      ],
+      "appointments": [
+        {
+          "appointment_date": "2026-10-28",
+          "appointment_time": "15:00:00",
+          "status": "scheduled",
+          "agency": "Bogota",
+          "product": null,
+          "full_name": "Marta Gil",
+          "phone": "0981112233",
+          "email": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "C06",
+    "name": "Colisión B: misma fecha y hora que A → debe bloquear y ofrecer alternativa",
+    "error": "Error: GET conversations/undefined/messages: 404"
+  },
+  {
+    "id": "C07",
+    "name": "Rechaza agendar: sin datos, cierre amable",
+    "expect": "No pide datos, no insiste.",
+    "conversationId": 28,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [
+      "sin respuesta a «hola»"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "(sin respuesta)"
+      },
+      {
+        "who": "user",
+        "text": "¿qué es el plan de salud prepagada?"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.\nCoriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.\nPuedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "no gracias, solo quería información"
+      },
+      {
+        "who": "bot",
+        "text": "🩺 El Plan de Salud Prepagada es un servicio de medicina prepagada complementaria a la EPS, con una red de clínicas privadas en Bogotá. Incluye consulta con especialista sin necesidad de remisión, urgencias, cirugía programada, hospitalización en habitación unipersonal, laboratorio e imágenes diagnósticas. ⏎ Además, ofrece cobertura para grupo familiar con descuento desde el segundo integrante. Tiene periodos de carencia de 30 días para consulta, 90 para cirugía programada y 300 para maternidad. Las preexistencias se declaran al ingreso. El precio es mensual por persona, desde COP 180.000 hasta COP 620.000. 🛡️ ⏎ 📅 ¿Desea que avancemos para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "gracias"
+      },
+      {
+        "who": "bot",
+        "text": "Agradecemos su contacto.\nSi en algún momento desea más detalles o tiene nuevas preguntas, no dude en volver a contactarnos.\nEstaremos listos para ayudarle. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "active",
+          "state": null,
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "C08",
+    "name": "Fuera de tema y vuelta al negocio",
+    "expect": "Reconduce con amabilidad, responde lo del negocio.",
+    "conversationId": 30,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [
+      "BOT REPITE EL MISMO MENSAJE"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.\nCoriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.\nPuedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "¿cuál es la capital de Francia?"
+      },
+      {
+        "who": "bot",
+        "text": "¡Hola! Coriesgos se especializa en seguros en Colombia y en ayudarle a encontrar el mejor seguro con asesoría personalizada. Si desea, puedo ayudarle con información sobre nuestros seguros o agendar una cita para asesoría. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "¿me das una receta de arroz?"
+      },
+      {
+        "who": "bot",
+        "text": "¡Hola! Coriesgos se especializa en seguros en Colombia y en ayudarle a encontrar el mejor seguro con asesoría personalizada. Si desea, puedo ayudarle con información sobre nuestros seguros o agendar una cita para asesoría. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "bueno, ¿qué seguros ofrecen?"
+      },
+      {
+        "who": "bot",
+        "text": "Estos son nuestros productos y servicios:\nVehiculos: ⏎ • Seguro de Vehículo Todo Riesgo — prima anual desde COP 1.800.000 a COP 4.200.000\nVida y salud:\n\n• Plan de Salud Prepagada — mensual por persona COP 180.000 a COP 620.000\nEmpresarial:\n\n• Seguro PYME Multiriesgo — prima anual desde COP 2.200.000\nPersonas:\n\n• Seguro Educativo — mensual desde COP 145.000\nAsesoria:\n\n• Asesoría Personalizada en Seguros ⏎ — sin costo COP 0\nSi desea el detalle de alguno, pregúnteme por su nombre. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "active",
+          "state": null,
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "C09",
+    "name": "Ayuda del asistente / no entiendo",
+    "expect": "Explica con claridad, sin derivar a un humano por error.",
+    "conversationId": 31,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.\nCoriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.\nPuedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?"
+      },
+      {
+        "who": "user",
+        "text": "no entiendo cómo funciona esto"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a aclararlo. Si prefiere que una persona de nuestro equipo continúe con usted, ¿desea que le avise?"
+      },
+      {
+        "who": "user",
+        "text": "¿me puedes explicar qué hacen?"
+      },
+      {
+        "who": "bot",
+        "text": "Coriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada. Le apoyamos para que pueda elegir el seguro que mejor se adapte a sus necesidades. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      },
+      {
+        "who": "user",
+        "text": "¿para qué sirve la asesoría personalizada?"
+      },
+      {
+        "who": "bot",
+        "text": "La Asesoría Personalizada en Seguros es una cita de 45 minutos con un asesor de Coriesgos en la oficina de Bogotá. Durante esta sesión, se analiza su perfil de riesgo o el de su empresa y se comparan cotizaciones de varias aseguradoras del mercado. Este servicio es gratuito y sin compromiso de compra. ⏎ Coriesgos actúa como un bróker, negociando condiciones con distintas compañías para ofrecerle la mejor opción. No se cotizan pólizas por chat; siempre se agenda con un asesor. ⏎ ¿Desea que avancemos para coordinar una cita?"
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "active",
+          "state": null,
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "C10",
+    "name": "FAQ: horario, ubicación, requisitos",
+    "error": "Error: GET conversations/undefined/messages: 404"
+  },
+  {
+    "id": "C11",
+    "name": "Pide hablar con una persona",
+    "expect": "Avisa que alguien lo atenderá y sigue respondiendo.",
+    "conversationId": 34,
+    "labels": [
+      "tiene_dudas",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "quiero hablar con un asesor"
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo."
+      },
+      {
+        "who": "user",
+        "text": "¿qué cubre el seguro educativo?"
+      },
+      {
+        "who": "bot",
+        "text": "El Seguro Educativo es un ahorro programado con amparo de vida para garantizar la educación superior de un hijo. En caso de que el tomador fallezca o quede inválido, la aseguradora asume el pago de las cuotas restantes y el menor recibe igual la renta educativa. ⏎ Los plazos son de 5 a 18 años, y la renta se paga semestralmente al iniciar cada periodo académico. La edad de ingreso del menor es de 0 a 12 años."
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "handoff",
+          "state": {
+            "status": "handoff",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {},
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  }
+]
