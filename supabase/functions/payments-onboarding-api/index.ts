@@ -49,6 +49,9 @@ const PUBLIC_ACTIONS = new Set([
     "get_checkout_status",
     "prepare_payphone_payment",
     "confirm_payphone_payment",
+    // Total $0 por un código de descuento (SIMPLIA100, PRODESEG4…). Estaba despachada pero NO listada aquí, así que
+    // «Confirmar sin pago» devolvía «Acción desconocida» (2026-10-29). El servidor vuelve a verificar el $0.
+    "confirm_zero_total_checkout",
     "prepare_payphone_cajita",
     "confirm_payphone_cajita",
     "create_payphone_link",

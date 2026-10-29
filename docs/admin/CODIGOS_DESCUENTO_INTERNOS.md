@@ -49,6 +49,8 @@ En `/checkout`:
 
 Una prueba gratuita con un código asignado lo usa sola al convertirse a pago, sin escribirlo (`createCheckoutIntent` lo busca en `organization_assigned_discounts`).
 
+**Incidencia del 2026-10-29 («Acción desconocida: confirm_zero_total_checkout»).** Al pulsar «Confirmar sin pago» con `SIMPLIA100` desde Ajustes → Elegir plan, el servidor respondía que no conocía la acción. La acción estaba programada, pero **no figuraba en `PUBLIC_ACTIONS`** de `payments-onboarding-api`, la lista que el servidor consulta antes de despachar; además la función desplegada (v100) era anterior al código. Corregido y redesplegado (v102); `tests/features/paymentsActionsRegistry.test.mjs` compara en adelante todas las acciones despachadas con las listas permitidas. Verificado: la base acepta el registro de pago de $0 (probado dentro de una transacción revertida) y el total de la pantalla por código es el esperado: **SIMPLIA100, PRODESEG4 y FREETRIAL = $0** en todos los planes y ciclos (van por «Confirmar sin pago»); **FUNDADOR15** cobra con su descuento y **PAYPHONE1** cobra $1 (van por pago normal). La página pública `/checkout` y Ajustes → Elegir plan usan la misma pantalla y la misma lógica.
+
 ## Reescritura del historial (2026-10-26)
 
 La migración dejó en $0 todo lo que ya existía:
