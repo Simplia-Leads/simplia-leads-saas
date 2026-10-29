@@ -587,8 +587,9 @@ const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?
         const enabled = isMeetingRequired ? true : Boolean(field?.enabled);
         const required = isMeetingRequired ? true : Boolean(enabled && field?.required);
         const rawConditionVariable = String(field?.conditionCaptureVariable ?? field?.condition_capture_variable ?? "").trim() || null;
-        const conditionValues = Array.isArray(field?.conditionValues ?? field?.condition_values)
-            ? [...new Set<string>((field?.conditionValues ?? field?.condition_values).map((value: unknown) => String(value).trim()).filter(Boolean))]
+        const rawConditionValues = field?.conditionValues ?? field?.condition_values;
+        const conditionValues = Array.isArray(rawConditionValues)
+            ? [...new Set<string>(rawConditionValues.map((value: unknown) => String(value).trim()).filter(Boolean))]
             : [];
         const captureTiming = enabled && ["full_name", "national_id"].includes(fieldKey)
             ? normalizeLeadFieldCaptureTiming(field)
