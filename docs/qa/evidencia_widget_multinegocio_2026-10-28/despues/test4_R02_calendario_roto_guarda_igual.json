@@ -1,0 +1,94 @@
+[
+  {
+    "id": "R02",
+    "name": "Info → «sí» → datos (nombre, email, ciudad) → reunión",
+    "expect": "Pide nombre, correo y ciudad juntos; agenda reunión.",
+    "conversationId": 10,
+    "labels": [
+      "cita_agendada",
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con Prodeseg.\nPuedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial. ⏎ ¿Desea revisar la solución que mejor encaja con su empresa? ✨"
+      },
+      {
+        "who": "user",
+        "text": "¿qué cubre el seguro de vehículos?"
+      },
+      {
+        "who": "bot",
+        "text": "🛡️ Brindamos seguros de vehículos para todo Quito, pero no tengo detalles específicos sobre las coberturas exactas del seguro vehicular. ⏎ ¿Le gustaría que le ayude a agendar una reunión con nuestro equipo para que le expliquen todas las coberturas y opciones disponibles? 🤝"
+      },
+      {
+        "who": "user",
+        "text": "sí, quiero una reunión"
+      },
+      {
+        "who": "bot",
+        "text": "📍 Para coordinar correctamente el horario de la reunión, ¿desde qué ciudad y país se conectará?\nPor ejemplo: Quito, Ecuador; o Guayaquil, Ecuador.\nSi está en un país con varios husos horarios, incluya también el estado, provincia o región."
+      },
+      {
+        "who": "user",
+        "text": "Quito, Ecuador"
+      },
+      {
+        "who": "bot",
+        "text": "🔒 ¡Recuerde! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Gracias por confirmar que se conectará desde Quito, Ecuador.\nPara avanzar con la agenda, por favor indíqueme su nombre completo, número celular, correo electrónico, identificación y edad. Así podremos coordinar la reunión de manera personalizada y segura. 📅 ⏎ 🗓️ ¿Desea que avancemos para coordinar una reunión?"
+      },
+      {
+        "who": "user",
+        "text": "Andrea Silva, 0991234567, soporte@simpliaconsulting.com, 1712345678, 34 años. Sí, deseo avanzar para coordinar la reunión."
+      },
+      {
+        "who": "bot",
+        "text": "📅 Perfecto, Andrea Silva. Ahora que tengo sus datos, para coordinar la reunión necesito que me indique la fecha y hora que prefiere para su encuentro virtual.\nRecuerde que la reunión será por Microsoft Teams y debe ser en un día hábil, de lunes a viernes, entre las 09:00 y las 17:00, con intervalos de 30 minutos. ⏎ ¿Para qué fecha y hora le gustaría agendar su reunión? 🗓️"
+      },
+      {
+        "who": "user",
+        "text": "Me gustaría agendar la reunión para el jueves 29 de octubre a las 10:00."
+      },
+      {
+        "who": "bot",
+        "text": "📍 Gracias por su preferencia, Andrea Silva.\nLa fecha y hora que indica, jueves 29 de octubre a las 10:00, es un día hábil y dentro del horario de atención de Prodeseg.\nConfirmando que la hora se interpreta en Quito, Ecuador (America/Guayaquil), que coincide con la zona horaria del negocio. ⏎ Procedo a agendar su reunión para el jueves 29 de octubre a las 10:00, hora de Quito.\nUn momento, por favor. 📅 ⏎ 🗓️ ¿Desea que avancemos para coordinar una reunión?"
+      },
+      {
+        "who": "user",
+        "text": "sí, confirmo"
+      },
+      {
+        "who": "bot",
+        "text": "✅ 📅 Listo, Andrea Silva. Su reunión ha sido registrada correctamente.\n📅 Reunión agendada:\n2026-10-29 a las 10:00, hora de Quito, Ecuador\n📅 Para el equipo:\n2026-10-29 a las 10:00, hora del negocio\n• 🪪 Identificación: 1712345678\n• 🎂 Edad: 34\n• 📍 Ciudad: Quito\n• 📱 Número celular: 0991234567 ⏎ 🎥 Plataforma: Microsoft Teams\n📩 Invitación enviada a: soporte@simpliaconsulting.com\nInicio del evento: 2026-10-29T10:00:00-05:00\nFin del evento: 2026-10-29T10:30:00-05:00\nDescripcion: Reunión comercial para cotización de seguro vehicular ⏎ ¿Hay algo más en lo que pueda asistirle hoy?\n📬 Le enviamos la información por correo. Si no la ve en su bandeja de entrada, revise Spam o Correo no deseado y márquela como «No es spam». ⏎ Aviso: no pudimos generar la invitación automática de su reunión. Su reunión sigue registrada y un asesor le compartirá el enlace antes de la hora. ⏎ Un asesor le compartirá el enlace de la reunión antes de la hora."
+      },
+      {
+        "who": "user",
+        "text": "Gracias por la información. Solo quiero confirmar que la reunión quedó registrada correctamente, ¿podría confirmarlo?"
+      },
+      {
+        "who": "bot",
+        "text": "✅ Claro, Andrea Silva. Su reunión está confirmada para el jueves 29 de octubre de 2026 a las 10:00, hora de Quito, Ecuador.\nLa reunión será virtual por Microsoft Teams.\nSi necesita modificar o cancelar la cita, no dude en contactarnos. ⏎ ¿Desea agendar alguna otra reunión o tiene alguna otra consulta? 📅"
+      }
+    ],
+    "evidence": {
+      "requests": [],
+      "appointments": [
+        {
+          "appointment_date": "2026-10-29",
+          "appointment_time": "10:00:00",
+          "status": "scheduled",
+          "agency": null,
+          "product": null,
+          "full_name": "Andrea Silva",
+          "phone": "0991234567",
+          "email": "soporte@simpliaconsulting.com"
+        }
+      ]
+    }
+  }
+]

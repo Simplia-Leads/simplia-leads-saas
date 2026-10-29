@@ -45,6 +45,8 @@ import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../
 import { buildOAuthCallbackUrl, createOAuthState } from "../_shared/oauth-state.ts";
 import {
     isSchedulingIntegrationSatisfied,
+    PROVIDER_SECRET_KEYS,
+    providersAfterDisconnect,
     requiresSchedulingIntegration,
     type IntegrationProvider,
 } from "../_shared/scheduling-integration.ts";
@@ -445,6 +447,18 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     const providerRow = (providersRow.data as UnknownRecord | null) ?? {};
     const emailProvider = normalizeIntegrationProvider(providerRow.email_provider);
     const calendarProvider = normalizeIntegrationProvider(providerRow.calendar_provider);
+    // Último fallo al crear el evento del calendario (qualification-runtime-api::record_calendar_failure,
+    // 2026-10-28): la app lo muestra hasta que el negocio reconecte o desconecte ese proveedor.
+    const calendarFailureOf = (provider: IntegrationProvider, metadata: unknown) => {
+        const failure = (metadata as UnknownRecord | null)?.calendar_failure as UnknownRecord | null | undefined;
+        const at = cleanText(failure?.at);
+        return at ? { provider, at, message: cleanText(failure?.message) } : null;
+    };
+    const calendarFailure = [
+        calendarFailureOf("google", (gcalIntegrationRow.data as UnknownRecord | null)?.metadata),
+        calendarFailureOf("microsoft", microsoftMetadata),
+    ].filter((item): item is { provider: IntegrationProvider; at: string; message: string } => item !== null)
+        .sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
     let googleCalendarClientId: string | null = null;
     let googleCalendarOAuthStateToken: string | null = null;
     if (googleCalendarCredentialSaved && !googleCalendarConnected) {
@@ -565,6 +579,7 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         microsoftOAuthRedirectUrl: buildMicrosoftOAuthCallbackUrl(supabaseUrl),
         emailProvider,
         calendarProvider,
+        calendarFailure,
     };
 };
 
@@ -2081,6 +2096,71 @@ serve(async (req) => {
                     resourceType: "integration_providers",
                     newValue: { emailProvider, calendarProvider },
                     response: jsonResponse({ ok: true, status: { emailProvider, calendarProvider } }),
+                };
+            });
+        }
+
+        // Desconectar correo y calendario (2026-10-28). Borra del vault las credenciales de ESE proveedor y lo
+        // marca desconectado: el negocio pasa a agendar en modo `no_email` (guarda la cita o reunión, sin evento
+        // ni correos) hasta que vuelva a conectar. Es opcional en el producto, así que se puede quitar; la clave de
+        // OpenAI del bot NO está aquí a propósito: sin ella el asistente no funciona.
+        if (action === "disconnect_email_calendar_provider") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede desconectar el correo y el calendario." }, { status: 403 }) };
+                }
+                const requested = cleanText(body.provider);
+                if (requested !== "google" && requested !== "microsoft") {
+                    return { response: jsonResponse({ ok: false, error: "Indica qué proveedor desconectar: google o microsoft." }, { status: 400 }) };
+                }
+                const provider: IntegrationProvider = requested;
+                const integration = provider === "microsoft" ? "microsoft_graph_oauth" : "google_calendar_oauth";
+                for (const secretKey of PROVIDER_SECRET_KEYS[provider]) {
+                    const { error: deleteError } = await supabase.rpc("delete_organization_secret", {
+                        p_organization_id: profile.organizationId,
+                        p_secret_key: secretKey,
+                    });
+                    if (deleteError) throw new Error(deleteError.message);
+                }
+                const { data: integrationRows, error: rowsError } = await supabase
+                    .from("integration_project_ids")
+                    .select("id, metadata")
+                    .eq("organization_id", profile.organizationId)
+                    .eq("integration", integration);
+                if (rowsError) throw new Error(rowsError.message);
+                for (const row of integrationRows ?? []) {
+                    const previous = ((row.metadata && typeof row.metadata === "object") ? row.metadata : {}) as UnknownRecord;
+                    // Fuera la cuenta conectada, el último fallo y el error de OAuth; queda el resto (ids del proyecto).
+                    const { connectedMailbox: _mailbox, connectedDisplayName: _displayName, tenantId: _tenant,
+                        calendar_failure: _failure, last_error: _lastError, ...rest } = previous;
+                    const { error: markError } = await supabase.from("integration_project_ids")
+                        .update({ metadata: toJson({ ...rest, status: "disconnected" }) }).eq("id", row.id);
+                    if (markError) throw new Error(markError.message);
+                }
+                const before = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
+                const otherConnected = provider === "google" ? Boolean(before.microsoftConfigured) : Boolean(before.googleCalendarConfigured);
+                const next = providersAfterDisconnect(
+                    { emailProvider: before.emailProvider, calendarProvider: before.calendarProvider },
+                    provider,
+                    otherConnected,
+                );
+                if (next.emailProvider !== before.emailProvider || next.calendarProvider !== before.calendarProvider) {
+                    const { error: providersError } = await (supabase as any)
+                        .from("organization_integration_providers")
+                        .upsert({
+                            organization_id: profile.organizationId,
+                            email_provider: next.emailProvider,
+                            calendar_provider: next.calendarProvider,
+                            updated_by: profile.userId,
+                        }, { onConflict: "organization_id" });
+                    if (providersError) throw new Error(providersError.message);
+                }
+                const status = await getStatusForOrg(supabase, supabaseUrl, profile.organizationId);
+                return {
+                    resourceType: "email_calendar_provider",
+                    previousValue: { provider, connected: provider === "google" ? Boolean(before.googleCalendarConfigured) : Boolean(before.microsoftConfigured) },
+                    newValue: { provider, connected: false, emailProvider: next.emailProvider, calendarProvider: next.calendarProvider },
+                    response: jsonResponse({ ok: true, status }),
                 };
             });
         }

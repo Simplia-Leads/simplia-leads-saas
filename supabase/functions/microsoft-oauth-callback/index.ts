@@ -170,6 +170,8 @@ serve(async (req) => {
             connectedMailbox,
             connectedDisplayName,
             last_error: null,
+            // Reconectar resuelve el aviso «el calendario falló» (record_calendar_failure, 2026-10-28).
+            calendar_failure: null,
         };
         const { error: updateError } = await supabase
             .from("integration_project_ids")

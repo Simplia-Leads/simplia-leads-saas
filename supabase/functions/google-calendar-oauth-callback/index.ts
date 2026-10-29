@@ -160,6 +160,8 @@ serve(async (req) => {
                 metadata: {
                     ...existingMetadata,
                     status: "connected",
+                    // Reconectar resuelve el aviso «el calendario falló» (record_calendar_failure, 2026-10-28).
+                    calendar_failure: null,
                     ...(n8nAttachWarning ? { n8n_attach_warning: { message: n8nAttachWarning, at: new Date().toISOString() } } : {}),
                 },
             })

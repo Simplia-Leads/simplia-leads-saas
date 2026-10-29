@@ -383,6 +383,24 @@ serve(async (req) => {
         const projectId = uuid(body?.projectId);
         const conversationId = text(body?.conversationId, 100);
         if (!organizationId || !projectId || !conversationId) return json({ error: "Identidad de conversación inválida." }, 400);
+        // El calendario del negocio falló al crear el evento (2026-10-28): n8n guardó la reserva igual y deja
+        // aquí el motivo para el aviso persistente de la app. Va antes de la etapa del motor: también aplica a
+        // un negocio sin versión publicada. Se borra al reconectar (los dos callbacks de OAuth) o desconectar.
+        if (action === "record_calendar_failure") {
+            const provider = text(body?.provider, 20) === "microsoft" ? "microsoft" : "google";
+            const integration = provider === "microsoft" ? "microsoft_graph_oauth" : "google_calendar_oauth";
+            const { data: row, error: rowError } = await db.from("integration_project_ids").select("id, metadata")
+                .eq("organization_id", organizationId).eq("integration", integration)
+                .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+            if (rowError) throw rowError;
+            if (!row) return json({ ok: true, recorded: false });
+            const previous = (row.metadata && typeof row.metadata === "object" ? row.metadata : {}) as Record<string, unknown>;
+            const { error: updateError } = await db.from("integration_project_ids").update({
+                metadata: { ...previous, calendar_failure: { at: new Date().toISOString(), provider, message: text(body?.message, 300), conversationId } },
+            }).eq("id", row.id);
+            if (updateError) throw updateError;
+            return json({ ok: true, recorded: true });
+        }
         const { data: rollout, error: rolloutError } = await db.from("qualification_runtime_rollouts")
             .select("stage,handoff_team_id").eq("organization_id", organizationId).maybeSingle();
         if (rolloutError) throw rolloutError;

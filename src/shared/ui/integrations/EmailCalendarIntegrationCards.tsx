@@ -1,7 +1,18 @@
 import { useState, type ReactNode } from "react";
-import { CalendarDays, CheckCircle2, Loader2, Mail, Save, Settings2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, Loader2, Mail, Save, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -317,7 +328,65 @@ interface EmailCalendarSetupPanelProps {
     googleCard: ReactNode;
     microsoftCard: ReactNode;
     onChangeProviders: (providers: { emailProvider: EmailCalendarProvider; calendarProvider: EmailCalendarProvider }) => Promise<void>;
+    /** Credenciales ya guardadas aunque todavía no se haya conectado la cuenta: también se pueden borrar. */
+    googleCredentialSaved?: boolean;
+    microsoftCredentialSaved?: boolean;
+    /** Último fallo al crear el evento del calendario; se muestra hasta reconectar o desconectar. */
+    calendarFailure?: { provider: EmailCalendarProvider; at: string; message: string } | null;
+    /** Sin esta función no se ofrece desconectar (por ejemplo, en el onboarding). */
+    onDisconnect?: (provider: EmailCalendarProvider) => Promise<void>;
 }
+
+const DisconnectProviderButton = ({
+    provider,
+    objective,
+    onDisconnect,
+}: {
+    provider: EmailCalendarProvider;
+    objective: "appointments" | "meetings" | null;
+    onDisconnect: (provider: EmailCalendarProvider) => Promise<void>;
+}) => {
+    const [busy, setBusy] = useState(false);
+    const booking = objective === "meetings" ? "reuniones" : "citas";
+    const name = provider === "google" ? "Gmail y Google Calendar" : "Outlook y Microsoft Teams";
+    const handle = async () => {
+        setBusy(true);
+        try {
+            await onDisconnect(provider);
+            toast.success(`${name} desconectado`);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "No se pudo desconectar.");
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <AlertDialog>
+            <AlertDialogTrigger asChild>
+                <Button size="sm" variant="outline" disabled={busy}>
+                    {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+                    Desconectar {name}
+                </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>¿Desconectar {name}?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        Borramos de nuestro sistema las credenciales de {name}. Tu asistente sigue atendiendo y agendando, pero sin enviar
+                        correos{objective === "meetings" ? " ni crear el evento y el enlace de la reunión" : ""}: las {booking} quedan en el
+                        dashboard y un asesor tendrá que confirmarlas con el cliente
+                        {objective === "meetings" ? " y compartir el enlace" : ""}. Puedes volver a conectar cuando quieras. La clave de OpenAI
+                        de tu asistente no se toca.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => void handle()}>Sí, desconectar</AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+};
 
 const providerLabel = (provider: EmailCalendarProvider) => provider === "google" ? "Google Gmail" : "Microsoft Outlook";
 const calendarLabel = (provider: EmailCalendarProvider) => provider === "google" ? "Google Meet" : "Microsoft Teams";
@@ -331,6 +400,10 @@ export const EmailCalendarSetupPanel = ({
     googleCard,
     microsoftCard,
     onChangeProviders,
+    googleCredentialSaved = false,
+    microsoftCredentialSaved = false,
+    calendarFailure = null,
+    onDisconnect,
 }: EmailCalendarSetupPanelProps) => {
     const [nextEmailProvider, setNextEmailProvider] = useState<EmailCalendarProvider>(emailProvider);
     const [nextCalendarProvider, setNextCalendarProvider] = useState<EmailCalendarProvider>(calendarProvider);
@@ -361,8 +434,22 @@ export const EmailCalendarSetupPanel = ({
         }
     };
 
+    const canDisconnectGoogle = Boolean(onDisconnect) && (googleConnected || googleCredentialSaved);
+    const canDisconnectMicrosoft = Boolean(onDisconnect) && (microsoftConnected || microsoftCredentialSaved);
+
     return (
         <div className="space-y-4">
+            {calendarFailure ? (
+                <Alert variant="destructive">
+                    <CalendarDays className="h-4 w-4" />
+                    <AlertTitle>{calendarLabel(calendarFailure.provider)} no pudo crear el evento</AlertTitle>
+                    <AlertDescription>
+                        Pasó el {new Date(calendarFailure.at).toLocaleString("es-EC")}: tu cuenta de {providerLabel(calendarFailure.provider)} rechazó
+                        la conexión (suele ser un permiso vencido, una suscripción cancelada o una cuenta sin buzón). Las {objective === "meetings" ? "reuniones" : "citas"} se
+                        guardaron igual en el dashboard, pero un asesor tiene que compartir el enlace. Vuelve a conectar la cuenta o desconéctala abajo.
+                    </AlertDescription>
+                </Alert>
+            ) : null}
             <Card className="shadow-card animate-fade-in">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-lg">
@@ -448,6 +535,22 @@ export const EmailCalendarSetupPanel = ({
                         </Button>
                     </AlertDescription>
                 </Alert>
+            ) : null}
+            {onDisconnect && (canDisconnectGoogle || canDisconnectMicrosoft) ? (
+                <Card className="shadow-card animate-fade-in">
+                    <CardHeader>
+                        <CardTitle className="text-lg">Desconectar correo y calendario</CardTitle>
+                        <CardDescription>
+                            El correo y el calendario son opcionales. Si desconectas una cuenta, tu asistente sigue funcionando y guarda las{" "}
+                            {objective === "meetings" ? "reuniones" : "citas"} en el dashboard, pero sin enviar correos
+                            {objective === "meetings" ? " ni crear el enlace de la reunión" : ""}. Cuando pase el problema (o cambies de cuenta) vuelves a conectar.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-wrap gap-2">
+                        {canDisconnectGoogle ? <DisconnectProviderButton provider="google" objective={objective} onDisconnect={onDisconnect} /> : null}
+                        {canDisconnectMicrosoft ? <DisconnectProviderButton provider="microsoft" objective={objective} onDisconnect={onDisconnect} /> : null}
+                    </CardContent>
+                </Card>
             ) : null}
         </div>
     );

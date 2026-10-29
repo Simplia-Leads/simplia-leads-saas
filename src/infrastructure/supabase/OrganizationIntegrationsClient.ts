@@ -52,6 +52,11 @@ export interface OrganizationIntegrationsStatus {
     microsoftOAuthRedirectUrl: string;
     emailProvider: "google" | "microsoft";
     calendarProvider: "google" | "microsoft";
+    /**
+     * Último fallo al crear el evento del calendario (token vencido, suscripción cancelada, cuenta sin buzón).
+     * La reserva se guardó igual; el aviso dura hasta reconectar o desconectar el proveedor (2026-10-28).
+     */
+    calendarFailure?: { provider: "google" | "microsoft"; at: string; message: string } | null;
     /** Solo importa en self-hosted; en Cloud compartido siempre true. Habilita el enlace a Chatwoot para Facebook/Instagram/WhatsApp Embedded Signup. */
     metaOauthAppReady: boolean;
     /** Igual que metaOauthAppReady, pero para la TikTok Developer App. */
@@ -172,6 +177,18 @@ export const setIntegrationProviders = async (providers: {
         ...providers,
     });
     if (!result.ok) throw new Error(result.error || "No se pudieron cambiar los proveedores activos.");
+};
+
+/**
+ * Desconecta Gmail/Google Calendar o Outlook/Teams (2026-10-28): borra del vault las credenciales de ESE proveedor.
+ * El negocio sigue agendando en modo «sin correo». La clave de OpenAI del bot no se puede quitar desde aquí.
+ */
+export const disconnectEmailCalendarProvider = async (provider: "google" | "microsoft"): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
+        action: "disconnect_email_calendar_provider",
+        provider,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo desconectar el proveedor.");
 };
 
 /**

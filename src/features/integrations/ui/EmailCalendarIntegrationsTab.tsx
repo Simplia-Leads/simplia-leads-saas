@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { refreshSessionBeforeLeavingApp } from "@/infrastructure/supabase/EdgeFunctionClient";
 import {
+    disconnectEmailCalendarProvider,
     getIntegrationsStatus,
     saveGoogleCalendarCredential,
     saveMicrosoftCredential,
@@ -136,6 +137,13 @@ export const EmailCalendarIntegrationsTab = ({ tier }: { tier: PlanTier }) => {
             microsoftCard={microsoftCard}
             onChangeProviders={async (providers) => {
                 await setIntegrationProviders(providers);
+                invalidateStatus();
+            }}
+            googleCredentialSaved={Boolean(status.googleCalendarCredentialSaved)}
+            microsoftCredentialSaved={Boolean(status.microsoftCredentialSaved)}
+            calendarFailure={status.calendarFailure ?? null}
+            onDisconnect={async (provider) => {
+                await disconnectEmailCalendarProvider(provider);
                 invalidateStatus();
             }}
         />

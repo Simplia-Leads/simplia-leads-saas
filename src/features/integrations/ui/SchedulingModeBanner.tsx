@@ -94,6 +94,26 @@ export const SchedulingModeBanner = () => {
             </div>
         );
     }
+    // El calendario falló al crear un evento (2026-10-28): la reserva se guardó, pero el enlace no se pudo crear.
+    // Por correo no se puede avisar (es justo lo que falló); el aviso vive aquí hasta reconectar o desconectar.
+    if (mode === 'real' && status.calendarFailure) {
+        const provider = status.calendarFailure.provider === 'microsoft' ? 'Outlook y Teams' : 'Google Calendar y Gmail';
+        return (
+            <div className="flex flex-col gap-3 border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-950 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <p className="flex items-start gap-2">
+                    <MailWarning className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden />
+                    <span>
+                        <strong>Tu cuenta de {provider} falló:</strong> el {new Date(status.calendarFailure.at).toLocaleString('es-EC')} no se pudo crear
+                        el evento de una {objective === 'meetings' ? 'reunión' : 'cita'}. Se guardó en el dashboard, pero un asesor tiene que compartir el
+                        enlace con el cliente. Reconecta tu cuenta o desconéctala.
+                    </span>
+                </p>
+                <Button asChild size="sm" className="shrink-0">
+                    <Link to="/integraciones?tab=correo">Revisar conexión</Link>
+                </Button>
+            </div>
+        );
+    }
     if (justBecameReal) {
         return (
             <div className="flex items-center justify-between gap-3 border-b border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-950 sm:px-6">

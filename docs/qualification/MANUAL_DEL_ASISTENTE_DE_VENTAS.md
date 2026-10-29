@@ -354,5 +354,11 @@ Cómo actúa hoy el asistente al agendar, tras el QA en vivo por el widget de Ch
 
 **Límites conocidos.**
 - Un mensaje de solo emojis (un 👍) no recibe respuesta, a propósito.
-- Si el calendario del negocio falla (token vencido o cuenta sin buzón; Test 4 devolvía 404 de Microsoft), el cliente ya recibió la confirmación y la reserva no se guarda; n8n avisa a soporte, el cliente no. Pendiente de decisión.
 - La ventana de 30 días es una constante del motor, no una opción por negocio.
+
+**Si el calendario del negocio falla** (token vencido, suscripción cancelada, cuenta sin buzón; Test 4 devolvía 404 de Microsoft), **la reunión se guarda igual**:
+- El cliente recibe un aviso honesto: «no pudimos generar la invitación automática… un asesor le compartirá el enlace antes de la hora».
+- El asesor ve una **nota privada** en la conversación de Chatwoot: la reunión sí quedó registrada y debe compartir el enlace él mismo. Por correo no se puede avisar porque es justo lo que falló.
+- La reserva guarda el motivo en `metadata.calendar_error` y la app muestra un aviso fijo (barra roja y alerta en `/integraciones`) hasta que el negocio reconecte la cuenta o la desconecte.
+
+**El negocio puede desconectar su correo y su calendario desde la app** (`/integraciones` → Correo y Calendario → «Desconectar correo y calendario»). Se borran las credenciales de ese proveedor y el asistente sigue funcionando en modo «sin correo». **La clave de OpenAI del asistente no se puede quitar**: sin ella no hay asistente. Si desconecta Gmail y mantiene Outlook, Outlook pasa a ser el proveedor activo.

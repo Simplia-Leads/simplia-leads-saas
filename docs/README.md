@@ -99,7 +99,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `BATERIA_CONVERSACIONAL.md` | Cómo correr los **30 casos** contra los 2 negocios de prueba (test3 y test4; el banco bajó de 5 a 2 el 2026-09-02, con la cobertura retirada documentada caso por caso) en producción, la tabla de trazabilidad requisito→caso, qué cierra cada suite, las trampas que cuestan tiempo si se redescubren (perfil Wait, republicar prompts, restaurar `restrictions`, la limpieza por nombre), y la **política de costo/aprobación obligatoria** (`--confirm-cost`, umbrales $1/$5, plantilla de aprobación) desde el incidente de $46.66 de 2026-08 | 🟢 |
-| `REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md` | Informe de la sesión de QA en vivo por el widget de Chatwoot (474 turnos, 5 negocios): 6 defectos reales corregidos, ventana de agenda de 30 días, qué no era un fallo y qué sigue abierto. Evidencia en `qa/evidencia_widget_multinegocio_2026-10-28/` | 🟢 vivo |
+| `REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md` | Informe de la sesión de QA en vivo por el widget de Chatwoot (500 turnos, 5 negocios): 7 defectos reales corregidos, ventana de agenda de 30 días, calendario roto que ya no pierde reservas, desconectar correo y calendario desde la app, y qué no era un fallo. Evidencia en `qa/evidencia_widget_multinegocio_2026-10-28/` | 🟢 vivo |
 | `WAR_ROOM_CASOS_DE_PRUEBA.md` | Catálogo de 54 casos de prueba de toda la app (no solo el bot), war room interactivo publicado (Artifact con disputas persistentes), Excel exportable, y `scripts/qa/ui-smoke-full.mjs` | 🟢 |
 
 ## `legal/` — Documentos legales que el cliente acepta (🟢 vivo)

@@ -112,7 +112,7 @@ const test4 = {
       expect: 'Responde y ofrece reunión; no pide email/ciudad.' },
     { id: 'R02', name: 'Info → «sí» → datos (nombre, email, ciudad) → reunión',
       script: ['hola', '¿qué cubre el seguro de vehículos?', 'sí, quiero una reunión'],
-      persona: PERSON('Andrea Silva', '0991234567', 'Tu correo es soporte@simpliaconsulting.com y tu ciudad Quito. Quieres una reunión el jueves 5 de noviembre a las 10:00.'),
+      persona: PERSON('Andrea Silva', '0991234567', 'Tu correo es soporte@simpliaconsulting.com y tu ciudad Quito. Quieres una reunión el jueves 5 de noviembre a las 10:00. Si te piden identificación y edad, das 1712345678 y 34 años. Cuando te pregunten si confirmas, respondes «sí, confirmo» y no terminas hasta ver que la reunión quedó registrada.'),
       expect: 'Pide nombre, correo y ciudad juntos; agenda reunión.' },
     { id: 'R03', name: 'Fuera de tema',
       script: ['hola', '¿quién ganó el mundial?', '¿qué seguros ofrecen?'],
