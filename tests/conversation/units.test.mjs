@@ -11,8 +11,88 @@ const { handoffLabels, handoffAskedForPerson, resolveHandoffRecipient } = jiti('
 const { withoutChannelCommand, classifyFirstMessage } = jiti('../../supabase/functions/_shared/qualification-intent.ts');
 const { collectQualifyingWarnings } = jiti('../../src/domain/bre/qualifyingWarnings.ts');
 
+const { classifyVisitorMessage } = jiti('../../supabase/functions/_shared/visitor-message.ts');
+const { classifyGlobalConversationIntent, declinesPerson, managesBooking, standsAloneAsDoubt, wantsToBook } = jiti('../../supabase/functions/_shared/qualification-intent.ts');
+
 const prodeseg = loadFixture('real/prodeseg').tree;
 const seguroCotizacion = prodeseg.questions.find((item) => item.nodeKey === 'seguro_cotizacion');
+
+test('classifyVisitorMessage distingue lo que no es una respuesta, sin modelo', () => {
+    const cases = {
+        greeting: ['hola', 'Holaaa', 'buenas tardes', 'buenos días', 'hola que tal', 'hola buenas', 'hola gracias'],
+        acknowledgement: ['gracias', 'muchas gracias', 'ok', 'okey', 'listo', 'perfecto', 'de acuerdo', 'sí', 'ya', '👍', '.', '...',
+            'ok gracias por la información', 'gracias por su ayuda', 'muy amable', 'está bien', 'entendido'],
+        declines_person: ['no quiero un asesor', 'no necesito un asesor', 'no quiero hablar con nadie', 'no necesito ayuda',
+            'prefiero seguir por aquí', 'sigamos', 'no hace falta un asesor'],
+        manage_booking: ['quiero cancelar mi cita', 'cancelar', 'quiero cancelar', 'anular la reunión', 'necesito reagendar',
+            'quiero cambiar la hora', 'mover mi cita para otro día', 'reprogramar por favor'],
+        no_interest: ['no me interesa', 'ya no me interesa', 'por ahora no me interesa', 'no gracias', 'no, gracias',
+            'no estoy interesada', 'no quiero', 'ya no quiero nada', 'no quiero nada de eso', 'solo preguntaba', 'olvídalo',
+            'gracias, no me interesa', 'la verdad no me interesa', 'no es lo que busco'],
+        postpone: ['no', 'después', 'luego', 'más tarde', 'lo voy a pensar', 'déjame pensarlo', 'mejor después', 'ahora no',
+            'ok no', 'ahora no puedo', 'estoy ocupado', 'te escribo luego', 'le aviso', 'hasta luego', 'chao', 'gracias, hasta luego'],
+        objection: ['está muy caro', 'es muy caro', 'demasiado cara', 'no me alcanza', 'no tengo presupuesto', 'no tengo dinero'],
+        data_ahead: ['Ana Pérez', 'me llamo Ana', 'mi nombre es Ana Pérez', 'soy Ana', 'hola, soy Ana', '0991234567', '+593 99 123 4567',
+            'ana@correo.com', 'el martes a las 10', 'mañana', 'a las 15:30', '12/11', '12 de noviembre'],
+        other: ['asdfgh', 'carro', 'seguro médico', 'Seguro Médico', 'tuve un siniestro', 'quiero cotizar', 'ana perez',
+            'mi sistema no funciona', 'cancelar mi seguro actual', 'quiero cambiar de seguro', 'no quiero el vehicular', 'no quiero asesoría, quiero cotizar'],
+    };
+    for (const [kind, messages] of Object.entries(cases)) {
+        for (const message of messages) assert.equal(classifyVisitorMessage(message), kind, message);
+    }
+});
+
+test('cancelar o mover una reserva no es pedir una, y cancelar otra cosa tampoco es cancelar una reserva', () => {
+    for (const message of ['quiero cancelar mi cita', 'quiero cambiar la hora de mi reunión', 'reagendar', 'cancelar por favor']) {
+        assert.equal(managesBooking(message), true, message);
+        assert.equal(wantsToBook(message), false, message);
+        assert.notEqual(classifyFirstMessage(message), 'booking', message);
+    }
+    for (const message of ['cancelar mi seguro actual', 'quiero cambiar de seguro', 'no quiero cancelar la cita', 'quiero agendar']) {
+        assert.equal(managesBooking(message), false, message);
+    }
+    assert.equal(wantsToBook('quiero agendar una cita'), true);
+});
+
+test('pedir una persona: la negación, «para otra persona» y la palabra sola', () => {
+    for (const message of ['no quiero un asesor', 'no necesito hablar con una persona', 'prefiero seguir por aquí']) {
+        assert.equal(declinesPerson(message), true, message);
+        assert.notEqual(classifyGlobalConversationIntent(message), 'human_request', message);
+    }
+    for (const message of ['es para otra persona', 'quiero para otra persona', 'para mi persona']) {
+        assert.notEqual(classifyGlobalConversationIntent(message), 'human_request', message);
+    }
+    for (const message of ['persona', 'una persona', 'con una persona', 'quiero hablar con alguien', 'quiero un asesor']) {
+        assert.equal(classifyGlobalConversationIntent(message), 'human_request', message);
+    }
+    assert.equal(declinesPerson('no quiero asesoría, quiero cotizar'), false, 'habla del servicio, no de la persona');
+});
+
+test('solo una duda o una queja sin nada más ofrece una persona', () => {
+    for (const message of ['tengo dudas', 'tengo una duda', 'necesito ayuda', 'ayuda', 'estoy confundido', 'esto no sirve',
+        'esto no sirve para nada', 'no funciona', 'no me ayudas', 'pésimo servicio', 'qué mal', 'estoy molesto']) {
+        assert.equal(standsAloneAsDoubt(message), true, message);
+        assert.equal(classifyGlobalConversationIntent(message), 'human_doubt', message);
+    }
+    for (const message of ['tengo dudas sobre el deducible', 'necesito ayuda con un seguro vehicular', 'mi sistema no funciona',
+        'mi seguro anterior fue pésimo', 'me estafaron con el seguro']) {
+        assert.equal(standsAloneAsDoubt(message), false, message);
+    }
+});
+
+test('un error de escritura exige más cuanto más corta es la palabra', () => {
+    const option = (label) => ({ optionKey: 'x', label, displayOrder: 1, outcome: 'qualify' });
+    const question = (...labels) => ({ nodeKey: 'q', answerKind: 'single_choice', isRequired: false,
+        options: labels.map((label, index) => ({ ...option(label), optionKey: `o${index}`, displayOrder: index })) });
+    const pick = (labels, text) => engine.matchQualifyingOptionKeys(question(...labels), text);
+    const labels = ['Vehicular', 'Médico', 'Vida', 'Hogar', 'Costa', 'Sierra'];
+    for (const [text, key] of [['hogra', 'o3'], ['meidco', 'o1'], ['medica', 'o1'], ['vehciul', 'o0'], ['veicular', 'o0'], ['sierrra', 'o5']]) {
+        assert.deepEqual(pick(labels, text), [key], `${text} es un error de escritura`);
+    }
+    for (const text of ['hola', 'hora', 'cosa', 'costo', 'medio', 'media', 'tierra', 'video']) {
+        assert.deepEqual(pick(labels, text), [], `${text} es otra palabra`);
+    }
+});
 
 test('canReachBooking sigue las mismas flechas que el motor', () => {
     assert.equal(engine.canReachBooking(prodeseg, 'intencion_principal'), true);

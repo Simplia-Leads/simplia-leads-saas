@@ -939,6 +939,23 @@ const REGLAS = [
             && /productoDelMotor\(\) \|\| canonicalizeProducto\(/.test(nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? ""),
     },
     {
+        id: "§79 lo que no es una respuesta tiene su propia salida y quien no está interesado queda desinteresado",
+        ambos: true,
+        porque: "2026-11-05 (mapa de la conversación): el motor decide y n8n redacta. Sin estas acciones en directActions, «no me interesa» volvería al modelo; sin la regla en PIPELINE_STAGE_MATCHER, el lead nunca llegaría a desinteresado; y si la copia de classifyFirstMessage se queda atrás, «quiero cancelar mi cita» volvería a contestarse «Con gusto le ayudo a agendar».",
+        check: (w) => {
+            const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
+            const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
+            return /'declined_interest', 'postponed', 'no_booking_to_manage'\]/.test(advance)
+                && advance.includes("!(BOOKING_CHANGE.test(value) && !KEEPS_BOOKING.test(value))")
+                && reply.includes("PLANTILLA_NO_INTERES") && /r\.action === 'postponed'/.test(reply)
+                && /r\.action === 'no_booking_to_manage'/.test(reply) && reply.includes("KIND_PREFIX")
+                && /routeChangedLine, kindPrefix, transitionLine/.test(reply)
+                && (nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "").includes("action === 'declined_interest'")
+                && (nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "").includes("runtime.reason !== 'manage_booking'")
+                && (nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "").includes("runtime.reason === 'manage_booking'");
+        },
+    },
+    {
         id: "§78 una reunión confirmada con la fecha en palabras se guarda",
         soloEn: "reuniones",
         porque: "2026-11-05 (testpayhone, conversación 25): sin correo conectado, el modelo escribió «jueves, 5 de noviembre de 2026 a las 10:30». El cliente recibió «registrada» y no se creó ninguna fila, sin ningún error. La línea «Para el equipo» sigue en ISO y también vale como marca.",

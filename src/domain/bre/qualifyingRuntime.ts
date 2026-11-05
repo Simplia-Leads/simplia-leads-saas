@@ -59,6 +59,8 @@ export interface QualifyingTurn {
     source?: QualifyingStepSource;
     /** The visitor asked to book: not an answer, and not a failed attempt either. */
     bookingRequest?: boolean;
+    /** This is not an answer at all (a greeting, a thank-you, a name): the question stays, with no attempt spent. */
+    notAnAnswer?: string;
 }
 
 export interface QualifyingDecision {
@@ -68,6 +70,8 @@ export interface QualifyingDecision {
     selectedOptionKeys: string[];
     /** The question is asked (again) because the visitor said something worth keeping, not a failure. */
     noted?: boolean;
+    /** What the message was, when it was not an answer. The reply opens accordingly. */
+    messageKind?: string;
 }
 
 const fold = (value: string): string => value.normalize("NFD")
@@ -154,14 +158,14 @@ const CATCH_ALL_TOKENS = new Set(["otro", "otra", "otros", "otras", "demas"]);
 const SHARED_STEM_LENGTH = 6;
 
 /** Optimal string alignment distance (Damerau-Levenshtein with adjacent transpositions). */
-const editDistance = (a: string, b: string): number => {
+const editDistance = (a: string, b: string, substitutionCost = 1): number => {
     const rows = a.length + 1;
     const cols = b.length + 1;
     const d: number[][] = Array.from({ length: rows }, (_, i) =>
         Array.from({ length: cols }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
     for (let i = 1; i < rows; i += 1) {
         for (let j = 1; j < cols; j += 1) {
-            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            const cost = a[i - 1] === b[j - 1] ? 0 : substitutionCost;
             d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
             if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
                 d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
@@ -176,9 +180,20 @@ const tokenMatches = (answer: string, label: string): boolean => {
     if (answer.length < 4 || label.length < 3) return false;
     if (label.startsWith(answer) || (label.length >= 4 && answer.startsWith(label))) return true;
     if (answer.slice(0, SHARED_STEM_LENGTH) === label.slice(0, SHARED_STEM_LENGTH) && label.length >= SHARED_STEM_LENGTH) return true;
-    const allowed = answer.length >= 6 ? 2 : 1;
-    const candidates = [label, label.slice(0, answer.length), label.slice(0, answer.length + 1)];
-    return candidates.some((candidate) => candidate.length >= 4 && editDistance(answer, candidate) <= allowed);
+    // The shorter the word, the fewer changes it takes to make another real word: with 4 letters «hola»
+    // was one edit from «hogar» and «cosa» from «Costa», so a greeting picked Seguro de Hogar
+    // (2026-11-05). 5 letters: only two letters swapped places («hogra»), since «medio» is not «médico».
+    // 6: also one missing or extra letter, since «tierra» is not «sierra». 7 or more: any single change.
+    // What this leaves unread goes to the classifier, which costs a fraction of a cent. Only a long word
+    // is compared against the start of a longer label, which lets «vehciul» reach «vehicular».
+    if (answer.length < 5) return false;
+    if (answer.length === 5) return label.length === 5 && editDistance(answer, label, 2) <= 1;
+    // The same word in another gender: «médica» for «Médico».
+    if (answer.length === label.length && answer.slice(0, -1) === label.slice(0, -1) && /[ao]$/.test(answer) && /[ao]$/.test(label)) return true;
+    const allowed = answer.length >= 8 ? 2 : 1;
+    const substitutionCost = answer.length >= 7 ? 1 : 2;
+    return [label, label.slice(0, answer.length), label.slice(0, answer.length + 1)]
+        .some((candidate) => candidate.length >= 4 && editDistance(answer, candidate, substitutionCost) <= allowed);
 };
 
 const coreTokens = (value: string): string[] => {
@@ -204,6 +219,39 @@ const parseOptionIndexes = (text: string): number[] | null => {
 /** The whole message is an option number or ordinal ("2", "la segunda"). */
 export const isOptionIndexAnswer = (text: string): boolean => parseOptionIndexes(text) !== null;
 
+/** «Los dos», «ambos», «todos»: about several options, never the option numbered two. */
+const ALL_OF_THEM = /^(?:(?:los|las) (?:dos|tres|cuatro|cinco)|ambos|ambas|todos|todas|todo|(?:todos los|todas las) anteriores)$/;
+
+/** A catch-all word only decides for a label made of it: «otra cosa» is not «Para otra persona». */
+const distinctiveTokens = (tokens: string[]): string[] => {
+    const rest = tokens.filter((token) => !CATCH_ALL_TOKENS.has(token));
+    return rest.length ? rest : tokens;
+};
+
+/** «Sí» or «no» answers the only option that opens with that word («Sí, quiero», «No tengo seguro»). */
+const yesNoOption = (options: QualifyingOption[], folded: string): QualifyingOption | null => {
+    if (folded !== "si" && folded !== "no") return null;
+    const opening = options.filter((option) => fold(option.label).startsWith(`${folded} `));
+    return opening.length === 1 ? opening[0] : null;
+};
+
+/**
+ * The visitor answered with the option itself: its number, its exact text or its emoji. That wins over
+ * what the words seem to mean, so a business can have an option called «No me interesa».
+ */
+export const answersOptionExactly = (question: QualifyingQuestion, text: string): boolean => {
+    const options = orderedOptions(question);
+    const folded = fold(text);
+    if (ALL_OF_THEM.test(folded)) return false;
+    const indexes = parseOptionIndexes(text);
+    if (indexes) return indexes.length > 0 && indexes.every((index) => index >= 0 && index < options.length);
+    if (!folded) {
+        const emojis = text.match(/\p{Extended_Pictographic}/gu) || [];
+        return options.filter((option) => emojis.some((emoji) => option.label.includes(emoji))).length === 1;
+    }
+    return options.some((option) => fold(option.label) === folded) || yesNoOption(options, folded) !== null;
+};
+
 /**
  * Returns the option keys the visitor's own words select, or [] when the
  * answer is not decidable without a model (no match, a tie, or a negation).
@@ -211,6 +259,12 @@ export const isOptionIndexAnswer = (text: string): boolean => parseOptionIndexes
  */
 export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: string): string[] => {
     const options = orderedOptions(question);
+    if (ALL_OF_THEM.test(fold(text))) {
+        return question.answerKind === "multi_choice"
+            ? options.filter((option) => !coreTokens(option.label).some((token) => NEGATIONS.has(token) || CATCH_ALL_TOKENS.has(token)))
+                .map((option) => option.optionKey)
+            : [];
+    }
     const indexes = parseOptionIndexes(text);
     if (indexes) {
         if (!indexes.length || !indexes.every((index) => index >= 0 && index < options.length)) return [];
@@ -226,6 +280,8 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
     if (!folded) return [];
     const exact = options.filter((option) => fold(option.label) === folded);
     if (exact.length === 1) return [exact[0].optionKey];
+    const opening = yesNoOption(options, folded);
+    if (opening) return [opening.optionKey];
     const answerTokens = folded.split(" ").filter(Boolean);
     if (answerTokens.some((token) => NEGATIONS.has(token))) return [];
     const meaningful = answerTokens.filter((token) => !GENERIC_TOKENS.has(token) && token.length >= 3);
@@ -234,10 +290,11 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
     // "estoy buscando un seguro" shares words with it and means the opposite.
     const affirmative = options.filter((option) => !coreTokens(option.label).some((token) => NEGATIONS.has(token)));
     const scored = affirmative.map((option) => {
-        const label = coreTokens(option.label);
+        const label = distinctiveTokens(coreTokens(option.label));
         const hits = label.filter((token) => meaningful.some((answer) => tokenMatches(answer, token))).length;
         return { option, score: label.length ? hits / label.length : 0 };
-    }).filter((entry) => entry.score > 0);
+        // In a long sentence, one word of a longer label is a coincidence: the classifier reads it.
+    }).filter((entry) => entry.score === 1 || (entry.score > 0 && meaningful.length <= 2));
     if (!scored.length) return [];
     if (question.answerKind === "multi_choice") return scored.map((entry) => entry.option.optionKey);
     const best = Math.max(...scored.map((entry) => entry.score));
@@ -299,6 +356,20 @@ export const namesOptionOnRoute = (tree: QualifyingTree, nodeKey: string, text: 
     return Boolean(question && matchMentionedOptionKey(question, text) !== null) || namesLaterOption(tree, nodeKey, text);
 };
 
+/** The message repeats an option the visitor already chose: «quiero cotizar» after choosing to quote. */
+export const repeatsChosenOption = (tree: QualifyingTree, state: QualifyingRuntimeState, text: string): boolean =>
+    (state.path ?? []).some((step) => {
+        const question = findQuestion(tree, step.nodeKey);
+        const optionKey = question ? matchMentionedOptionKey(question, text) : null;
+        return optionKey !== null && step.optionKeys.includes(optionKey);
+    });
+
+/** Some option of this question carries the whole word: «persona» in «Persona natural», never in «Personales». */
+export const optionSaysWord = (question: QualifyingQuestion, text: string): boolean => {
+    const word = fold(text).split(" ").pop() ?? "";
+    return orderedOptions(question).some((option) => fold(option.label).split(" ").includes(word));
+};
+
 const MAX_MENTIONS = 3;
 const MAX_MENTION_LENGTH = 200;
 const remember = (mentions: string[] | undefined, text: string): string[] => {
@@ -345,9 +416,16 @@ const noMatch = (
         return transition(tree, recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }),
             question.fallbackOutcome ?? "handoff", question.fallbackQuestionKey);
     }
-    if (state.attempts >= 1) return terminal(state, tree, "handoff", "no_match");
-    return decision("clarify", { ...state, attempts: 1 }, tree);
+    if (state.attempts < 1) return decision("clarify", { ...state, attempts: 1 }, tree);
+    // Twice with something that fits nothing: where the business said it should go. A blocking
+    // question is never skipped, and no configuration means a person.
+    const destination = question.fallbackOutcome;
+    if (question.isRequired || !destination || destination === "handoff") return terminal(state, tree, "handoff", "no_match");
+    return transition(tree, recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }),
+        destination, question.fallbackQuestionKey);
 };
+
+const ASKS_FOR_AMOUNT = /\b(?:cuant[oa]s?|edad|anos|valor|presupuesto|monto|precio|numero|cantidad|capacidad)\b/;
 
 const stepQualifyingTurn = (
     tree: QualifyingTree,
@@ -389,13 +467,19 @@ const stepQualifyingTurn = (
     const question = findQuestion(tree, current.nodeKey);
     if (!question) return terminal(current, tree, "handoff", "no_match");
     if (turn.intent === "information") return decision("answer_catalog", current, tree);
+    if (turn.notAnAnswer) return { ...decision("clarify", current, tree), messageKind: turn.notAnAnswer };
     const source = turn.source ?? "code";
 
     if (question.answerKind === "free_text") {
         const value = (turn.interpretedFreeText ?? turn.text).trim();
         if (!question.isRequired && /^(?:prefiero no(?: responder)?|no quiero responder|omitir|saltar|sin respuesta|no tengo|no aplica)$/i
             .test(fold(turn.text))) return noMatch(tree, current, question, turn.text);
-        if (value.length < 3 || /^\d$/.test(value)) return noMatch(tree, current, question, turn.text);
+        // A lone digit answers «¿Cuántas personas?», while in front of «Describa su necesidad» it is an
+        // option number typed by mistake. «Sí» and «no» can be real answers to an open question.
+        const countsAsNumber = /^\d+$/.test(value) && ASKS_FOR_AMOUNT.test(fold(question.question));
+        if (!countsAsNumber && ((value.length < 3 && !/^(?:si|no)$/.test(fold(value))) || /^\d$/.test(value))) {
+            return noMatch(tree, current, question, turn.text);
+        }
         const captures = question.captureVariable
             ? { ...current.captures, [question.captureVariable]: value }
             : current.captures;
@@ -405,10 +489,11 @@ const stepQualifyingTurn = (
 
     const options = selectedOptions(question, turn);
     if (!options.length) {
-        // Naming what comes later ("seguro médico" before saying what they want to do) or asking
-        // to book is not a wrong answer: it is kept and the question asked again, once per phrase.
-        const worthKeeping = turn.bookingRequest === true || namesLaterOption(tree, question.nodeKey, turn.text);
-        if (worthKeeping && !(current.mentions ?? []).includes(turn.text.trim().slice(0, MAX_MENTION_LENGTH))) {
+        // Naming what comes later ("seguro médico" before saying what they want to do) is not a wrong
+        // answer: it is kept and the question asked again, once per phrase. Asking to book never is,
+        // however many times: it used to end up handing off whoever insisted on booking (2026-11-05).
+        const repeated = (current.mentions ?? []).includes(turn.text.trim().slice(0, MAX_MENTION_LENGTH));
+        if (turn.bookingRequest === true || (namesLaterOption(tree, question.nodeKey, turn.text) && !repeated)) {
             return { ...decision("clarify", { ...current, mentions: remember(current.mentions, turn.text) }, tree), noted: true };
         }
         return noMatch(tree, current, question, turn.text);

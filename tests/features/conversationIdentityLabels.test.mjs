@@ -53,6 +53,40 @@ for (const flow of ['citas', 'reuniones']) {
         }
     });
 
+    test(`${flow}: «no me interesa» usa la plantilla del negocio, y lo demás no reprocha (2026-11-05)`, async () => {
+        const BS = String.fromCharCode(92);
+        // Forma literal del prompt publicado.
+        const prompt = `28. PLANTILLA_NO_INTERES\nCuándo se activa: x\n\nPlantilla:\nPLANTILLA_NO_INTERES\n⚠️ Apreciamos mucho su tiempo [nombre].${BS}n\nSi en otra ocasión desea conocer más sobre nuestros servicios, será un placer atenderle.${BS}n\nProdeseg siempre estará a su disposición.${BS}n\n\n\n29. PLANTILLA_NO_AYUDA\nzzz`;
+        const withPrompt = (runtime) => new AsyncFunction('$input', '$', nodes.get('QUALIFICATION_DIRECT_REPLY').parameters.jsCode)(
+            { first: () => ({ json: runtime }) },
+            lookup({ Variables: { organization_name: 'Prodeseg' }, RENDER_PROMPT_FROM_DB: { compiled_prompt: prompt } }),
+        ).then((items) => items[0].json.output);
+        assert.equal(await withPrompt({ action: 'declined_interest', leadName: 'ana' }),
+            'Apreciamos mucho su tiempo Ana.\n\nSi en otra ocasión desea conocer más sobre nuestros servicios, será un placer atenderle.\n\nProdeseg siempre estará a su disposición.');
+        assert.match(await withPrompt({ action: 'declined_interest' }), /^Apreciamos mucho su tiempo\.\n\nSi en otra/, 'sin nombre no deja un hueco');
+        assert.match(await directReply({ action: 'declined_interest' }), /^Apreciamos mucho su tiempo\. Si en otra/, 'sin plantilla, el texto de respaldo');
+        const later = await directReply({ action: 'postponed' });
+        assert.match(later, /Cuando guste/);
+        assert.doesNotMatch(later, /¿|\?/, 'no insiste');
+        const question = { text: '¿Qué le gustaría proteger?', options: ['Vehicular', 'Hogar'] };
+        assert.equal(await directReply({ action: 'no_booking_to_manage', question }),
+            'No veo ninguna reserva registrada en esta conversación.\n\n¿Qué le gustaría proteger?\n• Vehicular\n• Hogar');
+        assert.match(await directReply({ action: 'no_booking_to_manage', field: { question: '¿Me comparte su correo?' } }), /\n\n¿Me comparte su correo\?$/);
+        assert.match(await directReply({ action: 'no_booking_to_manage' }), /\n\n¿Desea agendar una o tiene alguna consulta\?$/);
+        for (const [messageKind, opening] of [['greeting', /^¡Hola! 😊 Con gusto seguimos\./], ['acknowledgement', /^Con gusto\. Para continuar:/],
+            ['data_ahead', /^Gracias\. Primero, para orientarle mejor:/], ['declines_person', /^De acuerdo, seguimos por aquí\./],
+            ['booking', /^Con gusto le ayudo a agendar\. Primero:/]]) {
+            const text = await directReply({ action: 'clarify', messageKind, question });
+            assert.match(text, opening, messageKind);
+            assert.doesNotMatch(text, /Disculpe|no logré/, `${messageKind}: no es una respuesta equivocada`);
+            assert.match(await directReply({ action: 'ask_field', messageKind, field: { question: '¿Su correo?' } }), opening, messageKind);
+        }
+        assert.match(await directReply({ action: 'clarify', question: { text: '¿Qué necesita?', options: [], answerKind: 'free_text' } }), /no logré entender su respuesta/,
+            'una pregunta abierta no tiene opciones que nombrar');
+        assert.match(await directReply({ action: 'offer_handoff', reason: 'complaint' }), /^Disculpe las molestias\./);
+        assert.match(await directReply({ action: 'offer_handoff', reason: 'doubt' }), /^Con gusto le ayudo a aclararlo\./);
+    });
+
     test(`${flow}: la bienvenida es la plantilla del negocio, para todos los negocios`, async () => {
         const BS = String.fromCharCode(92);
         const body = '👋 Bienvenido a Coriesgos.\n\nPara brindarle información detallada, necesitamos los siguientes datos:\n\n• Nombre y Apellido';
@@ -180,6 +214,18 @@ for (const flow of ['citas', 'reuniones']) {
         assert.deepEqual(offBack.labels_override, ['tiene_dudas', 'interesado'], 'sin retroceso');
         const offNoAplica = await run({ stage: 'off', action: 'disabled' }, ['interesado'], 'desinteresado');
         assert.deepEqual(offNoAplica.labels_override, ['desinteresado']);
+        // 2026-11-05: quien dice que no le interesa queda desinteresado, en cualquier etapa anterior a una persona.
+        for (const [status, labels] of [['active', ['solicita_informacion']], ['qualified', ['interesado']]]) {
+            const declined = await run({ stage: 'enforce', action: 'declined_interest', status }, labels);
+            assert.equal(declined.pipeline_stage, 'desinteresado', status);
+            assert.deepEqual(declined.labels_override, ['desinteresado'], status);
+        }
+        const declinedAfterPerson = await run({ stage: 'enforce', action: 'declined_interest', status: 'handoff' }, ['tiene_dudas', 'interesado']);
+        assert.deepEqual(declinedAfterPerson.labels_override, ['tiene_dudas', 'interesado'], 'ya hay una persona avisada');
+        const postponed = await run({ stage: 'enforce', action: 'postponed', status: 'qualified' }, ['interesado']);
+        assert.deepEqual(postponed.labels_override, ['interesado'], 'dejarlo para después no descarta a nadie');
+        const comesBack = await run({ stage: 'enforce', action: 'ask_field', status: 'qualified' }, ['desinteresado']);
+        assert.deepEqual(comesBack.labels_override, ['interesado'], 'si vuelve y califica, la etiqueta avanza');
         const offBackToInterest = await run({ stage: 'off', action: 'disabled' }, ['desinteresado'], 'interesado');
         assert.deepEqual(offBackToInterest.labels_override, ['interesado']);
         const offWelcome = await run({ stage: 'off', action: 'welcome' }, [], 'solicita_informacion');
@@ -387,7 +433,9 @@ for (const flow of ['citas', 'reuniones']) {
         '¿cuánto cuesta el seguro vehicular?', 'información del seguro médico', 'quiero un seguro para mi carro',
         '¿cuánto cuesta la cita?', 'qué seguros tienen', 'me llamo Ana Pérez', 'hola, ¿cubren hospitalización?',
         'buenas, quisiera más información', 'coordinar una reunión', 'Buenos días 😊', 'gracias', 'quiero cotizar', 'ok', '/start',
-        '/start hola', '/start Hola, estoy buscando un seguro', '/start quiero agendar una reunión'];
+        '/start hola', '/start Hola, estoy buscando un seguro', '/start quiero agendar una reunión',
+        'quiero cancelar mi cita', 'quiero cambiar la hora de mi reunión', 'necesito reagendar', 'no quiero cancelar la cita, quiero agendar',
+        'cancelar', 'quiero agendar otra cita y cancelar la anterior', 'cancelar mi seguro actual'];
     for (const flow of ['citas', 'reuniones']) {
         const nodes = load(flow);
         const advance = nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode;

@@ -1,14 +1,15 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { advanceQualifyingTurn, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
-import { interpretQualifyingMessage, planHandoffReentry, planRouteChange, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
+import { asksForPerson, fieldFillerKind, interpretQualifyingMessage, planHandoffReentry, planRouteChange, planVisitorTurn, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
+import { classifyVisitorMessage } from "../_shared/visitor-message.ts";
 import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
 import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
 import { computeFreeSlots, renderAvailabilityWindow, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
 import {
-    acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
-    wantsAnotherBooking, classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, titleCaseName,
+    acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, isComplaint, looksLikeInformationRequest,
+    wantsAnotherBooking, classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, standsAloneAsDoubt, titleCaseName,
     wantsToDeclineField, normalizePhone, withoutChannelCommand,
 } from "../_shared/qualification-intent.ts";
 
@@ -642,6 +643,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     ? text(body.interpretedFreeText, 500) : undefined,
             } : null;
             const globalIntent = classifyGlobalConversationIntent(message);
+            const visitorKind = classifyVisitorMessage(message);
             const { data: priorOffer, error: offerError } = await db.from("qualification_handoff_offers")
                 .select("message_id,offered_at").eq("organization_id", organizationId)
                 .eq("conversation_id", conversationId).maybeSingle();
@@ -660,9 +662,11 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
                 if (openRequestError) throw openRequestError;
                 // "No entiendo" in front of a filter question means the question needs
-                // explaining (2026-10-15), not that the visitor wants a person.
+                // explaining (2026-10-15), not that the visitor wants a person. "Tengo dudas" or
+                // "esto no sirve" do offer one: they used to count as a failed answer (2026-11-05).
                 doubtOnActiveQuestion = openRequest?.status === "active"
-                    && Boolean((openRequest.state as Record<string, unknown> | null)?.nodeKey);
+                    && Boolean((openRequest.state as Record<string, unknown> | null)?.nodeKey)
+                    && (looksLikeConfusion(message) || !standsAloneAsDoubt(message));
             }
             if (globalIntent === "human_doubt" && !doubtOnActiveQuestion) {
                 const { data: openRequest, error: openRequestError } = await db.from("qualification_requests")
@@ -681,9 +685,11 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     if (error) throw error;
                 }
                 return json({ stage, action: "offer_handoff", bookingAllowed: false,
+                    reason: isComplaint(message) ? "complaint" : "doubt",
                     duplicate: priorOffer?.message_id === messageId });
             }
-            if (offerRecent && /^(no|no gracias|prefiero seguir|sigamos)$/i.test(message.trim())) {
+            if (offerRecent && (/^(no|no gracias|no quiero|mejor no|ahora no|prefiero seguir|sigamos)$/i.test(message.trim())
+                || visitorKind === "declines_person")) {
                 await db.from("qualification_handoff_offers").delete()
                     .eq("organization_id", organizationId).eq("conversation_id", conversationId);
                 const { data: pending } = await db.from("qualification_requests").select("state,tree_snapshot")
@@ -694,6 +700,12 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 return json({ stage, action: "offer_declined", bookingAllowed: false,
                     question: question ? { text: question.question,
                         options: question.options.map((option: { label: string }) => option.label) } : null });
+            }
+            // The offer stood for the message right after it: a «sí» later on answers something else
+            // and used to hand the visitor off for the next 30 minutes (2026-11-05).
+            if (priorOffer && priorOffer.message_id !== messageId) {
+                await db.from("qualification_handoff_offers").delete()
+                    .eq("organization_id", organizationId).eq("conversation_id", conversationId);
             }
             // After a confirmed booking the request is closed ('reserved'). Follow-ups
             // (cancel, reschedule, questions, thanks) belong to the regular assistant,
@@ -793,6 +805,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     } : null,
                     selectedOptionKeys: decision.selectedOptionKeys,
                     captures: decision.state?.captures || {},
+                    messageKind: decision.messageKind,
                     bookingAllowed: false,
                 });
             };
@@ -830,6 +843,54 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 }
                 const request = opened?.request as RequestRow | undefined;
                 if (!request) throw new Error("No se pudo abrir la solicitud.");
+                // «Persona» answers a question that offers «Persona natural».
+                if (turn?.intent === "human_request" && globalIntent === "human_request"
+                    && !asksForPerson({ tree: request.tree_snapshot, state: request.state, message })) turn = null;
+                // Not interested, leaving it for later or moving a booking: answered the same way at
+                // every stage (docs/qualification/MAPA_DE_LA_CONVERSACION.md, 2026-11-05).
+                if (!turn && (visitorKind === "no_interest" || visitorKind === "postpone" || visitorKind === "manage_booking")) {
+                    const awaiting = request.status === "active"
+                        ? (request.state?.nodeKey ? "question" : request.early_capture_started ? "field" : "none")
+                        : request.status === "qualified" || request.status === "bypass"
+                            ? ((await leadFieldProgress(request)).nextField ? "field" : "booking")
+                            : "none";
+                    const plan = planVisitorTurn({ tree: request.tree_snapshot, state: request.state, message, awaiting });
+                    if (plan?.kind === "manage_booking") {
+                        const { data: bookings, error: bookingsError } = await db.from("scheduled_appointments").select("id")
+                            .eq("bre_project_id", projectId).eq("conversation_id", conversationId)
+                            .in("status", ["scheduled", "pending_payment"]).limit(1);
+                        if (bookingsError) throw bookingsError;
+                        if (bookings?.length) return json({ stage: "off", action: "disabled", reason: "manage_booking", bookingAllowed: null });
+                        // Still choosing a time: changing it is part of that conversation.
+                        if (awaiting !== "booking") {
+                            const pendingField = awaiting === "field" && (request.status === "qualified" || request.status === "bypass")
+                                ? await presentLeadStep(request) : null;
+                            const active = request.tree_snapshot.questions.find((item) => item.nodeKey === request.state?.nodeKey);
+                            return json({ stage, ...pendingField, requestId: request.id, status: request.status,
+                                action: "no_booking_to_manage", objective: request.objective, bookingAllowed: false,
+                                question: active ? { nodeKey: active.nodeKey, text: active.question,
+                                    options: active.options.map((option) => option.label), answerKind: active.answerKind } : null });
+                        }
+                    } else if (plan) {
+                        // Nothing moves and nothing is lost: if they come back, it continues where it was.
+                        // A request without state (bypass) has nothing to record: a null state would reopen it.
+                        let duplicate = false;
+                        if (request.state || request.status === "active") {
+                            const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
+                                p_request_id: request.id, p_message_id: messageId, p_expected_revision: request.revision,
+                                p_state: request.state, p_action: plan.kind, p_selected_option_keys: [], p_response_value: message,
+                            });
+                            if (commitError) throw commitError;
+                            if (committed?.status === "conflict") continue;
+                            duplicate = committed?.status === "duplicate";
+                        }
+                        const { data: nameRow } = await db.from("lead_request_values").select("field_value")
+                            .eq("request_id", request.id).eq("field_key", "full_name").maybeSingle();
+                        return json({ stage, requestId: request.id, status: request.status, action: plan.kind,
+                            objective: request.objective, bookingAllowed: false, duplicate,
+                            leadName: text(nameRow?.field_value, 80).split(/\s+/)[0] || null });
+                    }
+                }
                 if (request.status === "handoff") {
                     const { data: handled, error: handledError } = await db.from("qualification_turns")
                         .select("id").eq("request_id", request.id)
@@ -943,7 +1004,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 // the turn policy — otherwise "carro"/"veicular" never reached the classifier.
                 if (!turn && (request.status === "qualified" || request.status === "bypass"
                     || (request.early_capture_started && !request.state?.nodeKey))) {
-                    turn = { text: message, intent: looksLikeInformationRequest(message) ? "information" : "answer" };
+                    turn = { text: message, intent: looksLikeInformationRequest(message) || visitorKind === "objection" ? "information" : "answer" };
                 }
                 // First contact = the visitor has never received a message from the
                 // assistant in this conversation (n8n reads it from the chat memory).
@@ -1077,6 +1138,12 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                                 prompt: `¡Hola de nuevo! ${fieldQuestion(earlyField)}`,
                                 field: await presentField(request, earlyField) });
                         }
+                        if (!nameValue && !skip && fieldFillerKind({ message, customField: earlyField.fieldKey === "custom" })) {
+                            return json({ stage, requestId: request.id, action: "ask_field",
+                                fieldPrompt: "pending", bookingAllowed: false,
+                                field: await presentField(request, earlyField),
+                            });
+                        }
                         if (skip && requiredEarly) {
                             return json({ stage, requestId: request.id, action: "ask_field", bookingAllowed: false,
                                 prompt: requiredFieldExplanation(earlyField),
@@ -1158,6 +1225,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 }
                 if (request.status === "qualified" || request.status === "bypass") {
                     const { nextField, received, pending } = await leadFieldProgress(request);
+                    const fillerKind = nextField ? fieldFillerKind({ message, customField: nextField.fieldKey === "custom" }) : null;
+                    if (fillerKind) return json({ ...(await presentLeadStep(request)), messageKind: fillerKind });
                     const group = groupableFields(pending);
                     // Dos o más datos pendientes: se pidieron juntos y se leen juntos
                     // (2026-10-26). Con uno solo se sigue el camino de siempre (nombre por

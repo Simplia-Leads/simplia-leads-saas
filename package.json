@@ -21,7 +21,7 @@
     "email:evidence": "node --experimental-strip-types scripts/docs_generation/render_email_evidence.mjs",
     "email:auth:dry-run": "node scripts/deploy-auth-email-brand-v2.mjs dry-run",
     "email:n8n:dry-run": "node scripts/n8n_email_brand_v2.mjs dry-run",
-    "test:conversation": "node tests/conversation/units.test.mjs && node tests/conversation/goldens.test.mjs && node tests/conversation/invariants.test.mjs",
+    "test:conversation": "node tests/conversation/units.test.mjs && node tests/conversation/goldens.test.mjs && node tests/conversation/invariants.test.mjs && node tests/conversation/matrix.test.mjs",
     "test:unit": "node tests/features/leadFieldConditionsParity.test.mjs && node tests/features/onboardingSourceInput.test.mjs && npm run test:domain && npm run test:application && npm run test:features && npm run test:infrastructure && npm run test:conversation",
     "check": "npm run typecheck && npm run typecheck:functions && npm run typecheck:functions:full && npm run test:unit && npm run build",
     "typecheck:functions:all": "deno check supabase/functions/**/index.ts",

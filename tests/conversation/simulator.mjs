@@ -14,6 +14,7 @@ const shared = (name) => jiti(`../../supabase/functions/_shared/${name}.ts`);
 const engine = shared('qualifying-runtime');
 const policy = shared('qualification-turn-policy');
 const intent = shared('qualification-intent');
+const visitor = shared('visitor-message');
 const { leadFieldConditionMatches } = shared('lead-field-conditions');
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -78,6 +79,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
     const business = fixture.business ?? 'Negocio de prueba';
     const request = { status: 'active', state: null, turns: [] };
     let firstContact = true;
+    let offerPending = false;
     let modelCalls = 0;
     const askModel = async (input) => { modelCalls += 1; return model(input); };
     const commit = (state, action, keys = []) => {
@@ -106,13 +108,46 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             question: present(decision.question),
             handoffReason: decision.action === 'handoff' ? decision.state?.handoffReason : undefined,
             routeChangedTo,
+            messageKind: decision.messageKind,
             turn,
         };
     };
 
+    const fieldsPending = () => dataStep().fields.length > 0;
     // Mismo orden que la acción `advance` del runtime.
     const advance = async (message, firstKind) => {
         const globalIntent = intent.classifyGlobalConversationIntent(message);
+        const kind = visitor.classifyVisitorMessage(message);
+        const offerStood = offerPending;
+        const acceptedOffer = offerStood && intent.acceptsHumanHandoff(message);
+        const humanRequested = policy.asksForPerson({ tree, state: request.state, message }) || acceptedOffer;
+        const dataStage = request.status === 'qualified' || request.status === 'bypass';
+        const doubtOnQuestion = request.status === 'active' && request.state?.nodeKey
+            && (intent.looksLikeConfusion(message) || !intent.standsAloneAsDoubt(message));
+        if (globalIntent === 'human_doubt' && !doubtOnQuestion) {
+            if (request.status === 'handoff') return { status: 'handoff', action: 'answer_catalog' };
+            offerPending = true;
+            return { status: request.status, action: 'offer_handoff', reason: intent.isComplaint(message) ? 'complaint' : 'doubt' };
+        }
+        if (offerStood && (/^(no|no gracias|no quiero|mejor no|ahora no|prefiero seguir|sigamos)$/i.test(message.trim())
+            || kind === 'declines_person')) {
+            offerPending = false;
+            return { status: request.status, action: 'offer_declined', question: present(question(tree, request.state?.nodeKey)) };
+        }
+        offerPending = false;
+        if (!humanRequested && (kind === 'no_interest' || kind === 'postpone' || kind === 'manage_booking')) {
+            const awaiting = request.status === 'active' ? (request.state?.nodeKey ? 'question' : 'none')
+                : dataStage ? (fieldsPending() ? 'field' : 'booking') : 'none';
+            const plan = policy.planVisitorTurn({ tree, state: request.state, message, awaiting });
+            if (plan?.kind === 'manage_booking') {
+                if (awaiting !== 'booking') {
+                    return { status: request.status, action: 'no_booking_to_manage', question: present(question(tree, request.state?.nodeKey)) };
+                }
+            } else if (plan) {
+                if (request.state || request.status === 'active') commit(request.state, plan.kind);
+                return { status: request.status, action: plan.kind };
+            }
+        }
         if (request.status === 'handoff') {
             const lastHandoff = [...request.turns].reverse().find((turn) => turn.action === 'handoff');
             const plan = policy.planHandoffReentry({ tree, state: request.state, message, stuckNodeKey: lastHandoff?.before ?? null });
@@ -127,13 +162,20 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         if (request.status === 'active' && request.state?.nodeKey && intent.looksLikeConfusion(message)) {
             return { status: 'active', action: 'explain_question', question: present(question(tree, request.state.nodeKey)) };
         }
-        if (globalIntent === 'human_request') {
+        if (humanRequested) {
             const turn = { text: message, intent: 'human_request' };
             return respond(engine.advanceQualifyingTurn(tree, request.state, turn), turn);
         }
         const routeChange = policy.planRouteChange({ tree, state: request.state, message });
         if (routeChange) return respond(routeChange.decision, routeChange.turn, routeChange.label);
-        if (request.status === 'qualified' || request.status === 'bypass') return dataStep();
+        if (dataStage) {
+            const fillerKind = fieldsPending() ? policy.fieldFillerKind({ message, customField: false }) : null;
+            if (fillerKind) return { ...dataStep(), transition: false, messageKind: fillerKind };
+            if (intent.looksLikeInformationRequest(message) || kind === 'objection') {
+                return { status: request.status, action: 'answer_catalog', fields: dataStep().fields };
+            }
+            return dataStep();
+        }
         const opensWithGreeting = request.state === null && request.status === 'active'
             && (firstContact ? firstKind === 'greeting' : globalIntent === 'greeting');
         if (opensWithGreeting) {

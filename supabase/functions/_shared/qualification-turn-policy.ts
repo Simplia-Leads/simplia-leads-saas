@@ -5,15 +5,16 @@
 // and no cost. Fixes that were validated against one business kept breaking another
 // (N8N_WORKFLOW.md §78), so these rules must not depend on what a tree talks about.
 import {
-    MAX_HANDOFF_REOPENS, advanceQualifyingTurn, isOptionIndexAnswer, matchQualifyingOptionKeys,
-    namesLaterOption, namesOptionOnRoute, resolveReentry, resolveRouteChange,
+    MAX_HANDOFF_REOPENS, advanceQualifyingTurn, answersOptionExactly, isOptionIndexAnswer, matchQualifyingOptionKeys,
+    namesLaterOption, namesOptionOnRoute, optionSaysWord, repeatsChosenOption, resolveReentry, resolveRouteChange,
     type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn,
 } from "./qualifying-runtime.ts";
 import type { QualifyingAnswerKind, QualifyingTree } from "./qualifying-tree.ts";
 import {
-    acceptsAdvanceOffer, acceptsBookingConsent, classifyGlobalConversationIntent, looksLikeConfusion,
-    looksLikeInformationRequest, wantsToBook,
+    acceptsAdvanceOffer, acceptsBookingConsent, classifyGlobalConversationIntent, declinesPerson, isBarePersonRequest,
+    looksLikeConfusion, looksLikeInformationRequest, wantsToBook, wantsToDeclineField,
 } from "./qualification-intent.ts";
+import { classifyVisitorMessage } from "./visitor-message.ts";
 
 export interface QualifierModelInput {
     question: string;
@@ -26,6 +27,17 @@ export type AskQualifierModel = (input: QualifierModelInput) => Promise<Record<s
 
 const foldText = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+/** Asks for a person, except when the single word is an option of the question on screen («Persona natural»). */
+export const asksForPerson = ({ tree, state, message }: {
+    tree: QualifyingTree;
+    state: QualifyingRuntimeState | null;
+    message: string;
+}): boolean => {
+    if (classifyGlobalConversationIntent(message) !== "human_request") return false;
+    const shown = state?.status === "active" ? tree.questions.find((item) => item.nodeKey === state.nodeKey) : null;
+    return !(shown && shown.answerKind !== "free_text" && isBarePersonRequest(message) && optionSaysWord(shown, message));
+};
+
 export const interpretQualifyingMessage = async ({ tree, state, message, advanceOffered = false, askModel }: {
     tree: QualifyingTree;
     state: QualifyingRuntimeState | null;
@@ -34,9 +46,7 @@ export const interpretQualifyingMessage = async ({ tree, state, message, advance
     askModel: AskQualifierModel;
 }): Promise<QualifyingTurn> => {
     const folded = foldText(message);
-    if (classifyGlobalConversationIntent(message) === "human_request") {
-        return { text: message, intent: "human_request" };
-    }
+    if (asksForPerson({ tree, state, message })) return { text: message, intent: "human_request" };
     const question = state
         ? tree.questions.find((item) => item.nodeKey === state.nodeKey)
         : tree.questions.find((item) => item.isRoot);
@@ -65,7 +75,15 @@ export const interpretQualifyingMessage = async ({ tree, state, message, advance
         const doubt = (/[?¿]/.test(message) && looksLikeInformationRequest(message))
             || looksLikeConfusion(message)
             || /\b(?:que opciones|cuales son|como funciona|no se|no estoy segur\w*|cuanto (?:cuesta|vale|sale)|precios?)\b/.test(folded);
-        return { text: message, intent: doubt ? "information" : "answer" };
+        if (doubt) return { text: message, intent: "information" };
+        // An open question took anything as its answer: «hola» or «quiero agendar» were saved as the
+        // budget and it moved on (2026-11-05). «Sí» and «no» can be real answers here, and so can a name.
+        if (wantsToBook(message)) return { text: message, intent: "answer", notAnAnswer: "booking" };
+        const kind = classifyVisitorMessage(message);
+        if (kind === "greeting" || kind === "declines_person" || (kind === "acknowledgement" && !/^(?:si|sip|claro)\b/.test(folded))) {
+            return { text: message, intent: "answer", notAnAnswer: kind };
+        }
+        return { text: message, intent: "answer" };
     }
     // 0) A concrete question that merely mentions an option is answered first
     //    and the node stays active; a short reply naming it still picks it.
@@ -74,6 +92,12 @@ export const interpretQualifyingMessage = async ({ tree, state, message, advance
     }
     // A number answers nothing while the question has not been shown: show it.
     if (!state && isOptionIndexAnswer(message)) return { text: message, intent: "advance" };
+    // What is not an answer never reaches an option by resemblance and spends no attempt. The option
+    // itself still wins, so a business can have one called «Sí» or «Después».
+    const kind = state && !answersOptionExactly(question, message) ? classifyVisitorMessage(message) : null;
+    if (kind === "greeting" || kind === "acknowledgement" || kind === "declines_person") {
+        return { text: message, intent: "answer", notAnAnswer: kind };
+    }
     // 1) Deterministic: numbers, ordinals, exact or misspelt labels. No model.
     const matched = matchQualifyingOptionKeys(question, message);
     if (matched.length) return {
@@ -82,8 +106,18 @@ export const interpretQualifyingMessage = async ({ tree, state, message, advance
         selectedOptionKeys: matched,
         source: "code",
     };
-    // 2) A concrete question about the catalogue keeps the active node.
-    if (looksLikeInformationRequest(message)) return { text: message, intent: "information" };
+    // A number that is not on the list fits nothing: no model can make it fit.
+    if (state && isOptionIndexAnswer(message)) return { text: message, intent: "answer", selectedOptionKeys: [] };
+    // After the options, because a time can be an answer: «mañana» picks «Por la mañana» if it exists.
+    if (kind === "objection") return { text: message, intent: "information" };
+    if (kind === "data_ahead") return { text: message, intent: "answer", notAnAnswer: kind };
+    // Repeating what they already chose is not a wrong answer to this question.
+    if (state && repeatsChosenOption(tree, state, message)) return { text: message, intent: "answer", notAnAnswer: "acknowledgement" };
+    // 2) A concrete question about the catalogue keeps the active node, and so does «tengo dudas sobre el
+    //    seguro»: only a doubt with nothing else in it offers a person.
+    if (looksLikeInformationRequest(message) || classifyGlobalConversationIntent(message) === "human_doubt") {
+        return { text: message, intent: "information" };
+    }
     // 3) Naming something a later question asks, or asking to book, is kept without guessing what
     //    it means for this question. A model reading "seguro médico" against "cotizar / asesoría"
     //    picked one at random (2026-11-04, PRODESEG, conversation 8).
@@ -115,7 +149,41 @@ export const interpretQualifyingMessage = async ({ tree, state, message, advance
         : { text: message, intent: "answer", selectedOptionKeys: [] };
 };
 
-const DECLINES_HUMAN = /\bno\s+(?:quiero|queria|queiro|necesito|deseo|quise|pedi)\b.{0,25}\b(?:asesor\w*|ayuda|persona|humano|agente|que me (?:llamen|contacten|escriban))\b|\bprefiero (?:seguir|continuar)\b|\b(?:sigamos|continuemos) (?:aqui|aca|por aqui)\b/;
+/**
+ * Why this message is not the value of a pending lead field: a thank-you used to be saved as the city
+ * (2026-11-05). «Sí» can still answer a field the business wrote itself («¿Tiene seguro actualmente?»),
+ * never the name, phone, email or city.
+ */
+export const fieldFillerKind = ({ message, customField }: { message: string; customField: boolean }): string | null => {
+    const kind = classifyVisitorMessage(message);
+    if (kind === "greeting" || kind === "declines_person") return kind;
+    if (wantsToBook(message)) return "booking";
+    return kind === "acknowledgement" && !(customField && /^(?:si|sip|claro)\b/.test(foldText(message).trim())) ? kind : null;
+};
+
+export type VisitorTurnPlan = { kind: "declined_interest" } | { kind: "postponed" } | { kind: "manage_booking" };
+
+/**
+ * Messages answered the same way at every stage, before anything else reads them. `awaiting` is what
+ * the conversation is waiting for: a refusal to give a field belongs to that field, and a bare «no»
+ * while choosing a time rejects that time, not the booking.
+ */
+export const planVisitorTurn = ({ tree, state, message, awaiting }: {
+    tree: QualifyingTree;
+    state: QualifyingRuntimeState | null;
+    message: string;
+    awaiting: "question" | "field" | "booking" | "none";
+}): VisitorTurnPlan | null => {
+    const question = state?.status === "active" ? tree.questions.find((item) => item.nodeKey === state.nodeKey) : null;
+    if (question && question.answerKind !== "free_text" && answersOptionExactly(question, message)) return null;
+    const kind = classifyVisitorMessage(message);
+    if (kind === "manage_booking") return { kind: "manage_booking" };
+    if (kind !== "no_interest" && kind !== "postpone") return null;
+    const bareNo = /^(?:no|nop|nel)$/i.test(message.trim());
+    if (awaiting === "field" && wantsToDeclineField(message)) return null;
+    if (bareNo && (awaiting === "booking" || question?.answerKind === "free_text")) return null;
+    return { kind: kind === "no_interest" ? "declined_interest" : "postponed" };
+};
 
 export type HandoffPlan =
     /** The handoff stands: keep answering, booking stays blocked. */
@@ -146,7 +214,7 @@ export const planHandoffReentry = ({ tree, state, message, stuckNodeKey = null }
 }): HandoffPlan => {
     if (classifyGlobalConversationIntent(message) === "human_request") return { kind: "stay" };
     const asksToBook = wantsToBook(message);
-    const declinesHuman = DECLINES_HUMAN.test(foldText(message));
+    const declinesHuman = declinesPerson(message);
     const target = resolveReentry(tree, state, stuckNodeKey);
     const reason = state?.handoffReason;
     const namesRoute = !asksToBook && !declinesHuman && Boolean(target?.nodeKey)

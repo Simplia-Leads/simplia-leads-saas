@@ -3,13 +3,52 @@ export type GlobalConversationIntent = "human_request" | "human_doubt" | "greeti
 const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+// «No quiero asesoría, quiero cotizar» is about the service, so «asesor» stops at the person.
+const DECLINES_PERSON = /\b(?:no|ni|tampoco)\s+(?:me\s+)?(?:quiero|queria|queiro|quisiera|necesito|deseo|quise|pedi|busco|hace falta)\b.{0,30}\b(?:asesor(?:a|es)?|ayuda|persona|alguien|nadie|humano|agente|ejecutivo|que me (?:llamen|contacten|escriban))\b|^(?:prefiero\s+(?:seguir|continuar)|sigamos|continuemos)(?:\s+(?:aqui|aca|por aqui|por aca|contigo|con usted|asi))?$/;
+
+/** «No quiero un asesor», «prefiero seguir por aquí». Read as asking for one until 2026-11-05. */
+export const declinesPerson = (message: string): boolean => DECLINES_PERSON.test(fold(message));
+
+const BARE_PERSON = /^(?:con\s+)?(?:una?\s+)?(?:persona|humano|agente|ejecutivo)$/;
+/** One word and nothing else: it asks for a person, unless the question on screen offers «Persona natural». */
+export const isBarePersonRequest = (message: string): boolean => BARE_PERSON.test(fold(message));
+
+// Whole-message only: «esto no sirve» is about us, «mi sistema no funciona» is what the visitor needs.
+const COMPLAINT = /^(?:(?:pero|es que|ya|oye|oiga|bueno)\s+)*(?:(?:esto|eso|usted|ustedes|tu|(?:este|el|su|tu)\s+(?:chat|bot|asistente|servicio))\s+)?no\s+(?:sirve\w*|funciona\w*|me\s+(?:ayuda\w*|responde\w*|entiende\w*|sirve\w*|atiende\w*))(?:\s+(?:para nada|nada|de nada|bien|gracias))?$|^(?:(?:que|muy|esto es|es|son|un|una|el|su)\s+)*(?:pesim[oa]s?(?:\s+(?:servicio|atencion|bot|chat|asistente))?|mal servicio|mala atencion|estafa)$|^estoy\s+(?:molest[oa]|hart[oa]|enojad[oa])(?:\s+con\s+(?:esto|ustedes|usted|el servicio))?$|^que mal$/;
+const STANDALONE_DOUBT = /^(?:(?:hola|bueno|pues|es que|la verdad|ok|ya|disculpe|disculpa)\s+)*(?:tengo\s+(?:(?:muchas|unas|algunas|una|varias)\s+)?dudas?|necesito\s+(?:una\s+)?ayuda|ayuda|estoy\s+confundid[oa])(?:\s+(?:por favor|porfa|gracias))?$/;
+
+export const isComplaint = (message: string): boolean => COMPLAINT.test(fold(message));
+
+/**
+ * A doubt or complaint with nothing else in it. Only this offers a person in front of a question: in
+ * «necesito ayuda con un seguro vehicular» the visitor is answering it.
+ */
+export const standsAloneAsDoubt = (message: string): boolean => {
+    const value = fold(message);
+    return STANDALONE_DOUBT.test(value) || COMPLAINT.test(value);
+};
+
+// «Cancelar» alone is about a booking; «cancelar mi seguro actual» is about something else.
+const BOOKING_CHANGE = /\b(?:reagend\w*|reprogram\w*)\b|\b(?:cancel\w*|anul\w*|pospon\w*|cambi\w*|mover|modific\w*)\b.{0,25}\b(?:hora|fecha|dia|cita|reunion|reserva|turno)\b|^(?:(?:quiero|quisiera|necesito|deseo|me gustaria|voy a|puedo)\s+)?(?:cancel\w*|anul\w*)(?:\s+(?:eso|esto|todo|por favor|porfa|gracias))?$/;
+const KEEPS_BOOKING = /\bno\s+(?:quiero|deseo|voy a)\s+(?:cancel|anul|reagend|reprogram|pospon|cambi|mover|modific)/;
+
+/** Cancelling or moving a booking. Mentions a «cita», so it used to read as asking for one. */
+export const managesBooking = (message: string): boolean => {
+    const value = fold(message);
+    return BOOKING_CHANGE.test(value) && !KEEPS_BOOKING.test(value);
+};
+
 /** Explicit requests take precedence over a pending question or lead field. */
 export const classifyGlobalConversationIntent = (message: string): GlobalConversationIntent => {
-    const value = fold(message);
+    if (declinesPerson(message)) return "other";
+    // «Para otra persona» says who it is for, not that they want to talk to someone.
+    const value = fold(message).replace(/\bpara\s+(?:otra|una|esa|mi)\s+persona\b/g, " ").replace(/\s+/g, " ").trim();
     if (/\b(?:habl\w*|ahb\w*|ablar|convers\w*|contact\w*|pas\w*|comunic\w*|atend\w*)\b.{0,35}\b(?:asesor(?:a|es)?|persona|alguien|humano|agente|ejecutivo)\b/.test(value)
         || /\b(?:quiero|necesito|prefiero)\b.{0,25}\b(?:asesor(?:a|es)?|persona|alguien|humano|agente)\b/.test(value)
-        || /\b(?:y mi asesor|donde esta mi asesor)\b/.test(value)) return "human_request";
-    if (/\b(?:tengo dudas|no entiendo|no comprendo|necesito ayuda|estoy confundid\w*)\b/.test(value)) return "human_doubt";
+        || /\b(?:y mi asesor|donde esta mi asesor)\b/.test(value)
+        || BARE_PERSON.test(value)) return "human_request";
+    if (/\b(?:tengo dudas|tengo una duda|no entiendo|no comprendo|necesito ayuda|estoy confundid\w*)\b/.test(value)
+        || standsAloneAsDoubt(value)) return "human_doubt";
     if (/^(?:h+o+l+a+|h+o+a+|o+l+a+|buenas?|buenos dias|buenas tardes|buenas noches|hey|saludos)(?:\s+(?:que tal|buen dia))?$/.test(value)) return "greeting";
     return "other";
 };
@@ -46,7 +85,7 @@ const BOOKING_WANT = /\b(?:quiero|quisiera|necesito|deseo|gustaria|puedo|podria|
 export const classifyFirstMessage = (message: string): FirstMessageKind => {
     const value = fold(withoutChannelCommand(message)).replace(/\bh?o+l+a+s?\b/g, "hola").replace(/\s+/g, " ").trim();
     if (!value) return "greeting";
-    if (BOOKING_VERB.test(value) || BOOKING_WANT.test(value)) return "booking";
+    if ((BOOKING_VERB.test(value) || BOOKING_WANT.test(value)) && !(BOOKING_CHANGE.test(value) && !KEEPS_BOOKING.test(value))) return "booking";
     const tokens = value.split(" ");
     if (tokens.length <= 12 && tokens.every((token) => OPENER_WORDS.has(token))) return "greeting";
     const core = value
@@ -62,6 +101,7 @@ export const classifyFirstMessage = (message: string): FirstMessageKind => {
  */
 export const wantsToBook = (message: string): boolean => {
     const value = fold(message);
+    if (managesBooking(message)) return false;
     return classifyFirstMessage(message) === "booking"
         || /\ba[gjh]e?n?d[aeo]\w*/.test(value)
         || /\b(?:quiero|quisiera|necesito|deseo|puedo|podria)\b.{0,20}\b(?:cita|reunion|turno)\b/.test(value);
