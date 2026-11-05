@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versión** | 1.4 |
+| **Versión** | 1.5 |
 | **Fecha** | 2026-11-05 |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
@@ -284,9 +284,16 @@ su zona horaria.
 
 ## 11. Horario de atención
 
-Fuera del horario de Asistente de Ventas → Disponibilidad, n8n corta el flujo sin
-responder (`activation schedule`). Para probar de noche hay que ampliar el horario
-temporalmente y restaurarlo.
+Fuera del horario de Asistente de Ventas → Disponibilidad, n8n corta el flujo antes de
+llegar al modelo (`activation schedule`), pero el cliente ya no se queda sin respuesta
+(2026-11-05): recibe un aviso con la hora en que le responderán, una vez cada 12 horas
+por conversación, y el lead aparece en «Leads para atender» (`OUT_OF_HOURS_NOTICE`). No
+hay aviso con el asistente apagado ni con una persona atendiendo. Al abrir, nadie le
+responde solo: el asistente sigue cuando el cliente vuelve a escribir, o lo atiende una
+persona. Qué pasa cuando falla el modelo o el audio está en el
+[mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
+
+Para probar de noche hay que ampliar el horario temporalmente y restaurarlo.
 
 ## 12. Estado por negocio (actualizado 2026-10-22)
 
@@ -423,3 +430,29 @@ Cómo actúa hoy el asistente al agendar, tras el QA en vivo por el widget de Ch
 - La reserva guarda el motivo en `metadata.calendar_error` y la app muestra un aviso fijo (barra roja y alerta en `/integraciones`) hasta que el negocio reconecte la cuenta o la desconecte.
 
 **El negocio puede desconectar su correo y su calendario desde la app** (`/integraciones` → Correo y Calendario → «Desconectar correo y calendario»). Se borran las credenciales de ese proveedor y el asistente sigue funcionando en modo «sin correo». **La clave de OpenAI del asistente no se puede quitar**: sin ella no hay asistente. Si desconecta Gmail y mantiene Outlook, Outlook pasa a ser el proveedor activo.
+
+## 20. Cuánto tarda en responder (medido el 2026-11-05)
+
+La espera de agrupación no es todo el tiempo. Un mensaje real de PRODESEG, con 20 segundos
+configurados, recibió respuesta a los **48 segundos**:
+
+| Tramo | Tiempo |
+|---|---|
+| De Chatwoot a n8n, pasando por nuestra cola | ~5 s |
+| n8n hasta la espera: negocio, firma, horario y guardar el mensaje | 5.7 s |
+| **Espera de agrupación**, la que configura el negocio | 20 s |
+| Historial, prompt y motor de calificación | 12.4 s |
+| Modelo | 2.3 s |
+| Guardar y recortar la respuesta, hasta el primer envío | 3 s |
+| **Primera respuesta** | **~48 s** |
+
+- **Bajar la espera reduce el tiempo uno a uno,** pero con muy poca espera los mensajes
+  seguidos del cliente se responden por separado.
+- **El modelo casi no pesa.** Cambiar de modelo no lo arregla.
+- **Los otros ~26 segundos están repartidos en muchos nodos de n8n.** El más lento es
+  `QUALIFICATION_RUNTIME_ADVANCE` (4 s). No hay un solo cuello de botella, y reducirlos es
+  un trabajo aparte que no se ha hecho.
+- **Lo que n8n hace después de responder** (etiquetas, puntaje, reservas) no retrasa la
+  respuesta, aunque alargue la ejecución.
+- Es una sola medición con desglose completo. Cambia con la carga y con lo que escriba el
+  cliente. Para repetirla, lee `runData` de la ejecución en la API de n8n.

@@ -1,0 +1,34 @@
+--- La acción nueva
+OK   sin el secreto se rechaza
+OK   un tipo inventado se rechaza
+--- Fuera de horario: un aviso por conversación
+OK   el primer mensaje avisa  → {"http":200,"ok":true,"notify":true}
+OK   el segundo ya no  → {"http":200,"ok":true,"notify":false}
+OK   queda una sola fila  → 1
+OK   aparece en la lista como fuera de horario  → out_of_hours
+--- Fallo del modelo o del audio
+OK   el fallo del modelo siempre registra
+OK   cada fallo queda registrado  → 2
+OK   la clave no se guarda  → Incorrect API key provided: [clave] You can find your API key
+OK   aparece en la lista  → assistant_failed
+OK   el audio también  → assistant_failed
+OK   los fallos van antes que fuera de horario  → ["assistant_failed","assistant_failed","out_of_hours"]
+--- Si el asistente vuelve a responder (un turno del motor)
+OK   la conversación entra al motor  → {"http":200,"stage":"enforce","action":"answer_catalog"}
+OK   con solicitud abierta, el fallo manda  → assistant_failed
+      (siguió el motor: ask; turnos {"turns":2,"field_turns":1})
+--- Si alguien le responde al cliente (conversación real del negocio de prueba)
+OK   hay una conversación real para probar  → {"id":"83","ultimoMensaje":"2026-11-05 03:45:57+00","ultimoTurno":"2026-11-05 03:32:01.199703+00"}
+OK   salió un mensaje 5 min después: ya no figura como fallo  → null
+OK   el aviso del propio incidente (10 s) no cuenta como respuesta  → assistant_failed
+OK   sin nada después sigue en la lista  → assistant_failed
+--- Quién puede leer
+OK   el dueño solo ve las de su negocio  → [6]
+OK   anon no lee y authenticated no escribe  → {"anon_select":false,"auth_select":true,"auth_insert":false}
+OK   el dueño no pertenece al otro negocio  → {"member":false}
+--- Campaña de seguimiento
+OK   interesado está en el valor por defecto  → ARRAY['bienvenida'::text, 'solicita_informacion'::text, 'interesado'::text]
+OK   no se encendió para nadie  → 0
+OK   no queda nada de la prueba  → {"incidents":0,"requests":0,"notices":0}
+
+TODO BIEN

@@ -1,0 +1,30 @@
+Hoy en Guayaquil: thursday, 2:44:08 p. m.
+
+--- Test 3 (citas)
+      conversación 76; primera respuesta a los 20 s
+OK   el cliente recibe el aviso  → Gracias por escribirnos. En este momento estamos fuera de horario. Le responderemos a partir de mañana a las 06:00.
+OK   dice la hora correcta de apertura
+OK   el segundo mensaje no recibe otro aviso  → 1
+OK   el motor no se ejecutó: el flujo cortó antes del modelo  → 0
+OK   los dos mensajes llegaron a n8n  → 2
+OK   una sola fila de incidente  → 1
+OK   no saltó ninguna alerta técnica  → 0
+OK   aparece en «Leads para atender»  → out_of_hours
+OK   el horario quedó exactamente como estaba  → {"enabled":true,"start":"06:00:00","end":"23:59:00"}
+      conversación de prueba resuelta: HTTP 200
+
+--- testpayhone (reuniones)
+      conversación 36; primera respuesta a los 14 s
+OK   el cliente recibe el aviso  → Gracias por escribirnos. En este momento estamos fuera de horario. Le responderemos a partir de hoy a las 23:30.
+OK   dice la hora correcta de apertura
+OK   el segundo mensaje no recibe otro aviso  → 1
+OK   el motor no se ejecutó: el flujo cortó antes del modelo  → 0
+OK   los dos mensajes llegaron a n8n  → 2
+OK   una sola fila de incidente  → 1
+OK   no saltó ninguna alerta técnica  → 0
+OK   aparece en «Leads para atender»  → out_of_hours
+OK   el horario quedó exactamente como estaba  → {"enabled":true,"start":"09:00:00","end":"23:00:00"}
+      conversación de prueba resuelta: HTTP 200
+OK   no queda ningún incidente de prueba  → 0
+
+TODO BIEN

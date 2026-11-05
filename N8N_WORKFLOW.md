@@ -3917,3 +3917,37 @@ El resto vive en el motor: `planHandoffReentry` (también cubre a los descartado
 **Comprobado:** `scripts/qa/ui-smoke-lead-card.mjs` en producción, como el dueño de Prodeseg Test y sin cambiar datos, con la lista, la ficha, el recorrido, el enlace del correo y el teléfono (`docs/qa/evidencia_mapa_conversacion_2026-11-05/fase3_capturas/`). Las funciones nuevas se probaron con datos reales de 4 negocios.
 
 **Desplegado:** migración `20261105140000`, `qualification-handoff-dispatcher` v6, `cron-heartbeat-monitor` v23, frontend y ambos workflows. Commit `32adca9`.
+
+**Fase 4, desplegada.** Que ningún cliente se quede sin respuesta. `scripts/n8n_no_customer_left_2026-11-05.mjs`, marca `NO_CUSTOMER_LEFT_2026_11_05`, migraciones `20261105150000` y `20261105160000`:
+
+| Nodo | Cambio |
+|---|---|
+| `BOT_PARSE_RESPONSE` | Si OpenAI rechaza la petición o responde vacío, escribe al cliente y registra `model_failed` antes de lanzar el error |
+| `ASSISTANT_FAILURE_NOTICE` (nuevo) | Salida de error de `BOT_OPENAI_CHAT`: lo mismo cuando la llamada ni siquiera responde |
+| `AUDIO_FAILURE_NOTICE` (nuevo) | Salida de error de `Download Audio1` y `BOT_WHISPER_TRANSCRIBE`: le pide que lo escriba y registra `audio_failed` |
+| `OUT_OF_HOURS_NOTICE` (nuevo) | Rama falsa de `Does it meet the schedule?`, junto al NoOp. Calcula la próxima apertura y avisa solo si el motor responde `notify: true` |
+
+Todos registran con `record_assistant_incident` en `qualification-runtime-api`, que va antes de leer la etapa del motor para que también aplique a un negocio sin versión publicada. `Agent?` y `activation schedule` no cambiaron.
+
+**Por qué el error sigue su curso:** los nodos vuelven a lanzarlo para que `Technical Support Simplia Leads` avise a Simplia. `continueRegularOutput` sigue vetado, porque enmascararía el fallo. **Una ejecución fallida no se reintenta,** así que no hay disculpas repetidas: la cola durable solo reintenta si n8n no acepta el evento, y el `Webhook` responde al recibir (`onReceived`).
+
+**Hallazgos al construirlo:**
+
+- **La primera versión de `leads_to_attend` marcaba de más.** Soltaba el incidente solo con un turno posterior en `qualification_turns`, pero la etapa de datos escribe en `qualification_field_turns` y tras reservar no se escribe nada. Un lead ya atendido habría seguido como «El asistente no pudo responder» hasta 3 días. Ahora mira `cw.messages_v2`: un mensaje saliente después del incidente, con 30 segundos de margen para no contar el aviso mismo (`20261105160000`).
+- **El aviso mandaba a la pestaña equivocada.** La clave de OpenAI está en «Cuenta y objetivo», no en «Disponibilidad». Hay una prueba que lo vigila. `CLAUDE.md` decía lo mismo desde que se movió.
+- **«Ya lo estamos revisando» prometía de más.** Ahora dice que Simplia recibió el aviso, que es lo que se sabe.
+- **Las pruebas que compilan `BOT_PARSE_RESPONSE` entero deben usar `AsyncFunction`.** Ahora tiene `await` en su nivel superior, que n8n permite, y `new Function` lo rechaza.
+- **Tiempo de respuesta:** 48 segundos con 20 de espera. El modelo son 2. Desglose en el manual §20.
+
+**Trampa de esta sesión:** un reemplazo que contenía `$'` en `String.replace` insertó el final del archivo en mitad de `bookingGuards.test.mjs`, porque ese es un patrón especial. Usa una función como reemplazo, o `Edit`.
+
+**Comprobado en vivo, sin modelo:**
+
+- **Motor y base:** 24 comprobaciones sobre el aviso único, el enmascarado de la clave, la lista, la señal de «alguien ya respondió» con una conversación real y la lectura por negocio: `docs/qa/evidencia_mapa_conversacion_2026-11-05/fase4_motor_vivo.txt`.
+- **Nodos reales de n8n:** en Test 3 (citas) y testpayhone (reuniones), con el horario cerrado un momento y mensajes por el widget real. Llega un aviso con la hora correcta, el segundo mensaje no recibe otro, el motor no corre y no salta ninguna alerta. Los horarios quedaron como estaban: `fase4_horario_n8n_vivo.txt`.
+- **App:** `scripts/qa/ui-smoke-assistant-incident.mjs`, como el dueño de Prodeseg Test, en escritorio y teléfono, y sin aviso en una prueba gratuita: `fase4_aviso_app.txt` y `fase4_capturas/`.
+- **PRODESEG real:** un mensaje «Prueba 2» de un tercero, ya con este despliegue, se respondió bien.
+
+**Sin comprobar en vivo:** las ramas de fallo del modelo y del audio. Sus nodos corren en `tests/features/noCustomerLeft.test.mjs` con el código real y la red simulada, pero provocar el fallo en vivo exige una clave inválida y dispara la alerta real a Simplia. Va en la prueba final, que necesita aprobación.
+
+**Desplegado:** `qualification-runtime-api` v42, citas 192 nodos y reuniones 194, migraciones y frontend. Commits `21ce3e6` y `b92609b`.

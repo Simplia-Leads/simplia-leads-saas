@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versión** | 1.1 |
+| **Versión** | 1.2 |
 | **Fecha** | 2026-11-05 |
 | **Alcance** | Motor de calificación, política de turnos y nodos de n8n de citas y reuniones |
 | **Dónde corre** | `npm run test:conversation`, dentro de `npm run check`. Sin modelo, sin base de datos y sin costo |
@@ -57,6 +57,8 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 20. Un descartado puede elegir otra opción, y nunca se le promete que alguien coordinará.
 21. Tras reservar, solo pedir agendar, otro producto o una persona abren solicitud, y esta hereda solo los datos generales.
 22. Lo que el cliente da antes de tiempo no se le vuelve a pedir, y un dato que el negocio no pide no se guarda.
+23. Si falla el modelo o el audio, el cliente recibe una respuesta, queda el incidente y el error sigue su curso, para que Simplia reciba su alerta (`tests/features/noCustomerLeft.test.mjs`).
+24. Fuera de horario sale un solo aviso con la hora real de apertura, y ninguno con el asistente apagado o con una persona atendiendo (misma prueba).
 
 ## Cómo se usa
 
@@ -91,6 +93,7 @@ El simulador guarda en memoria los datos adelantados y `book()` da por hecha una
 |---|---|
 | `scripts/n8n_guarded_deploy.mjs` | Se detiene si lo vivo + el parche no da lo versionado o si tocaría sticky notes. Guarda respaldo, aplica, vuelve a leer. Con `--restore=<respaldo> --apply` vuelve atrás |
 | `conversation_health_findings()` + `cron-heartbeat-monitor` | Una vez al día avisa a Simplia de lo que degrada una conversación sin dar error: avisos sin destinatario, retomadas que vuelven a derivar, preguntas repetidas y confirmaciones sin reserva (el asistente dijo «registrada» y no hay fila en `scheduled_appointments`) |
+| `assistant_incidents` + `AssistantIncidentBanner` | Lo que el asistente no pudo responder llega al negocio: aviso en la app y motivo en «Leads para atender». Un incidente deja de contar en cuanto alguien le responde al cliente |
 | `path[].source` en el estado | Cada paso del recorrido guarda si lo decidió el código (`code`), lo que el cliente dijo antes (`mention`) o el modelo (`model`) |
 
 ## Siguiente paso, sin construir

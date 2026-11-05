@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versión** | 1.0 |
+| **Versión** | 1.1 |
 | **Fecha** | 2026-11-05 |
 | **Alcance** | Todos los negocios, citas y reuniones. Motor de calificación y nodos directos de n8n |
 | **Dónde se comprueba** | `tests/conversation/matrix.test.mjs`, dentro de `npm run check`. Sin modelo y sin costo |
@@ -132,6 +132,27 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 - Si eligió una opción configurada para derivar.
 - Tras dos respuestas sin relación, cuando el negocio no configuró otro destino. **Si lo configuró, se respeta:** seguir con otra pregunta, calificar o descartar. Una pregunta bloqueante nunca se salta. Hasta el 2026-11-05 este ajuste no se aplicaba y siempre derivaba.
 
+## Cuando algo falla o el negocio está cerrado
+
+**Un cliente nunca se queda sin respuesta, y el negocio se entera.** Antes, si fallaba el modelo o la transcripción, o si escribía fuera de horario, el cliente no recibía nada y el aviso solo le llegaba a Simplia.
+
+| Qué pasa | Qué recibe el cliente | Qué queda |
+|---|---|---|
+| OpenAI rechaza la petición (sin saldo, clave inválida) o responde vacío | «Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.» | Incidente `model_failed`, aviso en la app y motivo en «Leads para atender». Simplia recibe su alerta de siempre |
+| La llamada a OpenAI ni siquiera responde | Lo mismo | Igual |
+| No se puede descargar o transcribir un audio | «Disculpe, no pude escuchar su audio. ¿Me lo puede escribir, por favor?» | Incidente `audio_failed`, y lo demás igual |
+| Escribe fuera del horario configurado | «Gracias por escribirnos. En este momento estamos fuera de horario. Le responderemos a partir de mañana a las 09:00.» Una vez cada 12 horas por conversación | Incidente `out_of_hours` y motivo en «Leads para atender». Sin alerta: no es un fallo |
+
+**Sin aviso de horario** con el asistente apagado (`bot_disabled`) o con una persona atendiendo (`agente`). Un negocio sin horario configurado nunca llega a esa rama. Si ningún día abre, dice «en cuanto estemos disponibles» en vez de inventar una hora.
+
+**El aviso en la app** (`AssistantIncidentBanner`) lo ve quien administra el negocio, durante 24 horas, y dice qué hacer según la causa: recargar su cuenta de OpenAI, revisar la clave en Asistente de Ventas → Cuenta y objetivo, o que Simplia ya recibió el aviso. No aparece en la prueba gratuita, porque la clave es de Simplia y el negocio no podría hacer nada.
+
+**El error sigue su curso a propósito.** Los nodos avisan al cliente, registran y vuelven a lanzar el error, para que el flujo de soporte técnico alerte a Simplia. `continueRegularOutput` enmascararía el fallo. Si Chatwoot tampoco responde, el registro y la alerta salen igual.
+
+**La clave no se guarda.** El mensaje de OpenAI puede traer parte de ella, así que `record_assistant_incident` enmascara cualquier `sk-…`. Los incidentes se borran a los 30 días.
+
+**Campaña de seguimiento:** `interesado` entra en las etapas por defecto de quien la encienda. No se enciende sola, porque consume mensajes del negocio.
+
 ## Qué ve el negocio
 
 Lo que el asistente recopila llega a la app. **No hay correos nuevos:** con muchos leads, un correo por cada uno sería ruido. Los dos que ya existen (derivación y reserva) ganan un botón «Ver datos del lead», que abre esa conversación con la ficha a la derecha.
@@ -143,22 +164,29 @@ Lo que el asistente recopila llega a la app. **No hay correos nuevos:** con much
 | **Leads para atender**, en Seguimiento | Quién necesita a una persona, por qué, desde cuándo y qué hacer con él | Administrador: todos. Asesor: los asignados a él o de los productos que atiende |
 | **Dónde se quedan los leads**, en Seguimiento | Por pregunta, en 30 días: cuántos llegaron, cuántos no respondieron y cuántos pasaron a una persona. Resalta desde el 50 %, con al menos 5 leads | Administrador |
 | **Avisos en el editor de preguntas** | Una opción que pasa a una persona sin pedir datos, o una opción sin datos propios cuando las demás los tienen. No impiden guardar | Quien edita |
+| **Aviso en la app** | El asistente no pudo responder en las últimas 24 horas, y qué hacer | Administrador, salvo en prueba gratuita |
 | **Monitor diario** | Una pregunta donde 60 % o más se queda o deriva, con al menos 10 leads en 7 días | Simplia |
 
 **Qué aparece en «Leads para atender»:**
 
 | Motivo | Cuándo |
 |---|---|
+| El asistente no pudo responder | Falló el modelo o el audio, y nadie le ha respondido todavía |
 | Pidió hablar con una persona | Lo pidió él |
 | Necesita una persona | Eligió una opción que deriva o no encajó |
 | Datos completos, sin agendar | Tiene todo y no reservó |
 | Faltan datos | Respondió las preguntas y le falta algo obligatorio |
+| Escribió fuera de horario | Recibió el aviso, y nadie le ha respondido todavía |
 | Lo dejó para después | Dijo que lo pensaría |
 | Agendó | Tiene una cita o reunión futura |
 
+Van en ese orden, de lo más urgente a lo menos, y dentro de cada motivo primero quien lleva más tiempo esperando.
+
+**Un incidente deja de contar** en cuanto sale un mensaje hacia el cliente, del asistente o de una persona, o hay un turno posterior del motor. Se mira lo que ve el cliente porque la etapa de datos y lo que sigue a una reserva no escriben turnos. Hay un margen de 30 segundos para no contar el aviso que acompaña al incidente. Dura como máximo 3 días.
+
 **Lo que no aparece:** quien dijo que no le interesa, quien sigue respondiendo preguntas (eso se ve en «Dónde se quedan»), quien ya está con una persona (`seguimiento_humano`, `cita_agendada_humano` o `venta_exitosa`, porque está en la Cola de Trabajo Diaria) y lo que lleva más de 30 días sin movimiento.
 
-**Dónde vive:** `public.lead_card`, `public.leads_to_attend` y `public.qualification_question_dropoff` (migración `20261105140000`), `src/domain/lead/leadCard.ts`, `src/shared/ui/lead-card/LeadCardPanel.tsx` y `src/features/followup/components/LeadsToAttendCard.tsx`. Las tablas de calificación siguen sin políticas de lectura, a propósito: guardan el árbol y el prompt de cada versión. Estas funciones entregan solo lo que se muestra y comprueban que quien pregunta sea del negocio.
+**Dónde vive:** `public.lead_card`, `public.leads_to_attend` y `public.qualification_question_dropoff` (migración `20261105140000`, y `20261105150000` y `20261105160000` para `public.assistant_incidents` y sus dos motivos), `src/domain/lead/leadCard.ts`, `src/shared/ui/lead-card/LeadCardPanel.tsx` y `src/features/followup/components/LeadsToAttendCard.tsx`. Las tablas de calificación siguen sin políticas de lectura, a propósito: guardan el árbol y el prompt de cada versión. Estas funciones entregan solo lo que se muestra y comprueban que quien pregunta sea del negocio.
 
 ## Errores de escritura
 
@@ -189,6 +217,8 @@ npm run test:conversation      # incluye matrix.test.mjs
 | `<flujo> · <negocio> · <etapa> × <tipo>` | Lo que dice la tabla, con los árboles publicados de cada negocio |
 | `las palabras de todos los días no eligen una opción de ningún negocio` | Más de 150 palabras comunes contra cada opción de cada árbol |
 
+`tests/features/noCustomerLeft.test.mjs` corre el código real de los nodos de n8n con la red simulada: qué recibe el cliente, qué se registra y si el error sigue su curso. `scripts/qa/ui-smoke-assistant-incident.mjs` comprueba el aviso y la lista en la app desplegada, y borra lo que crea.
+
 **Si agregas una etapa o un tipo de mensaje,** la prueba te obliga a decidir qué pasa en cada combinación. Si una frase real se clasifica mal, agrégala a la lista del tipo correcto y a `tests/conversation/units.test.mjs`.
 
 **Antes de agregar una frase a una lista, piensa en quién más la escribe.** «No funciona» dicho a secas es una queja, y «mi sistema no funciona» es lo que el cliente necesita. Por eso las quejas solo cuentan si son el mensaje completo.
@@ -200,3 +230,6 @@ npm run test:conversation      # incluye matrix.test.mjs
 - **Los textos libres los redacta el modelo.** Esta prueba comprueba lo que decide el código, no lo que escribe el modelo. Para eso sigue la batería en vivo.
 - **El simulador no cubre** la captura temprana del nombre ni la lectura real de los datos, que usa el modelo. Se comprobó en vivo contra el motor: `docs/qa/evidencia_mapa_conversacion_2026-11-05/`.
 - **El mensaje no se guarda en los turnos `ask`.** Por eso no se puede saber si estos fallos ya les pasaron a clientes reales.
+- **Al abrir, nadie responde solo.** El aviso de horario dice cuándo le responderán, pero el asistente sigue cuando el cliente vuelve a escribir. Mientras tanto, el lead queda en la lista para que lo atienda una persona.
+- **Un fallo del modelo no se reintenta.** El cliente recibe la disculpa y el lead queda en la lista. Recargar el saldo no hace que se le responda solo.
+- **Dos mensajes en el mismo instante** fuera de horario pueden recibir dos avisos. No se agregó un candado porque el costo de ese caso es un mensaje repetido.

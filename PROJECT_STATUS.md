@@ -1872,3 +1872,7 @@ Tras corregir la conversación 8 de PRODESEG, se recorrió cada etapa con todo l
 **Fase 2, en producción:** un deseo claro retoma una derivación, un descartado puede elegir otra opción, tras reservar solo otra reserva abre solicitud, y lo que el cliente adelanta no se le vuelve a pedir. `qualification-runtime-api` v41.
 
 **Fase 3, en producción:** ficha y recorrido del lead en las tres ventanas de conversación, «Leads para atender» y «Dónde se quedan los leads» en Seguimiento, avisos nuevos en el editor y botón «Ver datos del lead» en los dos correos que ya existían. Sin correos nuevos. Cierra lo más importante del comentario de PRODESEG del 4-nov.
+
+**Fase 4, en producción:** ningún cliente se queda sin respuesta. Si falla el modelo o el audio recibe una respuesta, y fuera de horario un aviso con la hora en que le responderán, una vez cada 12 horas. El negocio ve un aviso en la app con qué hacer y dos motivos nuevos en «Leads para atender»; Simplia sigue recibiendo su alerta. `interesado` entra en las etapas por defecto de la campaña de seguimiento, que no se enciende sola. `qualification-runtime-api` v42, citas 192 nodos y reuniones 194.
+
+**Pendiente:** la prueba final por el chat, de unos 60 turnos, que necesita aprobación de costo. Incluye provocar el fallo del modelo en vivo, lo único de esta fase que no se pudo comprobar sin una clave inválida. **Medido el mismo día:** con 20 segundos de espera, PRODESEG respondió a los 48; el modelo son 2. Desglose en `docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md` §20.

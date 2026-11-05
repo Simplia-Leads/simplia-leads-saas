@@ -50,7 +50,7 @@ export const LeadsToAttendCard = ({ leads, loading, resolveName, onOpen, onRefre
                         {leads.length > 0 && <Badge variant="secondary">{leads.length}</Badge>}
                     </CardTitle>
                     <CardDescription>
-                        Quienes necesitan a una persona, con todo lo que le dijeron al asistente. Primero, los que llevan más tiempo esperando.
+                        Quienes necesitan a una persona, con todo lo que le dijeron al asistente. Primero, los más urgentes.
                     </CardDescription>
                 </div>
                 <Button type="button" variant="ghost" size="icon" aria-label="Actualizar la lista" onClick={onRefresh} disabled={loading}>

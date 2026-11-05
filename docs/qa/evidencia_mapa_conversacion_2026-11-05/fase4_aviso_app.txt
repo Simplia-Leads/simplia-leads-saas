@@ -1,0 +1,14 @@
+=== Dueño del negocio, escritorio ===
+  OK  el aviso aparece - El asistente no pudo responder 2 mensajes en las últimas 24 horas. Tu cuenta de OpenAI se quedó sin saldo: recárgala para que vuelva a responder. Si ya lo resolviste, este aviso desaparece solo en 24 horas.Ver esos clientes
+  OK  dice qué hacer
+  OK  la lista muestra el motivo del fallo
+  OK  la lista muestra fuera de horario
+  OK  el botón lleva a Seguimiento
+  OK  sin errores en la consola
+=== Dueño del negocio, teléfono ===
+  OK  el aviso aparece en el teléfono
+  OK  sin desplazamiento horizontal - 0px
+=== Prueba gratuita: la clave es de Simplia, no se le pide nada ===
+  OK  sin aviso en prueba gratuita
+
+Todo bien
