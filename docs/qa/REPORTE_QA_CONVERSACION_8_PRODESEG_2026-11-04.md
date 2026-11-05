@@ -85,7 +85,7 @@ Ningún negocio de prueba tiene datos que dependan de la ruta, así que «ya no 
 | 1. Seguir el flujo configurado | **Corregido** | Comprobado en PRODESEG real hasta la Pregunta 4, y con sus mensajes literales en el simulador |
 | 2. Filtrar y hacer las preguntas | **Corregido** | Hace las preguntas de su árbol antes de pedir datos |
 | 2. Recopilar lo necesario para cotizar | **A medias** | Pide los datos configurados por ruta y los guarda en `lead_request_values`, pero **no le llegan**: ver abajo |
-| 3. Tiempo de respuesta | **Sin cambio** | Mediana medida de 41 a 65 s, máximo 79 s, no 2 minutos. PRODESEG tiene 30 s de espera (`bre.projects.response_wait_seconds`, editable entre 10 y 180 en Asistente de Ventas) |
+| 3. Tiempo de respuesta | **Sin cambio** | Mediana medida de 41 a 65 s, máximo 79 s, no 2 minutos. Esa medición es con 30 s de espera; PRODESEG la bajó a 20 s el 2026-11-05, falta medirlo (`bre.projects.response_wait_seconds`, editable entre 10 y 180 en Asistente de Ventas) |
 | 4. Aviso al derivar | **Corregido** | Va al dueño si no hay correos configurados. Comprobado en testpayhone, no en PRODESEG |
 | 4. Aviso al agendar | **A medias** | Le llega al organizador del calendario, pero solo con cliente, correo, fecha y hora. No se probó en PRODESEG por sus efectos reales |
 
@@ -184,7 +184,7 @@ where s.name like 'org:%:qa_openai_bot_20261104'
 
 **4. Pedir a PRODESEG que configure sus correos** en Ajustes → Notificaciones. Mientras tanto, los avisos llegan al correo del dueño.
 
-**5. Decidir si se llevan los datos para cotizar a los correos y a la app.** Ver [Comentario de PRODESEG](#comentario-de-prodeseg-4-nov-antes-de-estos-cambios).
+**5. Decidir si se construye la ficha del lead en la app.** Se descartó llevar los datos a los correos: en un negocio con muchos leads sería un correo tras otro, y el despachador ya se niega a copiar identificación y salud a un correo (`dato reservado`). La propuesta, igual para todos los negocios y sin ningún correo nuevo: una ficha con los datos en la ventana de la conversación, y una lista «Leads para atender» en Seguimiento, cuya cola hoy solo muestra `seguimiento_humano` y citas, así que un lead calificado o derivado no aparece ahí. `lead_request_values` y `qualification_requests` no tienen política de lectura, así que hace falta una.
 
 ## Visto y sin cambiar
 
