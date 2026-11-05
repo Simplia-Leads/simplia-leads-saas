@@ -188,6 +188,8 @@ where s.name like 'org:%:qa_openai_bot_20261104'
 
 ## Visto y sin cambiar
 
+- **«No quiero un asesor» se lee como si pidiera uno,** en todos los negocios. `classifyGlobalConversationIntent` no mira la negación: «no quiero un asesor», «no necesito un asesor» y «no quiero hablar con una persona» devuelven `human_request`, así que el asistente deriva y avisa al equipo, o responde «Ya le avisé». «No quería un asesor» y «prefiero seguir por aquí» sí funcionan.
+- **Tras pedir una persona, solo «agendar» retoma.** «Quiero cotizar un seguro médico» sigue derivado, y lo que el cliente nombró durante la derivación no se recuerda: al retomar vuelve a preguntar qué seguro. Tras una derivación por opción («Quiero asesoría» → «Seguro médico») sí retoma y sí lo recuerda.
 - **Texto inexacto en el aviso al equipo.** Dice «el visitante solicitó atención de una persona» siempre que no había pregunta activa, también si eligió una opción que deriva. No afecta las etiquetas.
 - **PRODESEG no tiene camino para siniestros.** Un cliente con un siniestro recibe la respuesta del modelo. Se resuelve con una opción en su Pregunta 1.
 - **Cierre redundante.** Tras listar horarios, el asistente puede terminar con «Si prefiere otro día u hora…» seguido de «¿Desea que revisemos los horarios disponibles…?». Es anterior a este trabajo.
