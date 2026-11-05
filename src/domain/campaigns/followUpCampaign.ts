@@ -118,7 +118,8 @@ export const MAX_QUIET_RECENT_MINUTES = 120;
 
 export const DEFAULT_CAMPAIGN_SETTINGS: FollowUpCampaignSettings = {
     enabled: false,
-    eligibleStages: ['bienvenida', 'solicita_informacion'],
+    // `interesado` por defecto desde 2026-11-05: son los leads más valiosos, y se quedaban sin recordatorio.
+    eligibleStages: ['bienvenida', 'solicita_informacion', 'interesado'],
     step1DelayMinutes: 20,
     step1Message: "",
     step2DelayMinutes: 180,

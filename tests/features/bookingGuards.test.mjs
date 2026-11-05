@@ -4,6 +4,9 @@ import test from 'node:test';
 import { BLOCK as ANCHOR_BLOCK, MARKER as ANCHOR_MARKER, patchWorkflow as patchAnchor } from '../../scripts/n8n_booking_anchor_guard_2026-10-28.mjs';
 import { BLOCK as SLOT_BLOCK, patchWorkflow as patchSlot } from '../../scripts/n8n_slot_full_guard_2026-10-28.mjs';
 
+// n8n runs Code nodes as async functions, so a node can use `await` at its top level.
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+
 // Both guards run inside BOT_PARSE_RESPONSE of the `citas` workflow, with n8n's `$` and the raw
 // confirmation template in `output`. They are exercised here with simulated nodes.
 const confirmation = (iso, hhmm, sede = 'Oficina Bogota') => `✅ Hemos recibido todos sus datos, le agradecemos mucho Ana.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el ${iso} a las ${hhmm} en la sede ${sede}.\nZona horaria: America/Bogota`;
@@ -25,7 +28,7 @@ test('el parche se aplica al workflow versionado y el nodo sigue siendo JavaScri
     const workflow = JSON.parse(readFileSync(new URL('../../n8n/workflows/citas.json', import.meta.url), 'utf8'));
     for (const patch of [patchSlot, patchAnchor]) {
         const code = patch(structuredClone(workflow)).nodes.find((node) => node.name === 'BOT_PARSE_RESPONSE').parameters.jsCode;
-        assert.doesNotThrow(() => new Function('$', '$input', '$json', '$items', '$now', code));
+        assert.doesNotThrow(() => new AsyncFunction('$', '$input', '$json', '$items', '$now', code));
     }
 });
 
@@ -99,7 +102,7 @@ test('reuniones: los parches se aplican al workflow versionado y siguen siendo J
     const { patchWorkflow } = await import('../../scripts/n8n_booking_guards_reuniones_2026-10-28.mjs');
     const workflow = JSON.parse(readFileSync(new URL('../../n8n/workflows/reuniones.json', import.meta.url), 'utf8'));
     const patched = patchWorkflow(structuredClone(workflow));
-    assert.doesNotThrow(() => new Function('$', '$input', '$json', '$items', '$now', patched.nodes.find((node) => node.name === 'BOT_PARSE_RESPONSE').parameters.jsCode));
+    assert.doesNotThrow(() => new AsyncFunction('$', '$input', '$json', '$items', '$now', patched.nodes.find((node) => node.name === 'BOT_PARSE_RESPONSE').parameters.jsCode));
     assert.equal(patchWorkflow(structuredClone(patched)).nodes.find((node) => node.name === 'BOT_PARSE_RESPONSE').parameters.jsCode,
         patched.nodes.find((node) => node.name === 'BOT_PARSE_RESPONSE').parameters.jsCode, 'idempotente');
 });

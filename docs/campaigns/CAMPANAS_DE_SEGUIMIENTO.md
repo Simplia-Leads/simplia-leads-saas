@@ -106,8 +106,10 @@ widget web no tienen esa regla.
 
 ### A quién se le escribe: lista de INCLUSIÓN, elegida por el negocio
 
-`eligible_stages` dice a qué etapas del embudo les escribe la campaña. Por defecto **`bienvenida` y
-`solicita_informacion`**. Las seis posibles son las del matcher (`buildMatcherCode` en
+`eligible_stages` dice a qué etapas del embudo les escribe la campaña. Por defecto **`bienvenida`,
+`solicita_informacion` e `interesado`** (desde 2026-11-05: `interesado` quedaba fuera, y son los leads
+que más vale la pena recuperar). La campaña no se enciende sola, porque consume mensajes del negocio.
+Las seis posibles son las del matcher (`buildMatcherCode` en
 `onboarding-bre-api`): `bienvenida`, `solicita_informacion`, `interesado`, `desinteresado`,
 `cita_agendada`, `tiene_dudas`. La interfaz avisa si se marca una de las tres últimas, porque son
 leads que ya cerraron la conversación en un sentido o en otro.

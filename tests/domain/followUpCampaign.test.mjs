@@ -95,8 +95,9 @@ test("activar exige los dos mensajes; apagada se pueden guardar los tiempos sin 
     assert.deepEqual(validateCampaignSettings({ ...sinTextos, enabled: false }), {});
 });
 
-test("por defecto solo se les escribe a los recién llegados y a los que preguntan", () => {
-    assert.deepEqual(DEFAULT_CAMPAIGN_SETTINGS.eligibleStages, ['bienvenida', 'solicita_informacion']);
+test("por defecto se les escribe a los recién llegados, a los que preguntan y a los interesados", () => {
+    // `interesado` desde 2026-11-05: son los más valiosos. Nunca a quien dijo que no le interesa ni a quien ya agendó.
+    assert.deepEqual(DEFAULT_CAMPAIGN_SETTINGS.eligibleStages, ['bienvenida', 'solicita_informacion', 'interesado']);
 });
 
 test("hay que elegir al menos un tipo de lead", () => {

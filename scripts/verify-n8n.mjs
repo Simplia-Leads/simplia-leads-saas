@@ -973,6 +973,25 @@ const REGLAS = [
             .some((item) => JSON.stringify(item.parameters).includes("tab=chats&conversation=") && JSON.stringify(item.parameters).includes("Ver datos del lead")),
     },
     {
+        id: "§79 ningún cliente se queda sin respuesta si falla el modelo, el audio o está fuera de horario",
+        ambos: true,
+        porque: "2026-11-05 (mapa de la conversación): con la clave de OpenAI sin saldo, un audio que no se transcribe o un mensaje fuera de horario, el cliente no recibía nada y el negocio no se enteraba. El error debe seguir su curso: si alguien cambia el nodo para que no lance, Simplia deja de recibir el aviso.",
+        check: (w) => {
+            const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
+            const conexiones = w.connections ?? {};
+            const salidaDeError = (name, target) => nodo(w, name).onError === "continueErrorOutput"
+                && (conexiones[name]?.main?.[1] ?? []).some((item) => item.node === target);
+            return parse.includes("NO_CUSTOMER_LEFT_2026_11_05")
+                && /await assistantFailed\(msg\);\n  throw new Error\('OpenAI rechazó la petición/.test(parse)
+                && salidaDeError("BOT_OPENAI_CHAT", "ASSISTANT_FAILURE_NOTICE")
+                && salidaDeError("BOT_WHISPER_TRANSCRIBE", "AUDIO_FAILURE_NOTICE")
+                && salidaDeError("Download Audio1", "AUDIO_FAILURE_NOTICE")
+                && /throw new Error/.test(nodo(w, "ASSISTANT_FAILURE_NOTICE").parameters.jsCode ?? "")
+                && /throw new Error/.test(nodo(w, "AUDIO_FAILURE_NOTICE").parameters.jsCode ?? "")
+                && (conexiones["Does it meet the schedule?"]?.main?.[1] ?? []).some((item) => item.node === "OUT_OF_HOURS_NOTICE");
+        },
+    },
+    {
         id: "§78 una reunión confirmada con la fecha en palabras se guarda",
         soloEn: "reuniones",
         porque: "2026-11-05 (testpayhone, conversación 25): sin correo conectado, el modelo escribió «jueves, 5 de noviembre de 2026 a las 10:30». El cliente recibió «registrada» y no se creó ninguna fila, sin ningún error. La línea «Para el equipo» sigue en ISO y también vale como marca.",

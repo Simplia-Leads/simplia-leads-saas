@@ -189,7 +189,8 @@ export const buildLeadCard = (raw: LeadCardRaw): LeadCardView => {
 
 // --- Leads para atender ---------------------------------------------------------------------------
 
-export type LeadAttendReason = "asked_for_person" | "handed_off" | "data_complete" | "data_missing" | "postponed" | "booked";
+export type LeadAttendReason = "assistant_failed" | "asked_for_person" | "handed_off" | "data_complete" | "data_missing"
+    | "out_of_hours" | "postponed" | "booked";
 
 export interface LeadToAttend {
     conversationId: string;
@@ -204,10 +205,12 @@ export interface LeadToAttend {
 }
 
 export const LEAD_ATTEND_REASON_LABEL: Record<LeadAttendReason, string> = {
+    assistant_failed: "El asistente no pudo responder",
     asked_for_person: "Pidió hablar con una persona",
     handed_off: "Necesita una persona",
     data_complete: "Datos completos, sin agendar",
     data_missing: "Faltan datos",
+    out_of_hours: "Escribió fuera de horario",
     postponed: "Lo dejó para después",
     booked: "Agendó",
 };
@@ -215,6 +218,8 @@ export const LEAD_ATTEND_REASON_LABEL: Record<LeadAttendReason, string> = {
 /** Lo que el asesor tiene que hacer con ese lead, en una frase. */
 export const describeLeadToAttend = (lead: LeadToAttend): string => {
     switch (lead.reason) {
+        case "assistant_failed": return "Se le pidió disculpas y sigue sin respuesta: escríbale por el chat.";
+        case "out_of_hours": return "Se le avisó cuándo le responderían. Escríbale cuando abran.";
         case "asked_for_person": return "Escríbale por el chat: está esperando a alguien.";
         case "handed_off": return "El asistente no pudo seguir: escríbale por el chat.";
         case "data_complete": return "Tiene todo para cotizar. Ofrézcale un horario.";
@@ -233,6 +238,40 @@ export const formatWaitingTime = (since: string, now: number = Date.now()): stri
     if (hours < 24) return `Hace ${hours} h`;
     const days = Math.floor(hours / 24);
     return days === 1 ? "Hace 1 día" : `Hace ${days} días`;
+};
+
+// --- El asistente no pudo responder ----------------------------------------------------------------
+
+export interface AssistantIncident {
+    kind: string;
+    detail: string | null;
+    createdAt: string;
+}
+
+export type AssistantIncidentCause = "no_credit" | "invalid_key" | "other";
+
+export interface AssistantIncidentSummary {
+    count: number;
+    cause: AssistantIncidentCause;
+    message: string;
+}
+
+/**
+ * Lo que tiene que saber el dueño del negocio: cuántos mensajes se quedaron sin respuesta y qué hacer. Casi siempre
+ * es su clave de OpenAI, que es suya y solo él puede arreglar. Nada que hablar con Simplia si es eso.
+ */
+export const summarizeAssistantIncidents = (incidents: AssistantIncident[]): AssistantIncidentSummary | null => {
+    const failures = incidents.filter((incident) => incident.kind === "model_failed" || incident.kind === "audio_failed");
+    if (!failures.length) return null;
+    const details = failures.map((incident) => (incident.detail || "").toLowerCase()).join(" ");
+    const cause: AssistantIncidentCause = /quota|billing|saldo|insufficient/.test(details) ? "no_credit"
+        : /api key|api_key|invalid_key|unauthorized|\b401\b/.test(details) ? "invalid_key" : "other";
+    const count = failures.length;
+    const subject = count === 1 ? "El asistente no pudo responder 1 mensaje" : `El asistente no pudo responder ${count} mensajes`;
+    const advice = cause === "no_credit" ? "Tu cuenta de OpenAI se quedó sin saldo: recárgala para que vuelva a responder."
+        : cause === "invalid_key" ? "Tu clave de OpenAI no es válida: revísala en Asistente de Ventas → Disponibilidad."
+        : "Ya lo estamos revisando. Esos clientes están en Seguimiento → Leads para atender.";
+    return { count, cause, message: `${subject} en las últimas 24 horas. ${advice}` };
 };
 
 // --- Dónde se quedan los leads --------------------------------------------------------------------

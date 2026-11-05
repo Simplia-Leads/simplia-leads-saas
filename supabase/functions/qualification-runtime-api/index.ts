@@ -339,6 +339,30 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             if (updateError) throw updateError;
             return json({ ok: true, recorded: true });
         }
+        // El asistente no pudo responder con normalidad (2026-11-05): de aquí salen el aviso en la app y el motivo en
+        // «Leads para atender». Va antes de la etapa del motor: también aplica a un negocio sin versión publicada.
+        if (action === "record_assistant_incident") {
+            const kind = text(body?.kind, 20);
+            if (!["model_failed", "audio_failed", "out_of_hours"].includes(kind)) return json({ error: "Tipo inválido." }, 400);
+            // Un solo aviso de horario por conversación, aunque escriba varios mensajes seguidos.
+            if (kind === "out_of_hours") {
+                const { data: recent, error: recentError } = await db.from("assistant_incidents").select("id")
+                    .eq("organization_id", organizationId).eq("conversation_id", conversationId).eq("kind", kind)
+                    .gte("created_at", new Date(Date.now() - 12 * 3_600_000).toISOString()).limit(1);
+                if (recentError) throw recentError;
+                if (recent?.length) return json({ ok: true, notify: false });
+            }
+            const { error: insertError } = await db.from("assistant_incidents").insert({
+                organization_id: organizationId, conversation_id: conversationId, kind,
+                // El mensaje de OpenAI puede traer parte de la clave.
+                detail: text(body?.detail, 300).replace(/sk-[A-Za-z0-9_*.-]+/g, "[clave]"),
+            });
+            if (insertError) throw insertError;
+            const { error: pruneError } = await db.from("assistant_incidents").delete()
+                .eq("organization_id", organizationId).lt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
+            if (pruneError) console.warn("assistant_incidents prune", pruneError.message);
+            return json({ ok: true, notify: true });
+        }
         const { data: rollout, error: rolloutError } = await db.from("qualification_runtime_rollouts")
             .select("stage,handoff_team_id,bot_model").eq("organization_id", organizationId).maybeSingle();
         if (rolloutError) throw rolloutError;

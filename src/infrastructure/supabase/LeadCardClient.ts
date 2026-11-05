@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import type { LeadAttendReason, LeadCardRaw, LeadToAttend, QuestionDropoff } from "@/domain/lead/leadCard";
+import type { AssistantIncident, LeadAttendReason, LeadCardRaw, LeadToAttend, QuestionDropoff } from "@/domain/lead/leadCard";
 
 type LeadToAttendRow = {
     conversation_id: string;
@@ -50,6 +50,18 @@ export const leadCardClient = {
             appointmentDate: row.appointment_date,
             appointmentTime: row.appointment_time,
         }));
+    },
+
+    async listRecentAssistantIncidents(organizationId: string): Promise<AssistantIncident[]> {
+        const { data, error } = await supabase
+            .from("assistant_incidents")
+            .select("kind, detail, created_at")
+            .eq("organization_id", organizationId)
+            .gte("created_at", new Date(Date.now() - 86_400_000).toISOString())
+            .order("created_at", { ascending: false })
+            .limit(100);
+        if (error) throw error;
+        return (data || []).map((row) => ({ kind: String(row.kind), detail: row.detail ? String(row.detail) : null, createdAt: String(row.created_at) }));
     },
 
     async listQuestionDropoff(organizationId: string): Promise<QuestionDropoff[]> {

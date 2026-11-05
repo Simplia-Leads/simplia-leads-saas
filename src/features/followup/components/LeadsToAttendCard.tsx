@@ -15,6 +15,8 @@ import {
 } from "@/domain/lead/leadCard";
 
 const REASON_CLASS: Record<LeadAttendReason, string> = {
+    assistant_failed: "border-rose-300 text-rose-700",
+    out_of_hours: "border-sky-300 text-sky-700",
     asked_for_person: "border-rose-300 text-rose-700",
     handed_off: "border-amber-300 text-amber-700",
     data_complete: "border-emerald-300 text-emerald-700",
