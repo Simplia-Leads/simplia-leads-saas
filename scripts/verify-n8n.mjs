@@ -931,6 +931,12 @@ const REGLAS = [
         },
     },
     {
+        id: "§78 una reunión confirmada con la fecha en palabras se guarda",
+        soloEn: "reuniones",
+        porque: "2026-11-05 (testpayhone, conversación 25): sin correo conectado, el modelo escribió «jueves, 5 de noviembre de 2026 a las 10:30». El cliente recibió «registrada» y no se creó ninguna fila, sin ningún error. La línea «Para el equipo» sigue en ISO y también vale como marca.",
+        check: (w) => (nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? "").includes("CONFIRMATION_LONG_DATE_2026_11_05"),
+    },
+    {
         id: "§71 agendar directo con la hora resuelta en código y LOPDP una vez",
         ambos: true,
         porque: "2026-10-27 (VISIT360 Ecuador, en vivo): el modelo dijo que el viernes 10:00 no estaba libre aunque el sistema la tenía libre, pidió «¿confirmo su reunión?», con «se» volvió a ofrecer horarios desde cero, y el aviso LOPDP nunca salió. El día y la hora se resuelven en código contra los horarios libres reales, la confirmación va directa, y la LOPDP sale una vez tras recibir los datos.",

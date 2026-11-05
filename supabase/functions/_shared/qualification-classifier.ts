@@ -3,8 +3,7 @@
 // scripts/qualification/model-benchmark.mjs so the benchmark measures the exact
 // production prompt. Model chosen by that benchmark (docs/qualification/
 // COMPARATIVA_MODELOS_2026-10-14.md); the runtime uses the business's bot model
-// (_shared/bot-model.ts) and this name is only the default when none is configured.
-export const QUALIFICATION_CLASSIFIER_MODEL = "gpt-4.1-mini";
+// (_shared/bot-model.ts).
 
 export const QUALIFICATION_CLASSIFIER_SYSTEM = [
     "Interpretas la respuesta de un cliente a UNA pregunta de opciones que un negocio ya le mostró.",

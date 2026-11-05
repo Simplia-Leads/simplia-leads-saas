@@ -5,9 +5,9 @@ Referencia canónica del runtime actual: modelos, claves, responsabilidades y co
 | Campo | Valor |
 | --- | --- |
 | Código | SIMPLIA-IA-DEC-001 |
-| Versión | 4.0 |
+| Versión | 4.1 |
 | Estado | Vigente |
-| Actualizado | 2026-10-23 |
+| Actualizado | 2026-11-05 |
 | Responsable | Simplia - Producto y Tecnología |
 | Audiencia | Tecnología, Operaciones |
 | Resumen ejecutivo | `docs/business/SL-PMO-010_Modelo_Responsabilidad_Costo_IA_SimpliaLeads_v1.0.md` |
@@ -18,7 +18,7 @@ Referencia canónica del runtime actual: modelos, claves, responsabilidades y co
 | --- | --- |
 | `gpt-5.4` | Normalización del contexto scrapeado y AI Brain del onboarding. |
 | `gpt-5.4-mini` | Validación del onboarding, Geo Enricher y reportes de la app. |
-| `gpt-4.1-mini` | Conversación del bot de n8n y clasificación de respuestas ambiguas a preguntas filtro. |
+| `gpt-4.1-mini` | Conversación del bot de n8n, clasificación de respuestas ambiguas a preguntas filtro y extracción de datos del lead. Se configura en `billing_settings.bot_model`. |
 | `text-embedding-3-small` | Indexación y consulta del RAG de documentos y catálogo. |
 | `whisper-1` | Transcripción de notas de voz en los bots de Citas y Reuniones. |
 
@@ -104,8 +104,8 @@ Los workflows activos son:
 
 | Componente | Modelo | Ajustes | Clave |
 | --- | --- | --- | --- |
-| Conversación `BOT_OPENAI_CHAT` | `gpt-4.1-mini` | `temperature: 0.3` | Bot |
-| Clasificador de respuestas filtro | `gpt-4.1-mini` | `temperature: 0`, JSON | Bot |
+| Conversación `BOT_OPENAI_CHAT` | `gpt-4.1-mini` (`bot_model`) | `temperature: 0.3`; un modelo de razonamiento lleva `reasoning_effort` en su lugar | Bot |
+| Clasificador de respuestas filtro | `gpt-4.1-mini` (`bot_model`) | `temperature: 0`, JSON | Bot |
 | Embedding de consulta `RAG_EMBED_QUERY` | `text-embedding-3-small` | Consulta limitada por el workflow | Bot |
 | Audio `BOT_WHISPER_TRANSCRIBE` | `whisper-1` | HTTP multipart a `/v1/audio/transcriptions` | Bot |
 
@@ -139,6 +139,7 @@ Los identificadores `deterministic-ai-brain-v1`, `deterministic-geo-enricher-v1`
 | --- | --- |
 | `o3-mini` | Modelo anterior del bot. Solo debe aparecer en documentos históricos de cambio o comparación. |
 | `gpt-4.1-nano`, `gpt-5.4-nano` | Candidatos evaluados y descartados. |
+| `gpt-6-luna` | Evaluado el 2026-11-05 y no adoptado: redacta su propio rechazo en vez de usar la plantilla, y el lead no queda en `desinteresado`. Cuesta cinco veces menos. Ver `docs/qualification/COMPARATIVA_MODELOS_2026-11-04.md`. |
 | `gpt-5.4-mini` como bot principal | Candidato evaluado; no es el modelo conversacional activo. Sí está activo en onboarding/reportes. |
 | `gpt-4o-mini` | Propuesta de visión en un documento de una funcionalidad no implementada; no es runtime. |
 | `gpt-image-1` | Generación puntual de ilustraciones de documentación; no es runtime. |
@@ -153,8 +154,7 @@ Los identificadores `deterministic-ai-brain-v1`, `deterministic-geo-enricher-v1`
 | Validación | Supabase Secret `BRE_VALIDATION_MODEL` | No |
 | Geo Enricher | Supabase Secret `BRE_GEO_ENRICHER_MODEL` | No |
 | Reportes | Variables `OPENAI_REPORT_MODEL*` | No |
-| Bot conversacional | Constante `MODEL` en `BOT_BUILD_REQUEST` de ambos workflows/versionados | Publicar ambos workflows |
-| Clasificador | `QUALIFICATION_CLASSIFIER_MODEL` en `_shared/qualification-classifier.ts` | Desplegar funciones consumidoras |
+| Bot conversacional, clasificador y extracción de datos del lead | `billing_settings.bot_model` para todos; `qualification_runtime_rollouts.bot_model` para un negocio, que tiene prioridad. El runtime lo entrega a n8n. Si cambia para todos, actualizar también `billing_settings.bot_cost_estimate` | No |
 | RAG | Constante `text-embedding-3-small` en indexación y ambos workflows | Sí, si se modifica |
 | Audio | Campo `model=whisper-1` en `BOT_WHISPER_TRANSCRIBE` de ambos workflows | Publicar ambos workflows |
 

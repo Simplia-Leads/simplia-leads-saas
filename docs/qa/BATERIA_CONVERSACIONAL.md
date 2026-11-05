@@ -337,7 +337,7 @@ Reglas que costó aprender:
 - **Tras detener una corrida, comprueba que no quede un `node` vivo.** Detener el proceso en segundo plano no detuvo a su hijo, que siguió escribiendo a un cliente real (2026-11-04).
 - **Un negocio a la vez.** Cuatro suites en paralelo saturaron los Chatwoot autoalojados (500/502/404) y parecían fallos del asistente. Exige `--confirm-cost` y `--max-turns`.
 - **Las fechas del guion deben caer dentro de la ventana que se quiere probar.** El arnés reancla toda fecha «día D de mes» a los próximos 7 días; los escenarios que piden una fecha lejana llevan `keepDates: true` (la ventana de disponibilidad es de 30 días desde el 2026-10-28).
-- **Limpiar las citas de la corrida antes de repetir** (cupo 1 por horario) y no fiarse de la columna de citas: la evidencia se busca por `conversation_id` y los Chatwoot de prueba reinician su numeración, así que aparecen filas viejas de otras corridas.
+- **Limpiar las citas de la corrida antes de repetir** (cupo 1 por horario; el 2026-11-05 una reserva de la corrida anterior ocupó el horario y la primera prueba de un modelo quedó sin concluir) y no fiarse de la columna de citas: la evidencia se busca por `conversation_id` y los Chatwoot de prueba reinician su numeración, así que aparecen filas viejas de otras corridas.
 - **Cambiar la clave del bot y el Wait deja al negocio en modo prueba.** Hacerlo siempre desde un solo proceso con `trap` que restaure (claves originales desde un respaldo, `node scripts/n8n_set_wait_seconds.mjs --produccion --apply`) y comprobar al final que ninguna clave es la de QA.
 - **Que el asistente diga «registrada» no prueba nada**: comprobar siempre que hay fila en `scheduled_appointments`. Así se encontró que las reuniones sin correo conectado no se guardaban.
 

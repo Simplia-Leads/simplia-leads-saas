@@ -1829,3 +1829,29 @@ Una aceptación breve puede iniciar el árbol sin seleccionar una rama; entonces
 se muestra P1. La lógica no conoce nombres de productos, servicios, industrias
 ni etiquetas de un negocio concreto. Las pruebas cubren opciones arbitrarias,
 paridad browser/Edge y el cableado de ambos workflows.
+
+## 51. Conversación 8 de PRODESEG y protección contra regresiones (2026-11-04/05)
+
+El dueño de PRODESEG probó su asistente y nunca llegó a agendar. Su configuración
+estaba bien: tres de los seis fallos venían de arreglos anteriores, cada uno
+validado contra un solo negocio, en un flujo que comparten todos.
+
+- **Corregido para todos, en citas y reuniones:** lo que dice el cliente se conserva,
+  una pregunta sin mostrar no llega al modelo, una derivación se retoma sin bucles y
+  el aviso al equipo llega al dueño si no hay correo configurado.
+- **Dos fallos más de la QA en vivo:** el modelo escribía su propia pregunta encima de
+  la Pregunta 1, y una reunión con la fecha en palabras se confirmaba sin guardarse.
+- **El despachador de derivaciones facturaba de más:** agregaba `interesado` a toda
+  derivación con correo enviado. Corregido.
+- **Protección:** simulador en `npm run check` con los árboles reales de todos los
+  negocios, conversaciones reales como pruebas fijas, monitor diario y despliegue de
+  n8n con respaldo. Con el código anterior fallan 18 de 20 conversaciones fijas y 76
+  reglas. El canario de n8n queda sin construir.
+- **Modelo:** todos siguen con `gpt-4.1-mini`. `gpt-6-luna` cuesta cinco veces menos,
+  pero no pasó: redacta su propio rechazo y el lead no queda en `desinteresado`.
+
+Desplegado: migraciones `20261104120000` y `20261105120000`,
+`qualification-runtime-api` v37, `qualification-handoff-dispatcher` v5,
+`cron-heartbeat-monitor` v22 y ambos workflows. Detalle en `N8N_WORKFLOW.md` §78 y
+`docs/qa/REPORTE_QA_CONVERSACION_8_PRODESEG_2026-11-04.md`, que también lista lo
+visto y sin cambiar.
