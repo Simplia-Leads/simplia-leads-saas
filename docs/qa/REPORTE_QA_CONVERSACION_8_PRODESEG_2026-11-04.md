@@ -12,10 +12,10 @@
 
 ## Resultado
 
-- **La conversación 8 ya funciona de punta a punta.** En PRODESEG real, repetirla llega a la Pregunta 4 sin volver a preguntar lo que el cliente ya dijo. No se respondió esa pregunta, así que no hubo reserva, SQL ni correo.
+- **La parte de la conversación 8 que falló ya funciona.** En PRODESEG real, una conversación con esos mensajes llega a la Pregunta 4 sin volver a preguntar lo que el cliente ya dijo. No se respondió esa pregunta, así que no hubo reserva, SQL ni correo.
+- **La segunda mitad de esa conversación no se probó.** Sus mensajes literales caen en la etapa de datos, que el simulador no cubre y que en PRODESEG no se recorrió por sus efectos reales. Ver [Límites](#límites-de-esta-prueba).
 - **La QA en vivo encontró dos fallos que el simulador no puede ver.** Los dos se corrigieron y se comprobaron después en vivo.
 - **`gpt-6-luna` no se adoptó.** Todos los negocios siguen con `gpt-4.1-mini`.
-- **Quedan seis filas de la clave de QA en el Vault.** El sistema rechazó su borrado durante esta sesión; el SQL está en [Pendientes](#pendientes).
 
 ## Resultados con `gpt-4.1-mini`
 
