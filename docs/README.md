@@ -99,6 +99,8 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `BATERIA_CONVERSACIONAL.md` | Cómo correr los **30 casos** contra los 2 negocios de prueba (test3 y test4; el banco bajó de 5 a 2 el 2026-09-02, con la cobertura retirada documentada caso por caso) en producción, la tabla de trazabilidad requisito→caso, qué cierra cada suite, las trampas que cuestan tiempo si se redescubren (perfil Wait, republicar prompts, restaurar `restrictions`, la limpieza por nombre), y la **política de costo/aprobación obligatoria** (`--confirm-cost`, umbrales $1/$5, plantilla de aprobación) desde el incidente de $46.66 de 2026-08 | 🟢 |
+| `CONTRATO_CONVERSACIONAL.md` | **Léelo antes de corregir el asistente.** Reglas que todo negocio debe cumplir y cómo usar el simulador (`tests/conversation/`, dentro de `npm run check`, sin modelo ni costo), las conversaciones fijas, el monitor diario y el despliegue con respaldo de n8n. |
+| `REPORTE_QA_CONVERSACION_8_PRODESEG_2026-11-04.md` | Conversación 8 de PRODESEG: causas, corrección para todos los negocios y QA en vivo. Evidencia en `evidencia_conversacion_8_prodeseg_2026-11-04/`. |
 | `REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md` | Informe de la sesión de QA en vivo por el widget de Chatwoot (500 turnos, 5 negocios): 7 defectos reales corregidos, ventana de agenda de 30 días, calendario roto que ya no pierde reservas, desconectar correo y calendario desde la app, y qué no era un fallo. Evidencia en `qa/evidencia_widget_multinegocio_2026-10-28/` | 🟢 vivo |
 | `WAR_ROOM_CASOS_DE_PRUEBA.md` | Catálogo de 54 casos de prueba de toda la app (no solo el bot), war room interactivo publicado (Artifact con disputas persistentes), Excel exportable, y `scripts/qa/ui-smoke-full.mjs` | 🟢 |
 
@@ -204,6 +206,7 @@ El análisis completo vive en `business/` (SL-PMO-016/017/018). Los `.docx` se r
 | `MANUAL_DEL_ASISTENTE_DE_VENTAS.md` | **Referencia vigente de cómo actúa hoy el asistente**, de punta a punta y para todos los negocios: qué resuelve el código y qué el modelo, la bienvenida (solo para aperturas sin tema), los datos iniciales, las preguntas filtro, el catálogo (lista con nombre + precio y la ficha de cada producto), la agenda (horarios libres calculados en código), qué pasa tras agendar y al cancelar, la derivación, las etiquetas, la identidad, los emojis, el estado por negocio, cómo se prueba y dónde está cada pieza | 🟢 |
 | `CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md` | Historial y evidencia de los cambios del 13-14 oct: causas, correcciones y resultados de la QA en vivo, con la lista de conversaciones de prueba que quedaron en Chatwoot | 🟢 |
 | `ROLLOUT.md` | Activación y reversión del motor por negocio (`qualification_runtime_rollouts`) | 🟢 |
+| `COMPARATIVA_MODELOS_2026-11-04.md` | `gpt-4.1-mini` contra `gpt-6-luna`, con el prompt y el árbol real de PRODESEG: aciertos, latencia, costo y decisión. |
 | `COMPARATIVA_MODELOS_2026-10-14.md` · `COMPARATIVA_CLASIFICADOR_2026-10-14.md` | Comparativa real de `gpt-4.1-mini`, `gpt-4.1-nano`, `gpt-5.4-nano` y `gpt-5.4-mini` sobre el prompt de Prodeseg Test (por qué se mantiene `gpt-4.1-mini`) | 🟢 |
 | `COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md` | Diseño del recorrido comercial al 12 oct (historial; manda el manual) | 📄 |
 

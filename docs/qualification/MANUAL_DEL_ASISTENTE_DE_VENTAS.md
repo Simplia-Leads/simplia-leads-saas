@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.1 |
-| **Fecha** | 2026-10-16 |
+| **Versión** | 1.2 |
+| **Fecha** | 2026-11-04 |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
 
@@ -11,7 +11,7 @@ Este es el documento de referencia del comportamiento **actual** del asistente.
 Los documentos con fecha ([comportamiento del 12-oct](./COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md),
 [conversaciones y derivaciones](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md)) guardan el
 historial y la evidencia de cada cambio; ante una diferencia, manda este manual. El
-detalle técnico nodo a nodo está en `N8N_WORKFLOW.md` §58-§61.
+detalle técnico nodo a nodo está en `N8N_WORKFLOW.md` §58-§61 y §78.
 
 ## 1. Regla general: código para lo estricto, modelo para conversar
 
@@ -41,6 +41,9 @@ Cada respuesta que resuelve el código ahorra una llamada completa al modelo
 | Qué es el negocio | «¿qué hacen?», «a qué se dedican», «quiénes son», «qué productos venden» | Saludo de la plantilla + respuesta breve (o la lista del catálogo) + el dato pendiente. |
 | Pregunta o intención concreta | «¿cuánto cuesta el seguro vehicular?», «información del seguro médico» | Respuesta directa, **sin bienvenida** (+ el dato pendiente si el negocio lo pide al inicio). |
 | Quiere agendar | «quiero agendar una reunión», «quisiera una cita» | «Con gusto le ayudo a agendar.» y entra al flujo: dato inicial → preguntas filtro → datos → horarios. **Sin bienvenida.** |
+
+`/start` de Telegram solo es una apertura si viene solo. Lo que el cliente escriba después es su
+mensaje y se clasifica como cualquier otro.
 
 La agenda nunca se abre antes de terminar las preguntas filtro: la compuerta
 `authorize_qualification_booking` es código, no una instrucción al modelo.
@@ -74,7 +77,16 @@ se repite.
 
 - Las opciones salen en viñetas. Se aceptan número («2», «opción 2»), ordinal
   («la segunda»), el texto con errores («vehciul») y el emoji de la opción («🚗»),
-  todo sin modelo. Los sinónimos («carro») van al clasificador `gpt-4.1-mini`.
+  todo sin modelo. Los sinónimos («carro») van al clasificador, que usa el modelo del bot y
+  solo cuenta si responde con confianza alta. Una opción redactada como negación («No estoy
+  seguro») solo se elige con su texto exacto.
+- **Una pregunta que el cliente no ha visto no se elige por él.** Solo la consumen sus propias
+  palabras («quiero cotizar»). Un número no elige nada y el modelo ni se consulta: se muestra la
+  pregunta.
+- **Lo que el cliente ya dijo no se vuelve a preguntar.** Si nombra una opción de una pregunta
+  posterior («seguro médico» antes de decir si quiere cotizar o asesoría), se guarda y se usa al
+  llegar allí, sin contar como intento fallido. «Quiero cotizar un seguro médico» responde dos
+  preguntas de una vez. Solo cuenta la etiqueta completa, sin negación y sin opciones tipo «Otro».
 - **Una pregunta concreta no es una respuesta.** «¿Qué incluye el seguro médico?»
   con P1 pendiente se responde (con la ficha del producto) y P1 se repite una sola
   vez. Una respuesta corta («médico», «el médico») sí elige la opción.
@@ -189,9 +201,14 @@ su zona horaria.
   activar **Seguimiento manual**.
 - La conversación **no se silencia**: el asistente sigue respondiendo dudas, sin agenda,
   hasta que una persona active el seguimiento manual.
-- **Reversible**: si el cliente dice «no quiero un asesor» / «no quería ayuda» justo
-  después de una derivación que no vino de elegir una opción, la solicitud se reabre y
-  se retoma la pregunta donde estaba.
+- **Se retoma** si el cliente pide agendar, dice que no quería un asesor o nombra una opción
+  de la ruta (esto último no, si pidió una persona). Vuelve a la última pregunta visitada que
+  sí lleva a agendar y nunca elige la opción por el cliente, porque es un dato suyo. Máximo dos
+  veces por solicitud; después, o si ninguna respuesta lleva a agendar, responde que el equipo
+  coordinará por el chat, sin volver a preguntar.
+- **El aviso siempre llega a alguien:** correo de dudas → correo de eventos → dueño del negocio.
+  `notify_doubts = false` lo apaga a propósito.
+- Mientras está derivado, el asistente no inventa requisitos, documentos ni plazos.
 - Tras responder una duda sin paso pendiente, el asistente invita una vez a agendar.
   El asistente es vendedor: nunca deja morir la conversación.
 
@@ -249,6 +266,7 @@ versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `
 ## 13. Cómo se prueba
 
 - **Automático** (`npm run check`):
+  - `tests/conversation/`: el código real contra el árbol publicado de **todos** los negocios, sin modelo ni costo. Reglas y uso en [`docs/qa/CONTRATO_CONVERSACIONAL.md`](../qa/CONTRATO_CONVERSACIONAL.md). Ningún fallo del asistente se cierra sin su conversación en `goldens.test.mjs`;
   - `tests/features/conversationIdentityLabels.test.mjs`, `catalogTurn.test.mjs`, `agendaSlots.test.mjs` y `emojiAndCachePolicy.test.mjs`, que ejecutan el código real de los nodos;
   - `tests/domain/qualifyingRuntime.test.mjs` y `qualificationIntent.test.mjs`.
 - **Contra los workflows vivos:** `npm run verify:n8n`, reglas §58-§62.
@@ -304,9 +322,10 @@ de `authorize_booking` no se pierdan por una edición futura de n8n.
 
 Cuando todavía no existe estado, el runtime interpreta el mensaje contra la P1
 real de la versión publicada. No existe una lista fija de intenciones, productos
-o palabras comerciales. Una coincidencia única —literal, con errores comunes o
-semánticamente equivalente— se registra como respuesta a esa P1 y continúa en
-la ruta configurada. Si no hay una coincidencia segura, P1 no se omite.
+o palabras comerciales. Una coincidencia única en las palabras del cliente, literal o con
+errores comunes, se registra como respuesta a esa P1 y continúa en la ruta configurada.
+Si no la hay, P1 no se omite. **Desde el 2026-11-04 esa decisión no pasa por el modelo**,
+que elegía opciones por adivinar (`N8N_WORKFLOW.md` §78).
 
 Durante `enforce`, n8n quita del contexto conversacional el bloque que contiene
 el árbol. El modelo conserva identidad, catálogo, FAQ, reglas y demás información

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { MARKER, NEW, OLD, patchWorkflow } from '../../scripts/n8n_meeting_no_email_extractor_2026-10-28.mjs';
+import { NEW as LONG_DATE_NEW, OLD as LONG_DATE_OLD } from '../../scripts/n8n_meeting_confirmation_long_date_2026-11-05.mjs';
 
 // Sin correo ni calendario conectados (modo `no_email`, §66) BOT_PARSE_RESPONSE quita «Plataforma» e
 // «Invitación enviada a» de la confirmación, y el extractor las exigía: la reunión confirmada al
@@ -14,6 +15,8 @@ const extractorOf = (workflow) => workflow.nodes.find((n) => n.name === 'EXTRACT
 // El inventario ya trae el parche desde que se desplegó: la versión «de antes» se reconstruye revirtiéndolo.
 const original = JSON.parse(readFileSync(new URL('../../n8n/workflows/reuniones.json', import.meta.url), 'utf8'));
 const extractorNode = original.nodes.find((n) => n.name === 'EXTRACT_CONFIRMATION_TEMPLATE');
+// El parche del 2026-11-05 tocó la misma línea: se revierte primero, para llegar a la versión que este archivo prueba.
+extractorNode.parameters.jsCode = extractorNode.parameters.jsCode.replace(LONG_DATE_NEW, () => LONG_DATE_OLD);
 if (extractorNode.parameters.jsCode.includes(MARKER)) {
     assert.equal(extractorNode.parameters.jsCode.split(NEW).length, 2, 'el bloque parcheado no se encuentra una sola vez');
     extractorNode.parameters.jsCode = extractorNode.parameters.jsCode.replace(NEW, () => OLD);

@@ -1,11 +1,32 @@
 // Conversaciones reales que fallaron, con sus mensajes literales. Regla: ningún fallo del bot se
 // cierra sin su conversación aquí. Primero se comprueba que falla con el código anterior.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { FLOWS, createConversation, loadFixture, models } from './simulator.mjs';
 
 const prodeseg = loadFixture('real/prodeseg');
 const test100 = loadFixture('real/test-100');
+
+const extract = (text) => {
+    const workflow = JSON.parse(readFileSync(new URL('../../n8n/workflows/reuniones.json', import.meta.url), 'utf8'));
+    const source = workflow.nodes.find((node) => node.name === 'EXTRACT_CONFIRMATION_TEMPLATE').parameters.jsCode;
+    const vars = { business_timezone: 'America/Guayaquil', scheduling_mode: 'no_email', conversation_id: 25 };
+    const $ = (name) => ({ first: () => ({ json: name === 'Variables' ? vars : {} }), all: () => [], item: { json: {} } });
+    const items = [{ json: { message: { type: 'ai', data: { content: text } } } }];
+    return new Function('$', '$input', '$json', '$items', '$now', source)($, { all: () => items, first: () => items[0] }, {}, () => [], {})[0].json;
+};
+
+// Literal de la ejecución 93415 (testpayhone, sin correo, conversación 25): el cliente recibió «registrada» y no se guardó.
+test('una reunión confirmada con la fecha en palabras se guarda, aunque el negocio no tenga correo', () => {
+    const confirmed = extract('Listo, Valeria Ortiz. Su reunión ha sido registrada correctamente.\n📅 Reunión agendada:\njueves, 5 de noviembre de 2026 a las 10:30, hora de Quito, Ecuador\n📅 Para el equipo:\n2026-11-05 a las 10:30, hora del negocio\n• Identificación: no proporcionada\n• Edad: no proporcionada\n• Ciudad: Quito\n• alergias: no tengo alergias\n• Número celular: 0991234567\nInicio del evento: 2026-11-05T10:30:00-05:00\nFin del evento: 2026-11-05T11:00:00-05:00\nDescripcion: Reunión comercial para coordinar viaje a la Costa con presupuesto de 1500 dólares y pasaporte ecuatoriano.\n\nUn asesor le compartirá el enlace de la reunión antes de la hora.');
+    assert.equal(confirmed.has_confirmation_block, true);
+    assert.equal(confirmed.output.appointment_date, '2026-11-05');
+    assert.equal(confirmed.output.appointment_time, '10:30');
+    assert.equal(confirmed.output.full_name, 'Valeria Ortiz');
+    assert.equal(extract('Su reunión ha sido registrada correctamente; si quiere cambiarla dígamelo.').has_confirmation_block, false,
+        'hablar de la confirmación sin confirmar no reserva nada');
+});
 
 for (const flow of FLOWS) {
     test(`${flow}: conversación 8 de PRODESEG (2026-11-04), con el modelo eligiendo mal`, async () => {

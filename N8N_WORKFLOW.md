@@ -3510,6 +3510,8 @@ este contrato; una versión meramente `candidate` no habría sido suficiente.
 
 ## §63 — El runtime es dueño exclusivo del árbol de preguntas filtro · 2026-10-23
 
+> **Superado en parte por §78 (2026-11-04).** El clasificador ya no puede consumir una pregunta sin mostrar, y sin mostrar ni siquiera se le consulta: elegía una opción por adivinar. El runtime sigue siendo el dueño exclusivo del árbol.
+
 La corrección del inicio no usa palabras de un negocio ni una tabla global de
 intenciones. `qualification-runtime-api` resuelve el primer turno contra la P1
 de `tree_snapshot`: matcher determinista, seguido del clasificador semántico con
@@ -3632,6 +3634,8 @@ Que este negocio haga las preguntas filtro con el modelo, y no con el motor dete
 
 ## §69 — Pregunta filtro bien presentada y saludos que no rompen el flujo · 2026-10-27
 
+> **Superado en parte por §78 (2026-11-04).** Solo `/start` suelto es una apertura; lo que venga detrás es el mensaje del cliente.
+
 Visto en vivo en VISIT360 Ecuador (reuniones), justo después de publicar la v1. Al publicar, el motor pasó a `enforce` y quedaron a la vista tres defectos de presentación:
 
 1. **«/start» contaba como «intención».** Por eso, en vez de la bienvenida del negocio, salía «Con gusto le ayudo.» y la pregunta. Ahora `classifyFirstMessage` trata `/start` como apertura (`greeting`). El cambio se hizo en las dos copias, `_shared/qualification-intent.ts` y la de `QUALIFICATION_RUNTIME_ADVANCE`, porque la prueba de paridad las compara.
@@ -3683,6 +3687,8 @@ Pruebas: `tests/features/conversationIdentityLabels.test.mjs`, que corre el bloq
 **Límite conocido:** en un negocio sin versión publicada («Test 100»), el agendamiento lo sigue llevando el modelo con el prompt, sin `freeSlots`. Ahí solo aplican `noWaitLine` y la LOPDP. Para el flujo determinista completo hay que publicar la versión.
 
 ## §72 — Confirmación sin enlace, derivación reversible, día mal escrito y bienvenida con descripción · 2026-10-27
+
+> **Superado en parte por §78 (2026-11-04).** Retomar ya no vuelve siempre a la pregunta donde derivó: vuelve a la última que sí llega a agenda, con un máximo de dos reaperturas.
 
 Visto en vivo en VISIT360 Ecuador (reuniones, sin correo) y en Test 100 (citas, prueba):
 
@@ -3796,3 +3802,40 @@ Cierra el hallazgo abierto de §76. Todo desplegado: `qualification-runtime-api`
 - *Credencial legacy en n8n:* hasta 2026-07 el callback de Google creaba una credencial por negocio en n8n (`external_project_id`); hoy el bot lee todo del vault y esa credencial no se usa. Desconectar no la borra.
 
 **3. Verificado en vivo.** P07 (VISIT360, sin correo conectado): reunión a 15 días (jueves 12/11 10:00) agendada y guardada con el correo del lead. Test 4 (Microsoft con la suscripción vencida) probado con R02 tras el despliegue (resultado en el informe del 2026-10-28).
+
+## §78 — Lo que el cliente dice se conserva y una derivación se retoma, para todos los negocios · 2026-11-04
+
+**Qué pasó.** El dueño de PRODESEG probó su asistente (conversación 8, cuenta 186609) y nunca llegó a agendar, aunque lo pidió. Su configuración estaba bien: en la ruta de cotización, «Seguro Médico» sí lleva a la Pregunta 4. El asistente nunca entró a esa ruta.
+
+| # | Cliente | Asistente | Causa |
+|---|---|---|---|
+| 1 | `/start` + «Hola, estoy buscando un seguro» | Bienvenida genérica | §69: `/start` delante convertía todo en saludo |
+| 2 | «Estoy buscando un seguro médico» | Eligió «Quiero asesoría» en una P1 que nunca mostró | §63: el clasificador podía consumirla |
+| 3 | «Seguro médico» | Volvió a preguntar y derivó | Nombrar lo que busca contaba como intento fallido |
+| 4 | — | «Ya le avisé a nuestro equipo», sin nadie a quien avisar | Sin fila de avisos: `no_recipient` |
+| 5 | «necesito una cotización para mi vehículo» | Siguió derivado e inventó «marca, modelo, año» | Solo «agendar» o «no quiero asesor» deshacían la derivación |
+| 6 | «Quiero agendar una cita» | Volvió a P3, donde todo deriva: bucle | §72 reabría la pregunta donde derivó, llegara o no a agenda |
+
+**Por qué «arreglo uno y se daña otro».** Los fallos 1, 2 y 6 vienen de arreglos anteriores, cada uno validado contra un solo negocio. El flujo es compartido: cada parche llega a todos al instante. Evidencia del 2: en 40 días hubo 12 elecciones en una P1 sin mostrar; las 8 del código son correctas y las 4 del modelo son adivinanzas o dudosas («Recibir notificaciones por correo» agendó en Test 100).
+
+**Qué cambió, sin ninguna regla por negocio:**
+
+- **Motor** (`_shared/qualifying-runtime.ts` y su espejo): `state.mentions` guarda las palabras del cliente que nombran una opción de una pregunta posterior, y se usan al llegar a ella. Solo etiquetas completas, sin negación, sin números y sin opciones tipo «Otro»; un «2» de P1 nunca elige en P2. `canReachBooking` y `resolveReentry` calculan a dónde se puede volver, recortando `path` y recalculando `captures` para que no queden datos de la rama abandonada. Una opción redactada como negación («No estoy seguro») solo se elige con su texto exacto, y `state.handoffReason` guarda el motivo.
+- **Política de turnos** (`_shared/qualification-turn-policy.ts`, nuevo y puro: lo usan el runtime y el simulador). Pregunta sin mostrar: solo la consumen las palabras del cliente; un número no elige nada y **el modelo no se consulta**. Pregunta mostrada: código → mención → modelo, y el modelo solo cuenta con `confidence: high`.
+- **Retomar una derivación:** se dispara al pedir agendar, al decir que no quería un asesor, o al nombrar una opción de la ruta (esto último no si pidió una persona). Vuelve a la última pregunta visitada que llega a agenda, **nunca elige la opción por el cliente** porque es un dato suyo, y lo hace dos veces como máximo. Después responde `booking_unreachable`: el equipo coordina, sin volver a preguntar.
+- **`/start`:** se quita y se clasifica el resto, en `classifyFirstMessage` y en su copia de n8n.
+- **n8n** (`scripts/n8n_conversation_reentry_2026-11-04.mjs`, `scripts/n8n_model_questions_and_effort_2026-11-04.mjs`): textos de `QUALIFICATION_DIRECT_REPLY`; en derivación `BOT_BUILD_REQUEST` prohíbe inventar requisitos y plazos, y `BOT_PARSE_RESPONSE` quita cualquier pregunta del modelo mientras haya una pendiente.
+- **Aviso al equipo** (`qualification-handoff-dispatcher`): `doubts_email` → `bot_events_email` → correo del dueño; `notify_doubts = false` se sigue respetando.
+- **Modelo en datos:** `billing_settings.bot_model`, con `qualification_runtime_rollouts.bot_model` por encima para un negocio. El runtime lo devuelve a n8n, con `gpt-4.1-mini` de respaldo.
+
+**Trampas que encontró este trabajo:**
+
+1. **El despachador facturaba toda derivación con correo enviado.** Agregaba `interesado` sin condición, lo que anulaba en silencio `HANDOFF_SQL_2026_10_19` para cualquier negocio con correos configurados. Solo agregar el correo del dueño como respaldo habría puesto a PRODESEG a facturar SQLs falsos. Ahora sigue la misma regla que n8n, y no toca las etiquetas si el cliente ya retomó.
+2. **El simulador no ve lo que redacta el modelo.** Con todo en verde, la primera conversación real mostró a `gpt-4.1-mini` leyendo «estoy buscando un seguro» como consulta y escribiendo su propia pregunta encima de P1. Por eso una pregunta sin mostrar ya no llega al modelo. La QA en vivo sigue siendo necesaria.
+3. **Un número a una bienvenida derivaba.** En Test 100, un «2» sin ninguna pregunta visible elegía «Necesito orientación primero» (conversación 11). Mismo arreglo.
+4. **`supabase functions deploy` no despliega sin `--yes` cuando corre un agente:** responde un error dentro de un JSON. Comprobar siempre la versión viva después.
+5. **`TaskStop` detiene el envoltorio de un proceso en segundo plano, no sus hijos.** Un `node` de la QA siguió escribiendo a PRODESEG. Tras detener una corrida, comprobar que no quede ninguno.
+
+**Protección** (detalle en `docs/qa/CONTRATO_CONVERSACIONAL.md`): simulador en `npm run check` con los árboles reales de todos los negocios (con el código anterior fallan 18 de 20 conversaciones fijas y 76 reglas), monitor diario `conversation_health_findings()` y despliegue con respaldo `scripts/n8n_guarded_deploy.mjs`. **Todo parche de n8n debe pasar por ese script de ahora en adelante.**
+
+**Desplegado:** migración `20261104120000`, `qualification-runtime-api` v37, `qualification-handoff-dispatcher` v5, `cron-heartbeat-monitor` v21, y citas y reuniones sin cambios en el número de nodos (189 y 191).

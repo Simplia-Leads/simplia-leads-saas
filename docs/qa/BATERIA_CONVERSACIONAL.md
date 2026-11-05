@@ -331,7 +331,10 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
 
 `scripts/qa/widget-multi-business-suite.mjs` (+ `widget-multi-business-scenarios.mjs`) es un segundo arnés, **independiente de la batería de arriba**: cada turno es un mensaje real de un visitante por la API pública del widget de Chatwoot, así que recorre el webhook firmado, n8n y el motor tal como lo haría un cliente. Los escenarios abiertos usan un visitante simulado (`gpt-4.1-mini`) y la evidencia sale de `qualification_requests`, `scheduled_appointments` y las etiquetas. Resultados y lecciones: [`REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md`](./REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md).
 
+**Antes de gastar en esto, corre `npm run test:conversation`:** prueba gratis el código contra los árboles de todos los negocios ([contrato](./CONTRATO_CONVERSACIONAL.md)). Lo que no ve es lo que redacta el modelo, y para eso sirve este arnés. La suite `prodeseg` corre sobre un cliente real y solo incluye lo que no deja efectos: nadie responde la Pregunta 4.
+
 Reglas que costó aprender:
+- **Tras detener una corrida, comprueba que no quede un `node` vivo.** Detener el proceso en segundo plano no detuvo a su hijo, que siguió escribiendo a un cliente real (2026-11-04).
 - **Un negocio a la vez.** Cuatro suites en paralelo saturaron los Chatwoot autoalojados (500/502/404) y parecían fallos del asistente. Exige `--confirm-cost` y `--max-turns`.
 - **Las fechas del guion deben caer dentro de la ventana que se quiere probar.** El arnés reancla toda fecha «día D de mes» a los próximos 7 días; los escenarios que piden una fecha lejana llevan `keepDates: true` (la ventana de disponibilidad es de 30 días desde el 2026-10-28).
 - **Limpiar las citas de la corrida antes de repetir** (cupo 1 por horario) y no fiarse de la columna de citas: la evidencia se busca por `conversation_id` y los Chatwoot de prueba reinician su numeración, así que aparecen filas viejas de otras corridas.
