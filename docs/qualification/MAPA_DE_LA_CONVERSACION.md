@@ -132,6 +132,34 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 - Si eligió una opción configurada para derivar.
 - Tras dos respuestas sin relación, cuando el negocio no configuró otro destino. **Si lo configuró, se respeta:** seguir con otra pregunta, calificar o descartar. Una pregunta bloqueante nunca se salta. Hasta el 2026-11-05 este ajuste no se aplicaba y siempre derivaba.
 
+## Qué ve el negocio
+
+Lo que el asistente recopila llega a la app. **No hay correos nuevos:** con muchos leads, un correo por cada uno sería ruido. Los dos que ya existen (derivación y reserva) ganan un botón «Ver datos del lead», que abre esa conversación con la ficha a la derecha.
+
+| Dónde | Qué muestra | Quién lo ve |
+|---|---|---|
+| **Ficha del lead**, en la ventana de conversación de Conversaciones, Seguimiento y Calidad | Qué le interesa, qué respondió, sus datos, qué falta y un botón para copiar todo. Si el negocio no usa el motor, no aparece | Quien ve esa pestaña |
+| **Recorrido**, en la misma ficha | Qué pasó y cuándo, desde el primer mensaje hasta la reserva o la cancelación | Igual |
+| **Leads para atender**, en Seguimiento | Quién necesita a una persona, por qué, desde cuándo y qué hacer con él | Administrador: todos. Asesor: los asignados a él o de los productos que atiende |
+| **Dónde se quedan los leads**, en Seguimiento | Por pregunta, en 30 días: cuántos llegaron, cuántos no respondieron y cuántos pasaron a una persona. Resalta desde el 50 %, con al menos 5 leads | Administrador |
+| **Avisos en el editor de preguntas** | Una opción que pasa a una persona sin pedir datos, o una opción sin datos propios cuando las demás los tienen. No impiden guardar | Quien edita |
+| **Monitor diario** | Una pregunta donde 60 % o más se queda o deriva, con al menos 10 leads en 7 días | Simplia |
+
+**Qué aparece en «Leads para atender»:**
+
+| Motivo | Cuándo |
+|---|---|
+| Pidió hablar con una persona | Lo pidió él |
+| Necesita una persona | Eligió una opción que deriva o no encajó |
+| Datos completos, sin agendar | Tiene todo y no reservó |
+| Faltan datos | Respondió las preguntas y le falta algo obligatorio |
+| Lo dejó para después | Dijo que lo pensaría |
+| Agendó | Tiene una cita o reunión futura |
+
+**Lo que no aparece:** quien dijo que no le interesa, quien sigue respondiendo preguntas (eso se ve en «Dónde se quedan»), quien ya está con una persona (`seguimiento_humano`, `cita_agendada_humano` o `venta_exitosa`, porque está en la Cola de Trabajo Diaria) y lo que lleva más de 30 días sin movimiento.
+
+**Dónde vive:** `public.lead_card`, `public.leads_to_attend` y `public.qualification_question_dropoff` (migración `20261105140000`), `src/domain/lead/leadCard.ts`, `src/shared/ui/lead-card/LeadCardPanel.tsx` y `src/features/followup/components/LeadsToAttendCard.tsx`. Las tablas de calificación siguen sin políticas de lectura, a propósito: guardan el árbol y el prompt de cada versión. Estas funciones entregan solo lo que se muestra y comprueban que quien pregunta sea del negocio.
+
 ## Errores de escritura
 
 El motor corrige sin modelo. Cuanto más corta la palabra, menos cambios admite, porque con una sola letra se forma otra palabra real.

@@ -1853,8 +1853,8 @@ validado contra un solo negocio, en un flujo que comparten todos.
 - **Cambiar de idea:** la ruta sigue al cliente que cambia una respuesta ya dada, y la
   reserva guarda el producto que eligió, no el que redactó el modelo.
 - **Pedir una persona deriva en cualquier etapa,** también durante los datos.
-- **Hueco conocido, sin corregir:** los datos para cotizar se piden y se guardan, pero no
-  llegan al negocio en los correos ni en la app. Es lo más importante del comentario de
+- **Corregido el 2026-11-05 (sección 52):** los datos para cotizar se pedían y se guardaban, pero no
+  llegaban al negocio en los correos ni en la app. Era lo más importante del comentario de
   PRODESEG del 4-nov.
 
 Desplegado: migraciones `20261104120000` y `20261105120000`,
@@ -1870,3 +1870,5 @@ Tras corregir la conversación 8 de PRODESEG, se recorrió cada etapa con todo l
 **Fase 1, en producción:** el asistente ya no elige ni descarta por error. «No me interesa» cierra con la plantilla del negocio y deja `desinteresado`, «lo voy a pensar» no insiste, y lo que no es una respuesta no gasta intentos. `qualification-runtime-api` v40. Detalle en `N8N_WORKFLOW.md` §79.
 
 **Fase 2, en producción:** un deseo claro retoma una derivación, un descartado puede elegir otra opción, tras reservar solo otra reserva abre solicitud, y lo que el cliente adelanta no se le vuelve a pedir. `qualification-runtime-api` v41.
+
+**Fase 3, en producción:** ficha y recorrido del lead en las tres ventanas de conversación, «Leads para atender» y «Dónde se quedan los leads» en Seguimiento, avisos nuevos en el editor y botón «Ver datos del lead» en los dos correos que ya existían. Sin correos nuevos. Cierra lo más importante del comentario de PRODESEG del 4-nov.

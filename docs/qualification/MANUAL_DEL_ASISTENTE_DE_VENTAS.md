@@ -246,6 +246,10 @@ su zona horaria.
 - Tras responder una duda sin paso pendiente, el asistente invita una vez a agendar.
   El asistente es vendedor: nunca deja morir la conversación.
 
+- **Lo que recopila llega a la app (2026-11-05):** ficha del lead en cada ventana de conversación
+  y lista «Leads para atender» en Seguimiento. Sin correos nuevos: los dos que ya salen llevan
+  un botón «Ver datos del lead». Detalle en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
+
 ## 9. Etiquetas
 
 - Avanzan y nunca retroceden: `bienvenida` → `solicita_informacion` → `interesado` →

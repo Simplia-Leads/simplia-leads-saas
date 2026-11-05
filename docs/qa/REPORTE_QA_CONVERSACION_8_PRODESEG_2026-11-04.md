@@ -15,7 +15,7 @@
 - **La parte de la conversación 8 que falló ya funciona.** En PRODESEG real, una conversación con esos mensajes llega a la Pregunta 4 sin volver a preguntar lo que el cliente ya dijo. No se respondió esa pregunta, así que no hubo reserva, SQL ni correo.
 - **La segunda mitad de esa conversación se probó solo en parte.** Cambiar de producto durante los datos se corrigió y se comprobó en vivo en un negocio de prueba. El resto cae en la etapa de datos, que en PRODESEG no se recorrió por sus efectos reales. Ver [Límites](#límites-de-esta-prueba).
 - **Pedir una persona durante los datos no derivaba.** El asistente prometía que alguien atendería y nadie recibía aviso. Corregido el 2026-11-05.
-- **Los datos para cotizar no le llegan al negocio.** Se piden y se guardan, pero no están en los correos ni en la app. Ver [Comentario de PRODESEG](#comentario-de-prodeseg-4-nov-antes-de-estos-cambios).
+- **Los datos para cotizar ya le llegan al negocio (corregido el 2026-11-05).** Están en una ficha dentro de la app y en la lista «Leads para atender». Ver [Comentario de PRODESEG](#comentario-de-prodeseg-4-nov-antes-de-estos-cambios).
 - **La QA en vivo encontró dos fallos que el simulador no puede ver.** Los dos se corrigieron y se comprobaron después en vivo.
 - **`gpt-6-luna` no se adoptó.** Todos los negocios siguen con `gpt-4.1-mini`.
 
@@ -84,17 +84,17 @@ Ningún negocio de prueba tiene datos que dependan de la ruta, así que «ya no 
 |---|---|---|
 | 1. Seguir el flujo configurado | **Corregido** | Comprobado en PRODESEG real hasta la Pregunta 4, y con sus mensajes literales en el simulador |
 | 2. Filtrar y hacer las preguntas | **Corregido** | Hace las preguntas de su árbol antes de pedir datos |
-| 2. Recopilar lo necesario para cotizar | **A medias** | Pide los datos configurados por ruta y los guarda en `lead_request_values`, pero **no le llegan**: ver abajo |
+| 2. Recopilar lo necesario para cotizar | **Corregido el 2026-11-05** | Pide los datos configurados por ruta, y ahora se ven en la ficha del lead dentro de la app: ver abajo |
 | 3. Tiempo de respuesta | **Sin cambio** | Mediana medida de 41 a 65 s, máximo 79 s, no 2 minutos. Esa medición es con 30 s de espera; PRODESEG la bajó a 20 s el 2026-11-05, falta medirlo (`bre.projects.response_wait_seconds`, editable entre 10 y 180 en Asistente de Ventas) |
 | 4. Aviso al derivar | **Corregido** | Va al dueño si no hay correos configurados. Comprobado en testpayhone, no en PRODESEG |
-| 4. Aviso al agendar | **A medias** | Le llega al organizador del calendario, pero solo con cliente, correo, fecha y hora. No se probó en PRODESEG por sus efectos reales |
+| 4. Aviso al agendar | **Corregido el 2026-11-05** | Le llega al organizador del calendario con un botón «Ver datos del lead», que abre la ficha en la app. No se probó en PRODESEG por sus efectos reales |
 
-**Lo que falta para el punto 2, que Jorge llama el más importante:**
+**El punto 2, que Jorge llama el más importante (2026-11-05):**
 
-- **Los datos para cotizar no le llegan.** `Business Meeting Email` no lleva producto, teléfono ni datos por ruta, `QUALIFICATION_HANDOFF_EMAIL` solo lleva nombre, contacto, producto y respuestas del árbol, y ninguna pantalla de la app lee `lead_request_values`. Hoy Jorge tiene que abrir la conversación y leerlos en el chat.
-- **Un lead calificado que no agenda no genera aviso.** Da sus datos, se detiene y nadie se entera, salvo por la etiqueta en el dashboard.
+- **Los datos para cotizar ya le llegan, en la app.** Antes ningún correo los llevaba y ninguna pantalla los leía: había que buscarlos en el chat. Se descartó llevarlos a los correos: con muchos leads sería un correo tras otro. Ahora están en la ficha del lead, con lo que respondió, lo que falta y qué pasó, y en la lista «Leads para atender».
+- **Un lead calificado que no agenda ya se ve:** aparece en «Leads para atender» como «Datos completos, sin agendar» o «Faltan datos», con el tiempo de espera. Sigue sin haber correo, a propósito.
 - **Configuración de PRODESEG, que decide Jorge:**
-  - Seguro de Hogar no tiene datos propios: solo pide los generales.
+  - Seguro de Hogar no tiene datos propios: solo pide los generales. El editor ahora lo avisa.
   - Toda la ruta «Quiero asesoría» y «Otro seguro» derivan de inmediato, sin recopilar nada.
   - No hay productos cargados, así que las respuestas sobre seguros siguen siendo generales.
 
@@ -184,12 +184,16 @@ where s.name like 'org:%:qa_openai_bot_20261104'
 
 **4. Pedir a PRODESEG que configure sus correos** en Ajustes → Notificaciones. Mientras tanto, los avisos llegan al correo del dueño.
 
-**5. Construir la ficha del lead en la app.** Aprobado el 2026-11-05 para más adelante. Se descartó llevar los datos a los correos: en un negocio con muchos leads sería un correo tras otro, y el despachador ya se niega a copiar identificación y salud a un correo (`dato reservado`). La propuesta, igual para todos los negocios y sin ningún correo nuevo: una ficha con los datos en la ventana de la conversación, y una lista «Leads para atender» en Seguimiento, cuya cola hoy solo muestra `seguimiento_humano` y citas, así que un lead calificado o derivado no aparece ahí. `lead_request_values` y `qualification_requests` no tienen política de lectura, así que hace falta una.
+## Corregido después de este reporte
+
+El 2026-11-05 se recorrió cada etapa con todo lo que un cliente escribe, y salieron fallos más graves que estos. Están en [`docs/qualification/MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md) y `N8N_WORKFLOW.md` §79:
+
+- «No quiero un asesor» se leía como si pidiera uno.
+- Tras pedir una persona, solo «agendar» retomaba, y lo que nombró durante la derivación no se recordaba.
+- Los datos para cotizar no llegaban al negocio.
 
 ## Visto y sin cambiar
 
-- **«No quiero un asesor» se lee como si pidiera uno,** en todos los negocios. `classifyGlobalConversationIntent` no mira la negación: «no quiero un asesor», «no necesito un asesor» y «no quiero hablar con una persona» devuelven `human_request`, así que el asistente deriva y avisa al equipo, o responde «Ya le avisé». «No quería un asesor» y «prefiero seguir por aquí» sí funcionan.
-- **Tras pedir una persona, solo «agendar» retoma.** «Quiero cotizar un seguro médico» sigue derivado, y lo que el cliente nombró durante la derivación no se recuerda: al retomar vuelve a preguntar qué seguro. Tras una derivación por opción («Quiero asesoría» → «Seguro médico») sí retoma y sí lo recuerda.
 - **Texto inexacto en el aviso al equipo.** Dice «el visitante solicitó atención de una persona» siempre que no había pregunta activa, también si eligió una opción que deriva. No afecta las etiquetas.
 - **PRODESEG no tiene camino para siniestros.** Un cliente con un siniestro recibe la respuesta del modelo. Se resuelve con una opción en su Pregunta 1.
 - **Cierre redundante.** Tras listar horarios, el asistente puede terminar con «Si prefiere otro día u hora…» seguido de «¿Desea que revisemos los horarios disponibles…?». Es anterior a este trabajo.

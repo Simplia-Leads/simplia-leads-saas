@@ -3909,3 +3909,11 @@ El resto vive en el motor: `planHandoffReentry` (también cubre a los descartado
 **Comprobado en vivo, sin modelo:** 20 comprobaciones con la derivación y la reserva simuladas escribiendo el estado, para no mandar correos: `docs/qa/evidencia_mapa_conversacion_2026-11-05/fase2_motor_vivo.txt`. Sin avisos al equipo, sin eventos de facturación y sin restos en la base.
 
 **Desplegado:** `qualification-runtime-api` v41. Commit `1552089`.
+
+**Fase 3, desplegada.** Trazabilidad en la app, para todos los negocios. Migración `20261105140000`, y en n8n `scripts/n8n_lead_link_in_booking_email_2026-11-05.mjs`: `Business Meeting Email` y `Business Appointment Email` ganan un botón «Ver datos del lead» (`?tab=chats&conversation=`), el mismo enlace que ya llevaba el correo de derivación. Sin correos nuevos.
+
+**Hallazgo: «Marcar SQL» no funciona desde el 2026-10-12.** `qualification-runtime-api` no responde a la consulta previa de CORS, así que `human_eligibility` falla en el navegador y el botón nunca aparece. Se notó por el error en consola al probar la ficha en un navegador real. No se corrigió: activarlo le da al cliente un botón que factura, y lo decide el negocio.
+
+**Comprobado:** `scripts/qa/ui-smoke-lead-card.mjs` en producción, como el dueño de Prodeseg Test y sin cambiar datos, con la lista, la ficha, el recorrido, el enlace del correo y el teléfono (`docs/qa/evidencia_mapa_conversacion_2026-11-05/fase3_capturas/`). Las funciones nuevas se probaron con datos reales de 4 negocios.
+
+**Desplegado:** migración `20261105140000`, `qualification-handoff-dispatcher` v6, `cron-heartbeat-monitor` v23, frontend y ambos workflows. Commit `32adca9`.
