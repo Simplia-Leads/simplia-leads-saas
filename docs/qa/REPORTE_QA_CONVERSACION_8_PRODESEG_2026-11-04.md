@@ -47,6 +47,18 @@ En vivo manda la base de datos, no el texto del asistente: `qualification_reques
 
 **2. Una reunión confirmada no se guardaba si la fecha iba en palabras.** Solo reuniones, sin correo conectado: el cliente recibió «registrada» y no se creó ninguna fila, sin ningún error (testpayhone, conversación 25). Tras la corrección, la misma conversación guardó la fila y puso `cita_agendada` (conversación 30). Quedó como conversación fija en `goldens.test.mjs`, y el monitor diario ahora reporta `confirmed_without_booking`.
 
+## Límites de esta prueba
+
+Los mensajes literales de la conversación 8 se pasaron por el código real, sin modelo y con tres comportamientos del clasificador (no decide, y elige siempre la primera o la última opción). Los cinco primeros dan el mismo resultado en los tres: la Pregunta 1 se repite hasta que el cliente elige, y «si, necesito una cotización para mi vehículo!» entra a cotización + vehicular y pide los datos de esa ruta.
+
+| Mensaje | Etapa | Estado |
+|---|---|---|
+| `/start` + «Hola, estoy buscando un seguro» a «cotización para mi vehículo» | Preguntas | Comprobado con los mensajes literales. En vivo se recorrió la ruta médica, no la vehicular |
+| «Toyota, Corolla cross, 2024» | Datos | Sin probar: la responde el modelo y recuerda los datos que faltan |
+| «busco un seguro médico» | Datos | **Límite conocido:** cambiar de producto durante los datos no cambia la ruta. Sigue pidiendo la placa y el producto sigue siendo Seguro Vehicular |
+| «Quiero agendar una cita», «Seguro médico» | Datos | Sin probar: siguen recordando los datos que faltan |
+| «tuve un siniestro, necesito ayuda» | Datos | Sin probar. PRODESEG no tiene un camino para siniestros: su Pregunta 1 solo ofrece cotización o asesoría |
+
 ## Resultados con `gpt-6-luna`
 
 Solo en negocios de prueba, nunca en PRODESEG.
@@ -100,31 +112,28 @@ Entre **$0.60 y $2.80** en total, por debajo del tope.
 | Reservas de prueba | Las 14 canceladas |
 | Conversaciones de QA en PRODESEG (9 a 13) | Resueltas en Chatwoot; solo llevan `solicita_informacion` |
 | n8n vivo contra `n8n/workflows/` | Iguales, y sin cambios en sticky notes |
+| Clave de QA en el Vault | Borrada a mano el 2026-11-05, igual que el respaldo antiguo de Prodeseg Test; 0 copias, comprobado por hash |
+| Aviso al dueño sin correos configurados | Comprobado en vivo: 5 de 5 avisos enviados en testpayhone |
+
+## Primeros avisos del monitor (2026-11-05, 13:09 UTC)
+
+Llegaron dos correos, los dos correctos:
+
+- **Salud de las conversaciones (5).** Conversación 8 de PRODESEG sin destinatario, anterior a la corrección; conversaciones 27, 29 y 32 de testpayhone, forzadas por el escenario P08; y conversación 25 de testpayhone, el fallo de la fecha en palabras. No se repiten: el monitor mira las últimas 24 horas.
+- **Integridad de secretos (6).** Las filas de la clave de QA, que aún no se habían borrado a esa hora.
 
 ## Pendientes
 
-**1. Borrar la clave de QA del Vault.** El sistema rechazó esta operación durante la sesión. Hasta que se ejecute, el monitor enviará un aviso diario de seis huérfanos a las 13:00 UTC:
+**1. Revocar en OpenAI la clave de QA y rotar el token de Chatwoot de PRODESEG.** Los dos se pegaron en el chat. Revocar es la única garantía real: la clave también queda en el historial de la sesión y puede estar en los registros de ejecución de n8n.
 
-```sql
-delete from vault.secrets s
-where s.name like 'org:%:qa_openai_bot_20261104'
-  and s.id in (select d.id from vault.decrypted_secrets d where md5(d.decrypted_secret) = '922b6ef172d2f88879cd5adc1a144352')
-  and not exists (select 1 from public.organization_integration_secrets p where p.vault_secret_id = s.id);
+**2. Pedir a PRODESEG que configure sus correos** en Ajustes → Notificaciones. Mientras tanto, los avisos llegan al correo del dueño.
 
--- Respaldo antiguo con la clave original de Prodeseg Test, que ya no hace falta:
-delete from vault.secrets where name = 'qa_backup_prodeseg_test_openai_bot_20261016';
-```
-
-**2. Revocar en OpenAI la clave de QA y rotar el token de Chatwoot de PRODESEG.** Los dos se pegaron en el chat. Revocar es la única garantía real: la clave también queda en el historial de la sesión y puede estar en los registros de ejecución de n8n.
-
-**3. Borrar a mano dos eventos de calendario de Prodeseg Test.** Reuniones del 2026-11-05 y del 2026-11-12 a las 10:00. Cancelar la fila no borra el evento.
-
-**4. Pedir a PRODESEG que configure sus correos** en Ajustes → Notificaciones. Mientras tanto, los avisos llegan al correo del dueño.
-
-**5. Decidir sobre 4 SQLs facturados a Prodeseg Test** (conversaciones 61, 63, 66 y 71). Es probable que vengan del despachador que agregaba `interesado` a toda derivación con correo enviado, ya corregido; no se comprobó caso por caso.
+**3. Decidir sobre 4 SQLs facturados a Prodeseg Test** (conversaciones 61, 63, 66 y 71). Es probable que vengan del despachador que agregaba `interesado` a toda derivación con correo enviado, ya corregido; no se comprobó caso por caso.
 
 ## Visto y sin cambiar
 
+- **Cambiar de producto durante los datos no cambia la ruta.** Ver [Límites](#límites-de-esta-prueba).
+- **PRODESEG no tiene camino para siniestros.** Un cliente con un siniestro recibe la respuesta del modelo. Se resuelve con una opción en su Pregunta 1.
 - **Cierre redundante.** Tras listar horarios, el asistente puede terminar con «Si prefiere otro día u hora…» seguido de «¿Desea que revisemos los horarios disponibles…?». Es anterior a este trabajo.
 - **Pregunta repetida en una consulta.** «Quiero información para viajar a la Costa» recibe la respuesta y después «¿A dónde quieres viajar?», aunque ya nombró la Costa. Pasa con los dos modelos, porque se trata como consulta y no como respuesta.
 - **PRODESEG sin productos cargados.** «¿Qué seguros tienen?» recibe un resumen del modelo, no la lista.
