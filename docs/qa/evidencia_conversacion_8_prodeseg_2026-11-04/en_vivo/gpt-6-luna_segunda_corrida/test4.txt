@@ -1,0 +1,19 @@
+[R01#16] USER: hola
+   BOT: 👋 ¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con Prodeseg.
+Puedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial. ⏎ ¿Desea revisar la solución que mejor encaja con su empresa? ✨
+[R01#16] USER: ¿qué seguros tienen?
+   BOT: Estos son nuestros productos y servicios:
+• 🚗 Seguro Vehiculos ⏎ Si desea el detalle de alguno, pregúnteme por su nombre. 📝 ⏎ 📅 ¿Desea que avancemos para coordinar una reunión?
+[R01#16] USER: no gracias, solo preguntaba
+   BOT: 🛡️ ¡Con mucho gusto! Si más adelante necesita una cotización o asesoría sobre seguros, estaremos a su disposición.
+== R01 Info y rechazo (sin preguntas): no pide datos | etiquetas ["solicita_informacion"] | citas [] | flags []
+[R03#17] USER: hola
+   BOT: 👋 ¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con Prodeseg.
+Puedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial. ⏎ ¿Desea revisar la solución que mejor encaja con su empresa? ✨
+[R03#17] USER: ¿quién ganó el mundial?
+   BOT: 🛡️ ¿Se refiere al Mundial de fútbol? Puedo ayudarle con información de Prodeseg y, si lo desea, orientarle para agendar una reunión comercial; ¿busca cotizar un seguro médico, vehicular o para una empresa?
+[R03#17] USER: ¿qué seguros ofrecen?
+   BOT: Estos son nuestros productos y servicios:
+• 🚗 Seguro Vehiculos ⏎ Si desea el detalle de alguno, pregúnteme por su nombre. 📝 ⏎ 📅 ¿Desea que avancemos para coordinar una reunión?
+== R03 Fuera de tema | etiquetas ["solicita_informacion"] | citas [] | flags []
+turns used: 6

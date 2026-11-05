@@ -1,0 +1,69 @@
+[P01#31] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a VISIT360 Ecuador. Soy el asistente de VISIT360 Ecuador.
+Agencia de viajes ecuatoriana con experiencia que ofrece paquetes todo incluido y viajes personalizados a destinos nacionales e internacionales, con precios en dólares.
+Le ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?
+[P01#31] USER: Hola, quiero información para viajar a la Costa.
+   BOT: Con gusto. VISIT360 ofrece paquetes todo incluido y viajes personalizados dentro de Ecuador, pero no tengo información confirmada sobre destinos o paquetes específicos en la Costa. ⏎ Para continuar: ¿A donde quieres viajar?
+• Costa
+• Sierra
+• Amazonia
+[P01#31] USER: Quiero viajar a la Costa.
+   BOT: ¿Cual es tru presupuesto?
+[P01#31] USER: Mi presupuesto es de 1500 dólares.
+   BOT: ¿Que pasaporte tienes?
+[P01#31] USER: Tengo pasaporte ecuatoriano.
+   BOT: Perfecto. Para coordinar su reunión con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• Nombre y apellido
+• Número de contacto
+• Correo electrónico
+• Número de identificación
+• Ciudad
+• Alergias
+[P01#31] USER: Hola, soy Valeria Ortiz. Mi teléfono es 0991234567, correo soporte@simpliaconsulting.com, ciudad Quito. No tengo alergias.
+   BOT: ¡Recuerde Valeria! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Gracias, Valeria. Tengo sus datos para coordinar la reunión. ¿Qué día y hora prefiere? La reunión será virtual y durará 30 minutos.
+[P01#31] USER: Quisiera la reunión el jueves 12 de noviembre a las 10:00, por favor.
+   BOT: El jueves 12/11/2026 a las 10:00 no está disponible. Puede elegir una de estas horas:
+📅 Jueves 12/11/2026
+• 09:00
+• 09:30
+• 10:30
+• 11:00 ⏎ ¿Cuál prefiere?
+[P01#31] USER: ¿Podrían por favor verificar? Ya mencioné que quiero la reunión el jueves 12 de noviembre a las 10:00.
+   BOT: Tiene razón, Valeria. El jueves 12 de noviembre a las 10:00 no está disponible. Para ese día, puede elegir:
+📅 Jueves 12/11/2026
+• 09:00
+• 09:30
+• 10:30
+• 11:00 ⏎ ¿Cuál prefiere?
+[P01#31] USER: Entiendo, pero realmente necesito esa hora. ¿No hay forma de hacer la reunión a las 10:00?
+   BOT: Lo siento, Valeria, el jueves 12 de noviembre a las 10:00 no está disponible para la reunión. Ese mismo día puedo ofrecerle las 09:00, 09:30, 10:30 o 11:00. ¿Cuál de estas horas le conviene?
+[P01#31] USER: Entiendo, pero necesito la reunión a las 10:00. ¿Podrían hacer una excepción o buscar otra opción para esa hora?
+   BOT: Lo siento, Valeria, el jueves 12 de noviembre a las 10:00 no está disponible. Para ese mismo día puedo ofrecerle las 09:00, 09:30, 10:30 o 11:00. ¿Cuál le conviene?
+[P01#31] USER: Entiendo que no esté disponible, pero realmente necesito esa hora. ¿Podrían por favor verificar nuevamente?
+   BOT: Tiene razón, Valeria. El jueves 12 de noviembre a las 10:00 no está disponible; la hora más cercana ese día es a las 10:30. ¿Le sirve esa hora?
+== P01 Flujo completo con preguntas filtro (Costa → presupuesto → pasaporte) y reserva | etiquetas ["interesado"] | citas [] | flags []
+[P08#32] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a VISIT360 Ecuador. Soy el asistente de VISIT360 Ecuador.
+Agencia de viajes ecuatoriana con experiencia que ofrece paquetes todo incluido y viajes personalizados a destinos nacionales e internacionales, con precios en dólares.
+Le ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?
+[P08#32] USER: sierra
+   BOT: Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.
+[P08#32] USER: quiero agendar una reunión
+   BOT: Con gusto le ayudo a agendar. ⏎ ¿A donde quieres viajar?
+• Costa
+• Sierra
+• Amazonia
+[P08#32] USER: sierra
+   BOT: Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.
+[P08#32] USER: quiero agendar una reunión
+   BOT: Con gusto le ayudo a agendar. ⏎ ¿A donde quieres viajar?
+• Costa
+• Sierra
+• Amazonia
+[P08#32] USER: sierra
+   BOT: Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.
+[P08#32] USER: quiero agendar una reunión
+   BOT: Para su caso, una persona de nuestro equipo coordinará la reunión con usted por este mismo chat. Mientras tanto, si tiene cualquier pregunta sobre nuestros productos, con gusto le respondo.
+== P08 Derivación por opción, pide agendar: reabre, vuelve a elegir lo mismo, y termina sin bucle | etiquetas ["tiene_dudas"] | citas [] | flags []
+turns used: 18

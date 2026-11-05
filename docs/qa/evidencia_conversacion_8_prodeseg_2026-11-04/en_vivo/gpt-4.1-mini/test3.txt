@@ -1,0 +1,142 @@
+[C02#72] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.
+Coriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.
+Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?
+[C02#72] USER: ¿qué incluye el seguro de vehículo todo riesgo?
+   BOT: El Seguro de Vehículo Todo Riesgo ofrece cobertura completa para vehículos particulares de servicio no público en Colombia. Incluye:
+• Pérdida total y parcial por daños
+
+• Hurto
+
+• Incendio
+
+• Responsabilidad civil extracontractual hasta 1.000 millones
+
+• Asistencia jurídica en accidentes
+
+• Carro taller por 30 días ⏎ • Grúa nacional 24/7
+El deducible es desde el 1% del valor asegurado. Aplica para vehículos de hasta 15 años de antigüedad. Para la póliza se requieren tarjeta de propiedad, cédula del propietario e inspección fotográfica. ⏎ ¿Desea que avancemos para coordinar una cita?
+[C02#72] USER: sí, quiero agendar
+   BOT: (sin respuesta)
+[C02#72] USER: Quisiera una cita para el seguro de vehículo el jueves 5 de noviembre a las 10:00, por favor.
+   BOT: Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• Nombre y apellido
+
+• Número de contacto
+[C02#72] USER: Ana Pérez, 0991234567
+   BOT: Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.
+📅 Jueves 05/11/2026 ⏎ • 08:00
+
+• 08:15
+
+• 08:30
+
+• 08:45
+
+• 09:00
+
+• 09:15
+📅 Viernes 06/11/2026
+
+• 08:00
+
+• 08:15
+
+• 08:30
+
+• 08:45
+
+• 09:00
+
+• 09:15
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+[C02#72] USER: Quiero la cita el jueves 5 de noviembre a las 10:00, por favor.
+   BOT: La hora de las 10:00 del jueves 5 de noviembre no está disponible. Le puedo ofrecer estas opciones para ese mismo día:
+📅 Jueves 05/11/2026
+• 09:15
+
+• 09:30
+
+• 10:30
+
+• 10:45 ⏎ ¿Alguna de estas horas le funciona?
+[C02#72] USER: Me sirve la cita a las 10:30 del jueves 5 de noviembre, por favor.
+   BOT: La hora de las 10:30 del jueves 5 de noviembre no está disponible. Le puedo ofrecer estas opciones para ese mismo día:
+📅 Jueves 05/11/2026
+• 09:30
+
+• 11:00
+
+• 11:15
+
+• 11:30 ⏎ ¿Alguna de estas horas le funciona?
+[C02#72] USER: Entonces, la cita a las 09:30 del jueves 5 de noviembre, por favor.
+   BOT: ✅ Hemos recibido todos sus datos, le agradecemos mucho Ana Pérez.
+¡Su cita ha sido agendada con éxito!
+Le esperamos el jueves 05/11/2026 a las 09:30 en la sede Oficina Bogota. ⏎ • Número celular: 0991234567
+Será un placer recibirle y brindarle la atención que corresponde.
+== C02 Agenda completo tras un «sí» | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-05","appointment_time":"09:30:00","status":"scheduled","agency":"Bogota","product":"Seguro de Vehículo Todo Riesgo","full_name":"Ana Pérez","phone":"0991234567","email":null}] | flags ["sin respuesta a «sí, quiero agendar»"]
+[C13#74] USER: quiero agendar una cita
+   BOT: Con gusto le ayudo a agendar.
+Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• Nombre y apellido
+
+• Número de contacto
+[C13#74] USER: Sofía Vega, 0963334455
+   BOT: Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.
+📅 Jueves 05/11/2026 ⏎ • 08:00
+
+• 08:15
+
+• 08:30
+
+• 08:45
+
+• 09:00
+
+• 11:00
+📅 Viernes 06/11/2026
+
+• 08:00
+
+• 08:15
+
+• 08:30
+
+• 08:45
+
+• 09:00
+
+• 09:15
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+[C13#74] USER: Quisiera el jueves 5 de noviembre a las 10:00, por favor.
+   BOT: La hora de las 10:00 del jueves 5 de noviembre no está disponible. Le puedo ofrecer estas opciones para ese mismo día:
+• 08:45
+
+• 09:00
+
+• 11:00
+
+• 11:15 ⏎ ¿Alguna de estas horas le funciona?
+[C13#74] USER: Ninguna de esas horas me sirve, ¿tienen disponible a las 10:00?
+   BOT: Para el jueves 5 de noviembre, la hora de las 10:00 no está disponible. Le puedo ofrecer estas opciones para ese mismo día: ⏎ • 11:00
+
+• 11:15
+
+• 11:30
+
+• 11:45
+
+• 12:00
+
+• 12:15
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+== C13 Primer mensaje «quiero agendar una cita» | etiquetas ["interesado"] | citas [] | flags ["MAX_TURNS"]
+turns used: 12
+a sido agendada con éxito!
+Le esperamos el jueves 05/11/2026 a las 10:30 en la sede Oficina Bogota. ⏎ • Número celular: 0963334455
+Será un placer recibirle y brindarle la atención que corresponde.
+== C13 Primer mensaje «quiero agendar una cita» | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-05","appointment_time":"10:30:00","status":"scheduled","agency":"Bogota","product":null,"full_name":"Sofía Vega","phone":"0963334455","email":null}] | flags ["sin respuesta a «Quisiera el jueves 5 de noviem»"]
+turns used: 11

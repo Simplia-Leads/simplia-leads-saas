@@ -1,0 +1,24 @@
+[R01#13] USER: hola
+   BOT: 👋 ¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con Prodeseg.
+Puedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial. ⏎ ¿Desea revisar la solución que mejor encaja con su empresa? ✨
+[R01#13] USER: ¿qué seguros tienen?
+   BOT: Estos son nuestros productos y servicios:
+• 🚗 Seguro Vehiculos ⏎ Si desea el detalle de alguno, pregúnteme por su nombre. 📝 ⏎ 📅 ¿Desea que avancemos para coordinar una reunión?
+[R01#13] USER: no gracias, solo preguntaba
+   BOT: ⚠️ Apreciamos mucho su tiempo.
+Si en otra ocasión desea conocer más sobre nuestros servicios, será un placer atenderle.
+Prodeseg siempre estará a su disposición.
+== R01 Info y rechazo (sin preguntas): no pide datos | etiquetas ["desinteresado"] | citas [] | flags []
+[R03#14] USER: hola
+   BOT: 👋 ¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con Prodeseg.
+Puedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial. ⏎ ¿Desea revisar la solución que mejor encaja con su empresa? ✨
+[R03#14] USER: ¿quién ganó el mundial?
+   BOT: ⚠️ ¡Hola! Gracias por su mensaje.
+Le comento que Prodeseg es un bróker de seguros en Ecuador que ayuda a personas y empresas a cotizar seguros personalizados y gestionar pólizas y siniestros con asesoría experta y herramientas digitales. ⏎ Si desea información relacionada con nuestra atención o agendamiento de reuniones comerciales, estaré encantado de ayudarle. 📅 ⏎ 🛡️ ¿Le gustaría que le ayude a revisar qué solución de seguros se adapta mejor a su caso?
+[R03#14] USER: ¿qué seguros ofrecen?
+   BOT: Estos son nuestros productos y servicios:
+• 🚗 Seguro Vehiculos ⏎ Si desea el detalle de alguno, pregúnteme por su nombre. 📝 ⏎ 📅 ¿Desea que avancemos para coordinar una reunión?
+== R03 Fuera de tema | etiquetas ["desinteresado"] | citas [] | flags []
+turns used: 6
+
+turns used: 6

@@ -1,0 +1,46 @@
+[C02#75] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.
+Coriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.
+Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?
+[C02#75] USER: ¿qué incluye el seguro de vehículo todo riesgo?
+   BOT: El Seguro de Vehículo Todo Riesgo cubre daños parciales y pérdida total, hurto, incendio y responsabilidad civil extracontractual hasta COP 1.000 millones. También incluye asistencia jurídica en accidentes, carro taller por 30 días y servicio de grúa nacional 24/7. ⏎ Aplica para vehículos particulares de servicio no público de hasta 15 años de antigüedad. El deducible es desde el 1 % del valor asegurado y la prima anual está entre COP 1.800.000 y COP 4.200.000. Para solicitarlo se requiere tarjeta de propiedad, cédula del propietario e inspección fotográfica. ⏎ ¿Desea que avancemos para coordinar una cita?
+[C02#75] USER: sí, quiero agendar
+   BOT: Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• Nombre y apellido
+
+• Número de contacto
+[C02#75] USER: Ana Pérez
+   BOT: Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio. ⏎ Gracias, Ana. Su cita sería en Oficina Bogota. Estas son algunas opciones disponibles:
+📅 Jueves 05/11/2026 ⏎ • 08:00
+
+• 08:15
+
+• 08:30
+
+• 08:45
+
+• 09:00
+
+• 09:15
+📅 Viernes 06/11/2026
+
+• 08:00
+
+• 08:15
+
+• 08:30
+
+• 08:45
+
+• 09:00
+
+• 09:15
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+[C02#75] USER: Quisiera una cita para el jueves 12 de noviembre a las 10:00, por favor.
+   BOT: ✅ Hemos recibido todos sus datos, Ana Pérez, le agradecemos mucho.
+¡Su cita ha sido agendada con éxito!
+Le esperamos el jueves 12/11/2026 a las 10:00 en la sede Oficina Bogota.
+Será un placer recibirle y brindarle la atención que corresponde.
+== C02 Agenda completo tras un «sí» | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-12","appointment_time":"10:00:00","status":"scheduled","agency":"Bogota","product":"Seguro de Vehículo Todo Riesgo","full_name":null,"phone":null,"email":null}] | flags []
+turns used: 5

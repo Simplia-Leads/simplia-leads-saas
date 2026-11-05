@@ -1,0 +1,34 @@
+[T02#23] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Prodeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?
+[T02#23] USER: 2
+   BOT: 📅 ¿Qué te gustaría hacer ahora?
+• Quiero agendar una cita
+
+• Necesito orientación primero
+[T02#23] USER: quiero agendar una cita
+   BOT: Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• 👤 Nombre y apellido
+
+• 📱 Número de contacto
+
+• ✉️ Correo electrónico
+
+• 📍 Ciudad
+[T02#23] USER: Hola, soy Sergio Haro. Mi teléfono es 0982223344, mi correo soporte@simpliaconsulting.com y estoy en Quito.
+   BOT: 🔒 ¡Recuerde! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ ✅ Perfecto Sergio Haro, ya tengo sus datos iniciales. ⏎ 📅 ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+[T02#23] USER: Sí, por favor, quiero agendar para el viernes 6 de noviembre a las 10:00 en la primera sede.
+   BOT: ✅ Hemos recibido todos sus datos, le agradecemos mucho, Sergio Haro.
+¡Su cita ha sido agendada con éxito!
+Le esperamos el viernes 06/11/2026 a las 10:00 en la sede Sede norte. ⏎ • 📱 Número celular: 0982223344
+
+• ✉️ Correo electrónico: soporte@simpliaconsulting.com
+
+• 📍 Ciudad: Quito
+Será un placer recibirle y brindarle la atención que corresponde.
+[T02#23] USER: Gracias por la confirmación. ¿Necesita algo más?
+   BOT: ✅ Con mucho gusto, Sergio Haro.
+Me alegra haberle podido ayudar. Si tiene otra pregunta o necesita apoyo, aquí estoy para ayudarle. 🌟
+== T02 Opción «Necesito orientación primero» y luego pide agendar | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-06","appointment_time":"10:00:00","status":"scheduled","agency":"norte","product":null,"full_name":null,"phone":"0982223344","email":"soporte@simpliaconsulting.com"}] | flags []
+turns used: 6

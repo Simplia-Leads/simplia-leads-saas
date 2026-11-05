@@ -1,0 +1,148 @@
+[T01#18] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Prodeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?
+[T01#18] USER: 1
+   BOT: 📅 ¿Qué te gustaría hacer ahora?
+• Quiero agendar una cita
+
+• Necesito orientación primero
+[T01#18] USER: Quiero agendar una cita, por favor.
+   BOT: Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• 👤 Nombre y apellido
+
+• 📱 Número de contacto
+
+• ✉️ Correo electrónico
+
+• 📍 Ciudad
+[T01#18] USER: Hola, soy Paola Reyes. Mi teléfono es 0991234567, mi correo es soporte@simpliaconsulting.com y estoy en Quito.
+   BOT: 🔒 ¡Recuerde Paola! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ 📅 ¡Perfecto, Paola Reyes! Ya tengo sus datos completos para agendar su cita.
+Por favor, elija la fecha y hora que prefiera para su visita en Sede norte. Aquí le dejo algunas opciones disponibles:
+📅 Jueves 05/11/2026 ⏎ • 09:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+
+• 15:00
+📅 Viernes 06/11/2026
+
+• 09:00
+
+• 10:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏰ ⏎ ¿Desea que revisemos los horarios disponibles para coordinar una cita? 🗓️
+[T01#18] USER: Quisiera agendar para el jueves 5 de noviembre a las 10:00, por favor.
+   BOT: 📅 La hora de las 10:00 del jueves 5 de noviembre no está disponible.
+Le puedo ofrecer estas opciones para ese mismo día:
+📅 Jueves 05/11/2026
+• 09:00
+
+• 11:00
+
+• 12:00
+
+• 13:00 ⏎ ¿Alguna de estas horas le funciona? 🗓️
+[T01#18] USER: Hola, ¿podrían por favor agendarme a las 09:00 del jueves 5 de noviembre?
+   BOT: ✅ Hemos recibido todos sus datos, le agradecemos mucho Paola Reyes.
+¡Su cita ha sido agendada con éxito!
+Le esperamos el jueves 05/11/2026 a las 09:00 en la sede Sede norte. ⏎ • 📱 Número celular: 0991234567
+
+• ✉️ Correo electrónico: soporte@simpliaconsulting.com
+
+• 📍 Ciudad: Quito
+Será un placer recibirle y brindarle la atención que corresponde. 😊
+== T01 Opción «Quiero agendar una cita» → datos → cita | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-05","appointment_time":"09:00:00","status":"scheduled","agency":"norte","product":null,"full_name":"Paola Reyes","phone":"0991234567","email":"soporte@simpliaconsulting.com"}] | flags []
+[T02#20] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Prodeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?
+[T02#20] USER: 2
+   BOT: 📅 ¿Qué te gustaría hacer ahora?
+• Quiero agendar una cita
+
+• Necesito orientación primero
+[T02#20] USER: quiero agendar una cita
+   BOT: Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• 👤 Nombre y apellido
+
+• 📱 Número de contacto
+
+• ✉️ Correo electrónico
+
+• 📍 Ciudad
+[T02#20] USER: Hola, soy Sergio Haro. Mi teléfono es 0982223344, correo soporte@simpliaconsulting.com y ciudad Quito.
+   BOT: 🔒 ¡Recuerde Sergio! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ 📅 Sergio Haro, gracias por compartir sus datos.
+Para agendar su cita en Sede norte, estas son las horas disponibles:
+📅 Jueves 05/11/2026 ⏎ • 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+
+• 15:00
+
+• 16:00
+📅 Viernes 06/11/2026
+
+• 09:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+
+• 15:00
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Qué fecha y hora le gustaría reservar? ⏰
+[T02#20] USER: Hola, quisiera agendar para el viernes 6 de noviembre a las 10:00 en la primera sede, por favor.
+   BOT: 📅 Gracias por su preferencia, Sergio.
+La hora de las 10:00 del viernes 6 de noviembre no está disponible.
+Le puedo ofrecer estas horas libres para ese mismo día:
+📅 Viernes 06/11/2026
+• 09:00
+
+• 11:00
+
+• 12:00
+
+• 13:00 ⏎ ¿Cuál de estas horas le funciona mejor? ⏰
+[T02#20] USER: Hola, entonces prefiero a las 09:00 del viernes 6 de noviembre en la primera sede, por favor.
+   BOT: ✅ Hemos recibido todos sus datos, le agradecemos mucho Sergio Haro.
+¡Su cita ha sido agendada con éxito!
+Le esperamos el viernes 06/11/2026 a las 09:00 en la sede Sede norte. ⏎ • 📱 Número celular: 0982223344
+
+• ✉️ Correo electrónico: soporte@simpliaconsulting.com
+
+• 📍 Ciudad: Quito
+Será un placer recibirle y brindarle la atención que corresponde.
+== T02 Opción «Necesito orientación primero» y luego pide agendar | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-06","appointment_time":"09:00:00","status":"scheduled","agency":"norte","product":null,"full_name":"Sergio Haro","phone":"0982223344","email":"soporte@simpliaconsulting.com"}] | flags []
+[T05#22] USER: quiero agendar una cita
+   BOT: Con gusto le ayudo a agendar.
+Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• 👤 Nombre y apellido
+
+• 📱 Número de contacto
+
+• ✉️ Correo electrónico
+
+• 📍 Ciudad
+== T05 Primer mensaje «quiero agendar» | etiquetas ["interesado"] | citas [] | flags []
+turns used: 13

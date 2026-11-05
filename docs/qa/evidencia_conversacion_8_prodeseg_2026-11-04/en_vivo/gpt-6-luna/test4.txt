@@ -1,0 +1,10 @@
+[R01#15] USER: hola
+   BOT: 👋 ¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con Prodeseg.
+Puedo ayudarle a entender qué solución se adapta mejor a su empresa y, si tiene sentido, agendar una reunión con nuestro equipo comercial. ⏎ ¿Desea revisar la solución que mejor encaja con su empresa? ✨
+[R01#15] USER: ¿qué seguros tienen?
+   BOT: Estos son nuestros productos y servicios:
+• 🚗 Seguro Vehiculos ⏎ Si desea el detalle de alguno, pregúnteme por su nombre. 📝 ⏎ 📅 ¿Desea que avancemos para coordinar una reunión?
+[R01#15] USER: no gracias, solo preguntaba
+   BOT: 🛡️ Entendido, gracias por consultar. Si más adelante desea cotizar un seguro vehicular o conversar con nuestro equipo, con gusto le orientaremos.
+== R01 Info y rechazo (sin preguntas): no pide datos | etiquetas ["solicita_informacion"] | citas [] | flags []
+turns used: 3

@@ -1,0 +1,48 @@
+[P01#33] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a VISIT360 Ecuador. Soy el asistente de VISIT360 Ecuador.
+Agencia de viajes ecuatoriana con experiencia que ofrece paquetes todo incluido y viajes personalizados a destinos nacionales e internacionales, con precios en dólares.
+Le ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?
+[P01#33] USER: Hola, quiero viajar a la Costa. ¿Qué opciones tienen?
+   BOT: VISIT360 Ecuador ofrece paquetes todo incluido y viajes personalizados a destinos nacionales e internacionales. Para la Costa, podemos orientarle con una opción según el destino y el tipo de viaje que busca. ⏎ Para continuar: ¿A donde quieres viajar?
+• Costa
+• Sierra
+• Amazonia
+[P01#33] USER: Quiero viajar a la Costa, por favor.
+   BOT: ¿Cual es tru presupuesto?
+[P01#33] USER: Mi presupuesto es de 1500 dólares.
+   BOT: ¿Que pasaporte tienes?
+[P01#33] USER: Tengo pasaporte ecuatoriano.
+   BOT: Perfecto. Para coordinar su reunión con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• Nombre y apellido
+• Número de contacto
+• Correo electrónico
+• Número de identificación
+• Ciudad
+• Alergias
+[P01#33] USER: Soy Valeria Ortiz, mi teléfono es 0991234567, mi correo es soporte@simpliaconsulting.com, vivo en Quito. No tengo alergias.
+   BOT: ¡Recuerde Valeria! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento.
+Gracias, Valeria. Tengo sus datos completos para coordinar la reunión. Estos son algunos horarios disponibles, hora de Quito:
+📅 Jueves 05/11/2026
+• 09:00
+• 09:30
+• 10:00
+• 10:30
+• 11:00
+• 11:30 ⏎ 📅 Viernes 06/11/2026
+• 09:00
+• 09:30
+• 10:00
+• 10:30
+• 11:00
+• 11:30 ⏎ Si prefiere otro día u hora, dígamelo y lo reviso.
+
+¿Desea que revisemos los horarios disponibles para coordinar una reunión?
+[P01#33] USER: Hola, quisiera una reunión el jueves 12 de noviembre a las 10:00, por favor.
+   BOT: ✅ ¡Listo, Valeria! Ya tenemos sus datos y su reunión quedó registrada para el jueves 12/11/2026 a las 10:00 (hora de Quito, Ecuador).
+
+💻 Un asesor le compartirá el enlace de la reunión antes de la hora. ⏎ Un asesor le compartirá el enlace de la reunión antes de la hora.
+[P01#33] USER: Gracias por la confirmación. ¿Hay algo más en lo que pueda ayudarte hoy?
+   BOT: Con mucho gusto, Valeria. Si más adelante desea consultar o reprogramar su reunión, o necesita ayuda con su viaje, aquí estaremos para atenderle.
+== P01 Flujo completo con preguntas filtro (Costa → presupuesto → pasaporte) y reserva | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-12","appointment_time":"10:00:00","status":"scheduled","agency":null,"product":null,"full_name":"Valeria Ortiz","phone":"0991234567","email":"soporte@simpliaconsulting.com"}] | flags []
+turns used: 8

@@ -1,0 +1,99 @@
+[S01#93] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[S01#93] USER: Ana Pérez
+   BOT: ✨ Mucho gusto, Ana. ⏎ 🔒 ¡Recuerde Ana! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[S01#93] USER: 2
+   BOT: 🛡️ ¿El seguro médico sería solo para ti o también para alguien más?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Otro
+[S01#93] USER: Para mí
+   BOT: 🛡️ ¿Qué te gustaría priorizar en tu cobertura médica?
+[S01#93] USER: Me gustaría priorizar la hospitalización y las consultas médicas.
+   BOT: Perfecto. Para coordinar su reunión con un asesor sobre Seguro Médico, necesito algunos datos.
+Para continuar, compártame por favor:
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+[S01#93] USER: Mi número es 0991234567, mi correo es soporte@simpliaconsulting.com y vivo en Quito.
+   BOT: 📅 Tengo estos horarios disponibles para una reunión virtual de 15 minutos:
+📅 Jueves 05/11/2026
+• 09:00
+• 09:30
+• 10:00
+• 10:30
+• 11:00
+• 11:30 ⏎ 📅 Viernes 06/11/2026
+• 09:00
+• 09:30
+• 10:00
+• 10:30
+• 11:00
+• 11:30 ⏎ Si prefiere otro día u hora, dígamelo y lo reviso. ¿Cuál horario le funciona mejor? 📆
+[S01#93] USER: ¿Podría ser el jueves 12 de noviembre a las 10:00?
+   BOT: ✅ 📅 Listo, Ana Pérez. Su reunión ha sido registrada correctamente.
+📅 Reunión agendada:
+2026-11-12 a las 10:00, hora de Quito, Ecuador
+• Número celular: 0991234567
+🎥 Plataforma: Google Meet
+📩 Invitación enviada a: soporte@simpliaconsulting.com
+📬 Le enviamos la información por correo. Si no la ve en su bandeja de entrada, revise Spam o Correo no deseado y márquela como «No es spam». ⏎ 🎥 Link de la reunión: https://meet.google.com/yyw-qevh-eet
+[S01#93] USER: Gracias por la confirmación. ¿Hay algo más en lo que pueda ayudarte hoy?
+   BOT: ✅ Con mucho gusto, Ana. Me alegra haberle podido ayudar. Si tiene otra consulta sobre seguros de Prodeseg, con gusto le orientaré. 😊
+== S01 Bienvenida, nombre, pregunta, reserva | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-12","appointment_time":"10:00:00","status":"scheduled","agency":null,"product":"Seguro Médico","full_name":"Ana Pérez","phone":"0991234567","email":"soporte@simpliaconsulting.com"}] | flags []
+[S03#94] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[S03#94] USER: Mario Ruiz
+   BOT: ✨ Mucho gusto, Mario. ⏎ 🔒 ¡Recuerde Mario! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[S03#94] USER: quiero hablar con un asesor
+   BOT: 🤝 Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.
+[S03#94] USER: ¿qué cubre el seguro de hogar?
+   BOT: El alcance y las condiciones del seguro de hogar se revisan según cada caso con un asesor. No tengo confirmado el detalle de las coberturas. 🏠
+[S03#94] USER: ¿eres un bot?
+   BOT: Soy el asistente de Prodeseg y con gusto le ayudo. Si lo prefiere, una persona de nuestro equipo puede continuar la conversación con usted. 🙂
+[S03#94] USER: quiero agendar una reunión
+   BOT: 📅 Con gusto le ayudo a agendar. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+== S03 Asesor y seguir respondiendo, identidad; pedir agendar lo retoma | etiquetas ["tiene_dudas","interesado"] | citas [] | flags []
+[S08#95] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[S08#95] USER: Eva Paz
+   BOT: ✨ Mucho gusto, Eva. ⏎ 🔒 ¡Recuerde Eva! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[S08#95] USER: asdfgh
+   BOT: ✨ Disculpe, no logré identificar su respuesta. ¿Cuál de estas opciones se acerca más a lo que busca? Puede escribirla con sus palabras o indicar el número. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[S08#95] USER: qwerty
+   BOT: 🤝 Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.
+[S08#95] USER: quiero un seguro vehicular
+   BOT: 🚗 ¿Por qué valor aproximado te gustaría asegurar tu vehículo?
+== S08 Deriva por respuestas sin sentido y nombrar una opción lo retoma | etiquetas ["tiene_dudas"] | citas [] | flags []
+turns used: 19

@@ -1,0 +1,36 @@
+[G01#10] USER: Hola, estoy buscando un seguro
+   BOT: ✨ Con gusto le ayudo. ⏎ ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[G01#10] USER: Estoy buscando un seguro médico
+   BOT: ✨ Perfecto, lo tengo presente. Primero, para orientarle mejor: ⏎ ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[G01#10] USER: Quiero una cotización
+   BOT: 🛡️ ¿Para quién buscas el seguro médico?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Para otra persona
+== G01 Conversación 8: lo mencionado se usa y llega a la Pregunta 4 | etiquetas ["solicita_informacion"] | citas [] | flags []
+[G02#11] USER: Quiero cotizar un seguro médico
+   BOT: ✨ Con gusto le ayudo. ⏎ ¿Para quién buscas el seguro médico?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Para otra persona 🛡️
+== G02 Todo en un mensaje | etiquetas ["solicita_informacion"] | citas [] | flags []
+[G03#12] USER: ¿qué seguros tienen?
+   BOT: 🛡️ Prodeseg ofrece seguros individuales y corporativos, incluyendo vehiculares, vida y asistencia médica, hogar, patrimoniales, ramos técnicos, transporte, fianzas, seguro de crédito y seguros especiales. ⏎ Para continuar: ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+== G03 Consulta del catálogo | etiquetas ["solicita_informacion"] | citas [] | flags []
+[G04#13] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Le ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy? ✨
+[G04#13] USER: 2
+   BOT: 💡 ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría
+== G04 Un número sin pregunta visible | etiquetas ["solicita_informacion"] | citas [] | flags []
+turns used: 7
