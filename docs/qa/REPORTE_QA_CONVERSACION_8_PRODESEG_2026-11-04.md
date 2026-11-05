@@ -184,7 +184,7 @@ where s.name like 'org:%:qa_openai_bot_20261104'
 
 **4. Pedir a PRODESEG que configure sus correos** en Ajustes → Notificaciones. Mientras tanto, los avisos llegan al correo del dueño.
 
-**5. Decidir si se construye la ficha del lead en la app.** Se descartó llevar los datos a los correos: en un negocio con muchos leads sería un correo tras otro, y el despachador ya se niega a copiar identificación y salud a un correo (`dato reservado`). La propuesta, igual para todos los negocios y sin ningún correo nuevo: una ficha con los datos en la ventana de la conversación, y una lista «Leads para atender» en Seguimiento, cuya cola hoy solo muestra `seguimiento_humano` y citas, así que un lead calificado o derivado no aparece ahí. `lead_request_values` y `qualification_requests` no tienen política de lectura, así que hace falta una.
+**5. Construir la ficha del lead en la app.** Aprobado el 2026-11-05 para más adelante. Se descartó llevar los datos a los correos: en un negocio con muchos leads sería un correo tras otro, y el despachador ya se niega a copiar identificación y salud a un correo (`dato reservado`). La propuesta, igual para todos los negocios y sin ningún correo nuevo: una ficha con los datos en la ventana de la conversación, y una lista «Leads para atender» en Seguimiento, cuya cola hoy solo muestra `seguimiento_humano` y citas, así que un lead calificado o derivado no aparece ahí. `lead_request_values` y `qualification_requests` no tienen política de lectura, así que hace falta una.
 
 ## Visto y sin cambiar
 
