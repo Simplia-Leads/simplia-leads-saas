@@ -6,12 +6,16 @@ const runtimeApi = readFileSync(new URL(
     '../../supabase/functions/qualification-runtime-api/index.ts', import.meta.url), 'utf8');
 const classifier = readFileSync(new URL(
     '../../supabase/functions/_shared/qualification-classifier.ts', import.meta.url), 'utf8');
+const turnPolicy = readFileSync(new URL(
+    '../../supabase/functions/_shared/qualification-turn-policy.ts', import.meta.url), 'utf8');
 
 test('el primer turno se interpreta contra la P1 publicada, no contra palabras comerciales fijas', () => {
-    assert.match(runtimeApi, /tree\.questions\.find\(\(item\) => item\.isRoot\)/);
-    assert.match(runtimeApi, /questionState: state \? "already_asked" : "unasked_root"/);
-    assert.doesNotMatch(runtimeApi, /intent:\s*\/\\b\(cotiz\|agend\|reserv\|asesoria/);
-    assert.match(runtimeApi, /intent: state \? "answer" : "advance",\s*selectedOptionKeys: matched/);
+    assert.match(turnPolicy, /tree\.questions\.find\(\(item\) => item\.isRoot\)/);
+    assert.match(turnPolicy, /questionState: state \? "already_asked" : "unasked_root"/);
+    assert.doesNotMatch(turnPolicy, /intent:\s*\/\\b\(cotiz\|agend\|reserv\|asesoria/);
+    assert.match(turnPolicy, /intent: state \? "answer" : "advance",\s*selectedOptionKeys: matched/);
+    assert.match(runtimeApi, /interpretQualifyingMessage\(/, 'el runtime usa la política que corre el simulador');
+    assert.match(runtimeApi, /planHandoffReentry\(/, 'el runtime usa la política que corre el simulador');
 });
 
 test('el clasificador semántico no contiene ejemplos de un sector específico', () => {

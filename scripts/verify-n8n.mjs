@@ -735,7 +735,7 @@ const REGLAS = [
             const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
             const matcher = nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "";
             const doubts = JSON.stringify(nodo(w, "have doubts?").parameters?.conditions ?? {});
-            return /const MODEL = 'gpt-4\.1-mini';/.test(build)
+            return /const DEFAULT_MODEL = 'gpt-4\.1-mini';/.test(build)
                 && /REGLA DE IDENTIDAD/.test(build) && /const stableSystem = modelPrompt \+ identityRule;/.test(build)
                 && /RUNTIME_TREE_BOUNDARY_2026_10_23/.test(build)
                 && /sanitizeIdentity/.test(parse)
@@ -911,6 +911,21 @@ const REGLAS = [
                 && /incomingIsGreeting \? '¡Hola! 😊 Con gusto seguimos\.'/.test(direct)
                 && /polishQuestion\(runtime\.question\.text\)/.test(parse)
                 && advance.includes("if (/^\\/start\\b/i.test(String(message || '').trim())) return 'greeting';");
+        },
+    },
+    {
+        id: "§78 lo mencionado se conserva, la derivación se retoma y el modelo lo decide el runtime",
+        ambos: true,
+        porque: "Conversación 8 de PRODESEG (2026-11-04): «/start» + «estoy buscando un seguro» se trató como saludo, nombrar un producto gastaba intentos y, en derivación, el modelo inventaba requisitos y plazos. El flujo es compartido: estas reglas valen para todos los negocios y las prueba tests/conversation/ contra el árbol de cada uno.",
+        check: (w) => {
+            const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
+            const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
+            const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            return advance.includes("CONVERSATION_REENTRY_2026_11_04")
+                && !/return 'greeting';\n  const OPENER_WORDS/.test(advance)
+                && /'booking_unreachable'\]/.test(advance)
+                && /r\.action === 'booking_unreachable'/.test(reply) && /notedPrefix/.test(reply) && /route_reopened/.test(reply)
+                && /botModel/.test(build) && /isReasoningModel/.test(build) && /no pidas requisitos/.test(build);
         },
     },
     {

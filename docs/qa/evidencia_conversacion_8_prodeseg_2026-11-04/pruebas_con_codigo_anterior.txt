@@ -1,0 +1,105 @@
+# Pruebas nuevas contra el código anterior (commit 2724005)
+
+✔ citas: pedir una persona no se deshace con solo nombrar una opción
+✔ reuniones: pedir una persona no se deshace con solo nombrar una opción
+✖ citas: PRODESEG, lo mencionado antes se usa al llegar a la pregunta
+✖ citas: PRODESEG, tras elegir asesoría, «Quiero agendar» no vuelve a la pregunta muerta (§72)
+✖ citas: PRODESEG, «estoy buscando un seguro» no significa «No estoy seguro»
+✖ citas: Test 100: tras derivar, «quiero agendar una cita» pasa a los datos (conversación 11, §72)
+✖ citas: Test 100: un «2» a la bienvenida no deriva (conversación 11)
+✖ citas: Test 100: «Recibir notificaciones por correo» no agenda solo
+✖ citas: conversación 7 de PRODESEG: «Quiero un seguro de auto» no elige por el cliente
+✖ citas: conversación 8 de PRODESEG (2026-11-04), con el modelo eligiendo mal
+✖ citas: «Quiero cotizar un seguro médico» llega directo a la Pregunta 4 de PRODESEG
+✖ reuniones: PRODESEG, lo mencionado antes se usa al llegar a la pregunta
+✖ reuniones: PRODESEG, tras elegir asesoría, «Quiero agendar» no vuelve a la pregunta muerta (§72)
+✖ reuniones: PRODESEG, «estoy buscando un seguro» no significa «No estoy seguro»
+✖ reuniones: Test 100: tras derivar, «quiero agendar una cita» pasa a los datos (conversación 11, §72)
+✖ reuniones: Test 100: un «2» a la bienvenida no deriva (conversación 11)
+✖ reuniones: Test 100: «Recibir notificaciones por correo» no agenda solo
+✖ reuniones: conversación 7 de PRODESEG: «Quiero un seguro de auto» no elige por el cliente
+✖ reuniones: conversación 8 de PRODESEG (2026-11-04), con el modelo eligiendo mal
+✖ reuniones: «Quiero cotizar un seguro médico» llega directo a la Pregunta 4 de PRODESEG
+
+ℹ pass 2
+ℹ fail 18
+
+✖ citas · real/prodeseg-test: al preguntar se muestran el texto y todas las opciones
+✖ citas · real/prodeseg-test: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ citas · real/prodeseg-test: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ citas · real/prodeseg-test: reabrir no deja capturas ni pasos de la rama abandonada
+✖ citas · real/prodeseg-test: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ citas · real/prodeseg-test: un número no elige nada en una pregunta que nadie ha visto
+✖ citas · real/prodeseg: al preguntar se muestran el texto y todas las opciones
+✖ citas · real/prodeseg: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ citas · real/prodeseg: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ citas · real/prodeseg: reabrir no deja capturas ni pasos de la rama abandonada
+✖ citas · real/prodeseg: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ citas · real/prodeseg: un número no elige nada en una pregunta que nadie ha visto
+✖ citas · real/test-100: al preguntar se muestran el texto y todas las opciones
+✖ citas · real/test-100: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ citas · real/test-100: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ citas · real/test-100: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ citas · real/test-100: un número no elige nada en una pregunta que nadie ha visto
+✖ citas · real/testpayhone: al preguntar se muestran el texto y todas las opciones
+✖ citas · real/testpayhone: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ citas · real/testpayhone: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ citas · real/testpayhone: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ citas · real/testpayhone: un número no elige nada en una pregunta que nadie ha visto
+✖ citas · synthetic/disqualify-and-dead-end: al preguntar se muestran el texto y todas las opciones
+✖ citas · synthetic/disqualify-and-dead-end: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ citas · synthetic/disqualify-and-dead-end: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ citas · synthetic/disqualify-and-dead-end: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ citas · synthetic/disqualify-and-dead-end: un número no elige nada en una pregunta que nadie ha visto
+✖ citas · synthetic/multi-choice: al preguntar se muestran el texto y todas las opciones
+✖ citas · synthetic/multi-choice: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ citas · synthetic/multi-choice: cada ruta llega a su destino por texto, número y error de escritura
+✖ citas · synthetic/multi-choice: el número de una pregunta no se arrastra a la siguiente
+✖ citas · synthetic/multi-choice: ninguna pregunta se hace dos veces en un recorrido normal
+✖ citas · synthetic/multi-choice: no entender la pregunta la explica, sin gastar intentos
+✖ citas · synthetic/multi-choice: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ citas · synthetic/multi-choice: reabrir no deja capturas ni pasos de la rama abandonada
+✖ citas · synthetic/multi-choice: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ citas · synthetic/multi-choice: un número no elige nada en una pregunta que nadie ha visto
+✖ citas · synthetic/multi-choice: una consulta no gasta intentos ni mueve la pregunta
+✖ reuniones · real/prodeseg-test: al preguntar se muestran el texto y todas las opciones
+✖ reuniones · real/prodeseg-test: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ reuniones · real/prodeseg-test: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ reuniones · real/prodeseg-test: reabrir no deja capturas ni pasos de la rama abandonada
+✖ reuniones · real/prodeseg-test: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ reuniones · real/prodeseg-test: un número no elige nada en una pregunta que nadie ha visto
+✖ reuniones · real/prodeseg: al preguntar se muestran el texto y todas las opciones
+✖ reuniones · real/prodeseg: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ reuniones · real/prodeseg: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ reuniones · real/prodeseg: reabrir no deja capturas ni pasos de la rama abandonada
+✖ reuniones · real/prodeseg: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ reuniones · real/prodeseg: un número no elige nada en una pregunta que nadie ha visto
+✖ reuniones · real/test-100: al preguntar se muestran el texto y todas las opciones
+✖ reuniones · real/test-100: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ reuniones · real/test-100: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ reuniones · real/test-100: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ reuniones · real/test-100: un número no elige nada en una pregunta que nadie ha visto
+✖ reuniones · real/testpayhone: al preguntar se muestran el texto y todas las opciones
+✖ reuniones · real/testpayhone: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ reuniones · real/testpayhone: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ reuniones · real/testpayhone: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ reuniones · real/testpayhone: un número no elige nada en una pregunta que nadie ha visto
+✖ reuniones · synthetic/disqualify-and-dead-end: al preguntar se muestran el texto y todas las opciones
+✖ reuniones · synthetic/disqualify-and-dead-end: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ reuniones · synthetic/disqualify-and-dead-end: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ reuniones · synthetic/disqualify-and-dead-end: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ reuniones · synthetic/disqualify-and-dead-end: un número no elige nada en una pregunta que nadie ha visto
+✖ reuniones · synthetic/multi-choice: al preguntar se muestran el texto y todas las opciones
+✖ reuniones · synthetic/multi-choice: al responder mal dos veces deriva, y pedir agendar lo retoma
+✖ reuniones · synthetic/multi-choice: cada ruta llega a su destino por texto, número y error de escritura
+✖ reuniones · synthetic/multi-choice: el número de una pregunta no se arrastra a la siguiente
+✖ reuniones · synthetic/multi-choice: ninguna pregunta se hace dos veces en un recorrido normal
+✖ reuniones · synthetic/multi-choice: no entender la pregunta la explica, sin gastar intentos
+✖ reuniones · synthetic/multi-choice: pedir agendar nunca reabre una ruta muerta ni entra en bucle
+✖ reuniones · synthetic/multi-choice: reabrir no deja capturas ni pasos de la rama abandonada
+✖ reuniones · synthetic/multi-choice: un modelo que siempre elige mal no puede mover una pregunta sin mostrar
+✖ reuniones · synthetic/multi-choice: un número no elige nada en una pregunta que nadie ha visto
+✖ reuniones · synthetic/multi-choice: una consulta no gasta intentos ni mueve la pregunta
+ℹ pass 84
+ℹ fail 76
+ℹ skipped 24

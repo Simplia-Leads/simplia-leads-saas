@@ -1,0 +1,27 @@
+{
+  "business": "Arquetipo varias opciones",
+  "objective": "appointments",
+  "tree": {
+    "config": { "enabled": true, "askAllQuestions": true, "maxQuestionsPerConversation": 5 },
+    "questions": [
+      {
+        "nodeKey": "servicios", "question": "¿Qué servicios le interesan?", "isRoot": true, "isRequired": true,
+        "answerKind": "multi_choice",
+        "options": [
+          { "optionKey": "limpieza", "label": "Limpieza dental", "outcome": "continue", "nextQuestionKey": "frecuencia", "displayOrder": 1, "captureVariable": "producto_interes", "captureValue": "Limpieza dental" },
+          { "optionKey": "ortodoncia", "label": "Ortodoncia", "outcome": "continue", "nextQuestionKey": "frecuencia", "displayOrder": 2, "captureVariable": "producto_interes", "captureValue": "Ortodoncia" },
+          { "optionKey": "ninguno", "label": "Ninguno de estos", "outcome": "disqualify", "displayOrder": 3 }
+        ]
+      },
+      {
+        "nodeKey": "frecuencia", "question": "¿Cada cuánto visita al dentista?", "isRoot": false, "isRequired": true,
+        "answerKind": "single_choice",
+        "options": [
+          { "optionKey": "anual", "label": "Una vez al año", "outcome": "qualify", "displayOrder": 1 },
+          { "optionKey": "nunca", "label": "Casi nunca", "outcome": "handoff", "displayOrder": 2 }
+        ]
+      }
+    ]
+  },
+  "leadFields": []
+}

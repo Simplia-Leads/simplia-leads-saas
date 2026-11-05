@@ -11466,6 +11466,16 @@ export type Database = {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: undefined
       }
+      conversation_health_findings: {
+        Args: { p_since?: string }
+        Returns: {
+          conversation_id: string
+          detail: string
+          kind: string
+          organization_id: string
+          organization_name: string
+        }[]
+      }
       organization_secrets_integrity_problems: {
         Args: never
         Returns: {

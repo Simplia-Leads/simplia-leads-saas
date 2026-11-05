@@ -1,0 +1,150 @@
+{
+  "business": "Test 100",
+  "projectId": "387a1fef-c40c-433b-9a92-8c97f60cba80",
+  "publishedVersion": 4,
+  "objective": "appointments",
+  "tree": {
+    "config": {
+      "enabled": true,
+      "askAllQuestions": true,
+      "maxQuestionsPerConversation": 3
+    },
+    "questions": [
+      {
+        "id": "a679f21b-1165-49f3-9332-40adb05f2bf9",
+        "isRoot": true,
+        "nodeKey": "intencion_principal",
+        "options": [
+          {
+            "id": "0ac30e98-bf16-4332-80aa-7b077bfb1d44",
+            "label": "Quiero agendar una cita",
+            "outcome": "qualify",
+            "optionKey": "agendar",
+            "captureValue": null,
+            "displayOrder": 0,
+            "captureVariable": null,
+            "nextQuestionKey": null
+          },
+          {
+            "id": "2f5fc2ca-660d-4353-b01f-c4a706053762",
+            "label": "Necesito orientación primero",
+            "outcome": "handoff",
+            "optionKey": "orientacion",
+            "captureValue": null,
+            "displayOrder": 1,
+            "captureVariable": null,
+            "nextQuestionKey": null
+          }
+        ],
+        "helpText": null,
+        "question": "¿Qué te gustaría hacer ahora?",
+        "answerKind": "single_choice",
+        "isRequired": false,
+        "displayOrder": 0,
+        "captureVariable": null,
+        "fallbackOutcome": "handoff",
+        "nextQuestionKey": null,
+        "completionOutcome": null,
+        "fallbackQuestionKey": null
+      }
+    ]
+  },
+  "leadFields": [
+    {
+      "label": "Nombre completo",
+      "reason": "Identificar al lead en confirmación, consulta y agenda.",
+      "enabled": true,
+      "fieldKey": "full_name",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Número Celular",
+      "reason": "Necesario si el lead no viene de WhatsApp o si el negocio requiere seguimiento.",
+      "enabled": true,
+      "fieldKey": "phone",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Correo Electrónico",
+      "reason": "Especialmente relevante para reuniones e invitaciones.",
+      "enabled": true,
+      "fieldKey": "email",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Identificación",
+      "reason": "Solo si el negocio lo necesita por operación o validación.",
+      "enabled": false,
+      "fieldKey": "national_id",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": true,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Edad",
+      "reason": "Solo si existe requisito de edad o segmentación.",
+      "enabled": false,
+      "fieldKey": "age",
+      "required": false,
+      "customKey": null,
+      "valueType": "number",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Ciudad",
+      "reason": "Útil para citas, sedes, cobertura y filtros.",
+      "enabled": true,
+      "fieldKey": "city",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    }
+  ]
+}

@@ -108,7 +108,8 @@ for (const flow of ['citas', 'reuniones']) {
 
     test(`${flow}: gpt-4.1-mini y regla de identidad para todos los negocios`, () => {
         const code = nodes.get('BOT_BUILD_REQUEST').parameters.jsCode;
-        assert.match(code, /const MODEL = 'gpt-4\.1-mini';/);
+        assert.match(code, /const DEFAULT_MODEL = 'gpt-4\.1-mini';/);
+        assert.match(code, /botModel/, 'el modelo lo decide el runtime (billing_settings.bot_model)');
         assert.doesNotMatch(code, /o3-mini/);
         assert.match(code, /REGLA DE IDENTIDAD/);
         assert.match(code, /const stableSystem = modelPrompt \+ identityRule;/);
@@ -373,7 +374,8 @@ for (const flow of ['citas', 'reuniones']) {
         'quiero agendar una reunión', 'quisiera una cita', 'necesito reservar un turno', '¿puedo agendar mañana?',
         '¿cuánto cuesta el seguro vehicular?', 'información del seguro médico', 'quiero un seguro para mi carro',
         '¿cuánto cuesta la cita?', 'qué seguros tienen', 'me llamo Ana Pérez', 'hola, ¿cubren hospitalización?',
-        'buenas, quisiera más información', 'coordinar una reunión', 'Buenos días 😊', 'gracias', 'quiero cotizar', 'ok', '/start'];
+        'buenas, quisiera más información', 'coordinar una reunión', 'Buenos días 😊', 'gracias', 'quiero cotizar', 'ok', '/start',
+        '/start hola', '/start Hola, estoy buscando un seguro', '/start quiero agendar una reunión'];
     for (const flow of ['citas', 'reuniones']) {
         const nodes = load(flow);
         const advance = nodes.get('QUALIFICATION_RUNTIME_ADVANCE').parameters.jsCode;
@@ -387,6 +389,8 @@ for (const flow of ['citas', 'reuniones']) {
         ).then((items) => items[0].json.output);
         test(`${flow}: «/start» de Telegram es una apertura con bienvenida`, () => {
             assert.equal(n8nClassify('/start'), 'greeting');
+            assert.equal(n8nClassify('/start hola'), 'greeting');
+            assert.equal(n8nClassify('/start estoy buscando un seguro'), 'intent', 'lo que viene detrás de /start es el mensaje');
         });
         test(`${flow}: la pregunta filtro se muestra con ¿? y opciones con mayúscula (2026-10-27)`, async () => {
             const question = { text: 'A donde quieres viajar', options: ['Costa', 'sierra', 'amazonia'] };

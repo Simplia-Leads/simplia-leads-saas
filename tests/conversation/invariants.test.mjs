@@ -1,0 +1,218 @@
+// Reglas que TODO negocio debe cumplir, generadas de su propia configuración: nada de esto nombra
+// un producto ni un sector. Una regla que se rompe en un negocio que no era el que se estaba
+// arreglando es exactamente lo que este archivo existe para detectar.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import createJiti from 'jiti';
+import { FLOWS, answerStyles, createConversation, enumerateRoutes, expectedStatus, loadFixtures, models } from './simulator.mjs';
+
+const { canReachBooking, matchMentionedOptionKey } = createJiti(import.meta.url)('../../supabase/functions/_shared/qualifying-runtime.ts');
+const fixtures = loadFixtures();
+const withTree = fixtures.filter((fixture) => fixture.tree.config.enabled && fixture.tree.questions.length);
+const FREE_ANSWER = 'Una respuesta libre de prueba';
+const START = 'Quiero empezar con esto';
+
+// Recorre una ruta respondiendo cada pregunta; devuelve lo último que contestó el motor.
+const drive = async (conversation, route, style, onAsked = () => {}) => {
+    let last = await conversation.send(START);
+    for (const [index, step] of route.steps.entries()) {
+        assert.equal(last.nodeKey, step.node.nodeKey, `esperaba la pregunta ${step.node.nodeKey} en el paso ${index + 1}`);
+        onAsked(step.node.nodeKey, last);
+        last = await conversation.send(step.answer ? style(step.node, step.answer) : FREE_ANSWER);
+    }
+    return last;
+};
+// Lleva de nuevo una conversación reabierta hasta la misma derivación.
+const repeatRoute = async (conversation, route) => {
+    for (const step of route.steps) {
+        if (conversation.request.status !== 'active') return;
+        if (conversation.request.state?.nodeKey !== step.node.nodeKey) continue;
+        await conversation.send(step.answer ? step.answer.label : FREE_ANSWER);
+    }
+};
+const startsOpen = (fixture) => fixture.tree.questions.find((item) => item.isRoot)?.answerKind === 'free_text';
+
+for (const flow of FLOWS) {
+    for (const fixture of withTree) {
+        const routes = enumerateRoutes(fixture.tree);
+        const name = `${flow} · ${fixture.slug}`;
+        const root = fixture.tree.questions.find((item) => item.isRoot);
+        // Estas reglas hablan de elegir opciones: con una raíz abierta cualquier texto es la respuesta.
+        const optionRootTest = startsOpen(fixture) ? test.skip : test;
+
+        optionRootTest(`${name}: cada ruta llega a su destino por texto, número y error de escritura`, async () => {
+            assert(routes.length > 0);
+            for (const route of routes) {
+                for (const [styleName, style] of Object.entries(answerStyles)) {
+                    if (!route.steps.every((step) => !step.answer || style(step.node, step.answer))) continue;
+                    const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                    const last = await drive(conversation, route, style);
+                    const routeName = route.steps.map((step) => step.answer?.label ?? FREE_ANSWER).join(' → ');
+                    assert.equal(conversation.request.status, expectedStatus(route.end), `${styleName}: ${routeName}`);
+                    if (route.end === 'qualify') assert.equal(last.action, 'ask_field', routeName);
+                }
+            }
+        });
+
+        optionRootTest(`${name}: ninguna pregunta se hace dos veces en un recorrido normal`, async () => {
+            for (const route of routes) {
+                const asked = [];
+                const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                await drive(conversation, route, answerStyles.label, (nodeKey) => asked.push(nodeKey));
+                assert.equal(new Set(asked).size, asked.length, `repitió: ${asked.join(' → ')}`);
+            }
+        });
+
+        optionRootTest(`${name}: al preguntar se muestran el texto y todas las opciones`, async () => {
+            const conversation = createConversation({ fixture, flow, model: models.undecided });
+            await conversation.send('hola');
+            const shown = await conversation.send(START);
+            assert.equal(shown.action, 'ask');
+            const folded = (value) => value.toLowerCase();
+            for (const option of root.options) assert(folded(shown.text).includes(folded(option.label)), option.label);
+            assert.doesNotMatch(shown.text, /undefined|null/);
+        });
+
+        test(`${name}: un modelo que siempre elige mal no puede mover una pregunta sin mostrar`, async () => {
+            for (const pick of ['first', 'last']) {
+                for (const phrase of ['Algo que ustedes no ofrecen para nada', 'Recibir notificaciones por correo electrónico', 'Busco información general']) {
+                    const conversation = createConversation({ fixture, flow, model: models.adversarial(pick) });
+                    const after = await conversation.send(phrase);
+                    assert.deepEqual(after.path, [], `«${phrase}» consumió una opción sin que el cliente la viera`);
+                    assert.equal(conversation.request.status, 'active');
+                }
+            }
+        });
+
+        optionRootTest(`${name}: un número no elige nada en una pregunta que nadie ha visto`, async () => {
+            const conversation = createConversation({ fixture, flow, model: models.none });
+            await conversation.send('hola');
+            const after = await conversation.send('2');
+            assert.deepEqual(after.path, []);
+            assert.equal(conversation.request.status, 'active');
+            assert.equal(after.nodeKey, root.nodeKey);
+        });
+
+        optionRootTest(`${name}: el número de una pregunta no se arrastra a la siguiente`, async () => {
+            for (const route of routes.filter((item) => item.steps.length >= 2 && item.steps[0].answer)) {
+                const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                await conversation.send(START);
+                const after = await conversation.send(answerStyles.number(route.steps[0].node, route.steps[0].answer));
+                assert.equal(after.nodeKey, route.steps[1].node.nodeKey);
+                assert.equal(after.action, 'ask');
+            }
+        });
+
+        optionRootTest(`${name}: una consulta no gasta intentos ni mueve la pregunta`, async () => {
+            const conversation = createConversation({ fixture, flow, model: models.unavailable });
+            await conversation.send(START);
+            const before = conversation.request.state;
+            assert.equal(before?.nodeKey, root.nodeKey);
+            for (const consulta of ['¿Cuánto cuesta el servicio?', '¿Qué horario de atención tienen?']) {
+                const after = await conversation.send(consulta);
+                assert.equal(after.action, 'answer_catalog');
+                assert.deepEqual(conversation.request.state, before);
+            }
+        });
+
+        optionRootTest(`${name}: no entender la pregunta la explica, sin gastar intentos`, async () => {
+            const conversation = createConversation({ fixture, flow, model: models.unavailable });
+            await conversation.send(START);
+            const before = conversation.request.state;
+            const after = await conversation.send('no entiendo');
+            assert.equal(after.action, 'explain_question');
+            assert.deepEqual(conversation.request.state, before);
+        });
+
+        optionRootTest(`${name}: pedir agendar nunca reabre una ruta muerta ni entra en bucle`, async () => {
+            for (const route of routes.filter((item) => expectedStatus(item.end) === 'handoff')) {
+                const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                await drive(conversation, route, answerStyles.label);
+                assert.equal(conversation.request.status, 'handoff');
+                const actions = [];
+                for (let turn = 0; turn < 8; turn += 1) {
+                    const after = await conversation.send('Quiero agendar una cita');
+                    actions.push(after.action);
+                    if (conversation.request.status === 'active') {
+                        assert(canReachBooking(fixture.tree, after.nodeKey), `reabrió ${after.nodeKey}, que no llega a agenda`);
+                        await repeatRoute(conversation, route);
+                    }
+                    if (conversation.request.status === 'qualified') break;
+                }
+                if (conversation.request.status === 'qualified') continue;
+                const opens = actions.filter((action) => action !== 'booking_unreachable').length;
+                assert(opens <= 2, `reabrió ${opens} veces: ${actions.join(', ')}`);
+                assert.equal(actions[actions.length - 1], 'booking_unreachable', actions.join(', '));
+            }
+        });
+
+        optionRootTest(`${name}: reabrir no deja capturas ni pasos de la rama abandonada`, async () => {
+            for (const route of routes.filter((item) => expectedStatus(item.end) === 'handoff' && item.steps.length >= 2)) {
+                const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                await drive(conversation, route, answerStyles.label);
+                const after = await conversation.send('Quiero agendar una cita');
+                if (conversation.request.status !== 'active') continue;
+                assert(!after.path.some((step) => step.nodeKey === after.nodeKey), 'la pregunta reabierta no puede seguir en el recorrido');
+                const visited = new Set(after.path.map((step) => step.nodeKey));
+                for (const step of route.steps) {
+                    if (visited.has(step.node.nodeKey) || !step.answer?.captureVariable) continue;
+                    const stillOnPath = after.path.some((item) => fixture.tree.questions.find((q) => q.nodeKey === item.nodeKey)
+                        ?.options.some((option) => item.optionKeys.includes(option.optionKey)
+                            && option.captureVariable === step.answer.captureVariable));
+                    if (!stillOnPath) assert.equal(after.captures[step.answer.captureVariable], undefined, step.answer.captureVariable);
+                }
+            }
+        });
+
+        optionRootTest(`${name}: nombrar una opción posterior no gasta intentos ni elige por el cliente`, async () => {
+            const later = routes.flatMap((route) => route.steps.slice(1))
+                .find((step) => step.answer && matchMentionedOptionKey(step.node, step.answer.label) === step.answer.optionKey
+                    && matchMentionedOptionKey(root, step.answer.label) === null);
+            if (!later) return;
+            const conversation = createConversation({ fixture, flow, model: models.adversarial('first') });
+            await conversation.send(START);
+            const after = await conversation.send(later.answer.label);
+            assert.equal(after.nodeKey, root.nodeKey);
+            assert.equal(after.noted, true);
+            assert.deepEqual(after.path, []);
+            assert.equal(conversation.request.state.attempts, 0);
+        });
+
+        optionRootTest(`${name}: una negación no se guarda como lo que el cliente quiere`, async () => {
+            for (const step of routes.flatMap((route) => route.steps.slice(1)).filter((item) => item.answer)) {
+                const conversation = createConversation({ fixture, flow, model: models.undecided });
+                await conversation.send(START);
+                await conversation.send(`No quiero ${step.answer.label}`);
+                assert.deepEqual(conversation.request.state?.mentions ?? [], [], step.answer.label);
+            }
+        });
+
+        optionRootTest(`${name}: al responder mal dos veces deriva, y pedir agendar lo retoma`, async () => {
+            const conversation = createConversation({ fixture, flow, model: models.undecided });
+            await conversation.send(START);
+            await conversation.send('asdfgh');
+            const handedOff = await conversation.send('qwerty');
+            assert.equal(handedOff.action, 'handoff');
+            assert.equal(handedOff.handoffReason, 'no_match');
+            const resumed = await conversation.send('Quiero agendar una cita');
+            if (canReachBooking(fixture.tree, root.nodeKey)) {
+                assert.notEqual(conversation.request.status, 'handoff', 'pedir agendar debe retomar');
+                if (resumed.action === 'offer_declined') assert.match(resumed.text, /agendar/i);
+            } else {
+                assert.equal(resumed.action, 'booking_unreachable');
+                assert.doesNotMatch(resumed.text, /Ya le avisé/);
+            }
+        });
+    }
+
+    for (const fixture of fixtures.filter((item) => !item.tree.config.enabled || !item.tree.questions.length)) {
+        test(`${flow} · ${fixture.slug}: sin preguntas filtro, agendar pasa directo a los datos`, async () => {
+            const conversation = createConversation({ fixture, flow, model: models.none });
+            const welcome = await conversation.send('hola');
+            assert.equal(welcome.action, 'welcome');
+            const after = await conversation.send('Quiero agendar una cita');
+            assert.equal(conversation.request.status, 'bypass');
+            assert.equal(after.action, 'ask_field');
+        });
+    }
+}

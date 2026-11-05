@@ -202,12 +202,12 @@ test("el motor registra el camino real del lead para los datos de ruta", () => {
     const start = advanceQualifyingTurn(pathTree, null, { text: "quiero cotizar", intent: "advance" });
     assert.equal(start.state.path, undefined, "preguntar P1 todavía no es responderla");
     const auto = advanceQualifyingTurn(pathTree, start.state, { text: "1", intent: "answer" });
-    assert.deepEqual(auto.state.path, [{ nodeKey: "p1", exit: "option", optionKeys: ["auto"] }]);
+    assert.deepEqual(auto.state.path, [{ nodeKey: "p1", exit: "option", optionKeys: ["auto"], source: "code" }]);
     const modelo = advanceQualifyingTurn(pathTree, auto.state, { text: "Toyota Corolla 2020", intent: "answer" });
     assert.equal(modelo.state.status, "qualified");
     assert.deepEqual(modelo.state.path, [
-        { nodeKey: "p1", exit: "option", optionKeys: ["auto"] },
-        { nodeKey: "p2", exit: "completion", optionKeys: [] },
+        { nodeKey: "p1", exit: "option", optionKeys: ["auto"], source: "code" },
+        { nodeKey: "p2", exit: "completion", optionKeys: [], source: "code" },
     ]);
 
     const skipped = advanceQualifyingTurn(pathTree, start.state, { text: "prefiero no responder", intent: "answer" });
@@ -218,5 +218,5 @@ test("el motor registra el camino real del lead para los datos de ruta", () => {
     const legacyState = { status: "active", nodeKey: "p3", attempts: 0, pendingOptionKeys: [], captures: {} };
     const legacy = advanceQualifyingTurn(pathTree, legacyState, { text: "esta semana", intent: "answer" });
     assert.equal(legacy.state.status, "qualified");
-    assert.deepEqual(legacy.state.path, [{ nodeKey: "p3", exit: "option", optionKeys: ["ya"] }]);
+    assert.deepEqual(legacy.state.path, [{ nodeKey: "p3", exit: "option", optionKeys: ["ya"], source: "code" }]);
 });

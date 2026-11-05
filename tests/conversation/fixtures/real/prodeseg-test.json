@@ -1,0 +1,271 @@
+{
+  "business": "Prodeseg Test",
+  "projectId": "ed0d9ba9-c5d3-4127-b805-d7aeb3024d90",
+  "publishedVersion": 5,
+  "objective": "meetings",
+  "tree": {
+    "config": {
+      "enabled": true,
+      "askAllQuestions": true,
+      "maxQuestionsPerConversation": 7
+    },
+    "questions": [
+      {
+        "id": "3065964d-ba74-4d16-a37a-1400aec59d5f",
+        "isRoot": true,
+        "nodeKey": "pregunta_1",
+        "options": [
+          {
+            "id": "07bbf8c3-404e-41b3-b45a-b3abd9757543",
+            "label": "Vehicular",
+            "outcome": "continue",
+            "optionKey": "opcion_1",
+            "captureValue": "Seguro Vehicular",
+            "displayOrder": 0,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": "pregunta_4"
+          },
+          {
+            "id": "97b0695e-8237-4bbb-9cf8-16a2434ab9d2",
+            "label": "Médico",
+            "outcome": "continue",
+            "optionKey": "opcion_2",
+            "captureValue": "Seguro Médico",
+            "displayOrder": 1,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": "pregunta_5"
+          },
+          {
+            "id": "12111236-2170-4621-9dbc-a6a99fcabaab",
+            "label": "De Vida",
+            "outcome": "qualify",
+            "optionKey": "opcion_3",
+            "captureValue": "Seguro de Vida",
+            "displayOrder": 2,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "4768b8b8-ba29-4003-86a1-0b6fee89754b",
+            "label": "Hogar",
+            "outcome": "qualify",
+            "optionKey": "opcion_4",
+            "captureValue": "Seguro de Hogar",
+            "displayOrder": 3,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "29f6c8f7-9362-4831-a5d3-c2318a85af6a",
+            "label": "Accidentes Personales",
+            "outcome": "handoff",
+            "optionKey": "opcion_5",
+            "captureValue": null,
+            "displayOrder": 4,
+            "captureVariable": null,
+            "nextQuestionKey": null
+          },
+          {
+            "id": "dfaa9d8c-54e2-4886-99ea-2496839c1066",
+            "label": "Otro",
+            "outcome": "handoff",
+            "optionKey": "opcion_6",
+            "captureValue": null,
+            "displayOrder": 5,
+            "captureVariable": null,
+            "nextQuestionKey": null
+          }
+        ],
+        "helpText": null,
+        "question": "Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?",
+        "answerKind": "single_choice",
+        "isRequired": true,
+        "displayOrder": 0,
+        "captureVariable": null,
+        "fallbackOutcome": null,
+        "nextQuestionKey": null,
+        "completionOutcome": null,
+        "fallbackQuestionKey": null
+      },
+      {
+        "id": "3de7f791-7666-4064-a895-e13ea0f1ac64",
+        "isRoot": false,
+        "nodeKey": "pregunta_4",
+        "options": [],
+        "helpText": null,
+        "question": "¿Por qué valor aproximado te gustaría asegurar tu vehículo?",
+        "answerKind": "free_text",
+        "isRequired": true,
+        "displayOrder": 1,
+        "captureVariable": "rango_inversion",
+        "fallbackOutcome": null,
+        "nextQuestionKey": null,
+        "completionOutcome": "qualify",
+        "fallbackQuestionKey": null
+      },
+      {
+        "id": "db1fa67c-fe29-4083-9ab5-efcd9eeb0102",
+        "isRoot": false,
+        "nodeKey": "pregunta_5",
+        "options": [
+          {
+            "id": "b0cefefd-79c4-4aa7-a96f-5e5dcc3235f9",
+            "label": "Para mí",
+            "outcome": "continue",
+            "optionKey": "opcion_1",
+            "captureValue": "Para mí",
+            "displayOrder": 0,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": "pregunta_6"
+          },
+          {
+            "id": "3a99992d-82ad-4e5d-8819-da3a80213987",
+            "label": "Para mí y mi cónyuge",
+            "outcome": "continue",
+            "optionKey": "opcion_2",
+            "captureValue": "Para mí y mi cónyuge",
+            "displayOrder": 1,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": "pregunta_7"
+          },
+          {
+            "id": "6232cbca-63ae-4bfe-97fa-d31c9ad66a43",
+            "label": "Para mí y mi familia",
+            "outcome": "continue",
+            "optionKey": "opcion_3",
+            "captureValue": "Para mí y mi familia",
+            "displayOrder": 2,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": "pregunta_7"
+          },
+          {
+            "id": "870e4b70-c635-4c49-a413-66710a7fd3f6",
+            "label": "Otro",
+            "outcome": "handoff",
+            "optionKey": "opcion_4",
+            "captureValue": "Otro",
+            "displayOrder": 3,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": null
+          }
+        ],
+        "helpText": null,
+        "question": "¿El seguro médico sería solo para ti o también para alguien más?",
+        "answerKind": "single_choice",
+        "isRequired": true,
+        "displayOrder": 2,
+        "captureVariable": null,
+        "fallbackOutcome": null,
+        "nextQuestionKey": null,
+        "completionOutcome": null,
+        "fallbackQuestionKey": null
+      },
+      {
+        "id": "c30cce08-0878-4c6e-81f5-2d03a43180c0",
+        "isRoot": false,
+        "nodeKey": "pregunta_6",
+        "options": [],
+        "helpText": null,
+        "question": "¿Qué te gustaría priorizar en tu cobertura médica?",
+        "answerKind": "free_text",
+        "isRequired": true,
+        "displayOrder": 3,
+        "captureVariable": "necesidad_principal",
+        "fallbackOutcome": null,
+        "nextQuestionKey": null,
+        "completionOutcome": "qualify",
+        "fallbackQuestionKey": null
+      },
+      {
+        "id": "a1cf0d51-ebb1-45d1-96d5-5ba454bc2b9f",
+        "isRoot": false,
+        "nodeKey": "pregunta_7",
+        "options": [],
+        "helpText": null,
+        "question": "¿Cuántas personas te gustaría incluir en la cobertura?",
+        "answerKind": "free_text",
+        "isRequired": true,
+        "displayOrder": 4,
+        "captureVariable": "volumen_o_frecuencia",
+        "fallbackOutcome": null,
+        "nextQuestionKey": null,
+        "completionOutcome": "qualify",
+        "fallbackQuestionKey": null
+      }
+    ]
+  },
+  "leadFields": [
+    {
+      "label": "Nombre completo",
+      "enabled": true,
+      "fieldKey": "full_name",
+      "required": true,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "conversation_start",
+      "choiceOptions": [],
+      "blocksEarlyFlow": true
+    },
+    {
+      "label": "Número Celular",
+      "enabled": true,
+      "fieldKey": "phone",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false
+    },
+    {
+      "label": "Correo Electrónico",
+      "enabled": true,
+      "fieldKey": "email",
+      "required": true,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false
+    },
+    {
+      "label": "Identificación",
+      "enabled": false,
+      "fieldKey": "national_id",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": true,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false
+    },
+    {
+      "label": "Edad",
+      "enabled": false,
+      "fieldKey": "age",
+      "required": false,
+      "customKey": null,
+      "valueType": "number",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false
+    },
+    {
+      "label": "Ciudad",
+      "enabled": true,
+      "fieldKey": "city",
+      "required": true,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false
+    }
+  ]
+}

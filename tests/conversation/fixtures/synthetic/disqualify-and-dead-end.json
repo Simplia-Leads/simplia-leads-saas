@@ -1,0 +1,18 @@
+{
+  "business": "Arquetipo sin camino a agenda",
+  "objective": "meetings",
+  "tree": {
+    "config": { "enabled": true, "askAllQuestions": true, "maxQuestionsPerConversation": 5 },
+    "questions": [
+      {
+        "nodeKey": "zona", "question": "¿En qué zona está?", "isRoot": true, "isRequired": true,
+        "answerKind": "single_choice",
+        "options": [
+          { "optionKey": "norte", "label": "Zona norte", "outcome": "handoff", "displayOrder": 1 },
+          { "optionKey": "sur", "label": "Zona sur", "outcome": "disqualify", "displayOrder": 2 }
+        ]
+      }
+    ]
+  },
+  "leadFields": []
+}

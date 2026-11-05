@@ -1,0 +1,172 @@
+// Decides how a visitor's message is read against the qualifying tree (2026-11-04).
+//
+// Pure on purpose: qualification-runtime-api wraps it with the database and the real model, and
+// tests/conversation/ runs the same code against the published tree of EVERY business with no model
+// and no cost. Fixes that were validated against one business kept breaking another
+// (N8N_WORKFLOW.md §78), so these rules must not depend on what a tree talks about.
+import {
+    MAX_HANDOFF_REOPENS, advanceQualifyingTurn, isOptionIndexAnswer, matchQualifyingOptionKeys,
+    namesLaterOption, namesOptionOnRoute, resolveReentry,
+    type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn,
+} from "./qualifying-runtime.ts";
+import type { QualifyingAnswerKind, QualifyingTree } from "./qualifying-tree.ts";
+import {
+    acceptsAdvanceOffer, acceptsBookingConsent, classifyGlobalConversationIntent, looksLikeConfusion,
+    looksLikeInformationRequest, wantsToBook,
+} from "./qualification-intent.ts";
+
+export interface QualifierModelInput {
+    question: string;
+    questionState: "already_asked" | "unasked_root";
+    answerKind: QualifyingAnswerKind;
+    options: Array<{ key: string; label: string }>;
+    answer: string;
+}
+/** Null means the model could not answer (no key, timeout, invalid JSON). */
+export type AskQualifierModel = (input: QualifierModelInput) => Promise<Record<string, unknown> | null>;
+
+const foldText = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+export const interpretQualifyingMessage = async ({ tree, state, message, advanceOffered = false, askModel }: {
+    tree: QualifyingTree;
+    state: QualifyingRuntimeState | null;
+    message: string;
+    advanceOffered?: boolean;
+    askModel: AskQualifierModel;
+}): Promise<QualifyingTurn> => {
+    const folded = foldText(message);
+    if (classifyGlobalConversationIntent(message) === "human_request") {
+        return { text: message, intent: "human_request" };
+    }
+    const question = state
+        ? tree.questions.find((item) => item.nodeKey === state.nodeKey)
+        : tree.questions.find((item) => item.isRoot);
+    if (!state && advanceOffered && acceptsAdvanceOffer(message)) {
+        return { text: message, intent: "advance" };
+    }
+    if (state && state.status !== "active") return {
+        text: message,
+        intent: looksLikeInformationRequest(message) ? "information" : "answer",
+    };
+    // A business without filter questions has no root to answer: "information" would be returned for
+    // every message and the request would never reach `bypass`, so the visitor's name/phone were
+    // never read and the assistant asked the same thing forever (Coriesgos, 2026-10-28). Only an
+    // explicit wish to book (or a plain «sí» to the booking offer) starts the data step.
+    if (!state && (!tree.config.enabled || !tree.questions.length)
+        && !looksLikeInformationRequest(message)
+        && (wantsToBook(message) || acceptsBookingConsent(message))) {
+        return { text: message, intent: "advance" };
+    }
+    if (!state && (!question || question.answerKind === "free_text")) {
+        return { text: message, intent: "information" };
+    }
+    if (!question || question.answerKind === "free_text") {
+        // A doubt is not the answer: a request to explain the choices must never
+        // be stored as the free-text value; a concrete description still is.
+        const doubt = (/[?¿]/.test(message) && looksLikeInformationRequest(message))
+            || looksLikeConfusion(message)
+            || /\b(?:que opciones|cuales son|como funciona|no se|no estoy segur\w*|cuanto (?:cuesta|vale|sale)|precios?)\b/.test(folded);
+        return { text: message, intent: doubt ? "information" : "answer" };
+    }
+    // 0) A concrete question that merely mentions an option is answered first
+    //    and the node stays active; a short reply naming it still picks it.
+    if (looksLikeInformationRequest(message) && folded.trim().split(/\s+/).length >= 3) {
+        return { text: message, intent: "information" };
+    }
+    // A number answers nothing while the question has not been shown: show it.
+    if (!state && isOptionIndexAnswer(message)) return { text: message, intent: "advance" };
+    // 1) Deterministic: numbers, ordinals, exact or misspelt labels. No model.
+    const matched = matchQualifyingOptionKeys(question, message);
+    if (matched.length) return {
+        text: message,
+        intent: state ? "answer" : "advance",
+        selectedOptionKeys: matched,
+        source: "code",
+    };
+    // 2) A concrete question about the catalogue keeps the active node.
+    if (looksLikeInformationRequest(message)) return { text: message, intent: "information" };
+    // 3) Naming something a later question asks, or asking to book, is kept without guessing what
+    //    it means for this question. A model reading "seguro médico" against "cotizar / asesoría"
+    //    picked one at random (2026-11-04, PRODESEG, conversation 8).
+    const bookingRequest = wantsToBook(message);
+    if (state && (bookingRequest || namesLaterOption(tree, question.nodeKey, message))) {
+        return { text: message, intent: "answer", selectedOptionKeys: [], bookingRequest };
+    }
+    // 4) Only synonyms or genuinely ambiguous answers reach the model.
+    const parsed = await askModel({
+        question: question.question,
+        questionState: state ? "already_asked" : "unasked_root",
+        answerKind: question.answerKind,
+        options: question.options.map((option) => ({ key: option.optionKey, label: option.label })),
+        answer: message,
+    });
+    if (!parsed) return { text: message, intent: state ? "answer" : "information" };
+    if (parsed.intent === "information") return { text: message, intent: "information" };
+    // A question nobody has seen can only be consumed by the visitor's own words (step 1):
+    // the model may say the message moves things forward, but its keys are ignored.
+    if (!state) return { text: message, intent: "advance" };
+    const keys: unknown[] = Array.isArray(parsed.keys) ? parsed.keys : [];
+    const valid = parsed.confidence === "high" && keys.length > 0
+        && (question.answerKind !== "single_choice" || keys.length === 1)
+        && keys.every((key) => typeof key === "string"
+            && question.options.some((option) => option.optionKey === key));
+    return valid
+        ? { text: message, intent: "answer", selectedOptionKeys: keys as string[], source: "model" }
+        : { text: message, intent: "answer", selectedOptionKeys: [] };
+};
+
+const DECLINES_HUMAN = /\bno\s+(?:quiero|queria|queiro|necesito|deseo|quise|pedi)\b.{0,25}\b(?:asesor\w*|ayuda|persona|humano|agente|que me (?:llamen|contacten|escriban))\b|\bprefiero (?:seguir|continuar)\b|\b(?:sigamos|continuemos) (?:aqui|aca|por aqui)\b/;
+
+export type HandoffPlan =
+    /** The handoff stands: keep answering, booking stays blocked. */
+    | { kind: "stay" }
+    /** The visitor asked to book and no answer of this tree leads there, or the reopenings ran out. */
+    | { kind: "unreachable" }
+    | {
+        kind: "reopen";
+        reason: "booking_requested" | "declined_human" | "route_reopened";
+        /** State to persist when `decision` is null: the question is asked again. */
+        state: QualifyingRuntimeState;
+        /** The same message already answers the reopened question. */
+        decision: QualifyingDecision | null;
+        turn: QualifyingTurn;
+    };
+
+/**
+ * Whether this message undoes a handoff. Asking to book or saying a person was not wanted always
+ * can; naming an option of the route can too (a visitor who says what they need is not waiting for
+ * anyone), except when they asked for a person themselves. Requests handed off before this existed
+ * have no recorded reason, so they keep only the two explicit triggers.
+ */
+export const planHandoffReentry = ({ tree, state, message, stuckNodeKey = null }: {
+    tree: QualifyingTree;
+    state: QualifyingRuntimeState | null;
+    message: string;
+    stuckNodeKey?: string | null;
+}): HandoffPlan => {
+    if (classifyGlobalConversationIntent(message) === "human_request") return { kind: "stay" };
+    const asksToBook = wantsToBook(message);
+    const declinesHuman = DECLINES_HUMAN.test(foldText(message));
+    const target = resolveReentry(tree, state, stuckNodeKey);
+    const reason = state?.handoffReason;
+    const namesRoute = !asksToBook && !declinesHuman && Boolean(target?.nodeKey)
+        && (reason === "configured_option" || reason === "no_match")
+        && !looksLikeInformationRequest(message)
+        && namesOptionOnRoute(tree, target?.nodeKey ?? "", message);
+    if (!asksToBook && !declinesHuman && !namesRoute) return { kind: "stay" };
+    if (!target?.nodeKey || (state?.reopenCount ?? 0) >= MAX_HANDOFF_REOPENS) {
+        return asksToBook ? { kind: "unreachable" } : { kind: "stay" };
+    }
+    const planReason = asksToBook ? "booking_requested" : declinesHuman ? "declined_human" : "route_reopened";
+    const question = tree.questions.find((item) => item.nodeKey === target.nodeKey);
+    const hasOptions = Boolean(question && question.answerKind !== "free_text");
+    const keys = question && hasOptions ? matchQualifyingOptionKeys(question, message) : [];
+    if (keys.length) {
+        const turn: QualifyingTurn = { text: message, intent: "answer", selectedOptionKeys: keys, source: "code" };
+        return { kind: "reopen", reason: planReason, state: target, decision: advanceQualifyingTurn(tree, target, turn), turn };
+    }
+    // Nothing answered yet: the question is asked again and what they said is kept for later.
+    const turn: QualifyingTurn = { text: message, intent: "answer", selectedOptionKeys: [], bookingRequest: asksToBook };
+    const noted = hasOptions ? advanceQualifyingTurn(tree, target, turn) : null;
+    return { kind: "reopen", reason: planReason, state: noted?.noted && noted.state ? noted.state : target, decision: null, turn };
+};

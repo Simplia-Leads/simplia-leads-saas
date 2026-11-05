@@ -1,0 +1,48 @@
+{
+  "business": "Test 3 Leads SaaS",
+  "projectId": "c17cce97-577d-42be-96b3-73717a37dd1b",
+  "publishedVersion": 75,
+  "objective": "appointments",
+  "tree": {
+    "config": {
+      "enabled": false,
+      "askAllQuestions": true,
+      "maxQuestionsPerConversation": 3
+    },
+    "questions": []
+  },
+  "leadFields": [
+    {
+      "label": "Nombre completo",
+      "reason": "Personalizar la conversación desde el saludo.",
+      "enabled": true,
+      "fieldKey": "full_name",
+      "required": true,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Número Celular",
+      "reason": "Confirmar la cita y avisar de cambios.",
+      "enabled": true,
+      "fieldKey": "phone",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    }
+  ]
+}

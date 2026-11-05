@@ -5,7 +5,7 @@
  * correo, luego la ciudad…). Ahora pide todos los pendientes juntos, en una
  * lista, sin decir cuáles son opcionales. Al responder:
  * - correo y teléfono se reconocen sin modelo;
- * - lo demás (nombre, ciudad, datos propios) lo extrae `gpt-4.1-mini` con la
+ * - lo demás (nombre, ciudad, datos propios) lo extrae el modelo del bot con la
  *   clave del bot del negocio, en UNA llamada y solo si quedan datos de texto;
  * - un obligatorio que falta se vuelve a pedir (solo esos); un opcional que
  *   falta se omite y no se vuelve a pedir.
@@ -19,7 +19,6 @@ export type GroupableLeadField = { key: string; label: string; valueType: string
 const EMAIL_PATTERN = /[^\s@,;:<>()]+@[^\s@,;:<>()]+\.[^\s@,;:<>()]{2,}/;
 const PHONE_PATTERN = /\+?\d[\d\s().-]{6,}\d/;
 
-export const LEAD_EXTRACTION_MODEL = "gpt-4.1-mini";
 
 /** «Para continuar, compártame por favor:» + una viñeta por dato. Nunca dice «opcional». */
 export const groupedLeadFieldsQuestion = (labels: string[], lead = "Para continuar, compártame por favor:"): string =>

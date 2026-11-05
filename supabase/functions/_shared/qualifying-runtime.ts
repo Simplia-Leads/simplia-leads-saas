@@ -21,12 +21,28 @@ export interface QualifyingRuntimeState {
      * against it. Optional: requests opened before 2026-10-26 have none.
      */
     path?: QualifyingPathStep[];
+    /**
+     * The visitor's own words naming an option of a question not reached yet,
+     * newest first. Reused when the flow gets there, so nothing is asked twice.
+     */
+    mentions?: string[];
+    /** Why the request is handed off. Requests handed off before 2026-11-04 have none. */
+    handoffReason?: QualifyingHandoffReason;
+    /** Question that was active when the handoff happened. */
+    handoffNodeKey?: string | null;
+    /** Times a handoff of this request was undone (capped: see MAX_HANDOFF_REOPENS). */
+    reopenCount?: number;
 }
+
+export type QualifyingHandoffReason = "human_request" | "configured_option" | "no_match";
+/** Who decided a step: the deterministic matcher, a carried mention, or the model. */
+export type QualifyingStepSource = "code" | "mention" | "model";
 
 export interface QualifyingPathStep {
     nodeKey: string;
     exit: "option" | "completion" | "fallback";
     optionKeys: string[];
+    source?: QualifyingStepSource;
 }
 
 export interface QualifyingTurn {
@@ -36,6 +52,9 @@ export interface QualifyingTurn {
     /** Semantic interpretation is accepted only if every key belongs to the active node. */
     selectedOptionKeys?: string[];
     interpretedFreeText?: string | null;
+    source?: QualifyingStepSource;
+    /** The visitor asked to book: not an answer, and not a failed attempt either. */
+    bookingRequest?: boolean;
 }
 
 export interface QualifyingDecision {
@@ -43,6 +62,8 @@ export interface QualifyingDecision {
     state: QualifyingRuntimeState | null;
     question: QualifyingQuestion | null;
     selectedOptionKeys: string[];
+    /** The question is asked (again) because the visitor said something worth keeping, not a failure. */
+    noted?: boolean;
 }
 
 const fold = (value: string): string => value.normalize("NFD")
@@ -71,11 +92,13 @@ const terminal = (
     state: QualifyingRuntimeState,
     tree: QualifyingTree,
     outcome: QualifyingOutcome | null | undefined,
+    handoffReason: QualifyingHandoffReason = "configured_option",
 ): QualifyingDecision => {
     const status: QualifyingStatus = outcome === "qualify" ? "qualified"
         : outcome === "disqualify" ? "disqualified" : "handoff";
     return decision(status === "disqualified" ? "disqualified" : status, {
         ...state, status, nodeKey: null, attempts: 0, pendingOptionKeys: [],
+        ...(status === "handoff" ? { handoffReason, handoffNodeKey: state.nodeKey } : {}),
     }, tree);
 };
 
@@ -115,10 +138,15 @@ const ORDINALS: Record<string, number> = {
 const INDEX_FILLERS = new Set(["la", "el", "lo", "las", "los", "opcion", "opciones", "numero", "nro", "num",
     "y", "e", "quiero", "elijo", "escojo", "prefiero", "seria", "es", "me", "quedo", "con", "de", "por", "favor", "ok"]);
 const GENERIC_TOKENS = new Set(["seguro", "seguros", "de", "del", "la", "el", "lo", "los", "las", "un", "una",
-    "unos", "unas", "para", "por", "mi", "mis", "me", "quiero", "quisiera", "necesito", "busco", "interesa",
+    "unos", "unas", "para", "por", "mi", "mis", "me", "quiero", "quisiera", "necesito", "busco", "buscando",
+    "buscar", "estoy", "interesa",
     "interesado", "interesada", "sobre", "con", "en", "y", "o", "opcion", "que", "es", "al", "tipo", "plan",
     "planes", "servicio", "servicios", "producto", "productos", "algo", "info", "informacion", "porfa", "favor"]);
 const NEGATIONS = new Set(["no", "ninguno", "ninguna", "nada", "tampoco"]);
+/** A catch-all option ("Otro seguro") is only ever chosen on purpose, never carried over. */
+const CATCH_ALL_TOKENS = new Set(["otro", "otra", "otros", "otras", "demas"]);
+/** Same word family ("cotización" / "cotizar", "vehículo" / "vehicular"). */
+const SHARED_STEM_LENGTH = 6;
 
 /** Optimal string alignment distance (Damerau-Levenshtein with adjacent transpositions). */
 const editDistance = (a: string, b: string): number => {
@@ -142,6 +170,7 @@ const tokenMatches = (answer: string, label: string): boolean => {
     if (answer === label) return true;
     if (answer.length < 4 || label.length < 3) return false;
     if (label.startsWith(answer) || (label.length >= 4 && answer.startsWith(label))) return true;
+    if (answer.slice(0, SHARED_STEM_LENGTH) === label.slice(0, SHARED_STEM_LENGTH) && label.length >= SHARED_STEM_LENGTH) return true;
     const allowed = answer.length >= 6 ? 2 : 1;
     const candidates = [label, label.slice(0, answer.length), label.slice(0, answer.length + 1)];
     return candidates.some((candidate) => candidate.length >= 4 && editDistance(answer, candidate) <= allowed);
@@ -166,6 +195,9 @@ const parseOptionIndexes = (text: string): number[] | null => {
     }
     return indexes;
 };
+
+/** The whole message is an option number or ordinal ("2", "la segunda"). */
+export const isOptionIndexAnswer = (text: string): boolean => parseOptionIndexes(text) !== null;
 
 /**
  * Returns the option keys the visitor's own words select, or [] when the
@@ -193,7 +225,10 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
     if (answerTokens.some((token) => NEGATIONS.has(token))) return [];
     const meaningful = answerTokens.filter((token) => !GENERIC_TOKENS.has(token) && token.length >= 3);
     if (!meaningful.length || meaningful.length > 6) return [];
-    const scored = options.map((option) => {
+    // An option worded as a negation ("No estoy seguro") only answers with its exact label:
+    // "estoy buscando un seguro" shares words with it and means the opposite.
+    const affirmative = options.filter((option) => !coreTokens(option.label).some((token) => NEGATIONS.has(token)));
+    const scored = affirmative.map((option) => {
         const label = coreTokens(option.label);
         const hits = label.filter((token) => meaningful.some((answer) => tokenMatches(answer, token))).length;
         return { option, score: label.length ? hits / label.length : 0 };
@@ -203,6 +238,67 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
     const best = Math.max(...scored.map((entry) => entry.score));
     const top = scored.filter((entry) => entry.score === best);
     return top.length === 1 ? [top[0].option.optionKey] : [];
+};
+
+/**
+ * The option a message names by its FULL label, with no number, negation or tie. Stricter than
+ * matchQualifyingOptionKeys on purpose: it answers a question the visitor has not seen yet, so a
+ * "2" given to P1 never picks option 2 of P2 and a partial word never decides anything.
+ */
+export const matchMentionedOptionKey = (question: QualifyingQuestion, text: string): string | null => {
+    if (question.answerKind !== "single_choice") return null;
+    const tokens = fold(text).split(" ").filter(Boolean);
+    if (tokens.some((token) => NEGATIONS.has(token))) return null;
+    const meaningful = tokens.filter((token) => !GENERIC_TOKENS.has(token) && token.length >= 3);
+    if (!meaningful.length || meaningful.length > 8) return null;
+    const hits = orderedOptions(question).filter((option) => {
+        const label = coreTokens(option.label);
+        if (label.some((token) => NEGATIONS.has(token) || CATCH_ALL_TOKENS.has(token) || GENERIC_TOKENS.has(token))) return false;
+        return label.length > 0 && label.every((token) => meaningful.some((answer) => tokenMatches(answer, token)));
+    });
+    return hits.length === 1 ? hits[0].optionKey : null;
+};
+
+const successorKeys = (question: QualifyingQuestion): string[] => {
+    const next = question.answerKind === "free_text"
+        ? [question.nextQuestionKey]
+        : question.options.filter((option) => option.outcome === "continue").map((option) => option.nextQuestionKey);
+    return [...next, question.fallbackOutcome === "continue" ? question.fallbackQuestionKey : null]
+        .filter((key): key is string => Boolean(key));
+};
+
+/** Questions that can come after this one, nearest first. */
+const laterQuestions = (tree: QualifyingTree, nodeKey: string): QualifyingQuestion[] => {
+    const seen = new Set([nodeKey]);
+    const queue = [nodeKey];
+    const later: QualifyingQuestion[] = [];
+    while (queue.length) {
+        const question = findQuestion(tree, queue.shift() ?? null);
+        for (const key of question ? successorKeys(question) : []) {
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const next = findQuestion(tree, key);
+            if (next) { later.push(next); queue.push(key); }
+        }
+    }
+    return later;
+};
+
+/** The message names an option of a question that comes after this one. */
+export const namesLaterOption = (tree: QualifyingTree, nodeKey: string, text: string): boolean =>
+    laterQuestions(tree, nodeKey).some((question) => matchMentionedOptionKey(question, text) !== null);
+
+/** The message names an option of this question or of one that comes after it. */
+export const namesOptionOnRoute = (tree: QualifyingTree, nodeKey: string, text: string): boolean => {
+    const question = findQuestion(tree, nodeKey);
+    return Boolean(question && matchMentionedOptionKey(question, text) !== null) || namesLaterOption(tree, nodeKey, text);
+};
+
+const MAX_MENTIONS = 3;
+const MAX_MENTION_LENGTH = 200;
+const remember = (mentions: string[] | undefined, text: string): string[] => {
+    const value = text.trim().slice(0, MAX_MENTION_LENGTH);
+    return [value, ...(mentions ?? []).filter((item) => item !== value)].slice(0, MAX_MENTIONS);
 };
 
 const selectedOptions = (question: QualifyingQuestion, turn: QualifyingTurn): QualifyingOption[] => {
@@ -244,25 +340,20 @@ const noMatch = (
         return transition(tree, recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }),
             question.fallbackOutcome ?? "handoff", question.fallbackQuestionKey);
     }
-    if (state.attempts >= 1) return terminal(state, tree, "handoff");
+    if (state.attempts >= 1) return terminal(state, tree, "handoff", "no_match");
     return decision("clarify", { ...state, attempts: 1 }, tree);
 };
 
-/**
- * Pure decision engine. It never trusts a model-selected destination or a
- * remembered question number. The caller persists its result atomically with
- * the inbound message id and checks `status === qualified` again at booking.
- */
-export const advanceQualifyingTurn = (
+const stepQualifyingTurn = (
     tree: QualifyingTree,
     current: QualifyingRuntimeState | null,
     turn: QualifyingTurn,
 ): QualifyingDecision => {
     if (turn.intent === "human_request") return terminal(current ?? {
         status: "active", nodeKey: null, attempts: 0, pendingOptionKeys: [], captures: {},
-    }, tree, "handoff");
+    }, tree, "handoff", "human_request");
     if (turn.intent === "cancel") return current
-        ? terminal(current, tree, "handoff")
+        ? terminal(current, tree, "handoff", "no_match")
         : decision("idle", null, tree);
     if (!tree.config.enabled || !tree.questions.length) return decision("bypass", null, tree);
     if (!current) {
@@ -276,8 +367,14 @@ export const advanceQualifyingTurn = (
         // The first meaningful message can already answer the configured root.
         // Consume it only when its selected keys belong to that exact question;
         // vague openers still receive P1 and never skip a branch.
-        if (root.answerKind !== "free_text" && selectedOptions(root, turn).length) {
-            return advanceQualifyingTurn(tree, initialState, { ...turn, intent: "answer" });
+        // A number means nothing for a question nobody has seen: "2" to a welcome message picked
+        // the second option of a list the visitor never read (Test 100, 2026-10-28).
+        const unseenIndex = turn.selectedOptionKeys === undefined && isOptionIndexAnswer(turn.text);
+        if (root.answerKind !== "free_text" && !unseenIndex && selectedOptions(root, turn).length) {
+            return stepQualifyingTurn(tree, initialState, { ...turn, intent: "answer" });
+        }
+        if (namesLaterOption(tree, root.nodeKey, turn.text)) {
+            return { ...decision("ask", { ...initialState, mentions: remember(undefined, turn.text) }, tree), noted: true };
         }
         return decision("ask", initialState, tree);
     }
@@ -285,8 +382,9 @@ export const advanceQualifyingTurn = (
         return decision(turn.intent === "information" ? "answer_catalog" : "idle", current, tree);
     }
     const question = findQuestion(tree, current.nodeKey);
-    if (!question) return terminal(current, tree, "handoff");
+    if (!question) return terminal(current, tree, "handoff", "no_match");
     if (turn.intent === "information") return decision("answer_catalog", current, tree);
+    const source = turn.source ?? "code";
 
     if (question.answerKind === "free_text") {
         const value = (turn.interpretedFreeText ?? turn.text).trim();
@@ -296,12 +394,20 @@ export const advanceQualifyingTurn = (
         const captures = question.captureVariable
             ? { ...current.captures, [question.captureVariable]: value }
             : current.captures;
-        const answered = recordStep({ ...current, captures }, { nodeKey: question.nodeKey, exit: "completion", optionKeys: [] });
+        const answered = recordStep({ ...current, captures }, { nodeKey: question.nodeKey, exit: "completion", optionKeys: [], source });
         return transition(tree, answered, question.nextQuestionKey ? "continue" : question.completionOutcome, question.nextQuestionKey);
     }
 
     const options = selectedOptions(question, turn);
-    if (!options.length) return noMatch(tree, current, question, turn.text);
+    if (!options.length) {
+        // Naming what comes later ("seguro médico" before saying what they want to do) or asking
+        // to book is not a wrong answer: it is kept and the question asked again, once per phrase.
+        const worthKeeping = turn.bookingRequest === true || namesLaterOption(tree, question.nodeKey, turn.text);
+        if (worthKeeping && !(current.mentions ?? []).includes(turn.text.trim().slice(0, MAX_MENTION_LENGTH))) {
+            return { ...decision("clarify", { ...current, mentions: remember(current.mentions, turn.text) }, tree), noted: true };
+        }
+        return noMatch(tree, current, question, turn.text);
+    }
     const pending = current.pendingOptionKeys;
     if (pending.length) {
         const prioritized = options.filter((option) => pending.includes(option.optionKey));
@@ -309,7 +415,7 @@ export const advanceQualifyingTurn = (
         const selected = prioritized[0];
         const nextState = recordStep(
             capture(current, orderedOptions(question).filter((option) => pending.includes(option.optionKey))),
-            { nodeKey: question.nodeKey, exit: "option", optionKeys: pending },
+            { nodeKey: question.nodeKey, exit: "option", optionKeys: pending, source },
         );
         const result = transition(tree, nextState, selected.outcome, selected.nextQuestionKey);
         return { ...result, selectedOptionKeys: pending };
@@ -322,9 +428,137 @@ export const advanceQualifyingTurn = (
         }, tree, options.map((option) => option.optionKey));
     }
     const nextState = recordStep(capture(current, options), {
-        nodeKey: question.nodeKey, exit: "option", optionKeys: options.map((option) => option.optionKey),
+        nodeKey: question.nodeKey, exit: "option", optionKeys: options.map((option) => option.optionKey), source,
     });
     const first = options[0];
     const result = transition(tree, nextState, first.outcome, first.nextQuestionKey);
     return { ...result, selectedOptionKeys: options.map((option) => option.optionKey) };
+};
+
+/**
+ * Pure decision engine. It never trusts a model-selected destination or a
+ * remembered question number. The caller persists its result atomically with
+ * the inbound message id and checks `status === qualified` again at booking.
+ *
+ * A question the visitor already answered in their own words is not asked: "quiero cotizar un
+ * seguro médico" answers P1 and P2 at once (2026-11-04, PRODESEG, conversation 8).
+ */
+export const advanceQualifyingTurn = (
+    tree: QualifyingTree,
+    current: QualifyingRuntimeState | null,
+    turn: QualifyingTurn,
+): QualifyingDecision => {
+    let result = stepQualifyingTurn(tree, current, turn);
+    const keys = [...result.selectedOptionKeys];
+    for (let hops = 0; hops < tree.questions.length && result.action === "ask" && result.state; hops += 1) {
+        const question = findQuestion(tree, result.state.nodeKey);
+        if (!question) break;
+        const said = [turn.text, ...(result.state.mentions ?? [])]
+            .map((text) => ({ text, optionKey: matchMentionedOptionKey(question, text) }))
+            .find((entry) => entry.optionKey);
+        if (!said?.optionKey) break;
+        result = stepQualifyingTurn(tree, result.state, {
+            text: said.text, intent: "answer", selectedOptionKeys: [said.optionKey], source: "mention",
+        });
+        keys.push(...result.selectedOptionKeys);
+    }
+    if (result.action === "ask" && result.state?.nodeKey && turn.text.trim()
+        && namesLaterOption(tree, result.state.nodeKey, turn.text)) {
+        result = { ...result, state: { ...result.state, mentions: remember(result.state.mentions, turn.text) } };
+    }
+    return { ...result, selectedOptionKeys: keys };
+};
+
+const leadsToBooking = (
+    tree: QualifyingTree,
+    outcome: QualifyingOutcome | null | undefined,
+    nextKey: string | null | undefined,
+    seen: Set<string>,
+): boolean => outcome === "qualify" || (outcome === "continue" && Boolean(nextKey) && reachesBooking(tree, nextKey ?? null, seen));
+
+const reachesBooking = (tree: QualifyingTree, nodeKey: string | null, seen: Set<string>): boolean => {
+    const question = findQuestion(tree, nodeKey);
+    if (!question || seen.has(question.nodeKey)) return false;
+    seen.add(question.nodeKey);
+    const answered = question.answerKind === "free_text"
+        ? leadsToBooking(tree, question.nextQuestionKey ? "continue" : question.completionOutcome, question.nextQuestionKey, seen)
+        : question.options.some((option) => leadsToBooking(tree, option.outcome, option.nextQuestionKey, seen));
+    return answered || (!question.isRequired && leadsToBooking(tree, question.fallbackOutcome, question.fallbackQuestionKey, seen));
+};
+
+/** Whether some answer to this question ends in booking, following the same rules as the engine. */
+export const canReachBooking = (tree: QualifyingTree, nodeKey: string | null): boolean =>
+    reachesBooking(tree, nodeKey, new Set());
+
+const rebuildCaptures = (
+    tree: QualifyingTree,
+    path: QualifyingPathStep[],
+    prior: Record<string, string>,
+): Record<string, string> => {
+    let rebuilt: QualifyingRuntimeState = {
+        status: "active", nodeKey: null, attempts: 0, pendingOptionKeys: [], captures: {},
+    };
+    for (const step of path) {
+        const question = findQuestion(tree, step.nodeKey);
+        if (!question) continue;
+        if (question.answerKind === "free_text") {
+            const variable = question.captureVariable;
+            if (variable && prior[variable]) rebuilt = { ...rebuilt, captures: { ...rebuilt.captures, [variable]: prior[variable] } };
+            continue;
+        }
+        rebuilt = capture(rebuilt, question.options.filter((option) => step.optionKeys.includes(option.optionKey)));
+    }
+    return rebuilt.captures;
+};
+
+/** A handoff can be undone this many times per request, so it can never become an endless loop. */
+export const MAX_HANDOFF_REOPENS = 2;
+
+/**
+ * Where a handed-off request resumes when the visitor still wants to book: the deepest question
+ * they visited from which booking is reachable (a question whose options all hand off would only
+ * hand off again). Everything answered after it is removed, so no route-specific data or capture
+ * of the abandoned branch survives; those answers stay as mentions in case they apply on the new
+ * route. It never picks an option: which one applies is a fact only the visitor knows.
+ * Null when no question of this tree leads to booking.
+ */
+export const resolveReentry = (
+    tree: QualifyingTree,
+    state: QualifyingRuntimeState | null,
+    stuckNodeKey: string | null = null,
+): QualifyingRuntimeState | null => {
+    const path = state?.path ?? [];
+    const stuck = state?.handoffNodeKey ?? stuckNodeKey;
+    let keep = -1;
+    let nodeKey: string | null = null;
+    if (stuck && !path.some((step) => step.nodeKey === stuck) && canReachBooking(tree, stuck)) {
+        keep = path.length;
+        nodeKey = stuck;
+    }
+    for (let index = path.length - 1; index >= 0 && !nodeKey; index -= 1) {
+        if (canReachBooking(tree, path[index].nodeKey)) {
+            keep = index;
+            nodeKey = path[index].nodeKey;
+        }
+    }
+    if (!nodeKey) {
+        const root = tree.questions.find((question) => question.isRoot);
+        if (!root || !canReachBooking(tree, root.nodeKey)) return null;
+        keep = 0;
+        nodeKey = root.nodeKey;
+    }
+    const kept = path.slice(0, keep);
+    const dropped = path.slice(keep + 1).flatMap((step) => {
+        const question = findQuestion(tree, step.nodeKey);
+        return (question?.options ?? []).filter((option) => step.optionKeys.includes(option.optionKey)).map((option) => option.label);
+    });
+    let mentions = state?.mentions ?? [];
+    for (const label of dropped) mentions = remember(mentions, label);
+    return {
+        status: "active", nodeKey, attempts: 0, pendingOptionKeys: [],
+        captures: rebuildCaptures(tree, kept, state?.captures ?? {}),
+        path: kept,
+        ...(mentions.length ? { mentions } : {}),
+        reopenCount: (state?.reopenCount ?? 0) + 1,
+    };
 };

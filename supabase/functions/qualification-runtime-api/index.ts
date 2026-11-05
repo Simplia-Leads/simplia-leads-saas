@@ -1,20 +1,22 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { advanceQualifyingTurn, matchQualifyingOptionKeys, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
+import { advanceQualifyingTurn, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
+import { interpretQualifyingMessage, planHandoffReentry, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
+import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
 import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
 import { computeFreeSlots, renderAvailabilityWindow, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, looksLikeInformationRequest,
     wantsAnotherBooking, classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, titleCaseName,
-    wantsToDeclineField, normalizePhone, acceptsAdvanceOffer, wantsToBook, acceptsBookingConsent,
+    wantsToDeclineField, normalizePhone, withoutChannelCommand,
 } from "../_shared/qualification-intent.ts";
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
-import { QUALIFICATION_CLASSIFIER_MODEL, QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
+import { QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
 import { leadFieldConditionMatches, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
 import {
-    LEAD_EXTRACTION_MODEL, LEAD_EXTRACTION_SYSTEM, buildLeadExtractionUserContent, extractDeterministicLeadValues,
+    LEAD_EXTRACTION_SYSTEM, buildLeadExtractionUserContent, extractDeterministicLeadValues,
     groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadFieldTurnMessageId, parseLeadExtraction,
     type GroupableLeadField,
 } from "../_shared/lead-field-grouping.ts";
@@ -102,103 +104,38 @@ const validateLeadValue = (field: LeadField, value: string, country: string | nu
     return null;
 };
 
-const classifyTurn = async (
-    resolveApiKey: () => Promise<string | null>,
-    tree: QualifyingTree, state: QualifyingRuntimeState | null, message: string,
-    advanceOffered = false,
-): Promise<QualifyingTurn> => {
-    const folded = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    if (classifyGlobalConversationIntent(message) === "human_request") {
-        return { text: message, intent: "human_request" };
-    }
-    const question = state
-        ? tree.questions.find((item) => item.nodeKey === state.nodeKey)
-        : tree.questions.find((item) => item.isRoot);
-    if (!state && advanceOffered && acceptsAdvanceOffer(message)) {
-        return { text: message, intent: "advance" };
-    }
-    if (state && state.status !== "active") return {
-        text: message,
-        intent: looksLikeInformationRequest(message) ? "information" : "answer",
-    };
-    // A business without filter questions has no root to answer: "information" would be returned for
-    // every message and the request would never reach `bypass`, so the visitor's name/phone were
-    // never read and the assistant asked the same thing forever (Coriesgos, 2026-10-28). Only an
-    // explicit wish to book (or a plain «sí» to the booking offer) starts the data step.
-    if (!state && (!tree.config.enabled || !tree.questions.length)
-        && !looksLikeInformationRequest(message)
-        && (wantsToBook(message) || acceptsBookingConsent(message))) {
-        return { text: message, intent: "advance" };
-    }
-    if (!state && (!question || question.answerKind === "free_text")) {
-        return { text: message, intent: "information" };
-    }
-    if (!question || question.answerKind === "free_text") {
-        // A doubt is not the answer: a request to explain the choices must never
-        // be stored as the free-text value; a concrete description still is.
-        const doubt = (/[?¿]/.test(message) && looksLikeInformationRequest(message))
-            || looksLikeConfusion(message)
-            || /\b(?:que opciones|cuales son|como funciona|no se|no estoy segur\w*|cuanto (?:cuesta|vale|sale)|precios?)\b/.test(folded);
-        return { text: message, intent: doubt ? "information" : "answer" };
-    }
-    // 0) A concrete question that merely mentions an option is answered first
-    //    and the node stays active; a short reply naming it still picks it.
-    if (looksLikeInformationRequest(message) && folded.trim().split(/\s+/).length >= 3) {
-        return { text: message, intent: "information" };
-    }
-    // 1) Deterministic: numbers, ordinals, exact or misspelt labels. No model.
-    const matched = matchQualifyingOptionKeys(question, message);
-    if (matched.length) return {
-        text: message,
-        intent: state ? "answer" : "advance",
-        selectedOptionKeys: matched,
-    };
-    // 2) A concrete question about the catalogue keeps the active node.
-    if (looksLikeInformationRequest(message)) return { text: message, intent: "information" };
-    // 3) Only synonyms or genuinely ambiguous answers reach the model.
+/** The real model behind the turn policy. Any failure means "the model could not answer". */
+const askQualifierModel = (resolveApiKey: () => Promise<string | null>, model: string): AskQualifierModel => async (input) => {
     const apiKey = await resolveApiKey();
-    if (!apiKey) return { text: message, intent: state ? "answer" : "information" };
+    if (!apiKey) return null;
     try {
         const response = await fetch("https://api.openai.com/v1/chat/completions", {
             method: "POST",
             headers: { Authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
             body: JSON.stringify({
-                model: QUALIFICATION_CLASSIFIER_MODEL,
-                temperature: 0,
+                ...chatModelParams(model, 0),
                 response_format: { type: "json_object" },
                 messages: [
                     { role: "system", content: QUALIFICATION_CLASSIFIER_SYSTEM },
-                    { role: "user", content: JSON.stringify({
-                        question: question.question,
-                        questionState: state ? "already_asked" : "unasked_root",
-                        answerKind: question.answerKind,
-                        options: question.options.map((option) => ({ key: option.optionKey, label: option.label })),
-                        answer: message,
-                    }) },
+                    { role: "user", content: JSON.stringify(input) },
                 ],
             }),
             signal: AbortSignal.timeout(8000),
         });
-        if (!response.ok) return { text: message, intent: state ? "answer" : "information" };
+        if (!response.ok) return null;
         const payload = await response.json();
         const raw = String(payload?.choices?.[0]?.message?.content || "").trim()
             .replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
         const parsed = JSON.parse(raw);
-        if (parsed?.intent === "information") return { text: message, intent: "information" };
-        const keys: unknown[] = Array.isArray(parsed?.keys) ? parsed.keys : [];
-        if (keys.length && (question.answerKind !== "single_choice" || keys.length === 1)
-            && keys.every((key) => typeof key === "string"
-                && question.options.some((option) => option.optionKey === key))) {
-            return { text: message, intent: state ? "answer" : "advance", selectedOptionKeys: keys as string[] };
-        }
-        if (!state && parsed?.intent === "advance") return { text: message, intent: "advance" };
-    } catch { /* unclear answers follow the retry or handoff path */ }
-    return { text: message, intent: state ? "answer" : "information" };
+        return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : null;
+    } catch {
+        return null;
+    }
 };
 
 /**
  * Datos del lead pedidos juntos (2026-10-26): correo y teléfono sin modelo; el
- * resto en UNA llamada a gpt-4.1-mini con la clave del bot del negocio, solo si
+ * resto en UNA llamada al modelo del bot con la clave del bot del negocio, solo si
  * quedan datos de texto por resolver. Sin clave o con error, devuelve lo que
  * se pudo leer sin modelo: el motor vuelve a pedir lo obligatorio que falte.
  */
@@ -206,6 +143,7 @@ const extractLeadValues = async (
     resolveApiKey: () => Promise<string | null>,
     fields: GroupableLeadField[],
     message: string,
+    model: string,
 ): Promise<Record<string, string>> => {
     const values = extractDeterministicLeadValues(fields, message);
     const rest = fields.filter((field) => !values[field.key]);
@@ -217,8 +155,7 @@ const extractLeadValues = async (
             method: "POST",
             headers: { Authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
             body: JSON.stringify({
-                model: LEAD_EXTRACTION_MODEL,
-                temperature: 0,
+                ...chatModelParams(model, 0),
                 response_format: { type: "json_object" },
                 messages: [
                     { role: "system", content: LEAD_EXTRACTION_SYSTEM },
@@ -235,7 +172,7 @@ const extractLeadValues = async (
     }
 };
 
-serve(async (req) => {
+const handle = async (req: Request, context: { botModel: string | null }): Promise<Response> => {
     if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
     const url = Deno.env.get("SUPABASE_URL") || "";
     const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -402,8 +339,14 @@ serve(async (req) => {
             return json({ ok: true, recorded: true });
         }
         const { data: rollout, error: rolloutError } = await db.from("qualification_runtime_rollouts")
-            .select("stage,handoff_team_id").eq("organization_id", organizationId).maybeSingle();
+            .select("stage,handoff_team_id,bot_model").eq("organization_id", organizationId).maybeSingle();
         if (rolloutError) throw rolloutError;
+        // One business can override the model (QA of a new one); otherwise the global setting decides.
+        const { data: modelSetting, error: modelSettingError } = await db.from("billing_settings")
+            .select("value").eq("key", "bot_model").maybeSingle();
+        if (modelSettingError) throw modelSettingError;
+        const botModel = resolveBotModel(rollout?.bot_model, modelSetting?.value);
+        context.botModel = botModel;
         // Since 2026-10-14 the engine is on for every business: no row means enforce.
         // An explicit "off"/"observe" row still wins (rollback switch).
         const stage = !rollout ? "enforce"
@@ -679,7 +622,9 @@ serve(async (req) => {
 
         if (action === "advance") {
             const messageId = text(body?.messageId, 200);
-            const message = text(body?.message, 2000);
+            const rawMessage = text(body?.message, 2000);
+            // «/start» + lo que el cliente escribió después llegan juntos: el mensaje es lo de después.
+            const message = withoutChannelCommand(rawMessage) || rawMessage;
             const turnIntent = text(body?.intent, 20);
             if (!messageId || !message || (turnIntent && !["advance", "information", "answer", "cancel", "human_request"].includes(turnIntent))) {
                 return json({ error: "Turno inválido." }, 400);
@@ -770,6 +715,69 @@ serve(async (req) => {
                     }
                 }
             }
+            // Null means another message won the race: the caller retries from the fresh request.
+            const commitDecision = async (request: RequestRow, decision: QualifyingDecision,
+                decisionTurn: QualifyingTurn): Promise<Response | null> => {
+                const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
+                    p_request_id: request.id,
+                    p_message_id: messageId,
+                    p_expected_revision: request.revision,
+                    p_state: decision.state,
+                    p_action: decision.action,
+                    p_selected_option_keys: decision.selectedOptionKeys,
+                    p_response_value: decision.action === "ask" || decision.action === "answer_catalog" ? null : message,
+                });
+                if (commitError) throw commitError;
+                if (committed?.status === "conflict") return null;
+                if (committed?.status === "duplicate") {
+                    const latest = committed.request as RequestRow;
+                    if (latest.status === "qualified") await recordQualifiedBranch(latest.id);
+                    if (latest.status === "qualified" || latest.status === "bypass") {
+                        return json(await presentLeadStep(latest, true));
+                    }
+                    const active = latest.tree_snapshot.questions.find((item) =>
+                        item.nodeKey === latest.state?.nodeKey);
+                    return json({ stage,
+                        requestId: latest.id,
+                        handoffTeamId,
+                        action: latest.status === "active" && active ? "ask" : latest.status,
+                        duplicate: true,
+                        status: latest.status, nodeKey: latest.state?.nodeKey ?? null,
+                        bookingAllowed: false,
+                        question: active ? { nodeKey: active.nodeKey, text: active.question,
+                            options: active.options.map((option) => option.label),
+                            answerKind: active.answerKind } : null,
+                    });
+                }
+                if (committed?.status !== "ok") return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
+                if (decision.action === "qualified") await recordQualifiedBranch(request.id);
+                if (decision.action === "qualified" || decision.action === "bypass") {
+                    // First data request after the filter questions carries a transition
+                    // ("para coordinar su reunión necesito unos datos"), live QA 2026-10-15.
+                    return json({ ...(await presentLeadStep(committed.request as RequestRow)), transition: true });
+                }
+                return json({ stage,
+                    handoffTeamId,
+                    requestId: request.id, promptVersionId: (committed.request as Record<string, unknown>).prompt_version_id,
+                    action: decision.action, status: decision.state?.status || "active",
+                    notifyHuman: decision.action === "handoff" && request.status !== "handoff",
+                    noted: decision.noted === true,
+                    // Why it was handed off: only an explicit request for a person counts as SQL
+                    // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
+                    handoffReason: decision.action === "handoff"
+                        ? (decisionTurn.intent === "human_request" ? "human_request"
+                            : (decision.selectedOptionKeys || []).length ? "configured_option" : "no_match")
+                        : undefined,
+                    question: decision.question ? {
+                        nodeKey: decision.question.nodeKey, text: decision.question.question,
+                        options: decision.question.options.map((option) => option.label),
+                        answerKind: decision.question.answerKind,
+                    } : null,
+                    selectedOptionKeys: decision.selectedOptionKeys,
+                    captures: decision.state?.captures || {},
+                    bookingAllowed: false,
+                });
+            };
             for (let retry = 0; retry < 4; retry += 1) {
                 const { data: opened, error: openError } = await db.rpc("open_qualification_request", {
                     p_organization_id: organizationId,
@@ -809,39 +817,39 @@ serve(async (req) => {
                         .select("id").eq("request_id", request.id)
                         .eq("inbound_message_id", messageId).maybeSingle();
                     if (handledError) throw handledError;
-                    // "No quería un asesor" (live QA 2026-10-15, conversations 61 and 63): a handoff
-                    // caused by unanswered or confusing replies is undone and the funnel resumes
-                    // at the same question. A handoff the business configured on an option, or
-                    // one the visitor asked for, stays.
-                    const declinesHuman = /\bno\s+(?:quiero|queria|queiro|necesito|deseo|quise|pedi)\b.{0,25}\b(?:asesor\w*|ayuda|persona|humano|agente|que me (?:llamen|contacten|escriban))\b|\bprefiero (?:seguir|continuar)\b|\b(?:sigamos|continuemos) (?:aqui|aca|por aqui)\b/
-                        .test(message.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase());
-                    // 2026-10-27 (Test 100 en vivo): pedir agendar también deshace la derivación,
-                    // aunque la haya causado una opción del negocio («Necesito orientación primero»).
-                    // Antes el cliente insistía cinco veces y el bot solo repetía que lo atendería
-                    // una persona. Pedir una persona en el mismo mensaje la mantiene.
-                    const asksToBook = wantsToBook(message);
-                    if (!handled && (declinesHuman || asksToBook) && globalIntent !== "human_request") {
-                        const { data: lastTurn } = await db.from("qualification_turns")
-                            .select("action,selected_option_keys,node_key_before").eq("request_id", request.id)
+                    // A handoff is undone when the visitor still wants to book, says a person was not
+                    // wanted, or names an option of the route. It resumes at the deepest question that
+                    // can still reach booking, never at one whose options all hand off (2026-11-04,
+                    // PRODESEG, conversation 8; turn policy: _shared/qualification-turn-policy.ts).
+                    if (!handled) {
+                        const { data: lastHandoff, error: lastHandoffError } = await db.from("qualification_turns")
+                            .select("node_key_before").eq("request_id", request.id).eq("action", "handoff")
                             .order("created_at", { ascending: false }).limit(1).maybeSingle();
-                        const failureHandoff = lastTurn?.action === "handoff"
-                            && !(lastTurn.selected_option_keys || []).length && Boolean(lastTurn.node_key_before);
-                        const bookingResume = asksToBook && lastTurn?.action === "handoff" && Boolean(lastTurn.node_key_before);
-                        if (failureHandoff || bookingResume) {
-                            const nodeKey = String(lastTurn?.node_key_before);
-                            const resumed = { ...(request.state || {}), status: "active", nodeKey, attempts: 0, pendingOptionKeys: [] };
+                        if (lastHandoffError) throw lastHandoffError;
+                        const plan = planHandoffReentry({ tree: request.tree_snapshot, state: request.state, message,
+                            stuckNodeKey: lastHandoff?.node_key_before ?? null });
+                        if (plan.kind === "unreachable") {
+                            return json({ stage, requestId: request.id, status: "handoff",
+                                action: "booking_unreachable", objective: request.objective, bookingAllowed: false });
+                        }
+                        if (plan.kind === "reopen" && plan.decision) {
+                            const response = await commitDecision(request, plan.decision, plan.turn);
+                            if (!response) { turn = null; continue; }
+                            return response;
+                        }
+                        if (plan.kind === "reopen") {
                             const { data: committed, error: resumeError } = await db.rpc("commit_qualification_turn", {
                                 p_request_id: request.id, p_message_id: messageId, p_expected_revision: request.revision,
-                                p_state: resumed, p_action: "resume", p_selected_option_keys: [], p_response_value: null,
+                                p_state: plan.state, p_action: "resume", p_selected_option_keys: [], p_response_value: null,
                             });
                             if (resumeError) throw resumeError;
                             if (committed?.status === "conflict") { turn = null; continue; }
-                            const active = request.tree_snapshot.questions.find((item) => item.nodeKey === nodeKey);
+                            const active = request.tree_snapshot.questions.find((item) => item.nodeKey === plan.state.nodeKey);
                             const question = active ? { nodeKey: active.nodeKey, text: active.question,
                                 options: active.options.map((option) => option.label), answerKind: active.answerKind } : null;
                             return json({ stage, requestId: request.id, status: "active", bookingAllowed: false,
-                                action: !asksToBook && looksLikeInformationRequest(message) ? "answer_catalog" : "offer_declined",
-                                reason: asksToBook ? "booking_requested" : undefined, question });
+                                action: plan.reason === "declined_human" && looksLikeInformationRequest(message) ? "answer_catalog" : "offer_declined",
+                                reason: plan.reason, question });
                         }
                     }
                     // Handed off is not muted: until a person turns on "Seguimiento manual"
@@ -897,13 +905,11 @@ serve(async (req) => {
                 // classifying it as an unrelated catalogue query.
                 // Only while a lead field is pending (agenda data, or the early field before
                 // P1). Once a question node is active the answer must go through
-                // classifyTurn — otherwise "carro"/"veicular" never reached the classifier.
+                // the turn policy — otherwise "carro"/"veicular" never reached the classifier.
                 if (!turn && (request.status === "qualified" || request.status === "bypass"
                     || (request.early_capture_started && !request.state?.nodeKey))) {
                     turn = { text: message, intent: looksLikeInformationRequest(message) ? "information" : "answer" };
                 }
-                turn ||= await classifyTurn(resolveBotKey, request.tree_snapshot, request.state, message,
-                    body?.advanceOffered === true);
                 // First contact = the visitor has never received a message from the
                 // assistant in this conversation (n8n reads it from the chat memory).
                 const firstContact = body?.firstContact === true;
@@ -911,6 +917,12 @@ serve(async (req) => {
                 // "info"); a concrete question is answered directly and a booking
                 // request goes straight into the flow (2026-10-14).
                 const firstKind = firstContact ? classifyFirstMessage(message) : null;
+                // A greeting that opens the conversation gets the welcome: no need to ask the model.
+                const opensWithGreeting = request.state === null && request.status === "active"
+                    && (firstContact ? firstKind === "greeting" : globalIntent === "greeting");
+                turn ||= opensWithGreeting ? { text: message, intent: "information" }
+                    : await interpretQualifyingMessage({ tree: request.tree_snapshot, state: request.state, message,
+                        advanceOffered: body?.advanceOffered === true, askModel: askQualifierModel(resolveBotKey, botModel) });
                 if (firstKind === "booking" && turn.intent === "information") turn = { text: message, intent: "advance" };
                 if (request.state === null && request.status === "active") {
                     const earlyField = await earlyFieldProgress(request);
@@ -919,7 +931,8 @@ serve(async (req) => {
                         const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
                             p_request_id: request.id, p_message_id: messageId,
                             p_expected_revision: request.revision, p_state: null,
-                            p_action: "ask_field", p_selected_option_keys: [], p_response_value: null,
+                            p_action: "ask_field", p_selected_option_keys: [],
+                            p_response_value: turn.intent === "advance" ? message : null,
                         });
                         if (commitError) throw commitError;
                         if (committed?.status === "conflict") { turn = null; continue; }
@@ -955,8 +968,9 @@ serve(async (req) => {
                         // model still answers the visitor's question first. This keeps the
                         // next reply attached to the exact configured root (including
                         // free-text roots) instead of depending on a later generic "sí".
+                        // Asked first, answered by the model: a question consumes nothing of the tree.
                         const start = advanceQualifyingTurn(request.tree_snapshot, null,
-                            { text: message, intent: "advance" });
+                            { text: "", intent: "advance" });
                         if (start.action === "ask" || start.action === "bypass") {
                             const { data: started, error: startError } = await db.rpc("commit_qualification_turn", {
                                 p_request_id: request.id, p_message_id: messageId,
@@ -981,7 +995,7 @@ serve(async (req) => {
                             const next = await presentLeadStep(startedRequest, started?.status === "duplicate");
                             if (next.action === "ask_field") {
                                 // Answer first and OFFER to book («¿Desea agendar su cita?»): the data is
-                                // requested only after the visitor agrees (classifyTurn → advance → bypass).
+                                // requested only after the visitor agrees (turn policy → advance → bypass).
                                 // Asking for the name right after an answer left the request `active` and
                                 // never booked (Coriesgos, 2026-10-28).
                                 return json({ stage, requestId: request.id, action: responseAction,
@@ -1079,12 +1093,19 @@ serve(async (req) => {
                             action: "ask_field", bookingAllowed: false, greetName: parsedName?.name || null, lopd,
                             field: await presentField(request, nextEarly),
                         });
-                        const start = advanceQualifyingTurn(updated.tree_snapshot, null,
-                            { text: message, intent: "advance" });
+                        // This message is the name; what they said before asking for it may answer P1.
+                        const { data: opening, error: openingError } = await db.from("qualification_turns")
+                            .select("response_value").eq("request_id", request.id).eq("action", "ask_field")
+                            .order("created_at", { ascending: true }).limit(1).maybeSingle();
+                        if (openingError) throw openingError;
+                        const carried = advanceQualifyingTurn(updated.tree_snapshot, null,
+                            { text: String(opening?.response_value || ""), intent: "advance" });
+                        const start = carried.action === "ask" ? carried
+                            : advanceQualifyingTurn(updated.tree_snapshot, null, { text: "", intent: "advance" });
                         const { data: started, error: startError } = await db.rpc("commit_qualification_turn", {
                             p_request_id: request.id, p_message_id: `${messageId}:start`,
                             p_expected_revision: updated.revision, p_state: start.state,
-                            p_action: start.action, p_selected_option_keys: [], p_response_value: null,
+                            p_action: start.action, p_selected_option_keys: start.selectedOptionKeys, p_response_value: null,
                         });
                         if (startError) throw startError;
                         if (started?.status === "conflict") { turn = null; continue; }
@@ -1109,7 +1130,7 @@ serve(async (req) => {
                     if (nextField && group.length >= 2 && nextField.valueType !== "file") {
                         const skip = wantsToDeclineField(message);
                         const country = await resolveBusinessCountry();
-                        const extracted = await extractLeadValues(resolveBotKey, group, message);
+                        const extracted = await extractLeadValues(resolveBotKey, group, message, botModel);
                         const errors: string[] = [];
                         let capturedAny = false;
                         for (const field of pending) {
@@ -1263,64 +1284,9 @@ serve(async (req) => {
                     return json(await presentLeadStep(request));
                 }
                 const decision = advanceQualifyingTurn(request.tree_snapshot, request.state, turn);
-                const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
-                    p_request_id: request.id,
-                    p_message_id: messageId,
-                    p_expected_revision: request.revision,
-                    p_state: decision.state,
-                    p_action: decision.action,
-                    p_selected_option_keys: decision.selectedOptionKeys,
-                    p_response_value: decision.action === "ask" || decision.action === "answer_catalog" ? null : message,
-                });
-                if (commitError) throw commitError;
-                if (committed?.status === "conflict") { turn = null; continue; }
-                if (committed?.status === "duplicate") {
-                    const latest = committed.request as RequestRow;
-                    if (latest.status === "qualified") await recordQualifiedBranch(latest.id);
-                    if (latest.status === "qualified" || latest.status === "bypass") {
-                        return json(await presentLeadStep(latest, true));
-                    }
-                    const active = latest.tree_snapshot.questions.find((item) =>
-                        item.nodeKey === latest.state?.nodeKey);
-                    return json({ stage,
-                        requestId: latest.id,
-                        handoffTeamId,
-                        action: latest.status === "active" && active ? "ask" : latest.status,
-                        duplicate: true,
-                        status: latest.status, nodeKey: latest.state?.nodeKey ?? null,
-                        bookingAllowed: false,
-                        question: active ? { nodeKey: active.nodeKey, text: active.question,
-                            options: active.options.map((option) => option.label),
-                            answerKind: active.answerKind } : null,
-                    });
-                }
-                if (committed?.status !== "ok") return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
-                if (decision.action === "qualified") await recordQualifiedBranch(request.id);
-                if (decision.action === "qualified" || decision.action === "bypass") {
-                    // First data request after the filter questions carries a transition
-                    // ("para coordinar su reunión necesito unos datos"), live QA 2026-10-15.
-                    return json({ ...(await presentLeadStep(committed.request as RequestRow)), transition: true });
-                }
-                return json({ stage,
-                    handoffTeamId,
-                    requestId: request.id, promptVersionId: (committed.request as Record<string, unknown>).prompt_version_id,
-                    action: decision.action, status: decision.state?.status || "active",
-                    notifyHuman: decision.action === "handoff" && request.status !== "handoff",
-                    // Why it was handed off: only an explicit request for a person counts as SQL
-                    // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
-                    handoffReason: decision.action === "handoff"
-                        ? (turn?.intent === "human_request" ? "human_request"
-                            : (decision.selectedOptionKeys || []).length ? "configured_option" : "no_match")
-                        : undefined,
-                    question: decision.question ? {
-                        nodeKey: decision.question.nodeKey, text: decision.question.question,
-                        options: decision.question.options.map((option) => option.label),
-                        answerKind: decision.question.answerKind,
-                    } : null,
-                    selectedOptionKeys: decision.selectedOptionKeys,
-                    captures: decision.state?.captures || {},
-                    bookingAllowed: false,
-                });
+                const response = await commitDecision(request, decision, turn);
+                if (!response) { turn = null; continue; }
+                return response;
             }
             return json({ error: "La conversación recibió mensajes simultáneos. Reintente el turno." }, 409);
         }
@@ -1410,4 +1376,12 @@ serve(async (req) => {
         console.error("[qualification-runtime] request failed", error instanceof Error ? error.name : "unknown");
         return json({ error: "No se pudo procesar la solicitud." }, 500);
     }
+};
+
+serve(async (req) => {
+    const context: { botModel: string | null } = { botModel: null };
+    const response = await handle(req, context);
+    if (!context.botModel) return response;
+    const payload = await response.json();
+    return json({ ...payload, botModel: context.botModel }, response.status);
 });

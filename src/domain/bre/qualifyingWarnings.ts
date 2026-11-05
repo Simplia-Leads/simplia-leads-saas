@@ -19,6 +19,7 @@ import {
     type QualifyingQuestion,
     type QualifyingTree,
 } from "./qualifyingTree";
+import { canReachBooking } from "./qualifyingRuntime";
 
 export interface QualifyingQuestionNumbering {
     /** Número real que usa el prompt (P1, P2, ...) — igual al de `buildQualifyingTreeBlock`. */
@@ -109,6 +110,17 @@ export const collectQualifyingWarnings = (tree: QualifyingTree): QualifyingWarni
         id: "long-path",
         message: `Una ruta puede exigir ${depth} preguntas. Revisa si cada una cambia una decisión comercial; las rutas largas suelen aumentar abandonos.`,
     });
+
+    // Quien llega aquí nunca podrá agendar con el asistente, responda lo que responda.
+    for (const question of questions) {
+        if (numbering[question.nodeKey]?.reachable && !canReachBooking(tree, question.nodeKey)) {
+            warnings.push({
+                id: `no-booking-path:${question.nodeKey}`,
+                questionKey: question.nodeKey,
+                message: `${questionLabel(question, numbering)} no lleva a agendar con ninguna respuesta: quien llegue ahí siempre pasa a una persona de tu equipo y el asistente no podrá agendarle.`,
+            });
+        }
+    }
 
     // Pregunta abierta sin dónde guardar la respuesta: se pregunta y se descarta.
     for (const question of questions) {

@@ -1,0 +1,475 @@
+{
+  "business": "Prodeseg",
+  "projectId": "ddc7fc4e-9332-4e0c-ae0e-29c01455c062",
+  "publishedVersion": 3,
+  "objective": "meetings",
+  "tree": {
+    "config": {
+      "enabled": true,
+      "askAllQuestions": true,
+      "maxQuestionsPerConversation": 4
+    },
+    "questions": [
+      {
+        "id": "a3a234aa-94b2-42c0-ac51-0e7deb9cafd6",
+        "isRoot": true,
+        "nodeKey": "intencion_principal",
+        "options": [
+          {
+            "id": "05160170-e469-4f97-abcb-14b5514f6f7a",
+            "label": "Quiero una cotización",
+            "outcome": "continue",
+            "optionKey": "cotizacion",
+            "captureValue": "Solicitar una cotización",
+            "displayOrder": 0,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": "seguro_cotizacion"
+          },
+          {
+            "id": "4ba45c70-6cfd-4acf-abb5-d8f1dc61579f",
+            "label": "Quiero asesoría",
+            "outcome": "continue",
+            "optionKey": "asesoria",
+            "captureValue": "Solicitar asesoría",
+            "displayOrder": 1,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": "seguro_asesoria"
+          }
+        ],
+        "helpText": "Distingue entre una cotización y una asesoría antes de dirigir el recorrido.",
+        "question": "¿Qué te gustaría hacer hoy?",
+        "answerKind": "single_choice",
+        "isRequired": false,
+        "displayOrder": 0,
+        "captureVariable": null,
+        "fallbackOutcome": "handoff",
+        "nextQuestionKey": null,
+        "completionOutcome": null,
+        "fallbackQuestionKey": null
+      },
+      {
+        "id": "13137d54-68b4-423e-bd93-75b2ed77390a",
+        "isRoot": false,
+        "nodeKey": "seguro_cotizacion",
+        "options": [
+          {
+            "id": "960a8a06-9c4e-4ef0-a6cf-1b7d222d7ec4",
+            "label": "Seguro Vehicular",
+            "outcome": "qualify",
+            "optionKey": "vehicular",
+            "captureValue": "Seguro Vehicular",
+            "displayOrder": 0,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "50111406-78ec-4f76-a359-e6d5facb2f42",
+            "label": "Seguro Médico",
+            "outcome": "continue",
+            "optionKey": "medico",
+            "captureValue": "Seguro Médico",
+            "displayOrder": 1,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": "cobertura_medica"
+          },
+          {
+            "id": "d0e3d6af-720c-4675-bb2a-2e9267ea43bd",
+            "label": "Seguro de Vida",
+            "outcome": "qualify",
+            "optionKey": "vida",
+            "captureValue": "Seguro de Vida",
+            "displayOrder": 2,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "b2f22628-2700-4ac9-ae7b-3921d1710a06",
+            "label": "Seguro de Hogar",
+            "outcome": "qualify",
+            "optionKey": "hogar",
+            "captureValue": "Seguro de Hogar",
+            "displayOrder": 3,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "f7e1c119-ac1b-411f-a840-b359effe50b5",
+            "label": "Seguro de Accidentes Personales",
+            "outcome": "qualify",
+            "optionKey": "accidentes",
+            "captureValue": "Seguro de Accidentes Personales",
+            "displayOrder": 4,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "94afbbd7-ff02-4059-bbca-3d4a36e2c73f",
+            "label": "Otro seguro",
+            "outcome": "handoff",
+            "optionKey": "otro",
+            "captureValue": null,
+            "displayOrder": 5,
+            "captureVariable": null,
+            "nextQuestionKey": null
+          }
+        ],
+        "helpText": "Permite continuar automáticamente cuando el producto está identificado.",
+        "question": "¿Qué tipo de seguro quieres cotizar?",
+        "answerKind": "single_choice",
+        "isRequired": false,
+        "displayOrder": 1,
+        "captureVariable": null,
+        "fallbackOutcome": "handoff",
+        "nextQuestionKey": null,
+        "completionOutcome": null,
+        "fallbackQuestionKey": null
+      },
+      {
+        "id": "609da919-216e-4313-84a9-c25e28f66b5a",
+        "isRoot": false,
+        "nodeKey": "seguro_asesoria",
+        "options": [
+          {
+            "id": "ca6c9cc1-2cdb-4328-904f-d30945066553",
+            "label": "Seguro Vehicular",
+            "outcome": "handoff",
+            "optionKey": "vehicular",
+            "captureValue": "Seguro Vehicular",
+            "displayOrder": 0,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "fb437ef3-c7e8-41e0-950f-2b7a73ba8035",
+            "label": "Seguro Médico",
+            "outcome": "handoff",
+            "optionKey": "medico",
+            "captureValue": "Seguro Médico",
+            "displayOrder": 1,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "d19512d0-ccaa-45a7-bab9-8b93a2215de4",
+            "label": "Seguro de Vida",
+            "outcome": "handoff",
+            "optionKey": "vida",
+            "captureValue": "Seguro de Vida",
+            "displayOrder": 2,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "349b47f7-c4aa-46a3-abfe-eda451d8bf6c",
+            "label": "Seguro de Hogar",
+            "outcome": "handoff",
+            "optionKey": "hogar",
+            "captureValue": "Seguro de Hogar",
+            "displayOrder": 3,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "98388250-6742-4966-bb58-ad6957431855",
+            "label": "Seguro de Accidentes Personales",
+            "outcome": "handoff",
+            "optionKey": "accidentes",
+            "captureValue": "Seguro de Accidentes Personales",
+            "displayOrder": 4,
+            "captureVariable": "producto_interes",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "886ebe70-d337-4e00-854d-2e31a05becd1",
+            "label": "No estoy seguro",
+            "outcome": "handoff",
+            "optionKey": "no_seguro",
+            "captureValue": null,
+            "displayOrder": 5,
+            "captureVariable": null,
+            "nextQuestionKey": null
+          }
+        ],
+        "helpText": "Identifica el producto antes de derivar la conversación a una persona del equipo.",
+        "question": "¿Sobre qué tipo de seguro necesitas asesoría?",
+        "answerKind": "single_choice",
+        "isRequired": false,
+        "displayOrder": 2,
+        "captureVariable": null,
+        "fallbackOutcome": "handoff",
+        "nextQuestionKey": null,
+        "completionOutcome": null,
+        "fallbackQuestionKey": null
+      },
+      {
+        "id": "64e93959-f16a-4289-94c9-d23474e954c3",
+        "isRoot": false,
+        "nodeKey": "cobertura_medica",
+        "options": [
+          {
+            "id": "d0522fac-d072-4dc8-a6b8-394ddc4aef03",
+            "label": "Para mí",
+            "outcome": "qualify",
+            "optionKey": "titular",
+            "captureValue": "Seguro Médico para el titular",
+            "displayOrder": 0,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "e2279113-76c1-4789-8756-b01526f6d68d",
+            "label": "Para mí y mi cónyuge",
+            "outcome": "qualify",
+            "optionKey": "pareja",
+            "captureValue": "Seguro Médico para titular y cónyuge",
+            "displayOrder": 1,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "b274186c-6fca-4e46-a718-a5322d5ad53c",
+            "label": "Para mí y mi familia",
+            "outcome": "qualify",
+            "optionKey": "familia",
+            "captureValue": "Seguro Médico familiar",
+            "displayOrder": 2,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": null
+          },
+          {
+            "id": "59e2770f-27e6-4c0a-b251-cd56240c55d9",
+            "label": "Para otra persona",
+            "outcome": "qualify",
+            "optionKey": "otra_persona",
+            "captureValue": "Seguro Médico para otra persona",
+            "displayOrder": 3,
+            "captureVariable": "necesidad_principal",
+            "nextQuestionKey": null
+          }
+        ],
+        "helpText": "Define el alcance de la cobertura sin pedir todavía datos personales.",
+        "question": "¿Para quién buscas el seguro médico?",
+        "answerKind": "single_choice",
+        "isRequired": false,
+        "displayOrder": 3,
+        "captureVariable": null,
+        "fallbackOutcome": "handoff",
+        "nextQuestionKey": null,
+        "completionOutcome": null,
+        "fallbackQuestionKey": null
+      }
+    ]
+  },
+  "leadFields": [
+    {
+      "label": "Nombre completo",
+      "reason": "Identificar al lead en la reunión y en el seguimiento.",
+      "enabled": true,
+      "fieldKey": "full_name",
+      "required": true,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Número Celular",
+      "reason": "Permitir seguimiento cuando el canal no proporciona el número.",
+      "enabled": true,
+      "fieldKey": "phone",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Correo Electrónico",
+      "reason": "Enviar la invitación y las comunicaciones de la reunión.",
+      "enabled": true,
+      "fieldKey": "email",
+      "required": true,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Identificación",
+      "reason": "Solicitar la cédula solo cuando corresponda al trámite del seguro.",
+      "enabled": true,
+      "fieldKey": "national_id",
+      "required": false,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": true,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Edad",
+      "reason": "Usar la edad cuando sea relevante para el seguro solicitado.",
+      "enabled": true,
+      "fieldKey": "age",
+      "required": true,
+      "customKey": null,
+      "valueType": "number",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [
+        {
+          "exit": "option",
+          "optionKey": "vida",
+          "questionKey": "seguro_cotizacion"
+        },
+        {
+          "exit": "option",
+          "optionKey": "accidentes",
+          "questionKey": "seguro_cotizacion"
+        },
+        {
+          "exit": "option",
+          "optionKey": "titular",
+          "questionKey": "cobertura_medica"
+        }
+      ],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Ciudad",
+      "reason": "Definir ubicación, cobertura y zona horaria para la reunión.",
+      "enabled": true,
+      "fieldKey": "city",
+      "required": true,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Placa o RAMV del vehículo",
+      "reason": "Dato opcional; si el cliente no lo tiene, puede continuar a la reunión.",
+      "enabled": true,
+      "fieldKey": "custom",
+      "required": true,
+      "customKey": "placa_ramv_vehiculo",
+      "valueType": "text",
+      "isSensitive": true,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [
+        {
+          "exit": "option",
+          "optionKey": "vehicular",
+          "questionKey": "seguro_cotizacion"
+        }
+      ],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Cédula del propietario del vehículo",
+      "reason": "Dato opcional y sensible del propietario; no debe bloquear la reunión.",
+      "enabled": true,
+      "fieldKey": "custom",
+      "required": false,
+      "customKey": "cedula_propietario_vehiculo",
+      "valueType": "text",
+      "isSensitive": true,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [
+        {
+          "exit": "option",
+          "optionKey": "vehicular",
+          "questionKey": "seguro_cotizacion"
+        }
+      ],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Valor aproximado a asegurar del vehículo",
+      "reason": "Dato opcional para preparar la cotización vehicular.",
+      "enabled": true,
+      "fieldKey": "custom",
+      "required": true,
+      "customKey": "valor_aproximado_vehiculo",
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [
+        {
+          "exit": "option",
+          "optionKey": "vehicular",
+          "questionKey": "seguro_cotizacion"
+        }
+      ],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Edades y géneros de las personas a asegurar",
+      "reason": "Dato opcional y sensible para preparar una cotización médica familiar.",
+      "enabled": true,
+      "fieldKey": "custom",
+      "required": true,
+      "customKey": "edades_generos_asegurados",
+      "valueType": "text",
+      "isSensitive": true,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [
+        {
+          "exit": "option",
+          "optionKey": "pareja",
+          "questionKey": "cobertura_medica"
+        },
+        {
+          "exit": "option",
+          "optionKey": "familia",
+          "questionKey": "cobertura_medica"
+        },
+        {
+          "exit": "option",
+          "optionKey": "otra_persona",
+          "questionKey": "cobertura_medica"
+        }
+      ],
+      "conditionCaptureVariable": null
+    }
+  ]
+}

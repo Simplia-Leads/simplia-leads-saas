@@ -3,10 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
-import { buildHandoffEmail } from "../_shared/handoff-email.ts";
-
-/** Labels a human sets from the dashboard; the bot never removes them. */
-const HUMAN_FLOW_LABELS = new Set(["seguimiento_humano", "cita_agendada_humano", "venta_exitosa"]);
+import { buildHandoffEmail, handoffAskedForPerson, handoffLabels, resolveHandoffRecipient } from "../_shared/handoff-email.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -46,7 +43,14 @@ serve(async (req) => {
           .eq("id", job.request_id).single(),
       ]);
       if (settingsError || requestError || !request) throw new Error("No se pudo leer la configuración del aviso.");
-      const to = safe(settings?.doubts_email || settings?.bot_events_email, 254);
+      // A business that never configured its notification emails still has an owner: telling the
+      // customer «ya avisé al equipo» with nobody notified is the worst outcome (PRODESEG, 2026-11-04).
+      const { data: owner } = settings?.doubts_email || settings?.bot_events_email ? { data: null } : await db
+        .from("organization_members").select("user_id")
+        .eq("organization_id", job.organization_id).eq("role", "company_owner").eq("status", "active")
+        .limit(1).maybeSingle();
+      const ownerEmail = owner?.user_id ? (await db.auth.admin.getUserById(owner.user_id)).data?.user?.email : null;
+      const to = safe(resolveHandoffRecipient(settings, ownerEmail), 254);
       if (settings?.notify_doubts === false || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
         await db.from("qualification_handoff_notifications").update({
           status: "no_recipient", lease_until: null,
@@ -95,9 +99,9 @@ serve(async (req) => {
         leadName: field("full_name") || null,
         contact: field("email") || field("phone") || conversation?.correo || conversation?.celular || null,
         product: safe(captures.producto_interes || captures.product || captures.producto, 100) || null,
-        reason: /filtro/i.test(String(job.reason))
-          ? "Llegó a un punto de las preguntas filtro que su negocio configuró para atención de una persona (eligió esa opción o no se pudo interpretar su respuesta)."
-          : "Pidió hablar con una persona del equipo.",
+        reason: handoffAskedForPerson(request.state?.handoffReason, job.reason)
+          ? "Pidió hablar con una persona del equipo."
+          : "Llegó a un punto de las preguntas filtro que su negocio configuró para atención de una persona (eligió esa opción o no se pudo interpretar su respuesta).",
         answers,
       });
       const sent = await sendSimpliaEmail({ role: "operations", to: [to], subject: email.subject,
@@ -140,22 +144,22 @@ serve(async (req) => {
       const current = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
       if (!current.ok) throw new Error(`Chatwoot rechazó la lectura de etiquetas (HTTP ${current.status}).`);
       const conversation = await current.json();
-      // Same canonical set n8n's PIPELINE_STAGE_RUNTIME_OVERRIDE writes, so the two
-      // writers never fight (n8n's "label lead" replaces the whole set). Labels of
-      // the human flow are kept; bot stages below "tiene_dudas" are dropped.
       const currentLabels: string[] = (Array.isArray(conversation.labels) ? conversation.labels : [])
         .filter((value: unknown): value is string => typeof value === "string");
-      if (currentLabels.includes("cita_agendada")) {
+      const { data: labelRequest, error: labelRequestError } = await db.from("qualification_requests")
+        .select("status,state").eq("id", job.request_id).maybeSingle();
+      if (labelRequestError) throw labelRequestError;
+      // The visitor already booked, or resumed the flow before this ran: nothing to label.
+      if (currentLabels.includes("cita_agendada") || labelRequest?.status !== "handoff") {
         await db.from("qualification_handoff_notifications")
           .update({ chatwoot_label_status: "sent", chatwoot_label_error: null })
           .eq("request_id", job.request_id).eq("chatwoot_label_status", "processing");
         continue;
       }
-      const labels = new Set(currentLabels.filter((label) => HUMAN_FLOW_LABELS.has(label)));
-      labels.add("tiene_dudas");
-      labels.add("interesado");
       const saved = await fetch(`${endpoint}/labels`, {
-        method: "POST", headers, body: JSON.stringify({ labels: [...labels] }),
+        method: "POST", headers, body: JSON.stringify({
+          labels: handoffLabels(currentLabels, labelRequest?.state?.handoffReason, job.reason),
+        }),
         signal: AbortSignal.timeout(10000),
       });
       if (!saved.ok) throw new Error(`Chatwoot rechazó la etapa (HTTP ${saved.status}).`);

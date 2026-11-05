@@ -67,3 +67,32 @@ export const buildHandoffEmail = (input: HandoffEmailInput) => {
         link,
     };
 };
+
+/** Labels a human sets from the dashboard; the bot never removes them. */
+const HUMAN_FLOW_LABELS = new Set(["seguimiento_humano", "cita_agendada_humano", "venta_exitosa"]);
+
+/**
+ * Who hears about a handoff: the business's notification emails, otherwise its owner. Silence is
+ * still possible, on purpose, with notify_doubts = false (the caller checks that).
+ */
+export const resolveHandoffRecipient = (
+    settings: { doubts_email?: string | null; bot_events_email?: string | null } | null | undefined,
+    ownerEmail: string | null | undefined,
+): string => String(settings?.doubts_email || settings?.bot_events_email || ownerEmail || "").trim();
+
+/** Requests handed off before 2026-11-04 have no recorded reason: the queue's text tells. */
+export const handoffAskedForPerson = (handoffReason: unknown, queueReason: unknown): boolean =>
+    handoffReason ? handoffReason === "human_request" : !/filtro/i.test(String(queueReason ?? ""));
+
+/**
+ * Same rule as n8n's PIPELINE_STAGE_MATCHER (HANDOFF_SQL_2026_10_19), so the two writers never
+ * fight: a handoff is SQL ("interesado", which bills) only if the visitor asked for a person or
+ * had already qualified (docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md). This used to add it to
+ * every handoff whose email went out, undoing that rule. Human-flow labels are kept.
+ */
+export const handoffLabels = (currentLabels: string[], handoffReason: unknown, queueReason: unknown): string[] => {
+    const labels = new Set(currentLabels.filter((label) => HUMAN_FLOW_LABELS.has(label)));
+    labels.add("tiene_dudas");
+    if (currentLabels.includes("interesado") || handoffAskedForPerson(handoffReason, queueReason)) labels.add("interesado");
+    return [...labels];
+};

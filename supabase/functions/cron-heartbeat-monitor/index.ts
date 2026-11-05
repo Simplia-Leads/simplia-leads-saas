@@ -147,6 +147,58 @@ const checkOrganizationSecretsIntegrity = async (supabase: MonitorClient, force:
     }
 };
 
+const HEALTH_FINDING_LABEL: Record<string, string> = {
+    handoff_no_recipient: "Sin destinatario para el aviso",
+    reopened_then_handoff: "Retomada y vuelta a derivar",
+    repeated_question: "Pregunta repetida",
+};
+
+// Lo que degrada una conversación sin levantar ningún error (docs/qa/CONTRATO_CONVERSACIONAL.md).
+// Una vez al día y solo si hay hallazgos. Un fallo aquí nunca tumba la revisión de latidos.
+const checkConversationHealth = async (supabase: MonitorClient, force: boolean) => {
+    try {
+        const { data, error } = await supabase.rpc("conversation_health_findings");
+        if (error) throw new Error(error.message);
+        const findings = (data ?? []) as UnknownRecord[];
+        if (!shouldSendIntegrityAlert(findings.length, new Date(), force)) return { findings: findings.length, alerted: false };
+
+        const recipients = await resolveAlertRecipients(supabase);
+        if (!hasEmailCredentials() || recipients.length === 0) {
+            console.error("cron-heartbeat-monitor: hallazgos de conversación pero sin credenciales SMTP o sin destinatarios", findings.length);
+            return { findings: findings.length, alerted: false };
+        }
+
+        const rowsHtml = findings.map((row) => {
+            const label = HEALTH_FINDING_LABEL[cleanText(row.kind)] ?? cleanText(row.kind);
+            return `<li><strong>${label}</strong> — ${cleanText(row.organization_name)}, conversación <code>${cleanText(row.conversation_id)}</code>: ${cleanText(row.detail)}</li>`;
+        }).join("");
+
+        await sendSimpliaEmail({
+            role: "operations",
+            to: recipients,
+            subject: `[SimpliaLeads][Bot] ${findings.length} conversación(es) a revisar`,
+            html: renderSimpliaEmail({
+                templateId: "BOT-CONVERSATION-HEALTH",
+                audience: "internal",
+                senderRole: "operations",
+                brandMode: "internal",
+                preheader: "Conversaciones de las últimas 24 horas que no siguieron el flujo esperado.",
+                eyebrow: "ASISTENTE · SALUD DE LAS CONVERSACIONES",
+                title: "Conversaciones a revisar",
+                paragraphsHtml: [
+                    "Ninguna de estas conversaciones dio un error: por eso no aparecen en los avisos técnicos.",
+                    `<ul>${rowsHtml}</ul>`,
+                    "Qué hacer: leer la conversación y, si es un fallo del asistente, agregarla como prueba fija en <code>tests/conversation/goldens.test.mjs</code> antes de corregirlo (<code>docs/qa/CONTRATO_CONVERSACIONAL.md</code>).",
+                ],
+            }),
+        });
+        return { findings: findings.length, alerted: true };
+    } catch (healthError) {
+        console.error("cron-heartbeat-monitor: no se pudo revisar la salud de las conversaciones", errorMessage(healthError));
+        return { findings: -1, alerted: false };
+    }
+};
+
 // "Quién vigila al vigilante": este es el único job de la plataforma que no
 // puede detectar su propia muerte con cron_job_heartbeats (si ÉL deja de
 // correr, nada dentro del sistema lo notaría). healthchecks.io es un
@@ -182,6 +234,7 @@ serve(async (req) => {
         const body = (await req.json().catch(() => ({}))) as UnknownRecord;
         const forceCapacityCheck = body?.forceCapacityCheck === true;
         const forceIntegrityCheck = body?.forceIntegrityCheck === true;
+        const forceConversationHealthCheck = body?.forceConversationHealthCheck === true;
 
         const { data: rows, error: checkError } = await supabase.rpc("check_cron_heartbeats", {});
         if (checkError) throw new Error(checkError.message);
@@ -235,9 +288,10 @@ serve(async (req) => {
 
         const capacity = await checkDatabaseCapacity(supabase, forceCapacityCheck);
         const integrity = await checkOrganizationSecretsIntegrity(supabase, forceIntegrityCheck);
+        const conversations = await checkConversationHealth(supabase, forceConversationHealthCheck);
 
         await pingHealthchecks("");
-        return new Response(JSON.stringify({ ok: true, checked: (rows ?? []).length, alerted: toAlert.length, capacity, integrity }), {
+        return new Response(JSON.stringify({ ok: true, checked: (rows ?? []).length, alerted: toAlert.length, capacity, integrity, conversations }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
     } catch (error) {

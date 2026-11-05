@@ -1,0 +1,23 @@
+{
+  "business": "Arquetipo raíz abierta",
+  "objective": "meetings",
+  "tree": {
+    "config": { "enabled": true, "askAllQuestions": true, "maxQuestionsPerConversation": 5 },
+    "questions": [
+      {
+        "nodeKey": "necesidad", "question": "¿Qué necesita resolver?", "isRoot": true, "isRequired": true,
+        "answerKind": "free_text", "captureVariable": "necesidad_principal", "nextQuestionKey": "tamano",
+        "options": []
+      },
+      {
+        "nodeKey": "tamano", "question": "¿Cuántas personas trabajan en su empresa?", "isRoot": false, "isRequired": true,
+        "answerKind": "single_choice",
+        "options": [
+          { "optionKey": "pequena", "label": "Menos de diez", "outcome": "handoff", "displayOrder": 1 },
+          { "optionKey": "grande", "label": "Más de diez", "outcome": "qualify", "displayOrder": 2 }
+        ]
+      }
+    ]
+  },
+  "leadFields": []
+}
