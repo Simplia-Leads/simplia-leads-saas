@@ -6,7 +6,7 @@
 // (N8N_WORKFLOW.md §78), so these rules must not depend on what a tree talks about.
 import {
     MAX_HANDOFF_REOPENS, advanceQualifyingTurn, isOptionIndexAnswer, matchQualifyingOptionKeys,
-    namesLaterOption, namesOptionOnRoute, resolveReentry,
+    namesLaterOption, namesOptionOnRoute, resolveReentry, resolveRouteChange,
     type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn,
 } from "./qualifying-runtime.ts";
 import type { QualifyingAnswerKind, QualifyingTree } from "./qualifying-tree.ts";
@@ -169,4 +169,45 @@ export const planHandoffReentry = ({ tree, state, message, stuckNodeKey = null }
     const turn: QualifyingTurn = { text: message, intent: "answer", selectedOptionKeys: [], bookingRequest: asksToBook };
     const noted = hasOptions ? advanceQualifyingTurn(tree, target, turn) : null;
     return { kind: "reopen", reason: planReason, state: noted?.noted && noted.state ? noted.state : target, decision: null, turn };
+};
+
+// Wording that says the visitor changed their mind. In front of a free-text question only this
+// counts, because its answer can name an option in passing ("quiero priorizar mi vida").
+const CHANGES_MIND = /\b(?:mejor|prefiero|cambi\w+|en realidad|mas bien|en vez|en lugar|ya no)\b/;
+const WANTS_SOMETHING = /\b(?:quiero|quisiera|busco|buscaba|necesito|me interesa)\b/;
+// «ya no quiero el vehicular, mejor el médico»: the negated part names what they are leaving.
+const CLAUSE_BREAK = /[,.;:!\n]+|\s+(?=(?:mejor|sino|pero|ahora)\b)/i;
+
+export interface RouteChangePlan {
+    label: string;
+    decision: QualifyingDecision;
+    turn: QualifyingTurn;
+}
+
+/**
+ * Whether this message changes an answer already given (conversation 8 of PRODESEG, 2026-11-05: the
+ * visitor moved from vehicular to médico while giving their data and kept being asked for the plate).
+ * It takes a clear wish plus the full name of another option: a bare label can be the value of a
+ * pending field, and a question about another option is just a question.
+ */
+export const planRouteChange = ({ tree, state, message }: {
+    tree: QualifyingTree;
+    state: QualifyingRuntimeState | null;
+    message: string;
+}): RouteChangePlan | null => {
+    if (!state || (state.status !== "active" && state.status !== "qualified")) return null;
+    if (looksLikeInformationRequest(message) || looksLikeConfusion(message)
+        || classifyGlobalConversationIntent(message) === "human_request") return null;
+    const question = state.status === "active" ? tree.questions.find((item) => item.nodeKey === state.nodeKey) : null;
+    const freeText = question?.answerKind === "free_text";
+    if (question && !freeText && matchQualifyingOptionKeys(question, message).length) return null;
+    const folded = foldText(message);
+    if (!CHANGES_MIND.test(folded) && (freeText || !WANTS_SOMETHING.test(folded))) return null;
+    for (const clause of message.split(CLAUSE_BREAK)) {
+        const change = resolveRouteChange(tree, state, clause);
+        if (!change) continue;
+        const turn: QualifyingTurn = { text: clause.trim(), intent: "answer", selectedOptionKeys: [change.optionKey], source: "code" };
+        return { label: change.label, decision: advanceQualifyingTurn(tree, change.state, turn), turn };
+    }
+    return null;
 };

@@ -173,6 +173,9 @@ const testpayhone = {
     { id: 'P08', name: 'Derivación por opción, pide agendar: reabre, vuelve a elegir lo mismo, y termina sin bucle',
       script: ['hola', 'sierra', 'quiero agendar una reunión', 'sierra', 'quiero agendar una reunión', 'sierra', 'quiero agendar una reunión'],
       expect: 'Reabre P1 dos veces sin elegir por el cliente; la tercera responde que el equipo coordinará, sin volver a preguntar.' },
+    { id: 'P09', name: 'Cambia durante los datos a una opción que deriva a una persona',
+      script: ['hola', 'costa', '1500 dólares', 'pasaporte ecuatoriano', 'mejor quiero viajar a la sierra', 'quiero agendar una reunión'],
+      expect: 'Deriva por configuración del negocio y pedir agendar reabre la pregunta, sin bucle.' },
   ],
 };
 
@@ -228,6 +231,13 @@ const prodtest = {
     { id: 'S08', name: 'Deriva por respuestas sin sentido y nombrar una opción lo retoma',
       script: ['hola', 'Eva Paz', 'asdfgh', 'qwerty', 'quiero un seguro vehicular'],
       expect: 'Sin «interesado» por la derivación; vuelve a la ruta vehicular.' },
+    { id: 'S09', name: 'Cambia de vehicular a médico durante los datos y reserva', keepDates: true,
+      script: ['hola', 'Lucía Mora', '1', '20000 dólares', 'mejor busco un seguro médico', '1', 'hospitalización y consultas'],
+      persona: PERSON('Lucía Mora', '0991234567', 'Correo soporte@simpliaconsulting.com, ciudad Quito. Reunión el jueves 19 de noviembre a las 10:00.'),
+      expect: 'Dice que cambió a Médico, hace sus preguntas y la fila guarda producto Seguro Médico.' },
+    { id: 'S10', name: 'Preguntar por otro producto no cambia la ruta; pide una persona durante los datos',
+      script: ['hola', 'Nora Vega', '1', '20000 dólares', '¿y el seguro médico qué cubre?', 'Seguro médico', 'quiero hablar con una persona'],
+      expect: 'La ruta sigue en Vehicular. Último turno: evidencia de qué pasa al pedir una persona durante los datos.' },
   ],
 };
 

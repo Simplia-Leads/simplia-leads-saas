@@ -32,6 +32,8 @@ export interface QualifyingRuntimeState {
     handoffNodeKey?: string | null;
     /** Times a handoff of this request was undone (capped: see MAX_HANDOFF_REOPENS). */
     reopenCount?: number;
+    /** Times the visitor changed an answer already given (capped: see MAX_ROUTE_CHANGES). */
+    routeChanges?: number;
 }
 
 export type QualifyingHandoffReason = "human_request" | "configured_option" | "no_match";
@@ -560,5 +562,51 @@ export const resolveReentry = (
         path: kept,
         ...(mentions.length ? { mentions } : {}),
         reopenCount: (state?.reopenCount ?? 0) + 1,
+        ...(state?.routeChanges ? { routeChanges: state.routeChanges } : {}),
     };
+};
+
+/** A visitor can change an answer this many times per request, so it can never become a loop. */
+export const MAX_ROUTE_CHANGES = 2;
+
+export interface QualifyingRouteChange {
+    optionKey: string;
+    label: string;
+    /** State to answer from: the changed question is active again and the abandoned branch is gone. */
+    state: QualifyingRuntimeState;
+}
+
+/**
+ * The first answer of the route this text contradicts by naming, in full, another option of that same
+ * question. Everything answered from there on is removed so no capture or route-specific data of the
+ * abandoned branch survives, and mentions are dropped because the visitor just said what they want.
+ * Null when it contradicts nothing or the changes ran out.
+ */
+export const resolveRouteChange = (
+    tree: QualifyingTree,
+    state: QualifyingRuntimeState | null,
+    text: string,
+): QualifyingRouteChange | null => {
+    const path = state?.path ?? [];
+    const routeChanges = state?.routeChanges ?? 0;
+    if (routeChanges >= MAX_ROUTE_CHANGES) return null;
+    for (const [index, step] of path.entries()) {
+        const question = findQuestion(tree, step.nodeKey);
+        if (!question) continue;
+        const optionKey = matchMentionedOptionKey(question, text);
+        if (!optionKey || step.optionKeys.includes(optionKey)) continue;
+        const kept = path.slice(0, index);
+        return {
+            optionKey,
+            label: question.options.find((option) => option.optionKey === optionKey)?.label ?? "",
+            state: {
+                status: "active", nodeKey: question.nodeKey, attempts: 0, pendingOptionKeys: [],
+                captures: rebuildCaptures(tree, kept, state?.captures ?? {}),
+                path: kept,
+                routeChanges: routeChanges + 1,
+                ...(state?.reopenCount ? { reopenCount: state.reopenCount } : {}),
+            },
+        };
+    }
+    return null;
 };

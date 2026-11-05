@@ -931,6 +931,14 @@ const REGLAS = [
         },
     },
     {
+        id: "§78 cambiar de idea sigue al cliente y la reserva guarda el producto elegido",
+        ambos: true,
+        porque: "2026-11-05 (conversación 8 de PRODESEG): el cliente pasó de vehicular a médico durante los datos y siguió recibiendo la petición de la placa. El producto de la reserva salía de lo que redactó el modelo, que lee todo el historial y podía repetir el anterior.",
+        check: (w) => (nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "").includes("ROUTE_CHANGE_2026_11_05")
+            && /routeChangedLine, transitionLine/.test(nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "")
+            && /productoDelMotor\(\) \|\| canonicalizeProducto\(/.test(nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? ""),
+    },
+    {
         id: "§78 una reunión confirmada con la fecha en palabras se guarda",
         soloEn: "reuniones",
         porque: "2026-11-05 (testpayhone, conversación 25): sin correo conectado, el modelo escribió «jueves, 5 de noviembre de 2026 a las 10:30». El cliente recibió «registrada» y no se creó ninguna fila, sin ningún error. La línea «Para el equipo» sigue en ISO y también vale como marca.",

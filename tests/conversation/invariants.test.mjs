@@ -63,6 +63,68 @@ for (const flow of FLOWS) {
             }
         });
 
+        const qualifyingRoutes = routes.filter((route) => route.end === 'qualify');
+        const WISH = /\b(?:quiero|quisiera|busco|necesito|prefiero|mejor|interesa)\b/i;
+
+        optionRootTest(`${name}: cambiar de idea durante los datos lleva a la opción nombrada, sin restos de la rama anterior`, async () => {
+            for (const route of qualifyingRoutes) {
+                for (const step of route.steps.filter((item) => item.answer && item.node.answerKind === 'single_choice')) {
+                    const others = step.node.options.filter((option) => option.optionKey !== step.answer.optionKey
+                        && matchMentionedOptionKey(step.node, option.label) === option.optionKey);
+                    for (const other of others) {
+                        const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                        await drive(conversation, route, answerStyles.label);
+                        assert.equal(conversation.request.status, 'qualified');
+                        const after = await conversation.send(`mejor ${other.label}`);
+                        const label = `${step.node.nodeKey}: ${step.answer.label} → ${other.label}`;
+                        assert.equal(after.routeChangedTo, other.label, label);
+                        const changed = after.path.find((item) => item.nodeKey === step.node.nodeKey);
+                        assert.deepEqual(changed?.optionKeys, [other.optionKey], label);
+                        if (step.answer.captureVariable && step.answer.captureValue && step.answer.captureValue !== other.captureValue) {
+                            assert.notEqual(after.captures[step.answer.captureVariable], step.answer.captureValue, `quedó la captura anterior: ${label}`);
+                        }
+                    }
+                }
+            }
+        });
+
+        optionRootTest(`${name}: dar un dato o preguntar por otra opción nunca cambia la ruta`, async () => {
+            const values = ['Ana Pérez', '0991234567', 'ana@correo.com', 'Quito', '1712345678', '30', 'no tengo'];
+            for (const route of qualifyingRoutes) {
+                const labels = route.steps.flatMap((step) => (step.node.options ?? []).map((option) => option.label));
+                const messages = [...values, ...labels.filter((label) => !WISH.test(label)), ...labels.map((label) => `¿Qué incluye ${label}?`)];
+                for (const message of messages) {
+                    const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                    await drive(conversation, route, answerStyles.label);
+                    const before = JSON.stringify(conversation.request.state.path);
+                    const after = await conversation.send(message);
+                    assert.equal(after.routeChangedTo, undefined, message);
+                    assert.equal(JSON.stringify(conversation.request.state.path), before, message);
+                }
+            }
+        });
+
+        optionRootTest(`${name}: cambiar de idea tiene tope y nunca entra en bucle`, async () => {
+            for (const route of qualifyingRoutes) {
+                const step = route.steps.find((item) => item.answer && item.node.answerKind === 'single_choice'
+                    && item.node.options.some((option) => option.optionKey !== item.answer.optionKey
+                        && matchMentionedOptionKey(item.node, option.label) === option.optionKey));
+                if (!step) continue;
+                const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                await drive(conversation, route, answerStyles.label);
+                let changes = 0;
+                for (let attempt = 0; attempt < 6 && conversation.request.status === 'qualified'; attempt += 1) {
+                    const current = conversation.request.state.path.find((item) => item.nodeKey === step.node.nodeKey)?.optionKeys[0];
+                    const other = step.node.options.find((option) => option.optionKey !== current
+                        && matchMentionedOptionKey(step.node, option.label) === option.optionKey);
+                    if (!other) break;
+                    if ((await conversation.send(`mejor ${other.label}`)).routeChangedTo) changes += 1;
+                    if (conversation.request.status === 'active') break;
+                }
+                assert(changes <= 2, `cambió ${changes} veces`);
+            }
+        });
+
         optionRootTest(`${name}: al preguntar se muestran el texto y todas las opciones`, async () => {
             const conversation = createConversation({ fixture, flow, model: models.undecided });
             await conversation.send('hola');

@@ -28,7 +28,29 @@ test('una reunión confirmada con la fecha en palabras se guarda, aunque el nego
         'hablar de la confirmación sin confirmar no reserva nada');
 });
 
+// El modelo lee todo el historial y puede repetir el producto anterior: manda lo que el cliente eligió.
+const CONFIRMATIONS = {
+    reuniones: 'Listo, Ana Pérez. Su reunión ha sido registrada correctamente.\n📅 Reunión agendada:\n2026-11-12 a las 10:00, hora de Quito, Ecuador\n📅 Para el equipo:\n2026-11-12 a las 10:00, hora del negocio\n• Producto de interés: Seguro Vehicular\n• Ciudad: Quito\n• Número celular: 0991234567\nInicio del evento: 2026-11-12T10:00:00-05:00\nFin del evento: 2026-11-12T10:30:00-05:00\nDescripcion: Reunión comercial.',
+    citas: '✅ Hemos recibido todos sus datos, Ana Pérez, le agradecemos mucho.\n¡Su cita ha sido agendada con éxito!\nLe esperamos el jueves 12/11/2026 a las 10:00 en la sede Norte.\n• Producto de interés: Seguro Vehicular\n• Ciudad: Quito',
+};
+const productOf = (flow, product) => {
+    const workflow = JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url), 'utf8'));
+    const source = workflow.nodes.find((node) => node.name === 'EXTRACT_CONFIRMATION_TEMPLATE').parameters.jsCode;
+    const vars = { business_timezone: 'America/Guayaquil', scheduling_mode: 'no_email', conversation_id: 25,
+        producto_valores: ['Seguro Vehicular', 'Seguro Médico'] };
+    const $ = (name) => ({ first: () => ({ json: name === 'Variables' ? vars
+        : name === 'QUALIFICATION_RUNTIME_ADVANCE' ? { product } : {} }), all: () => [], item: { json: {} } });
+    const items = [{ json: { message: { type: 'ai', data: { content: CONFIRMATIONS[flow] } } } }];
+    const result = new Function('$', '$input', '$json', '$items', '$now', source)($, { all: () => items, first: () => items[0] }, {}, () => [], {})[0].json;
+    return result.output?.product ?? result.product ?? result.producto_interes;
+};
+
 for (const flow of FLOWS) {
+    test(`${flow}: la reserva guarda el producto que el cliente eligió, no el que redactó el modelo`, () => {
+        assert.equal(productOf(flow, 'Seguro Médico'), 'Seguro Médico');
+        assert.equal(productOf(flow, null), 'Seguro Vehicular', 'sin preguntas filtro sigue leyendo la confirmación');
+    });
+
     test(`${flow}: conversación 8 de PRODESEG (2026-11-04), con el modelo eligiendo mal`, async () => {
         const conversation = createConversation({ fixture: prodeseg, flow, model: models.adversarial('last') });
 
@@ -64,6 +86,102 @@ for (const flow of FLOWS) {
         assert.equal(quote.captures.producto_interes, 'Seguro Vehicular');
         assert(quote.fields.includes('placa_ramv_vehiculo'), 'pide los datos de la ruta vehicular');
         assert(!quote.fields.includes('edades_generos_asegurados'), 'y no los de la ruta médica');
+    });
+
+    // Mensajes literales de la segunda mitad de la conversación 8: el cliente cambió de vehicular a médico
+    // y el asistente siguió pidiendo la placa.
+    test(`${flow}: conversación 8 completa: cambiar de producto durante los datos cambia la ruta`, async () => {
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await conversation.send('/start\nHola, estoy buscando un seguro');
+        await conversation.send('Estoy buscando un seguro médico');
+        await conversation.send('Seguro médico');
+        await conversation.send('Estoy buscando un seguro vehicular');
+        const quote = await conversation.send('si, necesito una cotización para mi vehículo!');
+        assert.equal(quote.captures.producto_interes, 'Seguro Vehicular');
+        assert(quote.fields.includes('placa_ramv_vehiculo'));
+
+        const car = await conversation.send('Toyota, Corolla cross, 2024');
+        assert.equal(conversation.request.status, 'qualified', 'describir el vehículo no cambia nada');
+        assert.equal(car.captures.producto_interes, 'Seguro Vehicular');
+
+        const change = await conversation.send('busco un seguro médico');
+        assert.equal(change.routeChangedTo, 'Seguro Médico');
+        assert.equal(change.action, 'ask');
+        assert.equal(change.nodeKey, 'cobertura_medica', 'la ruta médica sí tiene una pregunta más');
+        assert.match(change.text, /cambiamos a Seguro Médico/);
+        assert.match(change.text, /¿Para quién buscas el seguro médico\?/);
+        assert.deepEqual(change.path.map((step) => [step.nodeKey, step.optionKeys[0]]), [
+            ['intencion_principal', 'cotizacion'], ['seguro_cotizacion', 'medico'],
+        ]);
+        assert.equal(change.captures.producto_interes, 'Seguro Médico');
+
+        const booked = await conversation.send('Quiero agendar una cita');
+        assert.equal(booked.nodeKey, 'cobertura_medica', 'pedir agendar no es cambiar de ruta');
+        const same = await conversation.send('Seguro médico');
+        assert.equal(same.routeChangedTo, undefined, 'nombrar lo que ya eligió no cambia nada');
+
+        const answered = await conversation.send('Para mí');
+        assert.equal(conversation.request.status, 'qualified');
+        assert.equal(answered.captures.producto_interes, 'Seguro Médico');
+        assert(!answered.fields.includes('placa_ramv_vehiculo'), 'ya no pide la placa');
+        assert(!answered.fields.includes('valor_aproximado_vehiculo'), 'ni el valor del vehículo');
+    });
+
+    test(`${flow}: PRODESEG, lo que no cambia de ruta durante los datos`, async () => {
+        const toData = async () => {
+            const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+            await conversation.send('Quiero cotizar un seguro vehicular');
+            assert.equal(conversation.request.status, 'qualified');
+            return conversation;
+        };
+        for (const message of ['Seguro médico', '¿y el seguro médico qué cubre?', 'no quiero el seguro médico',
+            'Jorge Andrade', 'jorge@prodeseg.com', 'Quito', '0991234567', 'tuve un siniestro, necesito ayuda',
+            'Quiero agendar una cita', 'quiero hablar con un asesor']) {
+            const conversation = await toData();
+            const after = await conversation.send(message);
+            assert.equal(after.routeChangedTo, undefined, message);
+            assert.equal(after.captures.producto_interes, 'Seguro Vehicular', message);
+        }
+    });
+
+    test(`${flow}: PRODESEG, formas de cambiar de idea`, async () => {
+        for (const message of ['ya no quiero el vehicular, mejor el médico', 'mejor el seguro médico',
+            'prefiero el seguro médico', 'quiero un seguro médico', 'No, en realidad necesito un seguro médico']) {
+            const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+            await conversation.send('Quiero cotizar un seguro vehicular');
+            const after = await conversation.send(message);
+            assert.equal(after.routeChangedTo, 'Seguro Médico', message);
+            assert.equal(after.nodeKey, 'cobertura_medica', message);
+        }
+    });
+
+    test(`${flow}: PRODESEG, cambiar de idea también en una pregunta y hacia una opción que deriva`, async () => {
+        const inQuestion = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await inQuestion.send('Quiero cotizar un seguro médico');
+        assert.equal(inQuestion.request.state.nodeKey, 'cobertura_medica');
+        const vehicular = await inQuestion.send('mejor quiero un seguro vehicular');
+        assert.equal(vehicular.routeChangedTo, 'Seguro Vehicular');
+        assert.equal(inQuestion.request.status, 'qualified', 'vehicular no tiene más preguntas: pasa a los datos');
+        assert(vehicular.fields.includes('placa_ramv_vehiculo'));
+
+        const toPerson = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await toPerson.send('Quiero cotizar un seguro vehicular');
+        const advice = await toPerson.send('mejor quiero asesoría');
+        assert.equal(advice.routeChangedTo, 'Quiero asesoría');
+        assert.equal(advice.nodeKey, 'seguro_asesoria');
+        const handed = await toPerson.send('Seguro Médico');
+        assert.equal(toPerson.request.status, 'handoff', 'esa opción deriva por configuración del negocio');
+        assert.equal(handed.action, 'handoff');
+    });
+
+    test(`${flow}: PRODESEG, cambiar de idea tiene tope y nunca entra en bucle`, async () => {
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await conversation.send('Quiero cotizar un seguro vehicular');
+        assert.equal((await conversation.send('mejor el seguro de hogar')).routeChangedTo, 'Seguro de Hogar');
+        assert.equal((await conversation.send('mejor el seguro de vida')).routeChangedTo, 'Seguro de Vida');
+        const third = await conversation.send('mejor el seguro de hogar');
+        assert.equal(third.routeChangedTo, undefined, 'dos cambios por conversación');
+        assert.equal(third.captures.producto_interes, 'Seguro de Vida');
     });
 
     test(`${flow}: «Quiero cotizar un seguro médico» llega directo a la Pregunta 4 de PRODESEG`, async () => {

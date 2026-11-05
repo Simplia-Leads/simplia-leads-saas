@@ -94,15 +94,18 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             && leadFieldConditionMatches(field, request.state?.captures, request.state?.path))
             .map((field) => (field.fieldKey === 'custom' ? field.customKey : field.fieldKey)),
     });
-    const respond = (decision, turn) => {
+    const respond = (decision, turn, routeChangedTo) => {
         commit(decision.state, decision.action, decision.selectedOptionKeys);
-        if (decision.action === 'qualified' || decision.action === 'bypass') return dataStep();
+        if (decision.action === 'qualified' || decision.action === 'bypass') {
+            return { ...dataStep(), transition: !routeChangedTo, routeChangedTo };
+        }
         return {
             action: decision.action,
             status: decision.state?.status ?? 'active',
             noted: decision.noted === true,
             question: present(decision.question),
             handoffReason: decision.action === 'handoff' ? decision.state?.handoffReason : undefined,
+            routeChangedTo,
             turn,
         };
     };
@@ -121,10 +124,12 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             if (plan.kind === 'reopen') return respond(plan.decision, plan.turn);
             return { status: 'handoff', action: globalIntent === 'human_request' ? 'handoff_pending' : 'answer_catalog' };
         }
-        if (request.status === 'qualified' || request.status === 'bypass') return dataStep();
         if (request.status === 'active' && request.state?.nodeKey && intent.looksLikeConfusion(message)) {
             return { status: 'active', action: 'explain_question', question: present(question(tree, request.state.nodeKey)) };
         }
+        const routeChange = policy.planRouteChange({ tree, state: request.state, message });
+        if (routeChange) return respond(routeChange.decision, routeChange.turn, routeChange.label);
+        if (request.status === 'qualified' || request.status === 'bypass') return dataStep();
         const opensWithGreeting = request.state === null && request.status === 'active'
             && (firstContact ? firstKind === 'greeting' : globalIntent === 'greeting');
         if (opensWithGreeting) {

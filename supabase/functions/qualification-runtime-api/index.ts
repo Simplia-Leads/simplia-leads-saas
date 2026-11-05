@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { advanceQualifyingTurn, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
-import { interpretQualifyingMessage, planHandoffReentry, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
+import { interpretQualifyingMessage, planHandoffReentry, planRouteChange, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
 import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
 import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
@@ -575,6 +575,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 .filter((row: { field_key: string }) => !row.field_key.startsWith("_") && row.field_key !== "full_name_partial")
                 .map((row: { field_key: string; field_value: string }) =>
                     [names[row.field_key] || row.field_key, text(row.field_value, 200)]));
+            // What the visitor chose in the filter questions, so the confirmation never repeats an
+            // earlier product from the chat history (2026-11-05).
+            const chosenProduct = text(request.state?.captures?.producto_interes, 200);
+            if (chosenProduct) knownFields["producto de interés"] = chosenProduct;
             // Real free slots computed in code: the model only offers and accepts these.
             let freeSlots: { timezone: string; days: FreeDay[];
                 window?: { days: number; intervalMinutes: number; list: FreeDay[]; text: string } } | null = null;
@@ -715,9 +719,20 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     }
                 }
             }
+            // A changed answer leaves data that only applied to the abandoned route: it must not be
+            // repeated in the confirmation or count as already given (2026-11-05).
+            const forgetAbandonedRouteValues = async (request: RequestRow) => {
+                const stale = ((request.lead_fields_snapshot || []) as LeadField[])
+                    .filter((field) => !leadFieldConditionMatches(field, request.state?.captures, request.state?.path))
+                    .map((field) => leadFieldKey(field) || "").filter(Boolean);
+                if (!stale.length) return;
+                const { error } = await db.from("lead_request_values").delete().eq("request_id", request.id)
+                    .in("field_key", [...stale, ...stale.map((key) => `_invalid_${key}`)]);
+                if (error) throw error;
+            };
             // Null means another message won the race: the caller retries from the fresh request.
             const commitDecision = async (request: RequestRow, decision: QualifyingDecision,
-                decisionTurn: QualifyingTurn): Promise<Response | null> => {
+                decisionTurn: QualifyingTurn, routeChangedTo?: string): Promise<Response | null> => {
                 const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
                     p_request_id: request.id,
                     p_message_id: messageId,
@@ -750,11 +765,13 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     });
                 }
                 if (committed?.status !== "ok") return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
+                if (routeChangedTo) await forgetAbandonedRouteValues(committed.request as RequestRow);
                 if (decision.action === "qualified") await recordQualifiedBranch(request.id);
                 if (decision.action === "qualified" || decision.action === "bypass") {
                     // First data request after the filter questions carries a transition
                     // ("para coordinar su reunión necesito unos datos"), live QA 2026-10-15.
-                    return json({ ...(await presentLeadStep(committed.request as RequestRow)), transition: true });
+                    return json({ ...(await presentLeadStep(committed.request as RequestRow)),
+                        transition: !routeChangedTo, routeChangedTo });
                 }
                 return json({ stage,
                     handoffTeamId,
@@ -762,6 +779,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     action: decision.action, status: decision.state?.status || "active",
                     notifyHuman: decision.action === "handoff" && request.status !== "handoff",
                     noted: decision.noted === true,
+                    routeChangedTo,
                     // Why it was handed off: only an explicit request for a person counts as SQL
                     // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
                     handoffReason: decision.action === "handoff"
@@ -899,6 +917,16 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         status: "active", bookingAllowed: false, objective: request.objective,
                         question: { nodeKey: active.nodeKey, text: active.question,
                             options: active.options.map((option) => option.label), answerKind: active.answerKind } });
+                }
+                // The visitor changed their mind about something already answered: the route follows
+                // them, before the message is read as a lead field or as an answer to this question.
+                if (turn?.intent !== "human_request") {
+                    const routeChange = planRouteChange({ tree: request.tree_snapshot, state: request.state, message });
+                    if (routeChange) {
+                        const response = await commitDecision(request, routeChange.decision, routeChange.turn, routeChange.label);
+                        if (!response) { turn = null; continue; }
+                        return response;
+                    }
                 }
                 // A completed branch has no active question node. Interpret a city,
                 // name or email as the answer to the pending lead field, rather than
