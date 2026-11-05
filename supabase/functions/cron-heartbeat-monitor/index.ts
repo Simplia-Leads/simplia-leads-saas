@@ -152,6 +152,7 @@ const HEALTH_FINDING_LABEL: Record<string, string> = {
     reopened_then_handoff: "Retomada y vuelta a derivar",
     repeated_question: "Pregunta repetida",
     confirmed_without_booking: "Confirmada sin reserva guardada",
+    question_dropoff: "Pregunta donde la mayoría no sigue",
 };
 
 // Lo que degrada una conversación sin levantar ningún error (docs/qa/CONTRATO_CONVERSACIONAL.md).

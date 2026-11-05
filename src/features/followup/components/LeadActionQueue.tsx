@@ -81,6 +81,9 @@ import {
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useAppointmentStatusEvent } from "@/features/followup/hooks/useAppointmentStatusEvent";
 import { useQueueAssignments } from "@/features/followup/hooks/useQueueAssignments";
+import { useLeadsToAttend } from "@/features/followup/hooks/useLeadsToAttend";
+import { LeadsToAttendCard, QuestionDropoffCard } from "@/features/followup/components/LeadsToAttendCard";
+import type { LeadToAttend } from "@/domain/lead/leadCard";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
 import { useLeadMessageHistory } from "@/features/followup/hooks/useLeadMessageHistory";
 import { useHumanFlowConfig } from "@/features/followup/hooks/useHumanFlowConfig";
@@ -201,6 +204,17 @@ const LeadActionQueue = () => {
         restrictToUserId,
         seesEverything,
     } = useQueueAssignments();
+    const leadsToAttend = useLeadsToAttend(seesEverything);
+    // El lead puede estar fuera de las fechas filtradas: la ficha y el historial no dependen de ese filtro.
+    const knownLead = (conversationId: string) => conversations.find((item) => String(item.id) === conversationId);
+    const resolveAttendName = (lead: LeadToAttend) => {
+        const known = knownLead(lead.conversationId);
+        return lead.leadName || (known ? getLeadName(known) : `Conversación ${lead.conversationId}`);
+    };
+    const openLeadToAttend = (lead: LeadToAttend) => {
+        const known = knownLead(lead.conversationId);
+        void openHistory((known ?? { id: Number(lead.conversationId), name: lead.leadName ?? undefined }) as QueueLead);
+    };
     const [scheduledSearch, setScheduledSearch] = useState("");
 
     const [operationLead, setOperationLead] = useState<QueueLead | null>(null);
@@ -708,6 +722,14 @@ const LeadActionQueue = () => {
 
 
 
+            <LeadsToAttendCard
+                leads={leadsToAttend.leads}
+                loading={leadsToAttend.loading}
+                resolveName={resolveAttendName}
+                onOpen={openLeadToAttend}
+                onRefresh={() => void leadsToAttend.reload()}
+            />
+
             <FollowupQueueTable<QueueLead>
                 title="Cola de Trabajo Diaria"
                 description="Leads que entran al seguimiento humano y deben pasar a cita agendada humana."
@@ -744,6 +766,8 @@ const LeadActionQueue = () => {
                     onMarkNoShow: (lead) => { void markAppointmentStatus(lead.id, "no_show"); },
                 }}
             />
+
+            {seesEverything && <QuestionDropoffCard rows={leadsToAttend.dropoff} />}
 
             <SalesReportPanel
                 salesCount={salesRows.length}

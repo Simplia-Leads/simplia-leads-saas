@@ -9,6 +9,8 @@ import { ConversationComposer } from "@/shared/ui/conversation/ConversationCompo
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
 import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
 import { useLeadAuditTrail } from "../hooks/useLeadAuditTrail";
+import { useLeadCard } from "@/hooks/useLeadCard";
+import { LeadCardPanel } from "@/shared/ui/lead-card/LeadCardPanel";
 import { LeadAuditTrailPanel } from "./LeadAuditTrailPanel";
 
 interface ScoringHistoryDialogProps {
@@ -34,6 +36,7 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
     const { classifications, appointmentEvents, qualifyingAnswers, loading: loadingAuditTrail } = useLeadAuditTrail(
         viewingLead ? Number(viewingLead.id) : null,
     );
+    const leadCard = useLeadCard(viewingLead ? Number(viewingLead.id) : null);
 
     return (
         <Dialog open={!!viewingLead} onOpenChange={(open) => !open && closeHistory()}>
@@ -62,6 +65,7 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
 
                     <div className="flex w-full shrink-0 flex-col border-t sm:w-[420px] sm:border-l sm:border-t-0">
                         <ScrollArea className="min-h-0 flex-1">
+                            <LeadCardPanel card={leadCard.card} loading={leadCard.loading} />
                             <LeadAuditTrailPanel
                                 classifications={classifications}
                                 appointmentEvents={appointmentEvents}

@@ -966,6 +966,13 @@ const REGLAS = [
         },
     },
     {
+        id: "§79 el correo de reserva lleva a los datos del lead",
+        ambos: true,
+        porque: "2026-11-05 (comentario de PRODESEG): los datos para cotizar se pedían y se guardaban, pero el negocio no los veía. No se agregan correos: el que ya llega abre la ficha en la app.",
+        check: (w) => w.nodes.filter((item) => item.name === "Business Meeting Email" || item.name === "Business Appointment Email")
+            .some((item) => JSON.stringify(item.parameters).includes("tab=chats&conversation=") && JSON.stringify(item.parameters).includes("Ver datos del lead")),
+    },
+    {
         id: "§78 una reunión confirmada con la fecha en palabras se guarda",
         soloEn: "reuniones",
         porque: "2026-11-05 (testpayhone, conversación 25): sin correo conectado, el modelo escribió «jueves, 5 de noviembre de 2026 a las 10:30». El cliente recibió «registrada» y no se creó ninguna fila, sin ningún error. La línea «Para el equipo» sigue en ISO y también vale como marca.",

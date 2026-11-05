@@ -79,6 +79,8 @@ import {
 import { formatBusinessLabel } from '@/lib/displayCopy';
 import { getVisibleTabs } from '@/domain/auth/permissions';
 import { ConversationComposer } from '@/shared/ui/conversation/ConversationComposer';
+import { LeadCardPanel } from '@/shared/ui/lead-card/LeadCardPanel';
+import { useLeadCard } from '@/hooks/useLeadCard';
 import { ConversationMessageList } from '@/shared/ui/conversation/ConversationMessageList';
 import { isAgentHandoffEnabled } from '@/shared/conversation/composerModel';
 import { loadConversationHistory } from '@/shared/conversation/loadConversationHistory';
@@ -544,6 +546,7 @@ const ConversationsLayer = () => {
         if (!viewingConv) return null;
         return conversations.find((item) => Number(item.id) === Number(viewingConv.id)) || viewingConv;
     }, [conversations, viewingConv]);
+    const leadCard = useLeadCard(viewingConv ? Number(viewingConv.id) : null);
 
     const loadConversationMessages = useCallback(async (lead: MinifiedConversation) => {
         return loadConversationHistory({
@@ -823,6 +826,7 @@ const ConversationsLayer = () => {
 
                         <div className="flex w-full shrink-0 flex-col border-t sm:w-[420px] sm:border-l sm:border-t-0">
                             <ScrollArea className="min-h-0 flex-1">
+                                <LeadCardPanel card={leadCard.card} loading={leadCard.loading} />
                                 {viewingLead && (
                                     <ConversationComposer
                                         planTier={planTier}

@@ -98,7 +98,10 @@ const questionLabel = (question: QualifyingQuestion, numbering: Record<string, Q
  * resultado sorprendente. Se muestran junto a (nunca en vez de) los errores
  * de `validateQualifyingTree`.
  */
-export const collectQualifyingWarnings = (tree: QualifyingTree): QualifyingWarning[] => {
+export const collectQualifyingWarnings = (
+    tree: QualifyingTree,
+    leadFields: Array<{ enabled?: boolean; label?: string; conditionExitRefs?: Array<{ questionKey: string; exit: string; optionKey?: string | null }> }> = [],
+): QualifyingWarning[] => {
     const { config, questions } = tree;
     if (!config.enabled || !questions.length) return [];
 
@@ -131,6 +134,33 @@ export const collectQualifyingWarnings = (tree: QualifyingTree): QualifyingWarni
                 message: `${questionLabel(question, numbering)} es de texto libre pero no tiene dónde guardar la respuesta — el asistente la pregunta y la respuesta se pierde.`,
             });
         }
+    }
+
+    // Derivar no pide datos: el equipo recibe solo lo que el cliente haya escrito (2026-11-05).
+    for (const question of questions) {
+        const handedOff = question.options.filter((option) => option.outcome === "handoff").map((option) => `"${option.label}"`);
+        if (handedOff.length && numbering[question.nodeKey]?.reachable) {
+            warnings.push({
+                id: `handoff-without-data:${question.nodeKey}`,
+                questionKey: question.nodeKey,
+                message: `En ${questionLabel(question, numbering)}, ${handedOff.join(", ")} pasa${handedOff.length > 1 ? "n" : ""} a una persona sin pedir datos: tu equipo solo tendrá lo que el cliente haya escrito en el chat.`,
+            });
+        }
+    }
+
+    // Una opción sin datos propios cuando las demás los tienen suele ser un olvido, y llega sin lo necesario para cotizar.
+    const asksRouteData = (questionKey: string, optionKey: string) => leadFields.some((field) => field.enabled !== false
+        && (field.conditionExitRefs ?? []).some((ref) => ref.questionKey === questionKey && ref.exit === "option" && ref.optionKey === optionKey));
+    for (const question of questions) {
+        const booking = question.options.filter((option) => option.outcome === "qualify");
+        const withData = booking.filter((option) => asksRouteData(question.nodeKey, option.optionKey));
+        if (!withData.length || withData.length === booking.length) continue;
+        const without = booking.filter((option) => !withData.includes(option)).map((option) => `"${option.label}"`);
+        warnings.push({
+            id: `option-without-route-data:${question.nodeKey}`,
+            questionKey: question.nodeKey,
+            message: `En ${questionLabel(question, numbering)}, ${without.join(", ")} no pide${without.length > 1 ? "n" : ""} datos propios y otras opciones sí. Revisa si tu equipo necesita algo más para atender ese caso.`,
+        });
     }
 
     // La captura personal pertenece al módulo de Datos del lead. Es un aviso

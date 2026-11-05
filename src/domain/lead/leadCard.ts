@@ -1,0 +1,250 @@
+/**
+ * La ficha y el recorrido de un lead (docs/qualification/MAPA_DE_LA_CONVERSACION.md, fase 3). Puro: recibe lo
+ * que entrega `public.lead_card` y arma lo que se muestra, sin saber de Supabase ni de React.
+ */
+
+export interface LeadCardRawQuestion {
+    nodeKey: string;
+    question: string;
+    answerKind: string;
+    captureVariable?: string | null;
+    options: Array<{ optionKey: string; label: string }>;
+}
+
+export interface LeadCardRawTurn {
+    action: string;
+    nodeBefore: string | null;
+    nodeAfter: string | null;
+    optionKeys: string[] | null;
+    response: string | null;
+    at: string;
+}
+
+export interface LeadCardRaw {
+    status: string;
+    objective: string;
+    openedAt: string;
+    closedAt: string | null;
+    bookedAt: string | null;
+    state: {
+        nodeKey: string | null;
+        path: Array<{ nodeKey: string; exit?: string; optionKeys?: string[] }>;
+        captures: Record<string, string>;
+        handoffReason: string | null;
+    };
+    questions: LeadCardRawQuestion[];
+    fields: Array<{ key: string; label: string | null; required: boolean; applies: boolean }>;
+    skippedFields: string[];
+    missingFields: string[];
+    values: Array<{ key: string; value: string; source: string; receivedAt: string }>;
+    turns: LeadCardRawTurn[];
+    notice: { status: string; createdAt: string; sentAt: string | null } | null;
+    appointments: Array<{ date: string; time: string; status: string; product: string | null; createdAt: string; updatedAt: string | null }>;
+}
+
+export interface LeadCardField {
+    key: string;
+    label: string;
+    value: string | null;
+    state: "received" | "missing" | "skipped" | "optional";
+}
+
+export interface LeadCardEvent {
+    at: string;
+    label: string;
+    detail?: string;
+}
+
+export interface LeadCardView {
+    statusLabel: string;
+    statusTone: "neutral" | "good" | "attention" | "closed";
+    product: string | null;
+    answers: Array<{ question: string; answer: string }>;
+    pendingQuestion: string | null;
+    fields: LeadCardField[];
+    missing: string[];
+    events: LeadCardEvent[];
+}
+
+const STANDARD_FIELD_LABEL: Record<string, string> = {
+    full_name: "Nombre completo",
+    email: "Correo",
+    phone: "Teléfono",
+    city: "Ciudad",
+    national_id: "Identificación",
+    age: "Edad",
+};
+
+const fieldLabel = (key: string, label?: string | null) => label?.trim() || STANDARD_FIELD_LABEL[key] || key;
+
+/** La etapa en palabras del negocio, sin nombres internos. */
+const leadStatus = (raw: LeadCardRaw): Pick<LeadCardView, "statusLabel" | "statusTone"> => {
+    const lastAction = raw.turns[raw.turns.length - 1]?.action;
+    if (lastAction === "declined_interest") return { statusLabel: "Dijo que no le interesa", statusTone: "closed" };
+    if (lastAction === "postponed") return { statusLabel: "Lo dejó para después", statusTone: "attention" };
+    switch (raw.status) {
+        case "reserved": return { statusLabel: "Agendó", statusTone: "good" };
+        case "handoff": return raw.state.handoffReason === "human_request"
+            ? { statusLabel: "Pidió hablar con una persona", statusTone: "attention" }
+            : { statusLabel: "Pasó a una persona", statusTone: "attention" };
+        case "disqualified": return { statusLabel: "Descartado por su respuesta", statusTone: "closed" };
+        case "qualified":
+        case "bypass": return raw.missingFields.length
+            ? { statusLabel: "Faltan datos para agendar", statusTone: "attention" }
+            : { statusLabel: "Datos completos, sin agendar", statusTone: "attention" };
+        default: return { statusLabel: raw.state.nodeKey ? "Respondiendo preguntas" : "Recién llegó", statusTone: "neutral" };
+    }
+};
+
+const optionLabels = (question: LeadCardRawQuestion | undefined, keys: string[] | null | undefined) =>
+    (keys ?? []).map((key) => question?.options.find((option) => option.optionKey === key)?.label ?? "").filter(Boolean);
+
+/** Las preguntas respondidas, en el orden en que las respondió. */
+const answersFrom = (raw: LeadCardRaw, questionOf: (key: string | null) => LeadCardRawQuestion | undefined) =>
+    raw.state.path.flatMap((step) => {
+        const question = questionOf(step.nodeKey);
+        if (!question) return [];
+        const labels = optionLabels(question, step.optionKeys);
+        if (labels.length) return [{ question: question.question, answer: labels.join(", ") }];
+        const captured = question.captureVariable ? raw.state.captures[question.captureVariable] : null;
+        // Una pregunta abierta sin variable donde guardarla: su texto está en el turno en que se respondió.
+        const said = captured || [...raw.turns].reverse().find((turn) => turn.nodeBefore === step.nodeKey && turn.response)?.response;
+        if (said) return [{ question: question.question, answer: said }];
+        return step.exit === "fallback" ? [{ question: question.question, answer: "Sin respuesta clara" }] : [];
+    });
+
+const fieldsFrom = (raw: LeadCardRaw): LeadCardField[] => {
+    const valueOf = new Map(raw.values.map((item) => [item.key, item.value]));
+    const skipped = new Set(raw.skippedFields);
+    const shown: LeadCardField[] = raw.fields.filter((field) => field.applies).map((field) => ({
+        key: field.key,
+        label: fieldLabel(field.key, field.label),
+        value: valueOf.get(field.key) ?? null,
+        state: valueOf.has(field.key) ? "received" : skipped.has(field.key) ? "skipped" : field.required ? "missing" : "optional",
+    }));
+    // Lo que dio y este negocio ya no pide, o que no aplica a esta ruta: es suyo y sigue siendo útil.
+    const known = new Set(shown.map((field) => field.key));
+    for (const item of raw.values) {
+        if (known.has(item.key)) continue;
+        const configured = raw.fields.find((field) => field.key === item.key);
+        shown.push({ key: item.key, label: fieldLabel(item.key, configured?.label), value: item.value, state: "received" });
+    }
+    return shown;
+};
+
+const describeTurn = (turn: LeadCardRawTurn, questionOf: (key: string | null) => LeadCardRawQuestion | undefined): LeadCardEvent | null => {
+    const asked = questionOf(turn.nodeAfter)?.question;
+    const chosen = optionLabels(questionOf(turn.nodeBefore), turn.optionKeys).join(", ");
+    const chose = chosen ? `Eligió: ${chosen}` : undefined;
+    const at = turn.at;
+    switch (turn.action) {
+        case "welcome": return { at, label: "Escribió por primera vez" };
+        case "ask": return { at, label: chose ?? "Se le hizo una pregunta", detail: asked };
+        case "clarify":
+        case "ask_priority": return { at, label: "Se le repitió la pregunta", detail: turn.response ? `Escribió: ${turn.response}` : asked };
+        case "explain_question": return { at, label: "No entendió y se le explicó", detail: asked };
+        case "answer_catalog": return turn.response ? { at, label: "Nombró algo para más adelante", detail: turn.response } : { at, label: "Preguntó algo y se le respondió" };
+        case "ask_field": return { at, label: "Se le pidieron sus datos" };
+        case "qualified": return { at, label: chose ?? "Respondió las preguntas", detail: "Listo para dar sus datos" };
+        case "bypass": return { at, label: "Pidió agendar" };
+        case "handoff": return { at, label: chose ? `${chose}. Pasó a una persona` : "Pasó a una persona" };
+        case "disqualified": return { at, label: chose ? `${chose}. Se descartó` : "Se descartó por su respuesta" };
+        case "resume": return { at, label: "Retomó la conversación", detail: asked };
+        case "declined_interest": return { at, label: "Dijo que no le interesa" };
+        case "postponed": return { at, label: "Lo dejó para después" };
+        default: return null;
+    }
+};
+
+const describeAppointment = (appointment: LeadCardRaw["appointments"][number]): LeadCardEvent[] => {
+    const when = `${appointment.date} a las ${String(appointment.time).slice(0, 5)}`;
+    const booked: LeadCardEvent = { at: appointment.createdAt, label: `Agendó para el ${when}`, detail: appointment.product ?? undefined };
+    if (appointment.status === "cancelled" && appointment.updatedAt) {
+        return [booked, { at: appointment.updatedAt, label: `Canceló la del ${when}` }];
+    }
+    return [booked];
+};
+
+export const buildLeadCard = (raw: LeadCardRaw): LeadCardView => {
+    const byKey = new Map(raw.questions.map((question) => [question.nodeKey, question]));
+    const questionOf = (key: string | null) => (key ? byKey.get(key) : undefined);
+    const events: LeadCardEvent[] = [
+        ...raw.turns.flatMap((turn) => describeTurn(turn, questionOf) ?? []),
+        ...raw.values.map((item) => ({ at: item.receivedAt, label: `Dio ${fieldLabel(item.key, raw.fields.find((field) => field.key === item.key)?.label).toLowerCase()}` })),
+        ...raw.appointments.flatMap(describeAppointment),
+    ];
+    if (raw.notice?.sentAt) events.push({ at: raw.notice.sentAt, label: "Se avisó al equipo por correo" });
+    else if (raw.notice?.status === "no_recipient") events.push({ at: raw.notice.createdAt, label: "No había a quién avisar: revisa los correos de notificación" });
+    events.sort((a, b) => a.at.localeCompare(b.at));
+    return {
+        ...leadStatus(raw),
+        product: raw.state.captures.producto_interes || raw.appointments[raw.appointments.length - 1]?.product || null,
+        answers: answersFrom(raw, questionOf),
+        pendingQuestion: raw.status === "active" ? questionOf(raw.state.nodeKey)?.question ?? null : null,
+        fields: fieldsFrom(raw),
+        missing: raw.missingFields,
+        events,
+    };
+};
+
+// --- Leads para atender ---------------------------------------------------------------------------
+
+export type LeadAttendReason = "asked_for_person" | "handed_off" | "data_complete" | "data_missing" | "postponed" | "booked";
+
+export interface LeadToAttend {
+    conversationId: string;
+    reason: LeadAttendReason;
+    waitingSince: string;
+    product: string | null;
+    leadName: string | null;
+    contact: string | null;
+    missingFields: string[];
+    appointmentDate: string | null;
+    appointmentTime: string | null;
+}
+
+export const LEAD_ATTEND_REASON_LABEL: Record<LeadAttendReason, string> = {
+    asked_for_person: "Pidió hablar con una persona",
+    handed_off: "Necesita una persona",
+    data_complete: "Datos completos, sin agendar",
+    data_missing: "Faltan datos",
+    postponed: "Lo dejó para después",
+    booked: "Agendó",
+};
+
+/** Lo que el asesor tiene que hacer con ese lead, en una frase. */
+export const describeLeadToAttend = (lead: LeadToAttend): string => {
+    switch (lead.reason) {
+        case "asked_for_person": return "Escríbale por el chat: está esperando a alguien.";
+        case "handed_off": return "El asistente no pudo seguir: escríbale por el chat.";
+        case "data_complete": return "Tiene todo para cotizar. Ofrézcale un horario.";
+        case "data_missing": return `Le falta: ${lead.missingFields.join(", ") || "algún dato"}.`;
+        case "postponed": return "Dijo que lo pensaría. Vale la pena un recordatorio.";
+        case "booked": return `Reunión o cita el ${lead.appointmentDate}${lead.appointmentTime ? ` a las ${lead.appointmentTime.slice(0, 5)}` : ""}.`;
+    }
+};
+
+/** «Hace 3 h», «hace 2 días». Para ver de un vistazo quién lleva más tiempo esperando. */
+export const formatWaitingTime = (since: string, now: number = Date.now()): string => {
+    const minutes = Math.max(0, Math.floor((now - new Date(since).getTime()) / 60_000));
+    if (minutes < 1) return "Ahora";
+    if (minutes < 60) return `Hace ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `Hace ${hours} h`;
+    const days = Math.floor(hours / 24);
+    return days === 1 ? "Hace 1 día" : `Hace ${days} días`;
+};
+
+// --- Dónde se quedan los leads --------------------------------------------------------------------
+
+export interface QuestionDropoff {
+    nodeKey: string;
+    question: string;
+    reached: number;
+    stuck: number;
+    handedOff: number;
+}
+
+/** Parte de quienes llegaron que no siguieron. Sin volumen no dice nada, y entonces no se resalta. */
+export const dropoffShare = (row: QuestionDropoff): number => (row.reached ? (row.stuck + row.handedOff) / row.reached : 0);
+export const isSignificantDropoff = (row: QuestionDropoff): boolean => row.reached >= 5 && dropoffShare(row) >= 0.5;

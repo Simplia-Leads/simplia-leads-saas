@@ -282,7 +282,7 @@ test('el correo de derivación explica cómo encontrar la conversación y activa
         assert(email.text.includes(step), `falta el paso: ${step}`);
     }
     assert.match(email.text, /Vehicular/);
-    assert.match(email.html, /Abrir la conversación/);
+    assert.match(email.html, /Ver datos del lead/);
 });
 
 // 2026-10-14 (QA en vivo, ronda 2): pregunta pendiente duplicada y anuncio de

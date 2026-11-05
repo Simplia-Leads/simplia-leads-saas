@@ -21,6 +21,8 @@ import { ConversationComposer } from "@/shared/ui/conversation/ConversationCompo
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
 import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
 import { getChatwootUrl, getLeadName, getLeadNameHint, isWhatsappChannel } from "@/lib/leadDisplay";
+import { useLeadCard } from "@/hooks/useLeadCard";
+import { LeadCardPanel } from "@/shared/ui/lead-card/LeadCardPanel";
 import { useHumanQualification } from "../hooks/useHumanQualification";
 
 type HistoryLead = Parameters<typeof getLeadName>[0] & {
@@ -63,6 +65,7 @@ export const LeadMessageHistoryDialog = ({
     const [humanConfirmOpen, setHumanConfirmOpen] = useState(false);
     const [humanReason, setHumanReason] = useState("");
     const humanQualification = useHumanQualification(lead?.id ?? null, isOpen);
+    const leadCard = useLeadCard(isOpen ? lead?.id ?? null : null);
 
     const markHumanQualified = async () => {
         try {
@@ -105,6 +108,7 @@ export const LeadMessageHistoryDialog = ({
 
                     <div className="flex w-full shrink-0 flex-col border-t sm:w-[420px] sm:border-l sm:border-t-0">
                         <ScrollArea className="min-h-0 flex-1">
+                            <LeadCardPanel card={leadCard.card} loading={leadCard.loading} />
                             {lead && (
                                 <ConversationComposer
                                     planTier={planTier}

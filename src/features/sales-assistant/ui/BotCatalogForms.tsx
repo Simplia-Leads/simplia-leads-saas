@@ -141,7 +141,7 @@ export const QualifyingForm = ({ settings, saving, onSave }: ModuleFormProps) =>
     const [stack, setStack] = useState<QuestionEditFrame[]>([]);
     const [errors, setErrors] = useState<string[]>([]);
     const numbering = useMemo(() => qualifyingQuestionNumbering(tree.questions), [tree.questions]);
-    const warnings = useMemo(() => collectQualifyingWarnings(tree), [tree]);
+    const warnings = useMemo(() => collectQualifyingWarnings(tree, fields), [tree, fields]);
     const catalogItemNames = useMemo(
         () => (settings.catalog?.items || []).map((item) => item.name).filter(Boolean),
         [settings.catalog?.items],

@@ -133,7 +133,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
         ? SUB_STEPS.length - 1
         : Math.max(0, SUB_STEPS.indexOf(sub.current)));
     const numbering = useMemo(() => qualifyingQuestionNumbering(tree.questions), [tree.questions]);
-    const warnings = useMemo(() => collectQualifyingWarnings(tree), [tree]);
+    const warnings = useMemo(() => collectQualifyingWarnings(tree, fields), [tree, fields]);
     const routePreviews = useMemo(() => enumerateQualifyingRoutes(tree), [tree]);
     const catalogItemNames = useMemo(() => (project.catalog?.items || []).map((item) => item.name).filter(Boolean), [project.catalog?.items]);
     const recommendation = useMemo(
