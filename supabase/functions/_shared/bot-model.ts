@@ -19,10 +19,12 @@ export const resolveBotModel = (businessModel: unknown, globalSetting: unknown):
     ?? DEFAULT_BOT_MODEL;
 
 // Reasoning models reject `temperature` and take an effort instead. Mirrored in n8n (BOT_BUILD_REQUEST).
+// gpt-6 does not accept "minimal"; "none" got the same score as "low", faster and cheaper.
 const REASONING_MODEL = /^(?:o\d|gpt-5|gpt-6)/i;
-export const BOT_REASONING_EFFORT = "low";
 
 export const isReasoningModel = (model: string): boolean => REASONING_MODEL.test(model);
 
+export const reasoningEffortFor = (model: string): "none" | "low" => (/^gpt-6/i.test(model) ? "none" : "low");
+
 export const chatModelParams = (model: string, temperature: number): Record<string, unknown> =>
-    isReasoningModel(model) ? { model, reasoning_effort: BOT_REASONING_EFFORT } : { model, temperature };
+    isReasoningModel(model) ? { model, reasoning_effort: reasoningEffortFor(model) } : { model, temperature };

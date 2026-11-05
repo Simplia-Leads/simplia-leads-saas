@@ -910,7 +910,8 @@ const REGLAS = [
                 && /const qText = polishQuestion\(q\.text\)/.test(direct)
                 && /incomingIsGreeting \? '¡Hola! 😊 Con gusto seguimos\.'/.test(direct)
                 && /polishQuestion\(runtime\.question\.text\)/.test(parse)
-                && advance.includes("if (/^\\/start\\b/i.test(String(message || '').trim())) return 'greeting';");
+                // §78: solo «/start» suelto es una apertura; lo que venga detrás es el mensaje.
+                && advance.includes("replace(/^\\/start\\b\\s*/i, '')");
         },
     },
     {
@@ -925,7 +926,8 @@ const REGLAS = [
                 && !/return 'greeting';\n  const OPENER_WORDS/.test(advance)
                 && /'booking_unreachable'\]/.test(advance)
                 && /r\.action === 'booking_unreachable'/.test(reply) && /notedPrefix/.test(reply) && /route_reopened/.test(reply)
-                && /botModel/.test(build) && /isReasoningModel/.test(build) && /no pidas requisitos/.test(build);
+                && /botModel/.test(build) && /isReasoningModel/.test(build) && /no pidas requisitos/.test(build)
+                && (nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "").includes("MODEL_QUESTIONS_2026_11_04");
         },
     },
     {

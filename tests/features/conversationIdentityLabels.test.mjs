@@ -28,6 +28,17 @@ for (const flow of ['citas', 'reuniones']) {
             QUALIFICATION_RUNTIME_ADVANCE: runtime, 'Message & Date': { message } }),
     ).then((items) => items[0].json.output);
 
+    test(`${flow}: con una pregunta pendiente, ninguna pregunta del modelo compite con ella (PRODESEG, 2026-11-04)`, async () => {
+        const question = { nodeKey: 'p1', text: '¿Qué te gustaría hacer hoy?', options: ['Quiero una cotización', 'Quiero asesoría'] };
+        const runtime = { stage: 'enforce', action: 'answer_catalog', requestId: 'r', question };
+        const out = await parse('¡Perfecto! Para orientarle mejor, ¿podría indicarme qué tipo de seguro busca? Cubrimos vehículos y salud. ¿Cuál opción prefiere?', runtime);
+        assert.doesNotMatch(out, /podría indicarme|Cuál opción/);
+        assert.match(out, /Cubrimos vehículos y salud\./);
+        assert.match(out, /Para continuar: ¿Qué te gustaría hacer hoy\?\n• Quiero una cotización\n• Quiero asesoría$/);
+        const onlyQuestions = await parse('¿Qué tipo de seguro busca?', runtime);
+        assert.match(onlyQuestions, /^Con gusto le ayudo con eso\.\n\nPara continuar:/, 'si solo escribió preguntas, queda el texto de respaldo');
+    });
+
     test(`${flow}: la bienvenida es una sola plantilla, en usted y sin "asistente virtual"`, async () => {
         const welcome = await directReply({ action: 'welcome_field', field: {
             key: 'full_name', question: 'Para atenderle mejor, ¿me comparte su nombre y apellido?' } });
@@ -110,6 +121,7 @@ for (const flow of ['citas', 'reuniones']) {
         const code = nodes.get('BOT_BUILD_REQUEST').parameters.jsCode;
         assert.match(code, /const DEFAULT_MODEL = 'gpt-4\.1-mini';/);
         assert.match(code, /botModel/, 'el modelo lo decide el runtime (billing_settings.bot_model)');
+        assert.match(code, /\/\^gpt-6\/i\.test\(MODEL\) \? 'none' : 'low'/, 'gpt-6-luna no admite minimal y acierta igual con none');
         assert.doesNotMatch(code, /o3-mini/);
         assert.match(code, /REGLA DE IDENTIDAD/);
         assert.match(code, /const stableSystem = modelPrompt \+ identityRule;/);

@@ -112,9 +112,9 @@ const LEADING_FILLERS = /^(?:(?:pero|y|a ver|oye|oiga|entonces|ok|okay|bueno|ya|
 export const looksLikeInformationRequest = (message: string): boolean => {
     if (/[?¿]/.test(message)) return true;
     const value = fold(message).replace(LEADING_FILLERS, "");
-    return /^(?:que|cual|cuales|cuanto|cuanta|cuantos|cuantas|como|donde|cuando|por que|porque|para que|tienen|hay|ofrecen|venden|pueden|puedo|se puede|a cuanto|cuesta|incluye|cubre|explicame|expliqueme|me explica|me explicas|me dices|me dice|quisiera saber|quiero saber|info de|informacion de|informacion sobre)\b/.test(value)
+    return /^(?:que|cual|cuales|cuanto|cuanta|cuantos|cuantas|como|donde|cuando|por que|porque|para que|tienen|hay|ofrecen|venden|pueden|puedo|se puede|a cuanto|cuesta|incluye|cubre|explicame|expliqueme|me explica|me explicas|me dices|me dice|quisiera saber|quiero saber|me gustaria saber|quisiera conocer|quiero conocer|me gustaria conocer|cuentame|cuenteme|me cuenta\w*|hablame|hableme|info de|informacion de|informacion sobre)\b/.test(value)
         || /\b(?:precio|precios|cuesta|cuestan|costo|costos|valor|cuanto|cubre|cobertura|coberturas|requisito|requisitos|incluye|beneficio|beneficios|deducible|diferencia)\b/.test(value)
-        || /\b(?:quiero|quisiera|necesito|deseo|me das|me da|me puede dar)\s+(?:mas\s+)?(?:info|informacion|ifnoracion|infomacion|detalles)\b/.test(value);
+        || /\b(?:quiero|quisiera|necesito|deseo|busco|me das|me da|me puede dar)\s+(?:mas\s+)?(?:info|informacion|ifnoracion|infomacion|detalles)\b/.test(value);
 };
 
 // Words that never belong to a person's name: they reveal that the visitor

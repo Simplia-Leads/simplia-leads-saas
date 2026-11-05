@@ -1,0 +1,86 @@
+# Contrato conversacional del asistente
+
+| | |
+|---|---|
+| **Versión** | 1.0 |
+| **Fecha** | 2026-11-04 |
+| **Alcance** | Motor de calificación, política de turnos y nodos de n8n de citas y reuniones |
+| **Dónde corre** | `npm run test:conversation`, dentro de `npm run check`. Sin modelo, sin base de datos y sin costo |
+
+## Por qué existe
+
+El 4-nov PRODESEG probó su asistente y nunca llegó a agendar, aunque lo pidió. Su configuración estaba bien: el fallo venía de tres arreglos anteriores, cada uno validado contra **un solo negocio**:
+
+| Arreglo | Se validó con | Lo que rompió |
+|---|---|---|
+| §63, consumir la primera pregunta sin mostrarla | Opciones de tema (Costa, Sierra) | Con opciones de intención, el modelo elegía «Quiero asesoría» por adivinar |
+| §69, `/start` es una apertura | `/start` solo | `/start` + «estoy buscando un seguro» se trataba como saludo y perdía el tema |
+| §72, pedir agendar reabre la pregunta | Un árbol de una pregunta | Reabría una pregunta cuyas opciones derivan todas: bucle sin salida |
+
+n8n es un flujo compartido: cada parche llega a todos los negocios al instante. Por eso una corrección no se da por buena hasta que pasa contra el árbol **de todos**.
+
+## Qué se comprueba
+
+`tests/conversation/` corre el código real (`qualifying-runtime`, `qualification-turn-policy`, `qualification-intent` y los nodos `QUALIFICATION_RUNTIME_ADVANCE` y `QUALIFICATION_DIRECT_REPLY` de los dos flujos) contra:
+
+- **Árboles reales:** `fixtures/real/`, lo publicado por cada negocio.
+- **Arquetipos que hoy nadie usa:** `fixtures/synthetic/` (varias opciones, raíz abierta, sin camino a agenda), para no descubrirlos con un cliente.
+
+| Archivo | Qué contiene |
+|---|---|
+| `invariants.test.mjs` | Reglas generadas de la configuración de cada negocio. No nombran productos ni sectores |
+| `goldens.test.mjs` | Conversaciones reales que fallaron, con sus mensajes literales |
+| `units.test.mjs` | Piezas sueltas: rutas, menciones, modelo, avisos y etiquetas |
+
+### Las reglas
+
+1. Cada ruta del árbol llega a su destino respondiendo con el texto, con el número o con un error de escritura.
+2. En un recorrido normal, ninguna pregunta se hace dos veces.
+3. Al preguntar se muestran el texto y todas las opciones.
+4. Un modelo que siempre elige mal no puede mover una pregunta que el cliente no ha visto.
+5. Un número no elige nada en una pregunta sin mostrar, y el de una pregunta no se arrastra a la siguiente.
+6. Una consulta o un «no entiendo» no gastan intentos ni mueven la pregunta.
+7. Pedir agendar nunca reabre una pregunta sin camino a agenda ni entra en bucle: como máximo dos reaperturas, y después el equipo coordina.
+8. Reabrir no deja capturas ni pasos de la rama abandonada, porque de ellos dependen los datos que se piden por ruta.
+9. Nombrar una opción de una pregunta posterior no gasta intentos ni elige por el cliente.
+10. Una negación («no quiero…») no se guarda como lo que el cliente quiere.
+11. Dos respuestas sin sentido derivan, y pedir agendar lo retoma si hay camino.
+
+## Cómo se usa
+
+**Antes de corregir un fallo del asistente:**
+
+1. Agrega la conversación real a `goldens.test.mjs`, con sus mensajes literales.
+2. Comprueba que falla con el código actual. Una prueba que nunca falló no demuestra nada.
+3. Corrige y corre `npm run test:conversation`.
+
+Ningún fallo se cierra sin su conversación en ese archivo.
+
+**Si una regla se rompe en un negocio que no estabas arreglando,** esa es la regresión que este archivo existe para detectar. No se ajusta la regla para que pase: se revisa la corrección.
+
+**Cuando un negocio publica un árbol distinto:**
+
+```sh
+MGMT_TOKEN=… node scripts/qa/export-conversation-fixtures.mjs           # actualiza fixtures/real/
+MGMT_TOKEN=… node scripts/qa/export-conversation-fixtures.mjs --check   # solo compara con lo publicado
+```
+
+Si la configuración nueva rompe una regla, es información valiosa: el negocio configuró algo que el asistente no sabe recorrer.
+
+## Qué no cubre
+
+El simulador se detiene al pedir datos: la captura temprana del nombre, el paso de datos y la reserva dependen de la base. Tampoco juzga lo que redacta el modelo, solo lo que decide el código. Para eso sigue la QA en vivo ([arnés por el widget](./BATERIA_CONVERSACIONAL.md#arnés-por-el-widget-de-chatwoot-2026-10-28)), que cuesta dinero y exige aprobación.
+
+`send()` en `simulator.mjs` sigue el orden de la acción `advance` de `qualification-runtime-api`, pero es una copia. Si cambias ese orden, cámbialo en los dos lados: las decisiones viven en módulos compartidos justo para que esa copia sea mínima.
+
+## Lo que protege en producción
+
+| Pieza | Qué hace |
+|---|---|
+| `scripts/n8n_guarded_deploy.mjs` | Se detiene si lo vivo + el parche no da lo versionado o si tocaría sticky notes. Guarda respaldo, aplica, vuelve a leer. Con `--restore=<respaldo> --apply` vuelve atrás |
+| `conversation_health_findings()` + `cron-heartbeat-monitor` | Una vez al día avisa a Simplia de lo que degrada una conversación sin dar error: avisos sin destinatario, retomadas que vuelven a derivar y preguntas repetidas |
+| `path[].source` en el estado | Cada paso del recorrido guarda si lo decidió el código (`code`), lo que el cliente dijo antes (`mention`) o el modelo (`model`) |
+
+## Siguiente paso, sin construir
+
+Un canario de n8n: un flujo paralelo que reciba primero a los negocios de prueba y solo después a los reales, para que un parche no llegue a todos a la vez. Hoy el riesgo se reduce con el simulador y el despliegue con respaldo, pero un parche publicado sigue llegando a todos al mismo tiempo.

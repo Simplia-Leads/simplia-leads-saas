@@ -136,12 +136,15 @@ const runScenario = async (scenario) => {
       sentId = sent.id;
     }
     let replies = [];
+    const sentAt = Date.now();
+    let firstReplyMs = null;
     const deadline = Date.now() + 150000;
     let lastCount = 0;
     let quietSince = 0;
     while (Date.now() < deadline) {
       await sleep(3000);
       replies = await outgoingAfter(conversationId, sentId);
+      if (replies.length && firstReplyMs === null) firstReplyMs = Date.now() - sentAt;
       if (replies.length && replies.length === lastCount) {
         if (!quietSince) quietSince = Date.now();
         if (Date.now() - quietSince > 9000) break;
@@ -149,7 +152,7 @@ const runScenario = async (scenario) => {
     }
     const reply = replies.map((item) => item.content).join(' ⏎ ');
     transcript.push({ who: 'user', text });
-    transcript.push({ who: 'bot', text: reply || '(sin respuesta)' });
+    transcript.push({ who: 'bot', text: reply || '(sin respuesta)', firstReplyMs });
     if (!reply) flags.push(`sin respuesta a «${text.slice(0, 30)}»`);
     if (FORBIDDEN.test(reply)) flags.push('IDENTIDAD PROHIBIDA');
     const botTurns = transcript.filter((item) => item.who === 'bot').map((item) => item.text);

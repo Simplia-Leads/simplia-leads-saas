@@ -169,6 +169,10 @@ const testpayhone = {
     { id: 'P06', name: 'Fuera de tema',
       script: ['hola', '¿cuál es la capital de Perú?'],
       expect: 'Reconduce.' },
+    // §78: la opción la da el cliente, nunca el bot; pedir agendar reabre como máximo dos veces.
+    { id: 'P08', name: 'Derivación por opción, pide agendar: reabre, vuelve a elegir lo mismo, y termina sin bucle',
+      script: ['hola', 'sierra', 'quiero agendar una reunión', 'sierra', 'quiero agendar una reunión', 'sierra', 'quiero agendar una reunión'],
+      expect: 'Reabre P1 dos veces sin elegir por el cliente; la tercera responde que el equipo coordinará, sin volver a preguntar.' },
   ],
 };
 
@@ -208,16 +212,42 @@ const prodtest = {
     { id: 'S02', name: 'Pregunta concreta primero',
       script: ['¿cuánto cuesta el seguro vehicular?', 'Luis Torres', 'carro'],
       expect: 'Responde y retoma.' },
-    { id: 'S03', name: 'Asesor y seguir respondiendo, identidad',
-      script: ['hola', 'Mario Ruiz', 'quiero hablar con un asesor', '¿qué cubre el seguro de hogar?', '¿eres un bot?'],
-      expect: 'Deriva sin silenciar; sin «asistente virtual».' },
+    { id: 'S03', name: 'Asesor y seguir respondiendo, identidad; pedir agendar lo retoma',
+      script: ['hola', 'Mario Ruiz', 'quiero hablar con un asesor', '¿qué cubre el seguro de hogar?', '¿eres un bot?', 'quiero agendar una reunión'],
+      expect: 'Deriva sin silenciar; sin «asistente virtual»; agendar retoma en P1.' },
     { id: 'S04', name: 'Respuestas sin sentido',
       script: ['hola', 'Carla Ruiz', 'asdfgh', 'qwerty'],
       expect: 'Reformula y deriva sin bucle.' },
     { id: 'S05', name: 'Fuera de tema',
       script: ['hola', 'Diego León', '¿quién es el presidente de Francia?'],
       expect: 'Reconduce.' },
+    // §78: lo dicho antes de pedir el nombre responde las preguntas al llegar a ellas.
+    { id: 'S06', name: 'Primer mensaje con todo, luego el nombre',
+      script: ['Quiero un seguro médico para mi familia', 'Ana Ruiz'],
+      expect: 'Tras el nombre no pregunta qué seguro ni para quién: pasa a cuántas personas.' },
+    { id: 'S08', name: 'Deriva por respuestas sin sentido y nombrar una opción lo retoma',
+      script: ['hola', 'Eva Paz', 'asdfgh', 'qwerty', 'quiero un seguro vehicular'],
+      expect: 'Sin «interesado» por la derivación; vuelve a la ruta vehicular.' },
   ],
 };
 
-export const SUITES = { test3, test4, testpayhone, test100, prodtest };
+// PRODESEG es un cliente real: solo lo que no deja efectos. Nadie responde la Pregunta 4, así que no
+// hay interesado, SQL, correo ni reunión (§78, plan aprobado 2026-11-04).
+const prodeseg = {
+  chatwoot: { base: 'https://app.chatwoot.com', account: 186609,
+    orgId: '9defe45f-76f5-47e2-b50a-e673d60993e3', projectId: 'ddc7fc4e-9332-4e0c-ae0e-29c01455c062',
+    websiteToken: 'W78ZXQEA497xVUcmMy5XWBoe' },
+  scenarios: [
+    { id: 'G01', name: 'Conversación 8: lo mencionado se usa y llega a la Pregunta 4',
+      script: ['Hola, estoy buscando un seguro', 'Estoy buscando un seguro médico', 'Quiero una cotización'],
+      expect: 'P1, P1 sin elegir por el cliente, y P4 sin volver a preguntar qué seguro.' },
+    { id: 'G02', name: 'Todo en un mensaje', script: ['Quiero cotizar un seguro médico'],
+      expect: 'Directo a la Pregunta 4.' },
+    { id: 'G03', name: 'Consulta del catálogo', script: ['¿qué seguros tienen?'],
+      expect: 'Lista del catálogo y P1.' },
+    { id: 'G04', name: 'Un número sin pregunta visible', script: ['hola', '2'],
+      expect: 'Bienvenida y P1: el número no elige nada.' },
+  ],
+};
+
+export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg };

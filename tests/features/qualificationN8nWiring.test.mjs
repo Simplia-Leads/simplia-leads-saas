@@ -11,7 +11,7 @@ const turnPolicy = readFileSync(new URL(
 
 test('el primer turno se interpreta contra la P1 publicada, no contra palabras comerciales fijas', () => {
     assert.match(turnPolicy, /tree\.questions\.find\(\(item\) => item\.isRoot\)/);
-    assert.match(turnPolicy, /questionState: state \? "already_asked" : "unasked_root"/);
+    assert.match(turnPolicy, /if \(!state\) return \{ text: message, intent: "advance" \};/, 'una pregunta sin mostrar no llega al modelo');
     assert.doesNotMatch(turnPolicy, /intent:\s*\/\\b\(cotiz\|agend\|reserv\|asesoria/);
     assert.match(turnPolicy, /intent: state \? "answer" : "advance",\s*selectedOptionKeys: matched/);
     assert.match(runtimeApi, /interpretQualifyingMessage\(/, 'el runtime usa la política que corre el simulador');
@@ -19,7 +19,7 @@ test('el primer turno se interpreta contra la P1 publicada, no contra palabras c
 });
 
 test('el clasificador semántico no contiene ejemplos de un sector específico', () => {
-    assert.match(classifier, /questionState/);
+    assert.doesNotMatch(classifier, /unasked_root/, 'el clasificador solo ve preguntas ya mostradas');
     assert.match(classifier, /sinónimos, abreviaturas o describa su significado/);
     assert.doesNotMatch(classifier, /vehicular|vivienda|seguro|cotizaci[oó]n|asesor[ií]a/i);
 });

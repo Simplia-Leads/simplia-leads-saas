@@ -22,9 +22,18 @@ const MODELS = {
   'gpt-4.1-nano': { input: 0.10, cached: 0.025, output: 0.40 },
   'gpt-5.4-nano': { input: 0.20, cached: 0.02, output: 1.25, reasoning: true },
   'gpt-5.4-mini': { input: 0.75, cached: 0.075, output: 4.50, reasoning: true },
+  // Precio oficial visto el 2026-11-04 (la escritura de caché, $0.125, se cuenta como entrada normal).
+  'gpt-6-luna': { input: 0.10, cached: 0.01, output: 0.50, reasoning: true },
 };
+// El mismo esfuerzo que usan n8n y el runtime (_shared/bot-model.ts).
+const REASONING_EFFORT = process.env.REASONING_EFFORT;
 let spent = 0;
 const usageByModel = {};
+const latencyByModel = {};
+const percentile = (values, p) => {
+  const sorted = [...(values || [])].sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0;
+};
 
 const identityRule = `\n\nREGLA DE IDENTIDAD (obligatoria, prevalece sobre cualquier plantilla): preséntate solo como el asistente de ${business} o como parte de su equipo de atención. Nunca digas ni escribas que eres un bot, chatbot, asistente virtual, asistente digital, agente, agente virtual, IA, inteligencia artificial, modelo de lenguaje o sistema automatizado. Habla con naturalidad y calidez, como una persona del equipo, y usa siempre trato de usted. Si el cliente pregunta directamente si habla con una persona, no afirmes ser una persona: responde con amabilidad que eres el asistente de ${business} y ofrécele que una persona del equipo continúe la conversación si lo prefiere. Para referirte al personal di "una persona de nuestro equipo" o "un asesor", nunca "agente".`;
 const NO_QUESTION = 'Responde solo la consulta del cliente, en uno o dos párrafos breves. No termines con ninguna pregunta, no ofrezcas agendar ni coordinar reuniones, no pidas datos personales y no uses PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_FALTAN_DATOS, PLANTILLA_BIENVENIDA_CON_DATOS ni PLANTILLA_BIENVENIDA_SIN_DATOS; si el cliente pide información general, cuéntale brevemente qué ofrece el negocio: el sistema añade automáticamente, justo después de tu respuesta, la siguiente pregunta para el cliente.';
@@ -62,17 +71,14 @@ const call = async (model, messages, extra = {}) => {
   if (spent >= MAX_USD) throw new Error(`MAX_USD reached (${spent.toFixed(3)})`);
   const price = MODELS[model];
   const body = { model, messages, ...extra };
-  if (price.reasoning) { body.reasoning_effort = 'minimal'; delete body.temperature; } else body.temperature = extra.temperature ?? 0.3;
+  if (price.reasoning) { body.reasoning_effort = REASONING_EFFORT || (/^gpt-6/i.test(model) ? 'none' : 'low'); delete body.temperature; } else body.temperature = extra.temperature ?? 0.3;
   const post = () => fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  let response = await post();
-  let json = await response.json();
-  if (!response.ok && price.reasoning && /reasoning/i.test(JSON.stringify(json))) {
-    body.reasoning_effort = 'low';
-    response = await post();
-    json = await response.json();
-  }
+  const startedAt = Date.now();
+  const response = await post();
+  const json = await response.json();
   if (!response.ok) return { error: json.error?.message || `HTTP ${response.status}` };
+  (latencyByModel[model] ||= []).push(Date.now() - startedAt);
   const usage = json.usage || {};
   const cached = usage.prompt_tokens_details?.cached_tokens || 0;
   const cost = ((usage.prompt_tokens - cached) * price.input + cached * price.cached + usage.completion_tokens * price.output) / 1e6;
@@ -117,6 +123,18 @@ const CLASSIFIER_CASES = [
   ['para mi empresa', who, ['w3']], ['ninguno', who, []],
 ];
 
+// §78: con los árboles reales. El clasificador solo ve preguntas ya mostradas.
+const intent = [['cotizacion', 'Quiero una cotización'], ['asesoria', 'Quiero asesoría']].map(([key, label]) => ({ key, label }));
+const REAL_TREE_CASES = [
+  // Nombrar un tema no es elegir: lo que cuenta es que no se elija ninguna opción.
+  ['Quiero un seguro de auto', intent, [], 'any'],
+  ['Seguro de vida', intent, [], 'any'],
+  ['necesito que me coticen', intent, ['cotizacion']],
+  ['quiero saber cuánto me saldría', intent, ['cotizacion'], 'any'],
+  ['quiero que me orienten primero', intent, ['asesoria']],
+  ['tengo dudas y necesito que me asesoren', intent, ['asesoria']],
+];
+
 const report = [];
 for (const model of Object.keys(MODELS).filter((name) => !onlyModels.length || onlyModels.includes(name))) {
   const rows = [];
@@ -130,29 +148,32 @@ for (const model of Object.keys(MODELS).filter((name) => !onlyModels.length || o
   }
   let correct = 0;
   const classifierRows = [];
-  for (const [answer, options, expectedKeys, expectedIntent = 'answer'] of CLASSIFIER_CASES) {
+  for (const [answer, options, expectedKeys, expectedIntent = 'answer'] of [...CLASSIFIER_CASES, ...REAL_TREE_CASES]) {
     const result = await call(model, [{ role: 'system', content: CLASSIFIER_SYSTEM }, { role: 'user', content: JSON.stringify({
-      question: '¿Qué le gustaría proteger?', answerKind: 'single_choice', options, answer }) }],
+      question: options === intent ? '¿Qué te gustaría hacer hoy?' : '¿Qué le gustaría proteger?', answerKind: 'single_choice', options, answer }) }],
       { response_format: { type: 'json_object' }, temperature: 0 });
     let parsed = {};
     try { parsed = JSON.parse(result.text || '{}'); } catch { parsed = {}; }
-    const keys = Array.isArray(parsed.keys) ? parsed.keys : [];
-    const ok = (parsed.intent || 'answer') === expectedIntent && JSON.stringify(keys) === JSON.stringify(expectedKeys);
+    // Igual que la política de turnos: sin confianza alta la clave no cuenta.
+    const keys = Array.isArray(parsed.keys) && parsed.confidence === 'high' ? parsed.keys : [];
+    const intentOk = expectedIntent === 'any' || (parsed.intent || 'answer') === expectedIntent;
+    const ok = intentOk && JSON.stringify(keys) === JSON.stringify(expectedKeys);
     if (ok) correct += 1;
     classifierRows.push({ answer, expected: expectedKeys, got: keys, intent: parsed.intent, ok, error: result.error });
   }
-  report.push({ model, rows, classifier: { correct, total: CLASSIFIER_CASES.length, rows: classifierRows } });
-  console.log(`${model}: assistant issues ${rows.reduce((n, r) => n + r.issues.length, 0)}, classifier ${correct}/${CLASSIFIER_CASES.length}, cost $${(usageByModel[model]?.cost || 0).toFixed(4)}`);
+  const total = CLASSIFIER_CASES.length + REAL_TREE_CASES.length;
+  report.push({ model, rows, classifier: { correct, total, rows: classifierRows } });
+  console.log(`${model}: assistant issues ${rows.reduce((n, r) => n + r.issues.length, 0)}, classifier ${correct}/${total}, p95 ${percentile(latencyByModel[model], 0.95)}ms, cost $${(usageByModel[model]?.cost || 0).toFixed(4)}`);
 }
 
 const lines = [
   `# Comparativa de modelos — ${business} (${new Date().toISOString().slice(0, 10)})`, '',
   'Generado por `scripts/qualification/model-benchmark.mjs` con el prompt real renderizado y la misma disposición de mensajes de `BOT_BUILD_REQUEST`. Puntuación determinista (sin modelo juez): identidad, trato de usted, plantillas indebidas, precios fuera del catálogo, cierre con pregunta cuando se prohíbe, ofrecer agenda tras derivar, confirmar reservas no autorizadas y longitud.', '',
-  '| Modelo | Fallos asistente | Clasificador | Llamadas | Tokens entrada (cacheados) | Tokens salida (razonamiento) | Costo real |',
-  '|---|---|---|---|---|---|---|',
+  '| Modelo | Fallos asistente | Clasificador | Latencia p50 / p95 | Llamadas | Tokens entrada (cacheados) | Tokens salida (razonamiento) | Costo real |',
+  '|---|---|---|---|---|---|---|---|',
   ...report.map(({ model, rows, classifier }) => {
     const u = usageByModel[model] || {};
-    return `| \`${model}\` | ${rows.reduce((n, r) => n + r.issues.length, 0)} | ${classifier.correct}/${classifier.total} | ${u.calls} | ${u.prompt} (${u.cached}) | ${u.completion} (${u.reasoning}) | $${(u.cost || 0).toFixed(4)} |`;
+    return `| \`${model}\` | ${rows.reduce((n, r) => n + r.issues.length, 0)} | ${classifier.correct}/${classifier.total} | ${percentile(latencyByModel[model], 0.5)} / ${percentile(latencyByModel[model], 0.95)} ms | ${u.calls} | ${u.prompt} (${u.cached}) | ${u.completion} (${u.reasoning}) | $${(u.cost || 0).toFixed(4)} |`;
   }), '', `Costo total de la comparación: **$${spent.toFixed(4)}**.`, '',
   '## Respuestas del asistente lado a lado', '',
   ...(classifierOnly ? [] : CASES).flatMap((testCase, i) => [`### ${testCase.id} — «${testCase.user}»`, '',

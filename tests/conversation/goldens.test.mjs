@@ -16,6 +16,8 @@ for (const flow of FLOWS) {
         assert.equal(first.nodeKey, 'intencion_principal');
         assert.match(first.text, /¿Qué te gustaría hacer hoy\?/);
         assert.doesNotMatch(first.text, /Bienvenido/);
+        // En vivo, gpt-4.1-mini leyó esta frase como una consulta y escribió su propia pregunta encima de P1.
+        assert.equal(conversation.modelCalls, 0, 'una pregunta sin mostrar no llega al modelo');
 
         // Antes: el modelo eligió «Quiero asesoría» en una pregunta que el cliente nunca vio (§63).
         const medico = await conversation.send('Estoy buscando un seguro médico');

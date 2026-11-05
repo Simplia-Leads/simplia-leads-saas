@@ -131,7 +131,8 @@ test('un modelo de razonamiento no recibe temperature', () => {
     assert.deepEqual(chatModelParams('gpt-4.1-mini', 0), { model: 'gpt-4.1-mini', temperature: 0 });
     const luna = chatModelParams('gpt-6-luna', 0);
     assert.equal('temperature' in luna, false);
-    assert.equal(luna.reasoning_effort, 'low');
+    assert.equal(luna.reasoning_effort, 'none', 'gpt-6 no admite minimal');
+    assert.equal(chatModelParams('gpt-5.4-mini', 0).reasoning_effort, 'low');
 });
 
 test('el aviso de derivación llega a alguien aunque el negocio no configurara correos', () => {

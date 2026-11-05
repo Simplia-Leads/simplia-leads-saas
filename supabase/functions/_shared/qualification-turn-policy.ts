@@ -17,7 +17,6 @@ import {
 
 export interface QualifierModelInput {
     question: string;
-    questionState: "already_asked" | "unasked_root";
     answerKind: QualifyingAnswerKind;
     options: Array<{ key: string; label: string }>;
     answer: string;
@@ -92,19 +91,20 @@ export const interpretQualifyingMessage = async ({ tree, state, message, advance
     if (state && (bookingRequest || namesLaterOption(tree, question.nodeKey, message))) {
         return { text: message, intent: "answer", selectedOptionKeys: [], bookingRequest };
     }
-    // 4) Only synonyms or genuinely ambiguous answers reach the model.
+    // 4) A question nobody has seen is consumed only by the visitor's own words (step 1), and real
+    //    questions were answered above (steps 0 and 2): anything else just shows it. Asking the model
+    //    here read "estoy buscando un seguro" as a question and it wrote its own on top of P1
+    //    (2026-11-04, PRODESEG, live). No model, no cost, no way to pick for the visitor.
+    if (!state) return { text: message, intent: "advance" };
+    // 5) Only synonyms or genuinely ambiguous answers to a question already shown reach the model.
     const parsed = await askModel({
         question: question.question,
-        questionState: state ? "already_asked" : "unasked_root",
         answerKind: question.answerKind,
         options: question.options.map((option) => ({ key: option.optionKey, label: option.label })),
         answer: message,
     });
-    if (!parsed) return { text: message, intent: state ? "answer" : "information" };
+    if (!parsed) return { text: message, intent: "answer" };
     if (parsed.intent === "information") return { text: message, intent: "information" };
-    // A question nobody has seen can only be consumed by the visitor's own words (step 1):
-    // the model may say the message moves things forward, but its keys are ignored.
-    if (!state) return { text: message, intent: "advance" };
     const keys: unknown[] = Array.isArray(parsed.keys) ? parsed.keys : [];
     const valid = parsed.confidence === "high" && keys.length > 0
         && (question.answerKind !== "single_choice" || keys.length === 1)
