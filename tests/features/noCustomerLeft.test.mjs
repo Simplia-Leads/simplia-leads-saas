@@ -1,7 +1,7 @@
 // Que ningún cliente se quede sin respuesta (docs/qualification/MAPA_DE_LA_CONVERSACION.md, fase 4). Corre el código
 // real de los nodos de n8n, con la red simulada: qué se le escribe al cliente, qué se registra y si el error sigue.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import createJiti from "jiti";
 
@@ -127,6 +127,25 @@ test("el aviso en la app le dice al dueño qué hacer, según la causa", () => {
     assert.match(badKey.message, /^El asistente no pudo responder 1 mensaje en/);
     assert.match(badKey.message, /Tu clave de OpenAI no es válida/);
     assert.equal(summarizeAssistantIncidents([incident("timeout")]).cause, "other");
+});
+
+test("el aviso manda a la pestaña donde de verdad está la clave de OpenAI", () => {
+    const page = readFileSync(new URL("../../src/features/sales-assistant/ui/SalesAssistantPage.tsx", import.meta.url), "utf8");
+    const tab = page.slice(page.indexOf('<TabsContent value="cuenta"'), page.indexOf('<TabsContent value="asistente"'));
+    assert.match(tab, /<OpenAiBotKeyCard/, "la tarjeta se movió de pestaña: hay que actualizar el aviso");
+    assert.match(page, /Cuenta y objetivo/);
+    const message = summarizeAssistantIncidents([{ kind: "model_failed", detail: "Incorrect API key", createdAt: "2026-11-05T10:00:00Z" }]).message;
+    assert.match(message, /Asistente de Ventas → Cuenta y objetivo/);
+});
+
+test("«Leads para atender» suelta el incidente en cuanto alguien le responde al cliente", () => {
+    // Antes solo miraba qualification_turns, y la etapa de datos no escribe ahí: quedaba marcado hasta 3 días.
+    const dir = new URL("../../supabase/migrations/", import.meta.url);
+    const latest = readdirSync(dir).filter((file) => file.endsWith(".sql")).sort().reverse()
+        .map((file) => readFileSync(new URL(file, dir), "utf8"))
+        .find((sql) => sql.includes("create or replace function public.leads_to_attend"));
+    assert.match(latest, /m\.message_direction = 'outgoing'/);
+    assert.match(latest, /m\.created_at_chatwoot > i\.created_at \+ interval '30 seconds'/, "el margen deja fuera el aviso del propio incidente");
 });
 
 test("la lista explica los dos motivos nuevos", () => {

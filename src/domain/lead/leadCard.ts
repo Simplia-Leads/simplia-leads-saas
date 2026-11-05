@@ -268,9 +268,10 @@ export const summarizeAssistantIncidents = (incidents: AssistantIncident[]): Ass
         : /api key|api_key|invalid_key|unauthorized|\b401\b/.test(details) ? "invalid_key" : "other";
     const count = failures.length;
     const subject = count === 1 ? "El asistente no pudo responder 1 mensaje" : `El asistente no pudo responder ${count} mensajes`;
-    const advice = cause === "no_credit" ? "Tu cuenta de OpenAI se quedó sin saldo: recárgala para que vuelva a responder."
-        : cause === "invalid_key" ? "Tu clave de OpenAI no es válida: revísala en Asistente de Ventas → Disponibilidad."
-        : "Ya lo estamos revisando. Esos clientes están en Seguimiento → Leads para atender.";
+    const solved = "Si ya lo resolviste, este aviso desaparece solo en 24 horas.";
+    const advice = cause === "no_credit" ? `Tu cuenta de OpenAI se quedó sin saldo: recárgala para que vuelva a responder. ${solved}`
+        : cause === "invalid_key" ? `Tu clave de OpenAI no es válida: revísala en Asistente de Ventas → Cuenta y objetivo. ${solved}`
+        : "Simplia ya recibió el aviso. Esos clientes están en Seguimiento → Leads para atender.";
     return { count, cause, message: `${subject} en las últimas 24 horas. ${advice}` };
 };
 
