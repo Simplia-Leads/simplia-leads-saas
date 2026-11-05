@@ -36,7 +36,9 @@ const workflows = ['citas', 'reuniones'];
 for (const flow of workflows) {
     const workflow = JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url)));
     const nodes = new Map(workflow.nodes.map((node) => [node.name, node]));
-    const outgoing = (name) => (workflow.connections[name]?.main || []).flat().map((edge) => edge.node);
+    // La salida de error hacia el aviso no es un camino alterno: avisa al cliente, lanza y corta la ejecución.
+    const outgoing = (name) => (workflow.connections[name]?.main || []).flat().map((edge) => edge.node)
+        .filter((target) => target !== 'ASSISTANT_FAILURE_NOTICE');
     const incoming = (name) => Object.entries(workflow.connections).flatMap(([from, edges]) =>
         (edges.main || []).flat().filter((edge) => edge.node === name).map(() => from));
     for (const [from, edges] of Object.entries(workflow.connections)) {

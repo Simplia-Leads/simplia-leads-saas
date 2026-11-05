@@ -13,6 +13,8 @@
 //
 // Uso:  N8N_API_TOKEN=... npm run verify:n8n
 
+import { SPINE, cleanNodeName } from "./n8n_no_customer_left_spine_2026-11-05.mjs";
+
 const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
 const TOKEN = process.env.N8N_API_TOKEN;
 
@@ -989,6 +991,23 @@ const REGLAS = [
                 && /throw new Error/.test(nodo(w, "ASSISTANT_FAILURE_NOTICE").parameters.jsCode ?? "")
                 && /throw new Error/.test(nodo(w, "AUDIO_FAILURE_NOTICE").parameters.jsCode ?? "")
                 && (conexiones["Does it meet the schedule?"]?.main?.[1] ?? []).some((item) => item.node === "OUT_OF_HOURS_NOTICE");
+        },
+    },
+    {
+        id: "§79 todo lo que puede fallar antes de responder avisa al cliente, y el aviso corre primero",
+        ambos: true,
+        porque: "2026-11-05: si fallaba el motor, la base o un nodo de código, el cliente no recibía nada. Y un nodo con alwaysOutputData activa las dos salidas al fallar: con el aviso abajo del lienzo, el flujo sigue con datos vacíos, responde sin memoria y después se disculpa. Comprobado en el n8n real con flujos desechables.",
+        check: (w) => {
+            const conexiones = w.connections ?? {};
+            const aviso = nodo(w, "ASSISTANT_FAILURE_NOTICE");
+            const posicion = (name) => w.nodes.find((item) => item.name === name)?.position?.[1] ?? Number.NEGATIVE_INFINITY;
+            return SPINE.every((limpio) => {
+                const item = w.nodes.find((candidato) => cleanNodeName(candidato.name) === limpio);
+                if (!item || item.onError !== "continueErrorOutput") return false;
+                const [normal = [], deError = []] = conexiones[item.name]?.main ?? [];
+                return deError.some((destino) => destino.node === aviso.name)
+                    && normal.every((destino) => aviso.position[1] < posicion(destino.node));
+            });
         },
     },
     {

@@ -11,8 +11,10 @@ const { summarizeAssistantIncidents, describeLeadToAttend, LEAD_ATTEND_REASON_LA
 const VARIABLES = { url_chatwoot: "https://chat.test/api/v1/accounts/1/", conversation_id: 7, chatwoot_api_token: "tok",
     bot_runtime_secret: "secret", organization_id: "org", project_id: "proj", organization_name: "Negocio" };
 
-const run = async (flow, name, { input = {}, values = {}, runtimeReply = { ok: true, notify: true }, chatwootFails = false } = {}) => {
-    const workflow = JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url)));
+const load = (flow) => JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url)));
+
+const run = async (flow, name, { input = {}, values = {}, runtimeReply = { ok: true, notify: true }, chatwootFails = false, prevNode } = {}) => {
+    const workflow = load(flow);
     const code = workflow.nodes.find((node) => node.name === name).parameters.jsCode;
     const calls = { messages: [], incidents: [] };
     const httpRequest = async ({ url, body }) => {
@@ -29,7 +31,7 @@ const run = async (flow, name, { input = {}, values = {}, runtimeReply = { ok: t
     let error = null;
     let result;
     try {
-        result = await new AsyncFunction("$input", "$", code).call({ helpers: { httpRequest } }, { first: () => ({ json: input }) }, lookup);
+        result = await new AsyncFunction("$input", "$", "$prevNode", code).call({ helpers: { httpRequest } }, { first: () => ({ json: input }) }, lookup, prevNode);
     } catch (thrown) {
         error = thrown;
     }
@@ -66,6 +68,101 @@ for (const flow of ["citas", "reuniones"]) {
         const { error, calls } = await run(flow, "ASSISTANT_FAILURE_NOTICE", { input: { error: { message: "timeout" } }, chatwootFails: true });
         assert.match(error.message, /timeout/);
         assert.equal(calls.incidents.length, 1, "el registro no depende de Chatwoot");
+    });
+
+    // Las tres formas son las reales de n8n, leídas con un flujo desechable el 2026-11-05: cada tipo de nodo trae el
+    // error en un sitio distinto, y Code le agrega « [line N]».
+    test(`${flow}: si falla el motor, el cliente recibe una respuesta y Simplia sabe qué nodo fue`, async () => {
+        const { calls, error } = await run(flow, "ASSISTANT_FAILURE_NOTICE", {
+            prevNode: { name: "QUALIFICATION_RUNTIME_ADVANCE" },
+            input: { error: "Qualification runtime returned an invalid response. [line 30]" },
+        });
+        assert.equal(error.message, "Falló QUALIFICATION_RUNTIME_ADVANCE: Qualification runtime returned an invalid response.");
+        assert.match(calls.messages[0].content, /tuve un inconveniente/);
+        assert.deepEqual(calls.incidents.map((item) => item.kind), ["model_failed"]);
+        assert.match(calls.incidents[0].detail, /^QUALIFICATION_RUNTIME_ADVANCE: /);
+    });
+
+    test(`${flow}: un fallo de base de datos se lee bien, no como [object Object]`, async () => {
+        const { calls, error } = await run(flow, "ASSISTANT_FAILURE_NOTICE", {
+            prevNode: { name: "BOT_LOAD_MEMORY" },
+            input: { message: "division by zero", error: { level: "warning", description: "Failed query: select 1/0" } },
+        });
+        assert.equal(error.message, "Falló BOT_LOAD_MEMORY: division by zero");
+        assert.equal(calls.incidents[0].detail, "BOT_LOAD_MEMORY: division by zero");
+        assert.equal(calls.messages.length, 1);
+    });
+
+    test(`${flow}: un error de HTTP también`, async () => {
+        const { calls, error } = await run(flow, "ASSISTANT_FAILURE_NOTICE", {
+            prevNode: { name: "CHANNEL" },
+            input: { headers: {}, body: {}, error: { message: "500 - \"\"", name: "AxiosError" } },
+        });
+        assert.equal(error.message, "Falló CHANNEL: 500 - \"\"");
+        assert.equal(calls.messages.length, 1);
+    });
+
+    test(`${flow}: si BOT_PARSE_RESPONSE ya le avisó al cliente, no hay una segunda disculpa`, async () => {
+        for (const text of ["OpenAI rechazó la petición: quota [line 30]", "OpenAI devolvió una respuesta vacía (finish_reason: length). [line 41]"]) {
+            const { calls, error } = await run(flow, "ASSISTANT_FAILURE_NOTICE", { prevNode: { name: "BOT_PARSE_RESPONSE" }, input: { error: text } });
+            assert.equal(calls.messages.length, 0);
+            assert.equal(calls.incidents.length, 0);
+            assert.ok(text.startsWith(error.message), "el error sigue su curso, sin cambiar");
+        }
+    });
+
+    test(`${flow}: una falla inesperada dentro de BOT_PARSE_RESPONSE sí avisa`, async () => {
+        const { calls, error } = await run(flow, "ASSISTANT_FAILURE_NOTICE", {
+            prevNode: { name: "BOT_PARSE_RESPONSE" }, input: { error: "Cannot read properties of undefined [line 90]" },
+        });
+        assert.match(error.message, /^Falló BOT_PARSE_RESPONSE: /);
+        assert.equal(calls.messages.length, 1);
+    });
+
+    const clean = (name) => name.replace(/[​-‍﻿]/g, "");
+    // Ya tienen su propio camino, o corren cuando el cliente ya recibió su respuesta.
+    const OWN_PATH = new Set(["BOT_OPENAI_CHAT", "ASSISTANT_FAILURE_NOTICE", "AUDIO_FAILURE_NOTICE", "Download Audio1", "BOT_WHISPER_TRANSCRIBE", "RAG_EMBED_QUERY"]);
+    const AFTER_REPLY = new Set(["Send a message", "log appointment status cancelled"]);
+    const REPLY = /^(Answer \d|message The number|Message successfully)/;
+    const spine = (workflow) => {
+        const out = (name) => (workflow.connections[name]?.main ?? []).flat().map((item) => item.node);
+        const seen = new Set();
+        const pending = (workflow.connections["Agent?"].main[0] ?? []).map((item) => item.node);
+        while (pending.length) {
+            const name = pending.shift();
+            if (seen.has(name)) continue;
+            seen.add(name);
+            // Get Chat History1 abre la rama que corre después de responder.
+            if (REPLY.test(name) || name === "Get Chat History1") continue;
+            pending.push(...out(name));
+        }
+        return workflow.nodes.filter((node) => seen.has(node.name) && /\.(code|postgres|httpRequest|redis)$/.test(node.type)
+            && !REPLY.test(node.name) && node.name !== "Get Chat History1" && !OWN_PATH.has(node.name) && !AFTER_REPLY.has(node.name));
+    };
+
+    test(`${flow}: todo lo que puede fallar antes de la primera respuesta avisa al cliente`, () => {
+        const workflow = load(flow);
+        const nodes = spine(workflow);
+        assert.ok(nodes.length >= 30, `se esperaban al menos 30 nodos, hay ${nodes.length}`);
+        for (const node of nodes) {
+            assert.equal(node.onError, "continueErrorOutput", `${clean(node.name)} deja al cliente sin respuesta si falla`);
+            assert.ok((workflow.connections[node.name].main[1] ?? []).some((item) => item.node === "ASSISTANT_FAILURE_NOTICE"), `${clean(node.name)} no llega al aviso`);
+        }
+    });
+
+    test(`${flow}: el aviso corre antes que la rama normal`, () => {
+        // Un nodo con alwaysOutputData activa las DOS salidas al fallar, y n8n corre primero la rama de más arriba del
+        // lienzo. Con el aviso abajo, el cliente recibe una respuesta sin memoria y después la disculpa.
+        const workflow = load(flow);
+        const notice = workflow.nodes.find((node) => node.name === "ASSISTANT_FAILURE_NOTICE");
+        const position = (name) => workflow.nodes.find((node) => node.name === name).position;
+        const withBothOutputs = spine(workflow).filter((node) => node.alwaysOutputData);
+        assert.ok(withBothOutputs.length >= 5, "los nodos con alwaysOutputData son justo los que hacen falta aquí");
+        for (const node of spine(workflow)) {
+            for (const next of workflow.connections[node.name].main[0] ?? []) {
+                assert.ok(notice.position[1] < position(next.node)[1], `${next.node} queda arriba del aviso`);
+            }
+        }
     });
 
     test(`${flow}: un audio que no se puede transcribir pide que lo escriba`, async () => {

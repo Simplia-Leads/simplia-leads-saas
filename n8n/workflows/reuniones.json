@@ -7022,6 +7022,13 @@
             "node": "BOT_OPENAI_CHAT",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7032,6 +7039,13 @@
             "index": 0,
             "node": "QUALIFYING_BLOQUEANTE_NODES",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7062,6 +7076,13 @@
             "node": "BOT_SAVE_MEMORY",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7077,6 +7098,13 @@
             "index": 0,
             "node": "RESPONSE_CHUNKER_FINAL",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7125,6 +7153,13 @@
             "node": "RENDER_PROMPT_FROM_DB",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7135,6 +7170,13 @@
             "index": 0,
             "node": "Bring BRE bot version",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7168,6 +7210,13 @@
             "index": 0,
             "node": "retrieve values ​​from custom attributes4",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7236,6 +7285,13 @@
             "node": "If message contains link/mention story/message error",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7246,6 +7302,13 @@
             "index": 0,
             "node": "emojis check",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7368,6 +7431,13 @@
             "node": "If7",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7428,6 +7498,13 @@
             "node": "EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7438,6 +7515,13 @@
             "index": 0,
             "node": "Last?",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7533,6 +7617,13 @@
             "index": 0,
             "node": "Does it contain a link?",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7740,6 +7831,13 @@
             "node": "Save",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7777,6 +7875,13 @@
             "index": 0,
             "node": "QUALIFICATION_HANDOFF_EMAIL",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7847,6 +7952,13 @@
             "node": "BOT_SAVE_MEMORY",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7857,6 +7969,13 @@
             "index": 0,
             "node": "BOT_BUILD_REQUEST",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7879,6 +7998,13 @@
             "index": 0,
             "node": "QUALIFICATION_RUNTIME_ROUTE",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7909,6 +8035,13 @@
             "node": "QUALIFYING_ENFORCE_GATE",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7919,6 +8052,13 @@
             "index": 0,
             "node": "QUALIFICATION_RUNTIME_ADVANCE",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -7967,6 +8107,13 @@
             "node": "QUALIFICATION_OFFER_GATE",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7978,6 +8125,13 @@
             "node": "BOT_LOAD_MEMORY",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -7988,6 +8142,13 @@
             "index": 0,
             "node": "If",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -8026,6 +8187,13 @@
             "index": 0,
             "node": "Wait_0s",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -8279,6 +8447,13 @@
             "node": "ok?",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -8345,6 +8520,13 @@
             "node": "If2",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -8356,6 +8538,13 @@
             "node": "If2",
             "type": "main"
           }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -8366,6 +8555,13 @@
             "index": 0,
             "node": "Which appointment do you want to delete?",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -8400,6 +8596,13 @@
             "index": 0,
             "node": "log appointment status cancelled",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -8440,6 +8643,13 @@
             "index": 0,
             "node": "asigned agent",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -8628,6 +8838,13 @@
             "index": 0,
             "node": "Is there a stored responsible?",
             "type": "main"
+          }
+        ],
+        [
+          {
+            "node": "ASSISTANT_FAILURE_NOTICE",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -8939,7 +9156,8 @@
       ],
       "retryOnFail": false,
       "type": "n8n-nodes-base.redis",
-      "typeVersion": 1
+      "typeVersion": 1,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "d4baea37-ce96-4433-97e4-6bc408669ce0",
@@ -9148,7 +9366,8 @@
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "173469a8-40c1-4dd0-beae-1cfed205b3cd",
@@ -9248,7 +9467,8 @@
         3504
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "credentials": {
@@ -9270,7 +9490,8 @@
         3504
       ],
       "type": "n8n-nodes-base.redis",
-      "typeVersion": 1
+      "typeVersion": 1,
+      "onError": "continueErrorOutput"
     },
     {
       "alwaysOutputData": false,
@@ -9324,7 +9545,8 @@
         3488
       ],
       "type": "n8n-nodes-base.redis",
-      "typeVersion": 1
+      "typeVersion": 1,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "ca8dfbc8-15d4-4d6a-85b2-80646c0ba0f7",
@@ -9338,7 +9560,8 @@
         3488
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "1b80f901-7e86-474a-a620-6b8741441b0f",
@@ -9494,7 +9717,8 @@
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput"
     },
     {
       "executeOnce": true,
@@ -9834,7 +10058,8 @@
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput"
     },
     {
       "executeOnce": false,
@@ -9975,7 +10200,8 @@
         3040
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "credentials": {
@@ -10112,7 +10338,8 @@
         3600
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "c2d045bb-c936-485d-8b4f-669e825e418a",
@@ -10346,7 +10573,8 @@
         3552
       ],
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "a0efef03-dd28-4723-8e68-eb8b946d3451",
@@ -10389,7 +10617,8 @@
         3520
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "alwaysOutputData": true,
@@ -10414,7 +10643,8 @@
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "b3a494b3-131d-4206-8d37-c92754174975",
@@ -10461,7 +10691,8 @@
         3552
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "credentials": {
@@ -11493,7 +11724,8 @@
         2944
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "executeOnce": true,
@@ -11560,7 +11792,8 @@
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput"
     },
     {
       "executeOnce": true,
@@ -12073,7 +12306,8 @@
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "0d6eb25f-201f-4196-9616-6fcae4af848a",
@@ -12097,7 +12331,8 @@
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "59526719-549b-4764-bf25-d5b9e997be18",
@@ -12121,7 +12356,8 @@
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "5424f63a-f22d-4f3c-b325-9918a044d79e",
@@ -12193,7 +12429,8 @@
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput"
     },
     {
       "disabled": false,
@@ -12493,7 +12730,8 @@
         3552
       ],
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "b07-bu1d-4e22-8e22-buildrequest02",
@@ -12507,7 +12745,8 @@
         3552
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "b07-http-4e33-8e33-openaichat003",
@@ -12561,7 +12800,8 @@
         3552
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "credentials": {
@@ -12585,7 +12825,8 @@
         3552
       ],
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "29b837c3-6d32-4cc8-8323-0319d5b19006",
@@ -12864,7 +13105,8 @@
         3456
       ],
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "55721904-fc4a-4ddb-9f18-a4def77603ba",
@@ -13268,7 +13510,8 @@
         3200
       ],
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6
+      "typeVersion": 2.6,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "qualifying-enforce-gate",
@@ -13281,7 +13524,8 @@
         3200
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "bizres01-node-4000-8000-resolvedgate1",
@@ -13404,7 +13648,8 @@
         3200
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "qualification-runtime-route",
@@ -13451,7 +13696,8 @@
         3050
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "qualification-booking-blocked",
@@ -13598,7 +13844,8 @@
         3402
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "qualification-rollback-event",
@@ -13637,7 +13884,8 @@
         3050
       ],
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2
+      "typeVersion": 2,
+      "onError": "continueErrorOutput"
     },
     {
       "executeOnce": false,
@@ -13755,11 +14003,11 @@
       "id": "b0c1f001-0000-4000-8000-000000000001",
       "name": "ASSISTANT_FAILURE_NOTICE",
       "parameters": {
-        "jsCode": "// NO_CUSTOMER_LEFT_2026_11_05: la llamada a OpenAI no llegó a responder (red, tiempo de espera). El cliente recibe una respuesta,\n// queda el registro y el error sigue su curso para que Simplia también reciba el aviso.\nconst noticeVars = (() => { try { return $('Variables').first().json ?? {}; } catch (e) { return {}; } })();\nconst postCustomerMessage = async (content) => {\n  try {\n    await this.helpers.httpRequest({ method: 'POST', url: String(noticeVars.url_chatwoot || '') + 'conversations/' + String(noticeVars.conversation_id) + '/messages',\n      headers: { api_access_token: noticeVars.chatwoot_api_token, 'Content-Type': 'application/json' },\n      body: JSON.stringify({ content, message_type: 'outgoing', private: false }) });\n  } catch (error) { /* si Chatwoot tampoco responde, queda el registro y el aviso a Simplia */ }\n};\nconst recordIncident = async (kind, detail) => {\n  try {\n    const raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n      headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': String(noticeVars.bot_runtime_secret || '') },\n      body: JSON.stringify({ action: 'record_assistant_incident', organizationId: noticeVars.organization_id, projectId: noticeVars.project_id,\n        conversationId: String(noticeVars.conversation_id), kind, detail: String(detail || '').slice(0, 300) }) });\n    return typeof raw === 'string' ? JSON.parse(raw) : raw;\n  } catch (error) { return null; }\n};\nconst failure = $input.first().json?.error;\nconst reason = String(failure?.message || failure || 'No se pudo llamar al modelo');\nawait postCustomerMessage('Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.');\nawait recordIncident('model_failed', reason);\nthrow new Error('No se pudo llamar a OpenAI: ' + reason);\n"
+        "jsCode": "// NO_CUSTOMER_LEFT_SPINE_2026_11_05: falló algo entre recibir el mensaje y responder. El cliente recibe una respuesta, queda el\n// registro y el error sigue su curso, para que Simplia reciba su alerta.\n// ESTE NODO TIENE QUE ESTAR ARRIBA DE TODO EN EL LIENZO. Un nodo con alwaysOutputData activa las dos salidas al fallar, y\n// n8n corre primero la rama de más arriba: al lanzar aquí se corta la ejecución antes de seguir con datos vacíos.\nconst noticeVars = (() => { try { return $('Variables').first().json ?? {}; } catch (e) { return {}; } })();\nconst postCustomerMessage = async (content) => {\n  try {\n    await this.helpers.httpRequest({ method: 'POST', url: String(noticeVars.url_chatwoot || '') + 'conversations/' + String(noticeVars.conversation_id) + '/messages',\n      headers: { api_access_token: noticeVars.chatwoot_api_token, 'Content-Type': 'application/json' },\n      body: JSON.stringify({ content, message_type: 'outgoing', private: false }) });\n  } catch (error) { /* si Chatwoot tampoco responde, queda el registro y el aviso a Simplia */ }\n};\nconst recordIncident = async (kind, detail) => {\n  try {\n    const raw = await this.helpers.httpRequest({ method: 'POST', url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api',\n      headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': String(noticeVars.bot_runtime_secret || '') },\n      body: JSON.stringify({ action: 'record_assistant_incident', organizationId: noticeVars.organization_id, projectId: noticeVars.project_id,\n        conversationId: String(noticeVars.conversation_id), kind, detail: String(detail || '').slice(0, 300) }) });\n    return typeof raw === 'string' ? JSON.parse(raw) : raw;\n  } catch (error) { return null; }\n};\nconst failed = $input.first().json ?? {};\n// Code lo trae en error (texto), Postgres en message y HTTP en error.message.\nconst reason = String(failed.error?.message || failed.message || (typeof failed.error === 'string' ? failed.error : '') || 'Sin detalle').replace(/ \\[line \\d+\\]$/, '');\nlet failedNode = 'BOT_OPENAI_CHAT';\ntry { failedNode = $prevNode.name || failedNode; } catch (error) { /* sin nodo previo */ }\n// BOT_PARSE_RESPONSE ya le avisó al cliente antes de lanzar estos dos.\nif (/^OpenAI (rechazó la petición|devolvió una respuesta vacía)/.test(reason)) throw new Error(reason);\nawait postCustomerMessage('Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.');\nawait recordIncident('model_failed', failedNode + ': ' + reason);\nthrow new Error((failedNode === 'BOT_OPENAI_CHAT' ? 'No se pudo llamar a OpenAI: ' : 'Falló ' + failedNode + ': ') + reason);\n"
       },
       "position": [
         9136,
-        3712
+        -400
       ],
       "type": "n8n-nodes-base.code",
       "typeVersion": 2

@@ -19,7 +19,7 @@ import { readFile, writeFile } from "node:fs/promises";
 export const MARKER = "NO_CUSTOMER_LEFT_2026_11_05";
 
 // Compartido por los nodos: escribir al cliente y registrar. Nada de esto puede tapar el error original.
-const HELPERS = `const noticeVars = (() => { try { return $('Variables').first().json ?? {}; } catch (e) { return {}; } })();
+export const HELPERS = `const noticeVars = (() => { try { return $('Variables').first().json ?? {}; } catch (e) { return {}; } })();
 const postCustomerMessage = async (content) => {
   try {
     await this.helpers.httpRequest({ method: 'POST', url: String(noticeVars.url_chatwoot || '') + 'conversations/' + String(noticeVars.conversation_id) + '/messages',
@@ -38,7 +38,7 @@ const recordIncident = async (kind, detail) => {
 };
 `;
 
-const MODEL_NOTICE = "'Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.'";
+export const MODEL_NOTICE = "'Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.'";
 
 const OLD_ERROR = `if (resp.error) {
   const msg = resp.error.message || JSON.stringify(resp.error);
