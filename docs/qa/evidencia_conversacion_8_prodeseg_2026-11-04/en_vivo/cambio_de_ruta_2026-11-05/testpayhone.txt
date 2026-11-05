@@ -1,0 +1,75 @@
+[P01#34] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a VISIT360 Ecuador. Soy el asistente de VISIT360 Ecuador.
+Agencia de viajes ecuatoriana con experiencia que ofrece paquetes todo incluido y viajes personalizados a destinos nacionales e internacionales, con precios en dólares.
+Le ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?
+[P01#34] USER: Hola, quiero viajar a la Costa. ¿Qué opciones tienen?
+   BOT: Ofrecemos paquetes turísticos todo incluido y viajes personalizados a destinos nacionales, incluyendo la Costa ecuatoriana. Podemos ayudarle a planificar desde viajes familiares económicos hasta excursiones con seguro incluido, adaptándonos a sus necesidades para que disfrute al máximo su experiencia. ⏎ Para continuar: ¿A donde quieres viajar?
+• Costa
+• Sierra
+• Amazonia
+[P01#34] USER: Quiero viajar a la Costa, por favor.
+   BOT: ¿Cual es tru presupuesto?
+[P01#34] USER: Mi presupuesto es de 1500 dólares.
+   BOT: ¿Que pasaporte tienes?
+[P01#34] USER: Tengo pasaporte ecuatoriano.
+   BOT: Perfecto. Para coordinar su reunión con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• Nombre y apellido
+• Número de contacto
+• Correo electrónico
+• Número de identificación
+• Ciudad
+• Alergias
+[P01#34] USER: Hola, soy Valeria Ortiz. Mi teléfono es 0991234567, correo soporte@simpliaconsulting.com, ciudad Quito. No tengo alergias.
+   BOT: ¡Recuerde Valeria! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento.
+Gracias, Valeria Ortiz.
+Tengo estos horarios disponibles para una reunión de 30 minutos:
+📅 Jueves 05/11/2026
+• 12:00
+• 12:30
+• 13:00
+• 13:30
+• 14:00
+• 14:30 ⏎ 📅 Viernes 06/11/2026
+• 09:00
+• 09:30
+• 10:00
+• 10:30
+• 11:00
+• 11:30 ⏎ Si prefiere otro día u hora, dígamelo y lo reviso. ¿Cuál prefiere?
+[P01#34] USER: Hola, quisiera una reunión el jueves 12 de noviembre a las 10:00, por favor.
+   BOT: ✅ ¡Listo, Valeria! Ya tenemos sus datos y su reunión quedó registrada para el jueves 12/11/2026 a las 10:00 (hora de Quito, Ecuador).
+
+💻 Un asesor le compartirá el enlace de la reunión antes de la hora. ⏎ Un asesor le compartirá el enlace de la reunión antes de la hora.
+[P01#34] USER: Gracias por la confirmación. ¿Hay algo más en lo que pueda ayudarte hoy?
+   BOT: ✅ Con mucho gusto Valeria Ortiz.
+Me alegra haberle podido ayudar con la información que necesita.
+Si en algún momento desea más detalles o tiene nuevas preguntas, no dude en volver a contactarnos.
+Estaremos listos para ayudarle.
+== P01 Flujo completo con preguntas filtro (Costa → presupuesto → pasaporte) y reserva | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-12","appointment_time":"10:00:00","status":"scheduled","agency":null,"product":null,"full_name":"Valeria Ortiz","phone":"0991234567","email":"soporte@simpliaconsulting.com"}] | flags []
+[P09#35] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a VISIT360 Ecuador. Soy el asistente de VISIT360 Ecuador.
+Agencia de viajes ecuatoriana con experiencia que ofrece paquetes todo incluido y viajes personalizados a destinos nacionales e internacionales, con precios en dólares.
+Le ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?
+[P09#35] USER: costa
+   BOT: ¿Cual es tru presupuesto?
+[P09#35] USER: 1500 dólares
+   BOT: ¿Que pasaporte tienes?
+[P09#35] USER: pasaporte ecuatoriano
+   BOT: Perfecto. Para coordinar su reunión con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• Nombre y apellido
+• Número de contacto
+• Correo electrónico
+• Número de identificación
+• Ciudad
+• Alergias
+[P09#35] USER: mejor quiero viajar a la sierra
+   BOT: Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.
+[P09#35] USER: quiero agendar una reunión
+   BOT: Con gusto le ayudo a agendar. ⏎ ¿A donde quieres viajar?
+• Costa
+• Sierra
+• Amazonia
+== P09 Cambia durante los datos a una opción que deriva a una persona | etiquetas ["tiene_dudas","interesado"] | citas [] | flags []
+turns used: 14

@@ -1,0 +1,61 @@
+[T01#24] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Prodeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?
+[T01#24] USER: 1
+   BOT: 📅 ¿Qué te gustaría hacer ahora?
+• Quiero agendar una cita
+
+• Necesito orientación primero
+[T01#24] USER: Quiero agendar una cita, por favor.
+   BOT: Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• 👤 Nombre y apellido
+
+• 📱 Número de contacto
+
+• ✉️ Correo electrónico
+
+• 📍 Ciudad
+[T01#24] USER: Hola, soy Paola Reyes. Mi teléfono es 0991234567, correo soporte@simpliaconsulting.com y ciudad Quito.
+   BOT: 🔒 ¡Recuerde Paola! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento.
+
+📅 Paola, para agendar su cita en Sede norte, estas son las opciones disponibles:
+📅 Jueves 05/11/2026 ⏎ • 12:00
+
+• 13:00
+
+• 14:00
+
+• 15:00
+
+• 16:00
+📅 Viernes 06/11/2026
+
+• 09:00
+
+• 10:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Qué fecha y hora le gustaría? 😊
+[T01#24] USER: Hola, me gustaría agendar para el jueves 12 de noviembre a las 10:00 en la primera sede, por favor.
+   BOT: ✅ Hemos recibido todos sus datos, le agradecemos mucho Paola Reyes.
+¡Su cita ha sido agendada con éxito!
+Le esperamos el jueves 12/11/2026 a las 10:00 en la sede Sede norte. ⏎ • 📱 Número celular: 0991234567
+
+• ✉️ Correo electrónico: soporte@simpliaconsulting.com
+
+• 📍 Ciudad: Quito
+Será un placer recibirle y brindarle la atención que corresponde.
+[T01#24] USER: Muchas gracias por la confirmación. ¿Hay algo más en lo que pueda ayudarle hoy?
+   BOT: ✅ Con mucho gusto Paola Reyes.
+Me alegra haberle podido ayudar con la información que necesita.
+Si en algún momento desea más detalles o tiene nuevas preguntas, no dude en volver a contactarnos.
+Estaremos listos para ayudarle. 😊
+== T01 Opción «Quiero agendar una cita» → datos → cita | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-12","appointment_time":"10:00:00","status":"scheduled","agency":"norte","product":null,"full_name":"Paola Reyes","phone":"0991234567","email":"soporte@simpliaconsulting.com"}] | flags []
+turns used: 6

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.2 |
-| **Fecha** | 2026-11-04 |
+| **Versión** | 1.3 |
+| **Fecha** | 2026-11-05 |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
 
@@ -100,6 +100,12 @@ se repite.
   algunos negocios). Solo una respuesta con contenido que no encaja va a «Otro».
 - «Tengo dudas» ofrece pasar con una persona: «sí» deriva, «no» retoma.
 - Sin coincidencia en una pregunta **bloqueante**, no se avanza a agendar.
+- **Cambiar de idea (2026-11-05).** Si el cliente dice «mejor», «prefiero», «busco» o
+  «quiero» más el nombre completo de otra opción de una pregunta ya respondida, la ruta lo
+  sigue, también mientras da sus datos: «Perfecto, cambiamos a …», hace las preguntas de
+  esa opción y borra los datos que solo aplicaban a la anterior. Dos cambios como máximo
+  por solicitud. Una opción suelta, una pregunta sobre ella o una negación no cambian nada.
+  La reserva guarda el producto que eligió, no el que redactó el modelo.
 
 ## 5. Catálogo de productos y servicios
 

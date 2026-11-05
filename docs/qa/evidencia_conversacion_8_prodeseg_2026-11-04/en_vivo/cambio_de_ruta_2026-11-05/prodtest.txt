@@ -1,0 +1,101 @@
+[S09#96] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[S09#96] USER: Lucía Mora
+   BOT: ✨ Mucho gusto, Lucía. ⏎ 🔒 ¡Recuerde Lucía! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[S09#96] USER: 1
+   BOT: 🚗 ¿Por qué valor aproximado te gustaría asegurar tu vehículo?
+[S09#96] USER: 20000 dólares
+   BOT: Perfecto. Para coordinar su reunión con un asesor sobre Seguro Vehicular, necesito algunos datos.
+Para continuar, compártame por favor:
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+[S09#96] USER: mejor busco un seguro médico
+   BOT: 🩺 Perfecto, cambiamos a Médico. ⏎ ¿El seguro médico sería solo para ti o también para alguien más?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Otro 🛡️
+[S09#96] USER: 1
+   BOT: 🛡️ ¿Qué te gustaría priorizar en tu cobertura médica?
+[S09#96] USER: hospitalización y consultas
+   BOT: Perfecto. Para coordinar su reunión con un asesor sobre Seguro Médico, necesito algunos datos.
+Para continuar, compártame por favor:
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+[S09#96] USER: Mi número es 0991234567, mi correo es soporte@simpliaconsulting.com y estoy en Quito.
+   BOT: 📅 Tengo estos horarios disponibles para una reunión de 15 minutos:
+📅 Jueves 05/11/2026
+• 11:30
+• 12:00
+• 12:30
+• 13:00
+• 13:30
+• 14:00 ⏎ 📅 Viernes 06/11/2026
+• 09:00
+• 09:30
+• 10:00
+• 10:30
+• 11:00
+• 11:30 ⏎ Si prefiere otro día u hora, dígamelo y lo reviso. 😊
+
+¿Desea que revisemos los horarios disponibles para coordinar una reunión?
+[S09#96] USER: Me gustaría una reunión el jueves 19 de noviembre a las 10:00, ¿es posible?
+   BOT: ✅ 📅 Listo, Lucía Mora. Su reunión ha sido registrada correctamente.
+📅 Reunión agendada:
+2026-11-19 a las 10:00, hora de Quito, Ecuador
+• Número celular: 0991234567
+🎥 Plataforma: Google Meet
+📩 Invitación enviada a: soporte@simpliaconsulting.com
+📬 Le enviamos la información por correo. Si no la ve en su bandeja de entrada, revise Spam o Correo no deseado y márquela como «No es spam». ⏎ 🎥 Link de la reunión: https://meet.google.com/mqn-pity-ytx
+[S09#96] USER: Gracias por la confirmación. ¿Hay algo más en lo que pueda ayudarte hoy?
+   BOT: ✅ Con mucho gusto, Lucía.
+Me alegra haberle podido ayudar con la información que necesita.
+Si en algún momento desea más detalles o tiene nuevas preguntas, no dude en volver a contactarnos.
+Estaremos listos para ayudarle. 😊
+== S09 Cambia de vehicular a médico durante los datos y reserva | etiquetas ["cita_agendada","interesado"] | citas [{"appointment_date":"2026-11-19","appointment_time":"10:00:00","status":"scheduled","agency":null,"product":"Seguro Médico","full_name":"Lucía Mora","phone":"0991234567","email":"soporte@simpliaconsulting.com"}] | flags []
+[S10#97] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[S10#97] USER: Nora Vega
+   BOT: ✨ Mucho gusto, Nora. ⏎ 🔒 ¡Recuerde Nora! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[S10#97] USER: 1
+   BOT: 🚗 ¿Por qué valor aproximado te gustaría asegurar tu vehículo?
+[S10#97] USER: 20000 dólares
+   BOT: Perfecto. Para coordinar su reunión con un asesor sobre Seguro Vehicular, necesito algunos datos.
+Para continuar, compártame por favor:
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+[S10#97] USER: ¿y el seguro médico qué cubre?
+   BOT: 💬 El Seguro Médico que ofrecemos incluye opciones para salud individuales y familiares, con coberturas que varían según cada caso particular. Para detalles específicos sobre las coberturas y beneficios, es ideal que un asesor le brinde una atención personalizada y le explique las opciones disponibles.
+Para continuar, compártame por favor:
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+[S10#97] USER: Seguro médico
+   BOT: El Seguro Médico que ofrecemos en Prodeseg incluye opciones para salud tanto individuales como familiares. Las coberturas específicas pueden variar según cada caso, adaptándose a sus necesidades particulares. El rango de precio mensual simulado está entre 45 y 120 dólares.
+Para continuar, compártame por favor:
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+[S10#97] USER: quiero hablar con una persona
+   BOT: 💬 Entiendo que prefiere conversar con una persona. Una persona de nuestro equipo estará disponible para atenderle y ayudarle directamente. Gracias por su confianza en Prodeseg.
+Para continuar, compártame por favor:
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+== S10 Preguntar por otro producto no cambia la ruta; pide una persona durante los datos | etiquetas ["interesado"] | citas [] | flags []
+turns used: 17

@@ -4,7 +4,7 @@
 |---|---|
 | Fecha | 2026-11-04 y 2026-11-05 |
 | Alcance | Corrección para todos los negocios, en citas y reuniones |
-| Commits | `cb797f6`, `d0205b2`, `a60a481` y el de este reporte |
+| Commits | `cb797f6`, `d0205b2`, `a60a481`, `2bffaac` y los de este reporte |
 | Evidencia | [`evidencia_conversacion_8_prodeseg_2026-11-04/`](./evidencia_conversacion_8_prodeseg_2026-11-04/) |
 | Causas y cambios | [`N8N_WORKFLOW.md` §78](../../N8N_WORKFLOW.md) |
 | Protección | [`CONTRATO_CONVERSACIONAL.md`](./CONTRATO_CONVERSACIONAL.md) |
@@ -13,7 +13,8 @@
 ## Resultado
 
 - **La parte de la conversación 8 que falló ya funciona.** En PRODESEG real, una conversación con esos mensajes llega a la Pregunta 4 sin volver a preguntar lo que el cliente ya dijo. No se respondió esa pregunta, así que no hubo reserva, SQL ni correo.
-- **La segunda mitad de esa conversación no se probó.** Sus mensajes literales caen en la etapa de datos, que el simulador no cubre y que en PRODESEG no se recorrió por sus efectos reales. Ver [Límites](#límites-de-esta-prueba).
+- **La segunda mitad de esa conversación se probó solo en parte.** Cambiar de producto durante los datos se corrigió y se comprobó en vivo en un negocio de prueba. El resto cae en la etapa de datos, que en PRODESEG no se recorrió por sus efectos reales. Ver [Límites](#límites-de-esta-prueba).
+- **Pedir una persona durante los datos no deriva.** Es un fallo real, sin corregir: el asistente promete que alguien atenderá y nadie recibe aviso.
 - **La QA en vivo encontró dos fallos que el simulador no puede ver.** Los dos se corrigieron y se comprobaron después en vivo.
 - **`gpt-6-luna` no se adoptó.** Todos los negocios siguen con `gpt-4.1-mini`.
 
@@ -54,10 +55,25 @@ Los mensajes literales de la conversación 8 se pasaron por el código real, sin
 | Mensaje | Etapa | Estado |
 |---|---|---|
 | `/start` + «Hola, estoy buscando un seguro» a «cotización para mi vehículo» | Preguntas | Comprobado con los mensajes literales. En vivo se recorrió la ruta médica, no la vehicular |
-| «Toyota, Corolla cross, 2024» | Datos | Sin probar: la responde el modelo y recuerda los datos que faltan |
-| «busco un seguro médico» | Datos | **Límite conocido:** cambiar de producto durante los datos no cambia la ruta. Sigue pidiendo la placa y el producto sigue siendo Seguro Vehicular |
-| «Quiero agendar una cita», «Seguro médico» | Datos | Sin probar: siguen recordando los datos que faltan |
-| «tuve un siniestro, necesito ayuda» | Datos | Sin probar. PRODESEG no tiene un camino para siniestros: su Pregunta 1 solo ofrece cotización o asesoría |
+| «Toyota, Corolla cross, 2024» | Datos | Sin probar en vivo: la responde el modelo y recuerda los datos que faltan. La ruta no cambia |
+| «busco un seguro médico» | Datos | **Corregido el 2026-11-05:** ver [Cambiar de idea](#cambiar-de-idea-2026-11-05) |
+| «Quiero agendar una cita», «Seguro médico» | Pregunta 4 tras el cambio | Sin probar en vivo: no cambian la ruta (comprobado en el simulador) |
+| «tuve un siniestro, necesito ayuda» | Datos | Sin probar en vivo. PRODESEG no tiene un camino para siniestros: su Pregunta 1 solo ofrece cotización o asesoría |
+
+## Cambiar de idea (2026-11-05)
+
+Corrección del límite anterior, con aprobación de 34 turnos estimados y costo de $0.05 a $0.70. Se usaron 37, con el tope de 40. Con el código anterior fallaban las 8 pruebas nuevas de cambio de ruta (4 por workflow). Reglas y cambios en [`N8N_WORKFLOW.md` §78](../../N8N_WORKFLOW.md). Registros en `evidencia_conversacion_8_prodeseg_2026-11-04/en_vivo/cambio_de_ruta_2026-11-05/`.
+
+| Negocio | Escenario | Conv. | Qué se comprobó | Resultado |
+|---|---|---|---|---|
+| Prodeseg Test | S09 | 96 | De vehicular a médico durante los datos, y reserva | «Perfecto, cambiamos a Médico», sus preguntas, sin volver a pedir el nombre. Fila con producto **Seguro Médico** |
+| Prodeseg Test | S10 | 97 | Preguntar por otro producto y nombrarlo suelto | La ruta sigue en Vehicular |
+| Prodeseg Test | S10 | 97 | Pedir una persona durante los datos | **Falla, sin corregir:** responde que alguien le atenderá; la solicitud sigue en `qualified` y no hay aviso |
+| testpayhone | P09 | 35 | Cambiar a una opción que deriva | Deriva, avisa al dueño y pedir agendar reabre la pregunta, sin bucle |
+| testpayhone | P01 | 34 | Reunión normal, sin cambio | Fila guardada |
+| Test 100 | T01 | 24 | Cita normal, sin cambio | Fila guardada |
+
+Ningún negocio de prueba tiene datos que dependan de la ruta, así que «ya no pide la placa» solo está comprobado en el simulador, con el árbol real de PRODESEG.
 
 ## Resultados con `gpt-6-luna`
 
@@ -122,17 +138,34 @@ Llegaron dos correos, los dos correctos:
 - **Salud de las conversaciones (5).** Conversación 8 de PRODESEG sin destinatario, anterior a la corrección; conversaciones 27, 29 y 32 de testpayhone, forzadas por el escenario P08; y conversación 25 de testpayhone, el fallo de la fecha en palabras. No se repiten: el monitor mira las últimas 24 horas.
 - **Integridad de secretos (6).** Las filas de la clave de QA, que aún no se habían borrado a esa hora.
 
+## SQLs borrados de Prodeseg Test (2026-11-05)
+
+Se borraron 4 filas de `billing_qualified_leads` (conversaciones 61, 63, 66 y 71, del 15 y 16 de octubre), con aprobación. Son anteriores a la regla del 19-oct, cuando toda derivación se facturaba, y ninguna estaba en un periodo cerrado.
+
+**Borrar la fila no basta:** `run_qualified_leads_metering()` lee todo el historial de etiquetas cada 15 minutos y la recrearía. También se borró el evento de `cw.conversation_label_events_v2` que la originaba (uno por conversación) y se comprobó que no volvieron tras varios ciclos. Las conversaciones conservan la etiqueta `interesado`, así que el dashboard las sigue mostrando así.
+
 ## Pendientes
 
-**1. Revocar en OpenAI la clave de QA y rotar el token de Chatwoot de PRODESEG.** Los dos se pegaron en el chat. Revocar es la única garantía real: la clave también queda en el historial de la sesión y puede estar en los registros de ejecución de n8n.
+**1. Borrar las 3 filas de la clave de QA del Vault** de la corrida del 2026-11-05. El sistema rechazó ese borrado la vez anterior, así que queda para una persona. Hasta que se ejecute, el monitor enviará un aviso diario de huérfanos a las 13:00 UTC:
 
-**2. Pedir a PRODESEG que configure sus correos** en Ajustes → Notificaciones. Mientras tanto, los avisos llegan al correo del dueño.
+```sql
+delete from vault.secrets s
+where s.name like 'org:%:qa_openai_bot_20261104'
+  and s.id in (select d.id from vault.decrypted_secrets d where md5(d.decrypted_secret) = '922b6ef172d2f88879cd5adc1a144352')
+  and not exists (select 1 from public.organization_integration_secrets p where p.vault_secret_id = s.id);
+```
 
-**3. Decidir sobre 4 SQLs facturados a Prodeseg Test** (conversaciones 61, 63, 66 y 71). Es probable que vengan del despachador que agregaba `interesado` a toda derivación con correo enviado, ya corregido; no se comprobó caso por caso.
+**2. Revocar en OpenAI la clave de QA y rotar el token de Chatwoot de PRODESEG.** Los dos se pegaron en el chat. Revocar es la única garantía real: la clave también queda en el historial de la sesión y puede estar en los registros de ejecución de n8n.
+
+**3. Borrar a mano la reunión de prueba del 2026-11-19 a las 10:00** en el calendario de Prodeseg Test (`meet.google.com/mqn-pity-ytx`). Cancelar la fila no borra el evento.
+
+**4. Pedir a PRODESEG que configure sus correos** en Ajustes → Notificaciones. Mientras tanto, los avisos llegan al correo del dueño.
+
+**5. Decidir si se corrige que pedir una persona durante los datos no derive.** Ver [Cambiar de idea](#cambiar-de-idea-2026-11-05).
 
 ## Visto y sin cambiar
 
-- **Cambiar de producto durante los datos no cambia la ruta.** Ver [Límites](#límites-de-esta-prueba).
+- **Texto inexacto en el aviso al equipo.** Dice «el visitante solicitó atención de una persona» siempre que no había pregunta activa, también si eligió una opción que deriva. No afecta las etiquetas.
 - **PRODESEG no tiene camino para siniestros.** Un cliente con un siniestro recibe la respuesta del modelo. Se resuelve con una opción en su Pregunta 1.
 - **Cierre redundante.** Tras listar horarios, el asistente puede terminar con «Si prefiere otro día u hora…» seguido de «¿Desea que revisemos los horarios disponibles…?». Es anterior a este trabajo.
 - **Pregunta repetida en una consulta.** «Quiero información para viajar a la Costa» recibe la respuesta y después «¿A dónde quieres viajar?», aunque ya nombró la Costa. Pasa con los dos modelos, porque se trata como consulta y no como respuesta.

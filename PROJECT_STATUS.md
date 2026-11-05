@@ -1850,8 +1850,13 @@ validado contra un solo negocio, en un flujo que comparten todos.
 - **Modelo:** todos siguen con `gpt-4.1-mini`. `gpt-6-luna` cuesta cinco veces menos,
   pero no pasó: redacta su propio rechazo y el lead no queda en `desinteresado`.
 
+- **Cambiar de idea:** la ruta sigue al cliente que cambia una respuesta ya dada, y la
+  reserva guarda el producto que eligió, no el que redactó el modelo.
+- **Fallo conocido, sin corregir:** pedir una persona durante los datos no deriva; el
+  asistente promete que alguien le atenderá y nadie recibe aviso.
+
 Desplegado: migraciones `20261104120000` y `20261105120000`,
-`qualification-runtime-api` v37, `qualification-handoff-dispatcher` v5,
+`qualification-runtime-api` v38, `qualification-handoff-dispatcher` v5,
 `cron-heartbeat-monitor` v22 y ambos workflows. Detalle en `N8N_WORKFLOW.md` §78 y
 `docs/qa/REPORTE_QA_CONVERSACION_8_PRODESEG_2026-11-04.md`, que también lista lo
 visto y sin cambiar.
