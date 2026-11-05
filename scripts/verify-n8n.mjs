@@ -924,7 +924,7 @@ const REGLAS = [
             const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
             return advance.includes("CONVERSATION_REENTRY_2026_11_04")
                 && !/return 'greeting';\n  const OPENER_WORDS/.test(advance)
-                && /'booking_unreachable'\]/.test(advance)
+                && /const directActions = \[[^\]]*'booking_unreachable'[^\]]*\]/.test(advance)
                 && /r\.action === 'booking_unreachable'/.test(reply) && /notedPrefix/.test(reply) && /route_reopened/.test(reply)
                 && /botModel/.test(build) && /isReasoningModel/.test(build) && /no pidas requisitos/.test(build)
                 && (nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "").includes("MODEL_QUESTIONS_2026_11_04");
@@ -935,7 +935,7 @@ const REGLAS = [
         ambos: true,
         porque: "2026-11-05 (conversación 8 de PRODESEG): el cliente pasó de vehicular a médico durante los datos y siguió recibiendo la petición de la placa. El producto de la reserva salía de lo que redactó el modelo, que lee todo el historial y podía repetir el anterior.",
         check: (w) => (nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "").includes("ROUTE_CHANGE_2026_11_05")
-            && /routeChangedLine, transitionLine/.test(nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "")
+            && /routeChangedLine, (?:kindPrefix, )?transitionLine/.test(nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "")
             && /productoDelMotor\(\) \|\| canonicalizeProducto\(/.test(nodo(w, "EXTRACT_CONFIRMATION_TEMPLATE").parameters.jsCode ?? ""),
     },
     {

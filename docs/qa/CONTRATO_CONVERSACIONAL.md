@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.0 |
-| **Fecha** | 2026-11-04 |
+| **Versión** | 1.1 |
+| **Fecha** | 2026-11-05 |
 | **Alcance** | Motor de calificación, política de turnos y nodos de n8n de citas y reuniones |
 | **Dónde corre** | `npm run test:conversation`, dentro de `npm run check`. Sin modelo, sin base de datos y sin costo |
 
@@ -30,7 +30,8 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 |---|---|
 | `invariants.test.mjs` | Reglas generadas de la configuración de cada negocio. No nombran productos ni sectores |
 | `goldens.test.mjs` | Conversaciones reales que fallaron, con sus mensajes literales |
-| `units.test.mjs` | Piezas sueltas: rutas, menciones, modelo, avisos y etiquetas |
+| `units.test.mjs` | Piezas sueltas: rutas, menciones, modelo, avisos, etiquetas y cómo se clasifica un mensaje |
+| `matrix.test.mjs` | Cada etapa × cada tipo de mensaje × cada negocio. Una combinación sin decisión falla |
 
 ### Las reglas
 
@@ -48,6 +49,10 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 12. Cambiar de idea («mejor X») lleva a esa opción sin dejar capturas de la rama anterior, dos veces como máximo.
 13. Dar un dato, nombrar una opción suelta o preguntar por ella nunca cambia la ruta.
 14. Pedir una persona deriva también durante los datos, y pedir agendar después vuelve a los datos sin repetir preguntas.
+15. Cada etapa tiene una decisión para cada tipo de mensaje, en cada negocio. Si falta una, la prueba falla ([mapa](../qualification/MAPA_DE_LA_CONVERSACION.md)).
+16. Lo que no es una respuesta (saludo, acuse, dato adelantado, rechazar a la persona, pedir agendar) no gasta intentos ni cambia lo ya respondido.
+17. Ninguna palabra de todos los días elige una opción por parecerse a ella, en ningún negocio.
+18. Solo «Otra cosa» cuenta como intento fallido, y tras dos intentos se respeta el destino que configuró el negocio.
 
 ## Cómo se usa
 

@@ -1862,3 +1862,9 @@ Desplegado: migraciones `20261104120000` y `20261105120000`,
 `cron-heartbeat-monitor` v22 y ambos workflows. Detalle en `N8N_WORKFLOW.md` §78 y
 `docs/qa/REPORTE_QA_CONVERSACION_8_PRODESEG_2026-11-04.md`, que también lista lo
 visto y sin cambiar.
+
+## 52. Mapa de la conversación (2026-11-05)
+
+Tras corregir la conversación 8 de PRODESEG, se recorrió cada etapa con todo lo que un cliente escribe. Salieron fallos más graves que los conocidos: «hola» en la Pregunta 2 elegía Seguro de Hogar, dos «gracias» derivaban y mandaban correo, y una pregunta abierta guardaba «no me interesa» como respuesta. Ahora un solo mapa decide qué hacer con cada tipo de mensaje en cada etapa, y una prueba recorre todas las combinaciones en todos los negocios (`docs/qualification/MAPA_DE_LA_CONVERSACION.md`).
+
+**Fase 1, en producción:** el asistente ya no elige ni descarta por error. «No me interesa» cierra con la plantilla del negocio y deja `desinteresado`, «lo voy a pensar» no insiste, y lo que no es una respuesta no gasta intentos. `qualification-runtime-api` v40. Detalle en `N8N_WORKFLOW.md` §79.

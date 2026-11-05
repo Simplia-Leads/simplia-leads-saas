@@ -1,0 +1,27 @@
+ok    «Quiero empezar con esto» → ask_field
+ok    «hola» → ask_field
+ok    «gracias» → ask_field
+ok    «ok» → ask_field
+ok    «no quiero un asesor» → ask_field
+ok    «Ana Pérez» → ask | pregunta_1
+ok    «hola» → clarify (greeting) | pregunta_1
+ok    «gracias» → clarify (acknowledgement) | pregunta_1
+ok    «👍» → clarify (acknowledgement) | pregunta_1
+ok    «no quiero un asesor» → clarify (declines_person) | pregunta_1
+ok    «María López» → clarify (data_ahead) | pregunta_1
+ok    «0991234567» → clarify (data_ahead) | pregunta_1
+ok    «quiero cancelar mi cita» → no_booking_to_manage | pregunta_1
+ok    «no me interesa» → declined_interest
+ok    «lo voy a pensar» → postponed
+ok    «esto no sirve para nada» → offer_handoff
+ok    «no quiero» → offer_declined | undefined
+ok    «no entiendo» → explain_question | pregunta_1
+ok    «Vehicular» → ask | pregunta_4
+ok    «gracias» → clarify (acknowledgement) | pregunta_4
+ok    «quiero agendar» → clarify (booking) | pregunta_4
+ok    «no me interesa» → declined_interest
+turnos guardados [{"action":"ask","n":2},{"action":"ask_field","n":1},{"action":"clarify","n":8},{"action":"declined_interest","n":2},{"action":"postponed","n":1}]
+avisos al equipo 0
+nombre guardado ["Ana Pérez"]
+filas que quedaron 0
+TODO BIEN

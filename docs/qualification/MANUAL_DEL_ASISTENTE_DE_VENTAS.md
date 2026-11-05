@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versión** | 1.3 |
+| **Versión** | 1.4 |
 | **Fecha** | 2026-11-05 |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
@@ -11,7 +11,8 @@ Este es el documento de referencia del comportamiento **actual** del asistente.
 Los documentos con fecha ([comportamiento del 12-oct](./COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md),
 [conversaciones y derivaciones](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md)) guardan el
 historial y la evidencia de cada cambio; ante una diferencia, manda este manual. El
-detalle técnico nodo a nodo está en `N8N_WORKFLOW.md` §58-§61 y §78.
+detalle técnico nodo a nodo está en `N8N_WORKFLOW.md` §58-§61, §78 y §79. Qué hace el asistente con
+cada tipo de mensaje en cada etapa está en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 
 ## 1. Regla general: código para lo estricto, modelo para conversar
 
@@ -92,13 +93,25 @@ se repite.
   vez. Una respuesta corta («médico», «el médico») sí elige la opción.
 - El modelo no puede adelantar otra pregunta del árbol: si lo intenta, se corta y
   solo sale la pendiente.
-- Respuesta ajena: si la pregunta tiene «Otro», va allí; si no, se reformula una vez
-  y luego se ofrece a una persona.
+- Respuesta ajena: se reformula una vez y luego va al destino que el negocio configuró en esa
+  pregunta; sin destino, a una persona. Una pregunta bloqueante nunca se salta.
+- **Lo que no es una respuesta no gasta intentos (2026-11-05).** Un saludo, un «gracias», un
+  dato adelantado, «no quiero un asesor» o pedir agendar repiten la pregunta con una frase
+  amable. Una palabra de todos los días tampoco elige una opción por parecerse: «hola» ya no
+  elige Hogar. La tabla completa está en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 - **No entender no es «Otro».** «¿Para qué es esto?», «pero qué vende», «no le
   entiendo» reciben la acción `explain_question`: para qué es la pregunta y las
   opciones otra vez. Nunca cuentan como intento fallido ni van a «Otro» (que deriva en
   algunos negocios). Solo una respuesta con contenido que no encaja va a «Otro».
-- «Tengo dudas» ofrece pasar con una persona: «sí» deriva, «no» retoma.
+- «Tengo dudas» o una queja, sin nada más en el mensaje, ofrecen pasar con una persona: «sí»
+  deriva y «no» retoma. La oferta solo vale para el mensaje siguiente. «Necesito ayuda con un
+  seguro vehicular» es una respuesta, no una duda.
+- **«No me interesa» cierra sin insistir** con la plantilla del negocio y deja al lead
+  `desinteresado`. **«Lo voy a pensar» no insiste ni descarta.** Si vuelve, sigue donde iba.
+- **En una pregunta abierta,** «hola», «gracias» o «quiero agendar» ya no se guardan como la
+  respuesta. «Sí» y «no» pueden ser respuesta, y un número responde a «¿Cuántas personas?».
+- **«Quiero cancelar mi cita» ya no se lee como pedir una cita.** Con reserva, la gestiona el
+  asistente normal. Sin reserva, avisa que no ve ninguna y sigue con el paso pendiente.
 - Sin coincidencia en una pregunta **bloqueante**, no se avanza a agendar.
 - **Cambiar de idea (2026-11-05).** Si el cliente dice «mejor», «prefiero», «busco» o
   «quiero» más el nombre completo de otra opción de una pregunta ya respondida, la ruta lo
@@ -228,6 +241,10 @@ su zona horaria.
 - `cita_agendada` solo la ponen los nodos de reserva real (también la reserva de prueba
   gratuita). Cancelar vuelve a `interesado` si el lead ya calificó, o a
   `solicita_informacion` si no.
+- `desinteresado`: si el cliente dice que no le interesa o eligió una opción configurada para
+  descartar. Reemplaza hasta `interesado` y cede ante una persona avisada o una cita. Si vuelve
+  y califica, la etiqueta avanza. Hasta el 2026-11-05 el motor no reconocía «no me interesa» y
+  nadie llegaba a esta etiqueta por decirlo.
 - Las etiquetas humanas (`seguimiento_humano`, `cita_agendada_humano`, `venta_exitosa`)
   se conservan.
 - **Derivar no es siempre SQL** (desde el 19-oct, `HANDOFF_SQL_2026_10_19`). Una

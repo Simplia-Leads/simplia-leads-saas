@@ -3853,3 +3853,36 @@ Comprobado en vivo en Prodeseg Test (conversación 96): de vehicular a médico d
 **Protección** (detalle en `docs/qa/CONTRATO_CONVERSACIONAL.md`): simulador en `npm run check` con los árboles reales de todos los negocios (con el código anterior fallan 18 de 20 conversaciones fijas y 76 reglas), monitor diario `conversation_health_findings()` —que desde el 2026-11-05 también reporta confirmaciones sin reserva— y despliegue con respaldo `scripts/n8n_guarded_deploy.mjs`. **Todo parche de n8n debe pasar por ese script de ahora en adelante.**
 
 **Desplegado:** migraciones `20261104120000` y `20261105120000`, `qualification-runtime-api` v39, `qualification-handoff-dispatcher` v5, `cron-heartbeat-monitor` v22, y citas y reuniones sin cambios en el número de nodos (189 y 191).
+
+## §79 — Mapa de la conversación: una decisión por etapa y tipo de mensaje, para todos los negocios · 2026-11-05
+
+**Referencia vigente: `docs/qualification/MAPA_DE_LA_CONVERSACION.md`.** Aquí queda lo que se tocó en n8n y por qué.
+
+**Por qué.** Los fallos aparecían de uno en uno. Al recorrer cada etapa con todo lo que un cliente escribe, salieron de golpe: «hola» en la Pregunta 2 de PRODESEG elegía Seguro de Hogar y lo calificaba, dos «gracias» derivaban y mandaban correo, una pregunta abierta guardaba «no me interesa» como respuesta, un «gracias» podía quedar guardado como la ciudad y «no me interesa» nunca llegaba a `desinteresado`. No se puede saber si les pasó a clientes reales: el motor no guarda el mensaje en los turnos `ask`.
+
+**Fase 1, desplegada.** El motor decide (`_shared/visitor-message.ts`, `planVisitorTurn`, `fieldFillerKind`, `asksForPerson`) y n8n redacta. `scripts/n8n_conversation_map_2026-11-05.mjs`, marca `CONVERSATION_MAP_2026_11_05`:
+
+| Nodo | Cambio |
+|---|---|
+| `QUALIFICATION_RUNTIME_ADVANCE` | Acciones directas nuevas: `declined_interest`, `postponed`, `no_booking_to_manage`. La copia de `classifyFirstMessage` deja de leer «cancelar mi cita» como pedir una cita |
+| `QUALIFICATION_DIRECT_REPLY` | `PLANTILLA_NO_INTERES` leída del prompt publicado, `KIND_PREFIX` según `messageKind`, «Disculpe las molestias» si `reason === 'complaint'`, y un texto propio para reformular una pregunta abierta, que no tiene opciones que nombrar |
+| `PIPELINE_STAGE_MATCHER` | `declined_interest` → `desinteresado`, después de la comprobación de derivación: con una persona ya avisada se queda `tiene_dudas` |
+| `BOT_BUILD_REQUEST`, `BOT_PARSE_RESPONSE` | `reason === 'manage_booking'` se trata como `booked`: no invita a agendar otra al final |
+
+**Orden de despliegue: n8n primero, función después,** para que n8n ya sepa redactar lo que el motor empiece a mandar.
+
+**Hallazgos al revisar la primera versión, antes de desplegar:**
+
+- **Una lista de frases para «queja» se comía respuestas reales.** «Mi sistema no funciona» es lo que el cliente necesita. Ahora una queja solo cuenta si es el mensaje completo (`COMPLAINT`, anclada).
+- **«Necesito ayuda con un seguro vehicular» habría perdido la respuesta** si toda duda ofreciera una persona. Solo ofrece la duda sin nada más (`standsAloneAsDoubt`). «Tengo dudas sobre los deducibles» se responde.
+- **«Persona» a secas deriva, salvo que una opción lleve esa palabra entera.** «Persona natural» es muy común en Ecuador, y derivar ahí habría sido un fallo nuevo.
+- **«3» a «¿Cuántas personas?» se rechazaba** y, repetido, derivaba (`pregunta_7` de Prodeseg Test). Un dígito suelto sigue sin valer frente a «Describa su necesidad».
+- **Una lista de palabras «que no son errores de escritura» no alcanzaba.** La prueba de palabras comunes encontró «costo» → Costa, «tierra» → Sierra y «medio» → Médico. Se reemplazó la lista por una regla: a menor longitud, menos cambios admitidos. Lo que queda sin leer va al clasificador.
+- **La oferta de una persona duraba 30 minutos:** un «sí» a cualquier otra cosa derivaba. Ahora solo vale para el mensaje siguiente.
+- **Insistir en agendar derivaba** a la tercera vez, por contar como respuesta equivocada.
+
+**Trampa de `verify:n8n`.** Dos reglas §78 buscaban `'booking_unreachable']` y `routeChangedLine, transitionLine` literalmente, y fallaron al ampliar esas líneas. Fallaban por cómo estaban escritas, no por el comportamiento. Una regla de verificación debe buscar lo que importa, no la forma exacta.
+
+**Comprobado en vivo, sin modelo:** 22 mensajes directos al motor en una conversación ficticia de Prodeseg Test, con 0 avisos al equipo, el nombre guardado bien y sin restos en la base: `docs/qa/evidencia_mapa_conversacion_2026-11-05/fase1_motor_vivo.txt`. Con el código anterior fallaban 26 pruebas: `fase1_pruebas_en_rojo_antes_de_corregir.txt`, misma carpeta.
+
+**Desplegado:** `qualification-runtime-api` v40, y citas y reuniones sin cambios en el número de nodos (189 y 191). Commit `54fc655`.

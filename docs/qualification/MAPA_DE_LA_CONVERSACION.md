@@ -1,0 +1,131 @@
+# Mapa de la conversación
+
+| | |
+|---|---|
+| **Versión** | 1.0 |
+| **Fecha** | 2026-11-05 |
+| **Alcance** | Todos los negocios, citas y reuniones. Motor de calificación y nodos directos de n8n |
+| **Dónde se comprueba** | `tests/conversation/matrix.test.mjs`, dentro de `npm run check`. Sin modelo y sin costo |
+| **Relacionado** | [Manual del asistente](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) · [Contrato conversacional](../qa/CONTRATO_CONVERSACIONAL.md) · `N8N_WORKFLOW.md` §79 |
+
+## Para qué sirve
+
+El objetivo del asistente es **llegar a la cita o reunión por el camino que el negocio configuró**. Este documento dice qué hace con cada mensaje en cada etapa. Si cambias algo de esto, cámbialo aquí y en la tabla de la prueba.
+
+Existe porque los fallos aparecían de uno en uno: nadie había escrito «hola» en la Pregunta 2 de PRODESEG, y elegía Seguro de Hogar. Al recorrer todas las etapas con todo lo que un cliente escribe, salieron de golpe. Ahora **cada etapa × cada tipo de mensaje × cada negocio** es una prueba, y una combinación sin decisión hace fallar `npm run check`.
+
+## Cómo se lee un mensaje
+
+Primero se identifica qué quiso decir el cliente, sin modelo (`classifyVisitorMessage`, `supabase/functions/_shared/visitor-message.ts`). Luego la etapa decide qué hacer.
+
+| Tipo | Ejemplos |
+|---|---|
+| Saludo | «hola», «buenas tardes», «hola, qué tal» |
+| Acuse | «gracias», «ok», «listo», 👍, «ok, gracias por la información» |
+| Rechaza a la persona | «no quiero un asesor», «prefiero seguir por aquí» |
+| Gestiona una reserva | «quiero cancelar mi cita», «quiero cambiar la hora», «reagendar» |
+| No le interesa | «no me interesa», «no gracias», «solo preguntaba», «ya no quiero nada» |
+| Lo deja para después | «después», «lo voy a pensar», «ahora no puedo», «hasta luego», «no» |
+| Objeción | «está muy caro», «no tengo presupuesto» |
+| Se adelanta con un dato | «Ana Pérez», «me llamo Ana», un teléfono, un correo, «el martes a las 10» |
+| Cualquier otra cosa | Lo único que puede contar como respuesta equivocada |
+
+También se reconocen fuera de ese módulo: pedir agendar (`wantsToBook`), una duda o queja **sin nada más en el mensaje** (`standsAloneAsDoubt`), no entender (`looksLikeConfusion`), pedir una persona (`classifyGlobalConversationIntent`) y una pregunta (`looksLikeInformationRequest`).
+
+**La opción del negocio siempre gana.** Si el cliente escribe el número, el texto exacto o el emoji de una opción, es su respuesta, aunque esa opción se llame «No me interesa» o «Después». «Sí» y «no» eligen la única opción que empieza con esa palabra («Sí, quiero», «No tengo seguro»). Igual con una sola palabra que aparece en una opción: «persona» responde a «Persona natural», y pide una persona si ninguna opción la lleva.
+
+## Qué hace en cada etapa
+
+| Mensaje | Pregunta con opciones | Pregunta abierta | Faltan datos | Derivado |
+|---|---|---|---|---|
+| Saludo | Repite la pregunta | Repite la pregunta | Vuelve a pedir el dato | Responde |
+| Acuse | Repite la pregunta | Repite la pregunta. «Sí» es respuesta | Vuelve a pedir el dato | Responde |
+| Rechaza a la persona | Repite la pregunta | Repite la pregunta | Vuelve a pedir el dato | Retoma |
+| No le interesa | Cierra | Cierra | Cierra, salvo que rechace dar ese dato | Cierra |
+| Lo deja para después | No insiste | No insiste. «No» es respuesta | No insiste, salvo que rechace dar ese dato | No insiste |
+| Objeción | Responde y repite | Es la respuesta | Responde y vuelve a pedir | Responde |
+| Se adelanta con un dato | Repite la pregunta | Es la respuesta | Es el dato | Responde |
+| Gestiona una reserva | «No veo reservas» y repite | «No veo reservas» y repite | «No veo reservas» y vuelve a pedir | «No veo reservas» |
+| Pide agendar | La guarda y repite | Repite la pregunta | Vuelve a pedir el dato | Retoma |
+| Duda o queja sola | Ofrece una persona | Ofrece una persona | Ofrece una persona | Responde |
+| No entiende | Explica la pregunta | Explica la pregunta | Ofrece una persona | Responde |
+| Pide una persona | Deriva | Deriva | Deriva | «Ya le avisé» |
+| Pregunta | Responde y repite | Responde y repite | Responde y vuelve a pedir | Responde |
+| Otra cosa | Reformula, luego al destino configurado | Es la respuesta | La lee como el dato | Responde |
+
+**Ninguna de estas salidas gasta intentos ni cambia lo ya respondido, salvo «Otra cosa» en una pregunta con opciones.** Solo ahí cuenta como intento fallido.
+
+Con reserva activa en esa conversación, gestionarla pasa al asistente normal, que lleva la cancelación y el cambio de hora. Mientras elige horario sin reservar todavía, «cambiar la hora» sigue siendo parte de esa conversación y lo atiende el modelo.
+
+### Qué responde en cada salida
+
+| Salida | Texto |
+|---|---|
+| Saludo | ¡Hola! 😊 Con gusto seguimos. *(y el paso pendiente)* |
+| Acuse | Con gusto. Para continuar: *(y el paso pendiente)* |
+| Se adelanta con un dato | Gracias. Primero, para orientarle mejor: *(y la pregunta)* |
+| Rechaza a la persona | De acuerdo, seguimos por aquí. *(y el paso pendiente)* |
+| Pide agendar, en una pregunta abierta o en los datos | Con gusto le ayudo a agendar. Primero: *(y el paso pendiente)* |
+| No le interesa | La plantilla `PLANTILLA_NO_INTERES` del negocio. Si no existe: «Apreciamos mucho su tiempo. Si en otra ocasión…» |
+| Lo deja para después | Sin problema. Cuando guste, aquí estaré para seguir con usted. |
+| Gestiona sin reserva | No veo ninguna reserva registrada en esta conversación. *(y el paso pendiente)* |
+| Queja | Disculpe las molestias. Si prefiere que una persona de nuestro equipo continúe con usted, ¿desea que le avise? |
+| Duda | Con gusto le ayudo a aclararlo. Si prefiere que una persona… |
+
+## Cuándo se da por descartado
+
+Solo en tres casos, y siempre puede volver:
+
+1. **El cliente dice que no le interesa.** Queda `desinteresado`, salvo que ya haya una persona avisada (`tiene_dudas`) o una cita (`cita_agendada`). No recibe recordatorios, porque esa etiqueta no entra en la campaña de seguimiento.
+2. **Eligió una opción que el negocio configuró para descartar.**
+3. **Una persona lo cierra.**
+
+Un error del asistente nunca descarta a nadie. Si vuelve después de decir que no le interesa, sigue donde iba: nada de lo que respondió se borra, y si califica la etiqueta avanza como siempre.
+
+## Cuándo pasa a una persona
+
+- Si la pide, en cualquier etapa. Una frase («quiero hablar con alguien») o la palabra sola («persona»).
+- Si acepta la oferta, y solo en el mensaje siguiente a esa oferta. Un «sí» más adelante ya contesta otra cosa.
+- Si eligió una opción configurada para derivar.
+- Tras dos respuestas sin relación, cuando el negocio no configuró otro destino. **Si lo configuró, se respeta:** seguir con otra pregunta, calificar o descartar. Una pregunta bloqueante nunca se salta. Hasta el 2026-11-05 este ajuste no se aplicaba y siempre derivaba.
+
+## Errores de escritura
+
+El motor corrige sin modelo. Cuanto más corta la palabra, menos cambios admite, porque con una sola letra se forma otra palabra real.
+
+| Largo | Qué admite | Ejemplos |
+|---|---|---|
+| 4 o menos | Solo el principio de la palabra | «hoga» → Hogar. «hola» y «hora» ya no eligen Hogar, ni «cosa» elige Costa |
+| 5 | Dos letras cambiadas de lugar | «hogra» → Hogar. «medio» no es Médico ni «costo» es Costa |
+| 6 | También una letra de más o de menos | «meidco» → Médico. «tierra» no es Sierra |
+| 7 | Cualquier cambio de una letra | «vehciul» → Vehicular |
+| 8 o más | Dos cambios | «veicular» → Vehicular |
+
+El mismo término en otro género siempre vale («médica» → Médico). **Lo que se queda sin leer va al clasificador,** que cuesta una fracción de centavo y solo cuenta si responde con confianza alta. Nunca se elige por parecido dudoso.
+
+En una frase, una palabra de una opción de varias palabras no basta si el mensaje tiene más de dos palabras con contenido: «ayer tuve un accidente con mi carro» no elige Accidentes Personales. Eso también lo lee el clasificador.
+
+## Cómo se prueba
+
+```sh
+npm run test:conversation      # incluye matrix.test.mjs
+```
+
+| Prueba | Qué comprueba |
+|---|---|
+| `el mapa tiene una decisión para cada etapa y cada tipo de mensaje` | Falta una celda: falla |
+| `cada frase de la tabla es de verdad de su tipo` | Las frases de la prueba siguen clasificándose como se dice |
+| `<flujo> · <negocio> · <etapa> × <tipo>` | Lo que dice la tabla, con los árboles publicados de cada negocio |
+| `las palabras de todos los días no eligen una opción de ningún negocio` | Más de 150 palabras comunes contra cada opción de cada árbol |
+
+**Si agregas una etapa o un tipo de mensaje,** la prueba te obliga a decidir qué pasa en cada combinación. Si una frase real se clasifica mal, agrégala a la lista del tipo correcto y a `tests/conversation/units.test.mjs`.
+
+**Antes de agregar una frase a una lista, piensa en quién más la escribe.** «No funciona» dicho a secas es una queja, y «mi sistema no funciona» es lo que el cliente necesita. Por eso las quejas solo cuentan si son el mensaje completo.
+
+## Límites conocidos
+
+- **El reconocimiento es en español.** Un mensaje en otro idioma se trata como «Cualquier otra cosa» y lo lee el clasificador.
+- **Las listas de frases nunca cubren todo.** Lo que no se reconoce cuenta como respuesta que no encaja: nunca elige por el cliente.
+- **Los textos libres los redacta el modelo.** Esta prueba comprueba lo que decide el código, no lo que escribe el modelo. Para eso sigue la batería en vivo.
+- **El simulador no cubre** la captura temprana del nombre, la lectura real de los datos ni la reserva. La captura temprana se comprobó en vivo contra el motor: `docs/qa/evidencia_mapa_conversacion_2026-11-05/fase1_motor_vivo.txt`.
+- **El mensaje no se guarda en los turnos `ask`.** Por eso no se puede saber si estos fallos ya les pasaron a clientes reales.

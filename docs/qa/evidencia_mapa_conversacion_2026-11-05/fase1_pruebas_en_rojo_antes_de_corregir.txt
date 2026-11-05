@@ -1,0 +1,511 @@
+✔ una reunión confirmada con la fecha en palabras se guarda, aunque el negocio no tenga correo (67.7873ms)
+✖ citas: PRODESEG, un «hola» en la Pregunta 2 no elige Seguro de Hogar (55.4833ms)
+✖ citas: palabras comunes no eligen una opción por parecerse (8.6334ms)
+✖ citas: «los dos» no elige la opción 2, y una opción de varias palabras no se elige por una sola en una frase larga (7.5613ms)
+✔ citas: los errores de escritura de verdad se siguen entendiendo (20.5657ms)
+✖ citas: «persona» a secas pide una persona, no «Accidentes Personales» (6.5078ms)
+✖ citas: «para otra persona» es una respuesta, no pedir una persona (4.576ms)
+✖ citas: una pregunta de texto libre no guarda como respuesta lo que no lo es (5.8541ms)
+✖ citas: «no quiero un asesor» no deriva ni avisa al equipo (1.3444ms)
+✖ citas: «quiero cancelar mi cita» no se lee como pedir una cita (9.4325ms)
+✖ citas: lo que no es una respuesta nunca deriva ni gasta intentos (18.6583ms)
+✔ citas: dos respuestas de verdad ajenas sí derivan (10.4945ms)
+✖ citas: «no me interesa» cierra con la plantilla, sin derivar ni perder el lugar (4.6785ms)
+✖ citas: «lo voy a pensar» no insiste ni descarta (5.5765ms)
+✖ citas: una queja o «tengo dudas» ofrece una persona, sin derivar sola (1.9598ms)
+✔ citas: la opción con ese texto exacto gana sobre lo que parece (5.7584ms)
+✖ citas: si la respuesta no encaja, va al destino que configuró el negocio (10.4108ms)
+✔ citas: la reserva guarda el producto que el cliente eligió, no el que redactó el modelo (47.2683ms)
+✔ citas: conversación 8 de PRODESEG (2026-11-04), con el modelo eligiendo mal (12.946ms)
+✔ citas: conversación 8 completa: cambiar de producto durante los datos cambia la ruta (13.6789ms)
+✔ citas: pedir una persona durante los datos deriva de verdad, y pedir agendar vuelve a los datos (21.2738ms)
+✔ citas: PRODESEG, pedir una persona durante los datos conserva la ruta y tiene tope (4.93ms)
+✔ citas: PRODESEG, lo que no cambia de ruta durante los datos (19.5437ms)
+✔ citas: PRODESEG, formas de cambiar de idea (15.5949ms)
+✔ citas: PRODESEG, cambiar de idea también en una pregunta y hacia una opción que deriva (7.4106ms)
+✔ citas: PRODESEG, cambiar de idea tiene tope y nunca entra en bucle (4.2826ms)
+✔ citas: «Quiero cotizar un seguro médico» llega directo a la Pregunta 4 de PRODESEG (2.3242ms)
+✔ citas: PRODESEG, lo mencionado antes se usa al llegar a la pregunta (3.9991ms)
+✔ citas: PRODESEG, tras elegir asesoría, «Quiero agendar» no vuelve a la pregunta muerta (§72) (6.6424ms)
+✔ citas: PRODESEG, «estoy buscando un seguro» no significa «No estoy seguro» (1.9807ms)
+✔ citas: conversación 7 de PRODESEG: «Quiero un seguro de auto» no elige por el cliente (7.5163ms)
+✔ citas: Test 100: «Recibir notificaciones por correo» no agenda solo (8.1558ms)
+✔ citas: Test 100: un «2» a la bienvenida no deriva (conversación 11) (1.6851ms)
+✔ citas: Test 100: tras derivar, «quiero agendar una cita» pasa a los datos (conversación 11, §72) (1.2797ms)
+✔ citas: pedir una persona no se deshace con solo nombrar una opción (2.7339ms)
+✖ reuniones: PRODESEG, un «hola» en la Pregunta 2 no elige Seguro de Hogar (17.8774ms)
+✖ reuniones: palabras comunes no eligen una opción por parecerse (3.8739ms)
+✖ reuniones: «los dos» no elige la opción 2, y una opción de varias palabras no se elige por una sola en una frase larga (2.0283ms)
+✔ reuniones: los errores de escritura de verdad se siguen entendiendo (12.2158ms)
+✖ reuniones: «persona» a secas pide una persona, no «Accidentes Personales» (3.4852ms)
+✖ reuniones: «para otra persona» es una respuesta, no pedir una persona (4.6009ms)
+✖ reuniones: una pregunta de texto libre no guarda como respuesta lo que no lo es (1.0864ms)
+✖ reuniones: «no quiero un asesor» no deriva ni avisa al equipo (0.6293ms)
+✖ reuniones: «quiero cancelar mi cita» no se lee como pedir una cita (5.6733ms)
+✖ reuniones: lo que no es una respuesta nunca deriva ni gasta intentos (8.6876ms)
+✔ reuniones: dos respuestas de verdad ajenas sí derivan (8.5545ms)
+✖ reuniones: «no me interesa» cierra con la plantilla, sin derivar ni perder el lugar (3.1894ms)
+✖ reuniones: «lo voy a pensar» no insiste ni descarta (3.0028ms)
+✖ reuniones: una queja o «tengo dudas» ofrece una persona, sin derivar sola (1.86ms)
+✔ reuniones: la opción con ese texto exacto gana sobre lo que parece (5.6925ms)
+✖ reuniones: si la respuesta no encaja, va al destino que configuró el negocio (9.9393ms)
+✔ reuniones: la reserva guarda el producto que el cliente eligió, no el que redactó el modelo (49.2556ms)
+✔ reuniones: conversación 8 de PRODESEG (2026-11-04), con el modelo eligiendo mal (10.5229ms)
+✔ reuniones: conversación 8 completa: cambiar de producto durante los datos cambia la ruta (16.6156ms)
+✔ reuniones: pedir una persona durante los datos deriva de verdad, y pedir agendar vuelve a los datos (15.3171ms)
+✔ reuniones: PRODESEG, pedir una persona durante los datos conserva la ruta y tiene tope (3.9314ms)
+✔ reuniones: PRODESEG, lo que no cambia de ruta durante los datos (21.0402ms)
+✔ reuniones: PRODESEG, formas de cambiar de idea (14.7739ms)
+✔ reuniones: PRODESEG, cambiar de idea también en una pregunta y hacia una opción que deriva (7.0798ms)
+✔ reuniones: PRODESEG, cambiar de idea tiene tope y nunca entra en bucle (4.6385ms)
+✔ reuniones: «Quiero cotizar un seguro médico» llega directo a la Pregunta 4 de PRODESEG (3.6606ms)
+✔ reuniones: PRODESEG, lo mencionado antes se usa al llegar a la pregunta (4.9975ms)
+✔ reuniones: PRODESEG, tras elegir asesoría, «Quiero agendar» no vuelve a la pregunta muerta (§72) (4.0755ms)
+✔ reuniones: PRODESEG, «estoy buscando un seguro» no significa «No estoy seguro» (1.9821ms)
+✔ reuniones: conversación 7 de PRODESEG: «Quiero un seguro de auto» no elige por el cliente (8.2948ms)
+✔ reuniones: Test 100: «Recibir notificaciones por correo» no agenda solo (4.1856ms)
+✔ reuniones: Test 100: un «2» a la bienvenida no deriva (conversación 11) (0.9288ms)
+✔ reuniones: Test 100: tras derivar, «quiero agendar una cita» pasa a los datos (conversación 11, §72) (1.1104ms)
+✔ reuniones: pedir una persona no se deshace con solo nombrar una opción (4.515ms)
+ℹ tests 69
+ℹ suites 0
+ℹ pass 43
+ℹ fail 26
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 763.2129
+
+✖ failing tests:
+
+test at tests\conversation\goldens.test.mjs:52:5
+✖ citas: PRODESEG, un «hola» en la Pregunta 2 no elige Seguro de Hogar (55.4833ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'qualified'
+  - 'active'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:57:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'qualified',
+    expected: 'active',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:63:5
+✖ citas: palabras comunes no eligen una opción por parecerse (8.6334ms)
+  AssertionError [ERR_ASSERTION]: quiero cambiar la hora
+  + actual - expected
+  
+  + 'Seguro de Hogar'
+  - undefined
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:68:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'Seguro de Hogar',
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:80:5
+✖ citas: «los dos» no elige la opción 2, y una opción de varias palabras no se elige por una sola en una frase larga (7.5613ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      'intencion_principal',
+  +   'seguro_cotizacion'
+    ]
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:84:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:101:5
+✖ citas: «persona» a secas pide una persona, no «Accidentes Personales» (6.5078ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'ask_field'
+  - 'handoff'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:105:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'ask_field',
+    expected: 'handoff',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:110:5
+✖ citas: «para otra persona» es una respuesta, no pedir una persona (4.576ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'handoff'
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:114:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'handoff',
+    expected: 'handoff',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:118:5
+✖ citas: una pregunta de texto libre no guarda como respuesta lo que no lo es (5.8541ms)
+  AssertionError [ERR_ASSERTION]: hola
+  + actual - expected
+  
+  + 'pregunta_3'
+  - 'pregunta_2'
+              ^
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:125:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'pregunta_3',
+    expected: 'pregunta_2',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:137:5
+✖ citas: «no quiero un asesor» no deriva ni avisa al equipo (1.3444ms)
+  AssertionError [ERR_ASSERTION]:  no quiero un asesor
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:143:24)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'handoff',
+    expected: 'handoff',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:149:5
+✖ citas: «quiero cancelar mi cita» no se lee como pedir una cita (9.4325ms)
+  AssertionError [ERR_ASSERTION]: Quiero empezar con esto
+  + actual - expected
+  
+  + 'clarify'
+  - 'no_booking_to_manage'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:155:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'clarify',
+    expected: 'no_booking_to_manage',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:162:5
+✖ citas: lo que no es una respuesta nunca deriva ni gasta intentos (18.6583ms)
+  AssertionError [ERR_ASSERTION]: gracias
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:171:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'handoff',
+    expected: 'handoff',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:185:5
+✖ citas: «no me interesa» cierra con la plantilla, sin derivar ni perder el lugar (4.6785ms)
+  Error: Este turno no debería llegar al modelo.
+      at none (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:49:25)
+      at askModel (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:82:65)
+      at Object.interpretQualifyingMessage (C:\TRABAJO SIMPLIA\repositorios simplia.social\simplia-leads-project\supabase\functions\_shared\qualification-turn-policy.ts:100:24)
+      at advance (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:144:33)
+      at Object.send (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:163:35)
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:188:43)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+
+test at tests\conversation\goldens.test.mjs:197:5
+✖ citas: «lo voy a pensar» no insiste ni descarta (5.5765ms)
+  Error: Este turno no debería llegar al modelo.
+      at none (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:49:25)
+      at askModel (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:82:65)
+      at Object.interpretQualifyingMessage (C:\TRABAJO SIMPLIA\repositorios simplia.social\simplia-leads-project\supabase\functions\_shared\qualification-turn-policy.ts:100:24)
+      at advance (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:144:33)
+      at Object.send (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:163:35)
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:200:42)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+
+test at tests\conversation\goldens.test.mjs:207:5
+✖ citas: una queja o «tengo dudas» ofrece una persona, sin derivar sola (1.9598ms)
+  Error: Este turno no debería llegar al modelo.
+      at none (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:49:25)
+      at askModel (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:82:65)
+      at Object.interpretQualifyingMessage (C:\TRABAJO SIMPLIA\repositorios simplia.social\simplia-leads-project\supabase\functions\_shared\qualification-turn-policy.ts:100:24)
+      at advance (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:144:33)
+      at Object.send (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:163:35)
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:211:46)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+
+test at tests\conversation\goldens.test.mjs:232:5
+✖ citas: si la respuesta no encaja, va al destino que configuró el negocio (10.4108ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'handoff'
+  - 'active'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:242:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'handoff',
+    expected: 'active',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:52:5
+✖ reuniones: PRODESEG, un «hola» en la Pregunta 2 no elige Seguro de Hogar (17.8774ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'qualified'
+  - 'active'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:57:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'qualified',
+    expected: 'active',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:63:5
+✖ reuniones: palabras comunes no eligen una opción por parecerse (3.8739ms)
+  AssertionError [ERR_ASSERTION]: quiero cambiar la hora
+  + actual - expected
+  
+  + 'Seguro de Hogar'
+  - undefined
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:68:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'Seguro de Hogar',
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:80:5
+✖ reuniones: «los dos» no elige la opción 2, y una opción de varias palabras no se elige por una sola en una frase larga (2.0283ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      'intencion_principal',
+  +   'seguro_cotizacion'
+    ]
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:84:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:101:5
+✖ reuniones: «persona» a secas pide una persona, no «Accidentes Personales» (3.4852ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'ask_field'
+  - 'handoff'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:105:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'ask_field',
+    expected: 'handoff',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:110:5
+✖ reuniones: «para otra persona» es una respuesta, no pedir una persona (4.6009ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'handoff'
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:114:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'handoff',
+    expected: 'handoff',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:118:5
+✖ reuniones: una pregunta de texto libre no guarda como respuesta lo que no lo es (1.0864ms)
+  AssertionError [ERR_ASSERTION]: hola
+  + actual - expected
+  
+  + 'pregunta_3'
+  - 'pregunta_2'
+              ^
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:125:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'pregunta_3',
+    expected: 'pregunta_2',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:137:5
+✖ reuniones: «no quiero un asesor» no deriva ni avisa al equipo (0.6293ms)
+  AssertionError [ERR_ASSERTION]:  no quiero un asesor
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:143:24)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'handoff',
+    expected: 'handoff',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:149:5
+✖ reuniones: «quiero cancelar mi cita» no se lee como pedir una cita (5.6733ms)
+  AssertionError [ERR_ASSERTION]: Quiero empezar con esto
+  + actual - expected
+  
+  + 'clarify'
+  - 'no_booking_to_manage'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:155:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'clarify',
+    expected: 'no_booking_to_manage',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:162:5
+✖ reuniones: lo que no es una respuesta nunca deriva ni gasta intentos (8.6876ms)
+  AssertionError [ERR_ASSERTION]: gracias
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:171:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'handoff',
+    expected: 'handoff',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\conversation\goldens.test.mjs:185:5
+✖ reuniones: «no me interesa» cierra con la plantilla, sin derivar ni perder el lugar (3.1894ms)
+  Error: Este turno no debería llegar al modelo.
+      at none (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:49:25)
+      at askModel (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:82:65)
+      at Object.interpretQualifyingMessage (C:\TRABAJO SIMPLIA\repositorios simplia.social\simplia-leads-project\supabase\functions\_shared\qualification-turn-policy.ts:100:24)
+      at advance (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:144:33)
+      at Object.send (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:163:35)
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:188:43)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+
+test at tests\conversation\goldens.test.mjs:197:5
+✖ reuniones: «lo voy a pensar» no insiste ni descarta (3.0028ms)
+  Error: Este turno no debería llegar al modelo.
+      at none (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:49:25)
+      at askModel (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:82:65)
+      at Object.interpretQualifyingMessage (C:\TRABAJO SIMPLIA\repositorios simplia.social\simplia-leads-project\supabase\functions\_shared\qualification-turn-policy.ts:100:24)
+      at advance (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:144:33)
+      at Object.send (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:163:35)
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:200:42)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+
+test at tests\conversation\goldens.test.mjs:207:5
+✖ reuniones: una queja o «tengo dudas» ofrece una persona, sin derivar sola (1.86ms)
+  Error: Este turno no debería llegar al modelo.
+      at none (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:49:25)
+      at askModel (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:82:65)
+      at Object.interpretQualifyingMessage (C:\TRABAJO SIMPLIA\repositorios simplia.social\simplia-leads-project\supabase\functions\_shared\qualification-turn-policy.ts:100:24)
+      at advance (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:144:33)
+      at Object.send (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/simulator.mjs:163:35)
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:211:46)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+
+test at tests\conversation\goldens.test.mjs:232:5
+✖ reuniones: si la respuesta no encaja, va al destino que configuró el negocio (9.9393ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'handoff'
+  - 'active'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/conversation/goldens.test.mjs:242:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'handoff',
+    expected: 'active',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

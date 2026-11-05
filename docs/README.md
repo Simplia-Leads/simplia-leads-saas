@@ -204,6 +204,7 @@ El análisis completo vive en `business/` (SL-PMO-016/017/018). Los `.docx` se r
 | Documento | Qué es | Estado |
 |---|---|---|
 | `MANUAL_DEL_ASISTENTE_DE_VENTAS.md` | **Referencia vigente de cómo actúa hoy el asistente**, de punta a punta y para todos los negocios: qué resuelve el código y qué el modelo, la bienvenida (solo para aperturas sin tema), los datos iniciales, las preguntas filtro, el catálogo (lista con nombre + precio y la ficha de cada producto), la agenda (horarios libres calculados en código), qué pasa tras agendar y al cancelar, la derivación, las etiquetas, la identidad, los emojis, el estado por negocio, cómo se prueba y dónde está cada pieza | 🟢 |
+| `MAPA_DE_LA_CONVERSACION.md` | **Qué hace el asistente con cada tipo de mensaje en cada etapa**, cuándo descarta, cuándo deriva y cómo corrige errores de escritura. Lo comprueba `tests/conversation/matrix.test.mjs`: una combinación sin decisión falla | 🟢 |
 | `CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md` | Historial y evidencia de los cambios del 13-14 oct: causas, correcciones y resultados de la QA en vivo, con la lista de conversaciones de prueba que quedaron en Chatwoot | 🟢 |
 | `ROLLOUT.md` | Activación y reversión del motor por negocio (`qualification_runtime_rollouts`) | 🟢 |
 | `COMPARATIVA_MODELOS_2026-11-04.md` | `gpt-4.1-mini` contra `gpt-6-luna`, con el prompt y el árbol real de PRODESEG: aciertos, latencia, costo y decisión. |
