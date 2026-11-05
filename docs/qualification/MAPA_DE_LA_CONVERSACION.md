@@ -36,26 +36,69 @@ También se reconocen fuera de ese módulo: pedir agendar (`wantsToBook`), una d
 
 ## Qué hace en cada etapa
 
-| Mensaje | Pregunta con opciones | Pregunta abierta | Faltan datos | Derivado |
-|---|---|---|---|---|
-| Saludo | Repite la pregunta | Repite la pregunta | Vuelve a pedir el dato | Responde |
-| Acuse | Repite la pregunta | Repite la pregunta. «Sí» es respuesta | Vuelve a pedir el dato | Responde |
-| Rechaza a la persona | Repite la pregunta | Repite la pregunta | Vuelve a pedir el dato | Retoma |
-| No le interesa | Cierra | Cierra | Cierra, salvo que rechace dar ese dato | Cierra |
-| Lo deja para después | No insiste | No insiste. «No» es respuesta | No insiste, salvo que rechace dar ese dato | No insiste |
-| Objeción | Responde y repite | Es la respuesta | Responde y vuelve a pedir | Responde |
-| Se adelanta con un dato | Repite la pregunta | Es la respuesta | Es el dato | Responde |
-| Gestiona una reserva | «No veo reservas» y repite | «No veo reservas» y repite | «No veo reservas» y vuelve a pedir | «No veo reservas» |
-| Pide agendar | La guarda y repite | Repite la pregunta | Vuelve a pedir el dato | Retoma |
-| Duda o queja sola | Ofrece una persona | Ofrece una persona | Ofrece una persona | Responde |
-| No entiende | Explica la pregunta | Explica la pregunta | Ofrece una persona | Responde |
-| Pide una persona | Deriva | Deriva | Deriva | «Ya le avisé» |
-| Pregunta | Responde y repite | Responde y repite | Responde y vuelve a pedir | Responde |
-| Otra cosa | Reformula, luego al destino configurado | Es la respuesta | La lee como el dato | Responde |
+| Mensaje | Pregunta con opciones | Pregunta abierta | Faltan datos | Derivado | Descartado | Ya reservó |
+|---|---|---|---|---|---|---|
+| Saludo | Repite la pregunta | Repite la pregunta | Vuelve a pedir el dato | Responde | Responde | Asistente normal |
+| Acuse | Repite la pregunta | Repite la pregunta. «Sí» es respuesta | Vuelve a pedir el dato | Responde | Responde | Asistente normal |
+| Rechaza a la persona | Repite la pregunta | Repite la pregunta | Vuelve a pedir el dato | Retoma | Responde | Asistente normal |
+| No le interesa | Cierra | Cierra | Cierra, salvo que rechace dar ese dato | Cierra | Cierra | Asistente normal |
+| Lo deja para después | No insiste | No insiste. «No» es respuesta | No insiste, salvo que rechace dar ese dato | No insiste | No insiste | Asistente normal |
+| Objeción | Responde y repite | Es la respuesta | Responde y vuelve a pedir | Responde | Responde | Asistente normal |
+| Se adelanta con un dato | Lo guarda y repite | Es la respuesta | Es el dato | Lo guarda y responde | Lo guarda y responde | Asistente normal |
+| Gestiona una reserva | «No veo reservas» y repite | «No veo reservas» y repite | «No veo reservas» y vuelve a pedir | «No veo reservas» | «No veo reservas» | Asistente normal |
+| Pide agendar | La guarda y repite | Repite la pregunta | Vuelve a pedir el dato | Retoma | Retoma si hay camino | Solicitud nueva |
+| Pide algo concreto | Sigue esa ruta | Sigue esa ruta | Sigue esa ruta | Retoma por esa ruta | Retoma por esa ruta | Solicitud nueva |
+| Nombra una opción suelta | La guarda, o es la respuesta | Es la respuesta | La lee como el dato | La guarda. Retoma si no pidió una persona | Retoma | Asistente normal |
+| Duda o queja sola | Ofrece una persona | Ofrece una persona | Ofrece una persona | Responde | Ofrece una persona | Ofrece una persona |
+| No entiende | Explica la pregunta | Explica la pregunta | Ofrece una persona | Responde | Ofrece una persona | Ofrece una persona |
+| Pide una persona | Deriva | Deriva | Deriva | «Ya le avisé» | Deriva | Solicitud nueva y deriva |
+| Pregunta | Responde y repite | Responde y repite | Responde y vuelve a pedir | Responde | Responde | Asistente normal |
+| Otra cosa | Reformula, luego al destino configurado | Es la respuesta | La lee como el dato | Responde | Responde | Asistente normal |
 
 **Ninguna de estas salidas gasta intentos ni cambia lo ya respondido, salvo «Otra cosa» en una pregunta con opciones.** Solo ahí cuenta como intento fallido.
 
 Con reserva activa en esa conversación, gestionarla pasa al asistente normal, que lleva la cancelación y el cambio de hora. Mientras elige horario sin reservar todavía, «cambiar la hora» sigue siendo parte de esa conversación y lo atiende el modelo.
+
+## Retomar
+
+Todo vuelve al camino que lleva a agendar, sin bucles.
+
+| Situación | Qué retoma | A dónde vuelve |
+|---|---|---|
+| Pidió una persona | Pedir agendar, un deseo claro («quiero un seguro médico») o rechazar a la persona | A la última pregunta que sí lleva a agendar |
+| Derivado por una opción o por no encajar | También una opción suelta de esa ruta | Igual |
+| Pidió una persona durante los datos | Pedir agendar | A los datos, sin repetir preguntas. Si pide otro producto, a esa ruta |
+| Descartado por una opción | Pedir agendar o nombrar otra opción | Igual. Si ninguna lleva a agendar, responde sin prometer nada: nadie fue avisado |
+
+- **Nunca elige por el cliente:** si falta saber si cotiza o quiere asesoría, lo pregunta. Lo que ya nombró se usa al llegar a esa pregunta, y no se le pregunta otra vez.
+- **Dos veces como máximo por solicitud.** Después, o si ninguna respuesta lleva a agendar, el equipo coordina por el chat.
+- **Se le dice que puede:** el aviso de derivación agrega «Si prefiere agendar ahora mismo, dígamelo y seguimos por aquí» solo si es cierto (`canResumeBooking`).
+- **Sin otro correo:** el aviso al equipo sale una sola vez por solicitud.
+
+## Después de reservar
+
+Cancelar, cambiar la hora y las preguntas siguen con el asistente normal. **Pedir agendar o pedir otro producto abren una solicitud nueva,** que pasa por las preguntas de esa ruta (`planAfterBooking`). Antes el modelo podía crear otra reunión sin preguntas ni datos.
+
+La solicitud nueva **solo hereda los datos generales:** nombre, teléfono, correo y ciudad. Lo que aplicaba a esa ruta (una placa, unas edades) es de la reserva anterior.
+
+«Ya tengo mi cita agendada» o «¿a qué hora es mi reunión?» hablan de la que ya tiene: no abren nada.
+
+## Datos que el cliente da antes de tiempo
+
+Se guardan y no se le vuelven a pedir (`extractHeldValues`). Solo lo que no puede ser otra cosa:
+
+| Dato | Se guarda si | No se guarda |
+|---|---|---|
+| Correo | Aparece en el mensaje | |
+| Teléfono | Va solo en su parte del mensaje, o el mensaje dice que es un teléfono | «Mi presupuesto es 1500000» |
+| Nombre | Se presenta: «soy Ana Pérez», «me llamo Ana Pérez» | «Ana Pérez» a secas, porque «Toyota Corolla» también lo parece. «Soy de Quito», «soy abogado» |
+| Solo el nombre de pila | «Soy Ana», con mayúscula: después solo se le pide el apellido | «soy abogado», en minúscula |
+
+Solo se guardan los datos que ese negocio pide, y solo si son válidos. En una pregunta abierta no se guarda nada, porque ese mensaje es la respuesta.
+
+**Todo en un mensaje:** «Soy Ana Pérez, 0991234567, ana@correo.com, quiero cotizar un seguro vehicular» guarda los tres datos, responde las preguntas que pueda y pide solo lo que falta. Lo que quiere el cliente se lee sin sus datos (`withoutHeldValues`), porque si no ocupaban el lugar de «quiero cotizar» y no se elegía nada.
+
+La fecha que pide no se guarda aparte: el modelo la ve en el historial al ofrecer horarios.
 
 ### Qué responde en cada salida
 
@@ -127,5 +170,5 @@ npm run test:conversation      # incluye matrix.test.mjs
 - **El reconocimiento es en español.** Un mensaje en otro idioma se trata como «Cualquier otra cosa» y lo lee el clasificador.
 - **Las listas de frases nunca cubren todo.** Lo que no se reconoce cuenta como respuesta que no encaja: nunca elige por el cliente.
 - **Los textos libres los redacta el modelo.** Esta prueba comprueba lo que decide el código, no lo que escribe el modelo. Para eso sigue la batería en vivo.
-- **El simulador no cubre** la captura temprana del nombre, la lectura real de los datos ni la reserva. La captura temprana se comprobó en vivo contra el motor: `docs/qa/evidencia_mapa_conversacion_2026-11-05/fase1_motor_vivo.txt`.
+- **El simulador no cubre** la captura temprana del nombre ni la lectura real de los datos, que usa el modelo. Se comprobó en vivo contra el motor: `docs/qa/evidencia_mapa_conversacion_2026-11-05/`.
 - **El mensaje no se guarda en los turnos `ask`.** Por eso no se puede saber si estos fallos ya les pasaron a clientes reales.

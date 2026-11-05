@@ -1868,3 +1868,5 @@ visto y sin cambiar.
 Tras corregir la conversación 8 de PRODESEG, se recorrió cada etapa con todo lo que un cliente escribe. Salieron fallos más graves que los conocidos: «hola» en la Pregunta 2 elegía Seguro de Hogar, dos «gracias» derivaban y mandaban correo, y una pregunta abierta guardaba «no me interesa» como respuesta. Ahora un solo mapa decide qué hacer con cada tipo de mensaje en cada etapa, y una prueba recorre todas las combinaciones en todos los negocios (`docs/qualification/MAPA_DE_LA_CONVERSACION.md`).
 
 **Fase 1, en producción:** el asistente ya no elige ni descarta por error. «No me interesa» cierra con la plantilla del negocio y deja `desinteresado`, «lo voy a pensar» no insiste, y lo que no es una respuesta no gasta intentos. `qualification-runtime-api` v40. Detalle en `N8N_WORKFLOW.md` §79.
+
+**Fase 2, en producción:** un deseo claro retoma una derivación, un descartado puede elegir otra opción, tras reservar solo otra reserva abre solicitud, y lo que el cliente adelanta no se le vuelve a pedir. `qualification-runtime-api` v41.

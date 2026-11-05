@@ -51,6 +51,10 @@ La agenda nunca se abre antes de terminar las preguntas filtro: la compuerta
 
 ## 3. Datos del lead al inicio
 
+**Lo que el cliente da antes de que se le pida no se le vuelve a pedir (2026-11-05):** un correo, un
+teléfono o «soy Ana Pérez», también todo en un solo mensaje. Las reglas están en el
+[mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
+
 Si el negocio pide un dato al inicio (normalmente nombre y apellido):
 
 - Se pide una sola vez. Un texto que no es un nombre («quiero información») nunca se
@@ -204,6 +208,9 @@ su zona horaria.
 
 - La reserva cierra la solicitud del motor. Cancelar, reprogramar o preguntar algo lo
   atiende el asistente normal, sin volver a pedir datos.
+- **Pedir agendar o pedir otro producto abren una solicitud nueva (2026-11-05),** que pasa
+  por las preguntas de esa ruta y hereda solo los datos generales: nombre, teléfono, correo
+  y ciudad. Antes el modelo podía crear otra reunión sin preguntas ni datos.
 - **Cancelar** lista sus reservas y pide el número. Desde el 19-oct el listado lo arma
   el **código** con las reservas reales de esa conversación (`CANCEL_LIST_2026_10_19`).
   Antes lo redactaba el modelo, que a veces pedía nombre o «sí o no» en vez del número,
@@ -223,11 +230,16 @@ su zona horaria.
   activar **Seguimiento manual**.
 - La conversación **no se silencia**: el asistente sigue respondiendo dudas, sin agenda,
   hasta que una persona active el seguimiento manual.
-- **Se retoma** si el cliente pide agendar, dice que no quería un asesor o nombra una opción
-  de la ruta (esto último no, si pidió una persona). Vuelve a la última pregunta visitada que
+- **Se retoma** si el cliente pide agendar, dice que no quería un asesor o pide algo concreto
+  («quiero un seguro médico»). Una opción suelta también retoma, salvo si pidió una persona: ahí
+  solo se guarda para no volver a preguntarla. Vuelve a la última pregunta visitada que
   sí lleva a agendar y nunca elige la opción por el cliente, porque es un dato suyo. Máximo dos
   veces por solicitud; después, o si ninguna respuesta lleva a agendar, responde que el equipo
   coordinará por el chat, sin volver a preguntar.
+- **Se le dice que puede:** el aviso agrega «Si prefiere agendar ahora mismo, dígamelo y seguimos
+  por aquí» solo si es cierto. Detalle en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
+- **Una opción que descarta tampoco es el final:** puede elegir otra. Si ninguna lleva a agendar,
+  responde sin prometer que alguien coordinará, porque nadie fue avisado.
 - **El aviso siempre llega a alguien:** correo de dudas → correo de eventos → dueño del negocio.
   `notify_doubts = false` lo apaga a propósito.
 - Mientras está derivado, el asistente no inventa requisitos, documentos ni plazos.

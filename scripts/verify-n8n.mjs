@@ -956,6 +956,16 @@ const REGLAS = [
         },
     },
     {
+        id: "§79 quien pidió una persona sabe que puede seguir agendando",
+        ambos: true,
+        porque: "2026-11-05 (mapa de la conversación): quien pedía una persona quedaba convencido de que solo le quedaba esperar, aunque decir «quiero agendar» lo retoma. El aviso lo dice solo si es cierto, y el modelo no puede contradecirlo.",
+        check: (w) => {
+            const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
+            return /r\.bookingAvailable === true/.test(reply) && /output = handoffText \+ resumeLine;/.test(reply)
+                && (nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "").includes("runtime.bookingAvailable === true");
+        },
+    },
+    {
         id: "§78 una reunión confirmada con la fecha en palabras se guarda",
         soloEn: "reuniones",
         porque: "2026-11-05 (testpayhone, conversación 25): sin correo conectado, el modelo escribió «jueves, 5 de noviembre de 2026 a las 10:30». El cliente recibió «registrada» y no se creó ninguna fila, sin ningún error. La línea «Para el equipo» sigue en ISO y también vale como marca.",

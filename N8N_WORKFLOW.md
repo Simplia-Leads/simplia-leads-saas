@@ -3886,3 +3886,26 @@ Comprobado en vivo en Prodeseg Test (conversación 96): de vehicular a médico d
 **Comprobado en vivo, sin modelo:** 22 mensajes directos al motor en una conversación ficticia de Prodeseg Test, con 0 avisos al equipo, el nombre guardado bien y sin restos en la base: `docs/qa/evidencia_mapa_conversacion_2026-11-05/fase1_motor_vivo.txt`. Con el código anterior fallaban 26 pruebas: `fase1_pruebas_en_rojo_antes_de_corregir.txt`, misma carpeta.
 
 **Desplegado:** `qualification-runtime-api` v40, y citas y reuniones sin cambios en el número de nodos (189 y 191). Commit `54fc655`.
+
+**Fase 2, desplegada.** Que siempre siga lo más lógico. `scripts/n8n_conversation_map_fase2_2026-11-05.mjs`, marca `CONVERSATION_MAP_FASE2_2026_11_05`:
+
+| Nodo | Cambio |
+|---|---|
+| `QUALIFICATION_DIRECT_REPLY` | El aviso de derivación agrega «Si prefiere agendar ahora mismo, dígamelo y seguimos por aquí» cuando `bookingAvailable` es verdadero |
+| `BOT_BUILD_REQUEST` | Si un derivado pregunta si puede agendar, el modelo puede decir que sí. Tenía prohibido ofrecer agendamiento y habría contradicho el aviso |
+
+El resto vive en el motor: `planHandoffReentry` (también cubre a los descartados y guarda lo que nombran), `planAfterBooking`, `canResumeBooking`, `extractHeldValues` y `withoutHeldValues`.
+
+**Hallazgos al construirlo:**
+
+- **Un nombre, un teléfono y un correo ocupaban el lugar de «quiero cotizar».** El emparejador admite hasta 6 palabras con contenido, y con los datos se pasaba, así que no se elegía nada. Lo que quiere el cliente se lee sin sus datos, y solo el paso de datos lee el mensaje completo.
+- **«Ana Pérez» a secas no se guarda como nombre.** «Toyota Corolla» también lo parece. Solo si se presenta («soy Ana Pérez»). Como máximo se le pide el nombre una vez más, que no hace daño.
+- **Guardar directo en `lead_request_values`,** no en el estado: `record_qualification_field_turn` rechaza datos mientras la solicitud está activa, y `leadFieldProgress` y `authorize_qualification_booking` leen filas sin importar quién las escribió.
+- **A un descartado no se le puede prometer que alguien coordinará:** nadie fue avisado. `booking_unreachable` solo aplica a una derivación real.
+- **Cambiar de ruta sí conserva lo que aplica.** Antes se borraban las menciones, y pasar de asesoría a cotización volvía a preguntar el producto. Quedan como menciones y solo cuentan donde la ruta nueva pregunte. Efecto: «Quiero cotizar un seguro vehicular» y luego «mejor quiero asesoría» deriva de inmediato, porque en asesoría esa opción deriva.
+
+**Trampa de esta sesión:** un heredoc (`cat <<'EOF'`) degradó `"\s+"` a `"\s+"` dentro de un `RegExp` armado con texto, y `withoutHeldValues` dejó de quitar el nombre sin ningún error. Se notó solo por probar las frases una por una. Usa `Write` o `Edit` para código con barras invertidas.
+
+**Comprobado en vivo, sin modelo:** 20 comprobaciones con la derivación y la reserva simuladas escribiendo el estado, para no mandar correos: `docs/qa/evidencia_mapa_conversacion_2026-11-05/fase2_motor_vivo.txt`. Sin avisos al equipo, sin eventos de facturación y sin restos en la base.
+
+**Desplegado:** `qualification-runtime-api` v41. Commit `1552089`.

@@ -53,6 +53,10 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 16. Lo que no es una respuesta (saludo, acuse, dato adelantado, rechazar a la persona, pedir agendar) no gasta intentos ni cambia lo ya respondido.
 17. Ninguna palabra de todos los días elige una opción por parecerse a ella, en ningún negocio.
 18. Solo «Otra cosa» cuenta como intento fallido, y tras dos intentos se respeta el destino que configuró el negocio.
+19. Un deseo claro retoma una derivación, también tras pedir una persona, y lo que el cliente nombró no se le vuelve a preguntar.
+20. Un descartado puede elegir otra opción, y nunca se le promete que alguien coordinará.
+21. Tras reservar, solo pedir agendar, otro producto o una persona abren solicitud, y esta hereda solo los datos generales.
+22. Lo que el cliente da antes de tiempo no se le vuelve a pedir, y un dato que el negocio no pide no se guarda.
 
 ## Cómo se usa
 
@@ -77,7 +81,7 @@ Si la configuración nueva rompe una regla, es información valiosa: el negocio 
 
 ## Qué no cubre
 
-El simulador se detiene al pedir datos: la captura temprana del nombre, el paso de datos y la reserva dependen de la base. Tampoco juzga lo que redacta el modelo, solo lo que decide el código. Para eso sigue la QA en vivo ([arnés por el widget](./BATERIA_CONVERSACIONAL.md#arnés-por-el-widget-de-chatwoot-2026-10-28)), que cuesta dinero y exige aprobación.
+El simulador guarda en memoria los datos adelantados y `book()` da por hecha una reserva, pero no simula la captura temprana del nombre ni la lectura real de los datos, que dependen de la base y del modelo. Tampoco juzga lo que redacta el modelo, solo lo que decide el código. Para eso sigue la QA en vivo ([arnés por el widget](./BATERIA_CONVERSACIONAL.md#arnés-por-el-widget-de-chatwoot-2026-10-28)), que cuesta dinero y exige aprobación.
 
 `send()` en `simulator.mjs` sigue el orden de la acción `advance` de `qualification-runtime-api`, pero es una copia. Si cambias ese orden, cámbialo en los dos lados: las decisiones viven en módulos compartidos justo para que esa copia sea mínima.
 

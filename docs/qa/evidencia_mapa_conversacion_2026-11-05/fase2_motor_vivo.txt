@@ -1,0 +1,22 @@
+ok    todo en un mensaje: elige De Vida y califica
+ok    guarda nombre, teléfono y correo
+ok    solo pide lo que falta
+ok    datos: «gracias» vuelve a pedir el dato
+ok    datos: «hola» vuelve a pedir el dato
+ok    datos: «quiero agendar» vuelve a pedir el dato
+ok    datos: no se guardó ninguno de esos como ciudad
+ok    reservado: «quiero cancelar mi cita» lo atiende el asistente normal
+ok    reservado: «gracias» lo atiende el asistente normal
+ok    reservado: «ya tengo mi cita agendada» lo atiende el asistente normal
+ok    reservado: «¿a qué hora es mi reunión?» lo atiende el asistente normal
+ok    reservado: otra reunión abre una solicitud
+ok    reservado: hereda los datos generales
+ok    derivado por pedir una persona: nombrar una opción no retoma
+ok    derivado: se le dice que puede agendar
+ok    derivado: agendar retoma y no repregunta lo que nombró
+ok    derivado: un deseo claro retoma sin decir «agendar»
+ok    derivado: una pregunta sobre una opción no retoma
+ok    ningún aviso al equipo
+ok    ningún evento de facturación
+filas que quedaron 0
+TODO BIEN
