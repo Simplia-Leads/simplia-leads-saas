@@ -1,15 +1,15 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { advanceQualifyingTurn, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
-import { asksForPerson, fieldFillerKind, interpretQualifyingMessage, planHandoffReentry, planRouteChange, planVisitorTurn, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
-import { classifyVisitorMessage } from "../_shared/visitor-message.ts";
+import { asksForPerson, canResumeBooking, fieldFillerKind, interpretQualifyingMessage, planAfterBooking, planHandoffReentry, planRouteChange, planVisitorTurn, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
+import { classifyVisitorMessage, extractHeldValues, withoutHeldValues } from "../_shared/visitor-message.ts";
 import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
 import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
 import { computeFreeSlots, renderAvailabilityWindow, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, isComplaint, looksLikeInformationRequest,
-    wantsAnotherBooking, classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, standsAloneAsDoubt, titleCaseName,
+    classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, standsAloneAsDoubt, titleCaseName,
     wantsToDeclineField, normalizePhone, withoutChannelCommand,
 } from "../_shared/qualification-intent.ts";
 
@@ -537,6 +537,33 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             return value.trim();
         };
 
+        /**
+         * Contact details given before being asked: «Soy Ana Pérez, 099…, quiero cotizar» used to be asked
+         * for all of them again. Only for fields this business collects, and only if they are valid.
+         */
+        const holdLeadValues = async (request: RequestRow, message: string, messageId: string) => {
+            const country = /\d[\d\s().-]{5,}\d/.test(message) ? await resolveBusinessCountry() : null;
+            const held = extractHeldValues(message, country);
+            if (!held.email && !held.phone && !held.fullName && !held.firstName) return;
+            const fields = (request.lead_fields_snapshot || []) as LeadField[];
+            const collected = (key: string): LeadField | null => fields.find((field) => field.enabled === true && leadFieldKey(field) === key)
+                || (key === "email" && request.objective === "meetings" ? { fieldKey: "email", enabled: true, required: true, valueType: "text" } : null);
+            const rows = [];
+            for (const [key, value] of [["email", held.email], ["phone", held.phone], ["full_name", held.fullName]] as const) {
+                const field = value ? collected(key) : null;
+                if (!field || !value || validateLeadValue(field, value, country)) continue;
+                rows.push({ request_id: request.id, field_key: key, field_value: normalizeLeadValue(field, value, country),
+                    source_message_id: messageId, source: "chat", prompt_version_id: request.prompt_version_id });
+            }
+            if (rows.length) {
+                const { error } = await db.from("lead_request_values").upsert(rows, { onConflict: "request_id,field_key" });
+                if (error) throw error;
+            }
+            if (held.firstName && !held.fullName && collected("full_name")) {
+                await savePartialName(request, { first: held.firstName, last: null }, messageId);
+            }
+        };
+
         /** Los datos que se piden juntos: todos menos archivos (necesitan enlace propio). */
         const groupableFields = (fields: LeadField[]): GroupableLeadField[] => fields
             .filter((field) => field.valueType !== "file")
@@ -629,7 +656,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const messageId = text(body?.messageId, 200);
             const rawMessage = text(body?.message, 2000);
             // «/start» + lo que el cliente escribió después llegan juntos: el mensaje es lo de después.
-            const message = withoutChannelCommand(rawMessage) || rawMessage;
+            const fullMessage = withoutChannelCommand(rawMessage) || rawMessage;
+            // What they want is read without their contact details: a name, a phone and an email took the
+            // room of «quiero cotizar» and nothing got chosen. The data step reads the whole message.
+            const message = withoutHeldValues(fullMessage) || fullMessage;
             const turnIntent = text(body?.intent, 20);
             if (!messageId || !message || (turnIntent && !["advance", "information", "answer", "cancel", "human_request"].includes(turnIntent))) {
                 return json({ error: "Turno inválido." }, 400);
@@ -719,12 +749,14 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 if (openNowError) throw openNowError;
                 if (!openNow && body?.newRequest !== true) {
                     const { data: lastBooked, error: lastBookedError } = await db.from("qualification_requests")
-                        .select("id,status").eq("organization_id", organizationId).eq("project_id", projectId)
+                        .select("id,status,state,tree_snapshot").eq("organization_id", organizationId).eq("project_id", projectId)
                         .eq("conversation_id", conversationId).not("closed_at", "is", null)
                         .order("closed_at", { ascending: false }).limit(1).maybeSingle();
                     if (lastBookedError) throw lastBookedError;
                     if (lastBooked?.status === "reserved") {
-                        if (turn?.intent !== "human_request" && !wantsAnotherBooking(message)) {
+                        const after = planAfterBooking({ tree: lastBooked.tree_snapshot as unknown as QualifyingTree,
+                            state: lastBooked.state as unknown as QualifyingRuntimeState | null, message });
+                        if (turn?.intent !== "human_request" && after === "stay") {
                             return json({ stage: "off", action: "disabled", reason: "booked", bookingAllowed: null });
                         }
                         carryFromRequestId = lastBooked.id;
@@ -806,6 +838,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     selectedOptionKeys: decision.selectedOptionKeys,
                     captures: decision.state?.captures || {},
                     messageKind: decision.messageKind,
+                    bookingAvailable: decision.action === "handoff" ? canResumeBooking(request.tree_snapshot, decision.state) : undefined,
                     bookingAllowed: false,
                 });
             };
@@ -818,14 +851,23 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 });
                 if (carryFromRequestId && opened?.status === "ok" && opened.request?.id
                     && opened.request.id !== carryFromRequestId) {
-                    // Same visitor, same conversation: name, phone, email and city carry over.
+                    // Same visitor, same conversation: name, phone, email and city carry over. What only
+                    // applied to that route (a plate, some ages) belongs to that booking, not to this one.
                     const { data: previous, error: previousError } = await db.from("lead_request_values")
                         .select("field_key,field_value,source_message_id,source")
                         .eq("request_id", carryFromRequestId);
                     if (previousError) throw previousError;
-                    if (previous?.length) {
+                    const { data: bookedRequest, error: bookedRequestError } = await db.from("qualification_requests")
+                        .select("lead_fields_snapshot").eq("id", carryFromRequestId).maybeSingle();
+                    if (bookedRequestError) throw bookedRequestError;
+                    const routeBound = new Set(((bookedRequest?.lead_fields_snapshot || []) as unknown as LeadField[])
+                        .filter((field) => !leadFieldConditionMatches(field, {}, []))
+                        .map((field) => leadFieldKey(field) || ""));
+                    const general = (previous || []).filter((row) => !routeBound.has(row.field_key)
+                        && row.field_key !== "full_name_partial" && !row.field_key.startsWith("_invalid_"));
+                    if (general.length) {
                         const { error: carryError } = await db.from("lead_request_values").upsert(
-                            previous.map((row) => ({
+                            general.map((row) => ({
                                 request_id: opened.request.id, field_key: row.field_key, field_value: row.field_value,
                                 source_message_id: row.source_message_id, source: row.source,
                                 prompt_version_id: opened.request.prompt_version_id,
@@ -846,6 +888,12 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 // «Persona» answers a question that offers «Persona natural».
                 if (turn?.intent === "human_request" && globalIntent === "human_request"
                     && !asksForPerson({ tree: request.tree_snapshot, state: request.state, message })) turn = null;
+                // What the visitor gives before being asked is kept, so it is not asked again (2026-11-05).
+                // In the data step it is read there, and in front of an open question it is the answer.
+                const openQuestion = request.tree_snapshot.questions.find((item) => item.nodeKey === request.state?.nodeKey)?.answerKind === "free_text";
+                if (request.status !== "qualified" && request.status !== "bypass" && !openQuestion) {
+                    await holdLeadValues(request, fullMessage, messageId);
+                }
                 // Not interested, leaving it for later or moving a booking: answered the same way at
                 // every stage (docs/qualification/MAPA_DE_LA_CONVERSACION.md, 2026-11-05).
                 if (!turn && (visitorKind === "no_interest" || visitorKind === "postpone" || visitorKind === "manage_booking")) {
@@ -891,7 +939,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             leadName: text(nameRow?.field_value, 80).split(/\s+/)[0] || null });
                     }
                 }
-                if (request.status === "handoff") {
+                // Rejected by an option is not the end either: the reply invites them to look at another.
+                const rejected = request.status === "disqualified" && turn?.intent !== "human_request";
+                if (request.status === "handoff" || rejected) {
                     const { data: handled, error: handledError } = await db.from("qualification_turns")
                         .select("id").eq("request_id", request.id)
                         .eq("inbound_message_id", messageId).maybeSingle();
@@ -907,9 +957,19 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         if (lastHandoffError) throw lastHandoffError;
                         const plan = planHandoffReentry({ tree: request.tree_snapshot, state: request.state, message,
                             stuckNodeKey: lastHandoff?.node_key_before ?? null });
-                        if (plan.kind === "unreachable") {
+                        // Nobody was told about a rejected lead, so it cannot be promised that someone will coordinate.
+                        if (plan.kind === "unreachable" && !rejected) {
                             return json({ stage, requestId: request.id, status: "handoff",
                                 action: "booking_unreachable", objective: request.objective, bookingAllowed: false });
+                        }
+                        // Named while waiting for a person: not asked again if they resume.
+                        if (plan.kind === "stay" && plan.state) {
+                            const { data: kept, error: keptError } = await db.rpc("commit_qualification_turn", {
+                                p_request_id: request.id, p_message_id: messageId, p_expected_revision: request.revision,
+                                p_state: plan.state, p_action: "answer_catalog", p_selected_option_keys: [], p_response_value: message,
+                            });
+                            if (keptError) throw keptError;
+                            if (kept?.status === "conflict") { turn = null; continue; }
                         }
                         if (plan.kind === "reopen" && plan.decision) {
                             const response = await commitDecision(request, plan.decision, plan.turn);
@@ -935,9 +995,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     // the assistant keeps answering normally (booking stays blocked by
                     // authorize_booking). Only a repeated request for a person gets the
                     // short "ya avisé" reply.
-                    return json({ stage, requestId: request.id, status: "handoff",
+                    return json({ stage, requestId: request.id, status: request.status,
                         action: globalIntent === "human_request" ? "handoff_pending" : "answer_catalog",
                         handoffReason: globalIntent === "human_request" ? "human_request" : undefined,
+                        bookingAvailable: !rejected && canResumeBooking(request.tree_snapshot, request.state),
                         duplicate: Boolean(handled), bookingAllowed: false });
                 }
                 const [{ data: priorField, error: priorFieldError }, { data: priorTurn, error: priorTurnError }] =
@@ -1224,6 +1285,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     }
                 }
                 if (request.status === "qualified" || request.status === "bypass") {
+                    // Here the contact details are exactly what is being read.
+                    const message = fullMessage;
                     const { nextField, received, pending } = await leadFieldProgress(request);
                     const fillerKind = nextField ? fieldFillerKind({ message, customField: nextField.fieldKey === "custom" }) : null;
                     if (fillerKind) return json({ ...(await presentLeadStep(request)), messageKind: fillerKind });

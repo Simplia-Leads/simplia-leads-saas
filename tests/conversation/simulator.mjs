@@ -3,9 +3,10 @@
 // de datos y sin modelo. Sirve para que un cambio pensado para un negocio se pruebe contra todos,
 // gratis, dentro de `npm run check`. Reglas en docs/qa/CONTRATO_CONVERSACIONAL.md.
 //
-// `send()` sigue el mismo orden que la acción `advance` de qualification-runtime-api. Lo que no
-// simula: la captura temprana del nombre, el paso de datos y la reserva, que dependen de la base.
-// Eso lo cubre la batería en vivo (docs/qa/BATERIA_CONVERSACIONAL.md).
+// `send()` sigue el mismo orden que la acción `advance` de qualification-runtime-api. Los datos que el
+// cliente adelanta se guardan en memoria y `book()` da por hecha una reserva. Lo que no simula: la
+// captura temprana del nombre y la lectura real de los datos, que dependen de la base y del modelo. Eso
+// lo cubre la batería en vivo (docs/qa/BATERIA_CONVERSACIONAL.md).
 import { readFileSync, readdirSync } from 'node:fs';
 import createJiti from 'jiti';
 
@@ -80,6 +81,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
     const request = { status: 'active', state: null, turns: [] };
     let firstContact = true;
     let offerPending = false;
+    const values = new Map();
     let modelCalls = 0;
     const askModel = async (input) => { modelCalls += 1; return model(input); };
     const commit = (state, action, keys = []) => {
@@ -88,13 +90,22 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         request.status = state?.status ?? (action === 'bypass' ? 'bypass' : 'active');
         request.turns.push({ action, before, after: state?.nodeKey ?? null, keys });
     };
+    const fieldKey = (field) => (field.fieldKey === 'custom' ? field.customKey : field.fieldKey);
+    const collects = (key) => (fixture.leadFields ?? []).some((field) => field.enabled === true && fieldKey(field) === key);
+    // Lo que el cliente dio antes de que se le pidiera. En el runtime son filas de lead_request_values.
+    const hold = (message) => {
+        const held = visitor.extractHeldValues(message, fixture.country ?? 'EC');
+        for (const [key, value] of [['email', held.email], ['phone', held.phone], ['full_name', held.fullName]]) {
+            if (value && collects(key)) values.set(key, value);
+        }
+    };
     const dataStep = () => ({
         status: request.status,
         action: 'ask_field',
         transition: true,
         fields: (fixture.leadFields ?? []).filter((field) => field.enabled === true
             && leadFieldConditionMatches(field, request.state?.captures, request.state?.path))
-            .map((field) => (field.fieldKey === 'custom' ? field.customKey : field.fieldKey)),
+            .map(fieldKey).filter((key) => !values.has(key)),
     });
     const respond = (decision, turn, routeChangedTo) => {
         commit(decision.state, decision.action, decision.selectedOptionKeys);
@@ -107,6 +118,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             noted: decision.noted === true,
             question: present(decision.question),
             handoffReason: decision.action === 'handoff' ? decision.state?.handoffReason : undefined,
+            bookingAvailable: decision.action === 'handoff' ? policy.canResumeBooking(tree, decision.state) : undefined,
             routeChangedTo,
             messageKind: decision.messageKind,
             turn,
@@ -115,7 +127,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
 
     const fieldsPending = () => dataStep().fields.length > 0;
     // Mismo orden que la acción `advance` del runtime.
-    const advance = async (message, firstKind) => {
+    const advance = async (message, firstKind, fullMessage) => {
         const globalIntent = intent.classifyGlobalConversationIntent(message);
         const kind = visitor.classifyVisitorMessage(message);
         const offerStood = offerPending;
@@ -135,6 +147,18 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             return { status: request.status, action: 'offer_declined', question: present(question(tree, request.state?.nodeKey)) };
         }
         offerPending = false;
+        // Tras reservar, lo que sigue lo atiende el asistente normal, salvo otra reserva o pedir una persona.
+        if (request.status === 'reserved') {
+            if (!humanRequested && policy.planAfterBooking({ tree, state: request.state, message }) === 'stay') {
+                return { stage: 'off', action: 'disabled', reason: 'booked', status: 'reserved' };
+            }
+            const routeBound = new Set((fixture.leadFields ?? []).filter((field) => !leadFieldConditionMatches(field, {}, [])).map(fieldKey));
+            for (const key of [...values.keys()]) if (routeBound.has(key)) values.delete(key);
+            Object.assign(request, { status: 'active', state: null, turns: [] });
+        }
+        const dataNow = request.status === 'qualified' || request.status === 'bypass';
+        const open = question(tree, request.state?.nodeKey ?? null)?.answerKind === 'free_text';
+        if (!dataNow && !open) hold(fullMessage);
         if (!humanRequested && (kind === 'no_interest' || kind === 'postpone' || kind === 'manage_booking')) {
             const awaiting = request.status === 'active' ? (request.state?.nodeKey ? 'question' : 'none')
                 : dataStage ? (fieldsPending() ? 'field' : 'booking') : 'none';
@@ -148,16 +172,19 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
                 return { status: request.status, action: plan.kind };
             }
         }
-        if (request.status === 'handoff') {
+        const rejected = request.status === 'disqualified' && !humanRequested;
+        if (request.status === 'handoff' || rejected) {
             const lastHandoff = [...request.turns].reverse().find((turn) => turn.action === 'handoff');
             const plan = policy.planHandoffReentry({ tree, state: request.state, message, stuckNodeKey: lastHandoff?.before ?? null });
-            if (plan.kind === 'unreachable') return { status: 'handoff', action: 'booking_unreachable' };
+            if (plan.kind === 'unreachable' && !rejected) return { status: 'handoff', action: 'booking_unreachable' };
             if (plan.kind === 'reopen' && !plan.decision) {
                 commit(plan.state, 'resume');
                 return { status: 'active', action: 'offer_declined', reason: plan.reason, question: present(question(tree, plan.state.nodeKey)) };
             }
             if (plan.kind === 'reopen') return respond(plan.decision, plan.turn);
-            return { status: 'handoff', action: globalIntent === 'human_request' ? 'handoff_pending' : 'answer_catalog' };
+            if (plan.kind === 'stay' && plan.state) commit(plan.state, 'answer_catalog');
+            return { status: request.status, action: globalIntent === 'human_request' ? 'handoff_pending' : 'answer_catalog',
+                bookingAvailable: !rejected && policy.canResumeBooking(tree, request.state) };
         }
         if (request.status === 'active' && request.state?.nodeKey && intent.looksLikeConfusion(message)) {
             return { status: 'active', action: 'explain_question', question: present(question(tree, request.state.nodeKey)) };
@@ -169,7 +196,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         const routeChange = policy.planRouteChange({ tree, state: request.state, message });
         if (routeChange) return respond(routeChange.decision, routeChange.turn, routeChange.label);
         if (dataStage) {
-            const fillerKind = fieldsPending() ? policy.fieldFillerKind({ message, customField: false }) : null;
+            const fillerKind = fieldsPending() ? policy.fieldFillerKind({ message: fullMessage, customField: false }) : null;
             if (fillerKind) return { ...dataStep(), transition: false, messageKind: fillerKind };
             if (intent.looksLikeInformationRequest(message) || kind === 'objection') {
                 return { status: request.status, action: 'answer_catalog', fields: dataStep().fields };
@@ -198,11 +225,15 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
 
     return {
         request,
+        values,
+        /** Da por hecha la reserva: lo que en producción cierra confirm_qualification_booking. */
+        book: () => { request.status = 'reserved'; },
         get modelCalls() { return modelCalls; },
         send: async (raw) => {
-            const message = intent.withoutChannelCommand(raw) || String(raw).trim();
-            const firstKind = firstContact ? intent.classifyFirstMessage(raw) : null;
-            const runtime = await advance(message, firstKind);
+            const fullMessage = intent.withoutChannelCommand(raw) || String(raw).trim();
+            const message = visitor.withoutHeldValues(fullMessage) || fullMessage;
+            const firstKind = firstContact ? intent.classifyFirstMessage(message) : null;
+            const runtime = await advance(message, firstKind, fullMessage);
             const direct = directActions(flow).includes(runtime.action);
             // Un dato pendiente o una consulta los redacta el modelo: aquí no se redactan.
             const text = direct ? await reply(flow, { ...runtime, firstContact, firstKind }, message, business) : null;

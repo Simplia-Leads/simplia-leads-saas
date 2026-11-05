@@ -421,13 +421,20 @@ for (const flow of FLOWS) {
         assert(vehicular.fields.includes('placa_ramv_vehiculo'));
 
         const toPerson = createConversation({ fixture: prodeseg, flow, model: models.undecided });
-        await toPerson.send('Quiero cotizar un seguro vehicular');
+        await toPerson.send('Quiero una cotización');
         const advice = await toPerson.send('mejor quiero asesoría');
         assert.equal(advice.routeChangedTo, 'Quiero asesoría');
         assert.equal(advice.nodeKey, 'seguro_asesoria');
         const handed = await toPerson.send('Seguro Médico');
         assert.equal(toPerson.request.status, 'handoff', 'esa opción deriva por configuración del negocio');
         assert.equal(handed.action, 'handoff');
+
+        // Lo que ya dijo sigue valiendo en la ruta nueva: no se le pregunta otra vez.
+        const named = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await named.send('Quiero cotizar un seguro vehicular');
+        const asked = await named.send('mejor quiero asesoría');
+        assert.equal(named.request.status, 'handoff', '«Seguro Vehicular» ya estaba dicho, y en asesoría esa opción deriva');
+        assert.equal(asked.action, 'handoff');
     });
 
     test(`${flow}: PRODESEG, cambiar de idea tiene tope y nunca entra en bucle`, async () => {
@@ -534,8 +541,136 @@ for (const flow of FLOWS) {
         const after = await conversation.send('Seguro Vehicular');
         assert.equal(conversation.request.status, 'handoff');
         assert.equal(after.action, 'answer_catalog');
+        assert.equal(after.bookingAvailable, true, 'el cliente puede seguir agendando si lo dice');
         const booking = await conversation.send('Quiero agendar una cita');
-        assert.equal(booking.action, 'offer_declined', 'pedir agendar sí lo retoma');
+        assert.equal(conversation.request.status, 'qualified', 'pedir agendar sí lo retoma, y lo que nombró no se vuelve a preguntar');
+        assert.equal(booking.action, 'ask_field');
+        assert.equal(booking.captures?.producto_interes ?? conversation.request.state.captures.producto_interes, 'Seguro Vehicular');
+    });
+
+    // Mapa de la conversación, fase 2 (2026-11-05): que siempre siga lo más lógico.
+    test(`${flow}: tras pedir una persona, un deseo claro retoma y no hace falta decir «agendar»`, async () => {
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.none });
+        await conversation.send('Quiero empezar con esto');
+        const handoff = await conversation.send('Quiero hablar con un asesor');
+        assert.equal(handoff.action, 'handoff');
+        assert.equal(handoff.bookingAvailable, true);
+        assert.match(handoff.text, /Si prefiere agendar ahora mismo, dígamelo/);
+        const back = await conversation.send('quiero un seguro médico');
+        assert.equal(conversation.request.status, 'active', 'ya no está derivado');
+        assert.equal(back.action, 'offer_declined');
+        assert.equal(back.question.nodeKey, 'intencion_principal', 'nunca elige por el cliente: falta saber si cotiza');
+        const quote = await conversation.send('una cotización');
+        assert.equal(quote.nodeKey, 'cobertura_medica', 'y «seguro médico» no se vuelve a preguntar');
+    });
+
+    test(`${flow}: quien eligió asesoría y luego quiere cotizar sigue por la ruta que sí agenda`, async () => {
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.none });
+        await conversation.send('Quiero empezar con esto');
+        await conversation.send('Quiero asesoría');
+        const handoff = await conversation.send('Seguro Vehicular');
+        assert.equal(handoff.action, 'handoff');
+        const back = await conversation.send('mejor quiero cotizar');
+        assert.equal(conversation.request.status, 'qualified');
+        assert.equal(conversation.request.state.captures.producto_interes, 'Seguro Vehicular', 'lo que ya dijo no se pregunta otra vez');
+        assert.equal(back.action, 'ask_field');
+    });
+
+    test(`${flow}: pedir una persona durante los datos y querer otro producto cambia la ruta, no vuelve a la anterior`, async () => {
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.none });
+        await conversation.send('Quiero cotizar un seguro vehicular');
+        await conversation.send('quiero hablar con una persona');
+        assert.equal(conversation.request.status, 'handoff');
+        const back = await conversation.send('mejor quiero un seguro médico');
+        assert.equal(back.nodeKey, 'cobertura_medica');
+        assert.equal(conversation.request.state.captures.producto_interes, 'Seguro Médico');
+    });
+
+    test(`${flow}: si ninguna ruta lleva a agendar no se le ofrece, y una pregunta sobre otra opción no retoma`, async () => {
+        const noPath = createConversation({ fixture: test100, flow, model: models.none });
+        await noPath.send('Quiero empezar con esto');
+        const handoff = await noPath.send('Necesito orientación primero');
+        assert.equal(handoff.action, 'handoff');
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.none });
+        await conversation.send('Quiero hablar con un asesor');
+        const asks = await conversation.send('¿qué cubre el seguro médico?');
+        assert.equal(conversation.request.status, 'handoff');
+        assert.equal(asks.action, 'answer_catalog');
+    });
+
+    test(`${flow}: tras elegir una opción que descarta, puede elegir otra`, async () => {
+        const fixture = loadFixture('synthetic/multi-choice');
+        const reached = createConversation({ fixture, flow, model: models.none });
+        await reached.send('Quiero empezar con esto');
+        const rejected = await reached.send('Ninguno de estos');
+        assert.equal(rejected.action, 'disqualified');
+        const back = await reached.send('quiero ortodoncia');
+        assert.equal(reached.request.status, 'active', 'no queda sin salida');
+        assert.equal(back.nodeKey, 'frecuencia');
+        const asked = createConversation({ fixture, flow, model: models.none });
+        await asked.send('Quiero empezar con esto');
+        await asked.send('Ninguno de estos');
+        assert.equal((await asked.send('quiero agendar')).action, 'offer_declined');
+        const noneLeft = createConversation({ fixture: loadFixture('synthetic/disqualify-and-dead-end'), flow, model: models.none });
+        await noneLeft.send('Quiero empezar con esto');
+        await noneLeft.send('Zona sur');
+        assert.equal(noneLeft.request.status, 'disqualified');
+        const unreachable = await noneLeft.send('quiero agendar');
+        assert.equal(unreachable.action, 'answer_catalog', 'a un descartado no se le promete que alguien coordinará: nadie fue avisado');
+    });
+
+    test(`${flow}: después de reservar, solo otra reserva o pedir una persona abre una solicitud`, async () => {
+        const booked = async () => {
+            const conversation = createConversation({ fixture: prodeseg, flow, model: models.none });
+            await conversation.send('Quiero cotizar un seguro vehicular');
+            conversation.values.set('full_name', 'Ana Pérez').set('email', 'ana@correo.com').set('placa_ramv_vehiculo', 'ABC1234');
+            conversation.book();
+            return conversation;
+        };
+        for (const message of ['quiero cancelar mi cita', 'quiero cambiar la hora', '¿a qué hora es mi reunión?', 'gracias', 'ok',
+            'ya tengo mi cita agendada', '¿qué cubre el seguro médico?', 'no me interesa', 'hola']) {
+            const conversation = await booked();
+            const after = await conversation.send(message);
+            assert.equal(after.action, 'disabled', message);
+            assert.equal(after.reason, 'booked', message);
+            assert.equal(conversation.request.status, 'reserved', message);
+        }
+        for (const message of ['quiero agendar', 'quiero agendar otra reunión', 'quisiera una cita', 'también quiero cotizar un seguro médico', 'quiero un seguro médico']) {
+            const conversation = await booked();
+            const after = await conversation.send(message);
+            assert.notEqual(after.action, 'disabled', message);
+            assert.notEqual(conversation.request.status, 'reserved', message);
+            assert.equal(after.reason, undefined, message);
+            assert.equal(conversation.values.get('email'), 'ana@correo.com', `${message}: no repite nombre ni correo`);
+            assert.equal(conversation.values.has('placa_ramv_vehiculo'), false, `${message}: la placa era de la otra reserva`);
+        }
+        const person = await booked();
+        assert.equal((await person.send('quiero hablar con una persona')).action, 'handoff');
+    });
+
+    test(`${flow}: lo que el cliente da antes de tiempo no se le vuelve a pedir`, async () => {
+        const allInOne = createConversation({ fixture: prodeseg, flow, model: models.none });
+        const after = await allInOne.send('Soy Ana Pérez, 0991234567, ana@correo.com, quiero cotizar un seguro vehicular');
+        assert.equal(allInOne.request.status, 'qualified', 'avanza todo lo posible con un solo mensaje');
+        assert.equal(allInOne.request.state.captures.producto_interes, 'Seguro Vehicular');
+        assert.ok(after.fields.length, 'lo que falta se sigue pidiendo');
+        for (const key of ['full_name', 'phone', 'email']) assert.equal(after.fields.includes(key), false, `${key} ya lo dio`);
+        const earlier = createConversation({ fixture: prodeseg, flow, model: models.none });
+        await earlier.send('Quiero una cotización');
+        const email = await earlier.send('ana@correo.com');
+        assert.equal(email.action, 'clarify');
+        assert.equal(email.messageKind, 'data_ahead');
+        const later = await earlier.send('Seguro Vehicular');
+        assert.equal(later.fields.includes('email'), false, 'lo dio antes de que se le pidiera');
+        assert.ok(later.fields.includes('full_name'));
+        const noField = createConversation({ fixture: { ...prodeseg, leadFields: [] }, flow, model: models.none });
+        await noField.send('Quiero una cotización');
+        await noField.send('ana@correo.com');
+        assert.equal(noField.values.size, 0, 'un dato que el negocio no pide no se guarda');
+        const open = createConversation({ fixture: testpayhone, flow, model: models.none });
+        await open.send('costa');
+        await open.send('0991234567');
+        assert.equal(open.values.has('phone'), false, 'en una pregunta abierta es la respuesta, no un teléfono');
     });
 
     // Mapa de la conversación (2026-11-05): lo que apareció al revisar la primera versión de la corrección.

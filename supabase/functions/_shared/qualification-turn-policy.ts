@@ -5,14 +5,14 @@
 // and no cost. Fixes that were validated against one business kept breaking another
 // (N8N_WORKFLOW.md §78), so these rules must not depend on what a tree talks about.
 import {
-    MAX_HANDOFF_REOPENS, advanceQualifyingTurn, answersOptionExactly, isOptionIndexAnswer, matchQualifyingOptionKeys,
-    namesLaterOption, namesOptionOnRoute, optionSaysWord, repeatsChosenOption, resolveReentry, resolveRouteChange,
+    MAX_HANDOFF_REOPENS, advanceQualifyingTurn, answersOptionExactly, isOptionIndexAnswer, matchMentionedOptionKey, matchQualifyingOptionKeys,
+    namesLaterOption, namesOptionOnRoute, optionSaysWord, rememberMention, repeatsChosenOption, resolveReentry, resolveRouteChange,
     type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn,
 } from "./qualifying-runtime.ts";
 import type { QualifyingAnswerKind, QualifyingTree } from "./qualifying-tree.ts";
 import {
     acceptsAdvanceOffer, acceptsBookingConsent, classifyGlobalConversationIntent, declinesPerson, isBarePersonRequest,
-    looksLikeConfusion, looksLikeInformationRequest, wantsToBook, wantsToDeclineField,
+    looksLikeConfusion, looksLikeInformationRequest, managesBooking, wantsAnotherBooking, wantsToBook, wantsToDeclineField,
 } from "./qualification-intent.ts";
 import { classifyVisitorMessage } from "./visitor-message.ts";
 
@@ -26,6 +26,13 @@ export interface QualifierModelInput {
 export type AskQualifierModel = (input: QualifierModelInput) => Promise<Record<string, unknown> | null>;
 
 const foldText = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// Wording that says the visitor changed their mind. In front of a free-text question only this
+// counts, because its answer can name an option in passing ("quiero priorizar mi vida").
+const CHANGES_MIND = /\b(?:mejor|prefiero|cambi\w+|en realidad|mas bien|en vez|en lugar|ya no)\b/;
+const WANTS_SOMETHING = /\b(?:quiero|quisiera|busco|buscaba|necesito|me interesa)\b/;
+// «ya no quiero el vehicular, mejor el médico»: the negated part names what they are leaving.
+const CLAUSE_BREAK = /[,.;:!\n]+|\s+(?=(?:mejor|sino|pero|ahora)\b)/i;
 
 /** Asks for a person, except when the single word is an option of the question on screen («Persona natural»). */
 export const asksForPerson = ({ tree, state, message }: {
@@ -186,8 +193,8 @@ export const planVisitorTurn = ({ tree, state, message, awaiting }: {
 };
 
 export type HandoffPlan =
-    /** The handoff stands: keep answering, booking stays blocked. */
-    | { kind: "stay" }
+    /** The handoff stands: keep answering, booking stays blocked. `state` keeps what they just named. */
+    | { kind: "stay"; state?: QualifyingRuntimeState }
     /** The visitor asked to book and no answer of this tree leads there, or the reopenings ran out. */
     | { kind: "unreachable" }
     | {
@@ -200,11 +207,19 @@ export type HandoffPlan =
         turn: QualifyingTurn;
     };
 
+/** Whether a visitor handed off can still get a booking by saying so. Told to them, so it must be true. */
+export const canResumeBooking = (tree: QualifyingTree, state: QualifyingRuntimeState | null): boolean => {
+    if ((state?.reopenCount ?? 0) >= MAX_HANDOFF_REOPENS) return false;
+    return !tree.config.enabled || !tree.questions.length || state?.handoffFromData === true
+        || Boolean(resolveReentry(tree, state)?.nodeKey);
+};
+
 /**
- * Whether this message undoes a handoff. Asking to book or saying a person was not wanted always
- * can; naming an option of the route can too (a visitor who says what they need is not waiting for
- * anyone), except when they asked for a person themselves. Requests handed off before this existed
- * have no recorded reason, so they keep only the two explicit triggers.
+ * Whether this message undoes a handoff or a rejection. Asking to book, saying a person was not wanted
+ * or a clear wish for an option always can («quiero un seguro médico», 2026-11-05: it stayed handed off
+ * and only the word «agendar» resumed it). A bare option can too, except when they asked for a person
+ * themselves: then it is only kept, so it is not asked again if they resume. Requests handed off before
+ * reasons were recorded have none, so a bare option does nothing for them.
  */
 export const planHandoffReentry = ({ tree, state, message, stuckNodeKey = null }: {
     tree: QualifyingTree;
@@ -213,17 +228,35 @@ export const planHandoffReentry = ({ tree, state, message, stuckNodeKey = null }
     stuckNodeKey?: string | null;
 }): HandoffPlan => {
     if (classifyGlobalConversationIntent(message) === "human_request") return { kind: "stay" };
+    const rejected = state?.status === "disqualified";
     const asksToBook = wantsToBook(message);
-    const declinesHuman = declinesPerson(message);
+    const declinesHuman = !rejected && declinesPerson(message);
     const target = resolveReentry(tree, state, stuckNodeKey);
     const reason = state?.handoffReason;
-    const namesRoute = !asksToBook && !declinesHuman && Boolean(target?.nodeKey)
-        && (reason === "configured_option" || reason === "no_match")
-        && !looksLikeInformationRequest(message)
-        && namesOptionOnRoute(tree, target?.nodeKey ?? "", message);
-    if (!asksToBook && !declinesHuman && !namesRoute) return { kind: "stay" };
-    const planReason = asksToBook ? "booking_requested" : declinesHuman ? "declined_human" : "route_reopened";
+    const folded = foldText(message);
+    const isQuestion = looksLikeInformationRequest(message);
+    // The question they would go back to reads its own options as usual, which also covers «varias opciones».
+    const resumesAt = target?.nodeKey ? tree.questions.find((item) => item.nodeKey === target.nodeKey) : null;
+    const answersIt = Boolean(resumesAt) && resumesAt?.answerKind !== "free_text" && !isOptionIndexAnswer(message)
+        && matchQualifyingOptionKeys(resumesAt!, message).length > 0;
+    const namesOption = !isQuestion && Boolean(target?.nodeKey) && (answersIt || namesOptionOnRoute(tree, target?.nodeKey ?? "", message));
+    const wish = !isQuestion && (CHANGES_MIND.test(folded) || WANTS_SOMETHING.test(folded));
     const reopened = (state?.reopenCount ?? 0) < MAX_HANDOFF_REOPENS;
+    // A wish that contradicts an answer already given: the route follows it from there.
+    const change = wish && state && reopened ? clauseRouteChange(tree, state, message) : null;
+    if (change?.decision.state) {
+        const counted = (next: QualifyingRuntimeState): QualifyingRuntimeState => ({ ...next, reopenCount: (state?.reopenCount ?? 0) + 1,
+            handoffFromData: undefined, handoffReason: undefined, handoffNodeKey: undefined });
+        return { kind: "reopen", reason: "route_reopened", state: counted(change.decision.state), turn: change.turn,
+            decision: { ...change.decision, state: counted(change.decision.state) } };
+    }
+    const namesRoute = !asksToBook && !declinesHuman && namesOption
+        && (wish || rejected || reason === "configured_option" || reason === "no_match");
+    if (!asksToBook && !declinesHuman && !namesRoute) {
+        if (!namesOption || !state || (state.mentions ?? []).includes(message.trim())) return { kind: "stay" };
+        return { kind: "stay", state: { ...state, mentions: rememberMention(state.mentions, message) } };
+    }
+    const planReason = asksToBook ? "booking_requested" : declinesHuman ? "declined_human" : "route_reopened";
     const resumeTurn: QualifyingTurn = { text: message, intent: "answer", selectedOptionKeys: [], bookingRequest: asksToBook };
     // With no filter questions there is nothing to reopen: the data step simply resumes.
     if (state && reopened && (!tree.config.enabled || !tree.questions.length)) {
@@ -247,24 +280,57 @@ export const planHandoffReentry = ({ tree, state, message, stuckNodeKey = null }
         const turn: QualifyingTurn = { text: message, intent: "answer", selectedOptionKeys: keys, source: "code" };
         return { kind: "reopen", reason: planReason, state: target, decision: advanceQualifyingTurn(tree, target, turn), turn };
     }
+    // What they named while waiting for a person already answers it: it is not asked again.
+    const mentioned = question && hasOptions
+        ? (target.mentions ?? []).map((text) => ({ text, key: matchMentionedOptionKey(question, text) })).find((item) => item.key)
+        : null;
+    if (mentioned?.key) {
+        const turn: QualifyingTurn = { text: mentioned.text, intent: "answer", selectedOptionKeys: [mentioned.key], source: "mention" };
+        return { kind: "reopen", reason: planReason, state: target, decision: advanceQualifyingTurn(tree, target, turn), turn };
+    }
     // Nothing answered yet: the question is asked again and what they said is kept for later.
     const turn: QualifyingTurn = { text: message, intent: "answer", selectedOptionKeys: [], bookingRequest: asksToBook };
     const noted = hasOptions ? advanceQualifyingTurn(tree, target, turn) : null;
     return { kind: "reopen", reason: planReason, state: noted?.noted && noted.state ? noted.state : target, decision: null, turn };
 };
 
-// Wording that says the visitor changed their mind. In front of a free-text question only this
-// counts, because its answer can name an option in passing ("quiero priorizar mi vida").
-const CHANGES_MIND = /\b(?:mejor|prefiero|cambi\w+|en realidad|mas bien|en vez|en lugar|ya no)\b/;
-const WANTS_SOMETHING = /\b(?:quiero|quisiera|busco|buscaba|necesito|me interesa)\b/;
-// «ya no quiero el vehicular, mejor el médico»: the negated part names what they are leaving.
-const CLAUSE_BREAK = /[,.;:!\n]+|\s+(?=(?:mejor|sino|pero|ahora)\b)/i;
+// «Mi cita de mañana», «ya agendé»: about the booking they have, not asking for another.
+const ABOUT_EXISTING_BOOKING = /\b(?:ya|tengo|mi|su|la|esa)\s+(?:\w+\s+)?(?:agend\w*|cita|reunion|reserva)\b/;
+
+/**
+ * After a confirmed booking the regular assistant handles what follows (cancelling, moving it,
+ * questions), but with no validation it could also book again with no questions and no data
+ * (2026-11-05). Asking to book, or for another option of the route, opens a new request instead.
+ */
+export const planAfterBooking = ({ tree, state, message }: {
+    tree: QualifyingTree;
+    state: QualifyingRuntimeState | null;
+    message: string;
+}): "stay" | "new_request" => {
+    if (managesBooking(message)) return "stay";
+    if (wantsAnotherBooking(message)) return "new_request";
+    const folded = foldText(message).replace(/[^a-z0-9]+/g, " ");
+    if (wantsToBook(message) && !ABOUT_EXISTING_BOOKING.test(folded)) return "new_request";
+    if (looksLikeInformationRequest(message) || !(CHANGES_MIND.test(folded) || WANTS_SOMETHING.test(folded)) || !state) return "stay";
+    return clauseRouteChange(tree, { ...state, routeChanges: 0 }, message) ? "new_request" : "stay";
+};
 
 export interface RouteChangePlan {
     label: string;
     decision: QualifyingDecision;
     turn: QualifyingTurn;
 }
+
+/** The first clause that names, in full, another option of a question already answered. */
+const clauseRouteChange = (tree: QualifyingTree, state: QualifyingRuntimeState, message: string): RouteChangePlan | null => {
+    for (const clause of message.split(CLAUSE_BREAK)) {
+        const change = resolveRouteChange(tree, state, clause);
+        if (!change) continue;
+        const turn: QualifyingTurn = { text: clause.trim(), intent: "answer", selectedOptionKeys: [change.optionKey], source: "code" };
+        return { label: change.label, decision: advanceQualifyingTurn(tree, change.state, turn), turn };
+    }
+    return null;
+};
 
 /**
  * Whether this message changes an answer already given (conversation 8 of PRODESEG, 2026-11-05: the
@@ -285,11 +351,5 @@ export const planRouteChange = ({ tree, state, message }: {
     if (question && !freeText && matchQualifyingOptionKeys(question, message).length) return null;
     const folded = foldText(message);
     if (!CHANGES_MIND.test(folded) && (freeText || !WANTS_SOMETHING.test(folded))) return null;
-    for (const clause of message.split(CLAUSE_BREAK)) {
-        const change = resolveRouteChange(tree, state, clause);
-        if (!change) continue;
-        const turn: QualifyingTurn = { text: clause.trim(), intent: "answer", selectedOptionKeys: [change.optionKey], source: "code" };
-        return { label: change.label, decision: advanceQualifyingTurn(tree, change.state, turn), turn };
-    }
-    return null;
+    return clauseRouteChange(tree, state, message);
 };

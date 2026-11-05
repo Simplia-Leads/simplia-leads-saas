@@ -4,7 +4,9 @@
 // "other" is the only kind that can count as a failed answer. A greeting, a thank-you, a name or a
 // "no me interesa" are not wrong answers to a filter question: two of them used to hand the visitor
 // to a person and email the team.
-import { classifyGlobalConversationIntent, declinesPerson, extractPersonName, managesBooking } from "./qualification-intent.ts";
+import {
+    classifyGlobalConversationIntent, declinesPerson, extractPersonName, managesBooking, normalizePhone, titleCaseName,
+} from "./qualification-intent.ts";
 
 export type VisitorMessageKind =
     | "greeting" | "acknowledgement" | "declines_person" | "manage_booking" | "no_interest" | "postpone"
@@ -71,4 +73,81 @@ export const classifyVisitorMessage = (message: string): VisitorMessageKind => {
     if (OBJECTION.test(value)) return "objection";
     if (isDataAhead(message)) return "data_ahead";
     return "other";
+};
+
+export interface HeldValues {
+    email?: string;
+    phone?: string;
+    /** An explicit first and last name. */
+    fullName?: string;
+    /** «Soy Ana»: kept so that only the surname is asked later. */
+    firstName?: string;
+}
+
+const EMAIL_IN_TEXT = /[^\s@,;:()<>]+@[^\s@,;:()<>]+\.[^\s@,;:()<>]+/;
+const PHONE_IN_TEXT = /\+?\d[\d\s().-]{5,}\d/;
+const PHONE_WORDS = /\b(?:telefono|celular|cel|whatsapp|wsp|numero|movil|contacto)\b/;
+const NAME_INTRO = /(?<!\p{L})(?<!no\s)(?:me llamo|mi nombre es|soy)\s+([^,.;:!?¿¡\n]+)/iu;
+// Where the name ends, and words after «soy» that are never a name: «soy de Quito», «soy cliente».
+const NOT_NAME = new Set(["y", "e", "quiero", "quisiera", "busco", "necesito", "para", "de", "del", "con", "tengo", "mi", "me", "estoy",
+    "en", "a", "que", "le", "vivo", "muy", "nuevo", "nueva", "cliente", "el", "la", "los", "las", "un", "una", "dueno", "duena",
+    "gerente", "propietario", "propietaria", "por", "porque", "pero", "y", "o"]);
+
+const heldName = (message: string): Pick<HeldValues, "fullName" | "firstName"> => {
+    const phrase = message.match(NAME_INTRO)?.[1]?.trim();
+    if (!phrase) return {};
+    const words: string[] = [];
+    for (const word of phrase.split(/\s+/).slice(0, 4)) {
+        if (NOT_NAME.has(plain(word))) break;
+        words.push(word);
+    }
+    if (words.length >= 2) {
+        const name = extractPersonName(words.join(" ")).name;
+        return name ? { fullName: titleCaseName(name) } : {};
+    }
+    // A single lowercase word is too often not a name: «soy abogado».
+    if (words.length === 1 && /^\p{Lu}/u.test(words[0]) && extractPersonName(words[0]).singleName) return { firstName: words[0] };
+    return {};
+};
+
+/**
+ * Contact details the visitor gave before being asked. Only what cannot be anything else: an email, a
+ * phone number standing on its own or announced as one, and a name they introduced themselves with.
+ * A capitalised pair of words is not enough: «Toyota Corolla» would become the lead's name.
+ */
+export const extractHeldValues = (message: string, country: string | null = null): HeldValues => {
+    const held: HeldValues = { ...heldName(message) };
+    const email = message.match(EMAIL_IN_TEXT)?.[0]?.replace(/[.]+$/, "");
+    if (email) held.email = email;
+    const withoutEmail = email ? message.replace(email, " ") : message;
+    const alone = withoutEmail.split(/[,;\n]|\s+y\s+/).map((part) => part.trim()).find((part) => /^\+?[\d\s().-]{7,}$/.test(part));
+    const announced = PHONE_WORDS.test(fold(withoutEmail)) ? withoutEmail.match(PHONE_IN_TEXT)?.[0] : undefined;
+    const phone = normalizePhone(alone ?? announced ?? "", country);
+    if (phone) held.phone = phone;
+    return held;
+};
+
+const CONTACT_LABEL = /(?<!\p{L})(?:mi\s+)?(?:correo(?:\s+electr[oó]nico)?|e-?mail|mail|n[uú]mero|tel[eé]fono|celular|cel|whatsapp|wsp|m[oó]vil|contacto)(?:\s+es)?\s*(?=[,;.\n]|$|y\s)/giu;
+
+/**
+ * What the visitor said without their contact details, for reading what they want: a name, a phone and
+ * an email took the room of «quiero cotizar» and nothing got chosen. Empty when the message was only data.
+ */
+export const withoutHeldValues = (message: string): string => {
+    let rest = message;
+    const email = rest.match(EMAIL_IN_TEXT)?.[0];
+    if (email) rest = rest.replace(email, " ");
+    const announced = PHONE_WORDS.test(fold(rest)) ? rest.match(PHONE_IN_TEXT)?.[0] : undefined;
+    if (announced) rest = rest.replace(announced, " ");
+    const intro = rest.match(NAME_INTRO);
+    if (intro?.[1] && (heldName(rest).fullName || heldName(rest).firstName)) {
+        const words = intro[1].trim().split(/\s+/);
+        const stop = words.findIndex((word) => NOT_NAME.has(plain(word)));
+        rest = rest.replace(intro[0], ` ${words.slice(stop === -1 ? Math.min(words.length, 4) : stop).join(" ")} `);
+    }
+    return rest.split(/([,;\n]|\s+y\s+)/)
+        .map((part) => (/^\+?[\d\s().-]{7,}$/.test(part.trim()) ? "" : part)).join("")
+        .replace(CONTACT_LABEL, " ")
+        .replace(/\s+/g, " ").replace(/(?:\s*[,;]\s*)+(?:y\s+)?/g, ", ").replace(/^\s*(?:y\s+)?|^[\s,;.:!¡-]+|[\s,;.:-]+$/g, "")
+        .replace(/^[,;.:!¡-]+\s*/, "").replace(/^y\s+/i, "").trim();
 };

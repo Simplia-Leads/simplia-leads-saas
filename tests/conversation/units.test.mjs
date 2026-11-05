@@ -11,7 +11,7 @@ const { handoffLabels, handoffAskedForPerson, resolveHandoffRecipient } = jiti('
 const { withoutChannelCommand, classifyFirstMessage } = jiti('../../supabase/functions/_shared/qualification-intent.ts');
 const { collectQualifyingWarnings } = jiti('../../src/domain/bre/qualifyingWarnings.ts');
 
-const { classifyVisitorMessage } = jiti('../../supabase/functions/_shared/visitor-message.ts');
+const { classifyVisitorMessage, extractHeldValues } = jiti('../../supabase/functions/_shared/visitor-message.ts');
 const { classifyGlobalConversationIntent, declinesPerson, managesBooking, standsAloneAsDoubt, wantsToBook } = jiti('../../supabase/functions/_shared/qualification-intent.ts');
 
 const prodeseg = loadFixture('real/prodeseg').tree;
@@ -40,6 +40,21 @@ test('classifyVisitorMessage distingue lo que no es una respuesta, sin modelo', 
     for (const [kind, messages] of Object.entries(cases)) {
         for (const message of messages) assert.equal(classifyVisitorMessage(message), kind, message);
     }
+});
+
+test('un dato adelantado solo se guarda si no puede ser otra cosa', () => {
+    const cases = [
+        ['Soy Ana Pérez, 0991234567, ana@correo.com, quiero cotizar', { fullName: 'Ana Pérez', phone: '0991234567', email: 'ana@correo.com' }],
+        ['Soy Ana, 099 123 4567 y quiero cotizar', { firstName: 'Ana', phone: '0991234567' }],
+        ['me llamo ana perez', { fullName: 'Ana Perez' }],
+        ['mi numero es 0991234567', { phone: '0991234567' }],
+        ['ana@correo.com.', { email: 'ana@correo.com' }],
+        ['mi correo es ana@correo.com y mi cel 0987654321', { email: 'ana@correo.com', phone: '0987654321' }],
+        // Parecen datos y no lo son.
+        ['soy de Quito', {}], ['soy abogado', {}], ['no soy Ana', {}], ['soy muy feliz con el servicio', {}], ['soy cliente de ustedes', {}],
+        ['Toyota Corolla', {}], ['Ana Pérez', {}], ['mi presupuesto es 1500000', {}], ['tengo 2 carros valor 15000000', {}], ['quiero cotizar', {}],
+    ];
+    for (const [message, expected] of cases) assert.deepEqual(extractHeldValues(message, 'EC'), expected, message);
 });
 
 test('cancelar o mover una reserva no es pedir una, y cancelar otra cosa tampoco es cancelar una reserva', () => {

@@ -39,6 +39,7 @@ const declinesField = (message) => wantsToDeclineField(message);
 // Lo que debe ocurrir sin cambiar nada de lo ya respondido.
 const stays = (action, extra = {}) => ({ action, stays: true, ...extra });
 const notAnAnswer = (messageKind) => ({ action: 'clarify', stays: true, messageKind, noAttempt: true });
+const offAfterBooking = { action: 'disabled', stays: true, reason: 'booked' };
 
 /** Etapa → tipo de mensaje → decisión. Una celda que falte hace fallar la prueba. */
 const MAP = {
@@ -114,6 +115,42 @@ const MAP = {
         question: stays('answer_catalog'),
         senseless: stays('answer_catalog'),
     },
+    // Eligió una opción que descarta: no queda sin salida.
+    disqualified: {
+        greeting: stays('answer_catalog'),
+        acknowledgement: stays('answer_catalog'),
+        declines_person: stays('answer_catalog'),
+        no_interest: stays('declined_interest'),
+        postpone: stays('postponed'),
+        objection: stays('answer_catalog'),
+        data_ahead: stays('answer_catalog'),
+        manage_booking: stays('no_booking_to_manage'),
+        booking: { neverPromises: true },
+        doubt: stays('offer_handoff'),
+        complaint: stays('offer_handoff'),
+        confusion: stays('offer_handoff'),
+        person: { action: 'handoff', handoffReason: 'human_request' },
+        question: stays('answer_catalog'),
+        senseless: stays('answer_catalog'),
+    },
+    // Ya reservó: lo que sigue es del asistente normal, salvo otra reserva o pedir una persona.
+    booked: {
+        greeting: offAfterBooking,
+        acknowledgement: offAfterBooking,
+        declines_person: offAfterBooking,
+        no_interest: offAfterBooking,
+        postpone: offAfterBooking,
+        objection: offAfterBooking,
+        data_ahead: offAfterBooking,
+        manage_booking: offAfterBooking,
+        booking: { opensRequest: true },
+        doubt: stays('offer_handoff'),
+        complaint: stays('offer_handoff'),
+        confusion: stays('offer_handoff'),
+        person: { action: 'handoff', handoffReason: 'human_request' },
+        question: offAfterBooking,
+        senseless: offAfterBooking,
+    },
 };
 
 const pass = (node) => (node.answerKind === 'free_text' ? 'Mil dólares aproximadamente' : null);
@@ -161,6 +198,21 @@ const STAGES = {
         const conversation = createConversation({ fixture, flow, model });
         await conversation.send('quiero hablar con una persona');
         return { conversation };
+    },
+    disqualified: async (fixture, flow, model) => {
+        if (!fixture.tree.config.enabled) return null;
+        const route = enumerateRoutes(fixture.tree).find((item) => item.end === 'disqualify' && item.steps.every((step) => step.answer));
+        if (!route) return null;
+        const conversation = createConversation({ fixture, flow, model });
+        await conversation.send('Quiero empezar con esto');
+        for (const step of route.steps) await conversation.send(step.answer.label);
+        return conversation.request.status === 'disqualified' ? { conversation } : null;
+    },
+    booked: async (fixture, flow, model) => {
+        const reached = await STAGES.data(fixture, flow, model);
+        if (!reached) return null;
+        reached.conversation.book();
+        return reached;
     },
 };
 
@@ -218,6 +270,9 @@ for (const flow of FLOWS) {
                         if (expected.handoffReason) assert.equal(after.handoffReason, expected.handoffReason, where);
                         if (expected.answered) assert.notEqual(conversation.request.state?.nodeKey ?? null, beforeNode, `${where} es la respuesta`);
                         if (expected.resumes) assert.notEqual(after.action, 'handoff', where);
+                        if (expected.reason) assert.equal(after.reason, expected.reason, where);
+                        if (expected.opensRequest) assert.notEqual(conversation.request.status, 'reserved', where);
+                        if (expected.neverPromises) assert.notEqual(after.action, 'booking_unreachable', `${where}: nadie fue avisado`);
                         if (after.direct) {
                             assert.ok(after.text?.trim(), `${where} no puede quedar sin respuesta`);
                             assert.doesNotMatch(after.text, /\[nombre\]|undefined|null/, where);

@@ -372,10 +372,11 @@ export const optionSaysWord = (question: QualifyingQuestion, text: string): bool
 
 const MAX_MENTIONS = 3;
 const MAX_MENTION_LENGTH = 200;
-const remember = (mentions: string[] | undefined, text: string): string[] => {
+export const rememberMention = (mentions: string[] | undefined, text: string): string[] => {
     const value = text.trim().slice(0, MAX_MENTION_LENGTH);
     return [value, ...(mentions ?? []).filter((item) => item !== value)].slice(0, MAX_MENTIONS);
 };
+const remember = rememberMention;
 
 const selectedOptions = (question: QualifyingQuestion, turn: QualifyingTurn): QualifyingOption[] => {
     const options = orderedOptions(question);
@@ -667,7 +668,8 @@ export interface QualifyingRouteChange {
 /**
  * The first answer of the route this text contradicts by naming, in full, another option of that same
  * question. Everything answered from there on is removed so no capture or route-specific data of the
- * abandoned branch survives, and mentions are dropped because the visitor just said what they want.
+ * abandoned branch survives. What they answered after it stays as a mention: moving from advice to a
+ * quote does not change that it is about Seguro Vehicular, and it only applies where the new route asks.
  * Null when it contradicts nothing or the changes ran out.
  */
 export const resolveRouteChange = (
@@ -684,6 +686,8 @@ export const resolveRouteChange = (
         const optionKey = matchMentionedOptionKey(question, text);
         if (!optionKey || step.optionKeys.includes(optionKey)) continue;
         const kept = path.slice(0, index);
+        const answeredAfter = path.slice(index + 1).flatMap((later) => (findQuestion(tree, later.nodeKey)?.options ?? [])
+            .filter((option) => later.optionKeys.includes(option.optionKey)).map((option) => option.label));
         return {
             optionKey,
             label: question.options.find((option) => option.optionKey === optionKey)?.label ?? "",
@@ -691,6 +695,7 @@ export const resolveRouteChange = (
                 status: "active", nodeKey: question.nodeKey, attempts: 0, pendingOptionKeys: [],
                 captures: rebuildCaptures(tree, kept, state?.captures ?? {}),
                 path: kept,
+                ...(answeredAfter.length ? { mentions: answeredAfter.slice(-MAX_MENTIONS) } : {}),
                 routeChanges: routeChanges + 1,
                 ...(state?.reopenCount ? { reopenCount: state.reopenCount } : {}),
             },
