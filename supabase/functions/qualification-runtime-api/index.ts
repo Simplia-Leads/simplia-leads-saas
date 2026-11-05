@@ -918,15 +918,22 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         question: { nodeKey: active.nodeKey, text: active.question,
                             options: active.options.map((option) => option.label), answerKind: active.answerKind } });
                 }
+                // Asking for a person wins at every stage. The name and data branches below read it as
+                // a failed attempt, so the model promised someone would reply and nobody was told
+                // (2026-11-05, Prodeseg Test, conversation 97).
+                if (turn?.intent === "human_request") {
+                    const response = await commitDecision(request,
+                        advanceQualifyingTurn(request.tree_snapshot, request.state, turn), turn);
+                    if (!response) continue;
+                    return response;
+                }
                 // The visitor changed their mind about something already answered: the route follows
                 // them, before the message is read as a lead field or as an answer to this question.
-                if (turn?.intent !== "human_request") {
-                    const routeChange = planRouteChange({ tree: request.tree_snapshot, state: request.state, message });
-                    if (routeChange) {
-                        const response = await commitDecision(request, routeChange.decision, routeChange.turn, routeChange.label);
-                        if (!response) { turn = null; continue; }
-                        return response;
-                    }
+                const routeChange = planRouteChange({ tree: request.tree_snapshot, state: request.state, message });
+                if (routeChange) {
+                    const response = await commitDecision(request, routeChange.decision, routeChange.turn, routeChange.label);
+                    if (!response) { turn = null; continue; }
+                    return response;
                 }
                 // A completed branch has no active question node. Interpret a city,
                 // name or email as the answer to the pending lead field, rather than

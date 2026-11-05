@@ -127,6 +127,10 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         if (request.status === 'active' && request.state?.nodeKey && intent.looksLikeConfusion(message)) {
             return { status: 'active', action: 'explain_question', question: present(question(tree, request.state.nodeKey)) };
         }
+        if (globalIntent === 'human_request') {
+            const turn = { text: message, intent: 'human_request' };
+            return respond(engine.advanceQualifyingTurn(tree, request.state, turn), turn);
+        }
         const routeChange = policy.planRouteChange({ tree, state: request.state, message });
         if (routeChange) return respond(routeChange.decision, routeChange.turn, routeChange.label);
         if (request.status === 'qualified' || request.status === 'bypass') return dataStep();

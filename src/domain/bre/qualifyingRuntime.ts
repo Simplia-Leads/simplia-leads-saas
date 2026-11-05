@@ -30,6 +30,8 @@ export interface QualifyingRuntimeState {
     handoffReason?: QualifyingHandoffReason;
     /** Question that was active when the handoff happened. */
     handoffNodeKey?: string | null;
+    /** Handed off while giving their data: resuming goes back there, with no question to repeat. */
+    handoffFromData?: boolean;
     /** Times a handoff of this request was undone (capped: see MAX_HANDOFF_REOPENS). */
     reopenCount?: number;
     /** Times the visitor changed an answer already given (capped: see MAX_ROUTE_CHANGES). */
@@ -101,6 +103,7 @@ const terminal = (
     return decision(status === "disqualified" ? "disqualified" : status, {
         ...state, status, nodeKey: null, attempts: 0, pendingOptionKeys: [],
         ...(status === "handoff" ? { handoffReason, handoffNodeKey: state.nodeKey } : {}),
+        ...(status === "handoff" && state.status === "qualified" ? { handoffFromData: true } : {}),
     }, tree);
 };
 

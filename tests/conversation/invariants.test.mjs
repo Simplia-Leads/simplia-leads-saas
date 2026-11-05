@@ -104,6 +104,21 @@ for (const flow of FLOWS) {
             }
         });
 
+        optionRootTest(`${name}: pedir una persona durante los datos deriva, y pedir agendar vuelve a los datos`, async () => {
+            for (const route of qualifyingRoutes) {
+                const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                await drive(conversation, route, answerStyles.label);
+                const before = JSON.stringify(conversation.request.state.path);
+                const person = await conversation.send('quiero hablar con una persona');
+                assert.equal(conversation.request.status, 'handoff');
+                assert.equal(person.handoffReason, 'human_request');
+                const back = await conversation.send('quiero agendar una cita');
+                assert.equal(conversation.request.status, 'qualified');
+                assert.equal(back.action, 'ask_field', 'no repite ninguna pregunta');
+                assert.equal(JSON.stringify(conversation.request.state.path), before);
+            }
+        });
+
         optionRootTest(`${name}: cambiar de idea tiene tope y nunca entra en bucle`, async () => {
             for (const route of qualifyingRoutes) {
                 const step = route.steps.find((item) => item.answer && item.node.answerKind === 'single_choice'
@@ -275,6 +290,17 @@ for (const flow of FLOWS) {
             const after = await conversation.send('Quiero agendar una cita');
             assert.equal(conversation.request.status, 'bypass');
             assert.equal(after.action, 'ask_field');
+        });
+
+        test(`${flow} · ${fixture.slug}: sin preguntas filtro, pedir una persona durante los datos deriva y agendar lo retoma`, async () => {
+            const conversation = createConversation({ fixture, flow, model: models.none });
+            await conversation.send('Quiero agendar una cita');
+            const person = await conversation.send('quiero hablar con una persona');
+            assert.equal(conversation.request.status, 'handoff');
+            assert.equal(person.handoffReason, 'human_request');
+            const back = await conversation.send('Quiero agendar una cita');
+            assert.equal(conversation.request.status, 'bypass');
+            assert.equal(back.action, 'ask_field');
         });
     }
 }

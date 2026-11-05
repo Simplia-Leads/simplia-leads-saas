@@ -127,6 +127,49 @@ for (const flow of FLOWS) {
         assert(!answered.fields.includes('valor_aproximado_vehiculo'), 'ni el valor del vehículo');
     });
 
+    // Prodeseg Test, conversación 97 (2026-11-05, mensajes literales): sin esto el modelo respondía «una
+    // persona de nuestro equipo estará disponible» y la solicitud seguía en `qualified`, sin ningún aviso.
+    test(`${flow}: pedir una persona durante los datos deriva de verdad, y pedir agendar vuelve a los datos`, async () => {
+        const fixture = loadFixture('real/prodeseg-test');
+        const conversation = createConversation({ fixture, flow, model: models.undecided });
+        await conversation.send('Quiero empezar');
+        await conversation.send('1');
+        await conversation.send('20000 dólares');
+        await conversation.send('¿y el seguro médico qué cubre?');
+        await conversation.send('Seguro médico');
+        assert.equal(conversation.request.status, 'qualified');
+
+        const person = await conversation.send('quiero hablar con una persona');
+        assert.equal(conversation.request.status, 'handoff');
+        assert.equal(person.action, 'handoff');
+        assert.equal(person.handoffReason, 'human_request');
+        assert.match(person.text, /Ya le avisé a nuestro equipo/);
+
+        const doubt = await conversation.send('Seguro médico');
+        assert.equal(conversation.request.status, 'handoff', 'nombrar una opción no deshace pedir una persona');
+        assert.equal(doubt.action, 'answer_catalog');
+
+        const resumed = await conversation.send('quiero agendar una reunión');
+        assert.equal(conversation.request.status, 'qualified');
+        assert.equal(resumed.action, 'ask_field', 'vuelve a los datos sin repetir ninguna pregunta');
+        assert.equal(resumed.nodeKey, null);
+        assert.equal(resumed.captures.producto_interes, 'Seguro Vehicular');
+        assert.equal(conversation.request.state.handoffFromData, undefined);
+    });
+
+    test(`${flow}: PRODESEG, pedir una persona durante los datos conserva la ruta y tiene tope`, async () => {
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await conversation.send('Quiero cotizar un seguro vehicular');
+        for (let round = 0; round < 2; round += 1) {
+            assert.equal((await conversation.send('quiero hablar con una persona')).action, 'handoff');
+            const back = await conversation.send('quiero agendar una cita');
+            assert.equal(back.action, 'ask_field');
+            assert(back.fields.includes('placa_ramv_vehiculo'), 'la ruta sigue intacta');
+        }
+        assert.equal((await conversation.send('quiero hablar con una persona')).action, 'handoff');
+        assert.equal((await conversation.send('quiero agendar una cita')).action, 'booking_unreachable');
+    });
+
     test(`${flow}: PRODESEG, lo que no cambia de ruta durante los datos`, async () => {
         const toData = async () => {
             const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });

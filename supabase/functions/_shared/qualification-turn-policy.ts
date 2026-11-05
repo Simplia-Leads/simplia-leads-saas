@@ -154,10 +154,24 @@ export const planHandoffReentry = ({ tree, state, message, stuckNodeKey = null }
         && !looksLikeInformationRequest(message)
         && namesOptionOnRoute(tree, target?.nodeKey ?? "", message);
     if (!asksToBook && !declinesHuman && !namesRoute) return { kind: "stay" };
-    if (!target?.nodeKey || (state?.reopenCount ?? 0) >= MAX_HANDOFF_REOPENS) {
+    const planReason = asksToBook ? "booking_requested" : declinesHuman ? "declined_human" : "route_reopened";
+    const reopened = (state?.reopenCount ?? 0) < MAX_HANDOFF_REOPENS;
+    const resumeTurn: QualifyingTurn = { text: message, intent: "answer", selectedOptionKeys: [], bookingRequest: asksToBook };
+    // With no filter questions there is nothing to reopen: the data step simply resumes.
+    if (state && reopened && (!tree.config.enabled || !tree.questions.length)) {
+        return { kind: "reopen", reason: planReason, state, turn: resumeTurn,
+            decision: { action: "bypass", state: null, question: null, selectedOptionKeys: [] } };
+    }
+    // Asked for a person while giving their data: every question was answered, so none is repeated.
+    if (state?.handoffFromData && reopened) {
+        const resumed: QualifyingRuntimeState = { ...state, status: "qualified", reopenCount: (state.reopenCount ?? 0) + 1,
+            handoffFromData: undefined, handoffReason: undefined, handoffNodeKey: undefined };
+        return { kind: "reopen", reason: planReason, state: resumed, turn: resumeTurn,
+            decision: { action: "qualified", state: resumed, question: null, selectedOptionKeys: [] } };
+    }
+    if (!target?.nodeKey || !reopened) {
         return asksToBook ? { kind: "unreachable" } : { kind: "stay" };
     }
-    const planReason = asksToBook ? "booking_requested" : declinesHuman ? "declined_human" : "route_reopened";
     const question = tree.questions.find((item) => item.nodeKey === target.nodeKey);
     const hasOptions = Boolean(question && question.answerKind !== "free_text");
     const keys = question && hasOptions ? matchQualifyingOptionKeys(question, message) : [];
