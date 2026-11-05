@@ -47,6 +47,7 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 11. Dos respuestas sin sentido derivan, y pedir agendar lo retoma si hay camino.
 12. Cambiar de idea («mejor X») lleva a esa opción sin dejar capturas de la rama anterior, dos veces como máximo.
 13. Dar un dato, nombrar una opción suelta o preguntar por ella nunca cambia la ruta.
+14. Pedir una persona deriva también durante los datos, y pedir agendar después vuelve a los datos sin repetir preguntas.
 
 ## Cómo se usa
 

@@ -106,6 +106,9 @@ se repite.
   esa opción y borra los datos que solo aplicaban a la anterior. Dos cambios como máximo
   por solicitud. Una opción suelta, una pregunta sobre ella o una negación no cambian nada.
   La reserva guarda el producto que eligió, no el que redactó el modelo.
+- **Pedir una persona gana en cualquier etapa (2026-11-05),** también mientras da su
+  nombre o sus datos: deriva y avisa al equipo. Si después pide agendar, vuelve a los datos
+  sin repetir preguntas.
 
 ## 5. Catálogo de productos y servicios
 
