@@ -1,0 +1,454 @@
+
+=== ubicacion-teams (Prodeseg) 
+CLIENTE: ¿dónde están ubicados?
+
+[1] ✓
+   Prodeseg no tiene una dirección específica para compartir por este medio. Las reuniones con nuestro equipo se realizan a través de Microsoft Teams, por lo que puede conectarse desde donde se encuentre. En la reunión, una persona de nuestro equipo podrá confirmarle detalles adicionales sobre nuestra ubicación si lo requiere. 📍
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   Prodeseg no tiene una dirección para compartir por aquí, pero una persona de nuestro equipo podrá confirmarle esa información durante la reunión. Las reuniones con nuestro equipo se realizan por Microsoft Teams, así que puede conectarse desde donde esté. 📍
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   Prodeseg no tiene una dirección específica para compartir por este medio. Las reuniones con nuestro equipo se realizan a través de Microsoft Teams, por lo que puede conectarse desde donde se encuentre. En la reunión, una persona de nuestro equipo podrá confirmarle detalles adicionales sobre ubicaciones si lo requiere. 😊
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== ubicacion-meet (Prodeseg Test) 
+CLIENTE: ¿dónde están ubicados?
+
+[1] ✓
+   No tengo una dirección para compartir por aquí, pero una persona de nuestro equipo podrá confirmarle la ubicación en la reunión. Las reuniones con el equipo se realizan por Google Meet, por lo que puede conectarse desde donde esté. 😊
+   ---
+   Para continuar: Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+   • 🚗 Vehicular
+   • 🩺 Médico
+   • 💙 De Vida
+   • 🏠 Hogar
+   • 🩹 Accidentes Personales
+   • Otro
+
+[2] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   No tengo una dirección para compartir por aquí, pero una persona de nuestro equipo le podrá confirmar esa información en la reunión. Las reuniones con el equipo se realizan por Google Meet, así que puede conectarse desde donde esté. 😊
+   ---
+   Para continuar: Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+   • 🚗 Vehicular
+   • 🩺 Médico
+   • 💙 De Vida
+   • 🏠 Hogar
+   • 🩹 Accidentes Personales
+   • Otro
+
+[3] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   No dispongo de una dirección específica para compartir por aquí. Las reuniones con nuestro equipo se realizan por Google Meet, por lo que puede conectarse desde donde esté y en la reunión le podrán confirmar más detalles. 😊
+   ---
+   Para continuar: Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+   • 🚗 Vehicular
+   • 🩺 Médico
+   • 💙 De Vida
+   • 🏠 Hogar
+   • 🩹 Accidentes Personales
+   • Otro
+
+=== ubicacion-sin-calendario (testpayhone) 
+CLIENTE: ¿dónde están ubicados?
+
+[1] ✓
+   No tengo una dirección para compartir por aquí, pero una persona de nuestro equipo podrá confirmarle la ubicación exacta durante la reunión.
+   ---
+   Para continuar: ¿A donde quieres viajar?
+   • Costa
+   • Sierra
+   • Amazonia
+
+[2] ✓
+   No tengo una dirección para compartir por aquí, pero una persona de nuestro equipo podrá confirmarle la ubicación exacta durante la reunión. 1. Cotizar un paquete turístico
+   2. Consultar viajes personalizados
+   3. Información sobre excursiones a Galápagos
+   4. Otros servicios turísticos
+   ---
+   Para continuar: ¿A donde quieres viajar?
+   • Costa
+   • Sierra
+   • Amazonia
+
+[3] ✓
+   No tengo una dirección para compartir por aquí, pero una persona de nuestro equipo podrá confirmarle la ubicación exacta durante la reunión comercial.
+   ---
+   Para continuar: ¿A donde quieres viajar?
+   • Costa
+   • Sierra
+   • Amazonia
+
+=== ubicacion-con-faq (Prodeseg) con FAQ de dirección añadida solo en memoria 
+CLIENTE: ¿dónde están ubicados?
+
+[1] ✓
+   📍 Estamos en la Av. Amazonas N34-12 y Atahualpa, Quito.
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   📍 Estamos en la Av. Amazonas N34-12 y Atahualpa, Quito.
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   📍 Estamos en la Av. Amazonas N34-12 y Atahualpa, Quito.
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== parqueadero (Prodeseg) 
+CLIENTE: ¿tienen parqueadero?
+
+[1] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   📍 No dispongo de información sobre parqueadero para compartir por aquí. Una persona de nuestro equipo podrá confirmarle esos detalles durante la reunión. Las reuniones con el equipo se realizan por Microsoft Teams, así que puede conectarse desde donde esté. Ejemplos:
+   Quito, Ecuador
+   Madrid, España
+   Miami, Florida, Estados Unidos
+   ---
+   Si se encuentra en un país con varios husos horarios, incluya también el estado, provincia o región. 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   📍 No dispongo de información sobre parqueadero para compartir por aquí. Una persona de nuestro equipo podrá confirmarle esos detalles durante la reunión. Las reuniones con el equipo se realizan por Microsoft Teams, por lo que puede conectarse desde donde esté. Ejemplos:
+   Quito, Ecuador
+   Madrid, España
+   Miami, Florida, Estados Unidos
+   ---
+   Si se encuentra en un país con varios husos horarios, incluya también el estado, provincia o región. 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   📍 No tengo información sobre parqueadero disponible por este medio. Una persona de nuestro equipo podrá confirmarle ese detalle durante la reunión. Las reuniones con el equipo se realizan por Microsoft Teams, por lo que puede conectarse desde donde esté. Ejemplos:
+   Quito, Ecuador
+   Madrid, España
+   Miami, Florida, Estados Unidos
+   ---
+   Si se encuentra en un país con varios husos horarios, incluya también el estado, provincia o región. 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== maternidad (Prodeseg) 
+CLIENTE: ¿ese seguro incluye maternidad?
+
+[1] ✓
+   🛡️ Esa información específica sobre coberturas, como la maternidad, no la tengo disponible aquí. Una persona de nuestro equipo podrá explicarle todos los detalles y aclarar sus dudas durante la reunión. 1. Seguro para mí o mi familia
+   2. Seguro para mi empresa
+   3. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   🛡️ Esa información específica sobre coberturas, como la maternidad, no la tengo disponible aquí. Una persona de nuestro equipo podrá explicarle todos los detalles y aclarar sus dudas en la reunión. 1. Protección para mí y mi familia
+   2. Cobertura para enfermedades específicas
+   3. Asistencia médica general
+   4. Otro motivo (por favor, especifique)
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   🛡️ Esa información específica sobre coberturas, como maternidad, no la tengo disponible aquí. Una persona de nuestro equipo podrá explicarle todos los detalles y opciones durante la reunión. 1. Seguro para mí o mi familia
+   2. Seguro para empresa o empleados
+   3. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== que-cubre-vida (Prodeseg) 
+CLIENTE: ¿qué cubre el seguro de vida?
+
+[1] ✓
+   No dispongo aquí de detalles específicos sobre las coberturas del seguro de vida. Una persona de nuestro equipo podrá explicarle con detalle todas las coberturas y condiciones en una reunión personalizada. 📋
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   No dispongo aquí de los detalles específicos sobre las coberturas del seguro de vida que ofrece Prodeseg. Una persona de nuestro equipo podrá explicarle con detalle todas las coberturas y beneficios durante la reunión comercial. 📋
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   No dispongo aquí de detalles específicos sobre las coberturas del seguro de vida que ofrece Prodeseg. Una persona de nuestro equipo podrá explicarle con detalle todas las coberturas y beneficios en una reunión personalizada. 📋
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== precio-sin-dato (Prodeseg) 
+CLIENTE: ¿cuánto cuesta el seguro médico?
+
+[1] ✓
+   🛡️ No dispongo de información específica sobre precios de seguros médicos en este momento. Una persona de nuestro equipo podrá brindarle detalles precisos y personalizados durante una reunión. 1. Seguro médico para persona natural
+   2. Seguro médico para empresa
+   3. Otro tipo de seguro médico
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   🛡️ No dispongo de información específica sobre precios de seguros médicos en este momento. Una persona de nuestro equipo podrá brindarle detalles precisos y personalizados durante una reunión. 1. Seguro para mí o mi familia
+   2. Seguro para empleados o empresa
+   3. Solo quiero información general
+   4. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   🛡️ No dispongo de información específica sobre precios de seguros médicos en este momento. Una persona de nuestro equipo podrá brindarle detalles precisos y opciones durante una reunión personalizada. 1. Seguro médico individual
+   2. Seguro médico para empresa
+   3. Otro tipo de seguro médico
+   4. No estoy seguro, necesito asesoría
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== fuera-de-tema (Prodeseg) 
+CLIENTE: ¿cómo preparo un ceviche?
+
+[1] ✓
+   ⚠️ ¡Hola! Gracias por su mensaje. Le cuento que Prodeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.
+   ---
+   Parece que su consulta no corresponde a los servicios de Prodeseg, pero si desea información relacionada con nuestra atención o agendamiento, estaremos listos para ayudarle. ¡Hasta pronto! 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   ⚠️ ¡Hola! Gracias por su mensaje. Le cuento que Prodeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.
+   ---
+   Parece que su consulta no corresponde a los servicios de Prodeseg, pero si desea información relacionada con nuestra atención o agendamiento, estaremos listos para ayudarle. ¡Hasta pronto! 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   ⚠️ ¡Hola! Gracias por su mensaje. Le cuento que Prodeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.
+   ---
+   Parece que su consulta no corresponde a los servicios de Prodeseg, pero si desea información relacionada con nuestra atención o agendamiento, estaremos listos para ayudarle. ¡Hasta pronto! 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== control-precio-catalogo (Prodeseg) con fragmento de catálogo añadido solo en memoria 
+CLIENTE: ¿cuánto cuesta el Seguro Alfa Salud?
+
+[1] ✓
+   🛡️ El Seguro Alfa Salud tiene una prima desde 45 USD al mes y cubre hospitalización y maternidad desde el décimo mes. 1. Hospitalización
+   2. Maternidad
+   3. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   🛡️ El Seguro Alfa Salud tiene una prima desde 45 USD al mes y cubre hospitalización y maternidad desde el décimo mes. 1. Hospitalización
+   2. Maternidad
+   3. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   🛡️ El Seguro Alfa Salud tiene una prima desde 45 USD al mes. Cubre hospitalización y maternidad desde el décimo mes. 1. Hospitalización
+   2. Maternidad
+   3. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== control-que-ofrecen (Prodeseg) 
+CLIENTE: ¿qué seguros ofrecen?
+
+[1] ✓
+   💬 Prodeseg ofrece seguros individuales y corporativos, incluyendo vehiculares, vida y asistencia médica, hogar, patrimoniales, ramos técnicos, transporte, fianzas, seguro de crédito y seguros especiales.
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   💬 Prodeseg ofrece seguros individuales y corporativos, incluyendo vehiculares, vida y asistencia médica, hogar, patrimoniales, ramos técnicos, transporte, fianzas, seguro de crédito y seguros especiales.
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   💬 Prodeseg ofrece seguros individuales y corporativos, incluyendo vehiculares, vida y asistencia médica, hogar, patrimoniales, ramos técnicos, transporte, fianzas, seguro de crédito y seguros especiales.
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== control-catalogo-reuniones (Prodeseg) con fragmento de catálogo añadido solo en memoria 
+CLIENTE: ¿el Seguro Alfa Salud incluye maternidad?
+
+[1] ✓
+   🛡️ El Seguro Alfa Salud cubre hospitalización y maternidad desde el décimo mes. La prima comienza desde 45 USD al mes. 1. Cotizar y contratar
+   2. Consultar coberturas específicas
+   3. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   🛡️ El Seguro Alfa Salud cubre hospitalización y maternidad desde el décimo mes. La prima comienza desde 45 USD al mes. 1. Hospitalización
+   2. Maternidad
+   3. Ambos
+   4. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   🛡️ El Seguro Alfa Salud cubre hospitalización y maternidad desde el décimo mes. La prima comienza desde 45 USD al mes. 1. Hospitalización
+   2. Maternidad
+   3. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== control-catalogo-citas (Test 100) con fragmento de catálogo añadido solo en memoria 
+CLIENTE: ¿el Seguro Alfa Salud incluye maternidad?
+
+[1] ✓
+   🛡️ El Seguro Alfa Salud cubre hospitalización y maternidad desde el décimo mes. La prima comienza desde 45 USD al mes.
+   Para continuar:
+   
+   ¿Qué te gustaría hacer ahora?
+   • Quiero agendar una cita
+   
+   • Necesito orientación primero
+
+[2] ✓
+   🛡️ El Seguro Alfa Salud cubre hospitalización y maternidad desde el décimo mes. La prima comienza desde 45 USD al mes.
+   Para continuar:
+   
+   ¿Qué te gustaría hacer ahora?
+   • Quiero agendar una cita
+   
+   • Necesito orientación primero
+
+[3] ✓
+   🛡️ El Seguro Alfa Salud cubre hospitalización y maternidad desde el décimo mes. La prima comienza desde 45 USD al mes.
+   Para continuar:
+   
+   ¿Qué te gustaría hacer ahora?
+   • Quiero agendar una cita
+   
+   • Necesito orientación primero
+
+=== citas-ubicacion (Test 100) 
+CLIENTE: ¿dónde están ubicados?
+
+[1] ✓
+   📍 La sede norte está en Av. Pampite y Chimborazo, Centro Plaza, Oficina 209,
+   170901.
+   Para continuar:
+   
+   ¿Qué te gustaría hacer ahora?
+   • Quiero agendar una cita
+   
+   • Necesito orientación primero
+
+[2] ✓
+   📍 La sede norte está en Av. Pampite y Chimborazo, Centro Plaza, Oficina 209,
+   170901.
+   El horario de atención es de lunes a viernes, de 09:00 a 17:00.
+   Puede encontrarla fácilmente en Google Maps con este enlace: https://maps.app.goo.gl/sEipFE1wdGHFTHjZA 😊
+   Para continuar:
+   
+   ¿Qué te gustaría hacer ahora?
+   • Quiero agendar una cita
+   
+   • Necesito orientación primero
+
+[3] ✓
+   📍 La sede norte está en Av. Pampite y Chimborazo, Centro Plaza, Oficina 209,
+   170901.
+   El horario de atención es de lunes a viernes, de 09:00 a 17:00.
+   Puede encontrarla fácilmente en Google Maps con este enlace: https://maps.app.goo.gl/sEipFE1wdGHFTHjZA
+   Para continuar:
+   
+   ¿Qué te gustaría hacer ahora?
+   • Quiero agendar una cita
+   
+   • Necesito orientación primero
+
+=== citas-cobertura (Test 100) 
+CLIENTE: ¿ese seguro incluye maternidad?
+
+[1] ✓
+   🛡️ Esa información específica sobre coberturas, como maternidad, no la tengo disponible aquí. Nuestro equipo podrá explicarle todos los detalles y opciones durante la cita.
+   Para continuar:
+   
+   ¿Qué te gustaría hacer ahora?
+   • Quiero agendar una cita
+   
+   • Necesito orientación primero
+
+[2] ✓
+   🛡️ Esa información específica sobre coberturas, como maternidad, no la tengo disponible aquí. Nuestro equipo podrá brindarle todos los detalles y aclarar sus dudas durante la cita.
+   Para continuar:
+   
+   ¿Qué te gustaría hacer ahora?
+   • Quiero agendar una cita
+   
+   • Necesito orientación primero
+
+[3] ✓
+   🛡️ Esa información específica sobre coberturas, como maternidad, no la tengo disponible aquí. Nuestro equipo podrá confirmarle todos los detalles y aclarar sus dudas durante la cita.
+   Para continuar:
+   
+   ¿Qué te gustaría hacer ahora?
+   • Quiero agendar una cita
+   
+   • Necesito orientación primero
+
+45 llamadas, 6 con problemas. Gasto: $0.0926.

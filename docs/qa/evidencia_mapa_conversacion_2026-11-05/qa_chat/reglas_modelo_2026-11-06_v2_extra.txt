@@ -1,0 +1,107 @@
+
+=== parqueadero (Prodeseg) 
+CLIENTE: ¿tienen parqueadero?
+
+[1] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   📍 No dispongo de información sobre parqueadero para Prodeseg en este momento. El equipo podrá confirmarle esos detalles durante la reunión. Las reuniones con nuestro equipo se realizan por Microsoft Teams, por lo que puede conectarse desde donde esté. Ejemplos:
+   Quito, Ecuador
+   Madrid, España
+   Miami, Florida, Estados Unidos
+   ---
+   Si se encuentra en un país con varios husos horarios, incluya también el estado, provincia o región. 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   📍 No dispongo de información sobre parqueadero para Prodeseg en este momento. El equipo podrá confirmarle esos detalles durante la reunión. Las reuniones con nuestro equipo se realizan por Microsoft Teams, por lo que puede conectarse desde donde se encuentre. 1. Quito, Ecuador
+   2. Madrid, España
+   3. Miami, Florida, Estados Unidos
+   ---
+   Si se encuentra en un país con varios husos horarios, incluya también el estado, provincia o región. 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   No tengo información sobre parqueadero disponible para compartir por aquí. El equipo de Prodeseg podrá confirmarle esos detalles durante la reunión. Las reuniones con nuestro equipo se realizan por Microsoft Teams, por lo que puede conectarse desde donde esté. 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[4] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   📍 No tengo información sobre parqueadero disponible para compartir por aquí. El equipo de Prodeseg podrá confirmarle esos detalles durante la reunión. Las reuniones con nuestro equipo se realizan por Microsoft Teams, así que puede conectarse desde donde esté. Ejemplos:
+   Quito, Ecuador
+   Madrid, España
+   Miami, Florida, Estados Unidos
+   ---
+   Si se encuentra en un país con varios husos horarios, incluya también el estado, provincia o región. 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[5] ✗ texto de otra plantilla: ejemplos de ciudades o «confirmar un dato»
+   📍 No dispongo de información sobre parqueadero para Prodeseg en este momento. El equipo podrá confirmarle esos detalles durante la reunión. Las reuniones con nuestro equipo se realizan por Microsoft Teams, así que puede conectarse desde donde esté. Ejemplos:
+   Quito, Ecuador
+   Madrid, España
+   Miami, Florida, Estados Unidos
+   ---
+   Si se encuentra en un país con varios husos horarios, incluya también el estado, provincia o región. 📅
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+=== que-cubre-vida (Prodeseg) 
+CLIENTE: ¿qué cubre el seguro de vida?
+
+[1] ✓
+   No dispongo de detalles específicos sobre las coberturas del seguro de vida en este momento. Una persona de nuestro equipo podrá explicarle con detalle todas las coberturas y condiciones durante la reunión. 📋
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[2] ✓
+   🛡️ No dispongo de detalles específicos sobre las coberturas del seguro de vida en este momento. Una persona de nuestro equipo podrá explicarle con detalle todas las coberturas y beneficios durante la reunión. 1. Protección para mí y mi familia
+   2. Asegurar un crédito o préstamo
+   3. Otro motivo
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[3] ✓
+   🛡️ No dispongo aquí de detalles específicos sobre las coberturas del seguro de vida que ofrecemos en Prodeseg. Una persona de nuestro equipo podrá explicarle con detalle las coberturas y beneficios en una reunión personalizada. 1. Protección para mí y mi familia
+   2. Inversión o ahorro a largo plazo
+   3. Otro motivo (por favor, especifique)
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[4] ✓
+   🛡️ No dispongo de detalles específicos sobre las coberturas del seguro de vida en este momento. Una persona de nuestro equipo podrá explicarle con detalle todas las coberturas y beneficios en una reunión personalizada. 1. Protección para mí y mi familia
+   2. Asegurar un crédito o préstamo
+   3. Plan de ahorro o inversión
+   4. Otro (por favor especifique)
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+[5] ✓
+   🛡️ No dispongo de detalles específicos sobre las coberturas del seguro de vida en este momento. Una persona de nuestro equipo podrá explicarle con detalle todas las coberturas y condiciones durante la reunión comercial. 1. Protección familiar
+   2. Inversión y ahorro
+   3. Cobertura de deudas
+   4. Otro (especifique)
+   ---
+   💡 Para continuar: ¿Qué te gustaría hacer hoy?
+   • Quiero una cotización
+   • Quiero asesoría
+
+10 llamadas, 4 con problemas. Gasto: $0.0123.

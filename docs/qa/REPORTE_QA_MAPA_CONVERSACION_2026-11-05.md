@@ -20,7 +20,7 @@
 - **Una clave rechazada ya no deja al cliente sin respuesta.** Una disculpa en lenguaje simple, incidente con la clave enmascarada, aviso en la app y alerta a Simplia. También con un audio.
 - **La ficha del lead, la lista y el enlace de los correos funcionan en la app desplegada.** Son los puntos de las fotos que mandó el dueño.
 - **Salió un problema real de PRODESEG:** sus avisos de dudas, cancelaciones y errores iban al Gmail de una persona de Simplia, no a ellos. Corregido, también para cualquier otro negocio sin correos configurados.
-- **En PRODESEG real, las preguntas funcionan sin ningún efecto, pero salieron dos fallos de contenido sin corregir:** dice que no tiene oficinas sin saberlo y afirma coberturas que no están en sus datos. Ver [PRODESEG real](#prodeseg-real-solo-preguntas-2026-11-06).
+- **En PRODESEG real, las preguntas funcionan sin ningún efecto.** Salieron dos fallos de contenido: decía que no tiene oficinas sin saberlo y afirmaba coberturas que no están en sus datos. **Corregidos el mismo día para todos los negocios:** ver [Lo que dice sin datos](#lo-que-dice-sin-datos-corregido-2026-11-06).
 - **Quedan cuatro cosas en manos del dueño.** Ver [Lo que queda](#lo-que-queda).
 
 ## Qué se probó
@@ -156,7 +156,7 @@ El dueño pidió probar en el negocio real todo lo que no agenda ni deriva. 21 t
 
 **Limpieza:** las 4 conversaciones quedaron resueltas, sin etiquetas, sin solicitudes y sin SQL ([`preguntasProdeseg_limpieza.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/preguntasProdeseg_limpieza.txt)). Siguen visibles en su panel, como las pruebas 9 a 13.
 
-### Fallos de contenido, sin corregir todavía
+### Fallos de contenido (corregidos: ver la sección siguiente)
 
 **1. Afirma que el negocio no tiene oficinas, sin saberlo.** Afecta a todos los negocios de reuniones.
 
@@ -179,6 +179,45 @@ Asistente: Los seguros de vida y asistencia médica que ofrecemos en Prodeseg pu
 «Maternidad» no aparece en su prompt. «¿Qué cubre el seguro de vida?» recibió una explicación general de seguros, no de sus planes. Las reglas prohíben inventar precios, descuentos, garantías y sedes, pero no coberturas ni condiciones, y en un seguro eso importa. **Además, PRODESEG tiene 0 productos cargados:** el asistente no tiene de dónde sacar el detalle, y eso explica lo de «respuestas genéricas» del comentario de Jorge.
 
 **3. Cosmético:** el emoji del turno cae en la última opción («• Quiero asesoría 💡»), en casi todas las respuestas que repiten la pregunta.
+
+## Lo que dice sin datos: corregido (2026-11-06)
+
+Para todos los negocios, en los dos flujos. Script: `scripts/n8n_location_facts_2026-11-06.mjs`. `onboarding-bre-api` v165 para los prompts nuevos; los publicados se corrigen en n8n sin regenerarlos.
+
+**La causa de «no tiene oficinas» estaba en dos sitios:** la regla de turno `virtualLine` («Las reuniones son virtuales»), que antes no se había visto, y la línea del prompt «no existen sedes físicas».
+
+| Situación | Ahora |
+|---|---|
+| La dirección está en sus FAQ o su información | La da |
+| No está | «No tengo una dirección para compartir por aquí», y el equipo la confirma en la reunión. No afirma que no tenga oficinas |
+| Plataforma | Sale de su calendario: Google Meet o Microsoft Teams. Sin calendario conectado no menciona ninguna |
+| Precio, cobertura, requisito, plazo o condición que no tiene | No lo deduce ni da cifras: el equipo lo confirma en la reunión o la cita |
+| Ese dato sí está en su catálogo o sus FAQ | Lo da |
+| Pregunta ajena al negocio | No la responde, no saluda ni se despide, y sigue con el paso pendiente |
+
+**Comprobado con el modelo sin enviar nada a nadie,** con `scripts/qa/model-rules-check.mjs`, que corre los nodos reales con el prompt publicado de cada negocio. Hicieron falta tres corridas, porque cada una mostró algo que no se veía antes:
+
+| Corrida | Llamadas | Costo | Qué mostró |
+|---|---|---|---|
+| 1 | 45 | $0.086 | «¿Qué cubre el seguro de vida?» seguía respondiendo con conocimiento general, y se colaban ejemplos de ciudades |
+| 2 | 55 | $0.105 | Lo anterior corregido. Listas inventadas: el fallo real, abajo |
+| 3 | 45 | $0.092 | Todo correcto salvo «Prodeseg no tiene una dirección para compartir» en 5 de 6, y un falso positivo por un código postal |
+
+Evidencia: `qa_chat/reglas_modelo_2026-11-06*.txt`. La tercera corrida es anterior al último ajuste de esa frase, que se comprobó con sus textos literales y en el chat.
+
+**Por el chat, ya publicado** (Prodeseg Test, 3 mensajes, unos $0.02, `qa_chat/ubicacionProdtest_2026-11-06.txt`): dijo Google Meet, no afirmó nada sobre oficinas, parqueadero ni maternidad, y no dejó reservas, SQL ni incidentes. Entorno restaurado por hash y conversación borrada.
+
+**Tres cosas que cuesta redescubrir:**
+
+- **El fallo más grave no era del modelo.** `MODEL_QUESTIONS_2026_11_04` borraba la pregunta que él escribía y dejaba su lista suelta: «…en la reunión. 1. Protección para mí y mi familia 2. Otro motivo». Afectaba a todos desde el 4-nov. Ahora, si tras la pregunta vienen opciones o ejemplos, se van con ella. Cortar todo lo que sigue no sirve: `conversationIdentityLabels.test.mjs` protege una respuesta real después de la pregunta.
+- **Una regla no bastó para que escribiera en primera persona.** Insistir en el prompt no corrigió «Prodeseg no tiene una dirección» (5 de 6), así que se corrige en `BOT_PARSE_RESPONSE`.
+- **La revisión automática debe mirar lo que ve el cliente, no el texto crudo.** Mirando el crudo no vio las listas y marcó respuestas limpias.
+
+**Detalles cerrados:** el emoji ya no cae sobre una opción (`EMOJI_NOT_ON_OPTION`), en citas la pregunta y sus opciones van juntas (`OPTIONS_TOGETHER`), y con un paso pendiente no se despide ni pone ⚠️ (`NO_FAREWELL`).
+
+**Límites:** Teams se comprobó con el prompt real de PRODESEG, no en su chat. El modelo varía sus palabras, así que el riesgo baja mucho sin desaparecer. Ningún negocio de reuniones tiene hoy una FAQ con dirección: ese caso se probó añadiéndola solo en memoria.
+
+**Costo de todo esto:** unos $0.30.
 
 ## Hallazgos
 

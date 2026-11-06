@@ -76,6 +76,10 @@ Riesgos: <ej. reintentos ante cortes de red pueden repetir turnos>
 ¿Apruebas ejecutar?
 ```
 
+## Comprobar una regla de redacción, sin Chatwoot
+
+`scripts/qa/model-rules-check.mjs` corre los nodos reales con el prompt publicado de cada negocio y llama a OpenAI directo: no envía mensajes, no escribe en la base y no toca n8n. Sirve antes de publicar una regla para todos y para probar configuraciones que ningún negocio tiene, añadidas solo en memoria. Sin `--confirm-cost` no llama a nada; cada corrida real exige la aprobación de arriba. 45 llamadas cuestan unos $0.09. **Lee las respuestas, no solo los ✓:** los fallos más importantes de la primera vez no los detectó la revisión automática.
+
 ## Por qué existe
 
 Este pipeline **degrada en silencio y n8n sigue reportando `success`**. Los tres

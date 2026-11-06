@@ -563,6 +563,22 @@ const REGLAS = [
         },
     },
     {
+        id: "79 el asistente no afirma lo que el negocio no dijo, y el emoji no cae en una opción",
+        ambos: true,
+        porque: "En PRODESEG real dijo «no cuenta con sedes físicas», «pueden incluir coberturas relacionadas con maternidad» y puso «• Quiero asesoría 💡». Ningún fallo técnico: n8n reportaba success.",
+        check: (w) => {
+            const armado = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
+            const reuniones = armado.includes("LOCATION_FACTS_2026_11_06");
+            const lugar = !reuniones || (armado.includes("responde primero con lo que digan el FAQ")
+                && armado.includes("calendar_provider === 'microsoft' ? 'Microsoft Teams' : 'Google Meet'")
+                && !armado.includes("Las reuniones son virtuales"));
+            return lugar
+                && armado.includes("FACTS_LINE_2026_11_06")
+                && /virtualLine,\s*factsLine,/.test(armado)
+                && (nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? "").includes("EMOJI_NOT_ON_OPTION_2026_11_06");
+        },
+    },
+    {
         id: "79 los avisos del asistente van al negocio, no a Simplia",
         ambos: true,
         porque: "Sin correos configurados, «un lead solicita ayuda» y «una cita fue cancelada» salían del buzón del negocio hacia un Gmail de Simplia, con datos de sus leads. Primero lo que configuró, después su dueño, y Simplia solo si no tuviera ninguno.",

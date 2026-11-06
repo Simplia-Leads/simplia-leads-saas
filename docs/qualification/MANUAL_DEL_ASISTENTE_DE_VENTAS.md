@@ -366,7 +366,7 @@ de `authorize_booking` no se pierdan por una edición futura de n8n.
 
 ## 16. Pendientes conocidos
 
-- **Lo que redacta el modelo sin datos (2026-11-06):** en reuniones puede decir que el negocio no tiene oficinas, y puede afirmar coberturas que no están en sus datos ([reporte](../qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md#prodeseg-real-solo-preguntas-2026-11-06)).
+- **Lo que redacta el modelo sin datos (corregido el 2026-11-06, [reporte](../qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md#lo-que-dice-sin-datos-corregido-2026-11-06)):** a «¿dónde están?» responde con sus FAQ o su información; si no está, «no tengo una dirección para compartir por aquí», y menciona Google Meet o Microsoft Teams según su calendario, o ninguna sin calendario. Precios, coberturas y condiciones: solo los que el negocio dio. Para que los dé, hay que cargarlos en Productos o en las FAQ.
 - Las preguntas filtro de Prodeseg Test están escritas en «tú». Es texto del negocio y se cambia en Asistente de Ventas → Preguntas filtro.
 - **Coriesgos** debe republicar para tener el motor. **PRODESEG real** publicó v1 el 22-oct-2026 y tiene configurada su clave del bot.
 - **Respuestas desfasadas** (B16 de la auditoría del 15-oct): si el cliente escribe un mensaje justo después de la espera de agrupación, cada mensaje lanza su propia ejecución y una respuesta puede llegar un turno tarde. Riesgo conocido, sin cambio todavía.

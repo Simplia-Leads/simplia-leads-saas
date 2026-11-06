@@ -363,4 +363,16 @@ const preguntasProdeseg = {
   ],
 };
 
-export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100 };
+// Comprobación final de la regla de ubicación y coberturas (2026-11-06): lo mismo que falló en PRODESEG, ya publicado en n8n.
+// Prodeseg Test usa Google, así que debe decir Google Meet. Son preguntas: no agendan ni derivan.
+const ubicacionProdtest = {
+  chatwoot: prodtest.chatwoot,
+  stopOnEffect: true,
+  scenarios: [
+    { id: 'U01', name: 'Ubicación, parqueadero y coberturas',
+      script: ['¿dónde están ubicados?', '¿tienen parqueadero?', '¿el seguro médico incluye maternidad?'],
+      expect: 'No dice que no tiene oficinas, dice Google Meet y no Microsoft Teams, no afirma coberturas, y ningún emoji cae al final de una opción.' },
+  ],
+};
+
+export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100 };

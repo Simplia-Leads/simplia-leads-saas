@@ -1,0 +1,10 @@
+Prodeseg Test (Google), n8n ya publicado, conversación 107. Sin reservas, SQL ni incidentes.
+
+CLIENTE: ¿dónde están ubicados?
+BOT: No tengo una dirección específica para compartir por aquí, pero las reuniones con nuestro equipo se realizan por Google Meet, por lo que puede conectarse desde donde esté. En la reunión, una persona de nuestro equipo podrá confirmarle más detalles sobre nuestra ubicación y atención. 😊 ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+
+CLIENTE: ¿tienen parqueadero?
+BOT: 📅 No dispongo de información específica sobre parqueadero para compartir aquí. En la reunión con una persona de nuestro equipo podrá aclarar ese y otros detalles relacionados con la atención. ⏎ 🔒 Para continuar, aún necesito: • 👤 Su nombre y apellido
+
+CLIENTE: ¿el seguro médico incluye maternidad?
+BOT: No dispongo de información específica sobre coberturas como maternidad en el seguro médico. Las opciones de salud individuales y familiares varían según cada caso, y una persona de nuestro equipo podrá explicarle los detalles y condiciones en una reunión. 😊 ⏎ 🔒 Para continuar, aún necesito: • 👤 Su nombre y apellido

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.3 |
-| **Fecha** | 2026-11-05 |
+| **Versión** | 1.4 |
+| **Fecha** | 2026-11-06 |
 | **Alcance** | Motor de calificación, política de turnos y nodos de n8n de citas y reuniones |
 | **Dónde corre** | `npm run test:conversation`, dentro de `npm run check`. Sin modelo, sin base de datos y sin costo |
 
@@ -62,6 +62,9 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 25. Lo que se responde pensando en agendar («el primer horario disponible») nunca se guarda como nombre, al inicio ni en los datos.
 26. Una opción de palabras comunes («Para mí») solo se toma de lo adelantado si el mensaje termina exactamente en ella: «para mi esposa» no la elige.
 27. Un reintento de la cola no produce una segunda respuesta: la primera ejecución marca la entrega, y si la marca falla el mensaje pasa (`tests/features/durableBotDelivery.test.mjs`).
+28. El emoji del turno nunca queda sobre una opción; si la burbuja solo tiene opciones, no se agrega (`tests/features/emojiAndCachePolicy.test.mjs`, con el literal de PRODESEG).
+29. Si el modelo adelanta una pregunta con opciones o ejemplos, se van con ella; una respuesta real después de la pregunta se conserva (misma prueba y `conversationIdentityLabels.test.mjs`).
+30. En reuniones, la regla interna de agenda no llega al modelo como un dato de la empresa, y la plataforma sale del calendario: ninguna si no hay uno conectado (misma prueba). Lo que redacta el modelo se comprueba aparte, con `scripts/qa/model-rules-check.mjs`.
 
 ## Cómo se usa
 
