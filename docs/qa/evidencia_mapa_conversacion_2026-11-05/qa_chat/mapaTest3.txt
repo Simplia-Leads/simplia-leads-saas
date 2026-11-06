@@ -1,0 +1,36 @@
+[M11#77] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.
+Coriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.
+Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?
+[M11#77] USER: ¿qué venden?
+   BOT: Estos son nuestros productos y servicios:
+Vehiculos: ⏎ • Seguro de Vehículo Todo Riesgo — prima anual desde COP 1.800.000 a COP 4.200.000
+Vida y salud:
+
+• Plan de Salud Prepagada — mensual por persona COP 180.000 a COP 620.000
+Empresarial:
+
+• Seguro PYME Multiriesgo — prima anual desde COP 2.200.000
+Personas:
+
+• Seguro Educativo — mensual desde COP 145.000
+Asesoria:
+
+• Asesoría Personalizada en Seguros ⏎ — sin costo COP 0
+Si desea el detalle de alguno, pregúnteme por su nombre. ⏎ ¿Desea que avancemos para coordinar una cita?
+!! M11 falló: GET conversations/77/messages: 500
+[M12#78] USER: quiero cancelar mi cita
+   BOT: (sin respuesta)
+== M12 Cancelar sin tener reserva | etiquetas [] | citas [] | flags ["sin respuesta a «quiero cancelar mi cita»"]
+[M13#79] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Coriesgos. Soy el asistente de Coriesgos.
+Coriesgos ayuda a encontrar el mejor seguro en Colombia comparando varias aseguradoras con asesoría gratuita y personalizada.
+Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. ⏎ ¿Desea agendar su cita en Oficina Bogota?
+[M13#79] USER: está muy caro
+   BOT: Entiendo su preocupación. En Coriesgos ofrecemos asesoría gratuita y personalizada para ayudarle a encontrar el seguro que mejor se ajuste a sus necesidades y presupuesto. ⏎ ¿Desea que avancemos para coordinar una cita?
+[M13#79] USER: no me interesa
+   BOT: Apreciamos mucho su tiempo.
+Si en otra ocasión desea conocer más sobre nuestros servicios, será un placer atenderle.
+Coriesgos siempre estará a su disposición.
+== M13 Objeción y no interés | etiquetas ["desinteresado"] | citas [] | flags []
+turns used: 7

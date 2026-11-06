@@ -1,0 +1,22 @@
+
+=== conversación 26
+00:39:21 CLIENTE quiero agendar una cita
+00:41:29 BOT     Perfecto. Para coordinar su cita con un asesor, necesito algunos datos. ⏎ Para continuar, compártame por favor: ⏎ • 👤 Nombre y apellido ⏎ • 📱 Número de contacto ⏎ • ✉️ Correo electrónico ⏎ • 📍 Ciudad
+00:41:52 CLIENTE Ana Pérez
+00:42:07 BOT     Con gusto le ayudo a agendar. Primero: ⏎ Para continuar, compártame por favor: ⏎ • 👤 Nombre y apellido ⏎ • 📱 Número de contacto ⏎ • ✉️ Correo electrónico ⏎ • 📍 Ciudad
+00:42:30 CLIENTE el primer horario disponible
+00:43:49 BOT     🔒 ¡Recuerde Ana! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ 📅 Estas son la
+00:43:56 BOT     • 09:00 ⏎ • 10:00 ⏎ • 11:00 ⏎ • 12:00 ⏎ • 13:00 ⏎ • 14:00 ⏎ 📅 Lunes 09/11/2026 ⏎ • 09:00 ⏎ • 10:00 ⏎ • 11:00 ⏎ • 12:00 ⏎ • 13:00 ⏎ • 14:00 ⏎ Si prefiere otro día u hora, dígamelo y lo reviso. ⏰
+00:44:03 BOT     🗓️ ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+00:44:25 BOT     📅 Viernes 06/11/2026
+00:44:30 CLIENTE sí, confirmo
+00:44:34 BOT     • 09:00 ⏎ • 10:00 ⏎ • 11:00 ⏎ • 12:00 ⏎ • 13:00 ⏎ • 14:00 ⏎ 📅 Lunes 09/11/2026 ⏎ • 09:00 ⏎ • 10:00 ⏎ • 11:00 ⏎ • 12:00 ⏎ • 13:00 ⏎ • 14:00 ⏎ Si prefiere otro día u hora, dígamelo y lo reviso. ⏰
+00:44:43 BOT     🗓️ ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+00:45:44 BOT     🔒 ¡Gracias por compartir su información Ana Pérez! ⏎ Para dejar todo listo, aún necesito:
+00:45:50 BOT     • 📱 Número celular ⏎ • ✉️ Correo electrónico ⏎ • 📍 Ciudad ⏎ Cuando tenga esa información, compártala por aquí y dejamos su cita confirmada.
+00:45:58 BOT     📅 ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+
+=== conversación 78
+00:42:37 CLIENTE quiero cancelar mi cita
+00:45:24 BOT     No veo ninguna reserva registrada en esta conversación.
+00:45:45 BOT     ¿Desea agendar una o tiene alguna consulta?

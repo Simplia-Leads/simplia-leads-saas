@@ -1,0 +1,214 @@
+[M01#98] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[M01#98] USER: Ana Pérez
+   BOT: ✨ Mucho gusto, Ana. ⏎ 🔒 ¡Recuerde Ana! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M01#98] USER: hola
+   BOT: ¡Hola! 😊 Con gusto seguimos. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M01#98] USER: gracias
+   BOT: ✨ Con gusto. Para continuar: ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M01#98] USER: gracias
+   BOT: ✨ Con gusto. Para continuar: ⏎ ✨ Con gusto. Para continuar: ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M01#98] USER: 2
+   BOT: 🛡️ ¿El seguro médico sería solo para ti o también para alguien más?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Otro
+== M01 Lo que no es respuesta no elige ni deriva | etiquetas ["solicita_informacion"] | citas [] | flags []
+[M02#99] USER: Soy Luis Mora, 0991234567, luis.mora@example.com, quiero cotizar un seguro médico para mí
+   BOT: ✨ Con gusto le ayudo. ⏎ ¿El seguro médico sería solo para ti o también para alguien más?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Otro 🛡️
+[M02#99] USER: Quiero priorizar la hospitalización
+   BOT: ✨ Disculpe, no logré identificar su respuesta. ¿Cuál de estas opciones se acerca más a lo que busca? Puede escribirla con sus palabras o indicar el número. ⏎ ¿El seguro médico sería solo para ti o también para alguien más?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Otro 🛡️
+[M02#99] USER: Quito
+   BOT: 📅 Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.
+Si prefiere agendar ahora mismo, dígamelo y seguimos por aquí.
+== M02 Todo en un solo mensaje | etiquetas ["tiene_dudas"] | citas [] | flags []
+[M03#100] USER: quiero hablar con alguien
+   BOT: 📅 Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.
+Si prefiere agendar ahora mismo, dígamelo y seguimos por aquí.
+[M03#100] USER: Marta Gil
+   BOT: 🛡️ Gracias por compartir su nombre, Marta. Si tiene alguna consulta sobre nuestros seguros o servicios, con gusto le ayudo.
+[M03#100] USER: mejor quiero cotizar un seguro vehicular
+   BOT: 🚗 ¿Por qué valor aproximado te gustaría asegurar tu vehículo?
+[M03#100] USER: 20000 dólares
+   BOT: Perfecto. Para coordinar su reunión con un asesor sobre Seguro Vehicular, necesito algunos datos.
+Para continuar, compártame por favor:
+• 👤 Nombre y apellido
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+[M03#100] USER: marta.gil@example.com, Quito
+   BOT: 📝 Para atenderle mejor, ¿me comparte su nombre y apellido?
+[M03#100] USER: el primer horario disponible
+   BOT: 🔒 ¡Recuerde El! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ 📅 Viernes 06/11/2026
+• 09:00
+• 09:30
+• 10:00
+• 10:30
+• 11:00
+• 11:30 ⏎ 📅 Lunes 09/11/2026 ⏎ • 09:00
+• 09:30
+• 10:00
+• 10:30
+• 11:00
+• 11:30
+
+Si prefiere otro día u hora, dígamelo y lo reviso. ¿Cuál horario prefiere para su reunión? 😊
+[M03#100] USER: sí, confirmo
+   BOT: Para poder agendar su reunión, por favor indíqueme la fecha y hora exacta que prefiere para la cita. 😊
+[M03#100] USER: ¿puedo cambiar la hora?
+   BOT: Claro, puedo ayudarle a cambiar la hora de su reunión. Por favor, indíqueme la nueva fecha y hora que prefiere para agendar. 😊
+[M03#100] USER: mejor quiero cancelar mi reunión
+   BOT: 📅 Actualmente no veo reuniones agendadas a su nombre. ⏎ Si desea, puedo ayudarle a agendar una nueva reunión comercial con el equipo de Prodeseg. ¿Le gustaría? 😊
+[M03#100] USER: 1
+   BOT: 📅 Actualmente no tiene reuniones agendadas para cancelar. ⏎ Si desea, puedo ayudarle a agendar una nueva reunión comercial con el equipo de Prodeseg. ¿Le gustaría? 😊
+== M03 Pide una persona, retoma, agenda, pregunta por cambiar y cancela | etiquetas ["tiene_dudas","interesado"] | citas [] | flags []
+[M04#101] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[M04#101] USER: Carlos Ruiz
+   BOT: ✨ Mucho gusto, Carlos. ⏎ 🔒 ¡Recuerde Carlos! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M04#101] USER: no me interesa
+   BOT: ✨ Apreciamos mucho su tiempo Carlos.
+Si en otra ocasión desea conocer más sobre nuestros servicios, será un placer atenderle.
+Prodeseg siempre estará a su disposición.
+[M04#101] USER: hola de nuevo, mejor quiero un seguro de hogar
+   BOT: Perfecto. Para coordinar su reunión con un asesor sobre Seguro de Hogar, necesito algunos datos.
+Para continuar, compártame por favor:
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+== M04 No le interesa y vuelve | etiquetas ["interesado"] | citas [] | flags []
+[M05#102] USER: quiero un seguro
+   BOT: ✨ Con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[M05#102] USER: Sofía Vega
+   BOT: ✨ Mucho gusto, Sofía. ⏎ 🔒 ¡Recuerde Sofía! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M05#102] USER: ¿cuánto cuesta el seguro médico?
+   BOT: El seguro médico tiene un rango de precio mensual ficticio entre 45 y 120 dólares, dependiendo de las coberturas y opciones que se ajusten a su caso particular. Ofrecemos opciones tanto para salud individual como familiar. 😊 ⏎ Para continuar: Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M05#102] USER: médico
+   BOT: 🛡️ ¿El seguro médico sería solo para ti o también para alguien más?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Otro
+[M05#102] USER: ¿qué cubre?
+   BOT: El seguro médico ofrece opciones de salud tanto individuales como familiares, con coberturas que varían según cada caso específico. Para conocer detalles precisos sobre las coberturas disponibles, es ideal revisar su situación particular con una persona de nuestro equipo, quien le podrá orientar mejor. 😊 ⏎ Para continuar: ¿El seguro médico sería solo para ti o también para alguien más?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Otro 🛡️
+[M05#102] USER: para mí
+   BOT: 🛡️ ¿Qué te gustaría priorizar en tu cobertura médica?
+== M05 Pregunta en medio y vuelve al paso pendiente | etiquetas ["solicita_informacion"] | citas [] | flags []
+[M06#103] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[M06#103] USER: Pedro León
+   BOT: ✨ Mucho gusto, Pedro. ⏎ 🔒 ¡Recuerde Pedro! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M06#103] USER: lo voy a pensar
+   BOT: ✨ Sin problema. Cuando guste, aquí estaré para seguir con usted.
+[M06#103] USER: no quiero un asesor, solo ver opciones
+   BOT: ✨ De acuerdo, seguimos por aquí. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M06#103] USER: 3
+   BOT: Perfecto. Para coordinar su reunión con un asesor sobre Seguro de Vida, necesito algunos datos.
+Para continuar, compártame por favor:
+• 📱 Número de contacto
+• ✉️ Correo electrónico
+• 📍 Ciudad
+== M06 Lo deja para después y rechaza a la persona | etiquetas ["interesado"] | citas [] | flags []
+[M07#104] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg y con gusto le ayudo. ⏎ Para atenderle mejor, ¿me comparte su nombre y apellido? 📝
+[M07#104] USER: Nina Paz
+   BOT: ✨ Mucho gusto, Nina. ⏎ 🔒 ¡Recuerde Nina! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M07#104] USER: tuve un siniestro ayer
+   BOT: 💬 Lo recomendable es reportar el siniestro lo antes posible para que puedan asistirle rápidamente. Si además necesita acompañamiento de un asesor, se puede evaluar una reunión. ⏎ Para continuar: Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M07#104] USER: xyz abc
+   BOT: ✨ Disculpe, no logré identificar su respuesta. ¿Cuál de estas opciones se acerca más a lo que busca? Puede escribirla con sus palabras o indicar el número. ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+[M07#104] USER: quiero agendar
+   BOT: ✨ Perfecto, lo tengo presente. Primero, para orientarle mejor: ⏎ Te ayudo a encontrar un seguro según lo que necesitas. ¿Qué te gustaría proteger?
+• 🚗 Vehicular
+• 🩺 Médico
+• 💙 De Vida
+• 🏠 Hogar
+• 🩹 Accidentes Personales
+• Otro
+== M07 Lo que no encaja se reformula y, repetido, deriva | etiquetas ["solicita_informacion"] | citas [] | flags []
+turns used: 39

@@ -1,0 +1,35 @@
+=== tests/conversation/units.test.mjs
+  AssertionError [ERR_ASSERTION]: el primer horario disponible
+ℹ fail 1
+ℹ pass 22
+✖ failing tests:
+✖ lo que se responde pensando en agendar no se guarda como nombre (22.6766ms)
+=== tests/conversation/goldens.test.mjs
+  AssertionError [ERR_ASSERTION]: quiero cotizar un seguro médico para mí
+ℹ fail 2
+ℹ pass 99
+✖ citas: «para mí» dicho al empezar no se vuelve a preguntar (17.9944ms)
+✖ failing tests:
+✖ reuniones: «para mí» dicho al empezar no se vuelve a preguntar (14.8392ms)
+=== tests/features/conversationIdentityLabels.test.mjs
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /¿Cuál horario prefiere para su cita\?$/. Input:
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /¿Cuál horario prefiere para su reunión\?$/. Input:
+ℹ fail 2
+ℹ pass 73
+✖ citas: todo turno no terminal conserva un siguiente paso comercial (4.3542ms)
+✖ failing tests:
+✖ reuniones: todo turno no terminal conserva un siguiente paso comercial (8.1714ms)
+=== tests/features/qualificationN8nWiring.test.mjs
+ℹ Error: A resource generated asynchronous activity after the test ended. This activity created the error "AssertionError [ERR_ASSERTION]: citas: wi
+ℹ fail 1
+ℹ pass 3
+✖ failing tests:
+✖ tests\features\qualificationN8nWiring.test.mjs (212.5035ms)
+=== tests/features/durableBotDelivery.test.mjs
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  Error: ENOENT: no such file or directory, open 'C:\TRABAJO SIMPLIA\repositorios simplia.social\simplia-leads-project\supabase\migrations\20261105170
+ℹ fail 2
+ℹ pass 4
+✖ citas y reuniones ignoran el webhook directo cuando el negocio ya usa la cola (12.5194ms)
+✖ failing tests:
+✖ un reintento de la cola no procesa dos veces el mismo mensaje (2.0478ms)

@@ -1,0 +1,85 @@
+[M21#26] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Prodeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?
+[M21#26] USER: 2
+   BOT: 📅 ¿Qué te gustaría hacer ahora?
+• Quiero agendar una cita
+
+• Necesito orientación primero
+[M21#26] USER: quiero agendar una cita
+   BOT: Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• 👤 Nombre y apellido
+
+• 📱 Número de contacto
+
+• ✉️ Correo electrónico
+
+• 📍 Ciudad
+[M21#26] USER: Ana Pérez
+   BOT: Con gusto le ayudo a agendar. Primero:
+Para continuar, compártame por favor:
+• 👤 Nombre y apellido
+
+• 📱 Número de contacto
+
+• ✉️ Correo electrónico
+
+• 📍 Ciudad
+[M21#26] USER: el primer horario disponible
+   BOT: 🔒 ¡Recuerde Ana! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento.
+
+📅 Estas son las fechas y horas disponibles para agendar su cita en Sede norte:
+📅 Viernes 06/11/2026 ⏎ • 09:00
+
+• 10:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+📅 Lunes 09/11/2026
+
+• 09:00
+
+• 10:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏰ ⏎ 🗓️ ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+[M21#26] USER: sí, confirmo
+   BOT: • 09:00
+
+• 10:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+📅 Lunes 09/11/2026
+
+• 09:00
+
+• 10:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏰ ⏎ 🗓️ ¿Desea que revisemos los horarios disponibles para coordinar una cita?
+== M21 Una opción que deriva, y después quiere agendar | etiquetas ["interesado"] | citas [] | flags []
+turns used: 6

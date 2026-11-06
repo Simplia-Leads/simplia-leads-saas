@@ -1875,4 +1875,12 @@ Tras corregir la conversación 8 de PRODESEG, se recorrió cada etapa con todo l
 
 **Fase 4, en producción:** ningún cliente se queda sin respuesta. Si falla el modelo, el audio, el motor, la base o un nodo de código antes de responder, recibe una respuesta, y fuera de horario un aviso con la hora en que le responderán, una vez cada 12 horas. El negocio ve un aviso en la app con qué hacer y dos motivos nuevos en «Leads para atender»; Simplia sigue recibiendo su alerta. `interesado` entra en las etapas por defecto de la campaña de seguimiento, que no se enciende sola. `qualification-runtime-api` v42, citas 192 nodos y reuniones 194.
 
-**Pendiente:** la prueba final por el chat, de unos 60 turnos, que necesita aprobación de costo. Incluye provocar el fallo del modelo en vivo, lo único de esta fase que no se pudo comprobar sin una clave inválida. **Medido el mismo día:** con 20 segundos de espera, PRODESEG respondió a los 48; el modelo son 2. Desglose en `docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md` §20.
+**Medido el mismo día:** con 20 segundos de espera, PRODESEG respondió a los 48; el modelo son 2. Desglose en `docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md` §20.
+
+**Prueba final por el chat, hecha la noche del 5-nov:** 58 turnos en 3 negocios de prueba, $0.10, sin ningún error de ejecución (`docs/qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md`). Encontró cinco fallos que ninguna prueba sin modelo podía ver, todos corregidos: una frase guardada como nombre, «para mí» preguntado otra vez, un reintento de la cola que respondía dos veces, «aún necesito» sobre datos opcionales y preguntar por horarios tras listarlos. La clave rechazada se comprobó en vivo con $0. `qualification-runtime-api` v43, citas 194 nodos y reuniones 196.
+
+**Pendiente:**
+
+- Una reunión completa por el chat después de estos cambios, y ver los dos últimos fallos con el modelo: casos `M31` y `M32`, que necesitan su propia aprobación.
+- **Decidir qué hacer con el servidor.** n8n comparte IP con los cinco Chatwoot de prueba, y una carga sobre ellos frena el asistente de todos los negocios: `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14.
+- Borrar del Vault las 3 filas de QA y la fila temporal de la clave falsa, y revocar la clave de QA. El borrado desde esta sesión fue rechazado.

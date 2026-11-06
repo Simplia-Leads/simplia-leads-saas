@@ -1,0 +1,30 @@
+--- 1. El motor, sin n8n y sin modelo
+OK   al pedir el nombre, «el primer horario disponible» no se guarda  → {"http":200,"accion":"ask_field","valores":null}
+OK   «Ana Pérez» sí  → {"accion":"ask","nombre":"Ana Pérez"}
+OK   «para mí» no se vuelve a preguntar: pasa a la pregunta siguiente  → {"accion":"ask","nodo":"pregunta_6"}
+OK   «para mi esposa» no elige «Para mí»  → pregunta_5
+OK   llega a la etapa de datos  → qualified
+OK   en los datos, la frase no se guarda como nombre  → {"accion":"answer_catalog","campo":"full_name","pregunta":"Para atenderle mejor, ¿me comparte su nombre y apellido?"}
+OK   y no deja agendar sin nombre  → false
+OK   con el nombre real, sigue  → {"accion":"ready_to_book","permitido":true}
+--- 2. Un reintento real de la cola, con los nodos de n8n
+  Test 100 (citas)
+OK   la primera entrega responde  → a los 38 s
+OK   n8n marcó la entrega  → {"id":"eeb40ea6-6d22-4579-9a27-a8d8081bac5c","attempts":1,"status":"delivered","claimed":true}
+OK   la primera ejecución no usa el modelo  → {"id":"98341","status":"success","primeraVez":true}
+   reintento forzado; la cola corre cada minuto
+OK   la cola sí lo reintentó  → {"attempts":2,"status":"delivered","last_http_status":200}
+OK   el cliente no recibe una segunda respuesta  → {"antes":3,"despues":3}
+OK   la ejecución del reintento termina en la compuerta  → {"id":"98348","status":"success","primeraVez":false,"llegoAVariables":false,"nodos":10}
+   conversación de prueba 27 resuelta
+  Prodeseg Test (reuniones)
+OK   la primera entrega responde  → a los 31 s
+OK   n8n marcó la entrega  → {"id":"e1e2ff76-bac3-4f99-a217-617bef4a338f","attempts":1,"status":"delivered","claimed":true}
+OK   la primera ejecución no usa el modelo  → {"id":"98352","status":"success","primeraVez":true}
+   reintento forzado; la cola corre cada minuto
+OK   la cola sí lo reintentó  → {"attempts":2,"status":"delivered","last_http_status":200}
+OK   el cliente no recibe una segunda respuesta  → {"antes":2,"despues":2}
+OK   la ejecución del reintento termina en la compuerta  → {"id":"98359","status":"success","primeraVez":false,"llegoAVariables":false,"nodos":10}
+   conversación de prueba 105 resuelta
+
+TODO BIEN

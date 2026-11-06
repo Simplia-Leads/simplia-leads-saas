@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versión** | 1.1 |
+| **Versión** | 1.2 |
 | **Fecha** | 2026-11-05 |
 | **Alcance** | Todos los negocios, citas y reuniones. Motor de calificación y nodos directos de n8n |
 | **Dónde se comprueba** | `tests/conversation/matrix.test.mjs`, dentro de `npm run check`. Sin modelo y sin costo |
@@ -96,6 +96,10 @@ Se guardan y no se le vuelven a pedir (`extractHeldValues`). Solo lo que no pued
 
 Solo se guardan los datos que ese negocio pide, y solo si son válidos. En una pregunta abierta no se guarda nada, porque ese mensaje es la respuesta.
 
+**Lo que responde pensando en agendar no es un nombre.** «El primer horario disponible» se rechaza y se vuelve a pedir el nombre, también cuando es lo único que falta en la etapa de datos. Antes se guardaba, y el cliente leía «¡Recuerde El!» (`extractPersonName`).
+
+**Una opción de palabras comunes** solo se toma de lo adelantado si el mensaje termina exactamente en ella: «…un seguro médico para mí» elige «Para mí», y «…para mi esposa» no elige nada (`matchMentionedOptionKey`).
+
 **Todo en un mensaje:** «Soy Ana Pérez, 0991234567, ana@correo.com, quiero cotizar un seguro vehicular» guarda los tres datos, responde las preguntas que pueda y pide solo lo que falta. Lo que quiere el cliente se lee sin sus datos (`withoutHeldValues`), porque si no ocupaban el lugar de «quiero cotizar» y no se elegía nada.
 
 La fecha que pide no se guarda aparte: el modelo la ve en el historial al ofrecer horarios.
@@ -153,6 +157,10 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 **La posición del aviso en el lienzo es parte del comportamiento.** Un nodo con `alwaysOutputData` activa sus dos salidas al fallar, y n8n corre primero la rama de más arriba. Por eso `ASSISTANT_FAILURE_NOTICE` está arriba de todo: al lanzar el error corta la ejecución. Si se mueve hacia abajo, el asistente responde sin memoria y después se disculpa, sin ningún error visible. Lo vigilan `verify:n8n` y una prueba.
 
 **La clave no se guarda.** El mensaje de OpenAI puede traer parte de ella, así que `record_assistant_incident` enmascara cualquier `sk-…`. Los incidentes se borran a los 30 días.
+
+**Comprobado en vivo con una clave rechazada** (2026-11-05), en citas y reuniones, también con un audio: [reporte](../qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md).
+
+**Un reintento no responde dos veces.** La cola durable da 15 segundos a n8n para aceptar un evento. Bajo carga, n8n lo recibe y tarda más en contestar, y la cola lo reintenta. La primera ejecución marca la entrega (`BOT_DELIVERY_CLAIM`) y las demás terminan sin responder (`BOT_DELIVERY_FIRST_TIME`). Si la marca falla, el mensaje pasa: un duplicado es mejor que un cliente sin respuesta.
 
 **Campaña de seguimiento:** `interesado` entra en las etapas por defecto de quien la encienda. No se enciende sola, porque consume mensajes del negocio.
 
@@ -220,7 +228,7 @@ npm run test:conversation      # incluye matrix.test.mjs
 | `<flujo> · <negocio> · <etapa> × <tipo>` | Lo que dice la tabla, con los árboles publicados de cada negocio |
 | `las palabras de todos los días no eligen una opción de ningún negocio` | Más de 150 palabras comunes contra cada opción de cada árbol |
 
-`tests/features/noCustomerLeft.test.mjs` corre el código real de los nodos de n8n con la red simulada: qué recibe el cliente, qué se registra y si el error sigue su curso. `scripts/qa/ui-smoke-assistant-incident.mjs` comprueba el aviso y la lista en la app desplegada, y borra lo que crea. La prueba final por el chat real, que sí gasta modelo y necesita aprobación, son las suites `mapaProdtest`, `mapaTest3` y `mapaTest100` de `scripts/qa/widget-multi-business-suite.mjs`; con `--plan` se ven sin tocar la red.
+`tests/features/noCustomerLeft.test.mjs` corre el código real de los nodos de n8n con la red simulada: qué recibe el cliente, qué se registra y si el error sigue su curso. `scripts/qa/ui-smoke-assistant-incident.mjs` comprueba el aviso y la lista en la app desplegada, y borra lo que crea. La prueba final por el chat real, que sí gasta modelo y necesita aprobación, son las suites `mapaProdtest`, `mapaTest3` y `mapaTest100` de `scripts/qa/widget-multi-business-suite.mjs`; con `--business=<suite> --plan` se ven sin tocar la red. Resultado: [reporte del 5-nov](../qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md). `mapaReservaProdtest` y `mapaReservaTest100` cubren lo que esa corrida no llegó a reservar, y necesitan su propia aprobación.
 
 **Si agregas una etapa o un tipo de mensaje,** la prueba te obliga a decidir qué pasa en cada combinación. Si una frase real se clasifica mal, agrégala a la lista del tipo correcto y a `tests/conversation/units.test.mjs`.
 
@@ -238,3 +246,6 @@ npm run test:conversation      # incluye matrix.test.mjs
 - **Hay fallos que no se le pueden avisar al cliente.** Solo llega la alerta a Simplia si falla algo antes de saber de qué negocio se trata (la firma o `Resolve Business`), si el problema es de la infraestructura de n8n («Driver not Connected» el 28-oct, sin nodo asociado) o si es Chatwoot quien no acepta el mensaje.
 - **Lo que falla después de la primera respuesta** (etiquetas, puntaje) tampoco avisa: el cliente ya tiene su respuesta. La reserva tiene su propio manejo.
 - **Dos mensajes en el mismo instante** fuera de horario pueden recibir dos avisos. No se agregó un candado porque el costo de ese caso es un mensaje repetido.
+- **Un nombre suelto durante una derivación no se guarda.** «Marta Gil» se agradece, pero al llegar a los datos se le vuelve a pedir: «Ana Pérez» a secas no se distingue de «Toyota Corolla».
+- **Si n8n cae justo después de marcar una entrega** y antes de responder, el reintento ya no la procesa. Es muy poco probable, porque la cola de n8n reanuda sus propias ejecuciones.
+- **El tiempo de respuesta depende de la carga del servidor,** que n8n comparte con los Chatwoot de prueba ([capacidad](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14).

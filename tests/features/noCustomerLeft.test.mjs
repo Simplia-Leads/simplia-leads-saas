@@ -226,6 +226,18 @@ test("el aviso en la app le dice al dueño qué hacer, según la causa", () => {
     assert.equal(summarizeAssistantIncidents([incident("timeout")]).cause, "other");
 });
 
+test("el aviso reconoce la clave rechazada con el texto literal que guardó la prueba en vivo", () => {
+    // Clave rechazada por OpenAI, 2026-11-05: Test 100 y testpayhone. El audio llega envuelto por el nodo HTTP de n8n.
+    const model = "Incorrect API key provided: [clave] You can find your API key at https://platform.openai.com/account/api-keys.";
+    const audio = "401 - \"{\\n  \\\"error\\\": {\\n    \\\"message\\\": \\\"Incorrect API key provided: [clave] You can find your API key at https://platform.openai.com/account/api-keys.\\\",\\n    \\\"type\\\": \\\"invalid_request_error\\\",\\n    \\\"code\\\": \\\"invalid_api_key\\\",\\n    \\\"param\\\": nul";
+    const incident = (detail, kind) => ({ kind, detail, createdAt: "2026-11-06T02:03:41Z" });
+    assert.equal(summarizeAssistantIncidents([incident(model, "model_failed")]).cause, "invalid_key");
+    assert.equal(summarizeAssistantIncidents([incident(audio, "audio_failed")]).cause, "invalid_key");
+    const both = summarizeAssistantIncidents([incident(model, "model_failed"), incident(audio, "audio_failed")]);
+    assert.equal(both.count, 2);
+    assert.doesNotMatch(both.message, /Incorrect API key|invalid_api_key|platform\.openai/, "el dueño no lee el error técnico");
+});
+
 test("el aviso manda a la pestaña donde de verdad está la clave de OpenAI", () => {
     const page = readFileSync(new URL("../../src/features/sales-assistant/ui/SalesAssistantPage.tsx", import.meta.url), "utf8");
     const tab = page.slice(page.indexOf('<TabsContent value="cuenta"'), page.indexOf('<TabsContent value="asistente"'));

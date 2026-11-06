@@ -1,0 +1,56 @@
+[M11b#80] USER: quiero agendar
+   BOT: Con gusto le ayudo a agendar.
+Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• Nombre y apellido
+
+• Número de contacto
+[M11b#80] USER: Ana Pérez
+   BOT: Al facilitar sus datos, autoriza su tratamiento para gestionar su solicitud, agendar la atención y realizar seguimiento relacionado, conforme a la Ley 1581 de 2012 de Colombia. Puede conocer, actualizar, rectificar o solicitar la supresión de sus datos por los canales oficiales del negocio.
+📅 Viernes 06/11/2026 ⏎ • 08:00
+
+• 08:15
+
+• 08:30
+
+• 08:45
+
+• 09:00
+
+• 09:15
+📅 Lunes 09/11/2026
+
+• 08:00
+
+• 08:15
+
+• 08:30
+
+• 08:45
+
+• 09:00
+
+• 09:15 ⏎ ¿En qué fecha y hora le gustaría agendar su cita? Si prefiere otro día u hora, dígamelo y lo reviso.
+[M11b#80] USER: el lunes 9 de noviembre a las 10:00
+   BOT: ✅ Hemos recibido todos sus datos, le agradecemos mucho Ana Pérez.
+¡Su cita ha sido agendada con éxito!
+Le esperamos el lunes 09/11/2026 a las 10:00 en la sede Oficina Bogota.
+Será un placer recibirle y brindarle la atención que corresponde.
+[M11b#80] USER: sí
+   BOT: Perfecto, Ana Pérez. Quedo atento para cualquier otra consulta o si desea agendar otra cita. ¡Gracias por confiar en Coriesgos!
+[M11b#80] USER: quiero cancelar mi cita
+   BOT: 📅 Estas son sus citas agendadas: ⏎ 1. Cita
+📅 Fecha: lunes, 9 de noviembre de 2026
+Hora: 10:00
+
+Sede: Bogota ⏎ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1).
+[M11b#80] USER: 1
+   BOT: ✅ La siguiente cita fue eliminada con éxito:
+
+📍 Bogota
+📅 lunes, 9 de noviembre de 2026
+⏰ 10:00
+
+¿Desea agendar una nueva cita?
+== M11b Sin preguntas filtro: agenda con un horario concreto y cancela | etiquetas ["interesado"] | citas [{"appointment_date":"2026-11-09","appointment_time":"10:00:00","status":"cancelled","agency":"Bogota","product":null,"full_name":"Ana Pérez","phone":null,"email":null}] | flags []
+turns used: 6

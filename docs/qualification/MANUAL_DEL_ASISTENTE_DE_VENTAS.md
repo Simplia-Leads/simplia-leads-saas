@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versión** | 1.5 |
+| **Versión** | 1.6 |
 | **Fecha** | 2026-11-05 |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
@@ -57,8 +57,9 @@ teléfono o «soy Ana Pérez», también todo en un solo mensaje. Las reglas est
 
 Si el negocio pide un dato al inicio (normalmente nombre y apellido):
 
-- Se pide una sola vez. Un texto que no es un nombre («quiero información») nunca se
-  guarda como nombre (`extractPersonName`).
+- Se pide una sola vez. Un texto que no es un nombre («quiero información», «el primer
+  horario disponible») nunca se guarda como nombre (`extractPersonName`), tampoco cuando el
+  nombre es lo único que falta en la etapa de datos.
 - Si el visitante pregunta algo antes, se le responde y se añade
   «🔒 Para continuar, aún necesito: • Su nombre y apellido».
 - Con el nombre: «Mucho gusto, {nombre}.» y la primera pregunta filtro.
@@ -457,7 +458,9 @@ configurados, recibió respuesta a los **48 segundos**:
 - **La espera la configura cada negocio** en Asistente de Ventas → Disponibilidad, y se suma
   entera: el mismo día, testpayhone con 25 s respondió entre 46 y 54 s, y las respuestas de
   Prodeseg Test con 40 s tardaron entre 80 y 104 s.
+- **La carga se nota en todos los negocios.** n8n comparte servidor con los cinco Chatwoot de
+  prueba: con 3 suites de QA y 2 navegadores a la vez, un turno tardó unos 2 minutos aunque la
+  espera era de 10 s ([reporte](../qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md)).
 - Es una sola medición con desglose completo. Cambia con la carga y con lo que escriba el
   cliente. Para repetirla, lee `runData` de la ejecución en la API de n8n **una vez, al
-  final**: leer ejecuciones completas en bucle hace más lento el bot de todos los negocios
-  (`N8N_WORKFLOW.md` §79).
+  final**: leer ejecuciones completas en bucle suma carga a ese servidor (`N8N_WORKFLOW.md` §79).

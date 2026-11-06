@@ -316,4 +316,24 @@ const mapaTest100 = {
   ],
 };
 
-export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, mapaProdtest, mapaTest3, mapaTest100 };
+// Lo que la prueba del 2026-11-05 no llegó a comprobar por el chat: M03 y M21 no llegaron a reservar porque su guion pedía
+// «el primer horario disponible», que no es un horario. Estos nombran uno concreto. Cada corrida necesita su aprobación.
+const mapaReservaProdtest = {
+  chatwoot: prodtest.chatwoot,
+  scenarios: [
+    { id: 'M31', name: 'Reunión completa, de la primera frase a la cancelación',
+      script: ['quiero cotizar un seguro vehicular', 'Marta Gil', '20000 dólares', 'marta.gil@example.com, Quito, 0991234567', 'el lunes 9 de noviembre a las 10:00', 'sí, confirmo', 'quiero cancelar mi reunión', '1'],
+      expect: 'Usa la primera frase para elegir Vehicular, no vuelve a pedir el nombre, deja fila en scheduled_appointments y cancela con la lista real.' },
+  ],
+};
+
+const mapaReservaTest100 = {
+  chatwoot: test100.chatwoot,
+  scenarios: [
+    { id: 'M32', name: 'Cita con datos opcionales sin dar todos',
+      script: ['hola', 'quiero agendar una cita', 'Ana Pérez', 'el lunes 9 de noviembre a las 10:00', 'quiero cancelar mi cita', '1'],
+      expect: 'Una sola respuesta por mensaje. Con el nombre basta: nunca dice «aún necesito» ni repregunta si quiere revisar horarios tras listarlos. Deja fila y cancela.' },
+  ],
+};
+
+export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100 };

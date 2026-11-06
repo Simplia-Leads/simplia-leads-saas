@@ -1,0 +1,5 @@
+Test 3: 13 ejecuciones, 6 con modelo, entrada 96574 (caché 6784), salida 411 → $0.0373
+Test 100: 7 ejecuciones, 3 con modelo, entrada 54313 (caché 0), salida 299 → $0.0222
+Prodeseg Test: 41 ejecuciones, 9 con modelo, entrada 114632 (caché 20736), salida 516 → $0.0405
+lecturas: 93
+TOTAL del chat del asistente: $0.0999 (sin el clasificador y la lectura de datos del motor, que son llamadas cortas y no pasan por n8n)

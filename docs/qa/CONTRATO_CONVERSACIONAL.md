@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versión** | 1.2 |
+| **Versión** | 1.3 |
 | **Fecha** | 2026-11-05 |
 | **Alcance** | Motor de calificación, política de turnos y nodos de n8n de citas y reuniones |
 | **Dónde corre** | `npm run test:conversation`, dentro de `npm run check`. Sin modelo, sin base de datos y sin costo |
@@ -59,6 +59,9 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 22. Lo que el cliente da antes de tiempo no se le vuelve a pedir, y un dato que el negocio no pide no se guarda.
 23. Si falla el modelo, el audio, el motor, la base o un nodo de código antes de la primera respuesta, el cliente recibe una respuesta, queda el incidente y el error sigue su curso, para que Simplia reciba su alerta. El asistente no sigue con datos vacíos (`tests/features/noCustomerLeft.test.mjs`, que recorre el grafo: un nodo nuevo en ese camino sin salida de error hace fallar la prueba).
 24. Fuera de horario sale un solo aviso con la hora real de apertura, y ninguno con el asistente apagado o con una persona atendiendo (misma prueba).
+25. Lo que se responde pensando en agendar («el primer horario disponible») nunca se guarda como nombre, al inicio ni en los datos.
+26. Una opción de palabras comunes («Para mí») solo se toma de lo adelantado si el mensaje termina exactamente en ella: «para mi esposa» no la elige.
+27. Un reintento de la cola no produce una segunda respuesta: la primera ejecución marca la entrega, y si la marca falla el mensaje pasa (`tests/features/durableBotDelivery.test.mjs`).
 
 ## Cómo se usa
 
@@ -83,7 +86,7 @@ Si la configuración nueva rompe una regla, es información valiosa: el negocio 
 
 ## Qué no cubre
 
-El simulador guarda en memoria los datos adelantados y `book()` da por hecha una reserva, pero no simula la captura temprana del nombre ni la lectura real de los datos, que dependen de la base y del modelo. Tampoco juzga lo que redacta el modelo, solo lo que decide el código. Para eso sigue la QA en vivo ([arnés por el widget](./BATERIA_CONVERSACIONAL.md#arnés-por-el-widget-de-chatwoot-2026-10-28)), que cuesta dinero y exige aprobación.
+El simulador guarda en memoria los datos adelantados y `book()` da por hecha una reserva, pero no simula la captura temprana del nombre ni la lectura real de los datos, que dependen de la base y del modelo. Tampoco juzga lo que redacta el modelo, solo lo que decide el código. Para eso sigue la QA en vivo ([arnés por el widget](./BATERIA_CONVERSACIONAL.md#arnés-por-el-widget-de-chatwoot-2026-10-28)), que cuesta dinero y exige aprobación. El 5-nov encontró cinco fallos con todo esto en verde ([reporte](./REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md)).
 
 `send()` en `simulator.mjs` sigue el orden de la acción `advance` de `qualification-runtime-api`, pero es una copia. Si cambias ese orden, cámbialo en los dos lados: las decisiones viven en módulos compartidos justo para que esa copia sea mínima.
 
@@ -95,6 +98,7 @@ El simulador guarda en memoria los datos adelantados y `book()` da por hecha una
 | `conversation_health_findings()` + `cron-heartbeat-monitor` | Una vez al día avisa a Simplia de lo que degrada una conversación sin dar error: avisos sin destinatario, retomadas que vuelven a derivar, preguntas repetidas y confirmaciones sin reserva (el asistente dijo «registrada» y no hay fila en `scheduled_appointments`) |
 | `assistant_incidents` + `AssistantIncidentBanner` | Lo que el asistente no pudo responder llega al negocio: aviso en la app y motivo en «Leads para atender». Un incidente deja de contar en cuanto alguien le responde al cliente |
 | `path[].source` en el estado | Cada paso del recorrido guarda si lo decidió el código (`code`), lo que el cliente dijo antes (`mention`) o el modelo (`model`) |
+| `claim_bot_event_execution` + `BOT_DELIVERY_FIRST_TIME` | Un reintento de la cola durable termina sin responder, en citas y reuniones |
 
 ## Siguiente paso, sin construir
 

@@ -1,0 +1,35 @@
+OK   OpenAI rechaza la clave falsa  → HTTP 401
+
+=== Test 100 (citas)
+OK   «hola» se responde sin modelo aunque la clave no sirva  → a los 43 s: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Prodese
+OK   el cliente recibe la disculpa  → a los 45 s
+OK   una sola disculpa y nada más  → ["Disculpe, tuve un inconveniente para responderle en este mom"]
+OK   lo que lee el cliente no trae la clave ni detalles técnicos
+   audio enviado: HTTP 200
+OK   un audio que no se puede transcribir recibe respuesta  → a los 26 s
+OK   queda un incidente de modelo  → Incorrect API key provided: [clave] You can find your API key at https://platform.openai.com/account/api-keys.
+OK   el incidente no guarda la clave  → ["model_failed","audio_failed"]
+OK   el aviso de la app señala la clave
+OK   queda un incidente de audio  → 401 - "{\n  \"error\": {\n    \"message\": \"Incorrect API key provided: [clave] You can find your API key at https://platform.openai.com/account/api-keys.\",\n
+OK   la clave vuelve enseguida
+OK   Simplia recibe la alerta  → ["ASSISTANT_FAILURE_NOTICE: OpenAI rechazó la petición: Incorrect API key provided: sk-proj-**************************************lida. You can find your API key at https://platf","AUDIO_FAILURE_NOTICE: No se pudo procesar el audio: 401 - \"{\\n \\\"error\\\": {\\n \\\"message\\\": \\\"Incorrect API key provided: sk-proj-**************************************lida."]
+   ejecuciones: 98389 error, 98382 error, 98378 success
+   conversación 28, cuenta 1
+
+=== testpayhone (reuniones)
+OK   «hola» se responde sin modelo aunque la clave no sirva  → a los 53 s: 👋 ¡Hola! Bienvenido a VISIT360 Ecuador. Soy el asistente de VISIT360 
+OK   el cliente recibe la disculpa  → a los 50 s
+OK   una sola disculpa y nada más  → ["Disculpe, tuve un inconveniente para responderle en este mom"]
+OK   lo que lee el cliente no trae la clave ni detalles técnicos
+OK   queda un incidente de modelo  → Incorrect API key provided: [clave] You can find your API key at https://platform.openai.com/account/api-keys.
+OK   el incidente no guarda la clave  → ["model_failed"]
+OK   el aviso de la app señala la clave
+OK   la clave vuelve enseguida
+OK   Simplia recibe la alerta  → ["ASSISTANT_FAILURE_NOTICE: OpenAI rechazó la petición: Incorrect API key provided: sk-proj-**************************************lida. You can find your API key at https://platf"]
+   ejecuciones: 98402 error, 98396 success
+   conversación 43, cuenta 1
+Test 100 (citas): clave anterior comprobada por hash
+testpayhone (reuniones): clave anterior comprobada por hash
+
+TODO BIEN
