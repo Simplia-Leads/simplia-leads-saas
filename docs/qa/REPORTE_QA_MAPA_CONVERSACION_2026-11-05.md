@@ -3,10 +3,10 @@
 | Campo | Valor |
 |---|---|
 | Fecha | 2026-11-05 en la noche de Ecuador (2026-11-06 en UTC) |
-| Alcance | Prueba final del [mapa de la conversación](../qualification/MAPA_DE_LA_CONVERSACION.md): citas y reuniones, en negocios de prueba. PRODESEG real no recibió ningún mensaje de prueba |
+| Alcance | Prueba final del [mapa de la conversación](../qualification/MAPA_DE_LA_CONVERSACION.md): citas y reuniones, en negocios de prueba, y el 2026-11-06 solo preguntas en PRODESEG real, sin agendar ni derivar |
 | Aprobación | Plantillas de costo de 59 y de 14 turnos. El dueño respondió «esta es la de qa […] haz» y «haz todo lo que queda pendiente» |
 | Clave | Clave de QA del dueño, por puntero en el Vault. Restaurada y comprobada por hash |
-| Costo real | **$0.14** en el chat del asistente, más unos centavos del clasificador del motor. La clave rechazada costó $0 |
+| Costo real | **$0.17** en el chat del asistente ($0.14 en negocios de prueba y $0.03 en PRODESEG), más unos centavos del clasificador del motor. La clave rechazada costó $0 |
 | Commits | `2abc338`, `966bcd7`, `2ff8e7b` y el de este cierre |
 | Desplegado | `qualification-runtime-api` v44, citas 194 nodos, reuniones 196, migraciones `20261105170000` y `20261106120000` |
 | Evidencia | [`evidencia_mapa_conversacion_2026-11-05/qa_chat/`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/) |
@@ -20,6 +20,7 @@
 - **Una clave rechazada ya no deja al cliente sin respuesta.** Una disculpa en lenguaje simple, incidente con la clave enmascarada, aviso en la app y alerta a Simplia. También con un audio.
 - **La ficha del lead, la lista y el enlace de los correos funcionan en la app desplegada.** Son los puntos de las fotos que mandó el dueño.
 - **Salió un problema real de PRODESEG:** sus avisos de dudas, cancelaciones y errores iban al Gmail de una persona de Simplia, no a ellos. Corregido, también para cualquier otro negocio sin correos configurados.
+- **En PRODESEG real, las preguntas funcionan sin ningún efecto, pero salieron dos fallos de contenido sin corregir:** dice que no tiene oficinas sin saberlo y afirma coberturas que no están en sus datos. Ver [PRODESEG real](#prodeseg-real-solo-preguntas-2026-11-06).
 - **Quedan cuatro cosas en manos del dueño.** Ver [Lo que queda](#lo-que-queda).
 
 ## Qué se probó
@@ -129,6 +130,56 @@ Era lo único de la fase 4 sin comprobar en vivo. Se apuntó el asistente de Tes
 
 **En Test 100 no se puede ver ese aviso, y es correcto.** Pasó de prueba gratuita a plan pagado con `key_source = simplia_trial`, así que la app le pide su propia clave antes de dejarlo entrar. Eso ya era así desde el 27-oct: no lo causó esta prueba.
 
+## PRODESEG real, solo preguntas (2026-11-06)
+
+El dueño pidió probar en el negocio real todo lo que no agenda ni deriva. 21 turnos en 4 conversaciones, $0.03, con la clave de QA: [`preguntasProdeseg.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/preguntasProdeseg.txt).
+
+**Cómo se evitó cualquier efecto real:**
+
+- **Los mensajes salen de leer su árbol.** Vehicular, Vida, Hogar, Accidentes y «¿Para quién buscas…?» califican y cuentan como SQL. Toda la rama «Quiero asesoría» deriva, y dos respuestas sin relación también.
+- **Pasaron antes por el simulador,** con su árbol real, en los dos flujos y con un clasificador que no decide, caído o que elige mal a propósito: ninguno deriva, califica ni pide datos ([`preguntasProdeseg_simulador.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/preguntasProdeseg_simulador.txt)).
+- **El arnés tiene un freno** (`stopOnEffect`): si la solicitud califica o deriva, o aparece `interesado`, no manda ni un mensaje más. No hizo falta.
+- **Mientras duró,** sus avisos fueron a un buzón de Simplia y el consumo a la clave de QA. Las dos cosas se restauraron y comprobaron al terminar.
+
+| Caso | Conv. | Qué se comprobó | Resultado |
+|---|---|---|---|
+| P01 | 14 | Preguntas en medio, «gracias», «hola», «1» y «medico» | Correcto. Vuelve siempre a la pregunta pendiente y no inventa precios. **Fallo de contenido 2** en «¿qué cubre el seguro de vida?» |
+| P02 | 15 | El inicio de la conversación de Jorge | Correcto: «Quiero una cotización» pasa a «¿Para quién?» sin volver a preguntar qué seguro. **Fallo de contenido 2** en «¿incluye maternidad?» |
+| P03 | 16 | Lo que no encaja, lo deja para después, no le interesa y vuelve | Correcto: reformula sin derivar, no insiste, cierra con su plantilla, queda `desinteresado` y retoma |
+| P04 | 17 | Preguntas sobre el negocio como primer mensaje | Correcto en «qué seguros tienen» y «son aseguradora». **Fallo de contenido 1** en «¿dónde están ubicados?» |
+
+**Efectos:** 21 ejecuciones `success`, y no corrió ningún nodo de correo, calendario o reserva ([`preguntasProdeseg_efectos.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/preguntasProdeseg_efectos.txt)). Sin derivación, SQL ni incidentes. Ningún mensaje salió repetido, y ningún cliente real escribió en esos minutos.
+
+**Tiempo de respuesta, con sus 20 s de espera:** mediana 35 s, mínimo 32 s y máximo 76 s, en el primer mensaje de una conversación.
+
+**Mencionó agendar y a un asesor solo en el texto:** su bienvenida dice «si desea avanzar, a coordinar una reunión», y la respuesta sobre maternidad, «revisar su caso con un asesor». No prometió que alguien lo contactará ni avisó a nadie.
+
+**Limpieza:** las 4 conversaciones quedaron resueltas, sin etiquetas, sin solicitudes y sin SQL ([`preguntasProdeseg_limpieza.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/preguntasProdeseg_limpieza.txt)). Siguen visibles en su panel, como las pruebas 9 a 13.
+
+### Fallos de contenido, sin corregir todavía
+
+**1. Afirma que el negocio no tiene oficinas, sin saberlo.** Afecta a todos los negocios de reuniones.
+
+```text
+Cliente:   ¿dónde están ubicados?
+Asistente: Prodeseg no cuenta con sedes físicas para atención presencial; todas las reuniones y
+           asesorías se realizan de manera virtual a través de videollamadas.
+```
+
+El sistema no conoce ninguna dirección de PRODESEG (`visible_addresses: not_found`). La frase sale de una instrucción interna del prompt, `onboarding-bre-api/index.ts:4171`: «Para reuniones no existen sedes físicas: la disponibilidad depende del calendario del negocio». Significa que para agendar no se elige sede, y el modelo la contó como un dato de la empresa. «Videollamada» no aparece en todo su prompt.
+
+**2. Afirma coberturas que no están en sus datos.**
+
+```text
+Cliente:   ¿ese seguro incluye maternidad?
+Asistente: Los seguros de vida y asistencia médica que ofrecemos en Prodeseg pueden incluir
+           coberturas relacionadas con maternidad, dependiendo del plan que elija.
+```
+
+«Maternidad» no aparece en su prompt. «¿Qué cubre el seguro de vida?» recibió una explicación general de seguros, no de sus planes. Las reglas prohíben inventar precios, descuentos, garantías y sedes, pero no coberturas ni condiciones, y en un seguro eso importa. **Además, PRODESEG tiene 0 productos cargados:** el asistente no tiene de dónde sacar el detalle, y eso explica lo de «respuestas genéricas» del comentario de Jorge.
+
+**3. Cosmético:** el emoji del turno cae en la última opción («• Quiero asesoría 💡»), en casi todas las respuestas que repiten la pregunta.
+
 ## Hallazgos
 
 **1. n8n comparte servidor con los cinco Chatwoot de prueba. El dueño confirmó que esa es la arquitectura:** en Vultr están n8n y los Chatwoot de prueba, y cada negocio real usa Chatwoot Cloud, como PRODESEG. Así que esa carga solo la generan nuestras propias pruebas, pero frena el asistente de todos, porque n8n es el mismo.
@@ -203,6 +254,9 @@ Todo esto lo hace el dueño:
 2. **Revocar la clave de QA** en el panel de OpenAI. Ya no se usa.
 3. **Rotar el token de Chatwoot de PRODESEG y el de Prodeseg Test,** en este orden y seguido: renovarlo en Chatwoot (perfil → token de acceso) y pegarlo en `/admin` → Empresas → Suscripciones → el negocio → «Conexión de Chatwoot».
 4. **Avisarle a Jorge** que desde ahora recibe esos avisos, y que los cambia en Ajustes → Notificaciones.
+
+5. **Pedirle a PRODESEG que cargue sus productos,** en Asistente de Ventas → Productos, y que confirme si tiene oficinas. Sin eso, el asistente solo puede dar respuestas generales.
+6. **Borrar del panel de PRODESEG las conversaciones de prueba 9 a 17,** si no quieres que Jorge las vea: entrando a su negocio desde `/admin`, en Herramientas de Simplia → Borrado de contactos.
 
 **Una decisión, sin apuro:** si «Marcar SQL» se activa, lo que significa cambiar la regla de cobro de ese negocio.
 

@@ -250,5 +250,6 @@ npm run test:conversation      # incluye matrix.test.mjs
 - **Dos mensajes en el mismo instante** fuera de horario pueden recibir dos avisos. No se agregó un candado porque el costo de ese caso es un mensaje repetido.
 - **Un nombre suelto durante una derivación no se guarda.** «Marta Gil» se agradece, pero al llegar a los datos se le vuelve a pedir: «Ana Pérez» a secas no se distingue de «Toyota Corolla».
 - **Si n8n cae justo después de marcar una entrega** y antes de responder, el reintento ya no la procesa. Es muy poco probable, porque la cola de n8n reanuda sus propias ejecuciones.
+- **Sin corregir:** en reuniones, a «¿dónde están ubicados?» el modelo puede decir que el negocio no tiene oficinas, y puede afirmar coberturas que no están en sus datos ([reporte](../qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md#prodeseg-real-solo-preguntas-2026-11-06)).
 - **El tiempo de respuesta depende de la carga del servidor,** que n8n comparte con los Chatwoot de prueba ([capacidad](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14).
 - **Un mensaje puede salir repetido en un Chatwoot de prueba.** Si Chatwoot crea el mensaje pero n8n no lo da por bueno, el reintento lo envía otra vez: pasó en 9 de 2 300 mensajes en 30 días, y en 0 de 44 de PRODESEG, que está en Cloud. Quitar el reintento podría dejar un mensaje sin enviar.

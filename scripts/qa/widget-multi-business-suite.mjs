@@ -116,6 +116,7 @@ const outgoingAfter = async (conversationId, afterId) => {
   return (data.payload || []).filter((item) => item.id > afterId && item.message_type === 1 && !item.private);
 };
 
+let stopAll = false;
 const runScenario = async (scenario) => {
   const config = await (await fetch(`${base}/api/v1/widget/config?website_token=${websiteToken}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
@@ -171,6 +172,16 @@ const runScenario = async (scenario) => {
     const botTurns = transcript.filter((item) => item.who === 'bot').map((item) => item.text);
     if (botTurns.length >= 3 && botTurns.at(-1) === botTurns.at(-2) && botTurns.at(-1) !== '(sin respuesta)') flags.push('BOT REPITE EL MISMO MENSAJE');
     console.log(`[${scenario.id}#${conversationId}] USER: ${text}\n   BOT: ${reply || '(sin respuesta)'}`);
+    // Con un cliente real: si algo califica o deriva, no se manda ni un mensaje más.
+    if (suite.stopOnEffect) {
+      const [request] = await sql(`select status from public.qualification_requests where organization_id='${orgId}' and conversation_id='${conversationId}' order by opened_at desc limit 1`);
+      const { labels = [] } = await admin(`conversations/${conversationId}`);
+      if (['handoff', 'qualified', 'bypass', 'reserved'].includes(request?.status) || labels.includes('interesado')) {
+        flags.push(`EFECTO REAL: ${request?.status} ${labels.join(',')}`);
+        stopAll = true;
+        break;
+      }
+    }
   }
   const conversation = conversationId ? await admin(`conversations/${conversationId}`) : { labels: [] };
   let evidence = {};
@@ -187,6 +198,7 @@ const runScenario = async (scenario) => {
 const report = [];
 const target = suite.scenarios.filter((item) => !only || only.includes(item.id));
 for (const scenario of target) {
+  if (stopAll) { console.log(`!! ${scenario.id} no se corrió: un caso anterior tuvo un efecto real`); continue; }
   try {
     const result = await runScenario(scenario);
     report.push(result);

@@ -1883,6 +1883,8 @@ Tras corregir la conversación 8 de PRODESEG, se recorrió cada etapa con todo l
 
 **Servidor:** el dueño confirmó que en Vultr están n8n y los Chatwoot de prueba, y que cada negocio real usa Chatwoot Cloud. Por ahora no se mueve nada, y las pruebas van de a un negocio y sin la app abierta: `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14.
 
+**PRODESEG real, solo preguntas (2026-11-06):** 21 turnos, $0.03, sin derivación, SQL ni correos, y mediana de 35 s por respuesta con sus 20 s de espera. Salieron dos fallos de contenido, **sin corregir todavía:** en reuniones, el modelo convierte la regla interna «no existen sedes físicas» en «el negocio no tiene oficinas», y afirma coberturas que no están en los datos. PRODESEG tiene 0 productos cargados, y eso explica sus respuestas genéricas.
+
 **Pendiente del dueño, porque desde la sesión no se puede:**
 
 - Borrar del Vault las 3 filas de QA y la fila temporal de la clave falsa. El borrado fue rechazado dos veces.

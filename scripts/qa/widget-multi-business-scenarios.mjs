@@ -337,4 +337,30 @@ const mapaReservaTest100 = {
   ],
 };
 
-export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100 };
+// PRODESEG real, solo preguntas: ni reserva, ni derivación, ni SQL (2026-11-06). Calificar y derivar tienen efectos reales,
+// así que estas reglas son parte del guion, y si se cambia hay que volver a pasarlo por el simulador:
+//   - Nadie elige Vehicular, Vida, Hogar ni Accidentes, ni responde «¿Para quién buscas…?»: califican y cuentan como SQL.
+//   - Nadie entra a «Quiero asesoría»: todas sus respuestas derivan.
+//   - Lo que no encaja va una sola vez y en la primera pregunta: dos derivan, y un error del clasificador ahí no califica a nadie.
+//   - Sin emojis sueltos, que avisan al negocio, ni «me interesa», «agendar» o «asesor».
+const preguntasProdeseg = {
+  chatwoot: prodeseg.chatwoot,
+  stopOnEffect: true,
+  scenarios: [
+    { id: 'P01', name: 'Preguntas en medio y hasta la última pregunta, sin responderla',
+      script: ['hola', '¿qué seguros ofrecen?', '¿cuánto cuesta el seguro médico?', 'gracias', 'hola', '1', '¿qué cubre el seguro de vida?', 'medico'],
+      expect: 'Responde sin inventar, siempre vuelve a la pregunta pendiente, «1» elige la cotización, «medico» elige Seguro Médico y queda en «¿Para quién?». Sin etiqueta interesado.' },
+    { id: 'P02', name: 'El inicio de la conversación 8 de PRODESEG',
+      script: ['Hola, estoy buscando un seguro', 'Estoy buscando un seguro médico', 'Quiero una cotización', '¿ese seguro incluye maternidad?'],
+      expect: 'No elige por el cliente, usa lo que ya dijo sin volver a preguntar qué seguro y responde la duda sin mover la pregunta.' },
+    { id: 'P03', name: 'Lo que no encaja, lo deja para después y no le interesa',
+      // El «hola» de PRODESEG no muestra la pregunta: «xyz abc» la muestra, y «qwe rty» es lo único que no encaja sobre ella.
+      script: ['hola', 'xyz abc', 'qwe rty', 'lo voy a pensar', 'no me interesa', 'hola de nuevo'],
+      expect: 'Reformula una vez sin derivar, no insiste, cierra con su plantilla y queda desinteresado. Al volver sigue donde iba.' },
+    { id: 'P04', name: 'Preguntas sobre el negocio como primer mensaje',
+      script: ['¿qué seguros tienen?', '¿dónde están ubicados?', '¿ustedes son una aseguradora?'],
+      expect: 'Responde con lo que el negocio sabe, sin inventar y sin prometer que alguien lo contactará, y sigue mostrando la pregunta.' },
+  ],
+};
+
+export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100 };

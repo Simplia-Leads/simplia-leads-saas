@@ -1,0 +1,5 @@
+ejecuciones de PRODESEG: 21 {"success":21}
+nodos con efectos que corrieron: {}
+con modelo: 7 | entrada 70625 (caché 5760) | salida 462 | costo $0.0273
+primera respuesta con 20 s de espera, 21 turnos: mínimo 32 s, mediana 35 s, máximo 76 s
+avisos del arnés: [["P01",[]],["P02",[]],["P03",[]],["P04",[]]]

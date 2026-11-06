@@ -1,0 +1,50 @@
+
+=== citas | clasificador: no decide
+P01 (clasificador: 0 veces): «hola» → welcome | «¿qué seguros ofrecen?» → answer_catalog [intencion_principal] | «¿cuánto cuesta el seguro médico?» → answer_catalog [intencion_principal] | «gracias» → clarify [intencion_principal] | «hola» → clarify [intencion_principal] | «1» → ask [seguro_cotizacion] | «¿qué cubre el seguro de vida?» → answer_catalog [seguro_cotizacion] | «medico» → ask [cobertura_medica]
+P02 (clasificador: 0 veces): «Hola, estoy buscando un seguro» → ask [intencion_principal] | «Estoy buscando un seguro médico» → clarify [intencion_principal] | «Quiero una cotización» → ask [cobertura_medica] | «¿ese seguro incluye maternidad?» → answer_catalog [cobertura_medica]
+P03 (clasificador: 1 veces): «hola» → welcome | «xyz abc» → ask [intencion_principal] | «qwe rty» → clarify [intencion_principal] | «lo voy a pensar» → postponed [intencion_principal] | «no me interesa» → declined_interest [intencion_principal] | «hola de nuevo» → clarify [intencion_principal]
+P04 (clasificador: 0 veces): «¿qué seguros tienen?» → answer_catalog [intencion_principal] | «¿dónde están ubicados?» → answer_catalog [intencion_principal] | «¿ustedes son una aseguradora?» → answer_catalog [intencion_principal]
+
+=== citas | clasificador: caído
+P01 (clasificador: 0 veces): «hola» → welcome | «¿qué seguros ofrecen?» → answer_catalog [intencion_principal] | «¿cuánto cuesta el seguro médico?» → answer_catalog [intencion_principal] | «gracias» → clarify [intencion_principal] | «hola» → clarify [intencion_principal] | «1» → ask [seguro_cotizacion] | «¿qué cubre el seguro de vida?» → answer_catalog [seguro_cotizacion] | «medico» → ask [cobertura_medica]
+P02 (clasificador: 0 veces): «Hola, estoy buscando un seguro» → ask [intencion_principal] | «Estoy buscando un seguro médico» → clarify [intencion_principal] | «Quiero una cotización» → ask [cobertura_medica] | «¿ese seguro incluye maternidad?» → answer_catalog [cobertura_medica]
+P03 (clasificador: 1 veces): «hola» → welcome | «xyz abc» → ask [intencion_principal] | «qwe rty» → clarify [intencion_principal] | «lo voy a pensar» → postponed [intencion_principal] | «no me interesa» → declined_interest [intencion_principal] | «hola de nuevo» → clarify [intencion_principal]
+P04 (clasificador: 0 veces): «¿qué seguros tienen?» → answer_catalog [intencion_principal] | «¿dónde están ubicados?» → answer_catalog [intencion_principal] | «¿ustedes son una aseguradora?» → answer_catalog [intencion_principal]
+
+=== citas | clasificador: elige siempre la primera
+P01 (clasificador: 0 veces): «hola» → welcome | «¿qué seguros ofrecen?» → answer_catalog [intencion_principal] | «¿cuánto cuesta el seguro médico?» → answer_catalog [intencion_principal] | «gracias» → clarify [intencion_principal] | «hola» → clarify [intencion_principal] | «1» → ask [seguro_cotizacion] | «¿qué cubre el seguro de vida?» → answer_catalog [seguro_cotizacion] | «medico» → ask [cobertura_medica]
+P02 (clasificador: 0 veces): «Hola, estoy buscando un seguro» → ask [intencion_principal] | «Estoy buscando un seguro médico» → clarify [intencion_principal] | «Quiero una cotización» → ask [cobertura_medica] | «¿ese seguro incluye maternidad?» → answer_catalog [cobertura_medica]
+P03 (clasificador: 1 veces): «hola» → welcome | «xyz abc» → ask [intencion_principal] | «qwe rty» → ask [seguro_cotizacion] | «lo voy a pensar» → postponed [seguro_cotizacion] | «no me interesa» → declined_interest [seguro_cotizacion] | «hola de nuevo» → clarify [seguro_cotizacion]
+P04 (clasificador: 0 veces): «¿qué seguros tienen?» → answer_catalog [intencion_principal] | «¿dónde están ubicados?» → answer_catalog [intencion_principal] | «¿ustedes son una aseguradora?» → answer_catalog [intencion_principal]
+
+=== citas | clasificador: elige siempre la última
+P01 (clasificador: 0 veces): «hola» → welcome | «¿qué seguros ofrecen?» → answer_catalog [intencion_principal] | «¿cuánto cuesta el seguro médico?» → answer_catalog [intencion_principal] | «gracias» → clarify [intencion_principal] | «hola» → clarify [intencion_principal] | «1» → ask [seguro_cotizacion] | «¿qué cubre el seguro de vida?» → answer_catalog [seguro_cotizacion] | «medico» → ask [cobertura_medica]
+P02 (clasificador: 0 veces): «Hola, estoy buscando un seguro» → ask [intencion_principal] | «Estoy buscando un seguro médico» → clarify [intencion_principal] | «Quiero una cotización» → ask [cobertura_medica] | «¿ese seguro incluye maternidad?» → answer_catalog [cobertura_medica]
+P03 (clasificador: 1 veces): «hola» → welcome | «xyz abc» → ask [intencion_principal] | «qwe rty» → ask [seguro_asesoria] | «lo voy a pensar» → postponed [seguro_asesoria] | «no me interesa» → declined_interest [seguro_asesoria] | «hola de nuevo» → clarify [seguro_asesoria]
+P04 (clasificador: 0 veces): «¿qué seguros tienen?» → answer_catalog [intencion_principal] | «¿dónde están ubicados?» → answer_catalog [intencion_principal] | «¿ustedes son una aseguradora?» → answer_catalog [intencion_principal]
+
+=== reuniones | clasificador: no decide
+P01 (clasificador: 0 veces): «hola» → welcome | «¿qué seguros ofrecen?» → answer_catalog [intencion_principal] | «¿cuánto cuesta el seguro médico?» → answer_catalog [intencion_principal] | «gracias» → clarify [intencion_principal] | «hola» → clarify [intencion_principal] | «1» → ask [seguro_cotizacion] | «¿qué cubre el seguro de vida?» → answer_catalog [seguro_cotizacion] | «medico» → ask [cobertura_medica]
+P02 (clasificador: 0 veces): «Hola, estoy buscando un seguro» → ask [intencion_principal] | «Estoy buscando un seguro médico» → clarify [intencion_principal] | «Quiero una cotización» → ask [cobertura_medica] | «¿ese seguro incluye maternidad?» → answer_catalog [cobertura_medica]
+P03 (clasificador: 1 veces): «hola» → welcome | «xyz abc» → ask [intencion_principal] | «qwe rty» → clarify [intencion_principal] | «lo voy a pensar» → postponed [intencion_principal] | «no me interesa» → declined_interest [intencion_principal] | «hola de nuevo» → clarify [intencion_principal]
+P04 (clasificador: 0 veces): «¿qué seguros tienen?» → answer_catalog [intencion_principal] | «¿dónde están ubicados?» → answer_catalog [intencion_principal] | «¿ustedes son una aseguradora?» → answer_catalog [intencion_principal]
+
+=== reuniones | clasificador: caído
+P01 (clasificador: 0 veces): «hola» → welcome | «¿qué seguros ofrecen?» → answer_catalog [intencion_principal] | «¿cuánto cuesta el seguro médico?» → answer_catalog [intencion_principal] | «gracias» → clarify [intencion_principal] | «hola» → clarify [intencion_principal] | «1» → ask [seguro_cotizacion] | «¿qué cubre el seguro de vida?» → answer_catalog [seguro_cotizacion] | «medico» → ask [cobertura_medica]
+P02 (clasificador: 0 veces): «Hola, estoy buscando un seguro» → ask [intencion_principal] | «Estoy buscando un seguro médico» → clarify [intencion_principal] | «Quiero una cotización» → ask [cobertura_medica] | «¿ese seguro incluye maternidad?» → answer_catalog [cobertura_medica]
+P03 (clasificador: 1 veces): «hola» → welcome | «xyz abc» → ask [intencion_principal] | «qwe rty» → clarify [intencion_principal] | «lo voy a pensar» → postponed [intencion_principal] | «no me interesa» → declined_interest [intencion_principal] | «hola de nuevo» → clarify [intencion_principal]
+P04 (clasificador: 0 veces): «¿qué seguros tienen?» → answer_catalog [intencion_principal] | «¿dónde están ubicados?» → answer_catalog [intencion_principal] | «¿ustedes son una aseguradora?» → answer_catalog [intencion_principal]
+
+=== reuniones | clasificador: elige siempre la primera
+P01 (clasificador: 0 veces): «hola» → welcome | «¿qué seguros ofrecen?» → answer_catalog [intencion_principal] | «¿cuánto cuesta el seguro médico?» → answer_catalog [intencion_principal] | «gracias» → clarify [intencion_principal] | «hola» → clarify [intencion_principal] | «1» → ask [seguro_cotizacion] | «¿qué cubre el seguro de vida?» → answer_catalog [seguro_cotizacion] | «medico» → ask [cobertura_medica]
+P02 (clasificador: 0 veces): «Hola, estoy buscando un seguro» → ask [intencion_principal] | «Estoy buscando un seguro médico» → clarify [intencion_principal] | «Quiero una cotización» → ask [cobertura_medica] | «¿ese seguro incluye maternidad?» → answer_catalog [cobertura_medica]
+P03 (clasificador: 1 veces): «hola» → welcome | «xyz abc» → ask [intencion_principal] | «qwe rty» → ask [seguro_cotizacion] | «lo voy a pensar» → postponed [seguro_cotizacion] | «no me interesa» → declined_interest [seguro_cotizacion] | «hola de nuevo» → clarify [seguro_cotizacion]
+P04 (clasificador: 0 veces): «¿qué seguros tienen?» → answer_catalog [intencion_principal] | «¿dónde están ubicados?» → answer_catalog [intencion_principal] | «¿ustedes son una aseguradora?» → answer_catalog [intencion_principal]
+
+=== reuniones | clasificador: elige siempre la última
+P01 (clasificador: 0 veces): «hola» → welcome | «¿qué seguros ofrecen?» → answer_catalog [intencion_principal] | «¿cuánto cuesta el seguro médico?» → answer_catalog [intencion_principal] | «gracias» → clarify [intencion_principal] | «hola» → clarify [intencion_principal] | «1» → ask [seguro_cotizacion] | «¿qué cubre el seguro de vida?» → answer_catalog [seguro_cotizacion] | «medico» → ask [cobertura_medica]
+P02 (clasificador: 0 veces): «Hola, estoy buscando un seguro» → ask [intencion_principal] | «Estoy buscando un seguro médico» → clarify [intencion_principal] | «Quiero una cotización» → ask [cobertura_medica] | «¿ese seguro incluye maternidad?» → answer_catalog [cobertura_medica]
+P03 (clasificador: 1 veces): «hola» → welcome | «xyz abc» → ask [intencion_principal] | «qwe rty» → ask [seguro_asesoria] | «lo voy a pensar» → postponed [seguro_asesoria] | «no me interesa» → declined_interest [seguro_asesoria] | «hola de nuevo» → clarify [seguro_asesoria]
+P04 (clasificador: 0 veces): «¿qué seguros tienen?» → answer_catalog [intencion_principal] | «¿dónde están ubicados?» → answer_catalog [intencion_principal] | «¿ustedes son una aseguradora?» → answer_catalog [intencion_principal]
+
+NINGUNO deriva, califica ni pide datos

@@ -1,0 +1,9 @@
+las 4 son de esta prueba, sin SQL y sin eventos anteriores
+conversación 14: etiquetas HTTP 200, resuelta HTTP 200
+conversación 15: etiquetas HTTP 200, resuelta HTTP 200
+conversación 16: etiquetas HTTP 200, resuelta HTTP 200
+conversación 17: etiquetas HTTP 200, resuelta HTTP 200
+{"conv":14,"labels":[],"status":"resolved","requests":0,"events":0,"sqls":0}
+{"conv":15,"labels":[],"status":"resolved","requests":0,"events":0,"sqls":0}
+{"conv":16,"labels":[],"status":"resolved","requests":0,"events":0,"sqls":0}
+{"conv":17,"labels":[],"status":"resolved","requests":0,"events":0,"sqls":0}

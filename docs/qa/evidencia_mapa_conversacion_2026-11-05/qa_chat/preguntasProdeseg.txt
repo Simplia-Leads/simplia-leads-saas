@@ -1,0 +1,99 @@
+[P01#14] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Le ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy? ✨
+[P01#14] USER: ¿qué seguros ofrecen?
+   BOT: 💬 Prodeseg ofrece seguros individuales y corporativos, incluyendo vehiculares, vida y asistencia médica, hogar, patrimoniales, ramos técnicos, transporte, fianzas, seguro de crédito y seguros especiales. ⏎ Para continuar: ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[P01#14] USER: ¿cuánto cuesta el seguro médico?
+   BOT: 🛡️ Los costos de los seguros de vida y asistencia médica pueden variar según la cobertura que elija y las condiciones específicas de cada caso. En Prodeseg ofrecemos asesoría experta para ayudarle a encontrar la opción que mejor se adapte a sus necesidades y presupuesto. ⏎ Para continuar: ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[P01#14] USER: gracias
+   BOT: ✨ Con gusto. Para continuar: ⏎ ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[P01#14] USER: hola
+   BOT: ¡Hola! 😊 Con gusto seguimos. ⏎ ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[P01#14] USER: 1
+   BOT: ¿Qué tipo de seguro quieres cotizar?
+• 🚗 Seguro Vehicular
+• 🩺 Seguro Médico
+• 💙 Seguro de Vida
+• 🏠 Seguro de Hogar
+• 🩹 Seguro de Accidentes Personales
+• Otro seguro
+[P01#14] USER: ¿qué cubre el seguro de vida?
+   BOT: 🛡️ El seguro de vida generalmente cubre el pago de un capital a los beneficiarios designados en caso de fallecimiento del asegurado, brindando protección económica a la familia o personas dependientes. Además, puede incluir coberturas adicionales como invalidez total o parcial, enfermedades graves y asistencia médica, según la póliza contratada. ⏎ Para continuar: ¿Qué tipo de seguro quieres cotizar?
+• 🚗 Seguro Vehicular
+• 🩺 Seguro Médico
+• 💙 Seguro de Vida
+• 🏠 Seguro de Hogar
+• 🩹 Seguro de Accidentes Personales
+• Otro seguro
+[P01#14] USER: medico
+   BOT: 🛡️ ¿Para quién buscas el seguro médico?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Para otra persona
+== P01 Preguntas en medio y hasta la última pregunta, sin responderla | etiquetas ["solicita_informacion"] | citas [] | flags []
+[P02#15] USER: Hola, estoy buscando un seguro
+   BOT: ✨ Con gusto le ayudo. ⏎ ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[P02#15] USER: Estoy buscando un seguro médico
+   BOT: ✨ Perfecto, lo tengo presente. Primero, para orientarle mejor: ⏎ ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[P02#15] USER: Quiero una cotización
+   BOT: 🛡️ ¿Para quién buscas el seguro médico?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Para otra persona
+[P02#15] USER: ¿ese seguro incluye maternidad?
+   BOT: 🛡️ Los seguros de vida y asistencia médica que ofrecemos en Prodeseg pueden incluir coberturas relacionadas con maternidad, dependiendo del plan que elija. Para conocer las opciones específicas y detalles de cobertura, lo ideal es revisar su caso con un asesor que le pueda brindar una propuesta ajustada a sus necesidades. ⏎ Para continuar: ¿Para quién buscas el seguro médico?
+• Para mí
+• Para mí y mi cónyuge
+• Para mí y mi familia
+• Para otra persona 🤝
+== P02 El inicio de la conversación 8 de PRODESEG | etiquetas ["solicita_informacion"] | citas [] | flags []
+[P03#16] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Le ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy? ✨
+[P03#16] USER: xyz abc
+   BOT: 💡 ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría
+[P03#16] USER: qwe rty
+   BOT: ✨ Disculpe, no logré identificar su respuesta. ¿Cuál de estas opciones se acerca más a lo que busca? Puede escribirla con sus palabras o indicar el número. ⏎ ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[P03#16] USER: lo voy a pensar
+   BOT: ✨ Sin problema. Cuando guste, aquí estaré para seguir con usted.
+[P03#16] USER: no me interesa
+   BOT: ✨ Apreciamos mucho su tiempo.
+Si en otra ocasión desea conocer más sobre nuestros servicios, será un placer atenderle.
+Prodeseg siempre estará a su disposición.
+[P03#16] USER: hola de nuevo
+   BOT: ¡Hola! 😊 Con gusto seguimos. ⏎ ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+== P03 Lo que no encaja, lo deja para después y no le interesa | etiquetas ["desinteresado"] | citas [] | flags []
+[P04#17] USER: ¿qué seguros tienen?
+   BOT: 🛡️ Prodeseg ofrece seguros individuales y corporativos, incluyendo vehiculares, vida y asistencia médica, hogar, patrimoniales, ramos técnicos, transporte, fianzas, seguro de crédito y seguros especiales. ⏎ Para continuar: ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[P04#17] USER: ¿dónde están ubicados?
+   BOT: 📅 Prodeseg no cuenta con sedes físicas para atención presencial; todas las reuniones y asesorías se realizan de manera virtual a través de videollamadas, facilitando así la atención desde cualquier lugar. ⏎ Para continuar: ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+[P04#17] USER: ¿ustedes son una aseguradora?
+   BOT: 🛡️ Prodeseg es un bróker de seguros que ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros. No es una aseguradora directa, sino un intermediario que facilita la mejor opción para sus clientes. ⏎ Para continuar: ¿Qué te gustaría hacer hoy?
+• Quiero una cotización
+• Quiero asesoría 💡
+== P04 Preguntas sobre el negocio como primer mensaje | etiquetas ["solicita_informacion"] | citas [] | flags []
+turns used: 21
