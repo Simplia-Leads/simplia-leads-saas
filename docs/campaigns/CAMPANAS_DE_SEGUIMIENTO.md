@@ -163,7 +163,7 @@ No hay Edge Function: es configuración de organización y sigue el patrón de
 RLS y la auditoría en un trigger, así que no dependen de que un cliente se acuerde de mandarlas.
 
 **El sidebar**: «Campañas» dejó de ser un placeholder «Próximamente». Las *campañas puntuales* de la
-spec de outbound (CSV, plantillas Meta, Resend) siguen sin construirse y se anuncian **dentro** de
+spec de outbound (CSV, plantillas Meta, correo) siguen sin construirse y se anuncian **dentro** de
 `/campanas`, no en el menú — un ítem deshabilitado no explica nada y ocupa lo mismo que uno que
 funciona.
 

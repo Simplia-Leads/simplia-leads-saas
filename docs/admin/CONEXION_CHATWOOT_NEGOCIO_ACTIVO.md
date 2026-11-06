@@ -14,7 +14,7 @@
 ## 1. Por qué existe
 
 El proceso de pruebas de Simplia es iterativo: la instancia de Chatwoot self-hosted de un negocio de
-prueba (Railway) se recrea con frecuencia — mismo dominio, **token nuevo cada vez** (ver
+prueba (Vultr) se recrea con frecuencia — mismo dominio, **token nuevo cada vez** (ver
 `docs/operacion/INCIDENTE_COLISION_ACCOUNT_ID_2026-09-24.md` para el porqué el dominio tampoco es un
 identificador estable de "qué backend es"). Hasta el 2026-09-28, reconectar un negocio **ya activo**
 a esa instancia nueva no tenía ninguna interfaz:

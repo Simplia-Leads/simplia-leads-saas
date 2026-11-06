@@ -153,7 +153,7 @@ síncrona al cerrar el período) — solo:
 2. Envía el correo COB-14 ("Comprobante de cobro disponible") a los documentos ligados a un período que
    todavía no se hayan notificado (`emailed_at is null`).
 
-Está deliberadamente separado del cierre de período: una caída de Resend nunca debe bloquear que un
+Está deliberadamente separado del cierre de período: una caída del correo nunca debe bloquear que un
 período cierre y la suscripción avance a su siguiente ciclo.
 
 ## 7. Runbooks

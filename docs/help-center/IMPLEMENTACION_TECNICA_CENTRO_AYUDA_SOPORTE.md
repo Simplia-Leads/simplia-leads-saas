@@ -45,7 +45,7 @@ flowchart LR
     Q --> C["SupportClient"]
     C --> E["support-api"]
     E --> DB["PostgreSQL / Storage"]
-    E --> R["Resend"]
+    E --> R["Amazon SES"]
     A["Platform admin"] --> AP["/admin > Soporte"]
     AP --> Q
     DB --> E
@@ -234,7 +234,7 @@ sequenceDiagram
     participant UI as /ayuda
     participant API as support-api
     participant DB as PostgreSQL
-    participant E as Resend
+    participant E as Amazon SES
     participant A as Equipo Simplia
 
     U->>UI: Envía módulo, urgencia y problema
@@ -267,7 +267,7 @@ sequenceDiagram
 
 ### 7.3 Garantía de registro
 
-El ticket se crea antes de enviar el correo. Si Resend falla:
+El ticket se crea antes de enviar el correo. Si el correo falla:
 
 - La solicitud no se pierde.
 - La API conserva el ticket.

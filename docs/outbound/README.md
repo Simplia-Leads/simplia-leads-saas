@@ -10,7 +10,7 @@ o audiencias cargadas por archivo. Antes vivía en la carpeta externa `extras` d
 
 | Documento | Qué es | Estado |
 |---|---|---|
-| `Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` / `.docx` | Spec v0.2 auditada (jun-2026): tipos de campaña, flujo del wizard, canales Email (Resend) y WhatsApp (Meta Graph API + plantillas), audiencias, variables, auditoría end-to-end, modelo de datos, campañas activas con scheduler/dedup, RF/RNF, backlog y roadmap | 🟢 Spec viva del módulo futuro |
+| `Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` / `.docx` | Spec v0.2 auditada (jun-2026): tipos de campaña, flujo del wizard, canales Email y WhatsApp (Meta Graph API + plantillas), audiencias, variables, auditoría end-to-end, modelo de datos, campañas activas con scheduler/dedup, RF/RNF, backlog y roadmap | 🟢 Spec viva del módulo futuro |
 
 ## Estado actual en el producto (2026-08-05)
 
@@ -30,7 +30,7 @@ o audiencias cargadas por archivo. Antes vivía en la carpeta externa `extras` d
 
 | Fase | Alcance |
 |---|---|
-| Fase 1 — MVP Outbound puntual | Email Resend, WhatsApp Meta, audiencia archivo/leads, plantillas, variables, envío por jobs y auditoría |
+| Fase 1 — MVP Outbound puntual | Email, WhatsApp Meta, audiencia archivo/leads, plantillas, variables, envío por jobs y auditoría |
 | Fase 2 — Campañas Activas de Seguimiento | Modo activo, reglas de tiempo/etapa, scheduler, no duplicidad, activación/desactivación |
 | Fase 3 — Métricas avanzadas | Webhooks de proveedor: entregas, lecturas, clicks, respuestas |
 | Fase 4 — Optimización | Plantillas sugeridas, segmentos recomendados, A/B testing |

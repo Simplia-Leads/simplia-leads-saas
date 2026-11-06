@@ -73,12 +73,12 @@ el origen del navegador donde se registró la persona. Ese correo salió de un r
 el servidor de desarrollo local, y Supabase lo aceptó porque `http://localhost:8080/**` está en el
 `uri_allow_list` del proyecto **de producción**.
 
-`SITE_URL` sí está correcto (`https://leads.simpliaconsulting.com`), así que **un registro real
+`SITE_URL` sí está correcto (`https://simplialeads.com`), así que **un registro real
 desde producción no tiene este problema**. Pero cada registro de prueba hecho desde localhost
 manda un correo con pinta de phishing desde el dominio real, y eso **sí erosiona la reputación del
 dominio** aunque sea una prueba interna.
 
-**Regla operativa:** las cuentas de prueba se registran en `https://leads.simpliaconsulting.com`,
+**Regla operativa:** las cuentas de prueba se registran en `https://simplialeads.com`,
 nunca desde `npm run dev`, salvo que el dev apunte a un proyecto Supabase distinto.
 
 ### (C) Los correos de Auth no llevan parte de texto plano

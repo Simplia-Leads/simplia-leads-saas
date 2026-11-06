@@ -27,7 +27,7 @@ Soporte es funcional mediante WhatsApp, formulario, correo y Mis solicitudes. El
 | Ticketing | Terminado | Tablas, API, SLA con pausas y `/admin` | Operación diaria |
 | SLA | Terminado | Matriz P0-P3 corregida + pausa/recordatorio/cierre + cron cada 30 min | Monitorear en operación real |
 | Control de cierre | Parcial | UI exige nota de resolución | Reforzar la misma regla en backend |
-| Correo interno | Terminado | Resend + canal activo | Prueba real y monitoreo |
+| Correo interno | Terminado | Amazon SES + canal activo | Prueba real y monitoreo |
 | CORS | Terminado | `OPTIONS` 200 | Mantener |
 | Administración de contenido | Terminado | `/admin` > Soporte > Contenido | Cargar Loom y aprobar videos |
 | Administración de canales | Terminado | `/admin` > Soporte > Canales, incluido WhatsApp por empresa | Confirmar destino de correo y poblar grupos de WhatsApp |
@@ -71,7 +71,7 @@ Soporte es funcional mediante WhatsApp, formulario, correo y Mis solicitudes. El
 - Historial.
 - Adjuntos privados.
 - Canal email administrable.
-- Envío Resend.
+- Envío por Amazon SES.
 - SLA.
 - Métricas.
 

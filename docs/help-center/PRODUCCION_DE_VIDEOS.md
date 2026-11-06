@@ -140,7 +140,7 @@ import { mintSessionForEmail, captureAppScreenshot } from "./lib/capture.mjs";
 const browser = await chromium.launch({ headless: true });
 const session = await mintSessionForEmail(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "justin.gomezcoello@simpliaconsulting.com");
 await captureAppScreenshot({
-    browser, appUrl: "https://leads.simpliaconsulting.com",
+    browser, appUrl: "https://simplialeads.com",
     supabaseUrl: SUPABASE_URL, session,
     routePath: "/", outPath: "scripts/video/.cache/capture/dashboard.png",
 });
