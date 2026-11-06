@@ -7,7 +7,7 @@
 | Fecha | 13 de octubre de 2026 |
 | Responsable | Simplia — Producto y Tecnología |
 | Audiencia | Producto, Soporte/Operaciones, Desarrollo |
-| Decisión de producto | `docs/business/SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` (el modelo de ticket que describía quedó superado — ver §0) |
+| Decisión de producto | `docs/business/SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` (hoy es autoservicio, sin ticket: ver §0) |
 | No confundir con | `docs/integraciones/META_ADS_Y_CAPI.md` — la **otra** pestaña de `/integraciones`. Aquí «Meta» es Facebook/Instagram como canal de *conversación*; allí es *publicidad* y *eventos de conversión*. |
 | Diferenciación por plan | `docs/business/SL-PMO-011_Diferenciacion_Free_Trial_vs_Pagado_v1.0.md` |
 | Versión simple para el cliente | `docs/onboarding-cliente/guias-simples-integraciones/GUIA_WHATSAPP.html`, `GUIA_FACEBOOK.html`, `GUIA_INSTAGRAM.html`, `GUIA_TIKTOK.html` — actualizadas en esta versión: ya no describen un ticket de soporte. |

@@ -129,15 +129,9 @@ Registrar aprobador, fecha y versión.
 - Verificar que no haya datos sensibles en ningún fotograma.
 - Mantener el contenido conciso.
 
-### Paso 7. Loom
+### Paso 7. Hospedaje en R2
 
-Configuración inicial:
-
-- Alojamiento privado.
-- Acceso compatible con usuarios autenticados de SimpliaLeads.
-- URL HTTPS `/share/` o `/embed/`.
-- Sin contraseña adicional que bloquee el iframe.
-- Título consistente.
+`scripts/video/publish-video.mjs` sube el MP4 a `videos.simpliaconsulting.com` y registra la URL. Loom sigue aceptado por compatibilidad, con URL HTTPS `/share/` o `/embed/` y sin contraseña que bloquee el iframe.
 
 Convención sugerida:
 
@@ -157,7 +151,7 @@ Completar:
 - Categoría.
 - Prioridad.
 - Duración en segundos.
-- URL de Loom.
+- URL del video.
 - Roles.
 - Orden.
 - `Empieza aquí`, si aplica.
@@ -296,7 +290,7 @@ Frecuencia sugerida:
 | Actividad | Frecuencia |
 |---|---|
 | Revisar tickets repetidos | Semanal |
-| Revisar enlaces de Loom | Mensual |
+| Revisar enlaces de videos | Mensual |
 | Revisar contenido tras cambios de UI | En cada release afectado |
 | Revisar roles y permisos | Trimestral |
 | Revisar métricas de autoservicio | Mensual |
@@ -314,7 +308,7 @@ Checklist restante, solo para Videos guía:
 - [ ] Guiones de la primera ola ajustados a tono comercial.
 - [ ] Jefatura aprobó catálogo y primera ola.
 - [ ] 12 videos grabados.
-- [ ] 12 videos cargados en Loom privado.
+- [ ] Videos subidos a R2.
 - [ ] 12 registros con URL válida.
 - [ ] 12 videos en `published`.
 - [ ] Roles y categorías revisados con contenido real.

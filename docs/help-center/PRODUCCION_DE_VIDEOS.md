@@ -211,7 +211,7 @@ Mezclar layouts dentro de un mismo tema es lo que evita que un explicativo de va
 
 La configuración inicial se rediseñó y salió a producción el 15-oct-2026 (`docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md`). **Los videos 3 a 6 (categoría Onboarding: ruta general; fuentes y contexto; objetivo, agenda, sedes y campos; estilo y generación) muestran la interfaz anterior**: otra navegación (sin las 3 partes), otros nombres de pasos («Confirmar información», «Datos internos», «Activación») y los Loom de integraciones que ya no existen en la app. Siguen en `published`, pero la pestaña «Videos guía» no se ve todavía (`videos_enabled = false`).
 
-**Antes de encender `videos_enabled`** hay que decidir qué hacer con esos cuatro:
+**`videos_enabled` ya está encendido, así que los clientes los ven hoy.** Hay que decidir qué hacer con esos cuatro:
 
 - **Regrabarlos** con el mismo pipeline (fichas en `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md`, manifiestos `scripts/video/shots/video-03.json` a `video-06.json`). Hay que actualizar primero la narración a los nombres nuevos (§1 del documento del rediseño tiene la tabla), y conviene grabar con los dos negocios ficticios que ya existen (Clínica Buena Vida y Estudio Contable Horizonte), no con Test 3.
 - **O retirarlos** del catálogo: dentro del onboarding cada pantalla ya trae su clip en «Ver un ejemplo» (25 clips) y cada integración su guía paso a paso, así que el recorrido en video completo aporta menos que antes.

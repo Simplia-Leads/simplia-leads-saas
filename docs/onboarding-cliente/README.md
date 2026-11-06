@@ -93,7 +93,7 @@ desde la sección que le corresponde (§11.1 Google, §11.2 OpenAI, §11.4 Meta 
 listados en su Anexo B. Lo único que cambia es *cuándo* los ve el cliente: antes de la sesión, no
 cuando ya está atascado en la pantalla.
 
-**Las URLs están duplicadas**: en `src/features/onboarding-bre/ui/OnboardingBreRoute.tsx` y en el
+**Las URLs están duplicadas**: en `src/features/onboarding-bre/` y en el
 `.md` del kit, y **nada verifica que coincidan**. Si se cambia un video en la app, hay que cambiarlo
 también en el kit y regenerar el `.docx`.
 

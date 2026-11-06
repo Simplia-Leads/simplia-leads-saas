@@ -2,7 +2,7 @@
 
 **Versión:** 1.7
 **Fecha:** 2026-08-31 / 2026-09-01 / 2026-09-14 / 2026-09-30
-**Estado:** Desplegado en producción y verificado en vivo. **22 de 22 `cron.job` reales cubiertos — cobertura 100%** (21 vía `cron_job_heartbeats`, 1 — `cron-heartbeat-monitor` mismo — vía healthchecks.io). Incidente de "thundering herd" del 2026-09-10/14 cerrado — ver §10. Retención de logs y alerta de capacidad de la base — ver §11.
+**Estado:** Desplegado en producción y verificado en vivo. **26 de 26 `cron.job` cubiertos** (25 vía `cron_job_heartbeats`, y `cron-heartbeat-monitor` vía healthchecks.io). `cronHeartbeatCoverage` falla si un cron nuevo no deja latido. Incidente de "thundering herd" del 2026-09-10/14 cerrado — ver §10. Retención de logs y alerta de capacidad de la base — ver §11.
 
 ## Control de documento
 
@@ -25,7 +25,7 @@ Pregunta original: "¿qué pasa si algo queda inactivo, se quedó en espera infi
 
 Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al terminar. Un cron nuevo, `cron-heartbeat-monitor` (cada 15 min), revisa cuáles llevan más de `expected_interval_minutes × 3` sin un heartbeat exitoso, o 3+ fallos consecutivos, y avisa por correo a los destinatarios técnicos de Simplia — reusando `n8n_alert_targets()`/`n8n_alert_recipients` (la lista ya existente de a quién avisar cuando algo de la plataforma se rompe).
 
-**21 de 22 `cron.job` reportan aquí** (5 en el corte inicial de esta fase + 4 en la extensión §5 + 9 en la extensión §6 + 1 nuevo en §8 + 3 creados después con latido desde el primer día: `partner-rewards-second-period-scan`, `bre-scrape-stall-sweep` y `log-retention-sweep`, §11). El 22° es `cron-heartbeat-monitor` mismo, que **no** puede reportar en su propia tabla (ver §9) y en cambio se vigila desde un servicio externo (healthchecks.io):
+**25 de 26 `cron.job` reportan aquí.** Un job que también se llama de forma puntual (`deliveryId` en `bot-delivery-worker`, `requestId` en `qualification-handoff-dispatcher`, `organizationId` o `dryRun` en `meta-capi-sweeper`) solo deja latido en el barrido del cron. `qualification-handoff-notifications` registra fallo si ningún aviso salió y alguno falló.
 
 | Job | Patrón | Intervalo esperado |
 |---|---|---|
@@ -140,9 +140,7 @@ Cierra el límite estructural documentado en §6: `cron-heartbeat-monitor` es el
 
 ## 7. Qué queda fuera de esta fase (backlog)
 
-- ~~Panel en `/admin` para ver `cron_job_heartbeats` visualmente~~ — cerrado 2026-08-31: `/admin` → Seguridad → Auditoría → pestaña "Cron" (`CronHeartbeatsPanel.tsx`), acción `list_cron_heartbeats` en `internal-admin-api` gateada con `view_audit_log` (mismo patrón que "Staff"/"Negocios"). Estado calculado con `src/domain/ops/cronHeartbeatStatus.ts` (7 tests unitarios), espejo de solo-lectura del criterio real de `check_cron_heartbeats()` (3× el intervalo esperado, o 3+ fallos consecutivos). Verificado: `typecheck`/`typecheck:functions`/`typecheck:functions:full`/`build` en verde, y una llamada de sondeo confirmó que el despacho de la acción llega al gate de autenticación (no "Acción desconocida") — no se montó una sesión de un `platform_admin` real para no usar credenciales de una cuenta de staff sin necesidad.
-- ~~Recordatorio para `request_activation` sin actuar por Simplia, y para comprobantes de pago manual en revisión~~ — cerrado 2026-08-31, ver §8.
-- ~~"Quién vigila al vigilante" de `cron-heartbeat-monitor`~~ — cerrado 2026-08-31, ver §9.
+- Panel de latidos: `/admin` → Seguridad → Auditoría → pestaña "Cron" (`CronHeartbeatsPanel.tsx`), acción `list_cron_heartbeats` en `internal-admin-api` gateada con `view_audit_log` (mismo patrón que "Staff"/"Negocios"). Estado calculado con `src/domain/ops/cronHeartbeatStatus.ts` (7 tests unitarios), espejo de solo-lectura del criterio real de `check_cron_heartbeats()` (3× el intervalo esperado, o 3+ fallos consecutivos). Verificado: `typecheck`/`typecheck:functions`/`typecheck:functions:full`/`build` en verde, y una llamada de sondeo confirmó que el despacho de la acción llega al gate de autenticación (no "Acción desconocida") — no se montó una sesión de un `platform_admin` real para no usar credenciales de una cuenta de staff sin necesidad.
 
 **Sin pendientes en este documento.** La observabilidad de frontend (Grafana Faro) se documenta y verifica por separado en `docs/architecture/Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md`.
 

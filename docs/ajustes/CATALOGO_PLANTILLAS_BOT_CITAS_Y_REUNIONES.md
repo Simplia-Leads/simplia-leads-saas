@@ -6,7 +6,7 @@
 
 Este es el **catálogo completo de las plantillas por defecto** que el compilador de prompts (`buildUniversalTemplates`, `buildAppointmentTemplates`, `buildMeetingTemplates` en [supabase/functions/onboarding-bre-api/index.ts](../../supabase/functions/onboarding-bre-api/index.ts)) inserta en el prompt del bot conversacional de n8n cuando un negocio nuevo se activa. Son el texto **literal** que el modelo debe copiar tal cual (el prompt exige "usar la plantilla literal", ver `CLAUDE.md` — nunca resumirla ni reordenar sus líneas).
 
-Cada negocio puede luego **editarlas** desde `Ajustes → Bot → Configuración del asistente` (módulo "Plantillas", ver [PLAN_MODULO_AJUSTES_SETTINGS_BOT.md](PLAN_MODULO_AJUSTES_SETTINGS_BOT.md)); lo que aparece aquí es el valor con el que nace cada negocio, no necesariamente lo que un negocio concreto tiene publicado hoy.
+Cada negocio puede luego **editarlas** desde `Asistente de Ventas → Configuración del asistente` (módulo "Plantillas", ver [PLAN_MODULO_AJUSTES_SETTINGS_BOT.md](PLAN_MODULO_AJUSTES_SETTINGS_BOT.md)); lo que aparece aquí es el valor con el que nace cada negocio, no necesariamente lo que un negocio concreto tiene publicado hoy.
 
 **Objetivo comercial**: cada negocio tiene UNO de los dos objetivos, fijado en el onboarding y **inmutable** después (ver `CLAUDE.md`, sección "settings"):
 - **`citas`** → agenda visitas presenciales en una sede/agencia.
@@ -928,7 +928,7 @@ Su reunión se mantiene como estaba agendada.
   - `buildUniversalTemplates` — líneas 3054-3114.
   - `buildAppointmentTemplates` (citas) — líneas 3116-3255.
   - `buildMeetingTemplates` (reuniones) — líneas 3257-3339.
-- **Personalización por negocio:** `bre.context_fields` / `bre.prompt_versions` (candidate → published → archived, ver `CLAUDE.md` sección "settings"), editable desde `Ajustes → Bot`.
+- **Personalización por negocio:** `bre.context_fields` / `bre.prompt_versions` (candidate → published → archived, ver `CLAUDE.md` sección "settings"), editable desde `Asistente de Ventas`.
 - **Lectura en runtime:** n8n resuelve la versión `published` más reciente del proyecto (`ORDER BY (status='published') DESC, version_number DESC`) y compila el prompt final que el modelo recibe.
 - **Consumo de la confirmación:** `EXTRACT_CONFIRMATION_TEMPLATE` (ambos workflows) parsea `PLANTILLA_CONFIRMACION` / `PLANTILLA_CONFIRMACION_REUNION` para extraer los datos que se guardan en `scheduled_appointments` y los atributos de contacto en Chatwoot — cualquier línea añadida a estas dos plantillas necesita su contraparte en el extractor o el dato se pierde en silencio (ver `CLAUDE.md`, "persistencia de las capturas").
 

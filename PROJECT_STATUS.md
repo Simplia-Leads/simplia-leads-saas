@@ -350,7 +350,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |
 | LinkedIn como fuente | «Próximamente» en el onboarding | — |
 | Video de 1 minuto | En la pantalla inicial del onboarding. Todavía no existe | [rediseño](docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md) |
-| Videos guía | `videos_enabled` espera a que un `platform_admin` lo encienda | [centro de ayuda](docs/help-center/ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md) |
+| Videos 3 a 6 | **Los clientes los ven hoy con el onboarding anterior.** Regrabarlos o retirarlos | [producción de videos](docs/help-center/PRODUCCION_DE_VIDEOS.md) §10 |
 | Motor para PRODESEG y Coriesgos | Revisión comercial de las salidas antes del corte de facturación | [ROLLOUT](docs/qualification/ROLLOUT.md) |
 
 ### Integraciones y bot
@@ -372,7 +372,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 |---|---|
 | Respaldos | El plan gratuito no tiene backups de plataforma: [`SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md`](docs/operations/SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md) |
 | Permisos | La RLS de `cw.*` es ciega al rol. Rendimiento Humano y Reportes muestran el total del negocio, sin reparto |
-| Soporte | Validar en servidor la nota obligatoria al cerrar. Alerta de P0/P1 sin responsable o por vencer. Métricas por organización, módulo y categoría |
+| Soporte | Probar un ticket real con correo (hay 0 tickets). Cargar los grupos de WhatsApp (hay 0). Validar en servidor la nota obligatoria al cerrar. Alerta de P0/P1 sin responsable o por vencer. Métricas por organización, módulo y categoría |
 | Auditoría | Llevar `auditedAction()` a más Edge Functions |
 | QA | Reescribir la parte de remitentes de `marketing-e2e-verification.mjs` y `marketing-screenshots.mjs`. Pruebas de SMTP y SNS de la migración a SES |
 | Limpieza | `_shared/google-integration.ts` y `EmailCalendarProviderCard` no los usa nadie. `bre._matcher_backup_20260803` se puede borrar |

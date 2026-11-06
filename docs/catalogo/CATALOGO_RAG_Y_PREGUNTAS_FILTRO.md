@@ -76,7 +76,7 @@ runtime y daría texto distinto en el navegador y en Deno.
 | Dominio del catálogo | `src/domain/bre/catalog.ts` (espejo: `supabase/functions/_shared/catalog-summary.ts`) |
 | Dominio del árbol | `src/domain/bre/qualifyingTree.ts` (espejo: `supabase/functions/_shared/qualifying-tree.ts`) |
 | Editores compartidos | `src/shared/ui/catalog/CatalogEditor.tsx`, `src/shared/ui/qualifying/QualifyingTreeEditor.tsx` |
-| Pasos del onboarding | `src/features/onboarding-bre/ui/steps/CatalogStep.tsx` / `QualifyingStep.tsx` (hasta el 2026-10-15 vivían en `OnboardingBreRoute.tsx`) |
+| Pasos del onboarding | `src/features/onboarding-bre/ui/steps/CatalogStep.tsx` / `QualifyingStep.tsx` |
 | Módulos de Ajustes | `src/features/sales-assistant/ui/BotCatalogForms.tsx` |
 | Compilador | `buildOperationalAssets` en `supabase/functions/onboarding-bre-api/index.ts` |
 | Worker de ingesta | `workers/onboarding-bre/app/catalog.py` |
@@ -582,7 +582,7 @@ falso desde el 2026-08-24.
 | 3 | Coriesgos | citas | 5 fichas | **sí**, 3 preguntas: producto + necesidad + inversión, con descalificación |
 | 4 | Muebles Valencia | reuniones | 5 fichas | **no** |
 
-Test 4 sigue siendo el caso que **antes era imposible**: reuniones sin preguntas
+Test 4 cubre reuniones sin preguntas
 filtro. Y Test 3 cubre ahora el árbol completo — es el único con una opción que
 **descalifica** y otra de **selección múltiple**.
 

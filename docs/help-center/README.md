@@ -2,8 +2,8 @@
 
 Paquete documental canónico de la experiencia de ayuda de SimpliaLeads.
 
-**Fecha de corte:** 4 de septiembre de 2026 (actualiza el corte del 29 de julio de 2026)  
-**Estado general:** infraestructura desplegada; FAQs publicadas; soporte híbrido (tickets + WhatsApp) en producción; catálogo ampliado de 20 a 26 videos; pipeline de producción de video construido y piloto del Video 1 producido — ver [PRODUCCION_DE_VIDEOS.md](./PRODUCCION_DE_VIDEOS.md)  
+**Fecha de corte:** 6 de noviembre de 2026  
+**Estado general:** en producción: 26 videos en R2, 23 FAQs y soporte híbrido (tickets + WhatsApp). Pendientes en [ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md](./ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md).  
 **Ruta cliente:** `/ayuda`  
 **Ruta interna:** `/admin` > `Soporte`
 
@@ -29,15 +29,13 @@ Los guiones no deben corregirse solo en Word. Se edita el Markdown y se regenera
 
 | Documento | Propósito | Estado |
 |---|---|---|
-| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` | Plan completo, catálogo de 20 videos, fichas, guiones (incluido el Video 18 aprobado por jefatura) y FAQs candidatas. | Vivo, pendiente de aprobación editorial |
+| `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.md` | Plan completo, catálogo de 26 videos, fichas, guiones (incluido el Video 18 aprobado por jefatura) y FAQs candidatas. | Vivo, pendiente de aprobación editorial |
 | `Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_v2.docx` | Versión formal para revisión y aprobación de jefatura. | Vivo, pendiente de aprobación editorial |
 | `IMPLEMENTACION_TECNICA_CENTRO_AYUDA_SOPORTE.md` | Arquitectura implementada, rutas, datos, API, permisos, seguridad, despliegue y pruebas. | Vivo |
 | `OPERACION_SOPORTE_SLA_Y_CANALES.md` | Runbook: matriz de SLA, reglas de pausa/cierre, proceso del grupo de WhatsApp por empresa, escalamiento. | Vivo |
-| `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` | Flujo de aprobación, grabación, Loom, QA, publicación y mejora continua. | Vivo |
+| `OPERACION_APROBACION_PUBLICACION_CONTENIDO.md` | Flujo de aprobación, grabación, hospedaje en R2, QA, publicación y mejora continua. | Vivo |
 | `ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md` | Qué está terminado, qué está parcial, qué falta, responsables y siguiente hito. | Vivo |
 | `PRODUCCION_DE_VIDEOS.md` | Cómo se compila un video desde su ficha (`scripts/video/`): narración por IA, láminas Brand V2, capturas reales de la app, hospedaje en R2. | Vivo |
-
-`Plan_Centro_Ayuda_Soporte_Videos_SimpliaLeads_MVP.md`/`.docx` fueron retirados el 29 de julio de 2026 — su contenido de soporte (WhatsApp exclusivo sin tickets) quedó superado por la decisión híbrida registrada en SL-PMO-009.
 
 ## Experiencia aprobada
 
@@ -66,16 +64,9 @@ La pantalla cliente tiene exactamente tres pestañas:
 
 Estado actual de cada una (dos interruptores independientes, `faqs_enabled`/`videos_enabled`):
 
-- Videos guía muestra un catálogo visual de categorías marcado `Próximamente` — apagado hasta que existan los 12 Loom del lanzamiento.
-- Preguntas FAQ ya está **activa**: 23 FAQs `published`, filtradas por rol y categoría.
+- Videos guía está **activa**: 26 videos `published`, filtrados por rol, con buscador y categorías, en un reproductor propio para R2 o un iframe para Loom.
+- Preguntas FAQ está **activa**: 23 FAQs `published`, filtradas por rol y categoría.
 - Soporte funciona en modo híbrido: botón de WhatsApp (si el negocio tiene un grupo activo) + formulario con categoría/adjuntos + "Mis solicitudes" para seguir el caso.
-
-Cuando se active también Videos guía:
-
-- Solo llegan al cliente videos con estado `published`.
-- Los resultados se filtran por rol.
-- Los videos se reproducen en un modal responsive de Loom.
-- El buscador y los filtros usan las categorías administrables.
 
 ## Regla de comunicación al cliente
 
@@ -96,14 +87,14 @@ El cliente solo necesita saber qué puede hacer, completar el formulario y recib
 
 | Activo | Cantidad | Estado actual |
 |---|---:|---|
-| Videos planificados | 20 | Guion técnico preparado; registros productivos en `draft` |
-| Videos mínimos para lanzamiento | 12 | Pendientes de aprobación, grabación y URL de Loom |
+| Videos publicados | 26 | `published`, en R2. Los videos 3 a 6 hay que regrabarlos o retirarlos |
+| Videos mínimos para activar | 12 | Cumplido |
 | FAQs candidatas del plan | 24 | Base de referencia editorial |
 | FAQs publicadas en producto | 23 | `published`; cobertura mínima cumplida en las 6 categorías exigidas |
 | Interruptor de FAQs | 1 | **Activo** |
-| Interruptor de videos | 1 | Desactivado |
+| Interruptor de videos | 1 | **Activo** |
 
-La activación del interruptor de videos está protegida en backend: exige el mínimo configurado de videos publicados con URL válida de Loom. La de FAQs exige al menos 2 FAQs publicadas por cada categoría mínima (ya cumplido).
+La activación del interruptor de videos está protegida en backend: exige el mínimo configurado de videos publicados con URL válida (Loom o R2). La de FAQs exige al menos 2 FAQs publicadas por cada categoría mínima (ya cumplido).
 
 ## Soporte vigente
 
@@ -122,7 +113,7 @@ Internamente:
 1. Se crea el ticket antes de enviar cualquier correo.
 2. Se registra la actividad del ticket.
 3. Se registra el evento de contacto sin guardar el texto libre en telemetría.
-4. `support-api` intenta notificar por Resend al destino configurado.
+4. `support-api` intenta notificar por correo al destino configurado.
 5. Si el correo falla, el ticket se conserva y recibe una nota interna de error.
 6. En `/admin` > `Soporte`, Resumen y Tickets comparten filtro de rango de fechas sobre `created_at`.
 7. Un cron (`support_sla_sweep`, cada 30 min) aplica recordatorios y cierre administrativo según la matriz de SLA.
@@ -131,13 +122,7 @@ El destinatario de notificación interna vigente es `justin.gomezcoello@simpliac
 
 ## Próximo hito
 
-La infraestructura de soporte (tickets + WhatsApp + Mis solicitudes) y de FAQs ya está desplegada y en producción. El siguiente hito es exclusivamente de contenido audiovisual:
-
-1. Revisar exactitud técnica de los 20 guiones (v2, sin jerga "BRE").
-2. Convertirlos a tono comercial.
-3. Obtener aprobación de jefatura.
-4. Grabar los 12 videos de lanzamiento.
-5. Subirlos a Loom privado.
-6. Cargar URLs y estados desde `/admin`.
-7. Ejecutar QA de contenido.
-8. Activar el interruptor de videos.
+1. Regrabar o retirar los videos 3 a 6, que muestran el onboarding anterior.
+2. Probar un ticket real de punta a punta con correo.
+3. Cargar los grupos de WhatsApp de los negocios activos.
+4. Validar en el backend la nota de resolución al cerrar.

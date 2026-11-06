@@ -12,9 +12,8 @@ Se construyó la infraestructura que permite operar el Centro de Ayuda antes de 
 - Shell autenticado global con sidebar responsive.
 - Ruta protegida `/ayuda`.
 - Tres pestañas cliente: Videos guía, Preguntas FAQ y Soporte (Contactarnos).
-- Mockups de Videos guía visibles mientras ese interruptor sigue apagado.
 - Catálogo administrable de videos y FAQs, con dos interruptores independientes (`faqs_enabled`/`videos_enabled`).
-- Reproductor responsive para URLs de Loom.
+- Reproductor responsive: `<video>` para R2 e iframe para Loom.
 - Filtros por rol, categoría y estado.
 - Formulario de soporte con categoría y adjuntos, que registra tickets y notifica por correo.
 - Botón de WhatsApp condicional a un canal `whatsapp_group` activo por organización.
@@ -324,13 +323,13 @@ Límite: 10 MB. Tipos permitidos: PNG, JPEG, WebP, PDF y MP4.
 Dos interruptores independientes desde el 29 de julio de 2026. `admin_update_help_settings` no permite activar `videos_enabled` si:
 
 - Hay menos de `minimum_published_videos` videos publicados (mínimo 12).
-- Algún video contado no tiene URL válida de Loom.
+- Algún video contado no tiene URL válida (Loom o R2).
 
 No permite activar `faqs_enabled` si falta cobertura mínima: menos de 2 FAQs `published` en cualquiera de las 6 categorías exigidas por C08 (`start`, `dashboard`, `zero_data`, `sql`, `billing`, `support`) — `HELP_FAQ_MINIMUM_CATEGORIES` en `support-api`. A la fecha de este documento, `faqs_enabled=true` y `videos_enabled=false`.
 
 ### 9.3 URLs de video
 
-Solo se acepta HTTPS de Loom con ruta `/share/` o `/embed/`. La UI convierte `/share/` a `/embed/` para el reproductor y conserva un enlace externo a Loom.
+Se acepta HTTPS de `videos.simpliaconsulting.com` (R2) o de Loom con ruta `/share/` o `/embed/`: `src/domain/support/helpVideoUrl.ts` ↔ `_shared/help-video-url.ts`. La UI reproduce R2 con `<video>` y convierte `/share/` a `/embed/` para Loom.
 
 ## 10. RBAC y aislamiento
 
@@ -429,7 +428,7 @@ No se envió una solicitud real al correo productivo durante la prueba final par
 | Exponer información interna | Política de copy y revisión de UI |
 | Perder una solicitud por fallo de correo | Ticket se crea antes del envío |
 | Mezclar organizaciones | `organization_id`, autorización y RLS cerrada |
-| URL de video inválida | Validación Loom en backend |
+| URL de video inválida | Lista de hosts permitidos en backend |
 | Filtrar contenido incorrecto por rol | `audience_roles` en API |
 | Guardar problema en telemetría | Metadata saneada |
 | Adjuntos públicos | Bucket privado y URL firmada |
@@ -467,7 +466,7 @@ supabase/
 - Revisar que el destinatario configurado sea correcto.
 - Poblar el canal `whatsapp_group` de cada negocio real activo.
 - Replicar en `support-api` la validación de la UI que impide resolver o cerrar sin nota de resolución (sigue pendiente; no se tocó en la revisión del 29/07/2026).
-- Cargar 12 URLs válidas de Loom.
+- Regrabar o retirar los videos 3 a 6.
 - Probar roles y responsive con contenido real publicado en un entorno controlado.
 - Confirmar telemetría y métricas en `/admin`.
 - Como mejora posterior, añadir alerta específica de P0/P1 sin responsable o próximos a vencer.
