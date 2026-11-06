@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.6 |
-| **Fecha** | 2026-11-05 |
+| **Versión** | 1.7 |
+| **Fecha** | 2026-11-06 |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
 
@@ -69,7 +69,7 @@ Si el negocio pide un dato al inicio (normalmente nombre y apellido):
   apellido» lo completa y se guarda «Jaime Cevallos». Entiende «mi apellido es X», «X es
   mi apellido», «mi nombre es X», «soy X Y». La pieza suelta se guarda como parcial
   (`full_name_partial`). Funciona igual si el nombre se pide al inicio o en los datos
-  antes de agendar (hasta el 16-oct el segundo caso pedía el apellido sin fin).
+  antes de agendar.
 - Si se niega («no»), recibe por qué se pide el dato y que mientras tanto puede
   preguntar lo que quiera. Si vuelve a saludar: «¡Hola de nuevo!» y el pedido. Nunca el
   mismo recordatorio robótico.
@@ -113,9 +113,9 @@ se repite.
   seguro vehicular» es una respuesta, no una duda.
 - **«No me interesa» cierra sin insistir** con la plantilla del negocio y deja al lead
   `desinteresado`. **«Lo voy a pensar» no insiste ni descarta.** Si vuelve, sigue donde iba.
-- **En una pregunta abierta,** «hola», «gracias» o «quiero agendar» ya no se guardan como la
+- **En una pregunta abierta,** «hola», «gracias» o «quiero agendar» no se guardan como la
   respuesta. «Sí» y «no» pueden ser respuesta, y un número responde a «¿Cuántas personas?».
-- **«Quiero cancelar mi cita» ya no se lee como pedir una cita.** Con reserva, la gestiona el
+- **«Quiero cancelar mi cita» no se lee como pedir una cita.** Con reserva, la gestiona el
   asistente normal. Sin reserva, avisa que no ve ninguna y sigue con el paso pendiente.
 - Sin coincidencia en una pregunta **bloqueante**, no se avanza a agendar.
 - **Cambiar de idea (2026-11-05).** Si el cliente dice «mejor», «prefiero», «busco» o
@@ -138,7 +138,7 @@ se repite.
 | Algo que no coincide por nombre | Búsqueda por significado (RAG) entre documentos subidos y fichas. |
 
 Las fichas escritas a mano se indexan en el RAG en cada guardado del catálogo
-(desde el 2026-10-14; antes nunca se indexaban). Detalle:
+Detalle:
 [`CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md`](../catalogo/CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md) §2.
 
 ## 6. Agenda
@@ -211,11 +211,10 @@ su zona horaria.
   atiende el asistente normal, sin volver a pedir datos.
 - **Pedir agendar o pedir otro producto abren una solicitud nueva (2026-11-05),** que pasa
   por las preguntas de esa ruta y hereda solo los datos generales: nombre, teléfono, correo
-  y ciudad. Antes el modelo podía crear otra reunión sin preguntas ni datos.
-- **Cancelar** lista sus reservas y pide el número. Desde el 19-oct el listado lo arma
+  y ciudad.
+- **Cancelar** lista sus reservas y pide el número. El listado lo arma
   el **código** con las reservas reales de esa conversación (`CANCEL_LIST_2026_10_19`).
-  Antes lo redactaba el modelo, que a veces pedía nombre o «sí o no» en vez del número,
-  y la cancelación no se ejecutaba. Con una sola reserva, «sí» cuenta como «1». Al elegirlo, la reserva queda
+  Con una sola reserva, «sí» cuenta como «1». Al elegirlo, la reserva queda
   `cancelled`, se borra el evento del calendario y se avisa por correo. La etiqueta
   vuelve a `interesado` si el lead ya había calificado, o a `solicita_informacion` si
   no (desde el 15-oct). (Hasta el 14-oct cancelar una **reunión** no borraba nada: el
@@ -264,8 +263,7 @@ su zona horaria.
   `solicita_informacion` si no.
 - `desinteresado`: si el cliente dice que no le interesa o eligió una opción configurada para
   descartar. Reemplaza hasta `interesado` y cede ante una persona avisada o una cita. Si vuelve
-  y califica, la etiqueta avanza. Hasta el 2026-11-05 el motor no reconocía «no me interesa» y
-  nadie llegaba a esta etiqueta por decirlo.
+  y califica, la etiqueta avanza.
 - Las etiquetas humanas (`seguimiento_humano`, `cita_agendada_humano`, `venta_exitosa`)
   se conservan.
 - **Derivar no es siempre SQL** (desde el 19-oct, `HANDOFF_SQL_2026_10_19`). Una
@@ -300,19 +298,21 @@ persona. Qué pasa cuando falla el modelo o el audio está en el
 
 Para probar de noche hay que ampliar el horario temporalmente y restaurarlo.
 
-## 12. Estado por negocio (actualizado 2026-10-22)
+## 12. Estado por negocio (comprobado en la base el 2026-11-06)
 
 Sin fila en `qualification_runtime_rollouts` el motor queda en `enforce`. Sin una
 versión publicada con instantánea del árbol, el negocio sigue con el asistente normal
 (nunca un traspaso). La bienvenida, las etiquetas, el catálogo, la agenda y la
 cancelación aplican a todos.
 
-| Negocio | Objetivo | Motor | Versión publicada | Fichas / fragmentos RAG |
+| Negocio | Objetivo | Motor | Versión publicada | Fichas |
 |---|---|---|---|---|
-| Prodeseg Test | reuniones | activo (v5 con instantánea) | v5 | 6 / 6 |
-| Coriesgos | citas | asistente normal (v73 no tiene instantánea) | v73 | 5 / 8 |
-| Test 4 | reuniones | asistente normal (sin versión publicada) | — | 1 / 1 |
-| PRODESEG (real) | reuniones | activo (`enforce`, v1 con campos condicionales) | v1 | 0 / 0 |
+| PRODESEG (real) | reuniones | activo | v3 | 0 |
+| Prodeseg Test | reuniones | activo | v5 | 6 |
+| testpayhone | reuniones | activo | v3 | 0 |
+| Test 3 (Coriesgos) | citas | activo | v75 | 5 |
+| Test 100 | citas | activo | v4 | 0 |
+| Test 4 | reuniones | asistente normal | sin versión publicada | — |
 
 Para activar el motor en un negocio basta con publicar desde Asistente de Ventas una
 versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `off`.
@@ -368,10 +368,8 @@ de `authorize_booking` no se pierdan por una edición futura de n8n.
 
 - **Lo que redacta el modelo sin datos (corregido el 2026-11-06, [reporte](../qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md#lo-que-dice-sin-datos-corregido-2026-11-06)):** a «¿dónde están?» responde con sus FAQ o su información; si no está, «no tengo una dirección para compartir por aquí», y menciona Google Meet o Microsoft Teams según su calendario, o ninguna sin calendario. Precios, coberturas y condiciones: solo los que el negocio dio. Para que los dé, hay que cargarlos en Productos o en las FAQ.
 - Las preguntas filtro de Prodeseg Test están escritas en «tú». Es texto del negocio y se cambia en Asistente de Ventas → Preguntas filtro.
-- **Coriesgos** debe republicar para tener el motor. **PRODESEG real** publicó v1 el 22-oct-2026 y tiene configurada su clave del bot.
 - **Respuestas desfasadas** (B16 de la auditoría del 15-oct): si el cliente escribe un mensaje justo después de la espera de agrupación, cada mensaje lanza su propia ejecución y una respuesta puede llegar un turno tarde. Riesgo conocido, sin cambio todavía.
 - Auditoría del 15-oct (B01-B20), con matriz, correcciones y QA en vivo: [`CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md`](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md) § Cuarta ronda.
-- Cerrado el 14-oct: las reservas de prueba (conversaciones 36, 39 y 41) se cancelaron en el calendario y en `scheduled_appointments`, y el respaldo de la clave del Vault se borró. La clave QA tiene 0 copias y la del bot es la original (comprobado por hash).
 
 ## 17. Inicio del árbol sin repetir ni adelantar opciones (2026-10-23)
 

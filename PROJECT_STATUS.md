@@ -4,6 +4,16 @@ Documento de referencia completo: qué es este proyecto, cómo está construido,
 
 > Para instrucciones operativas del día a día (comandos, cómo levantar el proyecto) ver [README.md](README.md). Este documento es el "por qué" y el "hasta dónde".
 
+## Estado vigente — 6 de noviembre de 2026
+
+- **El asistente sigue el flujo que configura cada negocio** y solo afirma lo que el negocio le dio: dirección, precios y coberturas. La plataforma de la reunión sale de su calendario (§52, `docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md`).
+- **Lo que recopila se ve en la app:** ficha y recorrido del lead en las tres ventanas de conversación, y «Leads para atender» en Seguimiento.
+- **Avisos:** van a los correos que configura el negocio; sin ellos, a su dueño.
+- **Negocios por versión y motor:** manual, §12. PRODESEG (real) tiene 0 productos cargados.
+- **Tiempo de respuesta:** con 20 s de espera, mediana de 35 s en PRODESEG (2026-11-06). n8n comparte servidor con los Chatwoot de prueba: `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14.
+
+Las secciones numeradas de abajo son la bitácora por fecha. Ante una diferencia, mandan este bloque y el manual.
+
 ## Estado reciente — 23 de octubre de 2026
 
 - **Entrega durable Chatwoot → n8n:** Citas y Reuniones ya no dependen del webhook directo `fire-and-forget`. El webhook firmado de sincronización persiste cada mensaje entrante en `bot_event_deliveries`, intenta entregarlo de inmediato y un cron lo reintenta cada minuto con deduplicación, lease y backoff. Los cuatro negocios actualmente configurados para bot quedaron en `bot_delivery_mode='durable'`.
