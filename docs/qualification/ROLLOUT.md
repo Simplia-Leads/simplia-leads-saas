@@ -39,7 +39,7 @@ El enlace privado admite PDF, JPEG, PNG o WebP, hasta tres archivos de 10 MB por
 - Derivación: asigna la conversación al equipo configurado y la deja abierta. Sin equipo, `enforce` no se puede habilitar.
 - Reserva: consulta autorización antes de ofrecer horarios y antes de insertar; solo confirma al cliente tras persistir y confirmar la solicitud. En reuniones, el evento de calendario precede al registro porque aporta el enlace; si falla el registro, el flujo cancela el evento y avisa al visitante y al equipo.
 - Cobro: un solo SQL por conversación, con regla histórica antes del corte y evento explícito después. El período que cruza el corte muestra ambos conteos.
-- Calificación humana: un miembro autorizado abre el historial, indica el motivo comercial y confirma. Requiere contacto utilizable, versión publicada y hora de corte vigente; si aún no hay solicitud, la crea con la única configuración del negocio. Si hay varios proyectos y ninguno está vinculado de forma inequívoca a la conversación, la acción no aparece. El motivo y el evento se guardan en la misma transacción.
+- Calificación humana: un miembro autorizado abre el historial, indica el motivo comercial y confirma. Requiere contacto utilizable, versión publicada y hora de corte vigente; si aún no hay solicitud, la crea con la única configuración del negocio. Si hay varios proyectos y ninguno está vinculado de forma inequívoca a la conversación, la acción no aparece. El motivo y el evento se guardan en la misma transacción. **Estado (2026-11-05):** ningún negocio tiene hora de corte, así que el botón «Marcar SQL» no aparece en ninguno. El error de CORS que también lo impedía ya está corregido (`qualification-runtime-api` v44).
 
 ## Reversión
 

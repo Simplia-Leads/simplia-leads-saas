@@ -35,9 +35,7 @@ const open = async (viewport, path) => {
     await page.goto(`${APP}${path}`, { waitUntil: "domcontentloaded", timeout: 90000 });
     return { page, errors, context };
 };
-// Conocido y sin corregir a propósito: «Marcar SQL» llama a qualification-runtime-api, que no responde a CORS, así
-// que ese botón nunca aparece. Activarlo pone en manos del cliente un botón que factura: lo decide el negocio.
-const realErrors = (errors) => errors.filter((text) => !/favicon|ResizeObserver|Failed to load resource|qualification-runtime-api.*CORS/.test(text));
+const realErrors = (errors) => errors.filter((text) => !/favicon|ResizeObserver|Failed to load resource/.test(text));
 
 try {
     console.log("=== Seguimiento, escritorio ===");
@@ -73,6 +71,8 @@ try {
         await desktop.page.screenshot({ path: `${SHOTS}/03-ficha-desde-la-lista.png` });
         const trail = desktop.page.getByRole("button", { name: /Recorrido/ });
         check("hay recorrido", await trail.count() > 0);
+        // Solo aparece con hora de corte de facturación, que ningún negocio tiene todavía (docs/qualification/ROLLOUT.md).
+        check("«Marcar SQL» sigue oculto", await desktop.page.getByRole("button", { name: "Marcar SQL" }).count() === 0);
         if (await trail.count()) {
             await trail.click();
             await desktop.page.waitForTimeout(400);

@@ -1,0 +1,63 @@
+[M32#29] USER: hola
+   BOT: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.
+Prodeseg ayuda a personas y empresas en Ecuador a proteger vida, salud y patrimonio mediante cotización de seguros y asesoría experta, con herramientas digitales para gestionar pólizas y siniestros. ⏎ Puedo ayudarle a elegir la sede más conveniente y dejar encaminada su cita de forma rápida y ordenada. 📅 ⏎ 🗓️ ¿Desea agendar su cita en Sede norte?
+[M32#29] USER: quiero agendar una cita
+   BOT: Perfecto. Para coordinar su cita con un asesor, necesito algunos datos.
+Para continuar, compártame por favor:
+• 👤 Nombre y apellido
+
+• 📱 Número de contacto
+
+• ✉️ Correo electrónico
+
+• 📍 Ciudad
+[M32#29] USER: Ana Pérez
+   BOT: 🔒 ¡Recuerde Ana! Al registrar sus datos, está aceptando que sean tratados conforme a la Ley Orgánica de Protección de Datos Personales (LOPDP) de Ecuador. Puede solicitar el acceso, corrección o eliminación de sus datos en cualquier momento.
+
+📅 Para agendar su cita, estas son las horas disponibles en los próximos días:
+📅 Viernes 06/11/2026 ⏎ • 09:00
+
+• 10:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+📅 Lunes 09/11/2026
+
+• 09:00
+
+• 10:00
+
+• 11:00
+
+• 12:00
+
+• 13:00
+
+• 14:00
+Si prefiere otro día u hora, dígamelo y lo reviso. ⏎ ¿Qué fecha y hora le conviene? 😊
+[M32#29] USER: el lunes 9 de noviembre a las 10:00
+   BOT: ✅ Hemos recibido todos sus datos, le agradecemos mucho Ana Pérez.
+¡Su cita ha sido agendada con éxito!
+Le esperamos el lunes 09/11/2026 a las 10:00 en la sede Sede norte.
+Será un placer recibirle y brindarle la atención que corresponde.
+[M32#29] USER: quiero cancelar mi cita
+   BOT: 📅 Estas son sus citas agendadas: ⏎ 1. Cita
+📅 Fecha: lunes, 9 de noviembre de 2026
+🕒 Hora: 10:00
+
+📍 Sede: norte ⏎ ✨ ¿Cuál desea eliminar o cancelar? Responda únicamente con el número (por ejemplo, 1).
+[M32#29] USER: 1
+   BOT: ✅ La siguiente cita fue eliminada con éxito:
+
+📍 norte
+📅 lunes, 9 de noviembre de 2026
+⏰ 10:00
+
+¿Desea agendar una nueva cita?
+== M32 Cita con datos opcionales sin dar todos | etiquetas ["interesado"] | citas [{"appointment_date":"2026-11-09","appointment_time":"10:00:00","status":"cancelled","agency":"norte","product":null,"full_name":"Ana Pérez","phone":null,"email":null}] | flags []
+turns used: 6

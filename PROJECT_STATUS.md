@@ -1877,10 +1877,17 @@ Tras corregir la conversación 8 de PRODESEG, se recorrió cada etapa con todo l
 
 **Medido el mismo día:** con 20 segundos de espera, PRODESEG respondió a los 48; el modelo son 2. Desglose en `docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md` §20.
 
-**Prueba final por el chat, hecha la noche del 5-nov:** 58 turnos en 3 negocios de prueba, $0.10, sin ningún error de ejecución (`docs/qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md`). Encontró cinco fallos que ninguna prueba sin modelo podía ver, todos corregidos: una frase guardada como nombre, «para mí» preguntado otra vez, un reintento de la cola que respondía dos veces, «aún necesito» sobre datos opcionales y preguntar por horarios tras listarlos. La clave rechazada se comprobó en vivo con $0. `qualification-runtime-api` v43, citas 194 nodos y reuniones 196.
+**Prueba final por el chat, hecha la noche del 5-nov:** 72 turnos en negocios de prueba, $0.14, sin ningún error de ejecución (`docs/qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md`). Una reunión con Google conectado y una cita funcionan de punta a punta, incluida la cancelación. Encontró cinco fallos que ninguna prueba sin modelo podía ver, todos corregidos y comprobados: una frase guardada como nombre, «para mí» preguntado otra vez, un reintento de la cola que respondía dos veces, «aún necesito» sobre datos opcionales y preguntar por horarios tras listarlos. La clave rechazada se comprobó en vivo con $0. `qualification-runtime-api` v44, citas 194 nodos y reuniones 196.
 
-**Pendiente:**
+**También se corrigió:** los avisos de dudas, cancelaciones y errores de PRODESEG iban a un Gmail de Simplia, y ahora van a su dueño. El CORS de «Marcar SQL» también quedó corregido, pero el botón sigue oculto: exige una hora de corte de facturación que ningún negocio tiene.
 
-- Una reunión completa por el chat después de estos cambios, y ver los dos últimos fallos con el modelo: casos `M31` y `M32`, que necesitan su propia aprobación.
-- **Decidir qué hacer con el servidor.** n8n comparte IP con los cinco Chatwoot de prueba, y una carga sobre ellos frena el asistente de todos los negocios: `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14.
-- Borrar del Vault las 3 filas de QA y la fila temporal de la clave falsa, y revocar la clave de QA. El borrado desde esta sesión fue rechazado.
+**Servidor:** el dueño confirmó que en Vultr están n8n y los Chatwoot de prueba, y que cada negocio real usa Chatwoot Cloud. Por ahora no se mueve nada, y las pruebas van de a un negocio y sin la app abierta: `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14.
+
+**Pendiente del dueño, porque desde la sesión no se puede:**
+
+- Borrar del Vault las 3 filas de QA y la fila temporal de la clave falsa. El borrado fue rechazado dos veces.
+- Revocar la clave de QA en OpenAI.
+- Rotar los tokens de Chatwoot de PRODESEG y Prodeseg Test pegados en la conversación. El de PRODESEG es el que usa su bot, así que hay que guardar el nuevo enseguida en `/admin`. Escribir en el almacén de secretos está bloqueado para la sesión.
+- Avisarle a Jorge que recibe esos correos y dónde cambiarlos.
+
+**Decisiones, sin apuro:** activar «Marcar SQL», que cambia la regla de cobro de ese negocio, y que el respaldo de correos sea el dueño para todos.

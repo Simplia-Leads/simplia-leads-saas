@@ -322,8 +322,9 @@ const mapaReservaProdtest = {
   chatwoot: prodtest.chatwoot,
   scenarios: [
     { id: 'M31', name: 'Reunión completa, de la primera frase a la cancelación',
-      script: ['quiero cotizar un seguro vehicular', 'Marta Gil', '20000 dólares', 'marta.gil@example.com, Quito, 0991234567', 'el lunes 9 de noviembre a las 10:00', 'sí, confirmo', 'quiero cancelar mi reunión', '1'],
-      expect: 'Usa la primera frase para elegir Vehicular, no vuelve a pedir el nombre, deja fila en scheduled_appointments y cancela con la lista real.' },
+      // Prodeseg Test tiene Google conectado: crea un evento real y manda correos. Por eso el buzón de pruebas de Simplia, no uno que rebote.
+      script: ['quiero cotizar un seguro vehicular', 'Marta Gil', '20000 dólares', 'soporte@simpliaconsulting.com, Quito, 0991234567', 'el lunes 9 de noviembre a las 10:00', 'sí, confirmo', 'quiero cancelar mi reunión', '1'],
+      expect: 'Usa la primera frase para elegir Vehicular, no vuelve a pedir el nombre, deja fila en scheduled_appointments con su evento y, al cancelar con la lista real, borra el evento.' },
   ],
 };
 

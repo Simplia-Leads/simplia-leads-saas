@@ -282,22 +282,29 @@ De ~$15/mes hoy a ~$47-50/mes con 100 negocios — sigue siendo un costo bajo en
 | `chatwoot-test1` a `chatwoot-test5.simpliaconsulting.com` | 149.28.111.219 |
 | `app.chatwoot.com`, donde está PRODESEG | Otra red |
 
-**Por qué importa:** el Chatwoot de PRODESEG está en la nube, pero su asistente corre en ese servidor. **Una carga sobre un Chatwoot de prueba hace más lento el asistente de todos los negocios.**
+**Confirmado por el dueño:** en Vultr están n8n y los Chatwoot de prueba, y cada negocio real usa Chatwoot Cloud, como PRODESEG.
+
+**Por qué importa:** la carga de esos Chatwoot solo la generan nuestras pruebas, ningún cliente real. Pero el asistente de todos los negocios corre en ese mismo servidor, así que **una prueba pesada también frena a PRODESEG.**
 
 | Momento (UTC) | Carga | Por turno, con 10 s de espera |
 |---|---|---|
 | 00:35 a 00:50 | 3 suites de QA y 2 navegadores con el panel, que hace más de 50 llamadas a `chatwoot-proxy` | Unos 2 min. 33 timeouts de Supabase y errores 500 de Chatwoot |
 | Desde las 00:50 | Solo las suites | 30 a 40 s |
 | Después, sin QA | Un «hola» por vez | 31 a 38 s hasta la primera respuesta |
+| 04:15 a 04:21 | Una sola prueba, con modelo | 26 a 42 s |
 
 **Efectos vistos bajo esa carga:** la cola durable reintentó entregas porque n8n tardó más de 15 s en contestar, lo que producía respuestas dobles hasta `BOT_DELIVERY_CLAIM`, y `get_dashboard_freshness_evidence` respondió 500 por timeout. Las 37 entregas de PRODESEG revisadas tienen `attempts = 1`: el daño de esa noche se quedó en los negocios de prueba.
 
-**Lo que no se sabe:** el plan actual del servidor. La última cifra que consta es `vc2-2c-4gb`, 2 vCPU y 4 GB, del 16-sep ([decisión técnica](./Decision_Tecnica_Vultr_Coolify_para_Onboarding_BRE_Worker_2026-09-16.md)), y esa misma decisión registra que Chatwoot pide 4 GB por instancia como mínimo. No se midió CPU ni memoria, porque desde esta sesión no hay acceso al panel de Vultr ni a Coolify.
+**Mensajes repetidos:** en 30 días salieron repetidos 9 de 2 300 mensajes en los Chatwoot de Vultr, por el reintento de `Answer N`, y 0 de 44 en PRODESEG, en Cloud. Es un efecto de los Chatwoot de prueba, no del flujo.
 
-**Opciones, sin decidir:**
+**Lo que no se sabe:** el plan actual del servidor. La última cifra que consta es `vc2-2c-4gb`, 2 vCPU y 4 GB, del 16-sep ([decisión técnica](./Decision_Tecnica_Vultr_Coolify_para_Onboarding_BRE_Worker_2026-09-16.md)), y esa misma decisión registra que Chatwoot pide 4 GB por instancia como mínimo. No se midió CPU ni memoria: el acceso a Vultr y a Coolify no está en el archivo local de credenciales.
 
-1. **Sacar los Chatwoot de prueba a otro servidor.** Es lo que aísla de verdad a los clientes reales: una prueba deja de poder frenarlos.
-2. **Agrandar este servidor.** Da margen, pero una prueba grande puede seguir afectando a los clientes.
-3. **No hacer nada todavía** y correr las pruebas de a un negocio y sin la app abierta. Hoy el tráfico real es bajo, así que el riesgo principal es que una prueba frene a un cliente.
+**Por ahora no se mueve nada.** Mientras solo nuestras pruebas carguen esos Chatwoot, basta con correrlas de a un negocio, sin la app abierta y fuera del horario de los clientes.
 
-**Primer paso recomendado:** mirar en el panel de Vultr el plan y el uso real de memoria. Con eso se decide entre 1 y 2.
+**Hay que revisarlo si:**
+
+- Sube el tiempo de primera respuesta de un negocio real sin ninguna prueba corriendo.
+- Hay que correr baterías grandes en horario de clientes.
+- Entran varios negocios reales activos, porque entonces el que crece es n8n.
+
+**Las opciones serían** sacar los Chatwoot de prueba a otro servidor, que es lo que aísla de verdad a los clientes reales, o agrandar este. Antes hay que ver en Vultr el plan y el uso real de memoria.

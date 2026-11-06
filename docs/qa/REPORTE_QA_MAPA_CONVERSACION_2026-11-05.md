@@ -3,23 +3,24 @@
 | Campo | Valor |
 |---|---|
 | Fecha | 2026-11-05 en la noche de Ecuador (2026-11-06 en UTC) |
-| Alcance | Prueba final del [mapa de la conversación](../qualification/MAPA_DE_LA_CONVERSACION.md): citas y reuniones, en negocios de prueba. PRODESEG real no se tocó |
-| Aprobación | Plantilla de costo de 59 turnos. El dueño respondió «esta es la de qa […] haz» |
+| Alcance | Prueba final del [mapa de la conversación](../qualification/MAPA_DE_LA_CONVERSACION.md): citas y reuniones, en negocios de prueba. PRODESEG real no recibió ningún mensaje de prueba |
+| Aprobación | Plantillas de costo de 59 y de 14 turnos. El dueño respondió «esta es la de qa […] haz» y «haz todo lo que queda pendiente» |
 | Clave | Clave de QA del dueño, por puntero en el Vault. Restaurada y comprobada por hash |
-| Costo real | **$0.10** en el chat del asistente, más unos centavos del clasificador del motor. La clave rechazada costó $0 |
-| Commits | `2abc338`, `966bcd7` y el de este reporte |
-| Desplegado | `qualification-runtime-api` v43, citas 194 nodos, reuniones 196, migración `20261105170000` |
+| Costo real | **$0.14** en el chat del asistente, más unos centavos del clasificador del motor. La clave rechazada costó $0 |
+| Commits | `2abc338`, `966bcd7`, `2ff8e7b` y el de este cierre |
+| Desplegado | `qualification-runtime-api` v44, citas 194 nodos, reuniones 196, migración `20261105170000` |
 | Evidencia | [`evidencia_mapa_conversacion_2026-11-05/qa_chat/`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/) |
 | Causas y cambios | [`N8N_WORKFLOW.md` §79](../../N8N_WORKFLOW.md) |
 
 ## Resultado
 
-- **El mapa se comportó como está escrito.** 58 turnos, en 12 casos. Lo que no es una respuesta no elige ni deriva, «no me interesa» cierra y se puede volver, una pregunta en medio se responde y vuelve al paso pendiente, y pedir agendar retoma una derivación. Ninguna ejecución registró un error.
-- **Encontró cinco fallos que ninguna prueba sin modelo podía ver.** Los cinco están corregidos. Tres ya se comprobaron en vivo y dos dependen de lo que redacta el modelo, así que falta verlos por el chat.
-- **Una clave rechazada ya no deja al cliente sin respuesta, comprobado en vivo.** Una disculpa en lenguaje simple, incidente con la clave enmascarada, aviso en la app y alerta a Simplia. También con un audio.
+- **El mapa se comportó como está escrito.** 72 turnos, en 14 casos. Lo que no es una respuesta no elige ni deriva, «no me interesa» cierra y se puede volver, una pregunta en medio se responde y vuelve al paso pendiente, y pedir agendar retoma una derivación. Ninguna ejecución registró un error.
+- **Una reunión y una cita completas funcionan después de todos los cambios.** En la reunión, de la primera frase a la cancelación: fila, evento real de Google, correos y, al cancelar, evento borrado.
+- **Encontró cinco fallos que ninguna prueba sin modelo podía ver.** Los cinco están corregidos y comprobados en vivo.
+- **Una clave rechazada ya no deja al cliente sin respuesta.** Una disculpa en lenguaje simple, incidente con la clave enmascarada, aviso en la app y alerta a Simplia. También con un audio.
 - **La ficha del lead, la lista y el enlace de los correos funcionan en la app desplegada.** Son los puntos de las fotos que mandó el dueño.
-- **La lentitud tiene una causa de fondo: n8n comparte servidor con los cinco Chatwoot de prueba.** Ver [Hallazgos para decidir](#hallazgos-para-decidir).
-- **Falta una cosa por el chat:** una reunión completa después de los cambios de hoy. Necesita otra aprobación, porque es otra corrida. Ver [Lo que falta](#lo-que-falta).
+- **Salió un problema real de PRODESEG:** sus avisos de dudas, cancelaciones y errores iban al Gmail de una persona de Simplia, no a ellos. Corregido.
+- **Quedan cuatro cosas en manos del dueño.** Ver [Lo que queda](#lo-que-queda).
 
 ## Qué se probó
 
@@ -27,18 +28,20 @@ Manda la base de datos, no el texto del asistente. Las conversaciones se borraro
 
 | Caso | Negocio | Conv. | Qué se comprobó | Resultado |
 |---|---|---|---|---|
-| M01 | Prodeseg Test | 98 | «hola» y dos «gracias» en una pregunta no eligen ni derivan. El «2» elige Médico | Correcto. Bajo carga, una vez se repitió «Con gusto. Para continuar:» |
+| M01 | Prodeseg Test | 98 | «hola» y dos «gracias» en una pregunta no eligen ni derivan. El «2» elige Médico | Correcto. Una vez se repitió «Con gusto. Para continuar:» (hallazgo 2) |
 | M02 | Prodeseg Test | 99 | Todo en un mensaje: guarda los datos y va a Médico sin preguntar el producto | **Volvió a preguntar «para mí»** (fallo 2) |
-| M03 | Prodeseg Test | 100 | Pide una persona, retoma con «mejor quiero cotizar», pide datos | Retoma bien. **Guardó una frase como nombre** (fallo 1). No llegó a reservar: el guion no nombraba un horario |
+| M03 | Prodeseg Test | 100 | Pide una persona, retoma con «mejor quiero cotizar», pide datos | Retoma bien. **Guardó una frase como nombre** (fallo 1). No reservó: el guion no nombraba un horario |
 | M04 | Prodeseg Test | 101 | «No me interesa» cierra con la plantilla y puede volver | Correcto |
 | M05 | Prodeseg Test | 102 | Dos preguntas en medio y vuelve al paso pendiente | Correcto |
 | M06 | Prodeseg Test | 103 | «Lo voy a pensar» no insiste. «No quiero un asesor» no deriva. El «3» elige De Vida | Correcto |
 | M07 | Prodeseg Test | 104 | Lo que no encaja se reformula. Pedir agendar vuelve a la pregunta | Correcto |
 | M11 | Test 3 | 77 | Catálogo real al preguntar qué venden | Correcto. Chatwoot respondió 500 y el arnés abortó tras 3 turnos: se reintenta 5xx desde entonces |
-| M11b | Test 3 | 80 | Sin preguntas filtro: datos, reserva real, «sí» y cancelación con la lista real | **Correcto de punta a punta.** Fila creada el 09/11 a las 10:00, termina `cancelled` |
+| M11b | Test 3 | 80 | Sin preguntas filtro: datos, reserva real, «sí» y cancelación con la lista real | **Correcto de punta a punta.** Fila del 09/11 a las 10:00, termina `cancelled` |
 | M12 | Test 3 | 78 | «Quiero cancelar mi cita» sin reserva dice que no ve ninguna y no entra a agendar | Correcto, pero tardó 2 min 47 s por la carga de esa hora |
 | M13 | Test 3 | 79 | «Está muy caro» se responde. «No me interesa» cierra y queda `desinteresado` | Correcto |
-| M21 | Test 100 | 26 | Opción que quiere agendar, con datos opcionales | **Tres fallos** (3, 4 y 5). No llegó a reservar: el guion no nombraba un horario |
+| M21 | Test 100 | 26 | Opción que quiere agendar, con datos opcionales | **Tres fallos** (3, 4 y 5). No reservó: el guion no nombraba un horario |
+| M31 | Prodeseg Test | 106 | Reunión completa, con Google conectado | **Correcto de punta a punta.** La primera frase eligió Vehicular y no repitió el nombre. Fila, evento e invitación reales. Al cancelar, la fila queda `cancelled` y Google marca el evento como cancelado. La confirmación salió dos veces (hallazgo 2) |
+| M32 | Test 100 | 29 | Cita dando solo el nombre, con el resto opcional | **Correcto de punta a punta.** Sin «aún necesito», sin preguntar por horarios tras listarlos y una sola respuesta por mensaje |
 
 **Lo que se probó sin modelo, directo al motor y por el widget:**
 
@@ -46,7 +49,7 @@ Manda la base de datos, no el texto del asistente. Las conversaciones se borraro
 |---|---|---|
 | Los arreglos, en vivo | [`arreglos_en_vivo.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/arreglos_en_vivo.txt) | 20 comprobaciones correctas, en citas y reuniones |
 | Clave rechazada, con nodos reales | [`clave_rechazada_en_vivo.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/clave_rechazada_en_vivo.txt) | 21 comprobaciones correctas |
-| Ficha, lista y enlace del correo en la app | `capturas/01` a `06` | 9 comprobaciones correctas |
+| Ficha, lista y enlace del correo en la app, sin errores de consola | `capturas/01` a `06` | 10 comprobaciones correctas |
 | Aviso con el texto real de los dos incidentes | `capturas/clave-rechazada-aviso.png` | 3 comprobaciones correctas |
 
 ## Los cinco fallos
@@ -97,7 +100,7 @@ Asistente: ¡Gracias por compartir su información Ana Pérez! Para dejar todo l
 
 En Test 100 esos tres son opcionales. El motor ya había dado por completos los datos, pero el modelo usó `PLANTILLA_DATOS_INCOMPLETOS`.
 
-**Corrección:** `BOT_BUILD_REQUEST` le dice que no use esa plantilla ni pida más datos, porque lo que no dio es opcional. **Falta verlo por el chat:** una prueba comprueba que la instrucción llega, pero solo el modelo puede demostrar que la obedece.
+**Corrección:** `BOT_BUILD_REQUEST` le dice que no use esa plantilla ni pida más datos, porque lo que no dio es opcional. **Comprobado por el chat en M32:** con solo «Ana Pérez», pasa a los horarios. Es un solo caso y lo redacta el modelo, así que `PLANTILLA_DATOS_INCOMPLETOS` sigue vigilada en la QA.
 
 ### 5. Preguntaba si quería ver horarios después de listarlos
 
@@ -106,11 +109,11 @@ Asistente: • 09:00 • 10:00 … Si prefiere otro día u hora, dígamelo y lo 
            ¿Desea que revisemos los horarios disponibles para coordinar una cita?
 ```
 
-**Corrección:** si la respuesta ya trae dos horas o más, `BOT_PARSE_RESPONSE` pregunta «¿Cuál horario prefiere para su cita?». **Falta verlo por el chat:** corre el código real del nodo en una prueba, pero solo se dispara tras una respuesta del modelo.
+**Corrección:** si la respuesta ya trae dos horas o más, `BOT_PARSE_RESPONSE` pregunta «¿Cuál horario prefiere para su cita?». **Comprobado por el chat:** M31 cierra con «¿Cuál horario prefiere para su reunión?» y M32 con «¿Qué fecha y hora le conviene?».
 
 ## La clave rechazada
 
-Era lo único de la fase 4 sin comprobar en vivo. Se apuntó el asistente de Test 100 y testpayhone a una clave falsa que OpenAI rechaza con 401, un negocio cada vez.
+Era lo único de la fase 4 sin comprobar en vivo. Se apuntó el asistente de Test 100 y testpayhone a una clave falsa que OpenAI rechaza con 401, un negocio cada vez. testpayhone tiene como dueño una cuenta que no es de Simplia, y estuvo así unos 3 minutos.
 
 | Qué se comprobó | Citas | Reuniones |
 |---|---|---|
@@ -126,62 +129,109 @@ Era lo único de la fase 4 sin comprobar en vivo. Se apuntó el asistente de Tes
 
 **En Test 100 no se puede ver ese aviso, y es correcto.** Pasó de prueba gratuita a plan pagado con `key_source = simplia_trial`, así que la app le pide su propia clave antes de dejarlo entrar. Eso ya era así desde el 27-oct: no lo causó esta prueba.
 
-## Hallazgos para decidir
+## Hallazgos
 
-**1. n8n comparte servidor con los cinco Chatwoot de prueba. Es lo más importante de esta sección.** `n8n-padre` y `chatwoot-test1` a `chatwoot-test5` resuelven a la misma IP, 149.28.111.219, de Vultr. El Chatwoot de PRODESEG está en la nube, pero su asistente corre en ese servidor, así que **una carga sobre un Chatwoot de prueba hace más lento el asistente de todos los negocios, PRODESEG incluido.** La última cifra que consta, del 16-sep, es 2 vCPU y 4 GB ([decisión técnica](../architecture/Decision_Tecnica_Vultr_Coolify_para_Onboarding_BRE_Worker_2026-09-16.md)), y Chatwoot pide 4 GB por instancia como mínimo. No se pudo confirmar el plan actual, porque desde aquí no hay acceso al panel de Vultr.
+**1. n8n comparte servidor con los cinco Chatwoot de prueba. El dueño confirmó que esa es la arquitectura:** en Vultr están n8n y los Chatwoot de prueba, y cada negocio real usa Chatwoot Cloud, como PRODESEG. Así que esa carga solo la generan nuestras propias pruebas, pero frena el asistente de todos, porque n8n es el mismo.
 
 | Momento | Carga | Por turno, con 10 s de espera |
 |---|---|---|
 | 00:35 a 00:50 UTC | 3 suites y 2 navegadores con el panel, que hace más de 50 llamadas a `chatwoot-proxy` | Unos 2 min, con 33 timeouts de Supabase y errores 500 de Chatwoot |
 | Desde las 00:50 UTC | Solo las suites | 30 a 40 s |
+| 04:15 a 04:21 UTC | Una sola prueba (M31) | 26 a 42 s |
 
-Corrige lo que se dijo ayer («la lentitud la causaron las lecturas de ejecuciones»): esas lecturas suman carga, pero la causa de fondo es compartir la máquina. **Opciones:** sacar los Chatwoot de prueba a otro servidor, o agrandar este. No se hizo nada: es una decisión de infraestructura y de costo.
+Corrige lo que se dijo antes («la lentitud la causaron las lecturas de ejecuciones»): esas lecturas suman carga, pero la causa de fondo es compartir la máquina. **Decisión por ahora: no se mueve nada.** Las pruebas van de a un negocio y sin la app abierta. La última cifra del servidor que consta, del 16-sep, es 2 vCPU y 4 GB, y no se pudo confirmar la actual porque el acceso a Vultr y Coolify no está en el archivo de credenciales. Detalle: [`CAPACIDAD_Y_RESILIENCIA_N8N.md` §14](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md).
 
-**2. `get_dashboard_freshness_evidence` responde 500 bajo esa carga** (timeout de la consulta). El panel se queda en «cargando» y por eso la primera revisión de la app falló. Sin carga pasa.
+**2. Un mensaje puede salir repetido, pero solo se ve en los Chatwoot de prueba.** `Answer 7` tiene `retryOnFail`. En M31 tardó 18 s: Chatwoot creó el mensaje #2149, n8n no lo dio por bueno, reintentó y se creó el #2150, así que **la confirmación salió dos veces**: [`confirmacion_repetida.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/confirmacion_repetida.txt). n8n no guarda qué respondió el primer intento. Corrige lo que se dijo antes («solo bajo carga»): esta vez corría una sola prueba. Mensajes salientes repetidos en los últimos 30 días:
 
-**3. Dos consultas de n8n tardaron 15 a 19 s bajo carga** por leer `pg_timezone_names`: `Bring records of all appointments…` y `bring all the client's…`. Sin carga no se notan, y no se tocaron.
+| Negocio | Chatwoot | Salientes | Repetidos seguidos |
+|---|---|---|---|
+| **PRODESEG** | Cloud | 44 | **0** |
+| Prodeseg Test | Vultr | 845 | 4 |
+| Test 3 | Vultr | 788 | 4 |
+| Test 100 | Vultr | 251 | 1 |
+| testpayhone | Vultr | 248 | 0 |
+| Test 4 | Vultr | 168 | 0 |
 
-**4. `Answer 7` repite un texto bajo carga.** Tiene `retryOnFail`: si Chatwoot tarda, reenvía. Se vio una vez («Con gusto. Para continuar:» dos veces). Quitarlo podría dejar un mensaje sin enviar, así que no se cambió.
+Quitar el reintento podría dejar un mensaje sin enviar, y en Cloud no se ha visto, así que no se cambió.
 
-**5. Test 3 no sirve para medir facturación.** Es el único negocio con `sqlTags` guardados a mano (`bienvenida`, `interesado`, `solicita_informacion`), así que un «hola» le cuenta como SQL. PRODESEG y los demás usan el estándar. Se comprobó en la base antes de borrar los datos.
+**3. Sin correos configurados, tres avisos se van a Simplia, no al negocio.** `Resolve Business` usa `coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')`, y lo mismo para dudas y errores. PRODESEG no tenía fila en `organization_notification_settings`, así que «un lead solicita ayuda», «una cita fue cancelada» y «necesita revisión manual» salían de su buzón hacia ese Gmail. Los avisos de reserva sí le llegaban, porque usan el organizador del evento.
 
-**6. Un nombre suelto durante una derivación no se guarda.** «Marta Gil» recibe «Gracias por compartir su nombre», y al llegar a los datos se le vuelve a pedir. Es un límite conocido: «Ana Pérez» a secas no se distingue de «Toyota Corolla».
+**Corregido para PRODESEG:** los cuatro correos apuntan a su dueño, `jorge.andrade@prodeseg.com`, sin pisar nada, y él puede cambiarlos en Ajustes → Notificaciones. Ningún otro negocio con buzón conectado tiene ese hueco. **Queda para el próximo negocio:** lo correcto es que ese respaldo sea el dueño, como ya hace `qualification-handoff-dispatcher`. No se tocó esta noche porque `Resolve Business` corre en cada mensaje de todos los negocios.
 
-**7. Cosmético:** a veces el emoji del turno cae en la última opción («• Otro 🛡️»).
+**4. `get_dashboard_freshness_evidence` responde 500 bajo carga alta** (timeout de la consulta). El panel se queda en «cargando» y por eso la primera revisión de la app falló. Sin carga pasa.
 
-## Lo que falta
+**5. Dos consultas de n8n tardaron 15 a 19 s bajo carga alta** por leer `pg_timezone_names`: `Bring records of all appointments…` y `bring all the client's…`. Sin carga no se notan, y no se tocaron.
 
-Son dos casos, `M31` y `M32`, listos en `scripts/qa/widget-multi-business-scenarios.mjs`. Necesitan su propia aprobación:
+**6. Test 3 no sirve para medir facturación.** Es el único negocio con `sqlTags` guardados a mano (`bienvenida`, `interesado`, `solicita_informacion`), así que un «hola» le cuenta como SQL. PRODESEG y los demás usan el estándar. Se comprobó en la base antes de borrar los datos.
 
-- **Una reunión completa después de los cambios de hoy,** con fila en `scheduled_appointments`. La última reservada por el chat es del 5-nov en la mañana, antes de los cambios de esta noche.
-- **Los fallos 4 y 5,** que dependen de lo que redacta el modelo.
+**7. Un nombre suelto durante una derivación no se guarda.** «Marta Gil» recibe «Gracias por compartir su nombre», y al llegar a los datos se le vuelve a pedir. Es un límite conocido: «Ana Pérez» a secas no se distingue de «Toyota Corolla».
+
+**8. Cosmético:** a veces el emoji del turno cae en la última opción («• Otro 🛡️»), y la confirmación de reunión muestra la fecha como `2026-11-09`.
+
+## Cierre de lo pendiente
+
+| Pendiente | Qué se hizo | Estado |
+|---|---|---|
+| Reunión completa por el chat | M31 y M32. Fallos 4 y 5 comprobados | Hecho |
+| Reunión de prueba del 19-nov | Seguía en el calendario de Prodeseg Test. Borrada por su `meeting_id`, avisando al invitado. Las del 5 y el 12-nov ya no estaban | Hecho: [`calendario_eventos.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/calendario_eventos.txt) |
+| Correos de PRODESEG | Ver hallazgo 3 | Hecho con el correo del dueño. Falta avisarle |
+| Servidor | Ver hallazgo 1 | No se mueve por ahora |
+| «Marcar SQL» | Corregido el CORS (v44): ya no hay error en la consola al abrir un historial. El botón sigue oculto | Falta decidir: ver abajo |
+| Filas de QA en el Vault | El borrado fue rechazado dos veces desde la sesión | Lo hace el dueño |
+| Clave de QA | Solo se revoca en el panel de OpenAI | Lo hace el dueño |
+| Tokens de Chatwoot | Bloqueado por la regla de permisos de la sesión (`Secret-Store Writes`). Nada cambió, comprobado por hash | Lo hace el dueño |
+
+**«Marcar SQL» era otra cosa de lo que se anotó.** Se dijo que el CORS era lo único que lo frenaba, y que corregirlo le daría al cliente un botón que factura. No: `human_eligibility` también exige una hora de corte en `qualification_billing_cutovers`, y **ningún negocio la tiene**. Probado en vivo después de corregir: responde `new_rule_not_active`. Crear esa hora cambia la regla de cobro de ese negocio, de etiquetas a eventos explícitos, y [`ROLLOUT.md`](../qualification/ROLLOUT.md) dice que solo se hace al aprobar el criterio. Por eso no se creó.
+
+**Los tokens de Chatwoot pegados en la conversación siguen vivos.** El de PRODESEG es exactamente el que usa su bot (mismo hash que el Vault), y es de una cuenta técnica con dominio `simplialeads.com`, no personal de Jorge. Si se renueva sin actualizar el Vault, **el bot de PRODESEG deja de poder escribir.** Chatwoot permite renovarlo por API, pero guardar el nuevo es escribir en el almacén de secretos.
+
+## Lo que queda
+
+Todo esto lo hace el dueño:
+
+1. **Borrar las filas de prueba del Vault,** en el editor SQL de Supabase. Hasta entonces, las 3 de QA salen como huérfanas en el aviso diario.
+
+   ```sql
+   delete from vault.secrets s
+   where (s.name like 'org:%:qa_openai_bot_20261104' or s.name = 'qa_clave_rechazada_20261105')
+     and not exists (select 1 from public.organization_integration_secrets p where p.vault_secret_id = s.id);
+   ```
+
+2. **Revocar la clave de QA** en el panel de OpenAI. Ya no se usa.
+3. **Rotar el token de Chatwoot de PRODESEG y el de Prodeseg Test,** en este orden y seguido: renovarlo en Chatwoot (perfil → token de acceso) y pegarlo en `/admin` → Empresas → Suscripciones → el negocio → «Conexión de Chatwoot».
+4. **Avisarle a Jorge** que desde ahora recibe esos avisos, y que los cambia en Ajustes → Notificaciones.
+
+**Dos decisiones, sin apuro:** si «Marcar SQL» se activa, lo que significa cambiar la regla de cobro de ese negocio, y si el respaldo de correos pasa a ser el dueño para todos los negocios.
 
 ## Costo
 
-Se leyó `usage` de `BOT_OPENAI_CHAT` una sola vez, al final, en orden y con una pausa: [`costo.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/costo.txt).
+Se leyó `usage` de `BOT_OPENAI_CHAT` una sola vez, al final, en orden y con una pausa: [`costo.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/costo.txt) y [`costo_reservas.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/costo_reservas.txt).
 
-| Negocio | Ejecuciones | Con modelo | Entrada (caché) | Salida | Costo |
-|---|---|---|---|---|---|
-| Prodeseg Test | 41 | 9 | 114 632 (20 736) | 516 | $0.0405 |
-| Test 3 | 13 | 6 | 96 574 (6 784) | 411 | $0.0373 |
-| Test 100 | 7 | 3 | 54 313 (0) | 299 | $0.0222 |
-| **Total** | **61** | **18** | | | **$0.0999** |
+| Corrida | Negocio | Ejecuciones | Con modelo | Entrada (caché) | Salida | Costo |
+|---|---|---|---|---|---|---|
+| Primera | Prodeseg Test | 41 | 9 | 114 632 (20 736) | 516 | $0.0405 |
+| Primera | Test 3 | 13 | 6 | 96 574 (6 784) | 411 | $0.0373 |
+| Primera | Test 100 | 7 | 3 | 54 313 (0) | 299 | $0.0222 |
+| Reservas | Prodeseg Test | 8 | 4 | 55 268 (1 920) | 497 | $0.0223 |
+| Reservas | Test 100 | 6 | 3 | 53 825 (1 920) | 285 | $0.0214 |
+| **Total** | | **75** | **25** | | | **$0.1437** |
 
-No incluye el clasificador ni la lectura de datos del motor, que no pasan por n8n y son llamadas cortas. **Solo 18 de 58 turnos usaron el modelo del asistente:** el resto lo decide el código, que es justo el objetivo del mapa.
+No incluye el clasificador ni la lectura de datos del motor, que no pasan por n8n y son llamadas cortas. **Solo 25 de 72 turnos usaron el modelo del asistente:** el resto lo decide el código, que es justo el objetivo del mapa.
 
 ## Entorno y limpieza
 
-**Restaurado y comprobado:** las claves de los 3 negocios por hash, las esperas (40, 30 y 30 s) y el horario de Prodeseg Test. Ningún negocio apunta a una fila de QA.
+**Restaurado y comprobado:** las claves de los negocios por hash, las esperas (40, 30 y 30 s) y el horario de Prodeseg Test. Ningún negocio apunta a una fila de QA.
 
-**Borrado, solo de estas conversaciones:** 1 reserva, 14 solicitudes, 3 incidentes, 8 SQL y sus 40 eventos de etiquetas, porque si no el medidor los recrea en 15 minutos. Antes se comprobó que ninguna fila fuera anterior a la prueba. Las conversaciones quedaron resueltas en Chatwoot.
+**Borrado, solo de estas conversaciones:** 3 reservas, 16 solicitudes, 3 incidentes, 9 SQL y sus 48 eventos de etiquetas, porque si no el medidor los recrea en 15 minutos. Antes se comprobó que ninguna fila fuera anterior a la prueba. Las conversaciones quedaron resueltas en Chatwoot.
 
 **Se conservan:** las 3 alertas en `n8n_error_logs`, como evidencia.
 
-**Pendiente del dueño, porque el Vault rechaza el borrado desde aquí:** las 3 filas `qa_openai_bot_20261104` y la fila temporal `qa_clave_rechazada_20261105`, que guarda una clave falsa. Las 3 primeras salen como huérfanas en el aviso diario hasta que se borren.
+**Correos reales que salieron:** la invitación y la cancelación de M31 a `soporte@simpliaconsulting.com`, el aviso de reserva y de cancelación a `justin.gomezcoello@simpliaconsulting.com`, y las 3 alertas de la clave rechazada a los destinatarios técnicos de Simplia.
 
 ## Errores de esta prueba
 
-- **Dos guiones no nombraban un horario.** «El primer horario disponible» no es una hora, así que M03 y M21 gastaron sus turnos sin reservar. Sirvió para encontrar el fallo 1, pero dejó sin comprobar la reserva. `M31` y `M32` ya nombran una.
+- **Dos guiones no nombraban un horario.** «El primer horario disponible» no es una hora, así que M03 y M21 gastaron sus turnos sin reservar. Sirvió para encontrar el fallo 1, pero hizo falta otra corrida. `M31` y `M32` ya nombran uno.
+- **La plantilla de la segunda corrida decía «sin correos», y era falso.** Prodeseg Test tiene Google conectado. Se notó antes de correr: M31 usa el buzón de pruebas de Simplia para que nada rebote. Antes de prometerlo, hay que mirar `scheduling_mode`.
 - **Se revisó la app mientras corrían las suites.** Eso provocó la peor parte de la carga y que esa revisión fallara. No volver a juntarlas.
 - **El arnés abortaba un caso con un 500 de Chatwoot.** Ya reintenta los 5xx.
 
@@ -189,7 +239,7 @@ No incluye el clasificador ni la lectura de datos del motor, que no pasan por n8
 
 ```sh
 # Sin red: qué se va a correr
-node scripts/qa/widget-multi-business-suite.mjs --business=mapaProdtest --plan
+node scripts/qa/widget-multi-business-suite.mjs --business=mapaReservaProdtest --plan
 
 # Sin modelo, en la app desplegada
 SUPABASE_SERVICE_ROLE=… TEST_EMAIL=… CONVERSATION=96 node scripts/qa/ui-smoke-lead-card.mjs

@@ -38,8 +38,7 @@ const rest = async (method, query, body) => {
 };
 const cleanup = () => rest("DELETE", `?detail=like.*${TAG}*`);
 
-// Conocido y sin corregir a propósito: «Marcar SQL» llama a qualification-runtime-api, que no responde a CORS.
-const realErrors = (errors) => errors.filter((text) => !/favicon|ResizeObserver|Failed to load resource|qualification-runtime-api.*CORS/.test(text));
+const realErrors = (errors) => errors.filter((text) => !/favicon|ResizeObserver|Failed to load resource/.test(text));
 
 const browser = await chromium.launch();
 const open = async (email, viewport) => {

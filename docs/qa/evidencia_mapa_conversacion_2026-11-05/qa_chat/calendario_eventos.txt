@@ -1,0 +1,5 @@
+conv 84 | fila cancelled | 2026-11-05 10:00:00 | Ana Pérez | Google HTTP 200 | evento cancelled | Reunión con Ana Pérez | inicio 2026-11-05T10:00:00-05:00 | invitados en simpliaconsulting.com
+conv 106 | fila cancelled | 2026-11-09 10:00:00 | Marta Gil | Google HTTP 200 | evento cancelled | Reunión con Marta Gil | inicio 2026-11-09T10:00:00-05:00 | invitados en simpliaconsulting.com
+conv 93 | fila cancelled | 2026-11-12 10:00:00 | Ana Pérez | Google HTTP 200 | evento cancelled | Reunión con Ana Pérez | inicio 2026-11-12T10:00:00-05:00 | invitados en simpliaconsulting.com
+conv 96 | fila cancelled | 2026-11-19 10:00:00 | Lucía Mora | Google HTTP 200 | evento confirmed | Reunión con Lucía Mora | inicio 2026-11-19T10:00:00-05:00 | invitados en simpliaconsulting.com
+   borrado: HTTP 204; ahora el evento está cancelled

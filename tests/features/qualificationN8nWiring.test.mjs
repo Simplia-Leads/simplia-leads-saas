@@ -9,6 +9,23 @@ const classifier = readFileSync(new URL(
 const turnPolicy = readFileSync(new URL(
     '../../supabase/functions/_shared/qualification-turn-policy.ts', import.meta.url), 'utf8');
 
+test('el navegador puede consultar «Marcar SQL»: el motor responde a la consulta previa de CORS', () => {
+    // Desde el 2026-10-12 no podía: human_eligibility fallaba y ensuciaba la consola cada vez que se abría un historial.
+    assert.ok(runtimeApi.indexOf('req.method === "OPTIONS"') > -1, 'falta responder la consulta previa');
+    assert.ok(runtimeApi.indexOf('req.method === "OPTIONS"') < runtimeApi.indexOf('req.method !== "POST"'), 'la consulta previa tiene que ir antes de exigir POST');
+    const headers = runtimeApi.slice(runtimeApi.indexOf('const corsHeaders'), runtimeApi.indexOf('const json ='));
+    for (const header of ['authorization', 'x-client-info', 'apikey', 'content-type']) {
+        assert.match(headers, new RegExp(header), `supabase.functions.invoke envía ${header}`);
+    }
+    assert.match(runtimeApi, /const json = [\s\S]{0,120}\.\.\.corsHeaders/, 'las respuestas también llevan las cabeceras');
+});
+
+test('«Marcar SQL» sigue oculto sin hora de corte: corregir CORS no cambia el cobro de ningún negocio', () => {
+    const eligibility = runtimeApi.slice(runtimeApi.indexOf('requestedAction === "human_eligibility"'));
+    assert.ok(eligibility.indexOf('new_rule_not_active') > -1);
+    assert.ok(eligibility.indexOf('new_rule_not_active') < eligibility.indexOf('eligible: true'), 'la hora de corte se comprueba antes de ofrecer el botón');
+});
+
 test('el primer turno se interpreta contra la P1 publicada, no contra palabras comerciales fijas', () => {
     assert.match(turnPolicy, /tree\.questions\.find\(\(item\) => item\.isRoot\)/);
     assert.match(turnPolicy, /if \(!state\) return \{ text: message, intent: "advance" \};/, 'una pregunta sin mostrar no llega al modelo');

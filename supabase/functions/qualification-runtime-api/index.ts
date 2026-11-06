@@ -22,8 +22,15 @@ import {
     type GroupableLeadField,
 } from "../_shared/lead-field-grouping.ts";
 
+// El navegador llama a human_eligibility y mark_human_sql con la sesión del usuario. A n8n estas cabeceras no le afectan.
+const corsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-    status, headers: { "content-type": "application/json; charset=utf-8" },
+    status, headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8" },
 });
 
 const text = (value: unknown, max = 500): string => String(value ?? "").trim().slice(0, max);
@@ -174,6 +181,7 @@ const extractLeadValues = async (
 };
 
 const handle = async (req: Request, context: { botModel: string | null }): Promise<Response> => {
+    if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
     const url = Deno.env.get("SUPABASE_URL") || "";
     const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
