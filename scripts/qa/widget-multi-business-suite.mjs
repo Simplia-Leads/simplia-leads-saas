@@ -10,15 +10,24 @@ import { writeFileSync } from 'node:fs';
 import { SUITES } from './widget-multi-business-scenarios.mjs';
 
 const arg = (name) => process.argv.find((item) => item.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
-if (!process.argv.includes('--confirm-cost')) throw new Error('Live run calls OpenAI: pass --confirm-cost');
 const businessKey = arg('business');
 const suite = SUITES[businessKey];
 if (!suite) throw new Error(`--business must be one of ${Object.keys(SUITES).join(', ')}`);
 const only = arg('only')?.split(',');
+const selected = suite.scenarios.filter((item) => !only || only.includes(item.id));
+// --plan: what a run would do, without touching the network. It is the only thing allowed before an approval.
+if (process.argv.includes('--plan')) {
+  for (const scenario of selected) console.log(`${scenario.id} (${scenario.script?.length ?? 0} turnos${scenario.persona ? ' + visitante simulado' : ''}) ${scenario.name}\n   Espera: ${scenario.expect}`);
+  console.log(`\nTotal ${businessKey}: ${selected.length} casos, ${selected.reduce((sum, item) => sum + (item.script?.length ?? 0), 0)} turnos con guion fijo`);
+  process.exit(0);
+}
+if (!process.argv.includes('--confirm-cost')) throw new Error('Live run calls OpenAI: pass --confirm-cost');
 const MAX_TURNS = Number(arg('max-turns') || 150);
 const MGMT = process.env.MGMT_TOKEN;
 const OPENAI = process.env.QA_OPENAI_KEY;
-if (!MGMT || !OPENAI) throw new Error('MGMT_TOKEN and QA_OPENAI_KEY are required');
+if (!MGMT) throw new Error('MGMT_TOKEN is required');
+// The simulated visitor is the only part that needs its own key: fixed scripts only spend the business's bot key.
+if (!OPENAI && selected.some((item) => item.persona)) throw new Error('QA_OPENAI_KEY is required by scenarios with a simulated visitor');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const rawFetch = globalThis.fetch;

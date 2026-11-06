@@ -1,0 +1,46 @@
+ejecuciones de hoy: 421
+que duraron más de 25 s (recorrieron el flujo): 271
+
+=== PRODESEG
+1. antes de la fase 4: sin datos
+2. con el primer parche: 1 ejecuciones | hasta la 1a respuesta, sin espera ni modelo: mediana 21.0s (de 21.0 a 21.0) | antes de la espera: 5.7s
+   por nodo (ms): CAPTURE_RAW_BODY=1109, Resolve Business=602, Variables=1562, CHANNEL=303, Detect if it is only e=-, Prepare Text1=147, Save=268, Get_Messages=179, If message contains li=388, Get Chat History3=994, EXTRACT_TEMPLATE_LIST_=588, Bring BRE bot version=586, RENDER_PROMPT_FROM_DB=1391, BOT_LOAD_MEMORY=249, QUALIFYING_ENFORCE_GAT=246, QUALIFICATION_RUNTIME_=4012, RESPONSE_CHUNKER_FINAL=1112, Answer 7=327
+3. con la columna: sin datos
+
+=== prueba
+1. antes de la fase 4: 24 ejecuciones | hasta la 1a respuesta, sin espera ni modelo: mediana 19.0s (de 10.9 a 56.6) | antes de la espera: 7.3s
+   por nodo (ms): CAPTURE_RAW_BODY=459, Resolve Business=857, Variables=744, CHANNEL=739, Detect if it is only e=-, Prepare Text1=201, Save=324, Get_Messages=261, If message contains li=484, Get Chat History3=565, EXTRACT_TEMPLATE_LIST_=336, Bring BRE bot version=296, RENDER_PROMPT_FROM_DB=1178, BOT_LOAD_MEMORY=87, QUALIFYING_ENFORCE_GAT=177, QUALIFICATION_RUNTIME_=3267, RESPONSE_CHUNKER_FINAL=375, Answer 7=3200
+2. con el primer parche: sin datos
+3. con la columna: 4 ejecuciones | hasta la 1a respuesta, sin espera ni modelo: mediana 44.8s (de 40.1 a 59.4) | antes de la espera: 20.5s
+   por nodo (ms): CAPTURE_RAW_BODY=3530, Resolve Business=2763, Variables=2133, CHANNEL=2327, Detect if it is only e=-, Prepare Text1=1144, Save=507, Get_Messages=2612, If message contains li=2166, Get Chat History3=1237, EXTRACT_TEMPLATE_LIST_=2821, Bring BRE bot version=691, RENDER_PROMPT_FROM_DB=2427, BOT_LOAD_MEMORY=471, QUALIFYING_ENFORCE_GAT=2350, QUALIFICATION_RUNTIME_=4473, RESPONSE_CHUNKER_FINAL=1003, Answer 7=10115
+
+Detalle:
+  15:16:50 1 Prodeseg Test  nodos=76  modelo=no sinEsperaNiModelo=10.9s antesDeEspera=3.7s
+  15:18:06 1 Prodeseg Test  nodos=81  modelo=sí sinEsperaNiModelo=29.0s antesDeEspera=12.1s
+  15:19:52 1 Prodeseg Test  nodos=78  modelo=sí sinEsperaNiModelo=25.3s antesDeEspera=9.7s
+  15:21:48 1 Prodeseg Test  nodos=78  modelo=sí sinEsperaNiModelo=45.9s antesDeEspera=7.3s
+  15:23:56 1 testpayhone    nodos=71  modelo=no sinEsperaNiModelo=16.2s antesDeEspera=8.2s
+  15:25:14 1 testpayhone    nodos=74  modelo=sí sinEsperaNiModelo=14.8s antesDeEspera=6.7s
+  15:26:32 1 testpayhone    nodos=74  modelo=no sinEsperaNiModelo=32.5s antesDeEspera=5.8s
+  15:28:10 1 testpayhone    nodos=74  modelo=no sinEsperaNiModelo=30.3s antesDeEspera=23.9s
+  15:29:38 1 testpayhone    nodos=76  modelo=no sinEsperaNiModelo=56.6s antesDeEspera=2.9s
+  15:31:47 1 testpayhone    nodos=84  modelo=sí sinEsperaNiModelo=20.4s antesDeEspera=5.7s
+  15:33:21 1 testpayhone    nodos=100 modelo=sí sinEsperaNiModelo=27.1s antesDeEspera=15.8s
+  15:34:58 1 testpayhone    nodos=74  modelo=sí sinEsperaNiModelo=19.0s antesDeEspera=11.6s
+  15:36:20 1 testpayhone    nodos=71  modelo=no sinEsperaNiModelo=16.8s antesDeEspera=8.4s
+  15:37:38 1 testpayhone    nodos=69  modelo=no sinEsperaNiModelo=18.5s antesDeEspera=4.7s
+  15:38:45 1 testpayhone    nodos=74  modelo=no sinEsperaNiModelo=18.7s antesDeEspera=6.9s
+  15:39:53 1 testpayhone    nodos=76  modelo=no sinEsperaNiModelo=16.3s antesDeEspera=4.1s
+  15:41:01 1 testpayhone    nodos=75  modelo=no sinEsperaNiModelo=14.9s antesDeEspera=6.5s
+  15:42:17 1 testpayhone    nodos=76  modelo=no sinEsperaNiModelo=17.0s antesDeEspera=6.4s
+  15:43:54 1 Test 100       nodos=73  modelo=no sinEsperaNiModelo=18.9s antesDeEspera=12.0s
+  15:45:25 1 Test 100       nodos=69  modelo=no sinEsperaNiModelo=17.0s antesDeEspera=8.9s
+  15:46:36 1 Test 100       nodos=76  modelo=no sinEsperaNiModelo=12.2s antesDeEspera=6.4s
+  15:47:50 1 Test 100       nodos=83  modelo=sí sinEsperaNiModelo=34.7s antesDeEspera=24.0s
+  15:49:33 1 Test 100       nodos=101 modelo=sí sinEsperaNiModelo=19.7s antesDeEspera=3.6s
+  15:51:07 1 Test 100       nodos=74  modelo=sí sinEsperaNiModelo=26.8s antesDeEspera=15.7s
+  19:57:21 2 Prodeseg       nodos=80  modelo=sí sinEsperaNiModelo=21.0s antesDeEspera=5.7s
+  23:00:58 3 testpayhone    nodos=71  modelo=no sinEsperaNiModelo=59.4s antesDeEspera=38.5s
+  23:03:16 3 testpayhone    nodos=76  modelo=sí sinEsperaNiModelo=43.5s antesDeEspera=18.3s
+  23:09:29 3 Test 100       nodos=73  modelo=no sinEsperaNiModelo=44.8s antesDeEspera=9.0s
+  23:19:52 3 testpayhone    nodos=71  modelo=no sinEsperaNiModelo=40.1s antesDeEspera=20.5s

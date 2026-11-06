@@ -1,0 +1,25 @@
+campañas: 127 ejecuciones desde las 13:00 UTC; la última a las 23:30:37
+
+Tramo UTC | ejecuciones | duración mediana (ms) | por nodo (ms)
+13:00 |  6 |    873 | Every 5 Minutes=2, Claim Due Follow=723
+13:30 |  6 |    695 | Every 5 Minutes=2, Claim Due Follow=618
+14:00 |  6 |    836 | Every 5 Minutes=2, Claim Due Follow=629
+14:30 |  6 |    668 | Every 5 Minutes=5, Claim Due Follow=495
+15:00 |  6 |   1356 | Every 5 Minutes=2, Claim Due Follow=839
+15:30 |  6 |    858 | Every 5 Minutes=6, Claim Due Follow=680
+16:00 |  6 |    782 | Every 5 Minutes=2, Claim Due Follow=620
+16:30 |  6 |    904 | Every 5 Minutes=7, Claim Due Follow=762
+17:00 |  6 |    910 | Every 5 Minutes=4, Claim Due Follow=756
+17:30 |  6 |    860 | Every 5 Minutes=2, Claim Due Follow=605
+18:00 |  6 |    802 | Every 5 Minutes=2, Claim Due Follow=677
+18:30 |  6 |   1102 | Every 5 Minutes=2, Claim Due Follow=897
+19:00 |  6 |    924 | Every 5 Minutes=4, Claim Due Follow=717
+19:30 |  6 |    793 | Every 5 Minutes=2, Claim Due Follow=692
+20:00 |  6 |    642 | Every 5 Minutes=2, Claim Due Follow=546
+20:30 |  6 |    688 | Every 5 Minutes=1, Claim Due Follow=619
+21:00 |  6 |    666 | Every 5 Minutes=4, Claim Due Follow=507
+21:30 |  6 |    667 | Every 5 Minutes=1, Claim Due Follow=592
+22:00 |  6 |    658 | Every 5 Minutes=2, Claim Due Follow=532
+22:30 |  6 |   1782 | Every 5 Minutes=4, Claim Due Follow=1098
+23:00 |  6 |   1752 | Every 5 Minutes=9, Claim Due Follow=1419
+23:30 |  1 |   1411 | Every 5 Minutes=8, Claim Due Follow=1145

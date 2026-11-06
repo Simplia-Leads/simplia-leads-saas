@@ -1,0 +1,310 @@
+✔ citas: si OpenAI rechaza la petición, el cliente recibe una respuesta y Simplia sigue recibiendo el aviso (38.6277ms)
+✔ citas: una respuesta vacía del modelo tampoco deja al cliente sin nada (20.1993ms)
+✔ citas: si la llamada no llega a responder, igual (13.3405ms)
+✔ citas: si Chatwoot también falla, el error original sigue siendo el que se reporta (14.1951ms)
+✖ citas: si falla el motor, el cliente recibe una respuesta y Simplia sabe qué nodo fue (13.6777ms)
+✖ citas: un fallo de base de datos se lee bien, no como [object Object] (12.7174ms)
+✖ citas: un error de HTTP también (12.9726ms)
+✖ citas: si BOT_PARSE_RESPONSE ya le avisó al cliente, no hay una segunda disculpa (11.524ms)
+✖ citas: una falla inesperada dentro de BOT_PARSE_RESPONSE sí avisa (12.0407ms)
+✖ citas: todo lo que puede fallar antes de la primera respuesta avisa al cliente (23.7262ms)
+✖ citas: el aviso corre antes que la rama normal (23.4371ms)
+✔ citas: un audio que no se puede transcribir pide que lo escriba (15.2181ms)
+✔ citas: fuera de horario le dice cuándo le responderán (34.3921ms)
+✔ citas: fuera de horario, un solo aviso por conversación (14.2555ms)
+✔ citas: sin aviso con el asistente apagado o con una persona atendiendo (19.4213ms)
+✔ citas: si no hay ningún día abierto, no inventa una hora (12.2583ms)
+✔ reuniones: si OpenAI rechaza la petición, el cliente recibe una respuesta y Simplia sigue recibiendo el aviso (20.0712ms)
+✔ reuniones: una respuesta vacía del modelo tampoco deja al cliente sin nada (22.7748ms)
+✔ reuniones: si la llamada no llega a responder, igual (20.4176ms)
+✔ reuniones: si Chatwoot también falla, el error original sigue siendo el que se reporta (10.3797ms)
+✖ reuniones: si falla el motor, el cliente recibe una respuesta y Simplia sabe qué nodo fue (11.573ms)
+✖ reuniones: un fallo de base de datos se lee bien, no como [object Object] (10.4362ms)
+✖ reuniones: un error de HTTP también (11.8061ms)
+✖ reuniones: si BOT_PARSE_RESPONSE ya le avisó al cliente, no hay una segunda disculpa (11.5515ms)
+✖ reuniones: una falla inesperada dentro de BOT_PARSE_RESPONSE sí avisa (12.4839ms)
+✖ reuniones: todo lo que puede fallar antes de la primera respuesta avisa al cliente (12.4473ms)
+✖ reuniones: el aviso corre antes que la rama normal (11.0386ms)
+✔ reuniones: un audio que no se puede transcribir pide que lo escriba (14.1601ms)
+✔ reuniones: fuera de horario le dice cuándo le responderán (37.7571ms)
+✔ reuniones: fuera de horario, un solo aviso por conversación (12.3574ms)
+✔ reuniones: sin aviso con el asistente apagado o con una persona atendiendo (47.7951ms)
+✔ reuniones: si no hay ningún día abierto, no inventa una hora (14.9542ms)
+✔ el aviso en la app le dice al dueño qué hacer, según la causa (1.4468ms)
+✔ el aviso manda a la pestaña donde de verdad está la clave de OpenAI (2.3585ms)
+✔ «Leads para atender» suelta el incidente en cuanto alguien le responde al cliente (596.0108ms)
+✔ la lista explica los dos motivos nuevos (0.8128ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 22
+ℹ fail 14
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1939.1934
+
+✖ failing tests:
+
+test at tests\features\noCustomerLeft.test.mjs:75:5
+✖ citas: si falla el motor, el cliente recibe una respuesta y Simplia sabe qué nodo fue (13.6777ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'No se pudo llamar a OpenAI: Qualification runtime returned an invalid response. [line 30]'
+  - 'Falló QUALIFICATION_RUNTIME_ADVANCE: Qualification runtime returned an invalid response.'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:80:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'No se pudo llamar a OpenAI: Qualification runtime returned an invalid response. [line 30]',
+    expected: 'Falló QUALIFICATION_RUNTIME_ADVANCE: Qualification runtime returned an invalid response.',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:86:5
+✖ citas: un fallo de base de datos se lee bien, no como [object Object] (12.7174ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'No se pudo llamar a OpenAI: [object Object]'
+  - 'Falló BOT_LOAD_MEMORY: division by zero'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:91:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'No se pudo llamar a OpenAI: [object Object]',
+    expected: 'Falló BOT_LOAD_MEMORY: division by zero',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:96:5
+✖ citas: un error de HTTP también (12.9726ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'No se pudo llamar a OpenAI: 500 - ""'
+  - 'Falló CHANNEL: 500 - ""'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:101:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'No se pudo llamar a OpenAI: 500 - ""',
+    expected: 'Falló CHANNEL: 500 - ""',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:105:5
+✖ citas: si BOT_PARSE_RESPONSE ya le avisó al cliente, no hay una segunda disculpa (11.524ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:108:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:114:5
+✖ citas: una falla inesperada dentro de BOT_PARSE_RESPONSE sí avisa (12.0407ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^Falló BOT_PARSE_RESPONSE: /. Input:
+  
+  'No se pudo llamar a OpenAI: Cannot read properties of undefined [line 90]'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:118:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'No se pudo llamar a OpenAI: Cannot read properties of undefined [line 90]',
+    expected: /^Falló BOT_PARSE_RESPONSE: /,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:143:5
+✖ citas: todo lo que puede fallar antes de la primera respuesta avisa al cliente (23.7262ms)
+  AssertionError [ERR_ASSERTION]: Get_Messages deja al cliente sin respuesta si falla
+  + actual - expected
+  
+  + undefined
+  - 'continueErrorOutput'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:148:20)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'continueErrorOutput',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:153:5
+✖ citas: el aviso corre antes que la rama normal (23.4371ms)
+  AssertionError [ERR_ASSERTION]: Last? queda arriba del aviso
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:163:24)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:75:5
+✖ reuniones: si falla el motor, el cliente recibe una respuesta y Simplia sabe qué nodo fue (11.573ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'No se pudo llamar a OpenAI: Qualification runtime returned an invalid response. [line 30]'
+  - 'Falló QUALIFICATION_RUNTIME_ADVANCE: Qualification runtime returned an invalid response.'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:80:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'No se pudo llamar a OpenAI: Qualification runtime returned an invalid response. [line 30]',
+    expected: 'Falló QUALIFICATION_RUNTIME_ADVANCE: Qualification runtime returned an invalid response.',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:86:5
+✖ reuniones: un fallo de base de datos se lee bien, no como [object Object] (10.4362ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'No se pudo llamar a OpenAI: [object Object]'
+  - 'Falló BOT_LOAD_MEMORY: division by zero'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:91:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'No se pudo llamar a OpenAI: [object Object]',
+    expected: 'Falló BOT_LOAD_MEMORY: division by zero',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:96:5
+✖ reuniones: un error de HTTP también (11.8061ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'No se pudo llamar a OpenAI: 500 - ""'
+  - 'Falló CHANNEL: 500 - ""'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:101:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'No se pudo llamar a OpenAI: 500 - ""',
+    expected: 'Falló CHANNEL: 500 - ""',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:105:5
+✖ reuniones: si BOT_PARSE_RESPONSE ya le avisó al cliente, no hay una segunda disculpa (11.5515ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:108:20)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:114:5
+✖ reuniones: una falla inesperada dentro de BOT_PARSE_RESPONSE sí avisa (12.4839ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^Falló BOT_PARSE_RESPONSE: /. Input:
+  
+  'No se pudo llamar a OpenAI: Cannot read properties of undefined [line 90]'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:118:16)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'No se pudo llamar a OpenAI: Cannot read properties of undefined [line 90]',
+    expected: /^Falló BOT_PARSE_RESPONSE: /,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:143:5
+✖ reuniones: todo lo que puede fallar antes de la primera respuesta avisa al cliente (12.4473ms)
+  AssertionError [ERR_ASSERTION]: Get_Messages deja al cliente sin respuesta si falla
+  + actual - expected
+  
+  + undefined
+  - 'continueErrorOutput'
+  
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:148:20)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'continueErrorOutput',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\features\noCustomerLeft.test.mjs:153:5
+✖ reuniones: el aviso corre antes que la rama normal (11.0386ms)
+  AssertionError [ERR_ASSERTION]: Last? queda arriba del aviso
+      at TestContext.<anonymous> (file:///C:/TRABAJO%20SIMPLIA/repositorios%20simplia.social/simplia-leads-project/tests/features/noCustomerLeft.test.mjs:163:24)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

@@ -1,0 +1,76 @@
+== Primera corrida. En testpayhone la sonda usó otro texto: el motor no falló y el flujo llegó al modelo (#97638, $0.0045). En Test 100 pasó todo.
+
+--- testpayhone (reuniones)
+      sonda directa: el motor responde 500 con el estado dañado
+  1) Camino normal: «hola»
+      conversación 37; respuesta a los 127 s
+OK   recibe la bienvenida  → 👋 ¡Hola! Bienvenido a VISIT360 Ecuador. Soy el asistente de VISIT360 Ecuador. Agencia de 
+OK   la ejecución termina bien  → {"id":"97629","status":"success"}
+OK   no llamó al modelo
+OK   no pasó por el aviso
+OK   pasó por el motor
+  2) El motor falla de verdad
+OK   se dañó solo esa solicitud  → 1
+      respuesta a los 92 s
+FALLA el cliente recibe la disculpa  → VISIT360 Ecuador ofrece paquetes turísticos todo incluido, viajes personalizados y excursi
+FALLA la ejecución termina en error, para que Simplia se entere  → {}
+FALLA el error dice qué nodo falló
+OK   NO siguió con la rama normal
+FALLA una sola disculpa, sin otra respuesta después  → 3
+FALLA queda el incidente con el nodo que falló  → null
+FALLA soporte técnico registró el error  → 0
+FALLA aparece en «Leads para atender»  → (no está)
+      conversación de prueba limpia y resuelta: HTTP 200
+
+--- Test 100 (citas)
+      sonda directa: el motor responde 500 con el estado dañado
+  1) Camino normal: «hola»
+      conversación 25; respuesta a los 94 s
+OK   recibe la bienvenida  → 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg. Prodeseg ayuda a personas y
+OK   la ejecución termina bien  → {"id":"97659","status":"success"}
+OK   no llamó al modelo
+OK   no pasó por el aviso
+OK   pasó por el motor
+  2) El motor falla de verdad
+OK   se dañó solo esa solicitud  → 1
+      respuesta a los 89 s
+OK   el cliente recibe la disculpa  → Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registr
+OK   la ejecución termina en error, para que Simplia se entere  → {"id":"97668","status":"error","ultimoNodo":"ASSISTANT_FAILURE_NOTICE"}
+OK   el error dice qué nodo falló  → Falló QUALIFICATION_RUNTIME_ADVANCE: Request failed with status code 500 [line 31]
+OK   NO siguió con la rama normal
+OK   una sola disculpa, sin otra respuesta después  → 1
+OK   queda el incidente con el nodo que falló  → [{"kind":"model_failed","detail":"QUALIFICATION_RUNTIME_ADVANCE: Request failed with status code 500"}]
+OK   soporte técnico registró el error  → 1
+OK   aparece en «Leads para atender»  → assistant_failed
+      conversación de prueba limpia y resuelta: HTTP 200
+OK   no quedan restos  → {"incidents":0,"probes":0}
+
+7 FALLAS
+
+== Segunda corrida en testpayhone: la sonda manda lo mismo que n8n.
+--- testpayhone (reuniones)
+sonda con el texto real: el motor responde 500
+1) Camino normal: «hola», sin consultar n8n mientras corre
+   conversación 38; respuesta a los 90 s
+OK   recibe la bienvenida  → 👋 ¡Hola! Bienvenido a VISIT360 Ecuador. Soy el asistente de VISIT360 
+   #97712 total 99.1s; espera@20.5 motor@58.8 respuesta@65.4 aviso@-; lentos: Resolve Business=2.8s, Variables=3.3s, CHANNEL=2.3s, asigned agent=2.6s, Get_Messages=2.6s, If message contains link/mention story/message error=2.2s, EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL=2.8s, RENDER_PROMPT_FROM_DB=2.0s, QUALIFICATION_RUNTIME_ADVANCE=3
+OK   la ejecución termina bien  → success
+OK   no llamó al modelo
+2) El motor falla de verdad
+   indicadores que mandaría n8n: {"advanceOffered":true,"handoffOffered":false,"welcomeSent":true,"firstContact":false}
+OK   se dañó solo esa solicitud  → 1
+OK   la sonda en esa conversación da 500, con el mismo texto y los mismos indicadores
+   respuesta a los 86 s
+OK   el cliente recibe la disculpa  → Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registr
+   #97723 total 77.9s; espera@22.6 motor@60.9 respuesta@- aviso@65.0; lentos: CAPTURE_RAW_BODY=3.8s, Check if the message arrives empty or with an error and notify=2.5s, Resolve Business=1.6s, Variables=2.2s, CHANNEL=5.7s, Get_Messages=1.8s, If message contains link/mention story/message error=2.4s, Get Chat History3=1.8s, RENDER_PROMPT
+OK   la ejecución termina en error, para que Simplia se entere  → {"id":"97723","status":"error","ultimoNodo":"ASSISTANT_FAILURE_NOTICE"}
+OK   el error dice qué nodo falló  → Falló QUALIFICATION_RUNTIME_ADVANCE: Request failed with status code 500 [line 31]
+OK   NO siguió con la rama normal: ni ruta, ni modelo, ni respuesta
+OK   una sola disculpa, sin otra respuesta después  → 1
+OK   queda el incidente con el nodo que falló  → [{"kind":"model_failed","detail":"QUALIFICATION_RUNTIME_ADVANCE: Request failed with status code 500"}]
+OK   soporte técnico registró el error  → 1
+OK   aparece en «Leads para atender»  → assistant_failed
+   conversación de prueba limpia y resuelta: HTTP 200
+OK   no quedan restos  → {"incidents":0,"probes":0}
+
+TODO BIEN

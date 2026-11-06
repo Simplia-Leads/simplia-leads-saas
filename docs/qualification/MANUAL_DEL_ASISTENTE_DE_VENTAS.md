@@ -454,5 +454,10 @@ configurados, recibió respuesta a los **48 segundos**:
   un trabajo aparte que no se ha hecho.
 - **Lo que n8n hace después de responder** (etiquetas, puntaje, reservas) no retrasa la
   respuesta, aunque alargue la ejecución.
+- **La espera la configura cada negocio** en Asistente de Ventas → Disponibilidad, y se suma
+  entera: el mismo día, testpayhone con 25 s respondió entre 46 y 54 s, y las respuestas de
+  Prodeseg Test con 40 s tardaron entre 80 y 104 s.
 - Es una sola medición con desglose completo. Cambia con la carga y con lo que escriba el
-  cliente. Para repetirla, lee `runData` de la ejecución en la API de n8n.
+  cliente. Para repetirla, lee `runData` de la ejecución en la API de n8n **una vez, al
+  final**: leer ejecuciones completas en bucle hace más lento el bot de todos los negocios
+  (`N8N_WORKFLOW.md` §79).

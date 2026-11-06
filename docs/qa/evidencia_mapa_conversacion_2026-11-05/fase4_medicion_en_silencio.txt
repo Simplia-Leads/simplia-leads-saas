@@ -1,0 +1,10 @@
+Silencio de 12 min desde las 23:35:26 UTC
+muestra 1 23:47:30: respuesta a los 54s | sin espera: 15.4s | antes de la espera: 10.1s | espera 25s | success
+muestra 2 23:49:43: respuesta a los 47s | sin espera: 11.6s | antes de la espera: 7.0s | espera 25s | success
+muestra 3 23:51:49: respuesta a los 46s | sin espera: 15.1s | antes de la espera: 11.3s | espera 25s | success
+muestra 4 23:53:57: respuesta a los 48s | sin espera: 13.5s | antes de la espera: 8.6s | espera 25s | success
+
+Con la columna, en silencio (4): sin espera, mediana 15.1s [15.4, 11.6, 15.1, 13.5] | antes de la espera 10.1s
+   por nodo (ms): CAPTURE_RAW_BODY=992, Resolve Business=1382, Variables=930, CHANNEL=1230, Prepare Text1=162, Get_Messages=198, If message contains =230, EXTRACT_TEMPLATE_LIS=159, RENDER_PROMPT_FROM_D=345, QUALIFYING_ENFORCE_G=80, QUALIFICATION_RUNTIM=1743, RESPONSE_CHUNKER_FIN=369, Answer 7=2051
+   Referencia de la mañana, sin columna: 19.0s, 7.3s antes de la espera.
+campañas (sin tocar), últimas 3: 788, 183, 690 ms. Referencia del día: unos 620 ms; en la franja lenta, 1100-1400 ms.

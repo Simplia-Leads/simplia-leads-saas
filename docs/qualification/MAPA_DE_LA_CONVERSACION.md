@@ -140,6 +140,7 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 |---|---|---|
 | OpenAI rechaza la petición (sin saldo, clave inválida) o responde vacío | «Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.» | Incidente `model_failed`, aviso en la app y motivo en «Leads para atender». Simplia recibe su alerta de siempre |
 | La llamada a OpenAI ni siquiera responde | Lo mismo | Igual |
+| Falla el motor, la base de datos o un nodo de código, en cualquier paso antes de la primera respuesta | Lo mismo | Igual, y el incidente y la alerta dicen qué nodo falló |
 | No se puede descargar o transcribir un audio | «Disculpe, no pude escuchar su audio. ¿Me lo puede escribir, por favor?» | Incidente `audio_failed`, y lo demás igual |
 | Escribe fuera del horario configurado | «Gracias por escribirnos. En este momento estamos fuera de horario. Le responderemos a partir de mañana a las 09:00.» Una vez cada 12 horas por conversación | Incidente `out_of_hours` y motivo en «Leads para atender». Sin alerta: no es un fallo |
 
@@ -148,6 +149,8 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 **El aviso en la app** (`AssistantIncidentBanner`) lo ve quien administra el negocio, durante 24 horas, y dice qué hacer según la causa: recargar su cuenta de OpenAI, revisar la clave en Asistente de Ventas → Cuenta y objetivo, o que Simplia ya recibió el aviso. No aparece en la prueba gratuita, porque la clave es de Simplia y el negocio no podría hacer nada.
 
 **El error sigue su curso a propósito.** Los nodos avisan al cliente, registran y vuelven a lanzar el error, para que el flujo de soporte técnico alerte a Simplia. `continueRegularOutput` enmascararía el fallo. Si Chatwoot tampoco responde, el registro y la alerta salen igual.
+
+**La posición del aviso en el lienzo es parte del comportamiento.** Un nodo con `alwaysOutputData` activa sus dos salidas al fallar, y n8n corre primero la rama de más arriba. Por eso `ASSISTANT_FAILURE_NOTICE` está arriba de todo: al lanzar el error corta la ejecución. Si se mueve hacia abajo, el asistente responde sin memoria y después se disculpa, sin ningún error visible. Lo vigilan `verify:n8n` y una prueba.
 
 **La clave no se guarda.** El mensaje de OpenAI puede traer parte de ella, así que `record_assistant_incident` enmascara cualquier `sk-…`. Los incidentes se borran a los 30 días.
 
@@ -217,7 +220,7 @@ npm run test:conversation      # incluye matrix.test.mjs
 | `<flujo> · <negocio> · <etapa> × <tipo>` | Lo que dice la tabla, con los árboles publicados de cada negocio |
 | `las palabras de todos los días no eligen una opción de ningún negocio` | Más de 150 palabras comunes contra cada opción de cada árbol |
 
-`tests/features/noCustomerLeft.test.mjs` corre el código real de los nodos de n8n con la red simulada: qué recibe el cliente, qué se registra y si el error sigue su curso. `scripts/qa/ui-smoke-assistant-incident.mjs` comprueba el aviso y la lista en la app desplegada, y borra lo que crea.
+`tests/features/noCustomerLeft.test.mjs` corre el código real de los nodos de n8n con la red simulada: qué recibe el cliente, qué se registra y si el error sigue su curso. `scripts/qa/ui-smoke-assistant-incident.mjs` comprueba el aviso y la lista en la app desplegada, y borra lo que crea. La prueba final por el chat real, que sí gasta modelo y necesita aprobación, son las suites `mapaProdtest`, `mapaTest3` y `mapaTest100` de `scripts/qa/widget-multi-business-suite.mjs`; con `--plan` se ven sin tocar la red.
 
 **Si agregas una etapa o un tipo de mensaje,** la prueba te obliga a decidir qué pasa en cada combinación. Si una frase real se clasifica mal, agrégala a la lista del tipo correcto y a `tests/conversation/units.test.mjs`.
 
@@ -232,4 +235,6 @@ npm run test:conversation      # incluye matrix.test.mjs
 - **El mensaje no se guarda en los turnos `ask`.** Por eso no se puede saber si estos fallos ya les pasaron a clientes reales.
 - **Al abrir, nadie responde solo.** El aviso de horario dice cuándo le responderán, pero el asistente sigue cuando el cliente vuelve a escribir. Mientras tanto, el lead queda en la lista para que lo atienda una persona.
 - **Un fallo del modelo no se reintenta.** El cliente recibe la disculpa y el lead queda en la lista. Recargar el saldo no hace que se le responda solo.
+- **Hay fallos que no se le pueden avisar al cliente.** Solo llega la alerta a Simplia si falla algo antes de saber de qué negocio se trata (la firma o `Resolve Business`), si el problema es de la infraestructura de n8n («Driver not Connected» el 28-oct, sin nodo asociado) o si es Chatwoot quien no acepta el mensaje.
+- **Lo que falla después de la primera respuesta** (etiquetas, puntaje) tampoco avisa: el cliente ya tiene su respuesta. La reserva tiene su propio manejo.
 - **Dos mensajes en el mismo instante** fuera de horario pueden recibir dos avisos. No se agregó un candado porque el costo de ese caso es un mensaje repetido.

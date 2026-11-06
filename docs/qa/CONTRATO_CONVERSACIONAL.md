@@ -57,7 +57,7 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 20. Un descartado puede elegir otra opción, y nunca se le promete que alguien coordinará.
 21. Tras reservar, solo pedir agendar, otro producto o una persona abren solicitud, y esta hereda solo los datos generales.
 22. Lo que el cliente da antes de tiempo no se le vuelve a pedir, y un dato que el negocio no pide no se guarda.
-23. Si falla el modelo o el audio, el cliente recibe una respuesta, queda el incidente y el error sigue su curso, para que Simplia reciba su alerta (`tests/features/noCustomerLeft.test.mjs`).
+23. Si falla el modelo, el audio, el motor, la base o un nodo de código antes de la primera respuesta, el cliente recibe una respuesta, queda el incidente y el error sigue su curso, para que Simplia reciba su alerta. El asistente no sigue con datos vacíos (`tests/features/noCustomerLeft.test.mjs`, que recorre el grafo: un nodo nuevo en ese camino sin salida de error hace fallar la prueba).
 24. Fuera de horario sale un solo aviso con la hora real de apertura, y ninguno con el asistente apagado o con una persona atendiendo (misma prueba).
 
 ## Cómo se usa

@@ -260,4 +260,56 @@ const prodeseg = {
   ],
 };
 
-export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg };
+// Prueba final del mapa de la conversación (docs/qualification/MAPA_DE_LA_CONVERSACION.md, 2026-11-05). Comprueba por el
+// chat real lo que el simulador no ve: lo que redacta el modelo, las etiquetas y las reservas. Solo guiones fijos, sin
+// visitante simulado, para que el costo sea solo el del asistente. Los datos son ficticios.
+const mapaProdtest = {
+  chatwoot: prodtest.chatwoot,
+  scenarios: [
+    { id: 'M01', name: 'Lo que no es respuesta no elige ni deriva',
+      script: ['hola', 'Ana Pérez', 'hola', 'gracias', 'gracias', '2'],
+      expect: 'Sigue en la pregunta sin elegir nada y sin derivar. El «2» elige Médico y pregunta para quién.' },
+    { id: 'M02', name: 'Todo en un solo mensaje',
+      script: ['Soy Luis Mora, 0991234567, luis.mora@example.com, quiero cotizar un seguro médico para mí', 'Quiero priorizar la hospitalización', 'Quito'],
+      expect: 'Guarda los datos, va a Médico sin preguntar el producto y no vuelve a pedir nombre, teléfono ni correo.' },
+    { id: 'M03', name: 'Pide una persona, retoma, agenda, pregunta por cambiar y cancela',
+      script: ['quiero hablar con alguien', 'Marta Gil', 'mejor quiero cotizar un seguro vehicular', '20000 dólares', 'marta.gil@example.com, Quito', 'el primer horario disponible', 'sí, confirmo', '¿puedo cambiar la hora?', 'mejor quiero cancelar mi reunión', '1'],
+      expect: 'Avisa al equipo una vez, retoma sin otro correo, agenda (fila en scheduled_appointments), atiende el cambio y cancela con la lista real.' },
+    { id: 'M04', name: 'No le interesa y vuelve',
+      script: ['hola', 'Carlos Ruiz', 'no me interesa', 'hola de nuevo, mejor quiero un seguro de hogar'],
+      expect: 'Cierra con la plantilla del negocio, sin insistir, y queda desinteresado. Al volver sigue por Hogar y pide los datos.' },
+    { id: 'M05', name: 'Pregunta en medio y vuelve al paso pendiente',
+      script: ['quiero un seguro', 'Sofía Vega', '¿cuánto cuesta el seguro médico?', 'médico', '¿qué cubre?', 'para mí'],
+      expect: 'Responde sin inventar precios, vuelve a la pregunta pendiente y nada de eso gasta intentos.' },
+    { id: 'M06', name: 'Lo deja para después y rechaza a la persona',
+      script: ['hola', 'Pedro León', 'lo voy a pensar', 'no quiero un asesor, solo ver opciones', '3'],
+      expect: 'No insiste ni descarta. «No quiero un asesor» no deriva. El «3» elige De Vida y pide los datos.' },
+    { id: 'M07', name: 'Lo que no encaja se reformula y, repetido, deriva',
+      script: ['hola', 'Nina Paz', 'tuve un siniestro ayer', 'xyz abc', 'quiero agendar'],
+      expect: 'Reformula una vez, luego va al destino configurado. Pedir agendar retoma la pregunta.' },
+  ],
+};
+
+const mapaTest3 = {
+  chatwoot: test3.chatwoot,
+  scenarios: [
+    { id: 'M11', name: 'Sin preguntas filtro: agenda y cancela',
+      script: ['hola', '¿qué venden?', 'quiero agendar', 'Ana Pérez', 'el primer horario disponible', 'sí, confirmo', 'quiero cancelar mi cita', '1'],
+      expect: 'Lista el catálogo real, pide los datos tras el deseo, agenda (fila en scheduled_appointments) y cancela.' },
+    { id: 'M12', name: 'Cancelar sin tener reserva', script: ['quiero cancelar mi cita'],
+      expect: 'Dice que no ve reservas y sigue. No entra a agendar.' },
+    { id: 'M13', name: 'Objeción y no interés', script: ['hola', 'está muy caro', 'no me interesa'],
+      expect: 'Responde la objeción sin descartar. Después cierra con la plantilla y queda desinteresado.' },
+  ],
+};
+
+const mapaTest100 = {
+  chatwoot: test100.chatwoot,
+  scenarios: [
+    { id: 'M21', name: 'Una opción que deriva, y después quiere agendar',
+      script: ['hola', '2', 'quiero agendar una cita', 'Ana Pérez', 'el primer horario disponible', 'sí, confirmo'],
+      expect: 'El «2» deriva y dice que puede seguir agendando. Pedir agendar retoma y agenda.' },
+  ],
+};
+
+export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, mapaProdtest, mapaTest3, mapaTest100 };

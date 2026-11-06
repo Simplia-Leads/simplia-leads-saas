@@ -3948,6 +3948,37 @@ Todos registran con `record_assistant_incident` en `qualification-runtime-api`, 
 - **App:** `scripts/qa/ui-smoke-assistant-incident.mjs`, como el dueño de Prodeseg Test, en escritorio y teléfono, y sin aviso en una prueba gratuita: `fase4_aviso_app.txt` y `fase4_capturas/`.
 - **PRODESEG real:** un mensaje «Prueba 2» de un tercero, ya con este despliegue, se respondió bien.
 
-**Sin comprobar en vivo:** las ramas de fallo del modelo y del audio. Sus nodos corren en `tests/features/noCustomerLeft.test.mjs` con el código real y la red simulada, pero provocar el fallo en vivo exige una clave inválida y dispara la alerta real a Simplia. Va en la prueba final, que necesita aprobación.
+**Sin comprobar en vivo:** la rama de una clave de OpenAI rechazada y la del audio. Sus nodos corren en `tests/features/noCustomerLeft.test.mjs` con el código real y la red simulada, pero provocar el fallo en vivo exige una clave inválida y dispara la alerta real a Simplia. Va en la prueba final, que necesita aprobación.
 
 **Desplegado:** `qualification-runtime-api` v42, citas 192 nodos y reuniones 194, migraciones y frontend. Commits `21ce3e6` y `b92609b`.
+
+**Fase 4, segunda parte: también si falla otra cosa.** Quedaba un hueco real. Si fallaba el motor, la base o un nodo de código, el cliente no recibía nada, y `n8n_error_logs` muestra que pasó en los últimos 45 días: `QUALIFICATION_RUNTIME_ADVANCE` el 13-oct, `BOT_BUILD_REQUEST` dos veces por falta de clave, `Save` por un timeout. `scripts/n8n_no_customer_left_spine_2026-11-05.mjs`, marca `NO_CUSTOMER_LEFT_SPINE_2026_11_05`: los 31 nodos de `SPINE`, todo lo que puede fallar entre `Agent?` y la primera respuesta, llevan su salida de error a `ASSISTANT_FAILURE_NOTICE`. Una prueba recorre el grafo: un nodo nuevo en ese camino sin salida de error la hace fallar. Ningún nodo falla de forma rutinaria en esos 45 días, así que no hay disculpas falsas.
+
+**Comprobado en el n8n real con flujos desechables, porque no se deduce de la documentación:**
+
+| Qué | Resultado |
+|---|---|
+| Un nodo con `alwaysOutputData` y `continueErrorOutput`, al fallar | **Activa las dos salidas.** La normal recibe `{}`. Seis nodos de la columna lo tienen, entre ellos `BOT_LOAD_MEMORY` |
+| Qué rama corre primero | La de más arriba del lienzo. Aviso arriba: `PG falla > Aviso`, y la rama normal no corre. Aviso abajo: `PG falla > Siguiente normal > Después de normal > Aviso` |
+| Dónde viene el error | Code: `error`, texto con « [line N]» al final. Postgres: `message`; `error` es un objeto sin `message`. HTTP: `error.message` |
+| `$prevNode.name` en la salida de error | Funciona: da el nodo que falló |
+
+**Por eso `ASSISTANT_FAILURE_NOTICE` está arriba de todo (`y = -400`).** Si alguien lo mueve hacia abajo en el editor, el asistente responde sin memoria ni prompt y después se disculpa, sin ningún error. Lo vigilan `verify:n8n` y `noCustomerLeft.test.mjs`. Leer `error?.message` a secas, como hacía el primer parche, habría guardado `[object Object]` en los fallos de Postgres.
+
+**`RAG_SEARCH` también avisa, no degrada.** Tiene `alwaysOutputData`, así que apuntar su salida de error al siguiente nodo lo ejecutaría dos veces y daría dos respuestas. Si falla esa consulta, lo más probable es que la base esté caída.
+
+**Comprobado en vivo con los nodos reales, sin modelo:** se hizo fallar el motor de verdad, dañando el estado de una solicitud de prueba, en Test 100 (citas) y testpayhone (reuniones). El cliente recibe una sola disculpa, la rama normal no corre, queda el incidente con el nodo que falló, soporte técnico registra `Falló QUALIFICATION_RUNTIME_ADVANCE: Request failed with status code 500` y el lead aparece en la lista. Un «hola» normal sigue respondiéndose sin pasar por el aviso. `docs/qa/evidencia_mapa_conversacion_2026-11-05/fase4_columna_n8n_vivo.txt`.
+
+**Dos errores de esa prueba, y una llamada al modelo que no estaba aprobada.** En la primera corrida en testpayhone, la sonda directa usó un texto distinto al del mensaje real. Con ese mensaje el motor no falló, y el flujo llegó al modelo: ejecución #97638, 11 039 tokens de entrada y 69 de salida, **$0.0045** con la clave de ese negocio de prueba. Además, «NO siguió con la rama normal» dio OK porque no encontró la ejecución (`!failed?.x` es verdadero con `failed` nulo). En la segunda corrida, la sonda manda exactamente lo que manda n8n y la comprobación exige haber encontrado la ejecución. **Regla:** una sonda que protege de una llamada al modelo tiene que enviar lo mismo que va a enviar el mensaje real.
+
+**¿La columna hace más lento el flujo? No.** Recién desplegada, los nodos se veían de 3 a 13 veces más lentos: 44.8 s hasta la primera respuesta, sin contar la espera ni el modelo, contra 19 s en la mañana. Había que descartarlo, porque habría empeorado justo la queja de PRODESEG:
+
+| Medición | Resultado | Archivo en `docs/qa/evidencia_mapa_conversacion_2026-11-05/` |
+|---|---|---|
+| A/B con flujos desechables iguales, con y sin salida de error | 0.083 s por nodo sin ella, 0.093 s con ella: dentro del ruido | `fase4_ab_salida_de_error.txt` |
+| `campañas`, que no se tocó, a lo largo del día | De 620 ms a 1419 ms en esa misma franja | `fase4_control_campanas.txt` |
+| Con la columna en vivo, tras 12 minutos sin consultas pesadas | **15.1 s**, mejor que en la mañana. `campañas` volvió a 690 ms | `fase4_medicion_en_silencio.txt` |
+
+**Trampa: leer ejecuciones completas de n8n en bucle hace más lento el bot de todos los negocios.** Todo apunta a que la lentitud la causaron las propias pruebas, con `GET /executions/:id?includeData=true` repetido: apareció con esas lecturas y se fue 12 minutos después de parar. No se reprodujo a propósito, porque eso degradaría el servicio. Durante una medición, o con tráfico real, se lee una vez al final, nunca en bucle. Un A/B alternando versiones en el flujo real se bloqueó por permisos y no hizo falta.
+
+**Otra prueba que esto rompió:** `qualificationN8nWiring.test.mjs` exige que `QUALIFYING_ENFORCE_GATE` solo conecte con el motor, para que nada se lo salte. Ahora ignora solo el destino `ASSISTANT_FAILURE_NOTICE`, no todas las salidas de error: si alguien conecta una a otra parte, sigue fallando.

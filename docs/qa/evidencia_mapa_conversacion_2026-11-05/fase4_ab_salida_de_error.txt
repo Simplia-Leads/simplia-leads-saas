@@ -1,0 +1,19 @@
+ronda 1 sin: 12 nodos, 1.18s de reloj, 1.18s sumados, success, aviso=false
+ronda 1 con: 12 nodos, 0.69s de reloj, 0.67s sumados, success, aviso=false
+ronda 2 con: 12 nodos, 0.89s de reloj, 0.87s sumados, success, aviso=false
+ronda 2 sin: 12 nodos, 0.41s de reloj, 0.39s sumados, success, aviso=false
+ronda 3 sin: 12 nodos, 0.43s de reloj, 0.42s sumados, success, aviso=false
+ronda 3 con: 12 nodos, 2.29s de reloj, 2.26s sumados, success, aviso=false
+ronda 4 con: 12 nodos, 1.58s de reloj, 1.57s sumados, success, aviso=false
+ronda 4 sin: 12 nodos, 0.99s de reloj, 0.97s sumados, success, aviso=false
+ronda 5 sin: 12 nodos, 1.49s de reloj, 1.48s sumados, success, aviso=false
+ronda 5 con: 12 nodos, 1.70s de reloj, 1.66s sumados, success, aviso=false
+ronda 6 con: 12 nodos, 1.12s de reloj, 1.10s sumados, success, aviso=false
+ronda 6 sin: 12 nodos, 1.23s de reloj, 1.23s sumados, success, aviso=false
+ronda 7 sin: 12 nodos, 0.93s de reloj, 0.92s sumados, success, aviso=false
+ronda 7 con: 12 nodos, 0.58s de reloj, 0.56s sumados, success, aviso=false
+
+SIN salida de error: mediana 0.99s, mínimo 0.41s, máximo 1.49s, por nodo 0.083s
+
+CON salida de error: mediana 1.12s, mínimo 0.58s, máximo 2.29s, por nodo 0.093s
+flujos desechables borrados
