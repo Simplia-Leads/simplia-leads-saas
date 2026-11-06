@@ -168,6 +168,8 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 
 Lo que el asistente recopila llega a la app. **No hay correos nuevos:** con muchos leads, un correo por cada uno sería ruido. Los dos que ya existen (derivación y reserva) ganan un botón «Ver datos del lead», que abre esa conversación con la ficha a la derecha.
 
+**A quién le llegan los correos:** a los que el negocio configuró en Ajustes → Notificaciones y, si no lo hizo, a su dueño. Solo salen si tiene un buzón conectado.
+
 | Dónde | Qué muestra | Quién lo ve |
 |---|---|---|
 | **Ficha del lead**, en la ventana de conversación de Conversaciones, Seguimiento y Calidad | Qué le interesa, qué respondió, sus datos, qué falta y un botón para copiar todo. Si el negocio no usa el motor, no aparece | Quien ve esa pestaña |
@@ -250,4 +252,3 @@ npm run test:conversation      # incluye matrix.test.mjs
 - **Si n8n cae justo después de marcar una entrega** y antes de responder, el reintento ya no la procesa. Es muy poco probable, porque la cola de n8n reanuda sus propias ejecuciones.
 - **El tiempo de respuesta depende de la carga del servidor,** que n8n comparte con los Chatwoot de prueba ([capacidad](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14).
 - **Un mensaje puede salir repetido en un Chatwoot de prueba.** Si Chatwoot crea el mensaje pero n8n no lo da por bueno, el reintento lo envía otra vez: pasó en 9 de 2 300 mensajes en 30 días, y en 0 de 44 de PRODESEG, que está en Cloud. Quitar el reintento podría dejar un mensaje sin enviar.
-- **Sin correos configurados, tres avisos no le llegan al negocio:** ver [`N8N_WORKFLOW.md` §79](../../N8N_WORKFLOW.md).

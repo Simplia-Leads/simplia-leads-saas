@@ -699,7 +699,8 @@ Corrección 2026-07-24: la API pública **sí** sirve para editar estos workflow
   correo son ahora **Code** que envían desde el Gmail del negocio. El `to` de los avisos internos es por tipo,
   configurable por negocio (`organization_notification_settings`, migración `20260725120000`):
   `Send a message`→`error_email`, `Send a message2`→`doubts_email`, `Send a message1`→`cancellation_email`
-  (cada uno con `coalesce(... , bot_events_email, 'justin.gomezcoello@gmail.com')` en `Resolve Business`).
+  (cada uno con `coalesce(... , bot_events_email, 'justin.gomezcoello@gmail.com')` en `Resolve Business`;
+  desde el 2026-11-06, antes de esa dirección va el dueño del negocio: §79).
   Cada nodo de correo lee `to`/`subject`/`html` de un nodo Set previo (`<nodo> Fields`) y las credenciales
   OAuth del negocio de `Variables`. Degradación elegante: si el negocio no conectó Google, el correo interno
   no se envía (no rompe la conversación). `Send meeting link` sigue yendo al cliente. **Probado el 2026-07-25**
@@ -4003,6 +4004,10 @@ Todos registran con `record_assistant_incident` en `qualification-runtime-api`, 
 
 **La reunión completa, con Google conectado (M31):** fila, evento, invitación y aviso reales, y al cancelar `Delete an event` borró el evento (`status: cancelled` en Google). Una fila cancelada a mano por SQL deja el evento vivo: así quedó la reunión de prueba del 19-nov, ya borrada.
 
-**Sin correos configurados, tres avisos se van a Simplia.** `Resolve Business` hace `coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')`, y lo mismo para dudas y errores. PRODESEG no tenía fila, así que «un lead solicita ayuda», «una cita fue cancelada» y «necesita revisión manual» salían de su buzón hacia ese Gmail. Los de reserva sí le llegaban, porque `Business Meeting Email` usa `notification_email || organizer.email`. Corregido para PRODESEG con el correo de su dueño. **Para el próximo negocio sigue igual:** el respaldo debería ser el dueño, como en `qualification-handoff-dispatcher`, pero `Resolve Business` corre en cada mensaje de todos y no se tocó esa noche.
+**Los avisos del asistente van al negocio (2026-11-06).** `Resolve Business` hacía `coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')`, y lo mismo para dudas y errores. PRODESEG no tenía fila, así que «un lead solicita ayuda», «una cita fue cancelada» y «necesita revisión manual» salían de su buzón hacia ese Gmail, con datos de sus leads. Además, en citas el aviso de reserva no le llegaba a nadie sin esa fila; en reuniones sí, porque `Business Meeting Email` usa `notification_email || organizer.email`. Ahora el orden es: lo que configuró el negocio, su dueño, y Simplia solo si no tuviera ninguno, para que el aviso no se pierda. `handoff_email` no cambió: lo resuelve `qualification-handoff-dispatcher`, que ya usaba al dueño. PRODESEG además tiene su fila, con el correo de su dueño.
+
+Migración `20261106120000` (`public.organization_owner_email`, `security definer`, solo `service_role` y el rol de n8n, que es `postgres`) y `scripts/n8n_owner_email_fallback_2026-11-06.mjs`. **La función tiene que existir antes que el nodo:** sin ella, `Resolve Business` falla en cada mensaje de todos los negocios. Por eso va en una función y no leyendo `auth.users` en el nodo: `service_role` no puede leer esa tabla y así no depende de la conexión. Lo vigilan `verify:n8n` y `qualificationN8nWiring.test.mjs`.
+
+**Comprobado:** antes de desplegar, la consulta vieja y la nueva contra los datos reales de los 6 negocios, en los dos flujos: los que tienen correos no cambian, los que no pasan al dueño y ninguna otra columna se mueve (`respaldo_correos_consulta.txt`). Después, un «hola» real en Test 100 (citas) y testpayhone (reuniones), sin modelo: `Variables` recibe al dueño en los cuatro avisos (`respaldo_correos_en_vivo.txt`).
 
 **Sin corregir, a propósito:** las consultas de `pg_timezone_names` tardaron 15 a 19 s bajo carga alta y sin ella no se notan.

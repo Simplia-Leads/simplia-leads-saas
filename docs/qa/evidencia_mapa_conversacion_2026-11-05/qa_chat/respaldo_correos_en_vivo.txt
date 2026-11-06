@@ -1,0 +1,25 @@
+
+=== Test 100 (citas)
+OK   el negocio no configuró sus correos
+OK   el cliente recibe respuesta  → a los 53 s: 👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg. Prodeseg ayuda a 
+OK   se encontró la ejecución y terminó bien  → {"id":"99103","status":"success"}
+OK   no usó el modelo
+OK   doubts_email es el dueño del negocio  → gmail.com
+OK   cancellation_email es el dueño del negocio  → gmail.com
+OK   error_email es el dueño del negocio  → gmail.com
+OK   notification_email es el dueño del negocio  → gmail.com
+   conversación de prueba 30 limpia y resuelta
+
+=== testpayhone (reuniones)
+OK   el negocio no configuró sus correos
+OK   el cliente recibe respuesta  → a los 22 s: Gracias por escribirnos. En este momento estamos fuera de horario. Le respondere
+OK   se encontró la ejecución y terminó bien  → {"id":"99110","status":"success"}
+OK   no usó el modelo
+OK   doubts_email es el dueño del negocio  → hotmail.com
+OK   cancellation_email es el dueño del negocio  → hotmail.com
+OK   error_email es el dueño del negocio  → hotmail.com
+OK   notification_email es el dueño del negocio  → hotmail.com
+   conversación de prueba 44 limpia y resuelta
+OK   sin errores de n8n en los últimos 15 minutos  → 0
+
+TODO BIEN

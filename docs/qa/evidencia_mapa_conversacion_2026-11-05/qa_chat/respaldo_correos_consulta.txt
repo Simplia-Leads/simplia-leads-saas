@@ -1,0 +1,18 @@
+
+=== citas
+OK   Prodeseg: con correos propios | otras columnas distintas: 0 | dudas: prodeseg.com → prodeseg.com | cancelaciones: prodeseg.com → prodeseg.com | errores: prodeseg.com → prodeseg.com | reserva: prodeseg.com → prodeseg.com
+OK   Prodeseg Test: con correos propios | otras columnas distintas: 0 | dudas: simpliaconsulting.com → simpliaconsulting.com | cancelaciones: simpliaconsulting.com → simpliaconsulting.com | errores: simpliaconsulting.com → simpliaconsulting.com | reserva: simpliaconsulting.com → simpliaconsulting.com
+OK   Test 100: sin correos | otras columnas distintas: 0 | dudas: gmail.com → gmail.com | cancelaciones: gmail.com → gmail.com | errores: gmail.com → gmail.com | reserva: nadie → gmail.com
+OK   Test 3 Leads SaaS: con correos propios | otras columnas distintas: 0 | dudas: simpliaconsulting.com → simpliaconsulting.com | cancelaciones: simpliaconsulting.com → simpliaconsulting.com | errores: simpliaconsulting.com → simpliaconsulting.com | reserva: simpliaconsulting.com → simpliaconsulting.com
+OK   Test 4: con correos propios | otras columnas distintas: 0 | dudas: gmail.com → gmail.com | cancelaciones: gmail.com → gmail.com | errores: gmail.com → gmail.com | reserva: gmail.com → gmail.com
+OK   testpayhone: sin correos | otras columnas distintas: 0 | dudas: gmail.com → hotmail.com | cancelaciones: gmail.com → hotmail.com | errores: gmail.com → hotmail.com | reserva: nadie → hotmail.com
+
+=== reuniones
+OK   Prodeseg: con correos propios | otras columnas distintas: 0 | dudas: prodeseg.com → prodeseg.com | cancelaciones: prodeseg.com → prodeseg.com | errores: prodeseg.com → prodeseg.com | reserva: prodeseg.com → prodeseg.com
+OK   Prodeseg Test: con correos propios | otras columnas distintas: 0 | dudas: simpliaconsulting.com → simpliaconsulting.com | cancelaciones: simpliaconsulting.com → simpliaconsulting.com | errores: simpliaconsulting.com → simpliaconsulting.com | reserva: simpliaconsulting.com → simpliaconsulting.com
+OK   Test 100: sin correos | otras columnas distintas: 0 | dudas: gmail.com → gmail.com | cancelaciones: gmail.com → gmail.com | errores: gmail.com → gmail.com | reserva: nadie → gmail.com
+OK   Test 3 Leads SaaS: con correos propios | otras columnas distintas: 0 | dudas: simpliaconsulting.com → simpliaconsulting.com | cancelaciones: simpliaconsulting.com → simpliaconsulting.com | errores: simpliaconsulting.com → simpliaconsulting.com | reserva: simpliaconsulting.com → simpliaconsulting.com
+OK   Test 4: con correos propios | otras columnas distintas: 0 | dudas: gmail.com → gmail.com | cancelaciones: gmail.com → gmail.com | errores: gmail.com → gmail.com | reserva: gmail.com → gmail.com
+OK   testpayhone: sin correos | otras columnas distintas: 0 | dudas: gmail.com → hotmail.com | cancelaciones: gmail.com → hotmail.com | errores: gmail.com → hotmail.com | reserva: nadie → hotmail.com
+
+TODO BIEN

@@ -563,6 +563,19 @@ const REGLAS = [
         },
     },
     {
+        id: "79 los avisos del asistente van al negocio, no a Simplia",
+        ambos: true,
+        porque: "Sin correos configurados, «un lead solicita ayuda» y «una cita fue cancelada» salían del buzón del negocio hacia un Gmail de Simplia, con datos de sus leads. Primero lo que configuró, después su dueño, y Simplia solo si no tuviera ninguno.",
+        check: (w) => {
+            const lineas = (nodo(w, "Resolve Business").parameters.query ?? "").split("\n");
+            const linea = (alias) => lineas.find((texto) => texto.trimEnd().endsWith(`as ${alias},`)) ?? "";
+            return ["error_email", "doubts_email", "cancellation_email"].every((alias) => {
+                const dueno = linea(alias).indexOf("organization_owner_email");
+                return dueno > linea(alias).indexOf(`ons.${alias}`) && dueno < linea(alias).indexOf("gmail.com");
+            }) && linea("notification_email").includes("organization_owner_email");
+        },
+    },
+    {
         id: "40 el producto se detecta en cada turno, no solo al confirmar",
         ambos: true,
         porque: "El lead se reparte a su asesor al entrar en seguimiento_humano, mucho antes de confirmar la cita. Sin deteccion temprana no hay producto y TODOS caen en la bandeja del admin, que es como si el reparto no existiera. producto_valores ya viajaba a Variables en cada turno; esto solo lo usa.",

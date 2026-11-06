@@ -26,6 +26,22 @@ test('«Marcar SQL» sigue oculto sin hora de corte: corregir CORS no cambia el 
     assert.ok(eligibility.indexOf('new_rule_not_active') < eligibility.indexOf('eligible: true'), 'la hora de corte se comprueba antes de ofrecer el botón');
 });
 
+test('los avisos del asistente van al negocio: sin correos configurados, a su dueño, y a Simplia solo si no tiene', () => {
+    // Hasta el 2026-11-06 «un lead solicita ayuda» y «una cita fue cancelada» de PRODESEG se iban a un Gmail de Simplia.
+    for (const flow of ['citas', 'reuniones']) {
+        const workflow = JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url), 'utf8'));
+        const lines = workflow.nodes.find((node) => node.name === 'Resolve Business').parameters.query.split('\n');
+        const select = (alias) => lines.find((line) => line.trimEnd().endsWith(`as ${alias},`));
+        for (const alias of ['error_email', 'doubts_email', 'cancellation_email']) {
+            const owner = select(alias).indexOf('public.organization_owner_email(oca.organization_id)');
+            assert.ok(owner > -1, `${flow}: ${alias} no usa al dueño`);
+            assert.ok(owner > select(alias).indexOf(`ons.${alias}`), `${flow}: ${alias}: lo que configuró el negocio va primero`);
+            assert.ok(owner < select(alias).indexOf('gmail.com'), `${flow}: ${alias}: Simplia solo si no hay dueño`);
+        }
+        assert.match(select('notification_email'), /public\.organization_owner_email/, `${flow}: en citas, el aviso de reserva no le llegaba a nadie`);
+    }
+});
+
 test('el primer turno se interpreta contra la P1 publicada, no contra palabras comerciales fijas', () => {
     assert.match(turnPolicy, /tree\.questions\.find\(\(item\) => item\.isRoot\)/);
     assert.match(turnPolicy, /if \(!state\) return \{ text: message, intent: "advance" \};/, 'una pregunta sin mostrar no llega al modelo');

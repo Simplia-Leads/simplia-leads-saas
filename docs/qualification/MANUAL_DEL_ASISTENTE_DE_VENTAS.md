@@ -243,9 +243,10 @@ su zona horaria.
   responde sin prometer que alguien coordinará, porque nadie fue avisado.
 - **El aviso siempre llega a alguien:** correo de dudas → correo de eventos → dueño del negocio.
   `notify_doubts = false` lo apaga a propósito.
-- **Los demás avisos dependen de que el negocio configure sus correos.** Si no lo hizo, «un lead
-  solicita ayuda», «una cita fue cancelada» y «necesita revisión manual» se van a una dirección de
-  Simplia, no al negocio (`Resolve Business`). Por eso conviene configurarlos al conectar el buzón.
+- **Los demás avisos también le llegan al negocio:** «un lead solicita ayuda», «una cita fue
+  cancelada», «necesita revisión manual» y el de reserva van a los correos que configuró en Ajustes →
+  Notificaciones y, si no lo hizo, a su dueño (`public.organization_owner_email`). Solo salen si tiene
+  un buzón conectado.
 - Mientras está derivado, el asistente no inventa requisitos, documentos ni plazos.
 - Tras responder una duda sin paso pendiente, el asistente invita una vez a agendar.
   El asistente es vendedor: nunca deja morir la conversación.

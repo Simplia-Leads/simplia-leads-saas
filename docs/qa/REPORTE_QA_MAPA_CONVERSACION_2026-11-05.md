@@ -8,7 +8,7 @@
 | Clave | Clave de QA del dueño, por puntero en el Vault. Restaurada y comprobada por hash |
 | Costo real | **$0.14** en el chat del asistente, más unos centavos del clasificador del motor. La clave rechazada costó $0 |
 | Commits | `2abc338`, `966bcd7`, `2ff8e7b` y el de este cierre |
-| Desplegado | `qualification-runtime-api` v44, citas 194 nodos, reuniones 196, migración `20261105170000` |
+| Desplegado | `qualification-runtime-api` v44, citas 194 nodos, reuniones 196, migraciones `20261105170000` y `20261106120000` |
 | Evidencia | [`evidencia_mapa_conversacion_2026-11-05/qa_chat/`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/) |
 | Causas y cambios | [`N8N_WORKFLOW.md` §79](../../N8N_WORKFLOW.md) |
 
@@ -19,7 +19,7 @@
 - **Encontró cinco fallos que ninguna prueba sin modelo podía ver.** Los cinco están corregidos y comprobados en vivo.
 - **Una clave rechazada ya no deja al cliente sin respuesta.** Una disculpa en lenguaje simple, incidente con la clave enmascarada, aviso en la app y alerta a Simplia. También con un audio.
 - **La ficha del lead, la lista y el enlace de los correos funcionan en la app desplegada.** Son los puntos de las fotos que mandó el dueño.
-- **Salió un problema real de PRODESEG:** sus avisos de dudas, cancelaciones y errores iban al Gmail de una persona de Simplia, no a ellos. Corregido.
+- **Salió un problema real de PRODESEG:** sus avisos de dudas, cancelaciones y errores iban al Gmail de una persona de Simplia, no a ellos. Corregido, también para cualquier otro negocio sin correos configurados.
 - **Quedan cuatro cosas en manos del dueño.** Ver [Lo que queda](#lo-que-queda).
 
 ## Qué se probó
@@ -154,9 +154,11 @@ Corrige lo que se dijo antes («la lentitud la causaron las lecturas de ejecucio
 
 Quitar el reintento podría dejar un mensaje sin enviar, y en Cloud no se ha visto, así que no se cambió.
 
-**3. Sin correos configurados, tres avisos se van a Simplia, no al negocio.** `Resolve Business` usa `coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')`, y lo mismo para dudas y errores. PRODESEG no tenía fila en `organization_notification_settings`, así que «un lead solicita ayuda», «una cita fue cancelada» y «necesita revisión manual» salían de su buzón hacia ese Gmail. Los avisos de reserva sí le llegaban, porque usan el organizador del evento.
+**3. Sin correos configurados, tres avisos se iban a Simplia, no al negocio.** `Resolve Business` usaba `coalesce(ons.cancellation_email, ons.bot_events_email, 'justin.gomezcoello@gmail.com')`, y lo mismo para dudas y errores. PRODESEG no tenía fila en `organization_notification_settings`, así que «un lead solicita ayuda», «una cita fue cancelada» y «necesita revisión manual» salían de su buzón hacia ese Gmail. Los avisos de reserva sí le llegaban, porque usan el organizador del evento.
 
-**Corregido para PRODESEG:** los cuatro correos apuntan a su dueño, `jorge.andrade@prodeseg.com`, sin pisar nada, y él puede cambiarlos en Ajustes → Notificaciones. Ningún otro negocio con buzón conectado tiene ese hueco. **Queda para el próximo negocio:** lo correcto es que ese respaldo sea el dueño, como ya hace `qualification-handoff-dispatcher`. No se tocó esta noche porque `Resolve Business` corre en cada mensaje de todos los negocios.
+**Corregido para PRODESEG:** los cuatro correos apuntan a su dueño, `jorge.andrade@prodeseg.com`, sin pisar nada, y él puede cambiarlos en Ajustes → Notificaciones.
+
+**Corregido para todos el 2026-11-06, con el visto bueno del dueño:** ahora el orden es lo que configuró el negocio, su dueño, y Simplia solo si no tuviera ninguno, para que el aviso no se pierda. También cubre el aviso de reserva en citas, que sin esa configuración no le llegaba a nadie. Como ese nodo corre en cada mensaje de todos los negocios, se comprobó antes de desplegar: la consulta vieja y la nueva, con los datos reales de los 6 negocios en los dos flujos, solo cambian donde debían ([`respaldo_correos_consulta.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/respaldo_correos_consulta.txt)). Después, un «hola» real en citas y reuniones, sin modelo, llevó al dueño a los cuatro avisos ([`respaldo_correos_en_vivo.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/respaldo_correos_en_vivo.txt)).
 
 **4. `get_dashboard_freshness_evidence` responde 500 bajo carga alta** (timeout de la consulta). El panel se queda en «cargando» y por eso la primera revisión de la app falló. Sin carga pasa.
 
@@ -175,6 +177,7 @@ Quitar el reintento podría dejar un mensaje sin enviar, y en Cloud no se ha vis
 | Reunión completa por el chat | M31 y M32. Fallos 4 y 5 comprobados | Hecho |
 | Reunión de prueba del 19-nov | Seguía en el calendario de Prodeseg Test. Borrada por su `meeting_id`, avisando al invitado. Las del 5 y el 12-nov ya no estaban | Hecho: [`calendario_eventos.txt`](./evidencia_mapa_conversacion_2026-11-05/qa_chat/calendario_eventos.txt) |
 | Correos de PRODESEG | Ver hallazgo 3 | Hecho con el correo del dueño. Falta avisarle |
+| Correo de respaldo de todos los negocios | Ver hallazgo 3 | Hecho el 2026-11-06 |
 | Servidor | Ver hallazgo 1 | No se mueve por ahora |
 | «Marcar SQL» | Corregido el CORS (v44): ya no hay error en la consola al abrir un historial. El botón sigue oculto | Falta decidir: ver abajo |
 | Filas de QA en el Vault | El borrado fue rechazado dos veces desde la sesión | Lo hace el dueño |
@@ -201,7 +204,7 @@ Todo esto lo hace el dueño:
 3. **Rotar el token de Chatwoot de PRODESEG y el de Prodeseg Test,** en este orden y seguido: renovarlo en Chatwoot (perfil → token de acceso) y pegarlo en `/admin` → Empresas → Suscripciones → el negocio → «Conexión de Chatwoot».
 4. **Avisarle a Jorge** que desde ahora recibe esos avisos, y que los cambia en Ajustes → Notificaciones.
 
-**Dos decisiones, sin apuro:** si «Marcar SQL» se activa, lo que significa cambiar la regla de cobro de ese negocio, y si el respaldo de correos pasa a ser el dueño para todos los negocios.
+**Una decisión, sin apuro:** si «Marcar SQL» se activa, lo que significa cambiar la regla de cobro de ese negocio.
 
 ## Costo
 
