@@ -143,7 +143,6 @@ create new appointment → META_CAPI_GATE
 
 | Qué | Efecto | Estado |
 |---|---|---|
-| **Texto de `Answer 5`** | Quien manda solo un enlace o una mención recibe un mensaje fijo que termina en «¡Hasta pronto!» y no retoma el paso pendiente | Sin cambiar |
 | **Sticky notes con información antigua** | Solo confunden al leer el lienzo. No se editan por automatización | Aceptado |
 | **`Wait` y tiempos de n8n** | Unos 26 s de cada respuesta están repartidos entre nodos, sin un solo cuello de botella | Manual §20 |
 

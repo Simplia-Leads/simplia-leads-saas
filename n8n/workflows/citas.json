@@ -3312,7 +3312,7 @@
               }
             ]
           },
-          "jsonBody": "={\n  \"content\": \"¡Hola!\\nMuchas gracias por compartir su contenido con nosotros y por tenernos en cuenta.\\nEstamos listos para apoyarle en todo lo que pueda necesitar.\\n¡Hasta pronto!\",\n  \"message_type\": \"outgoing\",\n  \"private\": false\n}",
+          "jsonBody": "={\n  \"content\": \"Gracias por compartirlo. Por aquí no puedo abrir enlaces ni historias.\\nCuénteme en un mensaje qué necesita y con gusto le ayudo.\",\n  \"message_type\": \"outgoing\",\n  \"private\": false\n}",
           "method": "POST",
           "options": {},
           "sendBody": true,
@@ -7399,26 +7399,14 @@
     "workflowId": "AxLLw9gXslVlv4Mn",
     "workflowPublishHistory": [
       {
-        "event": "deactivated",
-        "id": 1819,
-        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
-        "workflowId": "AxLLw9gXslVlv4Mn"
-      },
-      {
         "event": "activated",
-        "id": 1820,
-        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
-        "workflowId": "AxLLw9gXslVlv4Mn"
-      },
-      {
-        "event": "activated",
-        "id": 1810,
+        "id": 1826,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "AxLLw9gXslVlv4Mn"
       }
     ]
   },
-  "activeVersionId": "4cd7b9f2-2892-450b-a701-bdba1aa663db",
+  "activeVersionId": "1608ce29-966b-4966-a220-83e3528f07e5",
   "connections": {
     "Agent?": {
       "main": [
@@ -10733,7 +10721,7 @@
             }
           ]
         },
-        "jsonBody": "={\n  \"content\": \"¡Hola!\\nMuchas gracias por compartir su contenido con nosotros y por tenernos en cuenta.\\nEstamos listos para apoyarle en todo lo que pueda necesitar.\\n¡Hasta pronto!\",\n  \"message_type\": \"outgoing\",\n  \"private\": false\n}",
+        "jsonBody": "={\n  \"content\": \"Gracias por compartirlo. Por aquí no puedo abrir enlaces ni historias.\\nCuénteme en un mensaje qué necesita y con gusto le ayudo.\",\n  \"message_type\": \"outgoing\",\n  \"private\": false\n}",
         "method": "POST",
         "options": {},
         "sendBody": true,
@@ -15027,5 +15015,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 274
+  "versionCounter": 275
 }

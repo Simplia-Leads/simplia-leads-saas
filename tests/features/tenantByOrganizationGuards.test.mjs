@@ -125,5 +125,7 @@ for (const flow of ["citas", "reuniones"]) {
 
     test(`${flow}: quien manda un enlace o menciona en una historia recibe respuesta`, () => {
         assert.notEqual(node("Answer 5").disabled, true);
+        assert.doesNotMatch(node("Answer 5").parameters.jsonBody, /Hasta pronto/, "un enlace a mitad de conversación no es una despedida");
+        assert.match(node("Answer 5").parameters.jsonBody, /Cuénteme en un mensaje qué necesita/);
     });
 }

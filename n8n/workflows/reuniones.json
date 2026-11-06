@@ -2798,7 +2798,7 @@
               }
             ]
           },
-          "jsonBody": "={\n  \"content\": \"¡Hola!\\nMuchas gracias por compartir su contenido con nosotros y por tenernos en cuenta.\\nEstamos listos para apoyarle en todo lo que pueda necesitar.\\n¡Hasta pronto!\",\n  \"message_type\": \"outgoing\",\n  \"private\": false\n}",
+          "jsonBody": "={\n  \"content\": \"Gracias por compartirlo. Por aquí no puedo abrir enlaces ni historias.\\nCuénteme en un mensaje qué necesita y con gusto le ayudo.\",\n  \"message_type\": \"outgoing\",\n  \"private\": false\n}",
           "method": "POST",
           "options": {},
           "sendBody": true,
@@ -7222,13 +7222,13 @@
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 1822,
+        "id": 1828,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "wPpki2jnvFZNInw3"
       }
     ]
   },
-  "activeVersionId": "3e766e0c-8cdf-48ed-a563-57af87c4ff54",
+  "activeVersionId": "aeea84cc-4bea-4ed1-9574-49cf6b1aa431",
   "connections": {
     "Agent?": {
       "main": [
@@ -10029,7 +10029,7 @@
             }
           ]
         },
-        "jsonBody": "={\n  \"content\": \"¡Hola!\\nMuchas gracias por compartir su contenido con nosotros y por tenernos en cuenta.\\nEstamos listos para apoyarle en todo lo que pueda necesitar.\\n¡Hasta pronto!\",\n  \"message_type\": \"outgoing\",\n  \"private\": false\n}",
+        "jsonBody": "={\n  \"content\": \"Gracias por compartirlo. Por aquí no puedo abrir enlaces ni historias.\\nCuénteme en un mensaje qué necesita y con gusto le ayudo.\",\n  \"message_type\": \"outgoing\",\n  \"private\": false\n}",
         "method": "POST",
         "options": {},
         "sendBody": true,
@@ -14667,5 +14667,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 312
+  "versionCounter": 313
 }

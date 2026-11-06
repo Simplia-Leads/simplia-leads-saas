@@ -118,6 +118,7 @@ se repite.
 - **«Quiero cancelar mi cita» no se lee como pedir una cita.** Con reserva, la gestiona el
   asistente normal. Sin reserva, avisa que no ve ninguna y sigue con el paso pendiente.
 - Sin coincidencia en una pregunta **bloqueante**, no se avanza a agendar.
+- **Un mensaje que es solo un enlace o una mención en una historia** recibe «Por aquí no puedo abrir enlaces ni historias. Cuénteme en un mensaje qué necesita…», sin modelo. El siguiente mensaje sigue donde iba.
 - **Cambiar de idea (2026-11-05).** Si el cliente dice «mejor», «prefiero», «busco» o
   «quiero» más el nombre completo de otra opción de una pregunta ya respondida, la ruta lo
   sigue, también mientras da sus datos: «Perfecto, cambiamos a …», hace las preguntas de
