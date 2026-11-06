@@ -95,7 +95,7 @@ La clave debe llevar el negocio, porque en Chatwoot el número de conversación 
 {{ project_id }}::{{ conversation_id }}
 ```
 
-**Abierto (2026-11-06):** `citas` usa esa clave, pero **`reuniones` usa solo `conversation_id`**. Ver §6.
+Los dos flujos la usan, y la regla `3` de `verify:n8n` lo vigila. Reuniones usó solo `conversation_id` hasta el 2026-11-06 (`scripts/n8n_reuniones_redis_answer5_2026-11-06.mjs`).
 
 ---
 
@@ -143,8 +143,7 @@ create new appointment → META_CAPI_GATE
 
 | Qué | Efecto | Estado |
 |---|---|---|
-| **Clave de Redis sin negocio en `reuniones`** (§3) | Dos negocios de reuniones con el mismo número de conversación, dentro de la misma espera, mezclarían sus mensajes | Encontrado el 2026-11-06, sin corregir |
-| **`Answer 5` deshabilitado en `reuniones`** | Quien manda un enlace o menciona en una historia no recibe respuesta. En `citas` sí la recibe | Encontrado el 2026-11-06, sin corregir |
+| **Texto de `Answer 5`** | Quien manda solo un enlace o una mención recibe un mensaje fijo que termina en «¡Hasta pronto!» y no retoma el paso pendiente | Sin cambiar |
 | **Sticky notes con información antigua** | Solo confunden al leer el lienzo. No se editan por automatización | Aceptado |
 | **`Wait` y tiempos de n8n** | Unos 26 s de cada respuesta están repartidos entre nodos, sin un solo cuello de botella | Manual §20 |
 

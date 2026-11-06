@@ -375,4 +375,13 @@ const ubicacionProdtest = {
   ],
 };
 
-export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100 };
+// Un mensaje que es solo un enlace termina en Answer 5, sin llamar al modelo, y pasa por el buffer de Redis.
+const enlaceProdtest = {
+  chatwoot: prodtest.chatwoot,
+  stopOnEffect: true,
+  scenarios: [
+    { id: 'E01', name: 'Solo un enlace', script: ['https://example.com/mi-poliza'], expect: 'Responde con Answer 5, sin modelo.' },
+  ],
+};
+
+export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, enlaceProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100 };

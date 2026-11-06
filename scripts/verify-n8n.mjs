@@ -563,6 +563,14 @@ const REGLAS = [
         },
     },
     {
+        id: "3 el buffer de Redis lleva el negocio y un enlace recibe respuesta",
+        ambos: true,
+        porque: "Chatwoot numera las conversaciones por cuenta: sin project_id en la clave, dos negocios comparten buffer y uno puede responder lo que escribió el cliente del otro. Reuniones estuvo así, y además con Answer 5 apagado.",
+        check: (w) => [["Save", "list"], ["Get_Messages", "key"], ["Delete storage", "key"]]
+            .every(([name, field]) => (nodo(w, name).parameters[field] ?? "").includes("project_id + '::'"))
+            && nodo(w, "Answer 5").disabled !== true,
+    },
+    {
         id: "79 el asistente no afirma lo que el negocio no dijo, y el emoji no cae en una opción",
         ambos: true,
         porque: "En PRODESEG real dijo «no cuenta con sedes físicas», «pueden incluir coberturas relacionadas con maternidad» y puso «• Quiero asesoría 💡». Ningún fallo técnico: n8n reportaba success.",

@@ -9,6 +9,7 @@ Documento de referencia completo: qué es este proyecto, cómo está construido,
 - **El asistente sigue el flujo que configura cada negocio** y solo afirma lo que el negocio le dio: dirección, precios y coberturas. La plataforma de la reunión sale de su calendario (§52, `docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md`).
 - **Lo que recopila se ve en la app:** ficha y recorrido del lead en las tres ventanas de conversación, y «Leads para atender» en Seguimiento.
 - **Avisos:** van a los correos que configura el negocio; sin ellos, a su dueño.
+- **Buffer de mensajes:** la clave de Redis lleva el negocio en citas y reuniones, y un mensaje que es solo un enlace recibe respuesta en los dos (`N8N_WORKFLOW.md` §3).
 - **Negocios por versión y motor:** manual, §12. PRODESEG (real) tiene 0 productos cargados.
 - **Tiempo de respuesta:** con 20 s de espera, mediana de 35 s en PRODESEG (2026-11-06). n8n comparte servidor con los Chatwoot de prueba: `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14.
 

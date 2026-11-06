@@ -2267,7 +2267,7 @@
         "name": "Get_Messages",
         "onError": "continueErrorOutput",
         "parameters": {
-          "key": "={{ $('Variables').first().json.conversation_id }}",
+          "key": "={{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}",
           "operation": "get",
           "options": {},
           "propertyName": "Mensajes"
@@ -2602,7 +2602,7 @@
         "name": "Save",
         "onError": "continueErrorOutput",
         "parameters": {
-          "list": "={{ $('Variables').first().json.conversation_id }}",
+          "list": "={{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}",
           "messageData": "={{ $json.text }}",
           "operation": "push",
           "tail": true
@@ -2659,7 +2659,7 @@
         "name": "Delete storage",
         "onError": "continueErrorOutput",
         "parameters": {
-          "key": "={{ $('Variables').first().json.conversation_id }}",
+          "key": "={{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}",
           "operation": "delete"
         },
         "position": [
@@ -2786,7 +2786,6 @@
         "typeVersion": 2.3
       },
       {
-        "disabled": true,
         "executeOnce": true,
         "id": "7174d5e6-da4d-49a0-8302-8363ea16d56d",
         "name": "Answer 5",
@@ -7223,13 +7222,13 @@
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 1812,
+        "id": 1822,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "wPpki2jnvFZNInw3"
       }
     ]
   },
-  "activeVersionId": "ed4f566e-b4ba-4bb2-9d26-3e07be2b4c8c",
+  "activeVersionId": "3e766e0c-8cdf-48ed-a563-57af87c4ff54",
   "connections": {
     "Agent?": {
       "main": [
@@ -9499,7 +9498,7 @@
       "name": "Get_Messages",
       "onError": "continueErrorOutput",
       "parameters": {
-        "key": "={{ $('Variables').first().json.conversation_id }}",
+        "key": "={{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}",
         "operation": "get",
         "options": {},
         "propertyName": "Mensajes"
@@ -9834,7 +9833,7 @@
       "name": "Save",
       "onError": "continueErrorOutput",
       "parameters": {
-        "list": "={{ $('Variables').first().json.conversation_id }}",
+        "list": "={{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}",
         "messageData": "={{ $json.text }}",
         "operation": "push",
         "tail": true
@@ -9891,7 +9890,7 @@
       "name": "Delete storage",
       "onError": "continueErrorOutput",
       "parameters": {
-        "key": "={{ $('Variables').first().json.conversation_id }}",
+        "key": "={{ $('Variables').first().json.project_id + '::' + $('Variables').first().json.conversation_id.toString() }}",
         "operation": "delete"
       },
       "position": [
@@ -10018,7 +10017,6 @@
       "typeVersion": 2.3
     },
     {
-      "disabled": true,
       "executeOnce": true,
       "id": "7174d5e6-da4d-49a0-8302-8363ea16d56d",
       "name": "Answer 5",
@@ -14669,5 +14667,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 311
+  "versionCounter": 312
 }

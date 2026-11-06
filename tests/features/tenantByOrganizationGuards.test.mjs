@@ -111,3 +111,19 @@ test("nadie lee la vista legacy cw.commercial_audit_events", () => {
         .map(({ file }) => file);
     assert.deepEqual(offenders, []);
 });
+
+for (const flow of ["citas", "reuniones"]) {
+    const workflow = JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url), "utf8"));
+    const node = (name) => workflow.nodes.find((item) => item.name === name);
+
+    // Chatwoot numera las conversaciones por cuenta: sin el negocio en la clave, dos negocios comparten el buffer de mensajes.
+    test(`${flow}: la clave de Redis lleva el negocio`, () => {
+        for (const [name, field] of [["Save", "list"], ["Get_Messages", "key"], ["Delete storage", "key"]]) {
+            assert.match(node(name).parameters[field], /project_id \+ '::' \+ .*conversation_id/, name);
+        }
+    });
+
+    test(`${flow}: quien manda un enlace o menciona en una historia recibe respuesta`, () => {
+        assert.notEqual(node("Answer 5").disabled, true);
+    });
+}

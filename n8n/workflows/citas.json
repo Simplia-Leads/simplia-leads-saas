@@ -7399,6 +7399,18 @@
     "workflowId": "AxLLw9gXslVlv4Mn",
     "workflowPublishHistory": [
       {
+        "event": "deactivated",
+        "id": 1819,
+        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
+        "workflowId": "AxLLw9gXslVlv4Mn"
+      },
+      {
+        "event": "activated",
+        "id": 1820,
+        "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
+        "workflowId": "AxLLw9gXslVlv4Mn"
+      },
+      {
         "event": "activated",
         "id": 1810,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
