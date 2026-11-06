@@ -336,6 +336,13 @@ for (const flow of ['citas', 'reuniones']) {
         assert.match(booking, new RegExp(`¿Desea que revisemos los horarios disponibles para coordinar una ${noun}\\?$`),
             'si ya calificó, la continuación debe avanzar a horarios');
 
+        // QA por el chat, 2026-11-05: tras listar los horarios preguntaba «¿Desea que revisemos los horarios disponibles?».
+        const withSlots = await parse('📅 Viernes 06/11/2026\n• 09:00\n• 10:00\n📅 Lunes 09/11/2026\n• 09:00\nSi prefiere otro día u hora, dígamelo y lo reviso.', {
+            stage: 'enforce', action: 'ready_to_book', status: 'qualified', objective,
+        });
+        assert.match(withSlots, new RegExp(`¿Cuál horario prefiere para su ${noun}\\?$`));
+        assert.doesNotMatch(withSlots, /revisemos los horarios/);
+
         const alreadyContinues = await parse('Perfecto. ¿Qué opción prefiere?', {
             stage: 'off', action: 'disabled', objective,
         });

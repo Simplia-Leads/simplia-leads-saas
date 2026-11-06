@@ -721,6 +721,19 @@ for (const flow of FLOWS) {
         assert.equal(topic.request.state.attempts, 0);
     });
 
+    test(`${flow}: «para mí» dicho al empezar no se vuelve a preguntar`, async () => {
+        // QA por el chat, 2026-11-05, conversación 99 de Prodeseg Test: lo dijo en el primer mensaje y se lo preguntaron igual.
+        const fixture = loadFixture('real/prodeseg-test');
+        for (const text of ['quiero cotizar un seguro médico para mí', 'quiero cotizar un seguro médico para mi']) {
+            assert.equal((await createConversation({ fixture, flow }).send(text)).nodeKey, 'pregunta_6', text);
+        }
+        // «para mi esposa» es otra persona, y la opción correcta la tiene que elegir el cliente.
+        for (const text of ['quiero cotizar un seguro médico para mi esposa', 'quiero cotizar un seguro médico para mí y mi esposa',
+            'no quiero un seguro médico para mí']) {
+            assert.notEqual((await createConversation({ fixture, flow }).send(text)).nodeKey, 'pregunta_6', text);
+        }
+    });
+
     test(`${flow}: la oferta de una persona solo vale para el mensaje siguiente`, async () => {
         const accepted = createConversation({ fixture: prodeseg, flow, model: models.none });
         await accepted.send('Quiero una cotización');

@@ -107,6 +107,9 @@ for (const flow of workflows) {
     }
     assert(nodes.get('BOT_BUILD_REQUEST').parameters.jsCode.includes('knownFieldsLine'),
         `${flow}: already captured fields must reach the model without being requested again`);
+    // QA por el chat, 2026-11-05: con los datos opcionales omitidos, el modelo igual decía «aún necesito».
+    assert.match(nodes.get('BOT_BUILD_REQUEST').parameters.jsCode, /No uses PLANTILLA_DATOS_INCOMPLETOS ni PLANTILLA_DATOS_REUNION_INCOMPLETOS/,
+        `${flow}: with the data complete, the model must not use the missing-data templates`);
     assert(!workflow.nodes.some((node) => node.parameters?.jsCode?.includes('$env.BOT_RUNTIME_SECRET')));
     assert.deepEqual(outgoing('QUALIFYING_ENFORCE_GATE'), ['QUALIFICATION_RUNTIME_ADVANCE']);
     assert.deepEqual(incoming('BOT_BUILD_REQUEST'), ['QUALIFICATION_OFFER_GATE']);

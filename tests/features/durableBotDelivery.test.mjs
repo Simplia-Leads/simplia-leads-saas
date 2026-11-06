@@ -59,8 +59,29 @@ test("citas y reuniones ignoran el webhook directo cuando el negocio ya usa la c
         );
         assert.equal(
             workflow.connections.DURABLE_DELIVERY_SOURCE.main[0][0].node,
-            "Variables",
+            "BOT_DELIVERY_CLAIM",
         );
+    }
+});
+
+test("un reintento de la cola no procesa dos veces el mismo mensaje", async () => {
+    // QA por el chat, 2026-11-05: n8n tardó más de 15 s en aceptar, la cola reintentó y el cliente recibió dos respuestas.
+    const migration = await read("supabase/migrations/20261105170000_bot_event_execution_claim.sql");
+    assert.match(migration, /execution_claimed_at is null/);
+    assert.match(migration, /revoke all on function public\.claim_bot_event_execution\(text\) from public, anon, authenticated/);
+    for (const name of ["citas", "reuniones"]) {
+        const workflow = JSON.parse(await read(`n8n/workflows/${name}.json`));
+        const claim = workflow.nodes.find((node) => node.name === "BOT_DELIVERY_CLAIM");
+        assert.match(claim.parameters.query, /public\.claim_bot_event_execution\(\$1::text\)/);
+        assert.match(claim.parameters.options.queryReplacement, /x-simplia-delivery-id/);
+        // Si la marca falla, el mensaje pasa: un duplicado es mejor que un cliente sin respuesta.
+        assert.equal(claim.onError, "continueRegularOutput");
+        assert.equal(workflow.connections.BOT_DELIVERY_CLAIM.main[0][0].node, "BOT_DELIVERY_FIRST_TIME");
+        assert.equal(workflow.connections.BOT_DELIVERY_FIRST_TIME.main[0][0].node, "Variables");
+        assert.equal((workflow.connections.BOT_DELIVERY_FIRST_TIME.main[1] ?? []).length, 0, "un duplicado termina aquí, sin responder");
+        const gate = workflow.nodes.find((node) => node.name === "BOT_DELIVERY_FIRST_TIME");
+        const condition = gate.parameters.conditions.conditions[0];
+        assert.equal(condition.leftValue, "={{ $json.first_time !== false }}");
     }
 });
 

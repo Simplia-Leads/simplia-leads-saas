@@ -169,7 +169,16 @@ const NON_NAME_WORDS = new Set([
     "servicio", "servicios", "por", "favor", "para", "con", "un", "una", "uno", "mi", "me", "es", "esta",
     "estoy", "hablar", "persona", "agendar", "cita", "reunion", "interesa", "interesado", "interesada",
     "nada", "prefiero", "omitir", "aplica", "otro", "otra", "ustedes", "empresa", "hacen", "venden",
+    // Lo que se responde pensando en agendar: «el primer horario disponible» quedó guardado como nombre (QA por el chat,
+    // 2026-11-05). Sin «domingo», «segundo», «julio» ni «abril», que sí son nombres.
+    "horario", "horarios", "hora", "horas", "disponible", "disponibles", "primer", "primero", "primera", "ultimo", "ultima",
+    "siguiente", "proximo", "proxima", "fecha", "fechas", "opcion", "opciones", "turno", "semana", "hoy", "ayer", "manana", "tarde",
+    "temprano", "pronto", "ahora", "luego", "despues", "antes", "cuando", "puedan", "pueda", "tengan", "tenga", "cualquier", "cualquiera",
+    "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "a", "al", "en", "lo",
 ]);
+
+// «La Torre Ana» es un apellido; «el más barato» y «los dos» no. Un artículo al empezar solo vale seguido de una mayúscula.
+const ARTICLES = new Set(["el", "la", "los", "las"]);
 
 /**
  * Extracts a full name ("me llamo Ana Pérez" → "Ana Pérez"). Returns null when
@@ -186,6 +195,7 @@ export const extractPersonName = (message: string): { name: string | null; singl
         return { name: null, singleName: false };
     }
     if (words.some((word) => NON_NAME_WORDS.has(fold(word)))) return { name: null, singleName: false };
+    if (ARTICLES.has(fold(words[0])) && !/^\p{Lu}/u.test(words[1] ?? "")) return { name: null, singleName: false };
     if (words.length === 1) return { name: null, singleName: words[0].length >= 2 };
     return { name: words.join(" "), singleName: false };
 };

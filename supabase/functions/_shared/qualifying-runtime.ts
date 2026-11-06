@@ -312,9 +312,14 @@ export const matchMentionedOptionKey = (question: QualifyingQuestion, text: stri
     const tokens = fold(text).split(" ").filter(Boolean);
     if (tokens.some((token) => NEGATIONS.has(token))) return null;
     const meaningful = tokens.filter((token) => !GENERIC_TOKENS.has(token) && token.length >= 3);
-    if (!meaningful.length || meaningful.length > 8) return null;
+    if (meaningful.length > 8) return null;
     const hits = orderedOptions(question).filter((option) => {
         const label = coreTokens(option.label);
+        // A label made only of generic words ("Para mí") has nothing to compare word by word: it counts only if the message
+        // ends exactly like that. "para mi esposa" is someone else. One word ("Sí") never: any sentence can end that way.
+        if (label.length >= 2 && label.every((token) => GENERIC_TOKENS.has(token))) {
+            return tokens.slice(-label.length).join(" ") === label.join(" ");
+        }
         if (label.some((token) => NEGATIONS.has(token) || CATCH_ALL_TOKENS.has(token) || GENERIC_TOKENS.has(token))) return false;
         return label.length > 0 && label.every((token) => meaningful.some((answer) => tokenMatches(answer, token)));
     });

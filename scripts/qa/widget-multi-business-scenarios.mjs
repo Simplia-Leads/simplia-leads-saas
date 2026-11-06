@@ -296,6 +296,10 @@ const mapaTest3 = {
     { id: 'M11', name: 'Sin preguntas filtro: agenda y cancela',
       script: ['hola', '¿qué venden?', 'quiero agendar', 'Ana Pérez', 'el primer horario disponible', 'sí, confirmo', 'quiero cancelar mi cita', '1'],
       expect: 'Lista el catálogo real, pide los datos tras el deseo, agenda (fila en scheduled_appointments) y cancela.' },
+    // Lo que M11 no llegó a correr: Chatwoot respondió 500 y abortó el caso tras los dos primeros turnos.
+    { id: 'M11b', name: 'Sin preguntas filtro: agenda con un horario concreto y cancela',
+      script: ['quiero agendar', 'Ana Pérez', 'el lunes 9 de noviembre a las 10:00', 'sí', 'quiero cancelar mi cita', '1'],
+      expect: 'Pide los datos, agenda (fila en scheduled_appointments) y cancela con la lista real.' },
     { id: 'M12', name: 'Cancelar sin tener reserva', script: ['quiero cancelar mi cita'],
       expect: 'Dice que no ve reservas y sigue. No entra a agendar.' },
     { id: 'M13', name: 'Objeción y no interés', script: ['hola', 'está muy caro', 'no me interesa'],

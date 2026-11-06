@@ -8,7 +8,7 @@ const jiti = createJiti(import.meta.url);
 const engine = jiti('../../supabase/functions/_shared/qualifying-runtime.ts');
 const { chatModelParams, resolveBotModel, DEFAULT_BOT_MODEL } = jiti('../../supabase/functions/_shared/bot-model.ts');
 const { handoffLabels, handoffAskedForPerson, resolveHandoffRecipient } = jiti('../../supabase/functions/_shared/handoff-email.ts');
-const { withoutChannelCommand, classifyFirstMessage } = jiti('../../supabase/functions/_shared/qualification-intent.ts');
+const { withoutChannelCommand, classifyFirstMessage, extractPersonName } = jiti('../../supabase/functions/_shared/qualification-intent.ts');
 const { collectQualifyingWarnings } = jiti('../../src/domain/bre/qualifyingWarnings.ts');
 
 const { classifyVisitorMessage, extractHeldValues } = jiti('../../supabase/functions/_shared/visitor-message.ts');
@@ -16,6 +16,21 @@ const { classifyGlobalConversationIntent, declinesPerson, managesBooking, stands
 
 const prodeseg = loadFixture('real/prodeseg').tree;
 const seguroCotizacion = prodeseg.questions.find((item) => item.nodeKey === 'seguro_cotizacion');
+
+test('lo que se responde pensando en agendar no se guarda como nombre', () => {
+    // QA por el chat, 2026-11-05: «el primer horario disponible» quedó como nombre y el cliente leyó «¡Recuerde El!».
+    for (const text of ['el primer horario disponible', 'El primer horario disponible', 'primer horario disponible', 'cualquier horario',
+        'lo antes posible', 'en la tarde', 'el viernes', 'viernes en la mañana', 'la primera opción', 'La primera', 'el que tengan', 'a las diez',
+        'mañana temprano', 'cuando puedan']) {
+        assert.equal(extractPersonName(text).name, null, text);
+    }
+    for (const [text, expected] of [['Ana Pérez', 'Ana Pérez'], ['jaime cevallos', 'jaime cevallos'], ['María de la Cruz', 'María de la Cruz'],
+        ['De la Torre Ana', 'De la Torre Ana'], ['Del Pozo Juan', 'Del Pozo Juan'], ['La Torre Ana', 'La Torre Ana'],
+        ['Juan de los Ángeles Pérez', 'Juan de los Ángeles Pérez'], ['Segundo Mora', 'Segundo Mora'], ['Julio Abril', 'Julio Abril'], ['Domingo Paz', 'Domingo Paz'],
+        ['me llamo Ana Pérez', 'Ana Pérez'], ['soy Luis Mora', 'Luis Mora']]) {
+        assert.equal(extractPersonName(text).name, expected, text);
+    }
+});
 
 test('classifyVisitorMessage distingue lo que no es una respuesta, sin modelo', () => {
     const cases = {

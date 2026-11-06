@@ -183,18 +183,22 @@ const REGLAS = [
         // Desde §64 la rama resuelta pasa primero por la compuerta de cobranza;
         // solo una suscripción operable llega a firma. Desde la entrega durable,
         // la firma pasa por DURABLE_DELIVERY_SOURCE antes de Variables para que
-        // un webhook directo legado no procese el mismo mensaje por segunda vez.
+        // un webhook directo legado no procese el mismo mensaje por segunda vez. Desde el 2026-11-05 pasa además por
+        // BOT_DELIVERY_CLAIM: un reintento de la cola tampoco.
         check: (w) => w.connections?.["Resolve Business"]?.main?.[0]?.[0]?.node === "BUSINESS_RESOLVED_GATE"
             && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[0]?.[0]?.node === "BILLING_AUTOMATION_ALLOWED"
             && w.connections?.BILLING_AUTOMATION_ALLOWED?.main?.[0]?.[0]?.node === "VERIFY_CHATWOOT_SIGNATURE"
             && w.connections?.BILLING_AUTOMATION_ALLOWED?.main?.[1]?.[0]?.node === "SUBSCRIPTION_AUTOMATION_BLOCKED"
             && w.connections?.VERIFY_CHATWOOT_SIGNATURE?.main?.[0]?.[0]?.node === "DURABLE_DELIVERY_SOURCE"
-            && w.connections?.DURABLE_DELIVERY_SOURCE?.main?.[0]?.[0]?.node === "Variables"
+            && w.connections?.DURABLE_DELIVERY_SOURCE?.main?.[0]?.[0]?.node === "BOT_DELIVERY_CLAIM"
+            && w.connections?.BOT_DELIVERY_CLAIM?.main?.[0]?.[0]?.node === "BOT_DELIVERY_FIRST_TIME"
+            && w.connections?.BOT_DELIVERY_FIRST_TIME?.main?.[0]?.[0]?.node === "Variables"
+            && (w.connections?.BOT_DELIVERY_FIRST_TIME?.main?.[1] ?? []).length === 0
             && (w.connections?.DURABLE_DELIVERY_SOURCE?.main?.[1] ?? []).length === 0
             && w.connections?.BUSINESS_RESOLVED_GATE?.main?.[1]?.[0]?.node === "UNRESOLVED_INCOMING?"
             && w.connections?.["UNRESOLVED_INCOMING?"]?.main?.[0]?.[0]?.node === "Webhook sin negocio identificable"
             && (w.connections?.["UNRESOLVED_INCOMING?"]?.main?.[1] ?? []).length === 0
-            && alimentadores(w, "Variables").every((origen) => origen === "DURABLE_DELIVERY_SOURCE"),
+            && alimentadores(w, "Variables").every((origen) => origen === "BOT_DELIVERY_FIRST_TIME"),
         detalle: (w) => `alimentan a Variables: ${alimentadores(w, "Variables").join(", ") || "nadie"}`,
     },
     {

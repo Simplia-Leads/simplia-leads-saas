@@ -75,9 +75,13 @@ suite.scenarios = suite.scenarios.map((scenario) => (scenario.keepDates ? scenar
 const { base, account, orgId, projectId, websiteToken: knownToken } = suite.chatwoot;
 const [{ token }] = await sql(`select public.get_organization_secret('${orgId}','chatwoot_api_token') token`);
 const admin = async (route) => {
-  const response = await fetch(`${base}/api/v1/accounts/${account}/${route}`, { headers: { api_access_token: token } });
-  if (!response.ok) throw new Error(`GET ${route}: ${response.status}`);
-  return response.json();
+  // Un Chatwoot pequeño responde 5xx de vez en cuando bajo carga: eso no debe abortar un caso a mitad de camino.
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await fetch(`${base}/api/v1/accounts/${account}/${route}`, { headers: { api_access_token: token } });
+    if (response.ok) return response.json();
+    if (response.status < 500 || attempt >= 5) throw new Error(`GET ${route}: ${response.status}`);
+    await sleep(3000 * attempt);
+  }
 };
 let websiteToken = knownToken;
 if (!websiteToken) {
