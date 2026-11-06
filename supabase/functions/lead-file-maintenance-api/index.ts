@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -18,6 +19,7 @@ serve(async (req) => {
     }
     const db = createClient(url, key, { auth: { persistSession: false } });
     const stats = { queued: 0, deleted: 0, reviewed: 0, rejected: 0, scannerUnavailable: false };
+    const beat = (ok: boolean, error?: string) => recordCronHeartbeat(db, "lead-file-maintenance", 30, ok, error, stats);
     try {
         const { data: queued, error: queueError } = await db.rpc("queue_expired_lead_files");
         if (queueError) throw queueError;
@@ -42,6 +44,7 @@ serve(async (req) => {
         const scannerToken = Deno.env.get("LEAD_FILE_SCANNER_TOKEN") || "";
         if (!scannerUrl || !scannerToken) {
             stats.scannerUnavailable = true;
+            await beat(true);
             return json({ ok: true, stats });
         }
         const { data: files, error: filesError } = await db.from("lead_request_files")
@@ -79,9 +82,11 @@ serve(async (req) => {
                 }
             } catch { /* Retried on the next run; quarantine is never treated as received. */ }
         }
+        await beat(true);
         return json({ ok: true, stats });
     } catch (error) {
         console.error("[lead-file-maintenance]", error instanceof Error ? error.name : "unknown");
+        await beat(false, error instanceof Error ? error.message : "Error desconocido");
         return json({ ok: false, error: "No se completó el mantenimiento.", stats }, 500);
     }
 });

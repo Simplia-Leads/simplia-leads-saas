@@ -59,6 +59,15 @@ El argumento para salir de n8n nunca fue el rendimiento, sino la seguridad del c
 
 **Si se avanza, por partes:** sacar a un servicio propio la resolución del negocio, el RAG y los efectos externos (correo, calendario, CAPI) detrás de una clave de idempotencia. n8n sigue orquestando el resto.
 
+## 5. Opciones
+
+| | **A. Seguir en n8n y ajustar** | **B. Sacar piezas a un servicio propio** | **C. Migrar todo a un backend propio** |
+|---|---|---|---|
+| Qué es | Mantener los flujos y aplicar los ajustes de §7 | RAG y efectos externos fuera, con idempotencia; n8n orquesta el resto | Reescribir los nodos con pruebas, staging y despliegue por negocio |
+| Esfuerzo | Días | Semanas | Meses |
+| Riesgo de la migración | Ninguno | Bajo y reversible por pieza | Alto |
+| Cuándo conviene | **Ahora** | Cuando se cumpla un umbral de §4 | Solo si un incidente por el flujo compartido cuesta más que reescribirlo |
+
 ## 7. Riesgos
 
 | Riesgo | Estado |
@@ -86,6 +95,28 @@ El argumento para salir de n8n nunca fue el rendimiento, sino la seguridad del c
 - Filas `pending` en `bot_event_deliveries` y su antigüedad.
 - Ejecuciones en `waiting` antiguas, y las `error` por día.
 - Crecimiento de la base de n8n.
+
+## 11. Proyección a 100 negocios
+
+**Cálculo, no medición,** con las cifras medidas en Railway el 2026-09-01. Hay que rehacerlo con los datos del servidor actual.
+
+**Supuesto:** unos 1 000 mensajes por día por negocio, unos 2.5 mensajes por turno y 15-20 % del volumen en la hora pico: unos 72 turnos por hora y negocio. Si los 100 coinciden, **unos 7 200 turnos por hora**.
+
+| | Cálculo | Resultado |
+|---|---|---|
+| Workers con espera > 65 s | 7 200 ÷ 1 500 | Unos 5 |
+| Workers con espera de 20 s | 7 200 ÷ 550 | Unos 13 |
+| Costo de referencia en Railway, con 5 workers | $7.35 de RAM por worker, más el resto | Unos $47-50 al mes |
+
+**Lo que cambia a esa escala:**
+
+1. Si el proceso principal cae, afecta a 100 negocios. La entrega durable evita perder mensajes, pero no la demora.
+2. La purga por defecto de n8n (10 000 ejecuciones) se alcanza en menos de 3 horas con unas 80 000 ejecuciones al día. Hay que subir `EXECUTIONS_DATA_PRUNE_MAX_COUNT` o purgar solo por edad.
+3. La idempotencia de §7 pasa a ser urgente, **antes** de escalar: un crash coincidirá con conversaciones reales.
+4. Chatwoot y OpenAI no son cuello compartido: cada negocio tiene los suyos.
+5. Una ráfaga de un negocio puede ocupar los slots de un worker. Se diseña si un negocio pasa del 30 % de las ejecuciones por hora.
+
+**Conclusión:** escalar n8n sigue siendo mecánico, resolviendo antes la idempotencia y sacando los Chatwoot de prueba del servidor.
 
 ## 12. Simplia Collect: ¿n8n compartido o separado?
 

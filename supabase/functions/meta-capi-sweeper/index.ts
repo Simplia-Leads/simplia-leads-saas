@@ -27,6 +27,7 @@ import {
 } from "../_shared/meta-capi-transport.ts";
 import { getMetaAccessToken } from "../_shared/meta-secrets.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
@@ -469,6 +470,8 @@ const sweepKind = async (
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+    // Solo el barrido completo deja latido: ni un negocio suelto ni un dryRun prueban que el cron corre.
+    let cronBeat: ((ok: boolean, error?: string | null, result?: unknown) => Promise<void>) | null = null;
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -488,9 +491,11 @@ serve(async (req) => {
             200,
         );
         const dryRun = body.dryRun === true || body.dry_run === true;
+        if (!organizationId && !dryRun) cronBeat = (ok, error, result) => recordCronHeartbeat(supabase, "meta-capi-sweeper", 15, ok, error, result);
 
         const configs = await readEnabledConfigs(supabase, organizationId);
         if (configs.length === 0) {
+            await cronBeat?.(true, null, { organizations: 0 });
             return jsonResponse({
                 ok: true,
                 skipped: true,
@@ -548,8 +553,10 @@ serve(async (req) => {
             results[orgId] = perOrg;
         }
 
+        await cronBeat?.(true, null, { organizations: configs.length });
         return jsonResponse({ ok: true, dryRun, organizations: configs.length, batchLimit, results });
     } catch (error) {
+        await cronBeat?.(false, errorMessage(error));
         return jsonResponse({ ok: false, error: errorMessage(error) }, { status: 500 });
     }
 });

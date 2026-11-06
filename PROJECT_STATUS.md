@@ -27,7 +27,6 @@ Cómo está hoy el producto y dónde está el detalle de cada cosa. Comprobado c
 **Decisiones pendientes del dueño:**
 
 - «Marcar SQL», que cambia la regla de cobro de ese negocio ([ROLLOUT](docs/qualification/ROLLOUT.md)).
-- PayPhone con dinero real ([estado](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md)).
 - La consulta legal de Cobros ([SL-PMO-016](docs/cobros/README.md)).
 
 ---
@@ -284,7 +283,7 @@ El primero es `admin@simpliaconsulting.com`.
 
 ### 13.8 PayPhone
 
-**El proveedor activo es transferencia manual.** Antes de tocar PayPhone, lee [`PAYPHONE_GOLIVE_ESTADO.md`](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md).
+**Transferencia manual y tarjeta por PayPhone están activas** (`billing_settings.active_payment_provider`). El panel ya autoriza `simplialeads.com`, y el dueño confirmó un pago real con tarjeta. Antes de tocar PayPhone, lee [`PAYPHONE_GOLIVE_ESTADO.md`](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md).
 
 ---
 
@@ -331,6 +330,52 @@ MCP registra otra versión. Si `db push` se niega: revisa `migration list`, comp
 ## 33. Tipado de las Edge Functions
 
 `database.types.ts` se versiona a propósito, y `scripts/typecheck-functions.mjs` es un trinquete: la deuda solo baja. Regenéralo si una migración cambia una tabla que las funciones usan.
+
+---
+
+## Pendiente y planeado
+
+Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aquí cuando se construye o se descarta a propósito.
+
+### Producto
+
+| Tema | Qué falta | Detalle |
+|---|---|---|
+| Cobros en el chat | Sigue en «Próximamente». Faltan visión de comprobantes, flujo de recordatorios y reuniones. Implementar Datafast además de PayPhone: tiene consulta de estado y reembolsos por API. Consulta legal pendiente | [`docs/cobros/README.md`](docs/cobros/README.md), SL-PMO-016 |
+| Venta de productos | Tercer objetivo `ventas`. Bloqueado por inventario: validar la reserva con 3 clientes | SL-PMO-017 |
+| Recordatorios de pago | Pospuesto. Se retoma con plantillas utility; la carga de cartera vencida va aparte | SL-PMO-018 |
+| Campañas puntuales | En «Próximamente»: CSV, plantillas de Meta y correo | [`docs/outbound/`](docs/outbound/README.md) |
+| Cobro recurrente con tarjeta | Tokenización de PayPhone; hoy el recurrente es manual | SL-PMO-006, [estado](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md) |
+| Factura electrónica SRI | Emisión automática (Dátil o Contífico); hoy es manual | SL-PMO-002 |
+| Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |
+| LinkedIn como fuente | «Próximamente» en el onboarding | — |
+| Video de 1 minuto | En la pantalla inicial del onboarding. Todavía no existe | [rediseño](docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md) |
+| Videos guía | `videos_enabled` espera a que un `platform_admin` lo encienda | [centro de ayuda](docs/help-center/ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md) |
+| Motor para PRODESEG y Coriesgos | Revisión comercial de las salidas antes del corte de facturación | [ROLLOUT](docs/qualification/ROLLOUT.md) |
+
+### Integraciones y bot
+
+| Tema | Qué falta |
+|---|---|
+| Microsoft 365 | Manejo de buzón sin licencia de Teams. Tenants que exigen consentimiento de administrador. Recordatorio de vencimiento del secret de Azure. Persistir el `refresh_token` si rota. Pruebas de `oauth-state.ts` y `microsoft-oauth-callback`. Decidir si `buildMicrosoftAuthUrl` agrega `consent`, como Google |
+| Agenda | Endurecer el cálculo de zona horaria de `activation schedule` (`toLocaleString`) |
+| Mensajes tardíos | Un mensaje que llega después de la espera puede recibir la respuesta un turno tarde (B16) |
+| Horarios | El modelo a veces se contradice sobre una hora concreta: el código lo corrige si el cliente nombra día y hora, pero no hay guarda para frases sueltas. La ventana de 30 días es una constante, no una opción por negocio |
+| Preguntas filtro | Revisar contra el motor: no bloqueante sin coincidencia y `PLANTILLA_LEAD_CALIFICADO`; tope a mitad de rama; `multi_choice` con una opción que descalifica y otra que continúa |
+| n8n | Clave de idempotencia en cada efecto externo y negocio canario ([capacidad](docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §7) |
+| Infraestructura | Mover el worker de scraping a Vultr ([decisión](docs/architecture/Decision_Tecnica_Vultr_Coolify_para_Onboarding_BRE_Worker_2026-09-16.md)). Sacar los Chatwoot de prueba del servidor de n8n (§14 de capacidad) |
+| Simplia Collect | Instancia propia de n8n (§12 de capacidad) |
+
+### Plataforma
+
+| Tema | Qué falta |
+|---|---|
+| Respaldos | El plan gratuito no tiene backups de plataforma: [`SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md`](docs/operations/SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md) |
+| Permisos | La RLS de `cw.*` es ciega al rol. Rendimiento Humano y Reportes muestran el total del negocio, sin reparto |
+| Soporte | Validar en servidor la nota obligatoria al cerrar. Alerta de P0/P1 sin responsable o por vencer. Métricas por organización, módulo y categoría |
+| Auditoría | Llevar `auditedAction()` a más Edge Functions |
+| QA | Reescribir la parte de remitentes de `marketing-e2e-verification.mjs` y `marketing-screenshots.mjs`. Pruebas de SMTP y SNS de la migración a SES |
+| Limpieza | `_shared/google-integration.ts` y `EmailCalendarProviderCard` no los usa nadie. `bre._matcher_backup_20260803` se puede borrar |
 
 ---
 

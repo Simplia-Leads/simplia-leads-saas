@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
+import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { buildHandoffEmail, handoffAskedForPerson, handoffLabels, resolveHandoffRecipient } from "../_shared/handoff-email.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -27,10 +28,16 @@ serve(async (req) => {
       return json({ error: "No autorizado." }, 401);
     }
   }
+  // Solo el barrido del cron (sin requestId) deja latido; el aviso inmediato de n8n no prueba que la cola corra.
+  const beat = (ok: boolean, error?: string, result?: unknown) =>
+    !requestId && serviceCaller ? recordCronHeartbeat(db, "qualification-handoff-notifications", 5, ok, error, result) : Promise.resolve();
   const { data: jobs, error: claimError } = await db.rpc("claim_qualification_handoff_notifications", {
     p_request_id: requestId, p_limit: requestId ? 1 : 10,
   });
-  if (claimError) return json({ error: "No se pudo obtener la cola." }, 500);
+  if (claimError) {
+    await beat(false, claimError.message);
+    return json({ error: "No se pudo obtener la cola." }, 500);
+  }
   const results: Array<{ requestId: string; status: string }> = [];
   for (const job of jobs || []) {
     try {
@@ -125,7 +132,10 @@ serve(async (req) => {
   const { data: labelJobs, error: labelClaimError } = await db.rpc("claim_qualification_handoff_labels", {
     p_request_id: requestId, p_limit: requestId ? 1 : 10,
   });
-  if (labelClaimError) return json({ error: "No se pudo obtener la cola de etiquetas.", results }, 500);
+  if (labelClaimError) {
+    await beat(false, labelClaimError.message);
+    return json({ error: "No se pudo obtener la cola de etiquetas.", results }, 500);
+  }
   for (const job of labelJobs || []) {
     try {
       const { data: mapping, error: mappingError } = await db.from("organization_chatwoot_accounts")
@@ -176,5 +186,9 @@ serve(async (req) => {
       }).eq("request_id", job.request_id).eq("chatwoot_label_status", "processing");
     }
   }
+  // Si ningún aviso salió y alguno falló, el equipo del negocio no se está enterando: eso debe alertar.
+  const sent = results.filter((item) => item.status === "sent").length;
+  const failed = results.filter((item) => item.status === "failed").length;
+  await beat(!(failed > 0 && sent === 0), failed > 0 && sent === 0 ? `${failed} avisos de derivación fallaron` : undefined, { sent, failed });
   return json({ ok: true, results });
 });
