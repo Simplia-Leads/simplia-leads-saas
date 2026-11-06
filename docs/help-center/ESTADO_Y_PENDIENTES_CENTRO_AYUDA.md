@@ -8,7 +8,7 @@
 
 | Dato | Hoy |
 |---|---|
-| Videos publicados | 26 de 26, en R2 |
+| Videos publicados | 22, en R2. Los videos 3 a 6 quedaron archivados |
 | FAQs publicadas | 23, con cobertura mínima en las 6 categorías exigidas |
 | Interruptores | `faqs_enabled` y `videos_enabled` encendidos |
 | Tickets registrados | 0 |
@@ -27,14 +27,14 @@ Soporte funciona con formulario, correo, «Mis solicitudes» y WhatsApp si la em
 | Ticketing y SLA (P0-P3, pausa, recordatorio, cierre) | Terminado | Monitorear en operación real |
 | Control de cierre | Parcial | La UI exige nota; falta en el backend |
 | Administración de contenido y canales | Terminado | Confirmar destino de correo |
-| Videos | Publicados | **Videos 3 a 6 desactualizados** (§3) |
+| Videos | Publicados | La categoría Onboarding queda sin videos (§3) |
 | FAQs | Publicadas | Mantenimiento |
 
 ## 3. Pendiente
 
-### Videos 3 a 6: muestran el onboarding anterior
+### Videos del onboarding
 
-`videos_enabled` ya está encendido, así que **los clientes ven hoy esos cuatro videos con la interfaz de antes del rediseño del 15 de octubre**. Hay que regrabarlos o retirarlos: `PRODUCCION_DE_VIDEOS.md` §10 tiene las dos opciones. Revisa también los videos 7 a 9, que siguen siendo correctos pero no muestran el botón «Ver guía paso a paso».
+Los videos 3 a 6 mostraban la interfaz anterior al rediseño y se retiraron el 2026-11-06 (`PRODUCCION_DE_VIDEOS.md` §10). Queda decidir si el filtro «Onboarding» de Ayuda se oculta mientras no tenga videos. Los videos 7 a 9 siguen siendo correctos, pero no muestran el botón «Ver guía paso a paso».
 
 ### Prueba real de correo
 

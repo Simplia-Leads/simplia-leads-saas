@@ -3,7 +3,7 @@
 Paquete documental canónico de la experiencia de ayuda de SimpliaLeads.
 
 **Fecha de corte:** 6 de noviembre de 2026  
-**Estado general:** en producción: 26 videos en R2, 23 FAQs y soporte híbrido (tickets + WhatsApp). Pendientes en [ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md](./ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md).  
+**Estado general:** en producción: 22 videos en R2, 23 FAQs y soporte híbrido (tickets + WhatsApp). Pendientes en [ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md](./ESTADO_Y_PENDIENTES_CENTRO_AYUDA.md).  
 **Ruta cliente:** `/ayuda`  
 **Ruta interna:** `/admin` > `Soporte`
 
@@ -64,7 +64,7 @@ La pantalla cliente tiene exactamente tres pestañas:
 
 Estado actual de cada una (dos interruptores independientes, `faqs_enabled`/`videos_enabled`):
 
-- Videos guía está **activa**: 26 videos `published`, filtrados por rol, con buscador y categorías, en un reproductor propio para R2 o un iframe para Loom.
+- Videos guía está **activa**: 22 videos `published`, filtrados por rol, con buscador y categorías, en un reproductor propio para R2 o un iframe para Loom.
 - Preguntas FAQ está **activa**: 23 FAQs `published`, filtradas por rol y categoría.
 - Soporte funciona en modo híbrido: botón de WhatsApp (si el negocio tiene un grupo activo) + formulario con categoría/adjuntos + "Mis solicitudes" para seguir el caso.
 
@@ -87,7 +87,7 @@ El cliente solo necesita saber qué puede hacer, completar el formulario y recib
 
 | Activo | Cantidad | Estado actual |
 |---|---:|---|
-| Videos publicados | 26 | `published`, en R2. Los videos 3 a 6 hay que regrabarlos o retirarlos |
+| Videos publicados | 22 | `published`, en R2. Los videos 3 a 6 están `archived` |
 | Videos mínimos para activar | 12 | Cumplido |
 | FAQs candidatas del plan | 24 | Base de referencia editorial |
 | FAQs publicadas en producto | 23 | `published`; cobertura mínima cumplida en las 6 categorías exigidas |
@@ -122,7 +122,6 @@ El destinatario de notificación interna vigente es `justin.gomezcoello@simpliac
 
 ## Próximo hito
 
-1. Regrabar o retirar los videos 3 a 6, que muestran el onboarding anterior.
-2. Probar un ticket real de punta a punta con correo.
-3. Cargar los grupos de WhatsApp de los negocios activos.
-4. Validar en el backend la nota de resolución al cerrar.
+1. Probar un ticket real de punta a punta con correo.
+2. Cargar los grupos de WhatsApp de los negocios activos.
+3. Validar en el backend la nota de resolución al cerrar.

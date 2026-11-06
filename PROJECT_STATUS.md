@@ -345,12 +345,11 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Venta de productos | Tercer objetivo `ventas`. Bloqueado por inventario: validar la reserva con 3 clientes | SL-PMO-017 |
 | Recordatorios de pago | Pospuesto. Se retoma con plantillas utility; la carga de cartera vencida va aparte | SL-PMO-018 |
 | Campañas puntuales | En «Próximamente»: CSV, plantillas de Meta y correo | [`docs/outbound/`](docs/outbound/README.md) |
-| Cobro recurrente con tarjeta | Tokenización de PayPhone; hoy el recurrente es manual | SL-PMO-006, [estado](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md) |
-| Factura electrónica SRI | Emisión automática (Dátil o Contífico); hoy es manual | SL-PMO-002 |
+| Cobro recurrente con tarjeta | **Hace falta un VPS en Ecuador**, porque PayPhone bloquea llamadas de servidores de fuera y el cobro corre sin navegador. El proxy ya está escrito (`infra/payphone-proxy/`). Hoy el recurrente es manual | [checklist](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md) §6, SL-PMO-003, SL-PMO-006 |
+| Factura electrónica SRI | Emisión automática; recomendación API-first: Dátil. Hoy es manual | SL-PMO-002 |
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |
 | LinkedIn como fuente | «Próximamente» en el onboarding | — |
 | Video de 1 minuto | En la pantalla inicial del onboarding. Todavía no existe | [rediseño](docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md) |
-| Videos 3 a 6 | **Los clientes los ven hoy con el onboarding anterior.** Regrabarlos o retirarlos | [producción de videos](docs/help-center/PRODUCCION_DE_VIDEOS.md) §10 |
 | Motor para PRODESEG y Coriesgos | Revisión comercial de las salidas antes del corte de facturación | [ROLLOUT](docs/qualification/ROLLOUT.md) |
 
 ### Integraciones y bot
@@ -370,7 +369,8 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 
 | Tema | Qué falta |
 |---|---|
-| Respaldos | El plan gratuito no tiene backups de plataforma: [`SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md`](docs/operations/SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md) |
+| Respaldos | **Pagar Supabase Pro (USD 25 al mes):** el plan gratuito no tiene backups de plataforma. Decisión de compra: [`SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md`](docs/operations/SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md) |
+| Archivos de leads | Falta configurar el escáner (`LEAD_FILE_SCANNER_URL`, `LEAD_FILE_SCANNER_TOKEN`). Sin él un archivo queda en cuarentena y no se aprueba. Hoy no hay ninguno (`lead_request_files` vacía) |
 | Permisos | La RLS de `cw.*` es ciega al rol. Rendimiento Humano y Reportes muestran el total del negocio, sin reparto |
 | Soporte | Probar un ticket real con correo (hay 0 tickets). Cargar los grupos de WhatsApp (hay 0). Validar en servidor la nota obligatoria al cerrar. Alerta de P0/P1 sin responsable o por vencer. Métricas por organización, módulo y categoría |
 | Auditoría | Llevar `auditedAction()` a más Edge Functions |

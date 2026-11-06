@@ -466,7 +466,6 @@ supabase/
 - Revisar que el destinatario configurado sea correcto.
 - Poblar el canal `whatsapp_group` de cada negocio real activo.
 - Replicar en `support-api` la validación de la UI que impide resolver o cerrar sin nota de resolución (sigue pendiente; no se tocó en la revisión del 29/07/2026).
-- Regrabar o retirar los videos 3 a 6.
 - Probar roles y responsive con contenido real publicado en un entorno controlado.
 - Confirmar telemetría y métricas en `/admin`.
 - Como mejora posterior, añadir alerta específica de P0/P1 sin responsable o próximos a vencer.
