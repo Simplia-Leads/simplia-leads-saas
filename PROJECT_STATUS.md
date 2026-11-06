@@ -350,7 +350,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |
 | LinkedIn como fuente | «Próximamente» en el onboarding | — |
 | Video de 1 minuto | En la pantalla inicial del onboarding. Todavía no existe | [rediseño](docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md) |
-| Motor para PRODESEG y Coriesgos | Revisión comercial de las salidas antes del corte de facturación | [ROLLOUT](docs/qualification/ROLLOUT.md) |
+| Cobro de SQL por eventos | El motor ya está en `enforce` para todos, PRODESEG incluido. Falta decidir el corte de facturación: `qualification_billing_cutovers` no tiene filas, así que el cobro sigue por etiquetas | [ROLLOUT](docs/qualification/ROLLOUT.md) |
 
 ### Integraciones y bot
 
@@ -370,7 +370,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Tema | Qué falta |
 |---|---|
 | Respaldos | **Pagar Supabase Pro (USD 25 al mes):** el plan gratuito no tiene backups de plataforma. Decisión de compra: [`SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md`](docs/operations/SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md) |
-| Archivos de leads | Falta configurar el escáner (`LEAD_FILE_SCANNER_URL`, `LEAD_FILE_SCANNER_TOKEN`). Sin él un archivo queda en cuarentena y no se aprueba. Hoy no hay ninguno (`lead_request_files` vacía) |
+| Archivos de leads | **Deshabilitado a propósito** hasta tener un escáner antimalware: el editor rechaza campos de tipo archivo. Para activarlo hay que elegir escáner, fijar `LEAD_FILE_SCANNER_URL` y `LEAD_FILE_SCANNER_TOKEN`, y quitar ese bloqueo en `src/domain/bre/leadCaptureFields.ts`. Por eso `lead-file-maintenance` reporta `scannerUnavailable`, y no es un fallo. La tabla está vacía |
 | Permisos | La RLS de `cw.*` es ciega al rol. Rendimiento Humano y Reportes muestran el total del negocio, sin reparto |
 | Soporte | Probar un ticket real con correo (hay 0 tickets). Cargar los grupos de WhatsApp (hay 0). Validar en servidor la nota obligatoria al cerrar. Alerta de P0/P1 sin responsable o por vencer. Métricas por organización, módulo y categoría |
 | Auditoría | Llevar `auditedAction()` a más Edge Functions |
