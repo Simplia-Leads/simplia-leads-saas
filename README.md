@@ -110,7 +110,7 @@ src/
 
 ## Multi-tenancy en una línea
 
-Cada negocio es una `organization` en `public.organizations`. Sus credenciales de Chatwoot/OpenAI viven cifradas en Supabase Vault (nunca en el navegador, nunca en `.env` compartido). El aislamiento de datos operativos (`cw.*`) se hace con RLS resolviendo `chatwoot_account_id → organization_id`. Detalle completo, incluyendo el hallazgo y cierre de una fuga de datos entre negocios, en [PROJECT_STATUS.md](PROJECT_STATUS.md#4-multi-tenancy-cómo-se-aísla-cada-negocio).
+Cada negocio es una `organization` en `public.organizations`. Sus credenciales de Chatwoot/OpenAI viven cifradas en Supabase Vault (nunca en el navegador, nunca en `.env` compartido). El aislamiento de datos operativos (`cw.*`) se hace con RLS resolviendo `chatwoot_account_id → organization_id`. Detalle completo, incluyendo el hallazgo y cierre de una fuga de datos entre negocios, en [PROJECT_STATUS.md](PROJECT_STATUS.md#4-cómo-se-aísla-cada-negocio).
 
 ---
 
@@ -174,7 +174,7 @@ simplia-leads-project/
 
 ## Product Features / Modules
 
-Ver tabla completa en [PROJECT_STATUS.md](PROJECT_STATUS.md#31-frontend--feature-sliced-design--clean-architecture).
+Ver tabla completa en [PROJECT_STATUS.md](PROJECT_STATUS.md#31-frontend).
 
 ---
 
@@ -254,7 +254,7 @@ VITE_SUPABASE_ANON_KEY=eyJhbGciOi...
 VITE_CHATWOOT_BASE_URL=https://app.chatwoot.com
 ```
 
-Secretos de Edge Functions (globales de Simplia vs. por-negocio en el vault) documentados con el comando exacto `supabase secrets set` en [`.env.example`](.env.example) y en detalle en [PROJECT_STATUS.md, sección 8](PROJECT_STATUS.md#8-secretos-qué-es-global-simplia-vs-por-negocio-vault).
+Secretos de Edge Functions (globales de Simplia vs. por-negocio en el vault) documentados con el comando exacto `supabase secrets set` en [`.env.example`](.env.example) y en detalle en [PROJECT_STATUS.md, sección 8](PROJECT_STATUS.md#8-secretos).
 
 > ⚠️ **Nunca** commitear `.env` con credenciales reales. Está en `.gitignore`.
 
@@ -262,7 +262,7 @@ Secretos de Edge Functions (globales de Simplia vs. por-negocio en el vault) doc
 
 ## Database (Supabase)
 
-Tres schemas: `public` (identidad, tenancy, vault), `cw` (estado operativo de Chatwoot, RLS multi-tenant), `bre` (onboarding BRE, solo `service_role`). Detalle completo de tablas y RLS en [PROJECT_STATUS.md, sección 3.2](PROJECT_STATUS.md#32-backend--supabase-multi-schema).
+Tres schemas: `public` (identidad, tenancy, vault), `cw` (estado operativo de Chatwoot, RLS multi-tenant), `bre` (onboarding BRE, solo `service_role`). Detalle completo de tablas y RLS en [PROJECT_STATUS.md, sección 3.2](PROJECT_STATUS.md#32-base-de-datos).
 
 ```sh
 # Aplicar migraciones (requiere Supabase CLI vinculado al proyecto)
@@ -273,7 +273,7 @@ npx supabase db push
 
 ## Edge Functions
 
-13 funciones en `supabase/functions/` (Deno) — incluye `payments-onboarding-api`, que atiende tanto el checkout público (`/checkout`) como las acciones de revisión de pago que usa `/admin` → Activaciones — 3 de ellas disparadas por `pg_cron` en vez de por el frontend (sincronización diaria de Chatwoot, envío de reportes programados, archivo histórico horario) — más 2 `pg_cron` jobs de facturación que ejecutan funciones SQL directamente, sin pasar por una Edge Function (metering de SQLs/WhatsApp, cierre de período). Listado completo con responsabilidades y frecuencias en [PROJECT_STATUS.md, sección 3.3](PROJECT_STATUS.md#33-edge-functions-deno-supabasefunctions) y [sección 11](PROJECT_STATUS.md#11-jobs-periódicos-cron-y-cómo-se-mantiene-viva-la-data).
+13 funciones en `supabase/functions/` (Deno) — incluye `payments-onboarding-api`, que atiende tanto el checkout público (`/checkout`) como las acciones de revisión de pago que usa `/admin` → Activaciones — 3 de ellas disparadas por `pg_cron` en vez de por el frontend (sincronización diaria de Chatwoot, envío de reportes programados, archivo histórico horario) — más 2 `pg_cron` jobs de facturación que ejecutan funciones SQL directamente, sin pasar por una Edge Function (metering de SQLs/WhatsApp, cierre de período). Listado completo con responsabilidades y frecuencias en [PROJECT_STATUS.md, sección 3.3](PROJECT_STATUS.md#33-edge-functions) y [sección 11](PROJECT_STATUS.md#11-crons-y-datos-vivos).
 
 ```sh
 # Desplegar una función
@@ -290,7 +290,7 @@ Cada negocio tiene una conversación de Chatwoot (ej. WhatsApp) atendida por un 
 
 ## Onboarding BRE Worker
 
-`workers/onboarding-bre/`: worker Python (Playwright + Scrapy) que scrapea la presencia pública de un negocio. No puede ser Edge Function (Deno no soporta navegador headless, timeout insuficiente) — ver justificación técnica en [PROJECT_STATUS.md, sección 6.5](PROJECT_STATUS.md#65-worker-python-scraping). El resto del flujo de onboarding (nombrar el proyecto, webhooks automáticos, las 3 integraciones que configura el propio negocio y la activación manual de Chatwoot por parte de Simplia) está en [sección 6.1–6.4](PROJECT_STATUS.md#6-onboarding-bre--proyecto-webhooks-automáticos-conexión-obligatoria-y-worker-python).
+`workers/onboarding-bre/`: worker Python (Playwright + Scrapy) que scrapea la presencia pública de un negocio. No puede ser Edge Function (Deno no soporta navegador headless, timeout insuficiente) — ver justificación técnica en [PROJECT_STATUS.md, sección 6.5](PROJECT_STATUS.md#65-worker-de-scraping). El resto del flujo de onboarding (nombrar el proyecto, webhooks automáticos, las 3 integraciones que configura el propio negocio y la activación manual de Chatwoot por parte de Simplia) está en [sección 6.1–6.4](PROJECT_STATUS.md#6-onboarding).
 
 ```sh
 cd workers/onboarding-bre
@@ -331,7 +331,7 @@ El worker Python tiene su propia suite: `cd workers/onboarding-bre && pytest`.
 - **Secretos**: nunca en el navegador; decidir explícitamente si son globales o por-negocio (vault) antes de escribir código.
 - **Multi-tenancy por diseño**: cualquier tabla/función nueva que toque datos operativos debe considerar `organization_id` desde el diseño, no como parche después.
 
-Ver la lista completa de principios de desarrollo a mantener en [PROJECT_STATUS.md, sección 10](PROJECT_STATUS.md#10-principios-de-desarrollo-que-se-deben-mantener-siempre).
+Ver la lista completa de principios de desarrollo a mantener en [PROJECT_STATUS.md, sección 10](PROJECT_STATUS.md#10-principios).
 
 ---
 
@@ -343,7 +343,7 @@ El frontend productivo se publica como **Cloudflare Worker de assets estáticos*
 permanece como configuración histórica/alternativa, pero no es el destino
 productivo vigente. Backend en Supabase (Edge Functions + Postgres). Worker de
 onboarding BRE: hoy local/Docker, con Google Cloud Run Jobs listo para activar
-(ver [PROJECT_STATUS.md, sección 9.1](PROJECT_STATUS.md#91-despliegue-en-google-cloud-run-jobs)).
+(ver [PROJECT_STATUS.md, sección 6.5](PROJECT_STATUS.md#65-worker-de-scraping)).
 
 ```sh
 npm run check
