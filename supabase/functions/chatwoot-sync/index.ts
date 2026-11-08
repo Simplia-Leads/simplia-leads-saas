@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { rotateSyncTargets, shouldStartNextAccount } from "../_shared/sync-run-budget.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
@@ -1116,7 +1117,14 @@ serve(async (req) => {
         );
 
         const results = [];
-        for (const target of targets) {
+        // Sin presupuesto, la plataforma corta la función a los 150 s y no queda latido.
+        const runStartedAt = Date.now();
+        const deferredAccounts: string[] = [];
+        for (const target of rotateSyncTargets(targets, runStartedAt)) {
+            if (!shouldStartNextAccount(runStartedAt, Date.now(), results.length)) {
+                deferredAccounts.push(target.organizationId);
+                continue;
+            }
             try {
                 let webhookRouting: { migrated: boolean; warning?: string } = { migrated: false };
                 if (mode === "full" && target.webhookRouteToken && !target.webhookRoutedAt) {
@@ -1209,6 +1217,7 @@ serve(async (req) => {
                     synced_accounts: results.length,
                     skipped_accounts: skipped,
                     failed_accounts: results.filter((result) => result.success === false).length,
+                    deferred_accounts: deferredAccounts.length,
                 },
             );
         }
@@ -1217,6 +1226,7 @@ serve(async (req) => {
             success: results.every((result) => result.success !== false),
             synced_accounts: results.length,
             skipped_accounts: skipped,
+            deferred_accounts: deferredAccounts,
             results,
         }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },

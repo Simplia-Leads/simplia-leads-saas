@@ -178,3 +178,17 @@ Todo el detalle está en [`RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`](RETENCION_DE_D
   - `run_log_retention` registra el fallo y no relanza, y el test `logRetentionPolicy.test.mjs` lo exige.
   - **Corregido el mismo día** (`20260930140000_sql_heartbeat_no_reraise.sql`): las 6 funciones (`close_due_billing_periods`, `expire_stale_bre_scrape_runs`, y los 4 wrappers `*_with_heartbeat()`) ya no relanzan; registran el fallo y devuelven el conteo parcial (o 0 si la función envuelta nunca asignó su resultado). **Verificado empíricamente antes de escribir el fix** (no solo razonado): una función de prueba desechable con el patrón viejo dejó 0 filas en `cron_job_heartbeats` tras invocarla con `select public.fn();` y que la excepción se propagara — confirma que el relanzar sí revierte el insert del latido. Hallazgo aparte en el mismo repaso: `close_due_billing_periods` registraba su latido como `'close_due_billing_periods'` (nombre de la función) en vez de `'billing-close-due-periods'` (nombre real del job de cron) — no rompía la alerta (`check_cron_heartbeats` no cruza contra `cron.job`), pero sí era inconsistente con el resto; corregido en la misma migración, con la fila huérfana vieja borrada en el mismo despliegue.
 - **Incidente real cerrado (2026-09-30): la causa de los 503 de Test 3/Test 4 es que sus Chatwoot self-hosted fueron recreados/eliminados.** Confirmado por el usuario: Test 3 ya fue reconectado (ver `docs/admin/CONEXION_CHATWOOT_NEGOCIO_ACTIVO.md`); **Test 4 todavía no existe** — su instancia de Chatwoot no se ha vuelto a levantar. Mientras eso siga así, `reconcile-chatwoot-inventory`/`sync-chatwoot-diario` seguirán fallando para Test 4 con `503 no available server`, y eso es la señal correcta, no un bug del dead man's switch — no se silencia. Se resuelve reconectando Test 4 (`/admin` → Suscripciones → "Conexión de Chatwoot") cuando su instancia vuelva a existir.
+
+## 12. `chatwoot-sync` se quedaba sin tiempo (2026-11-04 al 07)
+
+**Síntoma:** correos diarios «sync-chatwoot-diario — sin heartbeat exitoso hace N h». El cron se disparaba bien (`succeeded`), pero la función nunca registraba éxito ni fallo.
+
+**Causa:** `chatwoot-sync` recorre las cuentas una tras otra y Supabase la corta a los **150 s** (plan gratuito). Desde el 2026-11-04 los Chatwoot de prueba en Vultr tardan 35-50 s por cuenta y a veces responden 500, así que la corrida diaria pasaba del límite: el 2026-11-07 empezó a las 05:01:00 y su última fila es de las 05:03:29, con Prodeseg Test sin empezar. Al cortarla no queda latido, y además quedan filas `running` huérfanas en `cw.sync_runs_v2`.
+
+**Corrección** (`_shared/sync-run-budget.ts`, prueba `chatwootSyncBudget`):
+
+- Pasados 80 s no se empieza otra cuenta. La que esté en curso tiene margen hasta el límite, la función termina y registra su latido con `deferred_accounts`.
+- El orden de las cuentas rota cada día y cada franja de 5 minutos, para que ninguna quede siempre al final.
+- Los mensajes no se pierden mientras tanto: llegan por webhook, y la reconciliación de cada 5 minutos sigue.
+
+**Si vuelve a pasar:** mira `last_result.deferred_accounts` del latido. Si siempre quedan cuentas diferidas, la causa de fondo es la lentitud de los Chatwoot de prueba (`docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14), no el presupuesto.
