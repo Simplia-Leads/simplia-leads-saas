@@ -24,12 +24,12 @@ if (content.includes("$terms$")) {
 
 const header = `-- SL-LEGAL-001 v${TERMS_VERSION} — Términos y Condiciones de Uso y Contratación de SimpliaLeads.
 --
--- Reemplaza la versión 2026-07-p2 (un documento corto pensado sólo para el gate de
--- pago inicial del MVP) por el contrato completo aprobado por Dirección: 49 secciones
--- que cubren naturaleza y alcance del servicio, aceptación electrónica, onboarding,
--- pago inicial y activación, planes, facturación y mora, SQLs y objeciones, uso de IA,
--- soporte, servicios externos, protección de datos (LOPDP), seguridad, propiedad
--- intelectual, suspensión, terminación, limitación de responsabilidad y jurisdicción.
+-- Reemplaza la versión 1.0 (vigente desde 2026-08-20): agrega a la sección 16
+-- (Cancelación de suscripción) la permanencia mínima de tres (3) meses de
+-- facturación pagados, aplicable a todos los planes, con su justificación —
+-- decisión de negocio 2026-11-09, ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md
+-- (el mismo hito ahora dispara también la recompensa de partner en el 3er mes
+-- pagado). El resto de las 49 secciones no cambia de contenido.
 --
 -- El texto NO se escribe a mano en esta migración: se genera desde el documento
 -- controlado del repositorio con \`node scripts/legal/build-terms-migration.mjs\`.
@@ -57,7 +57,7 @@ values (
 const footer = `$terms$,
     'active',
     now(),
-    '{"document_code":"SL-LEGAL-001","requires_legal_approval":true,"supersedes":"2026-07-p2","source_file":"docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.0.md","change_reason":"Contrato completo de uso y contratacion (49 secciones) en reemplazo del texto corto del MVP"}'::jsonb
+    '{"document_code":"SL-LEGAL-001","requires_legal_approval":true,"supersedes":"1.0","source_file":"docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.1.md","change_reason":"Permanencia minima de 3 meses de facturacion pagados en todos los planes (seccion 16), con su justificacion"}'::jsonb
 )
 on conflict (code, version) do update
 set title = excluded.title,

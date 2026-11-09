@@ -34,7 +34,17 @@ export interface PartnerSignup {
     payoutBank: string | null;
     payoutAccountNumber: string | null;
     payoutPaymentLink: string | null;
+    // Decisión de contacto (partner_contact_decisions, proyecto principal):
+    // ¿Simplia ya se reunió con el negocio referido y se suscribió? null =
+    // pendiente (todavía no hubo esa reunión/decisión). Gate obligatorio
+    // desde 2026-11-09: "Vincular" queda deshabilitado hasta "approved", y un
+    // signup "rejected" nunca aparece en "Perfil público". Reemplaza el gate
+    // anterior basado en el perfil público — ese es ahora independiente, solo
+    // sobre la calidad de la ficha. Ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §10.
+    contactDecision: PartnerContactDecision | null;
 }
+
+export type PartnerContactDecision = "approved" | "rejected";
 
 export type PartnerRewardStatus = "linked" | "flagged" | "pending_payment" | "paid" | "rejected";
 
@@ -60,7 +70,7 @@ export interface PartnerReferral {
     partnerSignupCreatedAt: string | null;
     rewardStatus: PartnerRewardStatus;
     rewardAmountUsd: number | null;
-    secondPeriodFlaggedAt: string | null;
+    thirdPeriodFlaggedAt: string | null;
     decidedAt: string | null;
     decisionNote: string | null;
     rewardProofPath: string | null;

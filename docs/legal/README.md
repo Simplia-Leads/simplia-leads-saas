@@ -2,20 +2,21 @@
 
 | Documento | Qué es | Estado |
 |---|---|---|
-| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.0.md` | **Documento controlado**: los Términos y Condiciones de Uso y Contratación que el cliente acepta en el checkout. Es la fuente de la que se genera la migración que los publica | 🟢 vigente desde 2026-08-20 |
+| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.1.md` | **Documento controlado**: los Términos y Condiciones de Uso y Contratación que el cliente acepta en el checkout. Es la fuente de la que se genera la migración que los publica. v1.1 agrega a la sección 16 la permanencia mínima de 3 meses de facturación pagados, aplicable a todos los planes | 🟢 vigente desde 2026-11-09 |
+| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.0.md` | Versión anterior, **archivada** (`status='archived'` en `terms_documents`) — se conserva porque `legal_acceptances`/`terms_acceptances` de clientes que aceptaron antes del 2026-11-09 apuntan a esta versión exacta | 🔵 archivada desde 2026-11-09 |
 
 ## Cómo llega este `.md` a la aplicación
 
 El texto **no se edita dentro de la migración ni dentro del código React**. El camino es uno solo:
 
 ```
-docs/legal/SL-LEGAL-001_...v1.0.md          (documento aprobado por Dirección)
+docs/legal/SL-LEGAL-001_...v1.1.md          (documento aprobado por Dirección)
         │  node scripts/legal/build-terms-migration.mjs
         ▼
-supabase/migrations/20260820120000_terms_document_v1_0.sql
+supabase/migrations/20261109160000_terms_document_v1_1.sql
         │  supabase db push
         ▼
-public.terms_documents (code='simplialeads-mvp', version='1.0', status='active')
+public.terms_documents (code='simplialeads-mvp', version='1.1', status='active')
         │  payments-onboarding-api → getActiveTerms('simplialeads-mvp')
         ▼
 Modal "Leer términos" del checkout · página pública /terminos
@@ -40,8 +41,8 @@ que borrar una versión antigua destruiría la evidencia de lo que ese cliente l
 
 | Superficie | Documento | Código |
 |---|---|---|
-| `/checkout` paso 3 (casilla + modal "Leer términos") | SL-LEGAL-001 v1.0 | `simplialeads-mvp` |
-| `/terminos` (URL pública; la exige PayPhone para la tokenización) | SL-LEGAL-001 v1.0 | `simplialeads-mvp` |
+| `/checkout` paso 3 (casilla + modal "Leer términos") | SL-LEGAL-001 v1.1 | `simplialeads-mvp` |
+| `/terminos` (URL pública; la exige PayPhone para la tokenización) | SL-LEGAL-001 v1.1 | `simplialeads-mvp` |
 | `/register` (prueba gratuita) | Términos de la prueba v1.2, que **enlazan** a SL-LEGAL-001 | `SL-LEGAL-TRIAL` |
 | `/login` | enlace a `/terminos` | — |
 

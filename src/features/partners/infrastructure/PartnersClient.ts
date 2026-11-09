@@ -2,6 +2,7 @@ import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunct
 import { supabase } from "@/lib/supabase";
 import type {
     OrganizationSearchResult,
+    PartnerContactDecision,
     PartnerPublicProfile,
     PartnerPublicProfileDecision,
     PartnerReferral,
@@ -42,6 +43,7 @@ interface RawPartnerSignup {
     payout_bank: string | null;
     payout_account_number: string | null;
     payout_payment_link: string | null;
+    contact_decision: string | null;
 }
 
 interface RawPartnerReferral {
@@ -67,7 +69,7 @@ interface RawPartnerReferral {
     reward_status: PartnerReferral["rewardStatus"];
     reward_amount_usd: number | string | null;
     reward_proof_path: string | null;
-    second_period_flagged_at: string | null;
+    third_period_flagged_at: string | null;
     decided_at: string | null;
     decision_note: string | null;
     linked_note: string | null;
@@ -131,6 +133,7 @@ const mapSignup = (row: RawPartnerSignup): PartnerSignup => ({
     payoutBank: row.payout_bank,
     payoutAccountNumber: row.payout_account_number,
     payoutPaymentLink: row.payout_payment_link,
+    contactDecision: (row.contact_decision as PartnerContactDecision | null) ?? null,
 });
 
 const mapReferral = (row: RawPartnerReferral): PartnerReferral => ({
@@ -156,7 +159,7 @@ const mapReferral = (row: RawPartnerReferral): PartnerReferral => ({
     rewardStatus: row.reward_status,
     rewardAmountUsd: toNumberOrNull(row.reward_amount_usd),
     rewardProofPath: row.reward_proof_path,
-    secondPeriodFlaggedAt: row.second_period_flagged_at,
+    thirdPeriodFlaggedAt: row.third_period_flagged_at,
     decidedAt: row.decided_at,
     decisionNote: row.decision_note,
     linkedNote: row.linked_note,
@@ -210,6 +213,23 @@ export const partnersClient = {
             referralId,
         }).then(ensureOk);
         return mapReferral(response.referral);
+    },
+
+    // ¿Simplia ya se reunió con el negocio referido y se suscribió? Gate
+    // previo a vincular y a revisar la ficha pública — ver
+    // docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §10. Un solo admin decide,
+    // sin step-up ni maker/checker (no mueve dinero por sí misma).
+    async adminDecidePartnerContact(input: {
+        partnerSignupId: string;
+        decision: PartnerContactDecision;
+        decisionNote?: string;
+    }): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_decide_partner_contact",
+            partnerSignupId: input.partnerSignupId,
+            decision: input.decision,
+            decisionNote: input.decisionNote ?? "",
+        }).then(ensureOk);
     },
 
     async adminSearchOrganizations(query: string): Promise<OrganizationSearchResult[]> {

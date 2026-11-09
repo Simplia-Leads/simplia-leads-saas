@@ -21,11 +21,11 @@ import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export const TERMS_SOURCE_PATH = path.join(here, "..", "..", "docs", "legal", "SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.0.md");
-export const TERMS_MIGRATION_PATH = path.join(here, "..", "..", "supabase", "migrations", "20260820120000_terms_document_v1_0.sql");
+export const TERMS_SOURCE_PATH = path.join(here, "..", "..", "docs", "legal", "SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.1.md");
+export const TERMS_MIGRATION_PATH = path.join(here, "..", "..", "supabase", "migrations", "20261109160000_terms_document_v1_1.sql");
 
 export const TERMS_CODE = "simplialeads-mvp";
-export const TERMS_VERSION = "1.0";
+export const TERMS_VERSION = "1.1";
 export const TERMS_TITLE = "Términos y Condiciones de Uso y Contratación de SimpliaLeads";
 
 export const normalizeTermsSource = (raw) => {

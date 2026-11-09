@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Eye, Link2, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, Eye, Link2, Loader2, MessageCircleQuestion, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
     partnerPublicProfileStatusVariant,
     partnerRewardStatusVariant,
 } from "@/features/admin/model/statusLabels";
+import { PartnerContactDecisionDialog } from "./PartnerContactDecisionDialog";
 import { PartnerLinkDialog } from "./PartnerLinkDialog";
 import { PartnerPublicProfileReviewDialog } from "./PartnerPublicProfileReviewDialog";
 import { PartnerReferralDialog } from "./PartnerReferralDialog";
@@ -31,6 +32,7 @@ type SignupLinkFilter = "all" | "linked" | "unlinked";
 const NewSignupsPanel = () => {
     const queryClient = useQueryClient();
     const [linking, setLinking] = useState<PartnerSignup | null>(null);
+    const [decidingContact, setDecidingContact] = useState<PartnerSignup | null>(null);
     const [linkFilter, setLinkFilter] = useState<SignupLinkFilter>("all");
     const query = useQuery({ queryKey: SIGNUPS_QUERY_KEY, queryFn: () => partnersClient.adminListPartnerSignups() });
     const allRows = useMemo(() => query.data ?? [], [query.data]);
@@ -64,7 +66,7 @@ const NewSignupsPanel = () => {
         <div className="space-y-4">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">
-                    Solicitudes de partner de la landing pública, leídas en vivo — solo las que ya completaron su onboarding (logo, contrato y descripción subidos). Vincula cada una al negocio de SimpliaLeads que refirió, usando la columna "Negocio referido" que el propio partner describió.
+                    Solicitudes de partner de la landing pública, leídas en vivo — solo las que ya completaron su onboarding (logo, contrato y descripción subidos). Antes de vincular, confirma con "Decidir contacto" si Simplia ya se reunió con el negocio referido y si se suscribió: "Vincular" queda deshabilitado hasta esa confirmación, y un contacto rechazado tampoco pasa a "Perfil público". Usa la columna "Negocio referido" (lo que el propio partner describió) para elegir el negocio correcto.
                 </p>
                 <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
                     <RefreshCw className="mr-2 h-4 w-4" /> Actualizar
@@ -116,19 +118,43 @@ const NewSignupsPanel = () => {
                                         </TableCell>
                                         <TableCell>{dateFormatter.format(new Date(row.createdAt))}</TableCell>
                                         <TableCell>
-                                            {row.linked ? (
-                                                <div className="space-y-1">
-                                                    <Badge variant="default">Vinculado</Badge>
-                                                    <p className="text-xs text-muted-foreground">a {row.linkedOrganizationName ?? "(negocio)"}</p>
-                                                </div>
-                                            ) : (
-                                                <Badge variant="secondary">Sin vincular</Badge>
-                                            )}
+                                            <div className="space-y-1">
+                                                {row.linked ? (
+                                                    <>
+                                                        <Badge variant="default">Vinculado</Badge>
+                                                        <p className="text-xs text-muted-foreground">a {row.linkedOrganizationName ?? "(negocio)"}</p>
+                                                    </>
+                                                ) : (
+                                                    <Badge variant="secondary">Sin vincular</Badge>
+                                                )}
+                                                {row.contactDecision === "approved" && (
+                                                    <p className="text-xs text-muted-foreground">Contacto confirmado: se suscribió</p>
+                                                )}
+                                                {row.contactDecision === "rejected" && (
+                                                    <p className="text-xs text-destructive">Contacto rechazado: no se suscribió</p>
+                                                )}
+                                                {!row.contactDecision && (
+                                                    <p className="text-xs text-amber-700 dark:text-amber-400">Pendiente de confirmar contacto</p>
+                                                )}
+                                            </div>
                                         </TableCell>
                                         <TableCell className="text-right">
-                                            <Button size="sm" variant="outline" disabled={row.linked} onClick={() => setLinking(row)}>
-                                                <Link2 className="mr-2 h-4 w-4" /> Vincular
-                                            </Button>
+                                            <div className="flex justify-end gap-2">
+                                                {row.contactDecision !== "rejected" && (
+                                                    <Button size="sm" variant="outline" onClick={() => setDecidingContact(row)}>
+                                                        <MessageCircleQuestion className="mr-2 h-4 w-4" /> Decidir contacto
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    disabled={row.linked || row.contactDecision !== "approved"}
+                                                    title={row.linked || row.contactDecision === "approved" ? undefined : "Confirma primero el contacto (\"Decidir contacto\")"}
+                                                    onClick={() => setLinking(row)}
+                                                >
+                                                    <Link2 className="mr-2 h-4 w-4" /> Vincular
+                                                </Button>
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 ))}
@@ -146,6 +172,18 @@ const NewSignupsPanel = () => {
                     onSaved={() => {
                         void queryClient.invalidateQueries({ queryKey: SIGNUPS_QUERY_KEY });
                         void queryClient.invalidateQueries({ queryKey: REFERRALS_QUERY_KEY });
+                    }}
+                />
+            )}
+
+            {decidingContact && (
+                <PartnerContactDecisionDialog
+                    signup={decidingContact}
+                    open={Boolean(decidingContact)}
+                    onOpenChange={(open) => { if (!open) setDecidingContact(null); }}
+                    onSaved={() => {
+                        void queryClient.invalidateQueries({ queryKey: SIGNUPS_QUERY_KEY });
+                        void queryClient.invalidateQueries({ queryKey: PUBLIC_PROFILES_QUERY_KEY });
                     }}
                 />
             )}
@@ -181,7 +219,7 @@ const LinkedReferralsPanel = () => {
         <div className="space-y-4">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">
-                    Negocios ya vinculados a un partner. Cuando un negocio completa su 2º mes pagado, queda "Recompensa por decidir" y llega un aviso interno por correo.
+                    Negocios ya vinculados a un partner. Cuando un negocio completa su 3er mes pagado, queda "Recompensa por decidir" y llega un aviso interno por correo.
                 </p>
                 <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
                     <RefreshCw className="mr-2 h-4 w-4" /> Actualizar
@@ -295,7 +333,7 @@ const PublicProfilesPanel = () => {
         <div className="space-y-4">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">
-                    Foto y descripción que cada partner subió para su ficha pública en simpliaconsulting.com/partnernetwork. Apruébala para que se publique, o recházala — no se publica nada sin tu decisión.
+                    Foto y descripción que cada partner subió para su ficha pública en simpliaconsulting.com/partnernetwork. Apruébala para que se publique, o recházala — no se publica nada sin tu decisión. Solo aparecen aquí los partners con contacto confirmado en "Nuevos registros" (Simplia ya se reunió con el negocio que refirieron y se suscribió); uno con contacto rechazado nunca llega a esta cola.
                 </p>
                 <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
                     <RefreshCw className="mr-2 h-4 w-4" /> Actualizar

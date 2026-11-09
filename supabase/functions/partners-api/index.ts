@@ -15,14 +15,15 @@ import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_s
 
 // Programa de partners — Fase 1 (alcance acotado, ver
 // docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md): vincular un negocio a un
-// partner a mano, detectar cuando ese negocio completa su 2º mes pagado,
+// partner a mano, detectar cuando ese negocio completa su 3er mes pagado
+// (permanencia mínima de 3 meses en todos los planes desde 2026-11-09),
 // avisar al staff, y dejar que el staff decida a mano pagar/rechazar
 // (maker/checker, mueve dinero real hacia un tercero externo).
 //
 // Los registros de partners (`partner_signups`) viven en OTRO proyecto de
 // Supabase (bojwhgsmqfybvrikrowp, landing pública separada) — esta función
 // es la ÚNICA que habla con ese proyecto. Todo lo del programa de recompensas
-// (detección del 2º mes, decisión de recompensa, correos) trabaja
+// (detección del 3er mes, decisión de recompensa, correos) trabaja
 // exclusivamente contra `partner_referrals` (proyecto principal), que guarda
 // un snapshot cacheado del partner al vincular — así un problema en el
 // proyecto externo nunca bloquea la detección de recompensas ni el envío de
@@ -31,9 +32,13 @@ import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_s
 // Desde 2026-09-29 esta función también ESCRIBE en el proyecto externo, pero
 // solo sobre `partner_public_profiles.status` (aprobar/ocultar/rechazar el
 // perfil público que se muestra en simpliaconsulting.com/partnernetwork —
-// ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §8). Es un asunto distinto de
-// vincular un partner a un negocio: un signup puede necesitar una decisión
-// sin la otra.
+// ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §8). Desde 2026-11-09 (§10)
+// existe un gate DISTINTO y previo, local (`partner_contact_decisions`):
+// ¿Simplia ya se reunió con el negocio referido y se suscribió? Sin eso en
+// `approved`, ni "Vincular" ni la ficha pública del partner quedan
+// disponibles — admin_link_partner_referral y admin_list_partner_public_profiles
+// lo exigen server-side, no solo la UI. El perfil público (§8) sigue siendo
+// una decisión de calidad de la ficha, independiente de esta.
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -79,6 +84,7 @@ const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 const ADMIN_ACTIONS = new Set([
     "admin_list_partner_signups",
     "admin_search_organizations",
+    "admin_decide_partner_contact",
     "admin_link_partner_referral",
     "admin_refresh_partner_referral_snapshot",
     "admin_list_partner_referrals",
@@ -90,17 +96,18 @@ const ADMIN_ACTIONS = new Set([
     "admin_decide_partner_public_profile",
 ]);
 
-// Cron diario (partner-rewards-second-period-scan), autenticado por su
+// Cron diario (partner-rewards-third-period-scan), autenticado por su
 // propio bearer service_role — NUNCA por ADMIN_ACTIONS. Ver
 // hasExpectedServiceRoleClaims más abajo, mismo patrón que
 // payments-onboarding-api::generate_pending_invoices.
-const CRON_ACTIONS = new Set(["cron_flag_second_paid_period"]);
+const CRON_ACTIONS = new Set(["cron_flag_third_paid_period"]);
 
 // Fase D del RBAC interno, docs/admin/RBAC_INTERNO_SIMPLIALEADS.md — cada
 // admin_* DEBE aparecer aquí, o queda sin restricción por omisión.
 const PARTNERS_ADMIN_ACTION_CAPABILITIES: Record<string, InternalCapability[]> = {
     admin_list_partner_signups: ["manage_partners"],
     admin_search_organizations: ["manage_partners"],
+    admin_decide_partner_contact: ["manage_partners"],
     admin_link_partner_referral: ["manage_partners"],
     admin_refresh_partner_referral_snapshot: ["manage_partners"],
     admin_list_partner_referrals: ["manage_partners"],
@@ -227,7 +234,7 @@ const requirePlatformAdmin = async (supabase: SupabaseClient, req: Request) => {
 
 // --- Correos --------------------------------------------------------------
 
-const sendSecondPeriodFlaggedAlert = async (params: {
+const sendThirdPeriodFlaggedAlert = async (params: {
     to: string[];
     organizationName: string;
     partnerCompany: string;
@@ -237,19 +244,19 @@ const sendSecondPeriodFlaggedAlert = async (params: {
     await sendSimpliaEmail({
         role: "operations",
         to: params.to,
-        subject: `[SimpliaLeads][Partners] ${params.organizationName} completó su 2º mes pagado`,
+        subject: `[SimpliaLeads][Partners] ${params.organizationName} completó su 3er mes pagado`,
         html: renderSimpliaEmail({
             templateId: "PARTNER-REWARD-FLAGGED-INTERNAL",
             audience: "internal",
             senderRole: "operations",
             brandMode: "internal",
-            preheader: "Un negocio referido por un partner completó su 2º mes pagado.",
+            preheader: "Un negocio referido por un partner completó su 3er mes pagado.",
             eyebrow: "PARTNERS · RECOMPENSA PENDIENTE",
             title: "Hay una recompensa de partner por decidir",
             paragraphsHtml: [
                 `<strong>Negocio:</strong> ${escapeHtml(params.organizationName)}`,
                 `<strong>Partner:</strong> ${escapeHtml(params.partnerCompany)}`,
-                `Completó su 2º período pagado (${escapeHtml(params.periodStart)}). Decide desde /admin → Partners si corresponde pagar la recompensa.`,
+                `Completó su 3er período pagado (${escapeHtml(params.periodStart)}). Decide desde /admin → Partners si corresponde pagar la recompensa.`,
             ],
         }),
     });
@@ -431,11 +438,11 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
             }
 
-            if (action === "cron_flag_second_paid_period") {
+            if (action === "cron_flag_third_paid_period") {
                 let flagged = 0;
                 let emailErrors = 0;
                 try {
-                    const { data: candidates, error: candidatesError } = await supabase.rpc("partner_referrals_pending_second_period_flag");
+                    const { data: candidates, error: candidatesError } = await supabase.rpc("partner_referrals_pending_third_period_flag");
                     if (candidatesError) throw new Error(candidatesError.message);
 
                     for (const row of (candidates ?? []) as UnknownRecord[]) {
@@ -445,11 +452,11 @@ serve(async (req) => {
                             .from("partner_referrals")
                             .update(asInsert<PublicUpdate<"partner_referrals">>({
                                 reward_status: "flagged",
-                                second_period_flagged_at: new Date().toISOString(),
-                                second_period_billing_period_id: cleanText(row.billing_period_id) || null,
+                                third_period_flagged_at: new Date().toISOString(),
+                                third_period_billing_period_id: cleanText(row.billing_period_id) || null,
                             }))
                             .eq("id", referralId)
-                            .is("second_period_flagged_at", null)
+                            .is("third_period_flagged_at", null)
                             .select("id, organization_id, partner_company")
                             .maybeSingle();
                         if (claimError) { emailErrors++; continue; }
@@ -464,7 +471,7 @@ serve(async (req) => {
                                 .eq("id", cleanText(claimed.organization_id))
                                 .maybeSingle();
                             const recipients = await resolveAdminNotificationEmails(supabase);
-                            await sendSecondPeriodFlaggedAlert({
+                            await sendThirdPeriodFlaggedAlert({
                                 to: recipients,
                                 organizationName: cleanText((orgData as UnknownRecord | null)?.name) || "(negocio sin nombre)",
                                 partnerCompany: cleanText(claimed.partner_company),
@@ -472,23 +479,23 @@ serve(async (req) => {
                             });
                         } catch (mailError) {
                             emailErrors++;
-                            console.error("partners-api: no se pudo enviar el aviso interno de 2º período pagado", errorMessage(mailError));
+                            console.error("partners-api: no se pudo enviar el aviso interno de 3er período pagado", errorMessage(mailError));
                         }
 
                         await logAuditEvent(supabase, {
                             actorUserId: null,
-                            action: "partner_referral.second_period_flagged",
+                            action: "partner_referral.third_period_flagged",
                             resourceType: "partner_referral",
                             resourceId: referralId,
                             riskLevel: "N1",
                         });
                     }
 
-                    await recordCronHeartbeat(supabase, "partner-rewards-second-period-scan", 1440, true, null, { flagged, emailErrors });
+                    await recordCronHeartbeat(supabase, "partner-rewards-third-period-scan", 1440, true, null, { flagged, emailErrors });
                     return jsonResponse({ ok: true, flagged, emailErrors });
                 } catch (scanError) {
                     const message = errorMessage(scanError);
-                    await recordCronHeartbeat(supabase, "partner-rewards-second-period-scan", 1440, false, message).catch(() => { /* nunca tapar el error real */ });
+                    await recordCronHeartbeat(supabase, "partner-rewards-third-period-scan", 1440, false, message).catch(() => { /* nunca tapar el error real */ });
                     throw scanError;
                 }
             }
@@ -563,6 +570,24 @@ serve(async (req) => {
                     }
                 }
 
+                // Decisión de contacto (proyecto principal, NO el externo) — ver
+                // docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §10 (reescrito
+                // 2026-11-09). "Vincular" queda bloqueado hasta que el admin
+                // confirme aquí que Simplia ya se reunió con el negocio referido
+                // y que se suscribió. Sin fila en partner_contact_decisions =
+                // pendiente (todavía no hubo esa reunión/decisión).
+                const contactDecisionBySignupId = new Map<string, string>();
+                if (signupIds.length) {
+                    const { data: contactData, error: contactError } = await supabase
+                        .from("partner_contact_decisions")
+                        .select("partner_signup_id, decision")
+                        .in("partner_signup_id", signupIds);
+                    if (contactError) throw new Error(contactError.message);
+                    for (const row of (contactData ?? []) as UnknownRecord[]) {
+                        contactDecisionBySignupId.set(cleanText(row.partner_signup_id), cleanText(row.decision));
+                    }
+                }
+
                 return jsonResponse({
                     ok: true,
                     // snake_case a propósito, igual que el resto de columnas de esta
@@ -580,20 +605,35 @@ serve(async (req) => {
                             linked: Boolean(link),
                             linked_organization_id: link?.organizationId ?? null,
                             linked_organization_name: link?.organizationName ?? null,
+                            contact_decision: contactDecisionBySignupId.get(row.id) ?? null,
                         };
                     }),
                 });
             }
 
             // Perfil público del partner (foto/descripción que se muestra en
-            // simpliaconsulting.com/partnernetwork) — asunto DISTINTO de
-            // "Nuevos registros" arriba (que es sobre vincular el partner a un
-            // negocio de SimpliaLeads). Ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §8.
+            // simpliaconsulting.com/partnernetwork) — solo entran aquí los
+            // signups cuyo contacto YA fue aprobado ("Nuevos registros", §10):
+            // Simplia se reunió con el negocio referido y se suscribió. Antes de
+            // esa aprobación no tiene sentido revisar la ficha pública del
+            // partner, y si el contacto se rechaza, este signup nunca vuelve a
+            // aparecer aquí. Ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §8/§10.
             if (action === "admin_list_partner_public_profiles") {
+                const { data: approvedContactsData, error: approvedContactsError } = await supabase
+                    .from("partner_contact_decisions")
+                    .select("partner_signup_id")
+                    .eq("decision", "approved");
+                if (approvedContactsError) throw new Error(approvedContactsError.message);
+                const approvedSignupIds = ((approvedContactsData ?? []) as UnknownRecord[])
+                    .map((row) => cleanText(row.partner_signup_id))
+                    .filter(Boolean);
+                if (!approvedSignupIds.length) return jsonResponse({ ok: true, profiles: [] });
+
                 const external = await partnerNetworkClient(supabase);
                 const { data: profilesData, error: profilesError } = await external
                     .from("partner_public_profiles")
                     .select("id, partner_signup_id, display_name, description, logo_key, logo_content_type, logo_size_bytes, logo_alt, status, submitted_at, published_at, reviewed_at, review_notes")
+                    .in("partner_signup_id", approvedSignupIds)
                     .order("submitted_at", { ascending: false })
                     .limit(200);
                 if (profilesError) throw new Error(profilesError.message);
@@ -687,6 +727,46 @@ serve(async (req) => {
                 return jsonResponse({ ok: true, profile: updatedData });
             }
 
+            // Decisión de contacto — gate NUEVO (2026-11-09, §10), distinto del
+            // perfil público: ¿Simplia ya se reunió con el negocio referido y se
+            // suscribió? Un solo admin decide, sin maker/checker (no mueve
+            // dinero por sí misma, solo habilita "Vincular" y la visibilidad en
+            // "Perfil público"). Sin fila = pendiente ("no tuvo" la reunión
+            // todavía). Vive en el proyecto PRINCIPAL (es dato de flujo interno
+            // de Simplia, no algo que el partner declaró en la landing externa).
+            if (action === "admin_decide_partner_contact") {
+                const partnerSignupId = cleanText(body.partnerSignupId);
+                const decision = cleanText(body.decision);
+                const decisionNote = cleanText(body.decisionNote) || null;
+                if (!partnerSignupId) throw new Error("Falta el registro de partner.");
+                if (decision !== "approved" && decision !== "rejected") throw new Error("Decisión de contacto inválida.");
+
+                const { data: upserted, error: upsertError } = await supabase
+                    .from("partner_contact_decisions")
+                    .upsert(asInsert<PublicInsert<"partner_contact_decisions">>({
+                        partner_signup_id: partnerSignupId,
+                        decision: decision as Database["public"]["Enums"]["partner_contact_decision"],
+                        decision_note: decisionNote,
+                        decided_by: profile.userId,
+                        decided_at: new Date().toISOString(),
+                    }), { onConflict: "partner_signup_id" })
+                    .select("partner_signup_id, decision, decision_note, decided_at")
+                    .single();
+                if (upsertError) throw new Error(upsertError.message);
+
+                await logAuditEvent(supabase, {
+                    actorUserId: profile.userId,
+                    action: `partner_contact_decision.${decision}`,
+                    resourceType: "partner_signup",
+                    resourceId: partnerSignupId,
+                    newValue: { decision, decisionNote },
+                    riskLevel: "N1",
+                    ip: resolveClientIp(req),
+                });
+
+                return jsonResponse({ ok: true, decision: upserted });
+            }
+
             if (action === "admin_search_organizations") {
                 const query = cleanText(body.query);
                 let organizationsQuery = supabase
@@ -721,6 +801,23 @@ serve(async (req) => {
                 if (signupError) throw new Error(signupError.message);
                 const signup = signupData as PartnerSignupRow | null;
                 if (!signup) throw new Error("No se encontró ese registro de partner.");
+
+                // Gate 2026-11-09 (reescrito, §10): no se puede vincular un signup
+                // hasta que el admin confirme que Simplia ya se reunió con el
+                // negocio referido y que se suscribió — defensa en profundidad, la
+                // UI ya deshabilita "Vincular" pero esta función nunca confía solo
+                // en eso. Es un gate DISTINTO del perfil público (§8), que ya no
+                // condiciona vincular. Ver docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md §10.
+                const { data: contactData, error: contactError } = await supabase
+                    .from("partner_contact_decisions")
+                    .select("decision")
+                    .eq("partner_signup_id", partnerSignupId)
+                    .maybeSingle();
+                if (contactError) throw new Error(contactError.message);
+                const contactDecision = cleanText((contactData as UnknownRecord | null)?.decision);
+                if (contactDecision !== "approved") {
+                    throw new Error("Confirma primero que Simplia ya se reunió con el negocio referido y que se suscribió (\"Nuevos registros\" → Decidir contacto) antes de vincular.");
+                }
 
                 const { data: inserted, error: insertError } = await supabase
                     .from("partner_referrals")
