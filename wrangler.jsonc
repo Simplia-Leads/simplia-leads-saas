@@ -4,6 +4,11 @@
   // invoca el plugin de Cloudflare para Vite (que exigiría Vite >= 6.0.0).
   // El nombre debe coincidir con el Worker ya existente en Cloudflare.
   "name": "simplia-leads-saas",
+  // Cuenta de gerencia@simpliaconsulting.com, donde viven el Worker y la zona
+  // (docs/operacion/MIGRACION_DOMINIO_SIMPLIALEADS.md). Sin esto, una sesión
+  // de wrangler con acceso a varias cuentas falla en modo no interactivo
+  // («More than one account available»), como en `npm run deploy:prod`.
+  "account_id": "49f2a1da093b45e368fa986bd804cb8d",
   "compatibility_date": "2026-08-20",
   "assets": {
     "directory": "./dist",
