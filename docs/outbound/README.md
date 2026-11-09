@@ -12,19 +12,24 @@ o audiencias cargadas por archivo. Antes vivía en la carpeta externa `extras` d
 |---|---|---|
 | `Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` / `.docx` | Spec v0.2 auditada (jun-2026): tipos de campaña, flujo del wizard, canales Email y WhatsApp (Meta Graph API + plantillas), audiencias, variables, auditoría end-to-end, modelo de datos, campañas activas con scheduler/dedup, RF/RNF, backlog y roadmap | 🟢 Spec viva del módulo futuro |
 
-## Estado actual en el producto (2026-08-05)
+## Estado actual en el producto (2026-11-09)
 
 - **Campañas Activas de Seguimiento (Fase 2 del roadmap de abajo): CONSTRUIDA.** Vive en
-  `/campanas` → pestaña «Seguimiento automático». Se adelantó a la Fase 1 porque no necesita nada de
-  ella: actúa sobre conversaciones que ya existen en Chatwoot, sin audiencias, sin carga de archivos
-  y sin plantillas aprobadas de Meta. Manual completo en
+  `/campanas` → pestaña «Seguimiento automático». Manual:
   [`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`](../campaigns/CAMPANAS_DE_SEGUIMIENTO.md).
-- **Campañas puntuales (Fase 1): pendientes.** Ya no aparecen como ítem deshabilitado del sidebar:
-  el ítem «Campañas» es un enlace real y lo *Próximamente* se anuncia **dentro** de la página, en su
-  propia pestaña, donde hay sitio para explicar qué será.
-- El módulo hermano **«Integraciones»** ya está vivo (Telegram y Sitio web self-service, SL-PMO-011,
-  ver `docs/integraciones/`). Lo que este módulo necesitará para las campañas puntuales —proveedor de
-  email y plantillas aprobadas de WhatsApp— sigue sin construirse.
+- **Campañas puntuales por WhatsApp (Fase 1, canal WhatsApp): EN PRODUCCIÓN desde el 2026-11-09, pendientes de QA en vivo.**
+  - Pestañas «Ventana abierta (‑24 h)», «Fuera de ventana (+24 h)», «Plantillas de WhatsApp» e «Historial».
+  - Incluyen audiencia desde conversaciones o desde Excel, plantillas de Meta con variables con nombre, envío por tandas e insights de respuesta.
+  - Manual: [`docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](../campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md).
+  - Diferencias con esta spec:
+    - Las tablas se llaman `campaigns`, `campaign_recipients`, `whatsapp_templates`, etc., no `outbound_*`.
+    - La auditoría de acciones usa `organization_action_log` (`auditedAction`), no una tabla `outbound_audit_events`.
+    - El envío corre en una Edge Function (`campaign-dispatch-worker`), no en n8n.
+- **Sigue pendiente de esta spec:**
+  - El canal **Email** (Resend/SES) para campañas de negocio.
+  - Los seis tipos de campaña como catálogo.
+  - Las llamadas.
+  - Las métricas de entrega y lectura (Fase 3).
 
 ## Roadmap del doc (§25) — referencia rápida
 

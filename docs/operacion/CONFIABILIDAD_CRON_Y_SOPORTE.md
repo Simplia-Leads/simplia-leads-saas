@@ -1,8 +1,8 @@
 # Confiabilidad operativa — dead man's switch de cron y expiración de aprobaciones
 
-**Versión:** 1.7
-**Fecha:** 2026-08-31 / 2026-09-01 / 2026-09-14 / 2026-09-30
-**Estado:** Desplegado en producción y verificado en vivo. **26 de 26 `cron.job` cubiertos** (25 vía `cron_job_heartbeats`, y `cron-heartbeat-monitor` vía healthchecks.io). `cronHeartbeatCoverage` falla si un cron nuevo no deja latido. Incidente de "thundering herd" del 2026-09-10/14 cerrado — ver §10. Retención de logs y alerta de capacidad de la base — ver §11.
+**Versión:** 1.9
+**Fecha:** 2026-08-31 / 2026-09-01 / 2026-09-14 / 2026-09-30 / 2026-11-09
+**Estado:** Desplegado en producción y verificado en vivo. **27 de 27 `cron.job` cubiertos** (26 vía `cron_job_heartbeats`, y `cron-heartbeat-monitor` vía healthchecks.io). `cronHeartbeatCoverage` falla si un cron nuevo no deja latido. Incidente de "thundering herd" del 2026-09-10/14 cerrado — ver §10. Retención de logs y alerta de capacidad de la base — ver §11.
 
 ## Control de documento
 
@@ -16,6 +16,8 @@
 | 1.5 | 2026-09-01 | **Corrección de conteo + auditoría de huérfanos, a pedido del usuario tras recibir una alerta real de `cron-heartbeat-monitor` sobre `chatwoot-sync`**. Investigado: la alerta era real pero de una falsa causa — al dividir `chatwoot-sync` en dos nombres (§6) la fila vieja quedó huérfana en `cron_job_heartbeats` y se venció sola horas después; borrada, documentado en §6. **De paso se encontró que las versiones 1.2-1.4 tenían mal el TOTAL de `cron.job`** ("20 de 21"/"21 de 21") — el conteo real, verificado en vivo (`select jobname from cron.job`), es **19 filas**, no 21. Los deltas relativos de cada extensión (cuántos jobs se sumaron en cada tanda) seguían siendo correctos; solo la suma final estaba mal. Auditoría completa contra `cron.job` en vivo: sin más huérfanos, sin destinos duplicados en Cloudflare (los intentos fallidos al descubrir el shape de la API de destinos OTLP, ver `Decision_Tecnica_Observabilidad_OpenTelemetry_2026-08-28.md` §9, nunca crearon nada — esperado, un `400` de validación no inserta fila), `check_cron_heartbeats()` devuelve `should_alert:false` en las 16 filas activas ahora mismo. Dos jobs diarios (`billing-suspend-overdue`, `sync-chatwoot-diario`) no tienen fila todavía porque no han corrido desde que su código cambió hoy — no son huérfanos, van a aparecer solos en su próxima corrida (~05:0x UTC). |
 | 1.6 | 2026-09-14 | **Incidente "thundering herd" (correos "job(s) sin latido"/Gateway Timeout, 2026-09-10 al 14) cerrado.** Causa raíz real, agenda y reintento de código — ver §10. |
 | 1.7 | 2026-09-30 | Conteo corregido contra `cron.job` en vivo: después del 14-sep se sumaron `bre-scrape-stall-sweep` (2026-09-16) y `partner-rewards-second-period-scan` (2026-09-15), ambos con latido desde su creación, y hoy `log-retention-sweep`. Total: 22. Alerta de capacidad de la base agregada a `cron-heartbeat-monitor`. Hallazgo: los jobs SQL que relanzan el error en su manejador de fallo nunca llegan a guardar su latido de fallo. Ver §11. |
+| 1.8 | 2026-11-09 | `partner-rewards-second-period-scan` renombrado a `partner-rewards-third-period-scan` (migración `20261109150000_partner_referrals_third_period.sql` desagenda la fila vieja con `cron.unschedule` y agenda la nueva en el mismo despliegue, regla de esta misma guía) — el hito de recompensa de partner pasó del 2º al 3er mes pagado, alineado a la permanencia mínima de 3 meses que ahora rige todos los planes (ver `docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md` §9). El latido viejo queda en `cron_job_heartbeats` como evidencia histórica, sin alertar porque ya no existe en `cron.job`. |
+| 1.9 | 2026-11-09 | Job nuevo `campaign-dispatch-worker` (`4-59/5`, residuo 4 mod 5: el único libre de jobs HTTP de 5 min; comparte minuto con jobs de 15/30 min, mismo trade-off de §10). Envía las campañas puntuales y deja latido de 5 min desde su creación (`_shared/cron-heartbeat.ts`). Migración `20261109190000_campaigns_window_and_templates.sql`. |
 
 ## 1. Por qué existe
 
@@ -25,7 +27,7 @@ Pregunta original: "¿qué pasa si algo queda inactivo, se quedó en espera infi
 
 Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al terminar. Un cron nuevo, `cron-heartbeat-monitor` (cada 15 min), revisa cuáles llevan más de `expected_interval_minutes × 3` sin un heartbeat exitoso, o 3+ fallos consecutivos, y avisa por correo a los destinatarios técnicos de Simplia — reusando `n8n_alert_targets()`/`n8n_alert_recipients` (la lista ya existente de a quién avisar cuando algo de la plataforma se rompe).
 
-**25 de 26 `cron.job` reportan aquí.** Un job que también se llama de forma puntual (`deliveryId` en `bot-delivery-worker`, `requestId` en `qualification-handoff-dispatcher`, `organizationId` o `dryRun` en `meta-capi-sweeper`) solo deja latido en el barrido del cron. `qualification-handoff-notifications` registra fallo si ningún aviso salió y alguno falló.
+**26 de 27 `cron.job` reportan aquí.** Un job que también se llama de forma puntual (`deliveryId` en `bot-delivery-worker`, `requestId` en `qualification-handoff-dispatcher`, `organizationId` o `dryRun` en `meta-capi-sweeper`) solo deja latido en el barrido del cron. `qualification-handoff-notifications` registra fallo si ningún aviso salió y alguno falló.
 
 | Job | Patrón | Intervalo esperado |
 |---|---|---|
@@ -47,9 +49,10 @@ Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al
 | `marketing-campaign-sender` | Edge Function (Deno, `marketing-api`, §6) | 5 min |
 | `provider-status-chatwoot` | Edge Function (Deno, `provider-status-api`, §6) | 5 min |
 | `send-scheduled-reports` | Edge Function (Deno, §6) | 5 min |
-| `partner-rewards-second-period-scan` | Edge Function (Deno, `partners-api`) | 1440 min (diario) |
+| `partner-rewards-third-period-scan` | Edge Function (Deno, `partners-api`) | 1440 min (diario) |
 | `bre-scrape-stall-sweep` | SQL puro (`expire_stale_bre_scrape_runs`) | 15 min |
 | `log-retention-sweep` | SQL puro (`run_log_retention`, §11) | 1440 min (diario) |
+| `campaign-dispatch-worker` | Edge Function (Deno, `4-59/5`) — campañas puntuales | 5 min |
 
 Dos patrones de instrumentación quedan como referencia reutilizable: `_shared/cron-heartbeat.ts` (`recordCronHeartbeat()`) para Edge Functions Deno, y `perform public.record_cron_heartbeat(...)` directo dentro de una función PL/pgSQL cuando no hay Edge Function de por medio.
 

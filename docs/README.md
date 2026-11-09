@@ -64,7 +64,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `CODIGOS_DESCUENTO_INTERNOS.md` | Códigos SIMPLIA100 y PRODESEG4: descuento recurrente con precio real tachado y total $0, checkout sin pago y reescritura del historial (2026-10-26) | 🟢 |
 | `CONEXION_CHATWOOT_NEGOCIO_ACTIVO.md` | Suscripciones → sección "Conexión de Chatwoot": revisar y reconectar la instancia/token de un negocio YA activo (antes solo existía para la primera activación), token mostrado por sus últimos 4 caracteres, API key de OpenAI ya no obligatoria al reconectar | 🟢 backend verificado en vivo · recorrido visual pendiente de confirmar |
 | `../campaigns/MARKETING_INTERNO_SIMPLIALEADS.md` | Fase E: plataforma de marketing por correo de Simplia hacia sus propios prospectos/clientes (contactos, segmentos, plantillas, campañas, aprobación de campañas masivas, webhook de Resend) — no confundir con `CAMPANAS_DE_SEGUIMIENTO.md`, que es del negocio cliente | 🟢 |
-| `PARTNERS_PROGRAMA_REFERIDOS.md` | Programa de referidos de partners: vincular un registro de partner (landing pública, proyecto Supabase externo) a un negocio, detección del 2º mes pagado, decisión de recompensa (maker/checker) y, desde v1.9, aprobación del perfil público antes de publicarse en `simpliaconsulting.com/partnernetwork` | 🟢 |
+| `PARTNERS_PROGRAMA_REFERIDOS.md` | Programa de referidos de partners: vincular un registro de partner (landing pública, proyecto Supabase externo) a un negocio, detección del 3er mes pagado (alineado a la permanencia mínima de 3 meses de SL-LEGAL-001 v1.1), decisión de recompensa (maker/checker) y, desde v1.9, aprobación del perfil público antes de publicarse en `simpliaconsulting.com/partnernetwork` | 🟢 |
 
 ## `operacion/` — Operación de la plataforma (🟢 vivo)
 
@@ -109,7 +109,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `README.md` | Cómo se publica un documento legal (`.md` → migración → `terms_documents` → checkout/`/terminos`), dónde se ve cada uno, qué evidencia de aceptación se guarda y las trampas del renderizador | 🟢 |
-| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.0.md` | Términos y Condiciones de Uso y Contratación (49 secciones), documento controlado y fuente de la migración | 🟢 vigente 2026-08-20 |
+| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.1.md` | Términos y Condiciones de Uso y Contratación (49 secciones, permanencia mínima de 3 meses en todos los planes desde v1.1), documento controlado y fuente de la migración | 🟢 vigente 2026-11-09 |
 
 ## `payments-qa/` — Pruebas de pagos y facturación (🟢 vivos)
 | Documento | Qué es | Estado |
@@ -222,20 +222,21 @@ El análisis completo vive en `business/` (SL-PMO-016/017/018). Los `.docx` se r
   a mano también se indexan en el RAG (antes nunca), «¿qué venden?» responde con la lista
   completa (nombre + precio) armada en código y una pregunta por un producto recibe su ficha completa.
 
-## `campaigns/` — Módulo Campañas: seguimiento automático (🟢 vivo)
+## `campaigns/` — Módulo Campañas: seguimiento automático y campañas puntuales (🟢 vivo)
 Recupera al lead que dejó de responder: dos recordatorios configurables y traspaso a seguimiento
 humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `outbound/`, ya construido.
 
 | Documento | Qué es | Estado |
 |---|---|---|
 | `CAMPANAS_DE_SEGUIMIENTO.md` | Manual completo: por qué la lógica vive en Postgres y no en n8n (escala a 500 clientes), modelo de datos, los 3 candados del plan gratuito, el workflow de n8n, el manejador de errores común y su runbook de diagnóstico | 🟢 |
+| `CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md` | Campañas puntuales: ventana abierta (‑24 h) por Chatwoot con contador en vivo, plantillas de WhatsApp (+24 h) por Graph API, importación de Excel, envío por tandas en `campaign-dispatch-worker` (no n8n), insights de respuesta, planes y runbook | 🟢 en producción (2026-11-09), pendiente de QA en vivo |
 | `MARKETING_INTERNO_SIMPLIALEADS.md` | **Módulo distinto** (Fase E del RBAC interno): marketing de SIMPLIA hacia sus propios prospectos/clientes — no confundir con el de arriba, que es del negocio cliente hacia sus leads | 🟢 |
 | `GUIA_MARKETING_SIMPLIALEADS_v1.0.md` / `.docx` | Guía de uso "de cero" del módulo anterior, en lenguaje llano: orden de configuración, cómo importar contactos, cómo se personaliza un correo, remitentes, aprobación de envíos masivos y dónde va el código del autenticador | 🟢 |
 
 ## `outbound/` — Módulo Outbound / Campañas puntuales (🟢 spec viva, parcialmente implementada)
 | Documento | Qué es | Estado |
 |---|---|---|
-| `Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` / `.docx` | Spec v0.2 auditada: campañas puntuales + campañas activas de seguimiento (Email/WhatsApp), auditoría end-to-end, modelo de datos, roadmap 5 fases | 🟢 (las **activas de seguimiento** ya están construidas → `campaigns/`; las **puntuales** —CSV, plantillas Meta, Resend— siguen pendientes) |
+| `Documentacion_Modulo_Outbound_SimpliaLeads_v2.md` / `.docx` | Spec v0.2 auditada: campañas puntuales + campañas activas de seguimiento (Email/WhatsApp), auditoría end-to-end, modelo de datos, roadmap 5 fases | 🟢 (las **activas de seguimiento** ya están construidas → `campaigns/`; las **puntuales por WhatsApp** también → `campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`; sigue pendiente el canal Email) |
 
 ## `architecture/` — Arquitectura y decisiones técnicas
 | Documento | Qué es | Estado |

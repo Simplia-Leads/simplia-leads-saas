@@ -162,10 +162,9 @@ No hay Edge Function: es configuración de organización y sigue el patrón de
 `OrganizationSettingsClient` (`organization_notification_settings`). Las reglas de acceso están en la
 RLS y la auditoría en un trigger, así que no dependen de que un cliente se acuerde de mandarlas.
 
-**El sidebar**: «Campañas» dejó de ser un placeholder «Próximamente». Las *campañas puntuales* de la
-spec de outbound (CSV, plantillas Meta, correo) siguen sin construirse y se anuncian **dentro** de
-`/campanas`, no en el menú — un ítem deshabilitado no explica nada y ocupa lo mismo que uno que
-funciona.
+**La página**: este módulo es la pestaña «Seguimiento automático» (`?tab=seguimiento`) de `/campanas`. Las demás
+pestañas (ventana abierta, plantillas de WhatsApp e historial) son las campañas puntuales:
+[`CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md).
 
 Desde la reorganización del 2026-08-05, Campañas es la **sexta** entrada del sidebar, después de Integraciones. El horario y el kill switch que respeta este módulo se administran en **Asistente de Ventas → Disponibilidad del asistente**.
 

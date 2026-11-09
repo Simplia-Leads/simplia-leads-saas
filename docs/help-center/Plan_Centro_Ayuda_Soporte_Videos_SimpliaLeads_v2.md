@@ -40,7 +40,7 @@ El soporte es hibrido: el ticket es el registro unico y visible para el cliente 
 | Ajustes | /ajustes | Activo | Página única con submenú propio a la izquierda: Cuenta, Actividad, Notificaciones, Facturación y Equipo (Elegir plan aparece dentro de Facturación cuando aplica); qué ítems ve cada usuario depende de rol/estado. |
 | Asistente de Ventas | /asistente-de-ventas | Activo / admin | Disponibilidad, comportamiento, versiones y publicación del asistente. |
 | Integraciones | /integraciones | Activo / admin | Telegram y sitio web según tier. |
-| Campanas | /campanas | Activo / admin | Seguimiento automático; campañas puntuales se anuncian dentro como Próximamente. |
+| Campanas | /campanas | Activo / admin | Seguimiento automático, ventana abierta (‑24 h), plantillas de WhatsApp (+24 h) e historial. |
 
 Facturación (`/ajustes/facturacion`), Equipo (`/ajustes/equipo`) y Elegir plan (`/ajustes/elegir-plan`) no son ítems principales.
 

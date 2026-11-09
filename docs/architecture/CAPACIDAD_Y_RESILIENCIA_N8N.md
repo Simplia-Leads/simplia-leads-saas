@@ -1,6 +1,6 @@
 # Capacidad, límites y resiliencia de n8n (asistente conversacional)
 
-**Fecha:** 2026-11-06
+**Fecha:** 2026-11-06 (§15: 2026-11-09)
 **Estado:** n8n corre en Vultr. El uso de CPU y memoria de ese servidor **no se ha medido** (§14). Las cifras de capacidad de aquí son cálculos, y están marcadas como tales.
 
 ## 0. Resumen
@@ -9,6 +9,7 @@
 - **No se migra fuera de n8n por ahora**, con umbrales para reabrirlo (§4).
 - Los mensajes ya no se pierden si n8n cae un rato: la entrega es durable (§7).
 - **Lo que sí frena hoy al asistente es compartir servidor con los Chatwoot de prueba** (§14).
+- **Las campañas puntuales no usan n8n** (§15): el envío masivo corre en una Edge Function para no competir con el bot.
 
 ## 1. Infraestructura
 
@@ -164,3 +165,9 @@ No comparte nada con este n8n: tiene sus propios flujos, credenciales, webhooks 
 - Entran varios negocios reales activos, porque entonces el que crece es n8n.
 
 **Las opciones serían** sacar los Chatwoot de prueba a otro servidor, que es lo que aísla de verdad a los clientes reales, o agrandar este. Antes hay que ver en Vultr el plan y el uso real de memoria.
+
+## 15. Campañas: qué corre en n8n y qué no (2026-11-09)
+
+**Seguimiento automático** (`ATNXwyxqaiQCwUWG`): un solo flujo para todos los negocios, porque cada ítem que devuelve `claim_due_followups` trae su URL y su token de Chatwoot. Su límite no es el número de negocios sino el rendimiento: 200 ítems cada 5 min, o sea **unos 2 400 mensajes por hora entre todos** (cálculo, no medición). Para recordatorios sobra.
+
+**Campañas puntuales** (ventana abierta y plantillas de WhatsApp): **no van en n8n**. Una sola tanda puede ser de miles de mensajes, y en este servidor competiría con el bot, que es lo que cobra. Las envía `campaign-dispatch-worker` (Edge Function, cron `4-59/5`), con la misma regla de «Postgres decide» (`claim_campaign_recipients`). Detalle: [`CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](../campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §2.

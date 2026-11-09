@@ -1,6 +1,6 @@
 # Retención de datos y capacidad de la base de datos
 
-**Versión:** 1.1
+**Versión:** 1.2
 **Fecha:** 2026-09-30
 **Estado:** Desplegado en producción y verificado en vivo. La base bajó de **236 MB (47 %) a 82 MB (16 %)** (§7); los 3 pendientes del cierre inicial (jobs SQL sin latido de fallo, dato legal, tablas forenses) quedaron resueltos el mismo día (§8).
 
@@ -8,6 +8,7 @@
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 1.2 | 2026-11-09 | Clasificadas las tablas de campañas puntuales (migración `20261109190000`): `campaign_recipients`, `campaigns` y `whatsapp_templates` en clase D; `campaign_suppressions` y `campaign_imports` en clase E. Ninguna se purga por antigüedad; `logRetentionPolicy` las protege. |
 | 1.1 | 2026-09-30 | Cerrados los 3 pendientes: fix de los 6 jobs SQL que relanzaban (verificado antes con una prueba empírica), tablas forenses de agosto borradas (su único lector ya había terminado su trabajo), dato legal de retención confirmado como aún pendiente de legal, no del código. Ver §8. |
 | 1.0 | 2026-09-30 | Primera política de retención del proyecto. Barrido diario `log-retention-sweep`, alerta de capacidad en `cron-heartbeat-monitor` y test de protección `tests/features/logRetentionPolicy.test.mjs`. |
 
@@ -54,8 +55,8 @@ Pregunta original: "¿los logs se guardan en la base y se usan buenas prácticas
 | | `public.assistant_incidents` | 30 días. No pasa por el barrido diario: los borra `qualification-runtime-api` al registrar uno nuevo del mismo negocio. Solo sirve para el aviso en la app y para «Leads para atender», que miran 24 horas y 3 días |
 | **B. Logs de error** | `n8n_error_logs`, `cw.meta_ads_sync_runs`, `cw.automated_report_runs` | Objetivo de 180 días. **Sin purga por ahora**, porque pesan menos de 1 MB. Si crecen, la alerta de capacidad dispara la revisión. Ojo: `n8n_error_logs` se copia cada hora a `cw.n8n_error_logs`; solo se podría purgar lo ya archivado |
 | **C. Auditoría de seguridad** | `audit_events`, `organization_action_log`, `bre.audit_logs`, `approval_requests`, `break_glass_grants`, `step_up_challenges` | Mínimo 24 meses. **Nunca por antigüedad** |
-| **D. Evidencia de facturación y legal** | `billing_qualified_leads`, `lead_sql_classifications`, `cw.conversation_label_events_v2`, `billing_notification_deliveries`, `provider_webhook_events`, `lead_payment_*`, `tax_documents`, `terms_acceptances`, `legal_acceptances`, `organization_billing_periods` | **Nunca por antigüedad.** Se conserva el plazo que exija la ley tributaria del país del cliente. Referencia para Ecuador: 7 años, **pendiente de validar con legal** (ningún documento del repo lo fija todavía). No se escribe ninguna regla de país en el código |
-| **E. Estado vivo que parece log** | `n8n_chat_histories` (memoria del bot), `n8n_followups_sent` (su clave única evita reenvíos), `trial_lifecycle_events` (guardas "¿ya pasó esto?"), `bre.ai_runs` (decide si el geoenriquecedor ya corrió), `bre.scrape_runs` (en cascada a `source_documents`), `cw.archive_runs` (el archivador lee sus corridas exitosas), `cron_job_heartbeats`, archivos `cw.n8n_*` | **Nunca por antigüedad.** El código las lee para tomar decisiones |
+| **D. Evidencia de facturación y legal** | `billing_qualified_leads`, `campaign_recipients` (qué se envió a quién y si respondió: única evidencia que sobrevive a un borrado en Chatwoot), `campaigns`, `whatsapp_templates`, `lead_sql_classifications`, `cw.conversation_label_events_v2`, `billing_notification_deliveries`, `provider_webhook_events`, `lead_payment_*`, `tax_documents`, `terms_acceptances`, `legal_acceptances`, `organization_billing_periods` | **Nunca por antigüedad.** Se conserva el plazo que exija la ley tributaria del país del cliente. Referencia para Ecuador: 7 años, **pendiente de validar con legal** (ningún documento del repo lo fija todavía). No se escribe ninguna regla de país en el código |
+| **E. Estado vivo que parece log** | `n8n_chat_histories` (memoria del bot), `n8n_followups_sent` (su clave única evita reenvíos), `campaign_suppressions` («No contactar»), `campaign_imports`, `trial_lifecycle_events` (guardas "¿ya pasó esto?"), `bre.ai_runs` (decide si el geoenriquecedor ya corrió), `bre.scrape_runs` (en cascada a `source_documents`), `cw.archive_runs` (el archivador lee sus corridas exitosas), `cron_job_heartbeats`, archivos `cw.n8n_*` | **Nunca por antigüedad.** El código las lee para tomar decisiones |
 | Ya resuelto antes | `net._http_response` (pg_net la limpia sola, `pg_net.ttl` = 6 horas), `trial_registration_attempts` (30 días, en `cleanup-expired-trials`) | Sin cambios |
 | Resuelto 2026-09-30 | `cw.forensic_*_legacy_20260820` (7,4 MB) | **Borradas** (ver §8) — su único lector ya había hecho su trabajo por completo |
 

@@ -37,6 +37,7 @@ const ADMIN_VIEW_EDGE_FUNCTIONS = [
   "onboarding-bre-api",
   "meta-capi",
   "meta-campaign-insights",
+  "campaigns-api",
 ];
 const ADMIN_VIEW_HEADER_PATH_PATTERNS = [
   /\/rest\/v1\//,

@@ -26,7 +26,8 @@ export type TrialLockedFeature =
     | "assistant_config"
     | "conversation_panel"
     | "lead_payments"
-    | "email_calendar";
+    | "email_calendar"
+    | "campaigns";
 
 export const isFeatureLockedForTier = (tier: PlanTier, _feature: TrialLockedFeature): boolean =>
     tier === "trial";

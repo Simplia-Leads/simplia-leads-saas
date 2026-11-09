@@ -1005,6 +1005,41 @@ const saveChatwootCredentialsForOrg = async (
 // already-activated organization: its own account id + base url (self-hosted
 // aware, never app.chatwoot.com hardcoded) and its vault API token. Returns
 // null before activation — there is no account id or token to call with yet.
+/**
+ * Guarda Phone Number ID, WABA y token del canal de WhatsApp para que Campañas
+ * (plantillas y envíos +24 h) los reutilice sin pedirlos otra vez. Chatwoot ya
+ * validó las credenciales contra Meta al crear o reconectar el inbox.
+ * Nunca tumba la conexión del canal: si falla, Campañas los pedirá en su formulario.
+ */
+const rememberWhatsappCloudAccount = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    userId: string,
+    account: { inboxId: number; phoneNumberId: string; businessAccountId: string; apiKey: string; phoneNumber?: string },
+) => {
+    try {
+        const { error: secretError } = await supabase.rpc("set_organization_secret", {
+            p_organization_id: organizationId,
+            p_secret_key: "whatsapp_cloud_access_token",
+            p_secret_value: account.apiKey,
+        });
+        if (secretError) throw new Error(secretError.message);
+        const { error } = await supabase.from("organization_whatsapp_cloud_accounts").upsert({
+            organization_id: organizationId,
+            chatwoot_inbox_id: account.inboxId,
+            phone_number_id: account.phoneNumberId,
+            waba_id: account.businessAccountId,
+            ...(account.phoneNumber ? { display_phone_number: account.phoneNumber } : {}),
+            status: "unchecked",
+            last_error: null,
+            updated_by: userId,
+        }, { onConflict: "organization_id" });
+        if (error) throw new Error(error.message);
+    } catch (error) {
+        console.error("rememberWhatsappCloudAccount", organizationId, error instanceof Error ? error.message : String(error));
+    }
+};
+
 const resolveOrgChatwootAccess = async (supabase: SupabaseClient, organizationId: string) => {
     const { data: mapping } = await supabase
         .from("organization_chatwoot_accounts")
@@ -2580,6 +2615,13 @@ serve(async (req) => {
                 if (insertError) throw new Error(insertError.message);
                 const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
                 await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
+                await rememberWhatsappCloudAccount(supabase, profile.organizationId, profile.userId, {
+                    inboxId: inbox.id,
+                    phoneNumberId,
+                    businessAccountId,
+                    apiKey,
+                    phoneNumber,
+                });
                 return {
                     resourceType: "channel",
                     resourceId: String(inbox.id),
@@ -2671,6 +2713,14 @@ serve(async (req) => {
                 }
 
                 const inbox = await updateChatwootInboxChannel(access.baseUrl, access.accountId, access.apiToken, inboxId, channelPayload);
+                if (slug === "whatsapp") {
+                    await rememberWhatsappCloudAccount(supabase, profile.organizationId, profile.userId, {
+                        inboxId,
+                        phoneNumberId: cleanText(body.phoneNumberId),
+                        businessAccountId: cleanText(body.businessAccountId),
+                        apiKey: cleanText(body.apiKey),
+                    });
+                }
                 return {
                     resourceType: "channel",
                     resourceId: String(inboxId),

@@ -26,6 +26,23 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     submit_recurring_for_review: "Envió un pago recurrente a revisión",
     prepare_recurring_payphone_payment: "Inició un pago recurrente con PayPhone",
     confirm_recurring_payphone_payment: "Confirmó un pago recurrente con PayPhone",
+    save_whatsapp_cloud_config: "Configuró WhatsApp Cloud para plantillas",
+    test_whatsapp_cloud_config: "Comprobó la conexión de WhatsApp Cloud",
+    sync_whatsapp_templates: "Sincronizó las plantillas de WhatsApp",
+    create_whatsapp_template: "Creó una plantilla de WhatsApp",
+    update_whatsapp_template: "Editó una plantilla de WhatsApp",
+    delete_whatsapp_template: "Eliminó una plantilla de WhatsApp",
+    create_campaign: "Creó una campaña",
+    update_campaign: "Editó una campaña",
+    add_campaign_import_rows: "Importó destinatarios a una campaña",
+    clear_campaign_import: "Vació la lista importada de una campaña",
+    launch_campaign: "Lanzó una campaña",
+    pause_campaign: "Pausó una campaña",
+    resume_campaign: "Reanudó una campaña",
+    cancel_campaign: "Canceló una campaña",
+    delete_campaign: "Eliminó una campaña",
+    add_campaign_suppression: "Excluyó un número de las campañas",
+    remove_campaign_suppression: "Quitó un número de la exclusión de campañas",
 };
 
 export const actionLabel = (action: string): string => ORGANIZATION_ACTION_LABELS[action] ?? action;

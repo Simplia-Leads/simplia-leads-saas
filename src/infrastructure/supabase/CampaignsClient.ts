@@ -1,0 +1,539 @@
+import { supabase } from '@/lib/supabase';
+import { invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
+import { CW_DATA_PLANE } from '@/infrastructure/supabase/cwDataPlane';
+import type {
+    CampaignAudienceSource,
+    CampaignKind,
+    CampaignLimits,
+    CampaignRecipientStatus,
+    CampaignStatus,
+    CampaignVariableMapping,
+} from '@/domain/campaigns/campaignModel';
+import type { CampaignChannelKind } from '@/domain/campaigns/channelWindows';
+import {
+    normalizeTemplateStatus,
+    type WhatsappTemplateButton,
+    type WhatsappTemplateCategory,
+    type WhatsappTemplateDraft,
+    type WhatsappTemplateStatus,
+    type WhatsappTemplateVariable,
+} from '@/domain/campaigns/whatsappTemplate';
+
+/**
+ * Adaptador de Campañas puntuales (/campanas).
+ *
+ * Lee directo por PostgREST: las tablas `campaigns`, `campaign_recipients`,
+ * `whatsapp_templates`, etc. tienen RLS de lectura por negocio y la UI nunca
+ * escribe en ellas. Todo lo que escribe va por la Edge Function `campaigns-api`,
+ * que valida rol, plan, transiciones y límites, y habla con Meta.
+ * Doc: docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md
+ */
+
+const FUNCTION_NAME = 'campaigns-api';
+
+type Row = Record<string, unknown>;
+const text = (value: unknown) => (value === null || value === undefined ? '' : String(value));
+const nullableText = (value: unknown) => (value === null || value === undefined || value === '' ? null : String(value));
+const num = (value: unknown) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+};
+const nullableNum = (value: unknown) => (value === null || value === undefined ? null : num(value));
+const record = (value: unknown): Row => (value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {});
+
+// ---------------------------------------------------------------------------
+// Tipos de vista
+// ---------------------------------------------------------------------------
+
+export interface WhatsappCloudAccount {
+    phoneNumberId: string;
+    wabaId: string;
+    displayPhoneNumber: string | null;
+    verifiedName: string | null;
+    status: 'unchecked' | 'connected' | 'invalid_token' | 'missing_permission' | 'error';
+    lastCheckedAt: string | null;
+    lastError: string | null;
+}
+
+export interface WhatsappTemplate {
+    id: string;
+    metaTemplateId: string | null;
+    name: string;
+    language: string;
+    categoryRequested: WhatsappTemplateCategory | null;
+    category: WhatsappTemplateCategory | null;
+    status: WhatsappTemplateStatus;
+    rejectedReason: string | null;
+    qualityScore: string | null;
+    headerText: string;
+    bodyText: string;
+    footerText: string;
+    buttons: WhatsappTemplateButton[];
+    variables: WhatsappTemplateVariable[];
+    origin: 'simplialeads' | 'meta';
+    lastSyncedAt: string | null;
+    deletedAt: string | null;
+    createdAt: string;
+}
+
+export interface CampaignAudienceFilters {
+    channels: CampaignChannelKind[];
+    includeLabels: string[];
+    excludeLabels: string[];
+    lastIncomingFrom: string | null;
+    lastIncomingTo: string | null;
+}
+
+export const DEFAULT_AUDIENCE_FILTERS: CampaignAudienceFilters = {
+    channels: [],
+    includeLabels: [],
+    excludeLabels: ['desinteresado'],
+    lastIncomingFrom: null,
+    lastIncomingTo: null,
+};
+
+export interface Campaign {
+    id: string;
+    kind: CampaignKind;
+    audienceSource: CampaignAudienceSource;
+    name: string;
+    status: CampaignStatus;
+    messageText: string;
+    templateId: string | null;
+    variableMapping: CampaignVariableMapping;
+    audienceFilters: CampaignAudienceFilters;
+    batchSize: number;
+    batchIntervalMinutes: number;
+    scheduledAt: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    cancelledAt: string | null;
+    deletedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface CampaignStats {
+    total: number;
+    pending: number;
+    sent: number;
+    failed: number;
+    skipped: number;
+    replied: number;
+    nextBatchAt: string | null;
+}
+
+export const EMPTY_CAMPAIGN_STATS: CampaignStats = { total: 0, pending: 0, sent: 0, failed: 0, skipped: 0, replied: 0, nextBatchAt: null };
+
+export interface CampaignRecipient {
+    id: string;
+    phoneE164: string | null;
+    displayName: string;
+    channel: string;
+    chatwootConversationId: number | null;
+    batchNumber: number;
+    scheduledFor: string | null;
+    status: CampaignRecipientStatus;
+    skipReason: string | null;
+    errorMessage: string | null;
+    renderedText: string | null;
+    sentAt: string | null;
+    repliedAt: string | null;
+    replyConversationId: number | null;
+    firstReplyPreview: string | null;
+}
+
+export interface CampaignImportSummary {
+    id: string;
+    fileName: string;
+    totalRows: number;
+    validRows: number;
+    invalidRows: number;
+    duplicateRows: number;
+    excludedRows: number;
+    createdAt: string;
+}
+
+export interface WindowAudienceRow {
+    conversationId: number;
+    channel: CampaignChannelKind;
+    name: string;
+    labels: string[];
+    lastIncomingAt: string;
+    windowExpiresAt: string | null;
+}
+
+export interface WindowAudienceSnapshot {
+    generatedAt: string;
+    total: number;
+    expiring1h: number;
+    expiring6h: number;
+    byChannel: Array<{ channel: CampaignChannelKind; total: number; expiring1h: number; expiring6h: number }>;
+    rows: WindowAudienceRow[];
+}
+
+export interface CampaignSuppression {
+    phoneE164: string;
+    reason: string;
+    createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Mapeo de filas
+// ---------------------------------------------------------------------------
+
+const mapAccount = (row: Row): WhatsappCloudAccount => ({
+    phoneNumberId: text(row.phone_number_id),
+    wabaId: text(row.waba_id),
+    displayPhoneNumber: nullableText(row.display_phone_number),
+    verifiedName: nullableText(row.verified_name),
+    status: (text(row.status) || 'unchecked') as WhatsappCloudAccount['status'],
+    lastCheckedAt: nullableText(row.last_checked_at),
+    lastError: nullableText(row.last_error),
+});
+
+const asCategory = (value: unknown) => {
+    const category = text(value).toUpperCase();
+    return category === 'MARKETING' || category === 'UTILITY' || category === 'AUTHENTICATION'
+        ? category as WhatsappTemplateCategory
+        : null;
+};
+
+const mapTemplate = (row: Row): WhatsappTemplate => ({
+    id: text(row.id),
+    metaTemplateId: nullableText(row.meta_template_id),
+    name: text(row.name),
+    language: text(row.language),
+    categoryRequested: asCategory(row.category_requested),
+    category: asCategory(row.category),
+    status: normalizeTemplateStatus(row.status),
+    rejectedReason: nullableText(row.rejected_reason),
+    qualityScore: nullableText(row.quality_score),
+    headerText: text(row.header_text),
+    bodyText: text(row.body_text),
+    footerText: text(row.footer_text),
+    buttons: Array.isArray(row.buttons) ? row.buttons as WhatsappTemplateButton[] : [],
+    variables: Array.isArray(row.variables) ? row.variables as WhatsappTemplateVariable[] : [],
+    origin: text(row.origin) === 'meta' ? 'meta' : 'simplialeads',
+    lastSyncedAt: nullableText(row.last_synced_at),
+    deletedAt: nullableText(row.deleted_at),
+    createdAt: text(row.created_at),
+});
+
+const mapFilters = (value: unknown): CampaignAudienceFilters => {
+    const filters = record(value);
+    const list = (items: unknown) => (Array.isArray(items) ? items.map(text).filter(Boolean) : []);
+    return {
+        channels: list(filters.channels) as CampaignChannelKind[],
+        includeLabels: list(filters.includeLabels),
+        excludeLabels: Array.isArray(filters.excludeLabels) ? list(filters.excludeLabels) : ['desinteresado'],
+        lastIncomingFrom: nullableText(filters.lastIncomingFrom),
+        lastIncomingTo: nullableText(filters.lastIncomingTo),
+    };
+};
+
+const mapCampaign = (row: Row): Campaign => ({
+    id: text(row.id),
+    kind: text(row.kind) === 'template' ? 'template' : 'window',
+    audienceSource: text(row.audience_source) === 'import' ? 'import' : 'conversations',
+    name: text(row.name),
+    status: (text(row.status) || 'draft') as CampaignStatus,
+    messageText: text(row.message_text),
+    templateId: nullableText(row.template_id),
+    variableMapping: record(row.variable_mapping) as CampaignVariableMapping,
+    audienceFilters: mapFilters(row.audience_filters),
+    batchSize: num(row.batch_size),
+    batchIntervalMinutes: num(row.batch_interval_minutes),
+    scheduledAt: nullableText(row.scheduled_at),
+    startedAt: nullableText(row.started_at),
+    completedAt: nullableText(row.completed_at),
+    cancelledAt: nullableText(row.cancelled_at),
+    deletedAt: nullableText(row.deleted_at),
+    createdAt: text(row.created_at),
+    updatedAt: text(row.updated_at),
+});
+
+const mapRecipient = (row: Row): CampaignRecipient => ({
+    id: text(row.id),
+    phoneE164: nullableText(row.phone_e164),
+    displayName: text(row.display_name),
+    channel: text(row.channel),
+    chatwootConversationId: nullableNum(row.chatwoot_conversation_id),
+    batchNumber: num(row.batch_number),
+    scheduledFor: nullableText(row.scheduled_for),
+    status: (text(row.status) || 'pending') as CampaignRecipientStatus,
+    skipReason: nullableText(row.skip_reason),
+    errorMessage: nullableText(row.error_message),
+    renderedText: nullableText(row.rendered_text),
+    sentAt: nullableText(row.sent_at),
+    repliedAt: nullableText(row.replied_at),
+    replyConversationId: nullableNum(row.reply_conversation_id),
+    firstReplyPreview: nullableText(row.first_reply_preview),
+});
+
+const assertOk = (error: { message: string } | null) => {
+    if (error) throw new Error(error.message);
+};
+
+// ---------------------------------------------------------------------------
+// Lecturas
+// ---------------------------------------------------------------------------
+
+export const fetchWhatsappCloudAccount = async (organizationId: string): Promise<WhatsappCloudAccount | null> => {
+    const { data, error } = await supabase.from('organization_whatsapp_cloud_accounts').select('*')
+        .eq('organization_id', organizationId).maybeSingle();
+    assertOk(error);
+    return data ? mapAccount(data as Row) : null;
+};
+
+export const fetchWhatsappTemplates = async (organizationId: string): Promise<WhatsappTemplate[]> => {
+    const { data, error } = await supabase.from('whatsapp_templates').select('*')
+        .eq('organization_id', organizationId).is('deleted_at', null)
+        .order('created_at', { ascending: false });
+    assertOk(error);
+    return ((data ?? []) as Row[]).map(mapTemplate);
+};
+
+export const fetchCampaigns = async (organizationId: string): Promise<Campaign[]> => {
+    const { data, error } = await supabase.from('campaigns').select('*').eq('organization_id', organizationId)
+        .order('created_at', { ascending: false }).limit(500);
+    assertOk(error);
+    return ((data ?? []) as Row[]).map(mapCampaign);
+};
+
+export const fetchCampaignStats = async (organizationId: string): Promise<Record<string, CampaignStats>> => {
+    const { data, error } = await supabase.rpc('campaign_stats', { p_organization_id: organizationId });
+    assertOk(error);
+    const stats: Record<string, CampaignStats> = {};
+    for (const row of (data ?? []) as Row[]) {
+        stats[text(row.campaign_id)] = {
+            total: num(row.total),
+            pending: num(row.pending),
+            sent: num(row.sent),
+            failed: num(row.failed),
+            skipped: num(row.skipped),
+            replied: num(row.replied),
+            nextBatchAt: nullableText(row.next_batch_at),
+        };
+    }
+    return stats;
+};
+
+export type RecipientFilter = 'all' | 'replied' | 'no_reply' | 'failed' | 'skipped' | 'pending';
+
+export const RECIPIENTS_PAGE_SIZE = 50;
+
+export const fetchCampaignRecipients = async (
+    campaignId: string,
+    filter: RecipientFilter,
+    page: number,
+): Promise<{ rows: CampaignRecipient[]; total: number }> => {
+    let query = supabase.from('campaign_recipients').select('*', { count: 'exact' }).eq('campaign_id', campaignId);
+    if (filter === 'replied') query = query.not('replied_at', 'is', null);
+    if (filter === 'no_reply') query = query.eq('status', 'sent').is('replied_at', null);
+    if (filter === 'failed') query = query.eq('status', 'failed');
+    if (filter === 'skipped') query = query.eq('status', 'skipped');
+    if (filter === 'pending') query = query.in('status', ['pending', 'claimed']);
+    const from = page * RECIPIENTS_PAGE_SIZE;
+    const { data, error, count } = await query
+        .order('batch_number', { ascending: true })
+        .order('created_at', { ascending: true })
+        .range(from, from + RECIPIENTS_PAGE_SIZE - 1);
+    assertOk(error);
+    return { rows: ((data ?? []) as Row[]).map(mapRecipient), total: count ?? 0 };
+};
+
+export const fetchCampaignImports = async (campaignId: string): Promise<CampaignImportSummary[]> => {
+    const { data, error } = await supabase.from('campaign_imports').select('*').eq('campaign_id', campaignId)
+        .order('created_at', { ascending: true });
+    assertOk(error);
+    return ((data ?? []) as Row[]).map((row) => ({
+        id: text(row.id),
+        fileName: text(row.file_name),
+        totalRows: num(row.total_rows),
+        validRows: num(row.valid_rows),
+        invalidRows: num(row.invalid_rows),
+        duplicateRows: num(row.duplicate_rows),
+        excludedRows: num(row.excluded_rows),
+        createdAt: text(row.created_at),
+    }));
+};
+
+export const fetchCampaignSuppressions = async (organizationId: string): Promise<CampaignSuppression[]> => {
+    const { data, error } = await supabase.from('campaign_suppressions').select('phone_e164, reason, created_at')
+        .eq('organization_id', organizationId).order('created_at', { ascending: false });
+    assertOk(error);
+    return ((data ?? []) as Row[]).map((row) => ({
+        phoneE164: text(row.phone_e164),
+        reason: text(row.reason),
+        createdAt: text(row.created_at),
+    }));
+};
+
+const filtersPayload = (filters: CampaignAudienceFilters) => ({
+    channels: filters.channels,
+    includeLabels: filters.includeLabels,
+    excludeLabels: filters.excludeLabels,
+    lastIncomingFrom: filters.lastIncomingFrom,
+    lastIncomingTo: filters.lastIncomingTo,
+});
+
+export const fetchWindowAudience = async (
+    organizationId: string,
+    filters: CampaignAudienceFilters,
+    limit = 100,
+): Promise<WindowAudienceSnapshot> => {
+    const { data, error } = await supabase.rpc('campaign_window_audience', {
+        p_organization_id: organizationId,
+        p_filters: filtersPayload(filters),
+        p_limit: limit,
+        p_offset: 0,
+    });
+    assertOk(error);
+    const payload = record(data);
+    return {
+        generatedAt: text(payload.generatedAt),
+        total: num(payload.total),
+        expiring1h: num(payload.expiring1h),
+        expiring6h: num(payload.expiring6h),
+        byChannel: (Array.isArray(payload.byChannel) ? payload.byChannel : []).map((entry) => {
+            const item = record(entry);
+            return {
+                channel: text(item.channel) as CampaignChannelKind,
+                total: num(item.total),
+                expiring1h: num(item.expiring1h),
+                expiring6h: num(item.expiring6h),
+            };
+        }),
+        rows: (Array.isArray(payload.rows) ? payload.rows : []).map((entry) => {
+            const item = record(entry);
+            return {
+                conversationId: num(item.conversationId),
+                channel: text(item.channel) as CampaignChannelKind,
+                name: text(item.name),
+                labels: Array.isArray(item.labels) ? item.labels.map(text) : [],
+                lastIncomingAt: text(item.lastIncomingAt),
+                windowExpiresAt: nullableText(item.windowExpiresAt),
+            };
+        }),
+    };
+};
+
+/** Cuántos leads cumplen los filtros ahora (vista previa antes de lanzar). */
+export const countConversationAudience = async (
+    organizationId: string,
+    mode: 'open' | 'closed',
+    filters: CampaignAudienceFilters,
+): Promise<number> => {
+    const { count, error } = await supabase.rpc(
+        'campaign_conversation_candidates',
+        { p_organization_id: organizationId, p_mode: mode, p_filters: filtersPayload(filters) },
+        { count: 'exact', head: true },
+    );
+    assertOk(error);
+    return count ?? 0;
+};
+
+export const fetchLabelCatalog = async (): Promise<string[]> => {
+    const { data, error } = await supabase.schema('cw').from(CW_DATA_PLANE.labels).select('title').order('title');
+    assertOk(error);
+    return Array.from(new Set(((data ?? []) as Row[]).map((row) => text(row.title).trim()).filter(Boolean)));
+};
+
+// ---------------------------------------------------------------------------
+// Escrituras (campaigns-api)
+// ---------------------------------------------------------------------------
+
+type ApiResult = Row & { ok?: boolean; error?: string };
+
+const callApi = async <T extends ApiResult>(action: string, payload: Row = {}): Promise<T> => {
+    const result = await invokeAuthenticatedFunction<T>(FUNCTION_NAME, { action, ...payload });
+    if (!result?.ok) throw new Error(text(result?.error) || 'No se pudo completar la acción.');
+    return result;
+};
+
+export const fetchCampaignLimits = async (): Promise<CampaignLimits> => {
+    const result = await callApi<ApiResult & { limits: CampaignLimits }>('get_limits');
+    return result.limits;
+};
+
+export const saveWhatsappCloudAccount = (input: { phoneNumberId: string; wabaId: string; accessToken: string }) =>
+    callApi('save_whatsapp_config', input);
+
+export const testWhatsappCloudAccount = () =>
+    callApi<ApiResult & { status: WhatsappCloudAccount['status']; error: string | null }>('test_whatsapp_config');
+
+export const syncWhatsappTemplates = () =>
+    callApi<ApiResult & { created: number; updated: number; removed: number }>('sync_templates');
+
+export const createWhatsappTemplate = (draft: WhatsappTemplateDraft) => callApi('create_template', { draft });
+
+export const updateWhatsappTemplate = (templateId: string, draft: WhatsappTemplateDraft) =>
+    callApi('update_template', { templateId, draft });
+
+export const deleteWhatsappTemplate = (templateId: string) => callApi('delete_template', { templateId });
+
+export const refreshWhatsappTemplate = (templateId?: string) =>
+    callApi('refresh_template_status', templateId ? { templateId } : {});
+
+export interface CampaignInput {
+    name: string;
+    kind: CampaignKind;
+    audienceSource: CampaignAudienceSource;
+    messageText: string;
+    templateId: string | null;
+    variableMapping: CampaignVariableMapping;
+    audienceFilters: CampaignAudienceFilters;
+    batchSize: number;
+    batchIntervalMinutes: number;
+    scheduledAt: string | null;
+}
+
+const campaignPayload = (input: CampaignInput): Row => ({
+    ...input,
+    audienceFilters: filtersPayload(input.audienceFilters),
+});
+
+export const createCampaign = async (input: CampaignInput): Promise<Campaign> => {
+    const result = await callApi<ApiResult & { campaign: Row }>('create_campaign', campaignPayload(input));
+    return mapCampaign(result.campaign);
+};
+
+export const updateCampaign = async (campaignId: string, input: CampaignInput): Promise<Campaign> => {
+    const result = await callApi<ApiResult & { campaign: Row }>('update_campaign', { campaignId, ...campaignPayload(input) });
+    return mapCampaign(result.campaign);
+};
+
+export interface ImportChunkResult {
+    importId: string;
+    inserted: number;
+    invalid: number;
+    duplicates: number;
+    excluded: number;
+    truncated: number;
+}
+
+export interface ImportChunkPayload {
+    campaignId: string;
+    importId: string | null;
+    fileName: string;
+    columns: string[];
+    phoneColumn: string;
+    nameColumn: string;
+    defaultCallingCode: string;
+    rows: Array<{ phone: string; name: string; data: Record<string, string> }>;
+}
+
+export const addCampaignImportRows = (payload: ImportChunkPayload) =>
+    callApi<ApiResult & ImportChunkResult>('add_import_rows', { ...payload });
+
+export const clearCampaignImport = (campaignId: string) => callApi('clear_import', { campaignId });
+
+export type CampaignLifecycleAction = 'launch' | 'pause' | 'resume' | 'cancel' | 'delete';
+
+export const runCampaignAction = (campaignId: string, action: CampaignLifecycleAction) =>
+    callApi<ApiResult & { campaign: Row; recipients?: number }>(`${action}_campaign`, { campaignId });
+
+export const addCampaignSuppression = (phone: string, reason: string) => callApi('add_suppression', { phone, reason });
+
+export const removeCampaignSuppression = (phone: string) => callApi('remove_suppression', { phone });

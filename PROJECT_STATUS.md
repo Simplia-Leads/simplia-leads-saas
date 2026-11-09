@@ -65,7 +65,7 @@ React con Feature-Sliced Design y Clean Architecture: `domain` → `application`
 
 ### 3.3 Edge Functions
 
-34 funciones en `supabase/functions/`. **Varias corren con `verify_jwt = false`** y se redespliegan con `--no-verify-jwt`; la lista se lee del proyecto vivo, nunca de memoria.
+36 funciones en `supabase/functions/`. **Varias corren con `verify_jwt = false`** y se redespliegan con `--no-verify-jwt`; la lista se lee del proyecto vivo, nunca de memoria.
 
 | Área | Funciones |
 |---|---|
@@ -74,6 +74,7 @@ React con Feature-Sliced Design y Clean Architecture: `domain` → `application`
 | Onboarding y negocio | `onboarding-bre-api`, `organization-integrations-api`, `invite-organization-member`, `google-calendar-oauth-callback`, `microsoft-oauth-callback` |
 | Cobro | `payments-onboarding-api`, `send-billing-reminders`, `billing-email-webhook`, `cleanup-expired-trials`, `lead-payments-api`, `partners-api` |
 | Meta | `meta-capi`, `meta-capi-bot`, `meta-capi-sweeper`, `meta-campaign-insights` |
+| Campañas | `campaigns-api` (cuenta de WhatsApp Cloud, plantillas, campañas e importación), `campaign-dispatch-worker` (envío por cron) |
 | Reportes y correo | `generate-ai-report`, `send-scheduled-reports`, `auth-email-hook`, `marketing-api` |
 | Operación | `internal-admin-api`, `support-api`, `provider-status-api`, `archive-onboarding-live-data`, `cron-heartbeat-monitor`, `operational-reminders-sweep` |
 
@@ -151,6 +152,7 @@ El negocio nunca ve Chatwoot. Lo conecta Simplia en `/admin`, que además copia 
 | Embudo y flujo humano | [`ESTANDAR_EMBUDO_Y_FLUJO_HUMANO.md`](docs/conversaciones/ESTANDAR_EMBUDO_Y_FLUJO_HUMANO.md) |
 | Reparto de leads | [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md) |
 | Campañas de seguimiento | [`CAMPANAS_DE_SEGUIMIENTO.md`](docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md) |
+| Campañas puntuales y plantillas de WhatsApp | [`CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) |
 | Marketing interno | [`MARKETING_INTERNO_SIMPLIALEADS.md`](docs/campaigns/MARKETING_INTERNO_SIMPLIALEADS.md) |
 | Cobros en el chat | [`docs/cobros/README.md`](docs/cobros/README.md) |
 | Ayuda y soporte | [`OPERACION_SOPORTE_SLA_Y_CANALES.md`](docs/help-center/OPERACION_SOPORTE_SLA_Y_CANALES.md), [videos](docs/help-center/PRODUCCION_DE_VIDEOS.md) |
@@ -213,14 +215,14 @@ Solo el dueño y los administradores del negocio.
 
 ## 11. Crons y datos vivos
 
-26 jobs de `pg_cron`. La lista real está en `cron.job`. Agenda y latidos: [`CONFIABILIDAD_CRON_Y_SOPORTE.md`](docs/operacion/CONFIABILIDAD_CRON_Y_SOPORTE.md).
+27 jobs de `pg_cron`. La lista real está en `cron.job`. Agenda y latidos: [`CONFIABILIDAD_CRON_Y_SOPORTE.md`](docs/operacion/CONFIABILIDAD_CRON_Y_SOPORTE.md).
 
 | Área | Jobs |
 |---|---|
 | Chatwoot | `sync-chatwoot-diario`, `reconcile-chatwoot-inventory`, `bot-event-delivery-retry`, `provider-status-chatwoot` |
 | Asistente | `qualification-handoff-notifications`, `lead-file-maintenance`, `meta-capi-sweeper` |
 | Facturación | `billing-qualified-leads-metering`, `billing-close-due-periods`, `billing-generate-invoices`, `billing-send-reminders`, `billing-suspend-overdue`, `billing-expire-payphone-intents`, `usage-alerts-sweep`, `cleanup-expired-trials` |
-| Operación | `send-scheduled-reports`, `marketing-campaign-sender`, `support-sla-sweep`, `operational-reminders-sweep`, `approval-requests-expire`, `enforce-admin-session-max-duration`, `partner-rewards-second-period-scan`, `bre-scrape-stall-sweep`, `archive-onboarding-live-data`, `log-retention-sweep`, `cron-heartbeat-monitor` |
+| Operación | `send-scheduled-reports`, `marketing-campaign-sender`, `campaign-dispatch-worker`, `support-sla-sweep`, `operational-reminders-sweep`, `approval-requests-expire`, `enforce-admin-session-max-duration`, `partner-rewards-third-period-scan`, `bre-scrape-stall-sweep`, `archive-onboarding-live-data`, `log-retention-sweep`, `cron-heartbeat-monitor` |
 
 **`net.http_post` no prueba nada:** el job sale «succeeded» aunque la función falle. Mira `cron_job_heartbeats`. **Una tabla de logs nueva se clasifica** en [`RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`](docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md). Al renombrar un job, borra su fila vieja de latidos.
 
@@ -344,7 +346,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Cobros en el chat | Sigue en «Próximamente». Faltan visión de comprobantes, flujo de recordatorios y reuniones. Implementar Datafast además de PayPhone: tiene consulta de estado y reembolsos por API. Consulta legal pendiente | [`docs/cobros/README.md`](docs/cobros/README.md), SL-PMO-016 |
 | Venta de productos | Tercer objetivo `ventas`. Bloqueado por inventario: validar la reserva con 3 clientes | SL-PMO-017 |
 | Recordatorios de pago | Pospuesto. Se retoma con plantillas utility; la carga de cartera vencida va aparte | SL-PMO-018 |
-| Campañas puntuales | En «Próximamente»: CSV, plantillas de Meta y correo | [`docs/outbound/`](docs/outbound/README.md) |
+| Campañas puntuales | Construidas por WhatsApp (ventana abierta, plantillas, Excel, tandas, insights). Desplegadas en producción el 2026-11-09. Falta la QA en vivo, que hará el dueño con Prodeseg Test en Chatwoot Cloud. Faltan también el canal Email, la baja automática por «BAJA», plantillas con multimedia y estados de entrega/lectura | [manual](docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §9 y §11 |
 | Cobro recurrente con tarjeta | **Hace falta un VPS en Ecuador**, porque PayPhone bloquea llamadas de servidores de fuera y el cobro corre sin navegador. El proxy ya está escrito (`infra/payphone-proxy/`). Hoy el recurrente es manual | [checklist](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md) §6, SL-PMO-003, SL-PMO-006 |
 | Factura electrónica SRI | Emisión automática; recomendación API-first: Dátil. Hoy es manual | SL-PMO-002 |
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |

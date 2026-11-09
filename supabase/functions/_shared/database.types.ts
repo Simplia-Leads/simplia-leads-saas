@@ -597,66 +597,66 @@ export type Database = {
           capture_timing: string
           choice_options: Json
           condition_capture_variable: string | null
-          condition_values: Json
           condition_exit_refs: Json
+          condition_values: Json
           created_at: string
           custom_key: string | null
           display_order: number
           enabled: boolean
           field_key: string
           id: string
-          label: string
           is_sensitive: boolean
+          label: string
           project_id: string
           reason: string | null
           required: boolean
-          value_type: string
           updated_at: string
           updated_by: string | null
+          value_type: string
         }
         Insert: {
           blocks_early_flow?: boolean
           capture_timing?: string
           choice_options?: Json
           condition_capture_variable?: string | null
-          condition_values?: Json
           condition_exit_refs?: Json
+          condition_values?: Json
           created_at?: string
           custom_key?: string | null
           display_order?: number
           enabled?: boolean
           field_key: string
           id?: string
-          label: string
           is_sensitive?: boolean
+          label: string
           project_id: string
           reason?: string | null
           required?: boolean
-          value_type?: string
           updated_at?: string
           updated_by?: string | null
+          value_type?: string
         }
         Update: {
           blocks_early_flow?: boolean
           capture_timing?: string
           choice_options?: Json
           condition_capture_variable?: string | null
-          condition_values?: Json
           condition_exit_refs?: Json
+          condition_values?: Json
           created_at?: string
           custom_key?: string | null
           display_order?: number
           enabled?: boolean
           field_key?: string
           id?: string
-          label?: string
           is_sensitive?: boolean
+          label?: string
           project_id?: string
           reason?: string | null
           required?: boolean
-          value_type?: string
           updated_at?: string
           updated_by?: string | null
+          value_type?: string
         }
         Relationships: [
           {
@@ -854,6 +854,53 @@ export type Database = {
           },
         ]
       }
+      onboarding_coordination_requests: {
+        Row: {
+          consent_at: string
+          contact_method: string
+          email: string | null
+          organization_id: string
+          phone_country_code: string | null
+          phone_number: string | null
+          project_id: string
+          requested_at: string
+          requested_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          consent_at: string
+          contact_method: string
+          email?: string | null
+          organization_id: string
+          phone_country_code?: string | null
+          phone_number?: string | null
+          project_id: string
+          requested_at?: string
+          requested_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          consent_at?: string
+          contact_method?: string
+          email?: string | null
+          organization_id?: string
+          phone_country_code?: string | null
+          phone_number?: string | null
+          project_id?: string
+          requested_at?: string
+          requested_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onboarding_coordination_requests_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       operational_objectives: {
         Row: {
           calendar_email: string | null
@@ -898,60 +945,6 @@ export type Database = {
           },
         ]
       }
-      onboarding_coordination_requests: {
-        Row: {
-          consent_at: string
-          contact_method: string
-          email: string | null
-          organization_id: string
-          phone_country_code: string | null
-          phone_number: string | null
-          project_id: string
-          requested_at: string
-          requested_by: string | null
-          updated_at: string
-        }
-        Insert: {
-          consent_at: string
-          contact_method: string
-          email?: string | null
-          organization_id: string
-          phone_country_code?: string | null
-          phone_number?: string | null
-          project_id: string
-          requested_at?: string
-          requested_by?: string | null
-          updated_at?: string
-        }
-        Update: {
-          consent_at?: string
-          contact_method?: string
-          email?: string | null
-          organization_id?: string
-          phone_country_code?: string | null
-          phone_number?: string | null
-          project_id?: string
-          requested_at?: string
-          requested_by?: string | null
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "onboarding_coordination_requests_organization_id_fkey"
-            columns: ["organization_id"]
-            isOneToOne: false
-            referencedRelation: "organizations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "onboarding_coordination_requests_project_id_fkey"
-            columns: ["project_id"]
-            isOneToOne: true
-            referencedRelation: "projects"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       project_members: {
         Row: {
           created_at: string
@@ -984,7 +977,6 @@ export type Database = {
       projects: {
         Row: {
           bot_enabled: boolean
-          response_wait_seconds: number
           completed_at: string | null
           completion_payload: Json | null
           created_at: string
@@ -995,12 +987,12 @@ export type Database = {
           operational_completed_at: string | null
           operational_completion_payload: Json | null
           organization_id: string | null
+          response_wait_seconds: number
           status: string
           updated_at: string
         }
         Insert: {
           bot_enabled?: boolean
-          response_wait_seconds?: number
           completed_at?: string | null
           completion_payload?: Json | null
           created_at?: string
@@ -1011,12 +1003,12 @@ export type Database = {
           operational_completed_at?: string | null
           operational_completion_payload?: Json | null
           organization_id?: string | null
+          response_wait_seconds?: number
           status?: string
           updated_at?: string
         }
         Update: {
           bot_enabled?: boolean
-          response_wait_seconds?: number
           completed_at?: string | null
           completion_payload?: Json | null
           created_at?: string
@@ -1027,6 +1019,7 @@ export type Database = {
           operational_completed_at?: string | null
           operational_completion_payload?: Json | null
           organization_id?: string | null
+          response_wait_seconds?: number
           status?: string
           updated_at?: string
         }
@@ -1135,8 +1128,8 @@ export type Database = {
       }
       qualifying_config: {
         Row: {
-          ask_all_questions: boolean
           archived_flow: Json | null
+          ask_all_questions: boolean
           created_at: string
           enabled: boolean
           max_questions_per_conversation: number
@@ -1145,8 +1138,8 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
-          ask_all_questions?: boolean
           archived_flow?: Json | null
+          ask_all_questions?: boolean
           created_at?: string
           enabled?: boolean
           max_questions_per_conversation?: number
@@ -1155,8 +1148,8 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
-          ask_all_questions?: boolean
           archived_flow?: Json | null
+          ask_all_questions?: boolean
           created_at?: string
           enabled?: boolean
           max_questions_per_conversation?: number
@@ -1901,39 +1894,6 @@ export type Database = {
   }
   cw: {
     Tables: {
-      account_config: {
-        Row: {
-          chatwoot_account_id: number
-          chatwoot_base_url: string
-          company_name: string
-          created_at: string
-          id: string
-          notes: string | null
-          timezone: string
-          updated_at: string
-        }
-        Insert: {
-          chatwoot_account_id: number
-          chatwoot_base_url: string
-          company_name: string
-          created_at?: string
-          id?: string
-          notes?: string | null
-          timezone?: string
-          updated_at?: string
-        }
-        Update: {
-          chatwoot_account_id?: number
-          chatwoot_base_url?: string
-          company_name?: string
-          created_at?: string
-          id?: string
-          notes?: string | null
-          timezone?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       archive_runs: {
         Row: {
           checksum: string | null
@@ -2474,69 +2434,6 @@ export type Database = {
         }
         Relationships: []
       }
-      attribute_definitions: {
-        Row: {
-          attribute_description: string | null
-          attribute_display_name: string | null
-          attribute_display_type: string | null
-          attribute_key: string
-          attribute_model: string | null
-          attribute_scope: string
-          attribute_values: Json | null
-          chatwoot_account_id: number | null
-          chatwoot_attribute_id: number
-          created_at: string
-          created_at_chatwoot: string | null
-          default_value: Json | null
-          id: number
-          raw_payload: Json
-          regex_cue: string | null
-          regex_pattern: string | null
-          updated_at: string
-          updated_at_chatwoot: string | null
-        }
-        Insert: {
-          attribute_description?: string | null
-          attribute_display_name?: string | null
-          attribute_display_type?: string | null
-          attribute_key: string
-          attribute_model?: string | null
-          attribute_scope: string
-          attribute_values?: Json | null
-          chatwoot_account_id?: number | null
-          chatwoot_attribute_id: number
-          created_at?: string
-          created_at_chatwoot?: string | null
-          default_value?: Json | null
-          id?: number
-          raw_payload?: Json
-          regex_cue?: string | null
-          regex_pattern?: string | null
-          updated_at?: string
-          updated_at_chatwoot?: string | null
-        }
-        Update: {
-          attribute_description?: string | null
-          attribute_display_name?: string | null
-          attribute_display_type?: string | null
-          attribute_key?: string
-          attribute_model?: string | null
-          attribute_scope?: string
-          attribute_values?: Json | null
-          chatwoot_account_id?: number | null
-          chatwoot_attribute_id?: number
-          created_at?: string
-          created_at_chatwoot?: string | null
-          default_value?: Json | null
-          id?: number
-          raw_payload?: Json
-          regex_cue?: string | null
-          regex_pattern?: string | null
-          updated_at?: string
-          updated_at_chatwoot?: string | null
-        }
-        Relationships: []
-      }
       attribute_definitions_v2: {
         Row: {
           attribute_description: string | null
@@ -2600,51 +2497,6 @@ export type Database = {
           regex_pattern?: string | null
           updated_at?: string
           updated_at_chatwoot?: string | null
-        }
-        Relationships: []
-      }
-      attribute_key_catalog: {
-        Row: {
-          account_id: number
-          attribute_key: string
-          attribute_scope: string
-          created_at: string
-          first_seen_at: string
-          id: number
-          last_seen_at: string
-          normalized_key: string | null
-          raw_payload: Json
-          rows_seen: number
-          source_names: string[]
-          updated_at: string
-        }
-        Insert: {
-          account_id?: number
-          attribute_key: string
-          attribute_scope?: string
-          created_at?: string
-          first_seen_at?: string
-          id?: number
-          last_seen_at?: string
-          normalized_key?: string | null
-          raw_payload?: Json
-          rows_seen?: number
-          source_names?: string[]
-          updated_at?: string
-        }
-        Update: {
-          account_id?: number
-          attribute_key?: string
-          attribute_scope?: string
-          created_at?: string
-          first_seen_at?: string
-          id?: number
-          last_seen_at?: string
-          normalized_key?: string | null
-          raw_payload?: Json
-          rows_seen?: number
-          source_names?: string[]
-          updated_at?: string
         }
         Relationships: []
       }
@@ -2788,47 +2640,6 @@ export type Database = {
         }
         Relationships: []
       }
-      business_stage_history: {
-        Row: {
-          change_reason: string | null
-          change_source: string
-          changed_at: string
-          chatwoot_conversation_id: number
-          created_at: string
-          id: number
-          new_stage: string | null
-          old_stage: string | null
-        }
-        Insert: {
-          change_reason?: string | null
-          change_source?: string
-          changed_at?: string
-          chatwoot_conversation_id: number
-          created_at?: string
-          id?: number
-          new_stage?: string | null
-          old_stage?: string | null
-        }
-        Update: {
-          change_reason?: string | null
-          change_source?: string
-          changed_at?: string
-          chatwoot_conversation_id?: number
-          created_at?: string
-          id?: number
-          new_stage?: string | null
-          old_stage?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "business_stage_history_chatwoot_conversation_id_fkey"
-            columns: ["chatwoot_conversation_id"]
-            isOneToOne: false
-            referencedRelation: "conversations_current"
-            referencedColumns: ["chatwoot_conversation_id"]
-          },
-        ]
-      }
       chatwoot_data_plane_config: {
         Row: {
           cutover_started_at: string | null
@@ -2855,100 +2666,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
-      }
-      contact_attribute_history: {
-        Row: {
-          attribute_key: string
-          change_source: string
-          changed_at: string
-          chatwoot_contact_id: number
-          created_at: string
-          event_key: string | null
-          id: number
-          new_value: Json | null
-          old_value: Json | null
-        }
-        Insert: {
-          attribute_key: string
-          change_source?: string
-          changed_at?: string
-          chatwoot_contact_id: number
-          created_at?: string
-          event_key?: string | null
-          id?: number
-          new_value?: Json | null
-          old_value?: Json | null
-        }
-        Update: {
-          attribute_key?: string
-          change_source?: string
-          changed_at?: string
-          chatwoot_contact_id?: number
-          created_at?: string
-          event_key?: string | null
-          id?: number
-          new_value?: Json | null
-          old_value?: Json | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "contact_attribute_history_chatwoot_contact_id_fkey"
-            columns: ["chatwoot_contact_id"]
-            isOneToOne: false
-            referencedRelation: "contacts_current"
-            referencedColumns: ["chatwoot_contact_id"]
-          },
-        ]
-      }
-      contact_inboxes: {
-        Row: {
-          channel_type: string | null
-          chatwoot_account_id: number | null
-          chatwoot_contact_id: number
-          chatwoot_inbox_id: number | null
-          created_at: string
-          id: number
-          inbox_name: string | null
-          provider: string | null
-          raw_payload: Json
-          source_id: string | null
-          updated_at: string
-        }
-        Insert: {
-          channel_type?: string | null
-          chatwoot_account_id?: number | null
-          chatwoot_contact_id: number
-          chatwoot_inbox_id?: number | null
-          created_at?: string
-          id?: number
-          inbox_name?: string | null
-          provider?: string | null
-          raw_payload?: Json
-          source_id?: string | null
-          updated_at?: string
-        }
-        Update: {
-          channel_type?: string | null
-          chatwoot_account_id?: number | null
-          chatwoot_contact_id?: number
-          chatwoot_inbox_id?: number | null
-          created_at?: string
-          id?: number
-          inbox_name?: string | null
-          provider?: string | null
-          raw_payload?: Json
-          source_id?: string | null
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "contact_inboxes_chatwoot_contact_id_fkey"
-            columns: ["chatwoot_contact_id"]
-            isOneToOne: false
-            referencedRelation: "contacts_current"
-            referencedColumns: ["chatwoot_contact_id"]
-          },
-        ]
       }
       contact_inboxes_v2: {
         Row: {
@@ -3003,69 +2720,30 @@ export type Database = {
           },
         ]
       }
-      contacts_current: {
+      contact_purge_tombstones: {
         Row: {
-          additional_attributes: Json
-          availability_status: string | null
-          blocked: boolean | null
-          chatwoot_account_id: number | null
+          chatwoot_account_id: number
           chatwoot_contact_id: number
-          created_at: string
-          created_at_chatwoot: string | null
-          custom_attributes: Json
-          email: string | null
-          first_seen_at: string
-          identifier: string | null
-          last_activity_at_chatwoot: string | null
-          last_seen_at: string
-          lead_identity_key: string | null
-          name: string | null
-          phone_number: string | null
-          raw_payload: Json
-          thumbnail: string | null
-          updated_at: string
+          chatwoot_conversation_ids: number[]
+          organization_id: string
+          purged_at: string
+          requested_by: string | null
         }
         Insert: {
-          additional_attributes?: Json
-          availability_status?: string | null
-          blocked?: boolean | null
-          chatwoot_account_id?: number | null
+          chatwoot_account_id: number
           chatwoot_contact_id: number
-          created_at?: string
-          created_at_chatwoot?: string | null
-          custom_attributes?: Json
-          email?: string | null
-          first_seen_at?: string
-          identifier?: string | null
-          last_activity_at_chatwoot?: string | null
-          last_seen_at?: string
-          lead_identity_key?: string | null
-          name?: string | null
-          phone_number?: string | null
-          raw_payload?: Json
-          thumbnail?: string | null
-          updated_at?: string
+          chatwoot_conversation_ids?: number[]
+          organization_id: string
+          purged_at?: string
+          requested_by?: string | null
         }
         Update: {
-          additional_attributes?: Json
-          availability_status?: string | null
-          blocked?: boolean | null
-          chatwoot_account_id?: number | null
+          chatwoot_account_id?: number
           chatwoot_contact_id?: number
-          created_at?: string
-          created_at_chatwoot?: string | null
-          custom_attributes?: Json
-          email?: string | null
-          first_seen_at?: string
-          identifier?: string | null
-          last_activity_at_chatwoot?: string | null
-          last_seen_at?: string
-          lead_identity_key?: string | null
-          name?: string | null
-          phone_number?: string | null
-          raw_payload?: Json
-          thumbnail?: string | null
-          updated_at?: string
+          chatwoot_conversation_ids?: number[]
+          organization_id?: string
+          purged_at?: string
+          requested_by?: string | null
         }
         Relationships: []
       }
@@ -3137,50 +2815,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
-      }
-      conversation_attribute_history: {
-        Row: {
-          attribute_key: string
-          change_source: string
-          changed_at: string
-          chatwoot_conversation_id: number
-          created_at: string
-          event_key: string | null
-          id: number
-          new_value: Json | null
-          old_value: Json | null
-        }
-        Insert: {
-          attribute_key: string
-          change_source?: string
-          changed_at?: string
-          chatwoot_conversation_id: number
-          created_at?: string
-          event_key?: string | null
-          id?: number
-          new_value?: Json | null
-          old_value?: Json | null
-        }
-        Update: {
-          attribute_key?: string
-          change_source?: string
-          changed_at?: string
-          chatwoot_conversation_id?: number
-          created_at?: string
-          event_key?: string | null
-          id?: number
-          new_value?: Json | null
-          old_value?: Json | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "conversation_attribute_history_chatwoot_conversation_id_fkey"
-            columns: ["chatwoot_conversation_id"]
-            isOneToOne: false
-            referencedRelation: "conversations_current"
-            referencedColumns: ["chatwoot_conversation_id"]
-          },
-        ]
       }
       conversation_attribute_history_v2: {
         Row: {
@@ -3262,51 +2896,6 @@ export type Database = {
         }
         Relationships: []
       }
-      conversation_label_events: {
-        Row: {
-          added_labels: string[]
-          chatwoot_conversation_id: number
-          created_at: string
-          detected_at: string
-          event_key: string | null
-          event_source: string
-          id: number
-          next_labels: string[]
-          occurred_at: string
-          previous_labels: string[]
-          raw_payload: Json
-          removed_labels: string[]
-        }
-        Insert: {
-          added_labels?: string[]
-          chatwoot_conversation_id: number
-          created_at?: string
-          detected_at?: string
-          event_key?: string | null
-          event_source?: string
-          id?: number
-          next_labels?: string[]
-          occurred_at?: string
-          previous_labels?: string[]
-          raw_payload?: Json
-          removed_labels?: string[]
-        }
-        Update: {
-          added_labels?: string[]
-          chatwoot_conversation_id?: number
-          created_at?: string
-          detected_at?: string
-          event_key?: string | null
-          event_source?: string
-          id?: number
-          next_labels?: string[]
-          occurred_at?: string
-          previous_labels?: string[]
-          raw_payload?: Json
-          removed_labels?: string[]
-        }
-        Relationships: []
-      }
       conversation_label_events_v2: {
         Row: {
           added_labels: string[]
@@ -3363,44 +2952,6 @@ export type Database = {
           },
         ]
       }
-      conversation_label_history: {
-        Row: {
-          action: string
-          change_source: string
-          changed_at: string
-          chatwoot_conversation_id: number
-          created_at: string
-          id: number
-          label: string
-        }
-        Insert: {
-          action: string
-          change_source?: string
-          changed_at?: string
-          chatwoot_conversation_id: number
-          created_at?: string
-          id?: number
-          label: string
-        }
-        Update: {
-          action?: string
-          change_source?: string
-          changed_at?: string
-          chatwoot_conversation_id?: number
-          created_at?: string
-          id?: number
-          label?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "conversation_label_history_chatwoot_conversation_id_fkey"
-            columns: ["chatwoot_conversation_id"]
-            isOneToOne: false
-            referencedRelation: "conversations_current"
-            referencedColumns: ["chatwoot_conversation_id"]
-          },
-        ]
-      }
       conversation_source_tombstones: {
         Row: {
           chatwoot_account_id: number
@@ -3430,225 +2981,6 @@ export type Database = {
           source_deleted_at?: string
         }
         Relationships: []
-      }
-      conversations_current: {
-        Row: {
-          additional_attributes: Json
-          agencia: string | null
-          agent_last_seen_at_chatwoot: string | null
-          agente: boolean | null
-          applied_sla: Json
-          assignee_id: number | null
-          assignee_last_seen_at_chatwoot: string | null
-          business_stage_current: string | null
-          campana: string | null
-          can_reply: boolean | null
-          canal: string | null
-          celular: string | null
-          channel_type: string | null
-          chatwoot_account_id: number | null
-          chatwoot_contact_id: number | null
-          chatwoot_conversation_id: number
-          chatwoot_inbox_id: number | null
-          chatwoot_team_id: number | null
-          ciudad: string | null
-          contact_custom_attributes: Json
-          contact_last_seen_at_chatwoot: string | null
-          conversation_custom_attributes: Json
-          conversation_url: string | null
-          correo: string | null
-          created_at: string
-          created_at_chatwoot: string | null
-          custom_attributes: Json
-          edad: string | null
-          external_lead_id: string | null
-          fecha_monto_operacion: string | null
-          fecha_visita: string | null
-          first_message_at: string | null
-          first_reply_created_at_chatwoot: string | null
-          hora_visita: string | null
-          import_batch_id: string | null
-          imported_at: string | null
-          imported_by: string | null
-          inbox_name: string | null
-          labels: string[]
-          last_activity_at_chatwoot: string | null
-          last_incoming_message_at: string | null
-          last_message_at: string | null
-          last_non_activity_message_id: number | null
-          last_non_activity_message_preview: string | null
-          last_outgoing_message_at: string | null
-          meta: Json
-          monto_operacion: string | null
-          muted: boolean | null
-          nombre_completo: string | null
-          perfil_url: string | null
-          priority: string | null
-          provider: string | null
-          raw_payload: Json
-          score_interes: number | null
-          sla_events: Json
-          snoozed_until: string | null
-          source_system: string | null
-          status: string | null
-          timestamp_text: string | null
-          total_messages: number
-          unread_count: number | null
-          updated_at: string
-          updated_at_chatwoot: string | null
-          uuid: string | null
-          waiting_since_chatwoot: string | null
-        }
-        Insert: {
-          additional_attributes?: Json
-          agencia?: string | null
-          agent_last_seen_at_chatwoot?: string | null
-          agente?: boolean | null
-          applied_sla?: Json
-          assignee_id?: number | null
-          assignee_last_seen_at_chatwoot?: string | null
-          business_stage_current?: string | null
-          campana?: string | null
-          can_reply?: boolean | null
-          canal?: string | null
-          celular?: string | null
-          channel_type?: string | null
-          chatwoot_account_id?: number | null
-          chatwoot_contact_id?: number | null
-          chatwoot_conversation_id: number
-          chatwoot_inbox_id?: number | null
-          chatwoot_team_id?: number | null
-          ciudad?: string | null
-          contact_custom_attributes?: Json
-          contact_last_seen_at_chatwoot?: string | null
-          conversation_custom_attributes?: Json
-          conversation_url?: string | null
-          correo?: string | null
-          created_at?: string
-          created_at_chatwoot?: string | null
-          custom_attributes?: Json
-          edad?: string | null
-          external_lead_id?: string | null
-          fecha_monto_operacion?: string | null
-          fecha_visita?: string | null
-          first_message_at?: string | null
-          first_reply_created_at_chatwoot?: string | null
-          hora_visita?: string | null
-          import_batch_id?: string | null
-          imported_at?: string | null
-          imported_by?: string | null
-          inbox_name?: string | null
-          labels?: string[]
-          last_activity_at_chatwoot?: string | null
-          last_incoming_message_at?: string | null
-          last_message_at?: string | null
-          last_non_activity_message_id?: number | null
-          last_non_activity_message_preview?: string | null
-          last_outgoing_message_at?: string | null
-          meta?: Json
-          monto_operacion?: string | null
-          muted?: boolean | null
-          nombre_completo?: string | null
-          perfil_url?: string | null
-          priority?: string | null
-          provider?: string | null
-          raw_payload?: Json
-          score_interes?: number | null
-          sla_events?: Json
-          snoozed_until?: string | null
-          source_system?: string | null
-          status?: string | null
-          timestamp_text?: string | null
-          total_messages?: number
-          unread_count?: number | null
-          updated_at?: string
-          updated_at_chatwoot?: string | null
-          uuid?: string | null
-          waiting_since_chatwoot?: string | null
-        }
-        Update: {
-          additional_attributes?: Json
-          agencia?: string | null
-          agent_last_seen_at_chatwoot?: string | null
-          agente?: boolean | null
-          applied_sla?: Json
-          assignee_id?: number | null
-          assignee_last_seen_at_chatwoot?: string | null
-          business_stage_current?: string | null
-          campana?: string | null
-          can_reply?: boolean | null
-          canal?: string | null
-          celular?: string | null
-          channel_type?: string | null
-          chatwoot_account_id?: number | null
-          chatwoot_contact_id?: number | null
-          chatwoot_conversation_id?: number
-          chatwoot_inbox_id?: number | null
-          chatwoot_team_id?: number | null
-          ciudad?: string | null
-          contact_custom_attributes?: Json
-          contact_last_seen_at_chatwoot?: string | null
-          conversation_custom_attributes?: Json
-          conversation_url?: string | null
-          correo?: string | null
-          created_at?: string
-          created_at_chatwoot?: string | null
-          custom_attributes?: Json
-          edad?: string | null
-          external_lead_id?: string | null
-          fecha_monto_operacion?: string | null
-          fecha_visita?: string | null
-          first_message_at?: string | null
-          first_reply_created_at_chatwoot?: string | null
-          hora_visita?: string | null
-          import_batch_id?: string | null
-          imported_at?: string | null
-          imported_by?: string | null
-          inbox_name?: string | null
-          labels?: string[]
-          last_activity_at_chatwoot?: string | null
-          last_incoming_message_at?: string | null
-          last_message_at?: string | null
-          last_non_activity_message_id?: number | null
-          last_non_activity_message_preview?: string | null
-          last_outgoing_message_at?: string | null
-          meta?: Json
-          monto_operacion?: string | null
-          muted?: boolean | null
-          nombre_completo?: string | null
-          perfil_url?: string | null
-          priority?: string | null
-          provider?: string | null
-          raw_payload?: Json
-          score_interes?: number | null
-          sla_events?: Json
-          snoozed_until?: string | null
-          source_system?: string | null
-          status?: string | null
-          timestamp_text?: string | null
-          total_messages?: number
-          unread_count?: number | null
-          updated_at?: string
-          updated_at_chatwoot?: string | null
-          uuid?: string | null
-          waiting_since_chatwoot?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "conversations_current_chatwoot_contact_id_fkey"
-            columns: ["chatwoot_contact_id"]
-            isOneToOne: false
-            referencedRelation: "contacts_current"
-            referencedColumns: ["chatwoot_contact_id"]
-          },
-          {
-            foreignKeyName: "conversations_current_import_batch_id_fkey"
-            columns: ["import_batch_id"]
-            isOneToOne: false
-            referencedRelation: "import_batches"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       conversations_current_v2: {
         Row: {
@@ -3698,6 +3030,17 @@ export type Database = {
           last_non_activity_message_preview: string | null
           last_outgoing_message_at: string | null
           meta: Json
+          meta_capi_appt_event_id: string | null
+          meta_capi_appt_sent_at: string | null
+          meta_capi_appt_status: string | null
+          meta_capi_attempts: number
+          meta_capi_last_error: string | null
+          meta_capi_lead_event_id: string | null
+          meta_capi_lead_sent_at: string | null
+          meta_capi_lead_status: string | null
+          meta_capi_sale_event_id: string | null
+          meta_capi_sale_sent_at: string | null
+          meta_capi_sale_status: string | null
           monto_operacion: string | null
           muted: boolean | null
           nombre_completo: string | null
@@ -3766,6 +3109,17 @@ export type Database = {
           last_non_activity_message_preview?: string | null
           last_outgoing_message_at?: string | null
           meta?: Json
+          meta_capi_appt_event_id?: string | null
+          meta_capi_appt_sent_at?: string | null
+          meta_capi_appt_status?: string | null
+          meta_capi_attempts?: number
+          meta_capi_last_error?: string | null
+          meta_capi_lead_event_id?: string | null
+          meta_capi_lead_sent_at?: string | null
+          meta_capi_lead_status?: string | null
+          meta_capi_sale_event_id?: string | null
+          meta_capi_sale_sent_at?: string | null
+          meta_capi_sale_status?: string | null
           monto_operacion?: string | null
           muted?: boolean | null
           nombre_completo?: string | null
@@ -3834,6 +3188,17 @@ export type Database = {
           last_non_activity_message_preview?: string | null
           last_outgoing_message_at?: string | null
           meta?: Json
+          meta_capi_appt_event_id?: string | null
+          meta_capi_appt_sent_at?: string | null
+          meta_capi_appt_status?: string | null
+          meta_capi_attempts?: number
+          meta_capi_last_error?: string | null
+          meta_capi_lead_event_id?: string | null
+          meta_capi_lead_sent_at?: string | null
+          meta_capi_lead_status?: string | null
+          meta_capi_sale_event_id?: string | null
+          meta_capi_sale_sent_at?: string | null
+          meta_capi_sale_status?: string | null
           monto_operacion?: string | null
           muted?: boolean | null
           nombre_completo?: string | null
@@ -3864,42 +3229,6 @@ export type Database = {
             referencedColumns: ["organization_id", "chatwoot_contact_id"]
           },
         ]
-      }
-      daily_metrics: {
-        Row: {
-          calculated_at: string
-          chatwoot_account_id: number | null
-          dim_hash: string | null
-          dimensions: Json
-          id: number
-          metric_date: string
-          metric_name: string
-          metric_scope: string
-          metric_value: number
-        }
-        Insert: {
-          calculated_at?: string
-          chatwoot_account_id?: number | null
-          dim_hash?: string | null
-          dimensions?: Json
-          id?: number
-          metric_date: string
-          metric_name: string
-          metric_scope: string
-          metric_value: number
-        }
-        Update: {
-          calculated_at?: string
-          chatwoot_account_id?: number | null
-          dim_hash?: string | null
-          dimensions?: Json
-          id?: number
-          metric_date?: string
-          metric_name?: string
-          metric_scope?: string
-          metric_value?: number
-        }
-        Relationships: []
       }
       dashboard_tag_settings: {
         Row: {
@@ -3932,7 +3261,7 @@ export type Database = {
           field_name: string | null
           id: number
           import_batch_id: string | null
-          organization_id: string | null
+          organization_id: string
           raw_row: Json
           reason: string
           row_number: number
@@ -3944,7 +3273,7 @@ export type Database = {
           field_name?: string | null
           id?: number
           import_batch_id?: string | null
-          organization_id?: string | null
+          organization_id: string
           raw_row?: Json
           reason: string
           row_number: number
@@ -3956,7 +3285,7 @@ export type Database = {
           field_name?: string | null
           id?: number
           import_batch_id?: string | null
-          organization_id?: string | null
+          organization_id?: string
           raw_row?: Json
           reason?: string
           row_number?: number
@@ -3985,7 +3314,7 @@ export type Database = {
           imported_by: string | null
           imported_by_email: string | null
           mapping: Json
-          organization_id: string | null
+          organization_id: string
           row_count: number
           skipped_count: number
           source_system: string
@@ -4007,7 +3336,7 @@ export type Database = {
           imported_by?: string | null
           imported_by_email?: string | null
           mapping?: Json
-          organization_id?: string | null
+          organization_id: string
           row_count?: number
           skipped_count?: number
           source_system?: string
@@ -4029,7 +3358,7 @@ export type Database = {
           imported_by?: string | null
           imported_by_email?: string | null
           mapping?: Json
-          organization_id?: string | null
+          organization_id?: string
           row_count?: number
           skipped_count?: number
           source_system?: string
@@ -4038,63 +3367,6 @@ export type Database = {
           status?: string
           update_count?: number
           valid_count?: number
-        }
-        Relationships: []
-      }
-      inboxes: {
-        Row: {
-          avatar_url: string | null
-          channel_type: string | null
-          chatwoot_account_id: number | null
-          chatwoot_inbox_id: number
-          created_at: string
-          enable_auto_assignment: boolean | null
-          greeting_enabled: boolean | null
-          name: string | null
-          raw_payload: Json
-          updated_at: string
-          web_widget_script: string | null
-          website_token: string | null
-          website_url: string | null
-          welcome_tagline: string | null
-          welcome_title: string | null
-          widget_color: string | null
-        }
-        Insert: {
-          avatar_url?: string | null
-          channel_type?: string | null
-          chatwoot_account_id?: number | null
-          chatwoot_inbox_id: number
-          created_at?: string
-          enable_auto_assignment?: boolean | null
-          greeting_enabled?: boolean | null
-          name?: string | null
-          raw_payload?: Json
-          updated_at?: string
-          web_widget_script?: string | null
-          website_token?: string | null
-          website_url?: string | null
-          welcome_tagline?: string | null
-          welcome_title?: string | null
-          widget_color?: string | null
-        }
-        Update: {
-          avatar_url?: string | null
-          channel_type?: string | null
-          chatwoot_account_id?: number | null
-          chatwoot_inbox_id?: number
-          created_at?: string
-          enable_auto_assignment?: boolean | null
-          greeting_enabled?: boolean | null
-          name?: string | null
-          raw_payload?: Json
-          updated_at?: string
-          web_widget_script?: string | null
-          website_token?: string | null
-          website_url?: string | null
-          welcome_tagline?: string | null
-          welcome_title?: string | null
-          widget_color?: string | null
         }
         Relationships: []
       }
@@ -4158,57 +3430,6 @@ export type Database = {
         }
         Relationships: []
       }
-      label_catalog: {
-        Row: {
-          account_id: number
-          chatwoot_account_id: number | null
-          chatwoot_label_id: number | null
-          color: string | null
-          created_at: string
-          description: string | null
-          first_seen_at: string
-          id: number
-          last_seen_at: string
-          normalized_title: string | null
-          raw_payload: Json
-          show_on_sidebar: boolean | null
-          title: string
-          updated_at: string
-        }
-        Insert: {
-          account_id?: number
-          chatwoot_account_id?: number | null
-          chatwoot_label_id?: number | null
-          color?: string | null
-          created_at?: string
-          description?: string | null
-          first_seen_at?: string
-          id?: number
-          last_seen_at?: string
-          normalized_title?: string | null
-          raw_payload?: Json
-          show_on_sidebar?: boolean | null
-          title: string
-          updated_at?: string
-        }
-        Update: {
-          account_id?: number
-          chatwoot_account_id?: number | null
-          chatwoot_label_id?: number | null
-          color?: string | null
-          created_at?: string
-          description?: string | null
-          first_seen_at?: string
-          id?: number
-          last_seen_at?: string
-          normalized_title?: string | null
-          raw_payload?: Json
-          show_on_sidebar?: boolean | null
-          title?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       label_catalog_v2: {
         Row: {
           account_id: number
@@ -4262,98 +3483,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
-      }
-      messages: {
-        Row: {
-          additional_attributes: Json
-          attachments: Json
-          chatwoot_account_id: number | null
-          chatwoot_contact_id: number | null
-          chatwoot_conversation_id: number
-          chatwoot_inbox_id: number | null
-          chatwoot_message_id: number
-          content: string | null
-          content_attributes: Json
-          content_type: string | null
-          created_at: string
-          created_at_chatwoot: string | null
-          external_source_ids: Json
-          is_private: boolean
-          message_direction: string
-          message_type: string | null
-          processed_message_content: string | null
-          raw_payload: Json
-          sender: Json
-          sender_id: number | null
-          sender_type: string | null
-          sentiment: Json
-          source_id: string | null
-          status: string | null
-          updated_at_chatwoot: string | null
-        }
-        Insert: {
-          additional_attributes?: Json
-          attachments?: Json
-          chatwoot_account_id?: number | null
-          chatwoot_contact_id?: number | null
-          chatwoot_conversation_id: number
-          chatwoot_inbox_id?: number | null
-          chatwoot_message_id: number
-          content?: string | null
-          content_attributes?: Json
-          content_type?: string | null
-          created_at?: string
-          created_at_chatwoot?: string | null
-          external_source_ids?: Json
-          is_private?: boolean
-          message_direction?: string
-          message_type?: string | null
-          processed_message_content?: string | null
-          raw_payload?: Json
-          sender?: Json
-          sender_id?: number | null
-          sender_type?: string | null
-          sentiment?: Json
-          source_id?: string | null
-          status?: string | null
-          updated_at_chatwoot?: string | null
-        }
-        Update: {
-          additional_attributes?: Json
-          attachments?: Json
-          chatwoot_account_id?: number | null
-          chatwoot_contact_id?: number | null
-          chatwoot_conversation_id?: number
-          chatwoot_inbox_id?: number | null
-          chatwoot_message_id?: number
-          content?: string | null
-          content_attributes?: Json
-          content_type?: string | null
-          created_at?: string
-          created_at_chatwoot?: string | null
-          external_source_ids?: Json
-          is_private?: boolean
-          message_direction?: string
-          message_type?: string | null
-          processed_message_content?: string | null
-          raw_payload?: Json
-          sender?: Json
-          sender_id?: number | null
-          sender_type?: string | null
-          sentiment?: Json
-          source_id?: string | null
-          status?: string | null
-          updated_at_chatwoot?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "messages_chatwoot_conversation_id_fkey"
-            columns: ["chatwoot_conversation_id"]
-            isOneToOne: false
-            referencedRelation: "conversations_current"
-            referencedColumns: ["chatwoot_conversation_id"]
-          },
-        ]
       }
       messages_v2: {
         Row: {
@@ -4461,9 +3590,9 @@ export type Database = {
           enabled: boolean
           graph_api_version: string
           id: string
+          organization_id: string
           token_last_four: string
           updated_at: string
-          organization_id: string
         }
         Insert: {
           access_token?: string | null
@@ -4475,9 +3604,9 @@ export type Database = {
           enabled?: boolean
           graph_api_version?: string
           id?: string
+          organization_id: string
           token_last_four?: string
           updated_at?: string
-          organization_id: string
         }
         Update: {
           access_token?: string | null
@@ -4489,9 +3618,9 @@ export type Database = {
           enabled?: boolean
           graph_api_version?: string
           id?: string
+          organization_id?: string
           token_last_four?: string
           updated_at?: string
-          organization_id?: string
         }
         Relationships: []
       }
@@ -4713,28 +3842,23 @@ export type Database = {
           event_source_url: string
           graph_version: string
           id: string
+          messaging_dataset_id: string | null
+          organization_id: string
+          page_id: string | null
           source: string
+          sweeper_enabled: boolean
+          sweeper_lead_enabled: boolean
           system_name: string
           test_event_code: string
           token_last_four: string
           updated_at: string
-          organization_id: string
           whatsapp_business_account_id: string | null
-          page_id: string | null
-          messaging_dataset_id: string | null
-          sweeper_enabled: boolean
-          sweeper_lead_enabled: boolean
         }
         Insert: {
           access_token?: string | null
           account_id?: number
           action_source?: string
           appointment_status?: string
-          whatsapp_business_account_id?: string | null
-          page_id?: string | null
-          messaging_dataset_id?: string | null
-          sweeper_enabled?: boolean
-          sweeper_lead_enabled?: boolean
           client_user_agent?: string
           configured_at?: string
           configured_by?: string | null
@@ -4746,12 +3870,17 @@ export type Database = {
           event_source_url: string
           graph_version?: string
           id?: string
+          messaging_dataset_id?: string | null
+          organization_id: string
+          page_id?: string | null
           source?: string
+          sweeper_enabled?: boolean
+          sweeper_lead_enabled?: boolean
           system_name?: string
           test_event_code?: string
           token_last_four?: string
           updated_at?: string
-          organization_id: string
+          whatsapp_business_account_id?: string | null
         }
         Update: {
           access_token?: string | null
@@ -4769,12 +3898,17 @@ export type Database = {
           event_source_url?: string
           graph_version?: string
           id?: string
+          messaging_dataset_id?: string | null
+          organization_id?: string
+          page_id?: string | null
           source?: string
+          sweeper_enabled?: boolean
+          sweeper_lead_enabled?: boolean
           system_name?: string
           test_event_code?: string
           token_last_four?: string
           updated_at?: string
-          organization_id?: string
+          whatsapp_business_account_id?: string | null
         }
         Relationships: []
       }
@@ -4789,12 +3923,12 @@ export type Database = {
           event_name: string | null
           id: string
           meeting_id: string | null
+          organization_id: string | null
           request_payload: Json
           response_payload: Json
           sent_at: string | null
           status: string
           test_mode: boolean
-          organization_id: string | null
         }
         Insert: {
           account_id?: number
@@ -4806,12 +3940,12 @@ export type Database = {
           event_name?: string | null
           id?: string
           meeting_id?: string | null
+          organization_id?: string | null
           request_payload?: Json
           response_payload?: Json
           sent_at?: string | null
           status?: string
           test_mode?: boolean
-          organization_id?: string | null
         }
         Update: {
           account_id?: number
@@ -4823,12 +3957,12 @@ export type Database = {
           event_name?: string | null
           id?: string
           meeting_id?: string | null
+          organization_id?: string | null
           request_payload?: Json
           response_payload?: Json
           sent_at?: string | null
           status?: string
           test_mode?: boolean
-          organization_id?: string | null
         }
         Relationships: []
       }
@@ -5012,45 +4146,6 @@ export type Database = {
         }
         Relationships: []
       }
-      raw_ingest: {
-        Row: {
-          chatwoot_entity_id: number | null
-          endpoint_name: string
-          entity_type: string | null
-          event_name: string | null
-          fetched_at: string
-          id: number
-          payload: Json
-          processed: boolean
-          processing_error: string | null
-          source_type: string
-        }
-        Insert: {
-          chatwoot_entity_id?: number | null
-          endpoint_name: string
-          entity_type?: string | null
-          event_name?: string | null
-          fetched_at?: string
-          id?: number
-          payload: Json
-          processed?: boolean
-          processing_error?: string | null
-          source_type: string
-        }
-        Update: {
-          chatwoot_entity_id?: number | null
-          endpoint_name?: string
-          entity_type?: string | null
-          event_name?: string | null
-          fetched_at?: string
-          id?: number
-          payload?: Json
-          processed?: boolean
-          processing_error?: string | null
-          source_type?: string
-        }
-        Relationships: []
-      }
       raw_ingest_v2: {
         Row: {
           chatwoot_entity_id: number | null
@@ -5090,57 +4185,6 @@ export type Database = {
           processed?: boolean
           processing_error?: string | null
           source_type?: string
-        }
-        Relationships: []
-      }
-      reporting_events: {
-        Row: {
-          chatwoot_account_id: number | null
-          chatwoot_conversation_id: number | null
-          chatwoot_inbox_id: number | null
-          chatwoot_reporting_event_id: number
-          chatwoot_user_id: number | null
-          created_at: string
-          created_at_chatwoot: string | null
-          event_end_time: string | null
-          event_start_time: string | null
-          name: string | null
-          raw_payload: Json
-          updated_at_chatwoot: string | null
-          value: number | null
-          value_in_business_hours: number | null
-        }
-        Insert: {
-          chatwoot_account_id?: number | null
-          chatwoot_conversation_id?: number | null
-          chatwoot_inbox_id?: number | null
-          chatwoot_reporting_event_id: number
-          chatwoot_user_id?: number | null
-          created_at?: string
-          created_at_chatwoot?: string | null
-          event_end_time?: string | null
-          event_start_time?: string | null
-          name?: string | null
-          raw_payload?: Json
-          updated_at_chatwoot?: string | null
-          value?: number | null
-          value_in_business_hours?: number | null
-        }
-        Update: {
-          chatwoot_account_id?: number | null
-          chatwoot_conversation_id?: number | null
-          chatwoot_inbox_id?: number | null
-          chatwoot_reporting_event_id?: number
-          chatwoot_user_id?: number | null
-          created_at?: string
-          created_at_chatwoot?: string | null
-          event_end_time?: string | null
-          event_start_time?: string | null
-          name?: string | null
-          raw_payload?: Json
-          updated_at_chatwoot?: string | null
-          value?: number | null
-          value_in_business_hours?: number | null
         }
         Relationships: []
       }
@@ -5300,33 +4344,6 @@ export type Database = {
         }
         Relationships: []
       }
-      sync_cursor: {
-        Row: {
-          chatwoot_account_id: number | null
-          cursor_name: string
-          cursor_payload: Json
-          last_since_ts: string | null
-          last_until_ts: string | null
-          updated_at: string
-        }
-        Insert: {
-          chatwoot_account_id?: number | null
-          cursor_name: string
-          cursor_payload?: Json
-          last_since_ts?: string | null
-          last_until_ts?: string | null
-          updated_at?: string
-        }
-        Update: {
-          chatwoot_account_id?: number | null
-          cursor_name?: string
-          cursor_payload?: Json
-          last_since_ts?: string | null
-          last_until_ts?: string | null
-          updated_at?: string
-        }
-        Relationships: []
-      }
       sync_cursor_v2: {
         Row: {
           chatwoot_account_id: number | null
@@ -5354,42 +4371,6 @@ export type Database = {
           last_until_ts?: string | null
           organization_id?: string
           updated_at?: string
-        }
-        Relationships: []
-      }
-      sync_runs: {
-        Row: {
-          chatwoot_account_id: number | null
-          created_at: string
-          error_message: string | null
-          finished_at: string | null
-          id: number
-          started_at: string
-          stats: Json
-          status: string
-          sync_type: string
-        }
-        Insert: {
-          chatwoot_account_id?: number | null
-          created_at?: string
-          error_message?: string | null
-          finished_at?: string | null
-          id?: number
-          started_at?: string
-          stats?: Json
-          status?: string
-          sync_type: string
-        }
-        Update: {
-          chatwoot_account_id?: number | null
-          created_at?: string
-          error_message?: string | null
-          finished_at?: string | null
-          id?: number
-          started_at?: string
-          stats?: Json
-          status?: string
-          sync_type?: string
         }
         Relationships: []
       }
@@ -5429,42 +4410,6 @@ export type Database = {
           stats?: Json
           status?: string
           sync_type?: string
-        }
-        Relationships: []
-      }
-      teams: {
-        Row: {
-          allow_auto_assign: boolean | null
-          chatwoot_account_id: number | null
-          chatwoot_team_id: number
-          created_at: string
-          description: string | null
-          is_member: boolean | null
-          name: string | null
-          raw_payload: Json
-          updated_at: string
-        }
-        Insert: {
-          allow_auto_assign?: boolean | null
-          chatwoot_account_id?: number | null
-          chatwoot_team_id: number
-          created_at?: string
-          description?: string | null
-          is_member?: boolean | null
-          name?: string | null
-          raw_payload?: Json
-          updated_at?: string
-        }
-        Update: {
-          allow_auto_assign?: boolean | null
-          chatwoot_account_id?: number | null
-          chatwoot_team_id?: number
-          created_at?: string
-          description?: string | null
-          is_member?: boolean | null
-          name?: string | null
-          raw_payload?: Json
-          updated_at?: string
         }
         Relationships: []
       }
@@ -5509,25 +4454,6 @@ export type Database = {
       }
     }
     Views: {
-      commercial_audit_events: {
-        Row: {
-          attribute_key: string | null
-          business_impact: string | null
-          change_source: string | null
-          changed_at: string | null
-          chatwoot_conversation_id: number | null
-          current_value: Json | null
-          detected_at: string | null
-          event_key: string | null
-          event_type: string | null
-          field_name: string | null
-          historical_value: Json | null
-          id: number | null
-          previous_value: Json | null
-          raw_payload: Json | null
-        }
-        Relationships: []
-      }
       commercial_audit_events_v2: {
         Row: {
           attribute_key: string | null
@@ -5545,32 +4471,6 @@ export type Database = {
           organization_id: string | null
           previous_value: Json | null
           raw_payload: Json | null
-        }
-        Relationships: []
-      }
-      sync_health: {
-        Row: {
-          contacts_count: number | null
-          conversations_count: number | null
-          cron_active: boolean | null
-          cron_job_id: number | null
-          cron_schedule: string | null
-          duration_seconds: number | null
-          error_message: string | null
-          finished_at: string | null
-          latest_pg_net_content: string | null
-          latest_pg_net_created_at: string | null
-          latest_pg_net_error: string | null
-          latest_pg_net_request_id: number | null
-          latest_pg_net_status_code: number | null
-          latest_pg_net_timed_out: boolean | null
-          latest_sync_run_id: number | null
-          latest_sync_status: string | null
-          messages_count: number | null
-          pages_count: number | null
-          started_at: string | null
-          stats: Json | null
-          sync_type: string | null
         }
         Relationships: []
       }
@@ -5595,10 +4495,6 @@ export type Database = {
         Args: { left_values: string[]; right_values: string[] }
         Returns: string[]
       }
-      prune_deleted_label_references: {
-        Args: { target_account_id?: number }
-        Returns: Json
-      }
       reconcile_conversation_inventory: {
         Args: {
           p_chatwoot_account_id: number
@@ -5609,16 +4505,26 @@ export type Database = {
         }
         Returns: Json
       }
-      resolve_chatwoot_channel_label: {
+      save_manual_sale_v2: {
         Args: {
-          p_contact_custom_attributes: Json
-          p_conversation_custom_attributes: Json
-          p_current_canal: string
-          p_custom_attributes: Json
-          p_inbox_id: number
-          p_raw_payload: Json
+          p_agencia: string
+          p_cedula: string
+          p_celular: string
+          p_chatwoot_account_id: number
+          p_contact_id: number
+          p_conversation_id: number
+          p_external_lead_id: string
+          p_fecha_monto_operacion: string
+          p_identity_key: string
+          p_monto_operacion_numero: number
+          p_monto_operacion_raw: string
+          p_nombre_completo: string
+          p_organization_id: string
+          p_responsable: string
+          p_target_label: string
+          p_user_id: string
         }
-        Returns: string
+        Returns: Json
       }
     }
     Enums: {
@@ -5716,6 +4622,41 @@ export type Database = {
             columns: ["request_step_up_challenge_id"]
             isOneToOne: false
             referencedRelation: "step_up_challenges"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_incidents: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          detail: string | null
+          id: string
+          kind: string
+          organization_id: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          detail?: string | null
+          id?: string
+          kind: string
+          organization_id: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          detail?: string | null
+          id?: string
+          kind?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_incidents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -6317,6 +5258,8 @@ export type Database = {
           first_qualified_at: string
           id: number
           organization_id: string
+          qualification_event_id: number | null
+          rule_source: string
         }
         Insert: {
           chatwoot_account_id: number
@@ -6325,6 +5268,8 @@ export type Database = {
           first_qualified_at: string
           id?: never
           organization_id: string
+          qualification_event_id?: number | null
+          rule_source?: string
         }
         Update: {
           chatwoot_account_id?: number
@@ -6333,6 +5278,8 @@ export type Database = {
           first_qualified_at?: string
           id?: never
           organization_id?: string
+          qualification_event_id?: number | null
+          rule_source?: string
         }
         Relationships: [
           {
@@ -6340,6 +5287,13 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_qualified_leads_qualification_event_id_fkey"
+            columns: ["qualification_event_id"]
+            isOneToOne: false
+            referencedRelation: "qualification_billing_events"
             referencedColumns: ["id"]
           },
         ]
@@ -6364,6 +5318,71 @@ export type Database = {
           value?: Json
         }
         Relationships: []
+      }
+      bot_event_deliveries: {
+        Row: {
+          attempts: number
+          chatwoot_conversation_id: number | null
+          chatwoot_message_id: number
+          created_at: string
+          delivered_at: string | null
+          execution_claimed_at: string | null
+          id: string
+          last_error: string | null
+          last_http_status: number | null
+          lease_until: string | null
+          next_attempt_at: string
+          organization_id: string
+          payload: Json
+          status: string
+          updated_at: string
+          workflow_key: string
+        }
+        Insert: {
+          attempts?: number
+          chatwoot_conversation_id?: number | null
+          chatwoot_message_id: number
+          created_at?: string
+          delivered_at?: string | null
+          execution_claimed_at?: string | null
+          id?: string
+          last_error?: string | null
+          last_http_status?: number | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          organization_id: string
+          payload: Json
+          status?: string
+          updated_at?: string
+          workflow_key: string
+        }
+        Update: {
+          attempts?: number
+          chatwoot_conversation_id?: number | null
+          chatwoot_message_id?: number
+          created_at?: string
+          delivered_at?: string | null
+          execution_claimed_at?: string | null
+          id?: string
+          last_error?: string | null
+          last_http_status?: number | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          organization_id?: string
+          payload?: Json
+          status?: string
+          updated_at?: string
+          workflow_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_event_deliveries_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       break_glass_grants: {
         Row: {
@@ -6412,6 +5431,309 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      campaign_imports: {
+        Row: {
+          campaign_id: string
+          columns: Json
+          created_at: string
+          created_by: string | null
+          default_calling_code: string
+          duplicate_rows: number
+          excluded_rows: number
+          file_name: string
+          id: string
+          invalid_rows: number
+          name_column: string
+          organization_id: string
+          phone_column: string
+          total_rows: number
+          valid_rows: number
+        }
+        Insert: {
+          campaign_id: string
+          columns?: Json
+          created_at?: string
+          created_by?: string | null
+          default_calling_code?: string
+          duplicate_rows?: number
+          excluded_rows?: number
+          file_name?: string
+          id?: string
+          invalid_rows?: number
+          name_column?: string
+          organization_id: string
+          phone_column?: string
+          total_rows?: number
+          valid_rows?: number
+        }
+        Update: {
+          campaign_id?: string
+          columns?: Json
+          created_at?: string
+          created_by?: string | null
+          default_calling_code?: string
+          duplicate_rows?: number
+          excluded_rows?: number
+          file_name?: string
+          id?: string
+          invalid_rows?: number
+          name_column?: string
+          organization_id?: string
+          phone_column?: string
+          total_rows?: number
+          valid_rows?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_imports_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_imports_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_recipients: {
+        Row: {
+          attempts: number
+          batch_number: number
+          campaign_id: string
+          channel: string
+          chatwoot_contact_id: number | null
+          chatwoot_conversation_id: number | null
+          claimed_at: string | null
+          created_at: string
+          display_name: string
+          error_message: string | null
+          first_reply_preview: string | null
+          id: string
+          import_id: string | null
+          organization_id: string
+          phone_e164: string | null
+          provider_message_id: string | null
+          rendered_text: string | null
+          replied_at: string | null
+          reply_conversation_id: number | null
+          scheduled_for: string | null
+          sent_at: string | null
+          skip_reason: string | null
+          source_data: Json
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          batch_number?: number
+          campaign_id: string
+          channel?: string
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id?: number | null
+          claimed_at?: string | null
+          created_at?: string
+          display_name?: string
+          error_message?: string | null
+          first_reply_preview?: string | null
+          id?: string
+          import_id?: string | null
+          organization_id: string
+          phone_e164?: string | null
+          provider_message_id?: string | null
+          rendered_text?: string | null
+          replied_at?: string | null
+          reply_conversation_id?: number | null
+          scheduled_for?: string | null
+          sent_at?: string | null
+          skip_reason?: string | null
+          source_data?: Json
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          batch_number?: number
+          campaign_id?: string
+          channel?: string
+          chatwoot_contact_id?: number | null
+          chatwoot_conversation_id?: number | null
+          claimed_at?: string | null
+          created_at?: string
+          display_name?: string
+          error_message?: string | null
+          first_reply_preview?: string | null
+          id?: string
+          import_id?: string | null
+          organization_id?: string
+          phone_e164?: string | null
+          provider_message_id?: string | null
+          rendered_text?: string | null
+          replied_at?: string | null
+          reply_conversation_id?: number | null
+          scheduled_for?: string | null
+          sent_at?: string | null
+          skip_reason?: string | null
+          source_data?: Json
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_recipients_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_recipients_import_id_fkey"
+            columns: ["import_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_imports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_recipients_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_suppressions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          organization_id: string
+          phone_e164: string
+          reason: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id: string
+          phone_e164: string
+          reason?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id?: string
+          phone_e164?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_suppressions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaigns: {
+        Row: {
+          audience_filters: Json
+          audience_source: string
+          batch_interval_minutes: number
+          batch_size: number
+          cancelled_at: string | null
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          kind: string
+          message_text: string
+          name: string
+          organization_id: string
+          paused_at: string | null
+          scheduled_at: string | null
+          started_at: string | null
+          status: string
+          template_id: string | null
+          updated_at: string
+          updated_by: string | null
+          variable_mapping: Json
+        }
+        Insert: {
+          audience_filters?: Json
+          audience_source: string
+          batch_interval_minutes?: number
+          batch_size?: number
+          cancelled_at?: string | null
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          kind: string
+          message_text?: string
+          name: string
+          organization_id: string
+          paused_at?: string | null
+          scheduled_at?: string | null
+          started_at?: string | null
+          status?: string
+          template_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          variable_mapping?: Json
+        }
+        Update: {
+          audience_filters?: Json
+          audience_source?: string
+          batch_interval_minutes?: number
+          batch_size?: number
+          cancelled_at?: string | null
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          kind?: string
+          message_text?: string
+          name?: string
+          organization_id?: string
+          paused_at?: string | null
+          scheduled_at?: string | null
+          started_at?: string | null
+          status?: string
+          template_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          variable_mapping?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaigns_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaigns_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_templates"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       checkout_access_tokens: {
         Row: {
@@ -7109,6 +6431,24 @@ export type Database = {
           },
         ]
       }
+      lead_file_deletion_queue: {
+        Row: {
+          deleted_at: string | null
+          queued_at: string
+          storage_path: string
+        }
+        Insert: {
+          deleted_at?: string | null
+          queued_at?: string
+          storage_path: string
+        }
+        Update: {
+          deleted_at?: string | null
+          queued_at?: string
+          storage_path?: string
+        }
+        Relationships: []
+      }
       lead_payment_events: {
         Row: {
           caused_by: string
@@ -7439,6 +6779,100 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_request_files: {
+        Row: {
+          checksum_sha256: string | null
+          content_type: string
+          created_at: string
+          deleted_at: string | null
+          field_key: string
+          id: string
+          original_name: string
+          request_id: string
+          reviewed_at: string | null
+          size_bytes: number
+          source: string
+          status: string
+          storage_path: string
+        }
+        Insert: {
+          checksum_sha256?: string | null
+          content_type: string
+          created_at?: string
+          deleted_at?: string | null
+          field_key: string
+          id?: string
+          original_name: string
+          request_id: string
+          reviewed_at?: string | null
+          size_bytes: number
+          source: string
+          status?: string
+          storage_path: string
+        }
+        Update: {
+          checksum_sha256?: string | null
+          content_type?: string
+          created_at?: string
+          deleted_at?: string | null
+          field_key?: string
+          id?: string
+          original_name?: string
+          request_id?: string
+          reviewed_at?: string | null
+          size_bytes?: number
+          source?: string
+          status?: string
+          storage_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_request_files_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "qualification_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_request_values: {
+        Row: {
+          field_key: string
+          field_value: Json
+          prompt_version_id: string
+          received_at: string
+          request_id: string
+          source: string
+          source_message_id: string | null
+        }
+        Insert: {
+          field_key: string
+          field_value: Json
+          prompt_version_id: string
+          received_at?: string
+          request_id: string
+          source: string
+          source_message_id?: string | null
+        }
+        Update: {
+          field_key?: string
+          field_value?: Json
+          prompt_version_id?: string
+          received_at?: string
+          request_id?: string
+          source?: string
+          source_message_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_request_values_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "qualification_requests"
             referencedColumns: ["id"]
           },
         ]
@@ -8511,7 +7945,6 @@ export type Database = {
           created_at: string
           discount_amount_usd: number
           discount_code: string | null
-          list_total_usd: number | null
           dunning_policy_version: number
           extra_lead_price_usd: number
           extra_leads: number
@@ -8521,6 +7954,7 @@ export type Database = {
           id: string
           included_qualified_leads: number
           included_whatsapp_messages: number
+          list_total_usd: number | null
           organization_id: string
           paid_at: string | null
           paid_by: string | null
@@ -8541,7 +7975,6 @@ export type Database = {
           created_at?: string
           discount_amount_usd?: number
           discount_code?: string | null
-          list_total_usd?: number | null
           dunning_policy_version?: number
           extra_lead_price_usd: number
           extra_leads: number
@@ -8551,6 +7984,7 @@ export type Database = {
           id?: string
           included_qualified_leads: number
           included_whatsapp_messages?: number
+          list_total_usd?: number | null
           organization_id: string
           paid_at?: string | null
           paid_by?: string | null
@@ -8571,7 +8005,6 @@ export type Database = {
           created_at?: string
           discount_amount_usd?: number
           discount_code?: string | null
-          list_total_usd?: number | null
           dunning_policy_version?: number
           extra_lead_price_usd?: number
           extra_leads?: number
@@ -8581,6 +8014,7 @@ export type Database = {
           id?: string
           included_qualified_leads?: number
           included_whatsapp_messages?: number
+          list_total_usd?: number | null
           organization_id?: string
           paid_at?: string | null
           paid_by?: string | null
@@ -8787,34 +8221,43 @@ export type Database = {
       }
       organization_chatwoot_accounts: {
         Row: {
+          bot_delivery_mode: string
           chatwoot_account_id: number
           chatwoot_admin_email: string | null
           chatwoot_base_url: string | null
           created_at: string
           integration_id: string
+          meta_oauth_app_ready: boolean
           organization_id: string
+          tiktok_oauth_app_ready: boolean
           updated_at: string
           webhook_route_token: string
           webhook_routed_at: string | null
         }
         Insert: {
+          bot_delivery_mode?: string
           chatwoot_account_id: number
           chatwoot_admin_email?: string | null
           chatwoot_base_url?: string | null
           created_at?: string
           integration_id?: string
+          meta_oauth_app_ready?: boolean
           organization_id: string
+          tiktok_oauth_app_ready?: boolean
           updated_at?: string
           webhook_route_token?: string
           webhook_routed_at?: string | null
         }
         Update: {
+          bot_delivery_mode?: string
           chatwoot_account_id?: number
           chatwoot_admin_email?: string | null
           chatwoot_base_url?: string | null
           created_at?: string
           integration_id?: string
+          meta_oauth_app_ready?: boolean
           organization_id?: string
+          tiktok_oauth_app_ready?: boolean
           updated_at?: string
           webhook_route_token?: string
           webhook_routed_at?: string | null
@@ -8822,6 +8265,41 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "organization_chatwoot_accounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_integration_providers: {
+        Row: {
+          calendar_provider: string
+          created_at: string
+          email_provider: string
+          organization_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          calendar_provider?: string
+          created_at?: string
+          email_provider?: string
+          organization_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          calendar_provider?: string
+          created_at?: string
+          email_provider?: string
+          organization_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_integration_providers_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: true
             referencedRelation: "organizations"
@@ -9027,6 +8505,91 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "organization_notification_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_onboarding_channels: {
+        Row: {
+          created_at: string
+          organization_id: string
+          telegram_inbox_id: number | null
+          telegram_name: string | null
+          telegram_requested: boolean
+          updated_at: string
+          website_inbox_id: number | null
+          website_name: string | null
+          website_requested: boolean
+          website_url: string | null
+          website_welcome_tagline: string | null
+          website_welcome_title: string | null
+          website_widget_color: string | null
+        }
+        Insert: {
+          created_at?: string
+          organization_id: string
+          telegram_inbox_id?: number | null
+          telegram_name?: string | null
+          telegram_requested?: boolean
+          updated_at?: string
+          website_inbox_id?: number | null
+          website_name?: string | null
+          website_requested?: boolean
+          website_url?: string | null
+          website_welcome_tagline?: string | null
+          website_welcome_title?: string | null
+          website_widget_color?: string | null
+        }
+        Update: {
+          created_at?: string
+          organization_id?: string
+          telegram_inbox_id?: number | null
+          telegram_name?: string | null
+          telegram_requested?: boolean
+          updated_at?: string
+          website_inbox_id?: number | null
+          website_name?: string | null
+          website_requested?: boolean
+          website_url?: string | null
+          website_welcome_tagline?: string | null
+          website_welcome_title?: string | null
+          website_widget_color?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_onboarding_channels_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_openai_bot_key_state: {
+        Row: {
+          key_source: string
+          organization_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          key_source: string
+          organization_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          key_source?: string
+          organization_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_openai_bot_key_state_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: true
             referencedRelation: "organizations"
@@ -9297,6 +8860,59 @@ export type Database = {
           },
         ]
       }
+      organization_whatsapp_cloud_accounts: {
+        Row: {
+          chatwoot_inbox_id: number | null
+          created_at: string
+          display_phone_number: string | null
+          last_checked_at: string | null
+          last_error: string | null
+          organization_id: string
+          phone_number_id: string
+          status: string
+          updated_at: string
+          updated_by: string | null
+          verified_name: string | null
+          waba_id: string
+        }
+        Insert: {
+          chatwoot_inbox_id?: number | null
+          created_at?: string
+          display_phone_number?: string | null
+          last_checked_at?: string | null
+          last_error?: string | null
+          organization_id: string
+          phone_number_id: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+          verified_name?: string | null
+          waba_id: string
+        }
+        Update: {
+          chatwoot_inbox_id?: number | null
+          created_at?: string
+          display_phone_number?: string | null
+          last_checked_at?: string | null
+          last_error?: string | null
+          organization_id?: string
+          phone_number_id?: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+          verified_name?: string | null
+          waba_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_whatsapp_cloud_accounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organizations: {
         Row: {
           created_at: string
@@ -9330,6 +8946,39 @@ export type Database = {
         }
         Relationships: []
       }
+      partner_contact_decisions: {
+        Row: {
+          created_at: string
+          decided_at: string
+          decided_by: string
+          decision: Database["public"]["Enums"]["partner_contact_decision"]
+          decision_note: string | null
+          id: string
+          partner_signup_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          decided_at?: string
+          decided_by: string
+          decision: Database["public"]["Enums"]["partner_contact_decision"]
+          decision_note?: string | null
+          id?: string
+          partner_signup_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string
+          decided_by?: string
+          decision?: Database["public"]["Enums"]["partner_contact_decision"]
+          decision_note?: string | null
+          id?: string
+          partner_signup_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       partner_referrals: {
         Row: {
           created_at: string
@@ -9359,8 +9008,8 @@ export type Database = {
           reward_amount_usd: number | null
           reward_proof_path: string | null
           reward_status: Database["public"]["Enums"]["partner_reward_status"]
-          second_period_billing_period_id: string | null
-          second_period_flagged_at: string | null
+          third_period_billing_period_id: string | null
+          third_period_flagged_at: string | null
           updated_at: string
         }
         Insert: {
@@ -9391,8 +9040,8 @@ export type Database = {
           reward_amount_usd?: number | null
           reward_proof_path?: string | null
           reward_status?: Database["public"]["Enums"]["partner_reward_status"]
-          second_period_billing_period_id?: string | null
-          second_period_flagged_at?: string | null
+          third_period_billing_period_id?: string | null
+          third_period_flagged_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -9423,8 +9072,8 @@ export type Database = {
           reward_amount_usd?: number | null
           reward_proof_path?: string | null
           reward_status?: Database["public"]["Enums"]["partner_reward_status"]
-          second_period_billing_period_id?: string | null
-          second_period_flagged_at?: string | null
+          third_period_billing_period_id?: string | null
+          third_period_flagged_at?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -9436,8 +9085,8 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "partner_referrals_second_period_billing_period_id_fkey"
-            columns: ["second_period_billing_period_id"]
+            foreignKeyName: "partner_referrals_third_period_billing_period_id_fkey"
+            columns: ["third_period_billing_period_id"]
             isOneToOne: false
             referencedRelation: "organization_billing_periods"
             referencedColumns: ["id"]
@@ -10212,6 +9861,449 @@ export type Database = {
           },
         ]
       }
+      qualification_billing_cutovers: {
+        Row: {
+          effective_at: string
+          notes: string | null
+          organization_id: string
+          reviewed_at: string
+          reviewed_by: string | null
+        }
+        Insert: {
+          effective_at: string
+          notes?: string | null
+          organization_id: string
+          reviewed_at?: string
+          reviewed_by?: string | null
+        }
+        Update: {
+          effective_at?: string
+          notes?: string | null
+          organization_id?: string
+          reviewed_at?: string
+          reviewed_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_billing_cutovers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualification_billing_events: {
+        Row: {
+          actor_id: string | null
+          cause: string
+          conversation_id: number
+          evidence: Json
+          id: number
+          occurred_at: string
+          organization_id: string
+          prompt_version_id: string
+          request_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          cause: string
+          conversation_id: number
+          evidence?: Json
+          id?: never
+          occurred_at?: string
+          organization_id: string
+          prompt_version_id: string
+          request_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          cause?: string
+          conversation_id?: number
+          evidence?: Json
+          id?: never
+          occurred_at?: string
+          organization_id?: string
+          prompt_version_id?: string
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_billing_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "qualification_billing_events_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "qualification_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualification_field_turns: {
+        Row: {
+          field_key: string
+          inbound_message_id: string
+          received_at: string
+          request_id: string
+          skipped: boolean
+        }
+        Insert: {
+          field_key: string
+          inbound_message_id: string
+          received_at?: string
+          request_id: string
+          skipped?: boolean
+        }
+        Update: {
+          field_key?: string
+          inbound_message_id?: string
+          received_at?: string
+          request_id?: string
+          skipped?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_field_turns_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "qualification_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualification_handoff_notifications: {
+        Row: {
+          attempts: number
+          chatwoot_label_attempts: number
+          chatwoot_label_error: string | null
+          chatwoot_label_status: string
+          conversation_id: string
+          created_at: string
+          last_error: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          next_label_attempt_at: string
+          organization_id: string
+          provider_message_id: string | null
+          reason: string
+          request_id: string
+          sent_at: string | null
+          status: string
+        }
+        Insert: {
+          attempts?: number
+          chatwoot_label_attempts?: number
+          chatwoot_label_error?: string | null
+          chatwoot_label_status?: string
+          conversation_id: string
+          created_at?: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          next_label_attempt_at?: string
+          organization_id: string
+          provider_message_id?: string | null
+          reason: string
+          request_id: string
+          sent_at?: string | null
+          status?: string
+        }
+        Update: {
+          attempts?: number
+          chatwoot_label_attempts?: number
+          chatwoot_label_error?: string | null
+          chatwoot_label_status?: string
+          conversation_id?: string
+          created_at?: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          next_label_attempt_at?: string
+          organization_id?: string
+          provider_message_id?: string | null
+          reason?: string
+          request_id?: string
+          sent_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_handoff_notifications_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "qualification_handoff_notifications_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: true
+            referencedRelation: "qualification_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualification_handoff_offers: {
+        Row: {
+          conversation_id: string
+          message_id: string
+          offered_at: string
+          organization_id: string
+        }
+        Insert: {
+          conversation_id: string
+          message_id: string
+          offered_at?: string
+          organization_id: string
+        }
+        Update: {
+          conversation_id?: string
+          message_id?: string
+          offered_at?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_handoff_offers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualification_human_reasons: {
+        Row: {
+          actor_id: string
+          created_at: string
+          organization_id: string
+          reason: string
+          request_id: string
+        }
+        Insert: {
+          actor_id: string
+          created_at?: string
+          organization_id: string
+          reason: string
+          request_id: string
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          organization_id?: string
+          reason?: string
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_human_reasons_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "qualification_human_reasons_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: true
+            referencedRelation: "qualification_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualification_requests: {
+        Row: {
+          booked_at: string | null
+          booking_external_id: string | null
+          closed_at: string | null
+          conversation_id: string
+          early_capture_started: boolean
+          early_skipped_fields: string[]
+          id: string
+          lead_fields_snapshot: Json
+          objective: string
+          opened_at: string
+          organization_id: string
+          project_id: string
+          prompt_version_id: string
+          revision: number
+          skipped_fields: string[]
+          state: Json | null
+          status: string
+          tree_snapshot: Json
+        }
+        Insert: {
+          booked_at?: string | null
+          booking_external_id?: string | null
+          closed_at?: string | null
+          conversation_id: string
+          early_capture_started?: boolean
+          early_skipped_fields?: string[]
+          id?: string
+          lead_fields_snapshot?: Json
+          objective: string
+          opened_at?: string
+          organization_id: string
+          project_id: string
+          prompt_version_id: string
+          revision?: number
+          skipped_fields?: string[]
+          state?: Json | null
+          status?: string
+          tree_snapshot: Json
+        }
+        Update: {
+          booked_at?: string | null
+          booking_external_id?: string | null
+          closed_at?: string | null
+          conversation_id?: string
+          early_capture_started?: boolean
+          early_skipped_fields?: string[]
+          id?: string
+          lead_fields_snapshot?: Json
+          objective?: string
+          opened_at?: string
+          organization_id?: string
+          project_id?: string
+          prompt_version_id?: string
+          revision?: number
+          skipped_fields?: string[]
+          state?: Json | null
+          status?: string
+          tree_snapshot?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualification_runtime_alerts: {
+        Row: {
+          code: string
+          conversation_id: string
+          created_at: string
+          id: number
+          organization_id: string
+          project_id: string
+        }
+        Insert: {
+          code: string
+          conversation_id: string
+          created_at?: string
+          id?: never
+          organization_id: string
+          project_id: string
+        }
+        Update: {
+          code?: string
+          conversation_id?: string
+          created_at?: string
+          id?: never
+          organization_id?: string
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_runtime_alerts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualification_runtime_rollouts: {
+        Row: {
+          bot_model: string | null
+          handoff_team_id: number | null
+          organization_id: string
+          stage: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          bot_model?: string | null
+          handoff_team_id?: number | null
+          organization_id: string
+          stage?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          bot_model?: string | null
+          handoff_team_id?: number | null
+          organization_id?: string
+          stage?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_runtime_rollouts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      qualification_turns: {
+        Row: {
+          action: string
+          created_at: string
+          id: number
+          inbound_message_id: string
+          node_key_after: string | null
+          node_key_before: string | null
+          request_id: string
+          response_value: string | null
+          revision: number
+          selected_option_keys: string[]
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          id?: never
+          inbound_message_id: string
+          node_key_after?: string | null
+          node_key_before?: string | null
+          request_id: string
+          response_value?: string | null
+          revision: number
+          selected_option_keys?: string[]
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: never
+          inbound_message_id?: string
+          node_key_after?: string | null
+          node_key_before?: string | null
+          request_id?: string
+          response_value?: string | null
+          revision?: number
+          selected_option_keys?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qualification_turns_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "qualification_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scheduled_appointments: {
         Row: {
           age: number | null
@@ -10230,6 +10322,7 @@ export type Database = {
           full_name: string | null
           id: string
           identification: string | null
+          lead_payment_intent_id: string | null
           meeting_id: string | null
           meeting_link: string | null
           metadata: Json
@@ -10262,6 +10355,7 @@ export type Database = {
           full_name?: string | null
           id?: string
           identification?: string | null
+          lead_payment_intent_id?: string | null
           meeting_id?: string | null
           meeting_link?: string | null
           metadata?: Json
@@ -10294,6 +10388,7 @@ export type Database = {
           full_name?: string | null
           id?: string
           identification?: string | null
+          lead_payment_intent_id?: string | null
           meeting_id?: string | null
           meeting_link?: string | null
           metadata?: Json
@@ -10310,6 +10405,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "scheduled_appointments_lead_payment_intent_id_fkey"
+            columns: ["lead_payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "lead_payment_intents"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "scheduled_appointments_organization_id_fkey"
             columns: ["organization_id"]
@@ -11220,33 +11322,87 @@ export type Database = {
           },
         ]
       }
-      qualification_billing_cutovers: {
+      whatsapp_templates: {
         Row: {
+          body_text: string
+          buttons: Json
+          category: string | null
+          category_requested: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          footer_text: string
+          header_text: string
+          id: string
+          language: string
+          last_synced_at: string | null
+          meta_template_id: string | null
+          name: string
           organization_id: string
-          effective_at: string
-          reviewed_at: string
-          reviewed_by: string | null
-          notes: string | null
+          origin: string
+          parameter_format: string
+          quality_score: string | null
+          rejected_reason: string | null
+          status: string
+          updated_at: string
+          variables: Json
+          waba_id: string
         }
         Insert: {
+          body_text?: string
+          buttons?: Json
+          category?: string | null
+          category_requested?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          footer_text?: string
+          header_text?: string
+          id?: string
+          language: string
+          last_synced_at?: string | null
+          meta_template_id?: string | null
+          name: string
           organization_id: string
-          effective_at: string
-          reviewed_at?: string
-          reviewed_by?: string | null
-          notes?: string | null
+          origin?: string
+          parameter_format?: string
+          quality_score?: string | null
+          rejected_reason?: string | null
+          status?: string
+          updated_at?: string
+          variables?: Json
+          waba_id: string
         }
         Update: {
+          body_text?: string
+          buttons?: Json
+          category?: string | null
+          category_requested?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          footer_text?: string
+          header_text?: string
+          id?: string
+          language?: string
+          last_synced_at?: string | null
+          meta_template_id?: string | null
+          name?: string
           organization_id?: string
-          effective_at?: string
-          reviewed_at?: string
-          reviewed_by?: string | null
-          notes?: string | null
+          origin?: string
+          parameter_format?: string
+          quality_score?: string | null
+          rejected_reason?: string | null
+          status?: string
+          updated_at?: string
+          variables?: Json
+          waba_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "qualification_billing_cutovers_organization_id_fkey"
+            foreignKeyName: "whatsapp_templates_organization_id_fkey"
             columns: ["organization_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
@@ -11257,9 +11413,42 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      qualified_leads_rule_breakdown: {
-        Args: { p_organization_id: string; p_from: string; p_to: string }
-        Returns: { rule_source: string; lead_count: number }[]
+      admin_reopen_payment_review_state: {
+        Args: {
+          p_payment_intent_id: string
+          p_reason: string
+          p_reviewer_user_id: string
+        }
+        Returns: Json
+      }
+      admin_search_contact_purge_candidates: {
+        Args: {
+          p_limit?: number
+          p_offset?: number
+          p_organization_id: string
+          p_query?: string
+        }
+        Returns: {
+          chatwoot_account_id: number
+          chatwoot_contact_id: number
+          contact_name: string
+          conversation_count: number
+          conversation_ids: number[]
+          email: string
+          identifier: string
+          last_activity_at: string
+          latest_channel: string
+          latest_conversation_id: number
+          latest_conversation_status: string
+          latest_inbox_name: string
+          organization_id: string
+          organization_name: string
+          phone_number: string
+        }[]
+      }
+      apply_discount_to_organization: {
+        Args: { p_code: string; p_note?: string; p_organization_id: string }
+        Returns: Json
       }
       approve_recurring_billing_payment: {
         Args: {
@@ -11289,6 +11478,10 @@ export type Database = {
           p_product_value?: string
         }
         Returns: string
+      }
+      authorize_qualification_booking: {
+        Args: { p_request_id: string }
+        Returns: Json
       }
       billing_has_active_hold: {
         Args: { p_billing_period_id: string; p_now?: string }
@@ -11337,6 +11530,61 @@ export type Database = {
           similarity: number
           source_label: string
         }[]
+      }
+      campaign_channel_kind: {
+        Args: { p_channel_type: string }
+        Returns: string
+      }
+      campaign_channel_supports_window: {
+        Args: { p_kind: string }
+        Returns: boolean
+      }
+      campaign_channel_window_hours: {
+        Args: { p_kind: string }
+        Returns: number
+      }
+      campaign_conversation_candidates: {
+        Args: { p_filters?: Json; p_mode: string; p_organization_id: string }
+        Returns: {
+          channel: string
+          chatwoot_contact_id: number
+          chatwoot_conversation_id: number
+          contact_name: string
+          labels: string[]
+          last_incoming_at: string
+          phone_e164: string
+          window_expires_at: string
+        }[]
+      }
+      campaign_materialize_conversation_recipients: {
+        Args: { p_campaign_id: string; p_max: number }
+        Returns: number
+      }
+      campaign_schedule_batches: {
+        Args: { p_campaign_id: string; p_start: string }
+        Returns: number
+      }
+      campaign_stats: {
+        Args: { p_campaign_ids?: string[]; p_organization_id: string }
+        Returns: {
+          campaign_id: string
+          failed: number
+          next_batch_at: string
+          pending: number
+          replied: number
+          sent: number
+          skipped: number
+          total: number
+        }[]
+      }
+      campaign_window_audience: {
+        Args: {
+          p_filters?: Json
+          p_limit?: number
+          p_offset?: number
+          p_organization_id: string
+        }
+        Returns: Json
       }
       can_access_organization_data: {
         Args: { p_organization_id: string }
@@ -11408,6 +11656,58 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_bot_event_deliveries: {
+        Args: { p_delivery_id?: string; p_limit?: number }
+        Returns: {
+          attempts: number
+          chatwoot_conversation_id: number | null
+          chatwoot_message_id: number
+          created_at: string
+          delivered_at: string | null
+          execution_claimed_at: string | null
+          id: string
+          last_error: string | null
+          last_http_status: number | null
+          lease_until: string | null
+          next_attempt_at: string
+          organization_id: string
+          payload: Json
+          status: string
+          updated_at: string
+          workflow_key: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "bot_event_deliveries"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_bot_event_execution: {
+        Args: { p_delivery_id: string }
+        Returns: boolean
+      }
+      claim_campaign_recipients: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          campaign_id: string
+          channel: string
+          chatwoot_conversation_id: number
+          display_name: string
+          kind: string
+          message_text: string
+          organization_id: string
+          phone_e164: string
+          recipient_id: string
+          source_data: Json
+          template_body: string
+          template_header: string
+          template_language: string
+          template_name: string
+          variable_mapping: Json
+        }[]
+      }
       claim_due_followups: {
         Args: { p_limit?: number }
         Returns: {
@@ -11434,12 +11734,93 @@ export type Database = {
           url_chatwoot: string
         }[]
       }
+      claim_qualification_handoff_labels: {
+        Args: { p_limit?: number; p_request_id?: string }
+        Returns: {
+          attempts: number
+          chatwoot_label_attempts: number
+          chatwoot_label_error: string | null
+          chatwoot_label_status: string
+          conversation_id: string
+          created_at: string
+          last_error: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          next_label_attempt_at: string
+          organization_id: string
+          provider_message_id: string | null
+          reason: string
+          request_id: string
+          sent_at: string | null
+          status: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "qualification_handoff_notifications"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_qualification_handoff_notifications: {
+        Args: { p_limit?: number; p_request_id?: string }
+        Returns: {
+          attempts: number
+          chatwoot_label_attempts: number
+          chatwoot_label_error: string | null
+          chatwoot_label_status: string
+          conversation_id: string
+          created_at: string
+          last_error: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          next_label_attempt_at: string
+          organization_id: string
+          provider_message_id: string | null
+          reason: string
+          request_id: string
+          sent_at: string | null
+          status: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "qualification_handoff_notifications"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       cleanup_provider_status_sync_runs: { Args: never; Returns: number }
       cleanup_stale_checkout_requests: { Args: never; Returns: Json }
       close_due_billing_periods: { Args: never; Returns: number }
       close_lead_assignment: {
         Args: { p_conversation_id: string; p_organization_id: string }
         Returns: number
+      }
+      commit_qualification_turn: {
+        Args: {
+          p_action: string
+          p_expected_revision: number
+          p_message_id: string
+          p_request_id: string
+          p_response_value?: string
+          p_selected_option_keys?: string[]
+          p_state: Json
+        }
+        Returns: Json
+      }
+      complete_finished_campaigns: { Args: never; Returns: number }
+      confirm_qualification_booking: {
+        Args: { p_external_booking_id: string; p_request_id: string }
+        Returns: Json
+      }
+      conversation_health_findings: {
+        Args: { p_since?: string }
+        Returns: {
+          conversation_id: string
+          detail: string
+          kind: string
+          organization_id: string
+          organization_name: string
+        }[]
       }
       convert_trial_checkout_after_payment: {
         Args: { p_checkout_id: string }
@@ -11461,29 +11842,14 @@ export type Database = {
         Returns: string
       }
       current_organization_id: { Args: never; Returns: string }
+      customer_openai_bot_key_required: {
+        Args: { p_organization_id: string }
+        Returns: boolean
+      }
       database_capacity_status: { Args: never; Returns: Json }
       delete_organization_secret: {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: undefined
-      }
-      conversation_health_findings: {
-        Args: { p_since?: string }
-        Returns: {
-          conversation_id: string
-          detail: string
-          kind: string
-          organization_id: string
-          organization_name: string
-        }[]
-      }
-      organization_secrets_integrity_problems: {
-        Args: never
-        Returns: {
-          kind: string
-          organization_id: string | null
-          secret_key: string | null
-          vault_name: string | null
-        }[]
       }
       enforce_admin_session_max_duration: {
         Args: { p_max_hours?: number }
@@ -11502,6 +11868,7 @@ export type Database = {
         Returns: Json
       }
       expire_stale_approval_requests: { Args: never; Returns: number }
+      expire_stale_bre_scrape_runs: { Args: never; Returns: number }
       expire_stale_payphone_intents: { Args: never; Returns: number }
       expire_stale_payphone_intents_with_heartbeat: {
         Args: never
@@ -11510,6 +11877,10 @@ export type Database = {
       extend_trial_payment_grace: {
         Args: { p_organization_id: string; p_reason?: string }
         Returns: string
+      }
+      get_contact_purge_profile: {
+        Args: { p_chatwoot_contact_id: number; p_organization_id: string }
+        Returns: Json
       }
       get_my_access_state: { Args: never; Returns: Json }
       get_my_internal_roles: { Args: never; Returns: string[] }
@@ -11526,10 +11897,8 @@ export type Database = {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: string
       }
-      get_partner_network_secret: {
-        Args: { p_key: string }
-        Returns: string
-      }
+      get_partner_network_secret: { Args: { p_key: string }; Returns: string }
+      get_qualification_runtime_secret: { Args: never; Returns: string }
       has_approved_initial_payment: {
         Args: { target_organization_id: string }
         Returns: boolean
@@ -11544,14 +11913,6 @@ export type Database = {
       has_organization_secret: {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: boolean
-      }
-      apply_discount_to_organization: {
-        Args: { p_organization_id: string; p_code: string; p_note?: string }
-        Returns: Json
-      }
-      remove_discount_from_organization: {
-        Args: { p_organization_id: string }
-        Returns: Json
       }
       increment_discount_redemption: {
         Args: { p_discount_id: string }
@@ -11570,6 +11931,24 @@ export type Database = {
       is_valid_tax_id: {
         Args: { p_country?: string; p_tax_id: string }
         Returns: boolean
+      }
+      lead_card: {
+        Args: { p_conversation_id: string; p_organization_id: string }
+        Returns: Json
+      }
+      leads_to_attend: {
+        Args: { p_days?: number; p_limit?: number; p_organization_id: string }
+        Returns: {
+          appointment_date: string
+          appointment_time: string
+          contact: string
+          conversation_id: string
+          lead_name: string
+          missing_fields: string[]
+          product: string
+          reason: string
+          waiting_since: string
+        }[]
       }
       list_internal_staff_mfa_status: {
         Args: never
@@ -11620,6 +11999,15 @@ export type Database = {
         }[]
       }
       next_lead_payment_short_reference: { Args: never; Returns: number }
+      open_qualification_request: {
+        Args: {
+          p_conversation_id: string
+          p_new_request?: boolean
+          p_organization_id: string
+          p_project_id: string
+        }
+        Returns: Json
+      }
       organization_has_operational_access: {
         Args: { p_organization_id: string }
         Returns: boolean
@@ -11628,11 +12016,24 @@ export type Database = {
         Args: { p_chatwoot_account_id: number }
         Returns: string
       }
+      organization_owner_email: {
+        Args: { p_organization_id: string }
+        Returns: string
+      }
       organization_plan_tier: {
         Args: { p_organization_id: string }
         Returns: string
       }
-      partner_referrals_pending_second_period_flag: {
+      organization_secrets_integrity_problems: {
+        Args: never
+        Returns: {
+          kind: string
+          organization_id: string
+          secret_key: string
+          vault_name: string
+        }[]
+      }
+      partner_referrals_pending_third_period_flag: {
         Args: never
         Returns: {
           billing_period_id: string
@@ -11640,6 +12041,18 @@ export type Database = {
           period_start: string
           referral_id: string
         }[]
+      }
+      preview_contact_purge: {
+        Args: { p_chatwoot_contact_id: number; p_organization_id: string }
+        Returns: Json
+      }
+      purge_contact_data: {
+        Args: {
+          p_chatwoot_contact_id: number
+          p_organization_id: string
+          p_requested_by: string
+        }
+        Returns: Json
       }
       purge_organization_data: {
         Args: { p_organization_id: string }
@@ -11649,12 +12062,39 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: Json
       }
-      // PARCHE A MANO — CONSERVAR AL REGENERAR (tests/features/databaseTypesRpcNullability.test.mjs):
-      // p_error/p_result tienen `default null` real (ver
-      // 20260829130000_cron_heartbeat_monitor.sql) y _shared/cron-heartbeat.ts
-      // los pasa como `null` en la rama de fallo — mismo caso que
-      // register_payment_proof abajo.
+      qualification_field_condition_matches: {
+        Args: { p_field: Json; p_state: Json }
+        Returns: boolean
+      }
+      qualification_missing_fields: {
+        Args: { p_request_id: string }
+        Returns: string[]
+      }
+      qualification_question_dropoff: {
+        Args: { p_days?: number; p_organization_id: string }
+        Returns: {
+          handed_off: number
+          node_key: string
+          question: string
+          reached: number
+          stuck: number
+        }[]
+      }
+      qualified_leads_rule_breakdown: {
+        Args: { p_from: string; p_organization_id: string; p_to: string }
+        Returns: {
+          lead_count: number
+          rule_source: string
+        }[]
+      }
+      queue_expired_lead_files: { Args: never; Returns: number }
+      reconcile_campaign_replies: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
       record_cron_heartbeat: {
+        // PARCHE A MANO — CONSERVAR AL REGENERAR (lo aplica scripts/gen-database-types.mjs):
+        // p_error/p_result tienen `default null` y _shared/cron-heartbeat.ts los pasa como null.
         Args: {
           p_error?: string | null
           p_expected_interval_minutes: number
@@ -11664,14 +12104,42 @@ export type Database = {
         }
         Returns: undefined
       }
-      // PARCHE A MANO — CONSERVAR AL REGENERAR (tests/features/databaseTypesRpcNullability.test.mjs):
-      // `supabase gen types` no modela la nulabilidad de ARGUMENTOS de función,
-      // solo si tienen DEFAULT. Varios parámetros de register_payment_proof
-      // aceptan NULL de verdad (el cobro recurrente llama sin checkout, ver
-      // 20260812130000_recurring_payment_reviews_nullable_checkout) y tanto
-      // billing-email-webhook como payments-onboarding-api los pasan como
-      // `null`. Sin el `| null` de abajo, esas dos funciones no tipan.
+      record_human_qualification: {
+        Args: { p_actor_id: string; p_reason: string; p_request_id: string }
+        Returns: Json
+      }
+      record_qualification_billing_event: {
+        Args: { p_actor_id?: string; p_cause: string; p_request_id: string }
+        Returns: Json
+      }
+      record_qualification_field_turn: {
+        Args: {
+          p_field_key: string
+          p_message_id: string
+          p_request_id: string
+          p_source?: string
+          p_value: Json
+        }
+        Returns: Json
+      }
+      refresh_open_qualification_lead_fields: {
+        Args: { p_project_id: string; p_prompt_version_id: string }
+        Returns: number
+      }
       register_payment_proof: {
+        // PARCHE A MANO — CONSERVAR AL REGENERAR ESTE ARCHIVO.
+        //
+        // `supabase gen types` NO modela la nulabilidad de los ARGUMENTOS de una
+        // función: deduce required/optional del DEFAULT de la firma SQL y nunca
+        // emite `| null`. Pero estos parámetros aceptan NULL de verdad
+        // (register_payment_proof se llama con checkout_intent_id nulo en el
+        // cobro recurrente, ver 20260812130000), y billing-email-webhook y
+        // payments-onboarding-api los pasan como null.
+        //
+        // Sin estos `| null` esas dos funciones vuelven a fallar el chequeo de
+        // tipos (18 errores) y el ratchet cae de 19/19 a 17/19.
+        // Lo aplica scripts/gen-database-types.mjs y lo vigila
+        // tests/features/databaseTypesRpcNullability.test.mjs.
         Args: {
           p_amount_declared_usd?: number | null
           p_checkout_intent_id: string | null
@@ -11690,6 +12158,17 @@ export type Database = {
         }
         Returns: string
       }
+      release_campaign_recipient: {
+        Args: {
+          p_error?: string
+          p_provider_message_id?: string
+          p_recipient_id: string
+          p_rendered_text?: string
+          p_skip_reason?: string
+          p_status: string
+        }
+        Returns: undefined
+      }
       release_followup_claim: {
         Args: { p_followup_id: string; p_reason?: string; p_status: string }
         Returns: undefined
@@ -11702,6 +12181,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      remove_discount_from_organization: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
       resolve_chatwoot_webhook_integration: {
         Args: { p_chatwoot_account_id: number; p_webhook_route_token: string }
         Returns: {
@@ -11710,6 +12193,10 @@ export type Database = {
           integration_id: string
           organization_id: string
         }[]
+      }
+      review_lead_request_file: {
+        Args: { p_checksum_sha256: string; p_file_id: string; p_status: string }
+        Returns: Json
       }
       revoke_my_session: { Args: { p_session_id: string }; Returns: boolean }
       run_log_retention: { Args: { p_dry_run?: boolean }; Returns: Json }
@@ -11730,6 +12217,22 @@ export type Database = {
           p_secret_value: string
         }
         Returns: undefined
+      }
+      skip_qualification_early_field: {
+        Args: {
+          p_field_key: string
+          p_message_id: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      skip_qualification_lead_field: {
+        Args: {
+          p_field_key: string
+          p_message_id: string
+          p_request_id: string
+        }
+        Returns: Json
       }
       slugify: { Args: { value: string }; Returns: string }
       start_organization_trial: {
@@ -11764,6 +12267,7 @@ export type Database = {
         | "marketing"
         | "operator"
         | "viewer"
+      partner_contact_decision: "approved" | "rejected"
       partner_reward_status:
         | "linked"
         | "flagged"
@@ -11911,6 +12415,14 @@ export const Constants = {
         "marketing",
         "operator",
         "viewer",
+      ],
+      partner_contact_decision: ["approved", "rejected"],
+      partner_reward_status: [
+        "linked",
+        "flagged",
+        "pending_payment",
+        "paid",
+        "rejected",
       ],
     },
   },

@@ -1,0 +1,207 @@
+# Campañas puntuales y plantillas de WhatsApp
+
+**Versión:** 1.0
+**Fecha:** 2026-11-09
+**Estado:** Desplegado en producción el 2026-11-09: migración `20261109190000`, `campaigns-api` v1, `campaign-dispatch-worker` v1 y `organization-integrations-api` v145. El primer latido del worker llegó a las 23:14 UTC sin errores. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
+
+## Control del documento
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 1.0 | 2026-11-09 | Primera versión: ventana abierta (‑24 h), fuera de ventana con plantilla (+24 h), importación de Excel, plantillas de Meta, historial e insights de respuesta. |
+
+## 1. Qué es
+
+`/campanas` tiene cinco pestañas (`?tab=`):
+
+| Pestaña | `tab` | Qué hace |
+|---|---|---|
+| Seguimiento automático | `seguimiento` | Recordatorios automáticos al lead que dejó de responder. Manual aparte: [`CAMPANAS_DE_SEGUIMIENTO.md`](CAMPANAS_DE_SEGUIMIENTO.md). No cambió. |
+| Ventana abierta (‑24 h) | `ventana` | Contador en vivo de quién tiene la ventana abierta y tandas de texto libre por Chatwoot. |
+| Fuera de ventana (+24 h) | `plantilla` | Campañas con plantilla aprobada de WhatsApp, a leads que ya escribieron o a una lista de Excel. Lista «No contactar». |
+| Plantillas de WhatsApp | `plantillas` | Cuenta de WhatsApp Cloud del negocio y plantillas de Meta: crear, editar, eliminar, ver estado y categoría. |
+| Historial | `historial` | Todas las campañas: activas, pausadas, borradores, terminadas y eliminadas, con su detalle. |
+
+### Ventana por canal
+
+Fuente única: `src/domain/campaigns/channelWindows.ts`, con espejo SQL (`campaign_channel_kind`, `campaign_channel_window_hours`, `campaign_channel_supports_window`) y prueba de paridad.
+
+| Canal | Dentro de ventana | Fuera de ventana |
+|---|---|---|
+| WhatsApp | Texto libre, < 24 h | Solo plantilla aprobada |
+| Instagram | Texto libre, < 24 h | Bloqueado para campañas |
+| Facebook | Texto libre, < 24 h | Bloqueado para campañas |
+| TikTok | Texto libre, < 48 h | Bloqueado |
+| Telegram | Texto libre | No caduca |
+| Sitio web | No admite campañas: el widget solo entrega cuando el visitante vuelve | — |
+
+El reloj corre desde el último mensaje **entrante** del lead (`cw.messages_v2`, `message_direction = 'incoming'`, no privado). Lo que escribe el asistente o un asesor no reabre la ventana.
+
+## 2. Arquitectura
+
+**Postgres decide, un worker en código envía.** Es la misma regla que el seguimiento automático, pero el envío no está en n8n.
+
+```
+UI (/campanas) ──lee──► PostgREST (RLS can_access_organization_data)
+      │
+      └──escribe──► campaigns-api (rol, plan, transiciones, límites, Graph API de plantillas)
+                         │
+                         ▼
+             campaigns / campaign_recipients (tandas con scheduled_for)
+                         │
+pg_cron 4-59/5 ──► campaign-dispatch-worker
+                         ├─ claim_campaign_recipients()  ← decide qué sale
+                         ├─ ventana  → POST Chatwoot /conversations/{id}/messages
+                         ├─ plantilla → POST Graph /{phone_number_id}/messages + nota privada en Chatwoot
+                         ├─ refresca plantillas PENDING (cada 10 min por plantilla)
+                         ├─ reconcile_campaign_replies() ← ¿respondió?
+                         └─ complete_finished_campaigns()
+```
+
+### Por qué no n8n (decisión 2026-11-09)
+
+- El flujo de seguimiento (`ATNXwyxqaiQCwUWG`) atiende a todos los negocios en un solo flujo, porque cada ítem trae su propia URL y token de Chatwoot. Su techo no es el número de negocios sino el rendimiento: `claim_due_followups(200)` cada 5 min da unos **2 400 mensajes por hora en total**.
+- n8n corre en un VPS de 2 vCPU y 4 GB, compartido con los cinco Chatwoot de prueba y con el bot conversacional ([capacidad](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md)). Una tanda de miles de mensajes competiría con el bot, que es lo que cobra.
+- En código, el envío queda cubierto por `deno check`, por pruebas y por el latido de cron, sin sumar carga al servidor de n8n.
+- Del flujo de referencia `yeu4xXiGq8bFwopH` (recordatorios por plantilla de otro proyecto) se tomó el cuerpo `type: template` con `components.body.parameters`, y la idea de registrar la entrega antes de enviar y marcarla `sent`/`error` con el `messages[0].id`.
+
+### Por qué las plantillas salen por Graph y no por Chatwoot
+
+El SaaS no debe depender de Chatwoot para el registro. La plantilla se envía con el token del negocio y queda en `campaign_recipients`. Si el número ya tiene conversación en Chatwoot, el worker deja una **nota privada** con el texto enviado, para que el asesor tenga contexto. Cuando la persona responde, la conversación nace o sigue en Chatwoot como siempre.
+
+## 3. Datos
+
+Migración `20261109190000_campaigns_window_and_templates.sql`. Todas las tablas tienen `organization_id` con `on delete cascade`, así que `purge_organization_data` las borra solas. La UI solo tiene `select` (RLS `can_access_organization_data`); escribe únicamente `service_role`, por `campaigns-api` o por el worker.
+
+| Tabla | Para qué |
+|---|---|
+| `organization_whatsapp_cloud_accounts` | Phone Number ID, WABA, número y nombre verificado. El **token** va en Vault (`organization_integration_secrets`, clave `whatsapp_cloud_access_token`). |
+| `whatsapp_templates` | Copia local de cada plantilla: estado de Meta, categoría pedida (`category_requested`) y asignada (`category`), motivo de rechazo, componentes, variables con ejemplo y `origin` (`simplialeads` o `meta`). Borrado lógico (`deleted_at`). |
+| `campaigns` | Cabecera: `kind` (`window`/`template`), `audience_source` (`conversations`/`import`), estado, mensaje o plantilla, `variable_mapping`, `audience_filters`, tandas y fechas. Borrado lógico. |
+| `campaign_imports` | Cada archivo cargado: columnas, columna del celular, código de país usado y conteos (válidos, inválidos, repetidos, excluidos). |
+| `campaign_recipients` | Un destinatario por campaña: celular E.164 o conversación, `source_data` (la fila del Excel), tanda (`batch_number`, `scheduled_for`), estado, `provider_message_id`, `rendered_text` (lo que recibió), y `replied_at`, `reply_conversation_id` y `first_reply_preview`. |
+| `campaign_suppressions` | «No contactar»: números que nunca reciben campañas. |
+
+**Evidencia que sobrevive a Chatwoot:** si alguien borra el contacto en Chatwoot, la reconciliación de inventario borra también sus `cw.messages_v2` (tombstone en cascada). Lo que la campaña guardó —a quién, qué texto, cuándo, si respondió y su primera respuesta— queda en `campaign_recipients`. La conversación completa solo se ve mientras exista. Se decidió no tocar la purga de `cw.*` (2026-11-09).
+
+**La audiencia importada no va a `cw.*`.** Los leads importados del módulo Importar usan ids negativos, y `cw.reconcile_conversation_inventory()` los borraría tras dos barridos completos. Por eso los destinatarios del Excel viven solo en `campaign_recipients`.
+
+### RPC
+
+| Función | Quién | Qué hace |
+|---|---|---|
+| `campaign_conversation_candidates(org, mode, filters)` | UI (conteo) y servidor | `open`: ventana abierta en canales que la admiten. `closed`: WhatsApp con ventana cerrada y celular conocido. Filtros: `channels`, `includeLabels`, `excludeLabels` (por defecto `["desinteresado"]`) y `lastIncomingFrom`/`lastIncomingTo`. |
+| `campaign_window_audience(org, filters, limit, offset)` | UI | Contador en vivo: total, vencen en < 1 h y < 6 h, por canal, y las filas que vencen primero. |
+| `campaign_stats(org, ids)` | UI | Conteos por campaña: total, en cola, enviados, fallidos, omitidos, respondieron, próxima tanda. |
+| `campaign_materialize_conversation_recipients(id, max)` | `campaigns-api` al lanzar | Copia los candidatos a `campaign_recipients`: un número, un mensaje; excluye «No contactar». |
+| `campaign_schedule_batches(id, start)` | `campaigns-api` al lanzar, editar programada o reanudar | Reparte los pendientes en tandas desde `start`. |
+| `claim_campaign_recipients(limit)` | worker | Pasa programadas a `sending`, falla los reclamos de más de 15 min, omite ventanas cerradas y excluidos, y reclama con `FOR UPDATE SKIP LOCKED`. Solo plan `paid`, `can_run_organization_automation` y plantilla `APPROVED`. |
+| `release_campaign_recipient(...)` | worker | `sent`, `failed`, `skipped` o `retry`; `retry` vuelve a la cola en 5 min y a los 3 intentos queda `failed`. |
+| `reconcile_campaign_replies(limit)` | worker | Busca el primer mensaje entrante posterior a `sent_at`, por conversación o por celular (dígitos de `cw.contacts_current_v2.phone_number`). Revisa 30 días. |
+| `complete_finished_campaigns()` | worker | Cierra las campañas sin pendientes. |
+
+## 4. Ciclo de una campaña
+
+Fuente única: `src/domain/campaigns/campaignModel.ts` ↔ `_shared/campaign-model.ts`.
+
+| Acción | Desde | A |
+|---|---|---|
+| Editar | borrador, programada, pausada | — (tipo y origen de la audiencia no cambian) |
+| Lanzar | borrador | `scheduled` si tiene fecha futura; si no, `sending` |
+| Pausar | programada, enviando | `paused` |
+| Reanudar | pausada | `sending`, con las tandas pendientes reprogramadas desde ahora |
+| Cancelar | borrador, programada, enviando, pausada | `cancelled`; la cola pasa a `skipped: campaign_cancelled` |
+| Eliminar | todo menos enviando | Borrado lógico; sigue en Historial como «Eliminada» |
+
+**Lanzar** toma la audiencia en ese momento. En `conversations`, los filtros se evalúan al lanzar y después la lista ya no cambia. En `import`, la lista es la que se cargó.
+
+**A lo sumo una vez:** un destinatario reclamado que no se confirma en 15 min queda `failed` y no se reintenta. Solo los errores transitorios (429, 5xx, códigos de límite de Meta) vuelven a la cola.
+
+## 5. Plantillas de WhatsApp
+
+- **Cuenta:** se guarda sola al conectar o reconectar WhatsApp en `/integraciones` (`organization-integrations-api` → `rememberWhatsappCloudAccount`), o se escribe a mano en la pestaña. Al guardar se comprueba contra Meta: `GET /{phone_number_id}` y `GET /{waba}/message_templates`. Este último exige el permiso `whatsapp_business_management`.
+- **Crear:** `POST /{waba}/message_templates` con `parameter_format: NAMED`. El negocio escribe `{{nombre}}` en vez de `{{1}}`, y cada variable lleva su ejemplo, que Meta exige. Reglas validadas antes de enviar, en `whatsappTemplate.ts` ↔ `_shared/whatsapp-template.ts`:
+  - Nombre en minúsculas y guiones bajos.
+  - Cuerpo de hasta 1 024 caracteres, sin variable al inicio o al final y sin variables seguidas.
+  - Encabezado con una variable como máximo; pie sin variables.
+  - Hasta 3 botones (respuesta rápida o URL `https`).
+- **Estado:** Meta no avisa a esta app por webhook, porque el webhook del número pertenece a la app conectada a Chatwoot. El worker consulta cada plantilla `PENDING` o `IN_APPEAL` como mucho cada 10 min. La UI vuelve a leer cada minuto mientras alguna esté en revisión, y está el botón «Actualizar estado». Si Meta cambia la categoría (pediste Utilidad y la puso en Marketing), la tarjeta lo dice.
+- **Editar:** `POST /{template_id}` con los componentes. Nombre e idioma no se pueden cambiar en Meta. La plantilla vuelve a `PENDING`.
+- **Eliminar:** `DELETE /{waba}/message_templates?name=&hsm_id=`. Se rechaza si una campaña programada, enviando o pausada la usa. Meta no deja reutilizar el nombre durante 30 días.
+- **Sincronizar:** «Traer de Meta» importa las creadas en Business Manager (`origin = 'meta'`, incluidas las posicionales `{{1}}`) y marca como eliminadas las que desaparecieron.
+- **Si Meta pausa o rechaza una plantilla a mitad de campaña,** `claim_campaign_recipients` deja de reclamar esos destinatarios sin consumirlos. La campaña queda detenida y la tarjeta lo avisa.
+
+## 6. Importar un Excel
+
+- Se lee en el navegador con el lector del módulo Importar (`readLeadImportFile`, vía `@/lib/leadImport`): xlsx, xls o csv, primera hoja.
+- El **celular es obligatorio**; nombre y demás columnas son opcionales y sirven para las variables. Hay un botón para descargar una plantilla de Excel con las columnas de la plantilla elegida.
+- **Teléfonos:** `src/domain/phone/phoneNormalization.ts` ↔ `_shared/phone.ts` normaliza a E.164. Un número local se completa con el código de país por defecto, que sale del número de WhatsApp del negocio (`inferCallingCode`) y es editable. No hay reglas de país escritas en el código.
+- Se envía en trozos de 500 a `add_import_rows`. El servidor vuelve a normalizar, deduplica (índice único `campaign_id, phone_e164`), aplica «No contactar» y el límite.
+
+## 7. ¿Respondió?
+
+`reconcile_campaign_replies()` corre en cada pasada del worker:
+
+1. Si el destinatario tiene conversación (campañas desde conversaciones): primer mensaje entrante en esa conversación después de `sent_at`.
+2. Si no (Excel): busca contactos de Chatwoot cuyo `phone_number`, en dígitos, coincide con el celular, y el primer mensaje entrante de sus conversaciones después de `sent_at`.
+
+Guarda `replied_at`, `reply_conversation_id` y los primeros 280 caracteres de la respuesta. «No respondió» = `sent` sin `replied_at`. En el detalle, «Ver conversación» abre el historial en la misma página (`CampaignConversationDialog`, con `loadConversationHistory`), no con el enlace `/?tab=chats&conversation=`, que solo encuentra conversaciones dentro de la ventana de fechas del dashboard.
+
+## 8. Planes, costos y límites
+
+- **Prueba gratuita:** todo Campañas bloqueado (`TrialLockedFeature: "campaigns"` + `PlanLockedOverlay`). El contador «En ventana ahora» sí se ve, como adelanto. El candado real está en `campaigns-api` (`isTrialOrganization` → 403, salvo `get_limits`) y en `claim_campaign_recipients` (`organization_plan_tier = 'paid'`). Simplia en «Entrar como administrador» no tiene el candado, como en el resto de la app.
+- **Pago:** todo habilitado.
+- **Costos:**
+  - Los mensajes con ventana abierta salen por Chatwoot y cuentan en la cuota de WhatsApp del plan (`count_whatsapp_messages`), igual que el seguimiento automático.
+  - Las plantillas las cobra **Meta directamente** a la cuenta de WhatsApp del negocio y no consumen la cuota del plan. El editor lo advierte antes de lanzar.
+- **Límites:** son datos, no código (`billing_settings.campaign_limits`, se cambian con un `UPDATE`):
+
+  | Límite | Valor |
+  |---|---|
+  | Destinatarios por campaña | 5 000 |
+  | Filas por importación | 5 000 |
+  | Campañas activas a la vez | 5 |
+  | Tamaño máximo de tanda | 500 |
+  | Minutos entre tandas | 5–1 440 |
+  | Largo del mensaje con ventana | 2 000 |
+
+- **Rol:** gestionan campañas `company_owner` y `company_admin` (la ruta ya estaba restringida a ellos).
+
+## 9. Despliegue (hecho) y QA (pendiente)
+
+1. `supabase db push` de `20261109190000_campaigns_window_and_templates.sql`, ensayada antes en una transacción con `rollback`. Hecho. Tipos regenerados con `node scripts/gen-database-types.mjs`: un `supabase gen types` directo rompía 16 funciones, porque pierde el `| null` de `record_cron_heartbeat` (el script ahora lo reaplica).
+2. Desplegar con `--yes`:
+   - `campaigns-api` y `campaign-dispatch-worker` con `verify_jwt` por defecto. El worker además valida el JWT de `service_role` con `isServiceRoleRequest`, igual que `meta-capi-sweeper`.
+   - `organization-integrations-api` **con `--no-verify-jwt`**: corre así en vivo (comprobado el 2026-11-09 con `GET /v1/projects/{ref}/functions`).
+3. Primer latido de `campaign-dispatch-worker` en `cron_job_heartbeats`: hecho.
+4. QA en vivo: la hace el dueño con **Prodeseg Test** (pasado de Chatwoot autoalojado a Chatwoot Cloud, que ya tiene WhatsApp conectado). Cualquier corrida desde una sesión de agente necesita aprobación explícita del costo. Una respuesta del lead despierta al bot, que gasta tokens (CLAUDE.md, regla de costo):
+   1. Conectar WhatsApp Cloud de prueba y crear una plantilla Utilidad; ver `PENDING` → `APPROVED`.
+   2. Tanda con ventana abierta a 2–3 números propios; comprobar las filas en `campaign_recipients` y el mensaje en Chatwoot.
+   3. Campaña con plantilla desde un Excel de 2 números; comprobar `provider_message_id`, la nota privada y, al responder, `replied_at`.
+
+## 10. Runbook
+
+```sql
+-- ¿Qué está en cola y cuándo sale?
+select c.name, r.status, count(*), min(r.scheduled_for)
+from public.campaign_recipients r join public.campaigns c on c.id = r.campaign_id
+where c.organization_id = '<org>' group by 1, 2 order by 1, 2;
+
+-- ¿Por qué falló?
+select phone_e164, attempts, error_message from public.campaign_recipients
+where campaign_id = '<campaña>' and status = 'failed';
+
+-- Latido del worker
+select * from public.cron_job_heartbeats where job_name = 'campaign-dispatch-worker';
+```
+
+`claim_campaign_recipients` **no es de solo lectura**: reclama de verdad. Para inspeccionarla, `begin; … rollback;`.
+
+## 11. Pendiente
+
+- La QA en vivo (§9).
+- Opt-out automático: hoy «No contactar» es manual. Detectar «BAJA» en la respuesta queda pendiente.
+- Encabezados con imagen, video o documento, y botones con variable en la URL.
+- Estados de entrega y lectura de Meta (necesitan el webhook del número, que hoy es de Chatwoot).
+- Varias cuentas de WhatsApp Cloud por negocio: hoy hay una (`organization_id` es la clave).
+- Que el bot sepa que el lead responde a una plantilla: la memoria del bot (`n8n_chat_histories`) no incluye el mensaje enviado por Graph. Tocarla exige revisar todos sus lectores y pasa por QA conversacional con aprobación.
