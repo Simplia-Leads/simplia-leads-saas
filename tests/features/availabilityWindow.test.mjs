@@ -83,11 +83,14 @@ test('una hora ocupada de un día lejano se detecta y ofrece las más cercanas',
 
 test('solo la hora: manda la única fecha concreta del mensaje anterior, no el primer día de la semana (C24)', () => {
     const { slotResolve } = helpersFrom(buildSource('citas'), windowDays);
-    const context = `Para el ${farHuman.name} ${farHuman.day} de ${farHuman.monthName} de 2026 a las 10:00 no está disponible. Le puedo ofrecer estas opciones para ese mismo día: 09:15, 09:30, 10:30.`;
+    const context = `Para el ${farHuman.name} ${farHuman.day} de ${farHuman.monthName} de ${far.date.slice(0, 4)} a las 10:00 no está disponible. Le puedo ofrecer estas opciones para ese mismo día: 09:15, 09:30, 10:30.`;
     const choice = slotResolve('entonces me gustaría la cita a las 10:30', context);
     assert.equal(choice.day.date, far.date, 'el día de la conversación, no el primer ' + farHuman.name + ' de la ventana');
     // Con una lista de varios días no hay una fecha única: se conserva la regla de un solo día de la semana.
-    const list = `📅 miércoles ${human(shortDays[0].date).day}/${String(human(shortDays[0].date).month).padStart(2, '0')}/2026 • 09:00 📅 ${shortDays[1].label} • 09:00`;
+    // El nombre y el año salen de la fecha real: con «miércoles» y «2026» fijos, la lista nombraba dos veces el mismo día
+    // cuando el primer día abierto no era miércoles, y el resolvedor elegía con razón el único miércoles (falso rojo del 2026-11-09).
+    const first = human(shortDays[0].date);
+    const list = `📅 ${first.name} ${first.day}/${String(first.month).padStart(2, '0')}/${shortDays[0].date.slice(0, 4)} • 09:00 📅 ${shortDays[1].label} • 09:00`;
     assert.equal(slotResolve('a las 10:30', list), null, 'dos días en la lista y ningún día en el mensaje: no se adivina');
 });
 

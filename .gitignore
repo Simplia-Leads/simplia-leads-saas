@@ -114,3 +114,6 @@ scripts/guides/out/
 # Salida de `npm run coverage` (c8) — se regenera en cada corrida.
 /coverage/
 scripts/onboarding-demo/out/
+
+# Carpeta temporal de sesiones de Codex (borradores y capturas, no es código)
+.codex-tmp/

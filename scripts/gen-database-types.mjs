@@ -113,6 +113,29 @@ if (applied !== NULLABLE_ARGS.length) {
     process.exit(1);
 }
 
+// record_cron_heartbeat: p_error/p_result tienen `default null` real
+// (20260829130000_cron_heartbeat_monitor.sql) y _shared/cron-heartbeat.ts los
+// pasa como null en la rama de fallo. Sin este parche fallan las 16 funciones
+// que dejan latido (encontrado al regenerar el 2026-11-09).
+const heartbeatStart = patched.indexOf("      record_cron_heartbeat: {");
+const heartbeatEnd = heartbeatStart < 0 ? -1 : patched.indexOf("\n        }", patched.indexOf("Args: {", heartbeatStart));
+if (heartbeatStart < 0 || heartbeatEnd < 0) {
+    console.error("No se encontró el bloque Args de record_cron_heartbeat: revisa este script.");
+    process.exit(1);
+}
+const heartbeatArgs = patched.slice(heartbeatStart, heartbeatEnd)
+    .replace(/(\n\s+p_error\?: )string(\n|$)/, "$1string | null$2")
+    .replace(/(\n\s+p_result\?: )Json(\n|$)/, "$1Json | null$2");
+if (!heartbeatArgs.includes("p_error?: string | null") || !heartbeatArgs.includes("p_result?: Json | null")) {
+    console.error("No se pudo marcar p_error/p_result de record_cron_heartbeat como nullables: revisa este script.");
+    process.exit(1);
+}
+const HEARTBEAT_NOTE = "        // PARCHE A MANO — CONSERVAR AL REGENERAR (lo aplica scripts/gen-database-types.mjs):\n"
+    + "        // p_error/p_result tienen `default null` y _shared/cron-heartbeat.ts los pasa como null.\n";
+patched = patched.slice(0, heartbeatStart)
+    + heartbeatArgs.replace("      record_cron_heartbeat: {\n", `      record_cron_heartbeat: {\n${HEARTBEAT_NOTE}`)
+    + patched.slice(heartbeatEnd);
+
 writeFileSync(target, patched, "utf8");
 console.log(`Escrito ${path.relative(root, target)} (${applied} argumentos marcados como nullables).`);
-console.log("Recuerda: npm run typecheck:functions:full debe seguir dando 19/19.");
+console.log("Recuerda: npm run typecheck:functions:full debe seguir dando todas las funciones con chequeo completo.");
