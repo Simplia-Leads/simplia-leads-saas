@@ -79,6 +79,8 @@ export interface AuditedActionOutcome {
     resourceId?: string | null;
     previousValue?: unknown;
     newValue?: unknown;
+    /** Detalle de un fallo que `run()` convirtió en respuesta (sin lanzar), para que quede en la auditoría. */
+    errorMessage?: string | null;
 }
 
 /**
@@ -109,6 +111,7 @@ export async function auditedAction(
             previousValue: outcome.previousValue,
             newValue: outcome.newValue,
             result,
+            errorMessage: result === "success" ? null : outcome.errorMessage ?? null,
             ip: ctx.ip,
             userAgent: ctx.userAgent,
             durationMs,

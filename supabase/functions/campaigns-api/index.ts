@@ -187,10 +187,31 @@ const metaTemplateToRow = (raw: UnknownRecord) => {
 // WhatsApp Cloud
 // ---------------------------------------------------------------------------
 
+/**
+ * Dice QUÉ dato falló y adjunta el texto de Meta. El código 100 de Graph
+ * («no existe o no tienes permiso») no distingue entre un ID equivocado y un
+ * token sin acceso, así que el mensaje nombra el campo y las dos causas.
+ */
+const explainMetaFailure = (error: unknown, field: string, value: string, hint: string): never => {
+    if (!(error instanceof WhatsappCloudError)) throw error;
+    const notFound = error.code === 100 || error.code === 803 || error.status === 404;
+    const base = notFound
+        ? `${field} «${value}» no existe o tu token no tiene acceso a él. ${hint}`
+        : error.userMessage.startsWith("Meta respondió") ? `Al comprobar ${field}:` : `Al comprobar ${field}: ${error.userMessage}`;
+    error.userMessage = `${base} Meta respondió: ${error.message}`;
+    throw error;
+};
+
 const verifyWhatsappCloud = async (phoneNumberId: string, wabaId: string, token: string) => {
-    const phone = await getPhoneNumberInfo(phoneNumberId, token);
+    const phone = await getPhoneNumberInfo(phoneNumberId, token).catch((error) => explainMetaFailure(
+        error, "el Phone Number ID", phoneNumberId,
+        "Cópialo de WhatsApp Manager → Números de teléfono («Phone number ID»).",
+    ));
     // Comprueba el permiso whatsapp_business_management: sin él no se pueden crear plantillas.
-    await listMessageTemplates(wabaId, token, { maxPages: 1 });
+    await listMessageTemplates(wabaId, token, { maxPages: 1 }).catch((error) => explainMetaFailure(
+        error, "el WhatsApp Business Account ID", wabaId,
+        "Es el ID de la cuenta de WhatsApp (en WhatsApp Manager aparece como «asset_id» en la URL), no el del portafolio ni el de la app, y el usuario del sistema del token debe tenerla asignada.",
+    ));
     return phone;
 };
 
@@ -833,6 +854,7 @@ type Outcome = {
     resourceId?: string | null;
     previousValue?: unknown;
     newValue?: unknown;
+    errorMessage?: string | null;
 };
 
 serve(async (req) => {
@@ -990,8 +1012,13 @@ serve(async (req) => {
             try {
                 return await run();
             } catch (error) {
-                if (error instanceof HttpError) return { response: fail(error.message, error.status) };
-                if (error instanceof WhatsappCloudError) return { response: fail(error.userMessage, 502) };
+                if (error instanceof HttpError) return { response: fail(error.message, error.status), errorMessage: error.message };
+                if (error instanceof WhatsappCloudError) {
+                    // Sin esto el fallo quedaba en la auditoría sin detalle y no se podía saber qué rechazó Meta.
+                    const detail = `${error.userMessage} [Graph ${error.status} code=${error.code ?? "-"} subcode=${error.subcode ?? "-"}]`;
+                    console.error("campaigns-api", action, detail);
+                    return { response: fail(error.userMessage, 502), errorMessage: detail };
+                }
                 throw error;
             }
         };
