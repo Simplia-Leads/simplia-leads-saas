@@ -130,11 +130,18 @@ export const WhatsappCloudAccountCard = ({ account, actions, disabled }: Whatsap
                                 <Label htmlFor="wa-phone-number-id">Phone Number ID</Label>
                                 <Input id="wa-phone-number-id" inputMode="numeric" value={phoneNumberId}
                                     onChange={(event) => setPhoneNumberId(event.target.value)} placeholder="Ej. 106540352242922" />
+                                <p className="text-xs text-muted-foreground">
+                                    En WhatsApp Manager → Números de teléfono, debajo del número («Phone number ID»).
+                                </p>
                             </div>
                             <div className="space-y-1.5">
                                 <Label htmlFor="wa-waba-id">WhatsApp Business Account ID</Label>
                                 <Input id="wa-waba-id" inputMode="numeric" value={wabaId}
                                     onChange={(event) => setWabaId(event.target.value)} placeholder="Ej. 102290129340398" />
+                                <p className="text-xs text-muted-foreground">
+                                    En WhatsApp Manager es el número que aparece como <code>asset_id</code> en la URL. No uses el{' '}
+                                    <code>business_id</code> (es el de tu portafolio) ni el ID de la app.
+                                </p>
                             </div>
                         </div>
                         <div className="space-y-1.5">
