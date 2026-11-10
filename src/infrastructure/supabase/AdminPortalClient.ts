@@ -599,6 +599,34 @@ export const adminCreatePlan = async (
     return result;
 };
 
+/**
+ * Finanzas → Tarifas de WhatsApp. `changes` y `source` deben ser EXACTAMENTE
+ * el payload con que se creó el step-up (el backend recalcula su hash).
+ * Cada cambio: {countryCodes: ["EC"]} o {market: "Rest of Latin America"} + prices.
+ */
+export interface WhatsappPriceChange {
+    countryCodes?: string[];
+    market?: string;
+    prices: Partial<Record<"marketing" | "utility" | "authentication" | "service", number>>;
+}
+
+export const adminUpdateWhatsappPrices = async (input: {
+    changes: WhatsappPriceChange[];
+    source: "manual" | "meta_csv";
+    reason: string;
+    stepUpChallengeId: string;
+}): Promise<{ changedRows: number }> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse & { changedRows?: number }>(FUNCTION_NAME, {
+        action: "admin_update_whatsapp_prices",
+        changes: input.changes,
+        source: input.source,
+        reason: input.reason,
+        stepUpChallengeId: input.stepUpChallengeId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudieron guardar las tarifas.");
+    return { changedRows: Number(result.changedRows ?? 0) };
+};
+
 export const listDiscounts = async (): Promise<AdminDiscountRow[]> => {
     const result = await invokeAuthenticatedFunction<BaseResponse & { items: RawDiscountRow[] }>(FUNCTION_NAME, {
         action: "admin_list_discounts",

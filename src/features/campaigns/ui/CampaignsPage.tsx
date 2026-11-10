@@ -30,6 +30,7 @@ import { FollowUpCampaignForm } from './FollowUpCampaignForm';
 import { FollowUpHistoryTable } from './FollowUpHistoryTable';
 import { LiveWindowPanel, SuppressionsCard } from './CampaignAudiencePanels';
 import { CampaignDetailDialog, CampaignHistory, CampaignList } from './CampaignBoard';
+import { CampaignCostsTab } from './CampaignCostsTab';
 import { CampaignEditorDialog } from './CampaignEditorDialog';
 import { WhatsappTemplatesTab } from './WhatsappTemplatesTab';
 
@@ -45,10 +46,13 @@ import { WhatsappTemplatesTab } from './WhatsappTemplatesTab';
  *   WhatsApp a leads que ya escribieron o a una lista de Excel.
  * - `plantillas` — cuenta de WhatsApp Cloud y plantillas de Meta.
  * - `historial` — todas las campañas: activas, pausadas, terminadas y eliminadas.
+ * - `costos` — gasto estimado de WhatsApp: lo gastado y lo que falta por salir,
+ *   con filtros de fechas, país, categoría, tipo y campaña
+ *   (docs/campaigns/COSTOS_Y_TARIFAS_WHATSAPP.md).
  *
  * Doc: docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md
  */
-const TABS = ['seguimiento', 'ventana', 'plantilla', 'plantillas', 'historial'] as const;
+const TABS = ['seguimiento', 'ventana', 'plantilla', 'plantillas', 'historial', 'costos'] as const;
 type CampaignsTab = (typeof TABS)[number];
 const isTab = (value: string | null): value is CampaignsTab => TABS.includes(value as CampaignsTab);
 
@@ -173,7 +177,7 @@ const CampaignsPage = () => {
                 }, { replace: true })}
                 className="space-y-6"
             >
-                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 lg:w-auto lg:grid-cols-5">
+                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 md:grid-cols-3 lg:w-auto lg:grid-cols-6">
                     <TabsTrigger value="seguimiento" className="gap-2">
                         <span aria-hidden className={`h-2 w-2 rounded-full ${settings.enabled ? 'bg-green-600' : 'bg-muted-foreground/40'}`} />
                         Seguimiento automático
@@ -182,6 +186,7 @@ const CampaignsPage = () => {
                     <TabsTrigger value="plantilla">Fuera de ventana (+24 h)</TabsTrigger>
                     <TabsTrigger value="plantillas">Plantillas de WhatsApp</TabsTrigger>
                     <TabsTrigger value="historial">Historial</TabsTrigger>
+                    <TabsTrigger value="costos">Costos</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="seguimiento" className="space-y-4">
@@ -253,6 +258,12 @@ const CampaignsPage = () => {
 
                 <TabsContent value="historial">
                     <CampaignHistory campaigns={allCampaigns} {...listProps} />
+                </TabsContent>
+
+                <TabsContent value="costos">
+                    {lockWrap('Costos de WhatsApp', (
+                        <CampaignCostsTab organizationId={orgId} campaigns={allCampaigns} onOpenCampaign={setDetail} />
+                    ))}
                 </TabsContent>
             </Tabs>
 

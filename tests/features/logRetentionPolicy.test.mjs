@@ -53,6 +53,8 @@ const NEVER_PURGED_BY_AGE = [
     "public.campaign_recipients",
     "public.campaigns",
     "public.whatsapp_templates",
+    "public.whatsapp_message_prices",
+    "public.whatsapp_pricing_countries",
     "public.trial_lifecycle_events",
     "bre.ai_runs",
     "bre.scrape_runs",

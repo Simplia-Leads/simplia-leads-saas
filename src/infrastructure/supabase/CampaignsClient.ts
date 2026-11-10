@@ -10,6 +10,7 @@ import type {
     CampaignVariableMapping,
 } from '@/domain/campaigns/campaignModel';
 import type { CampaignChannelKind } from '@/domain/campaigns/channelWindows';
+import { isPricingCategory, type PricingCategory } from '@/domain/campaigns/campaignCosts';
 import {
     normalizeTemplateStatus,
     type WhatsappTemplateButton,
@@ -141,6 +142,10 @@ export interface CampaignRecipient {
     repliedAt: string | null;
     replyConversationId: number | null;
     firstReplyPreview: string | null;
+    /** Instantánea al enviarse: el precio no cambia aunque luego cambie la tarifa. */
+    costUsd: number | null;
+    costCategory: PricingCategory | null;
+    costCountryCode: string | null;
 }
 
 export interface CampaignImportSummary {
@@ -269,6 +274,9 @@ const mapRecipient = (row: Row): CampaignRecipient => ({
     repliedAt: nullableText(row.replied_at),
     replyConversationId: nullableNum(row.reply_conversation_id),
     firstReplyPreview: nullableText(row.first_reply_preview),
+    costUsd: nullableNum(row.cost_usd),
+    costCategory: isPricingCategory(row.cost_category) ? row.cost_category : null,
+    costCountryCode: nullableText(row.cost_country_code),
 });
 
 const assertOk = (error: { message: string } | null) => {
@@ -432,6 +440,236 @@ export const countConversationAudience = async (
     );
     assertOk(error);
     return count ?? 0;
+};
+
+// ---------------------------------------------------------------------------
+// Costos de WhatsApp (docs/campaigns/COSTOS_Y_TARIFAS_WHATSAPP.md)
+// ---------------------------------------------------------------------------
+
+export interface PricingCategoryPrice {
+    priceId: string;
+    priceUsd: number;
+    effectiveFrom: string;
+    source: 'seed' | 'manual' | 'meta_csv';
+    reason: string;
+    createdByEmail: string;
+}
+
+export interface PricingCountry {
+    countryCode: string;
+    name: string;
+    metaMarket: string;
+    callingPrefixes: string[];
+    prices: Partial<Record<PricingCategory, PricingCategoryPrice>>;
+    /** La modificación más reciente entre sus categorías. */
+    lastUpdatedAt: string | null;
+}
+
+export interface PriceHistoryEntry extends PricingCategoryPrice {
+    category: PricingCategory;
+    supersededAt: string | null;
+}
+
+const mapPrice = (row: Row): PricingCategoryPrice => ({
+    priceId: text(row.id),
+    priceUsd: num(row.price_usd),
+    effectiveFrom: text(row.effective_from),
+    source: (['seed', 'manual', 'meta_csv'].includes(text(row.source)) ? text(row.source) : 'manual') as PricingCategoryPrice['source'],
+    reason: text(row.reason),
+    createdByEmail: text(row.created_by_email),
+});
+
+/** Tabla completa de tarifas vigentes (≈230 países × 4 categorías; datos de referencia sin inquilino). */
+export const fetchPricingTable = async (): Promise<PricingCountry[]> => {
+    const [countriesResult, pricesResult] = await Promise.all([
+        supabase.from('whatsapp_pricing_countries').select('*').eq('is_active', true).order('name_es').range(0, 999),
+        supabase.from('whatsapp_message_prices').select('*').is('superseded_at', null).range(0, 4999),
+    ]);
+    assertOk(countriesResult.error);
+    assertOk(pricesResult.error);
+    const pricesByCountry = new Map<string, Partial<Record<PricingCategory, PricingCategoryPrice>>>();
+    for (const row of (pricesResult.data ?? []) as Row[]) {
+        if (!isPricingCategory(row.category)) continue;
+        const code = text(row.country_code);
+        const entry = pricesByCountry.get(code) ?? {};
+        entry[row.category] = mapPrice(row);
+        pricesByCountry.set(code, entry);
+    }
+    return ((countriesResult.data ?? []) as Row[]).map((row) => {
+        const code = text(row.country_code);
+        const prices = pricesByCountry.get(code) ?? {};
+        const dates = Object.values(prices)
+            .map((price) => price?.effectiveFrom ?? '')
+            .filter(Boolean)
+            .sort();
+        const lastUpdatedAt = dates.length ? dates[dates.length - 1] : null;
+        return {
+            countryCode: code,
+            name: text(row.name_es),
+            metaMarket: text(row.meta_market),
+            callingPrefixes: Array.isArray(row.calling_prefixes) ? row.calling_prefixes.map(text) : [],
+            prices,
+            lastUpdatedAt,
+        };
+    });
+};
+
+export const fetchPriceHistory = async (countryCode: string): Promise<PriceHistoryEntry[]> => {
+    const { data, error } = await supabase.from('whatsapp_message_prices').select('*')
+        .eq('country_code', countryCode)
+        .order('effective_from', { ascending: false })
+        .limit(200);
+    assertOk(error);
+    return ((data ?? []) as Row[])
+        .filter((row) => isPricingCategory(row.category))
+        .map((row) => ({
+            ...mapPrice(row),
+            category: row.category as PricingCategory,
+            supersededAt: nullableText(row.superseded_at),
+        }));
+};
+
+/** País por defecto de la vista de costos: el fiscal del negocio, o el de su número de WhatsApp. */
+export const fetchBusinessPricingCountry = async (organizationId: string): Promise<string | null> => {
+    const { data, error } = await supabase.rpc('campaign_business_pricing_country', { p_organization_id: organizationId });
+    assertOk(error);
+    return nullableText(data);
+};
+
+export interface CostByCountry {
+    countryCode: string;
+    countryName: string;
+    messages: number;
+    usd: number;
+    unitPriceUsd: number | null;
+}
+
+export interface CampaignCostEstimate {
+    category: PricingCategory | null;
+    messages: number;
+    billableMessages: number;
+    totalUsd: number;
+    byCountry: CostByCountry[];
+}
+
+const mapCostByCountry = (entry: unknown): CostByCountry => {
+    const item = record(entry);
+    return {
+        countryCode: text(item.countryCode),
+        countryName: text(item.countryName) || text(item.countryCode),
+        messages: num(item.messages),
+        usd: num(item.totalUsd ?? item.usd),
+        unitPriceUsd: nullableNum(item.unitPriceUsd),
+    };
+};
+
+export const fetchCampaignCostEstimate = async (input: {
+    organizationId: string;
+    kind: CampaignKind;
+    templateId: string | null;
+    campaignId: string | null;
+    filters: CampaignAudienceFilters;
+}): Promise<CampaignCostEstimate> => {
+    const { data, error } = await supabase.rpc('campaign_cost_estimate', {
+        p_organization_id: input.organizationId,
+        p_kind: input.kind,
+        p_template_id: input.templateId,
+        p_campaign_id: input.campaignId,
+        p_filters: filtersPayload(input.filters),
+    });
+    assertOk(error);
+    const payload = record(data);
+    return {
+        category: isPricingCategory(payload.category) ? payload.category : null,
+        messages: num(payload.messages),
+        billableMessages: num(payload.billableMessages),
+        totalUsd: num(payload.totalUsd),
+        byCountry: (Array.isArray(payload.byCountry) ? payload.byCountry : []).map(mapCostByCountry),
+    };
+};
+
+export interface CostSummaryFilters {
+    countryCodes: string[];
+    categories: PricingCategory[];
+    kinds: CampaignKind[];
+    campaignIds: string[];
+}
+
+export const EMPTY_COST_FILTERS: CostSummaryFilters = { countryCodes: [], categories: [], kinds: [], campaignIds: [] };
+
+export interface CampaignCostRow {
+    campaignId: string;
+    name: string;
+    kind: CampaignKind;
+    status: CampaignStatus;
+    deletedAt: string | null;
+    category: PricingCategory | null;
+    sentMessages: number;
+    billableMessages: number;
+    spentUsd: number;
+    pendingMessages: number;
+    pendingUsd: number;
+}
+
+export interface CampaignCostSummary {
+    spentUsd: number;
+    billableMessages: number;
+    sentMessages: number;
+    pendingUsd: number;
+    pendingMessages: number;
+    monthly: Array<{ month: string; category: PricingCategory; usd: number; messages: number }>;
+    byCategory: Array<{ category: PricingCategory; usd: number; messages: number }>;
+    byCountry: CostByCountry[];
+    byCampaign: CampaignCostRow[];
+}
+
+export const EMPTY_COST_SUMMARY: CampaignCostSummary = {
+    spentUsd: 0, billableMessages: 0, sentMessages: 0, pendingUsd: 0, pendingMessages: 0,
+    monthly: [], byCategory: [], byCountry: [], byCampaign: [],
+};
+
+export const fetchCampaignCostSummary = async (input: {
+    organizationId: string;
+    from: Date | null;
+    to: Date | null;
+    filters: CostSummaryFilters;
+}): Promise<CampaignCostSummary> => {
+    const { data, error } = await supabase.rpc('campaign_cost_summary', {
+        p_organization_id: input.organizationId,
+        p_from: input.from ? input.from.toISOString() : null,
+        p_to: input.to ? input.to.toISOString() : null,
+        p_filters: { ...input.filters },
+    });
+    assertOk(error);
+    const payload = record(data);
+    const list = (value: unknown) => (Array.isArray(value) ? value : []);
+    return {
+        spentUsd: num(payload.spentUsd),
+        billableMessages: num(payload.billableMessages),
+        sentMessages: num(payload.sentMessages),
+        pendingUsd: num(payload.pendingUsd),
+        pendingMessages: num(payload.pendingMessages),
+        monthly: list(payload.monthly).map(record)
+            .filter((item) => isPricingCategory(item.category))
+            .map((item) => ({ month: text(item.month), category: item.category as PricingCategory, usd: num(item.usd), messages: num(item.messages) })),
+        byCategory: list(payload.byCategory).map(record)
+            .filter((item) => isPricingCategory(item.category))
+            .map((item) => ({ category: item.category as PricingCategory, usd: num(item.usd), messages: num(item.messages) })),
+        byCountry: list(payload.byCountry).map(mapCostByCountry),
+        byCampaign: list(payload.byCampaign).map(record).map((item) => ({
+            campaignId: text(item.campaignId),
+            name: text(item.name),
+            kind: text(item.kind) === 'template' ? 'template' : 'window',
+            status: (text(item.status) || 'draft') as CampaignStatus,
+            deletedAt: nullableText(item.deletedAt),
+            category: isPricingCategory(item.category) ? item.category : null,
+            sentMessages: num(item.sentMessages),
+            billableMessages: num(item.billableMessages),
+            spentUsd: num(item.spentUsd),
+            pendingMessages: num(item.pendingMessages),
+            pendingUsd: num(item.pendingUsd),
+        })),
+    };
 };
 
 export const fetchLabelCatalog = async (): Promise<string[]> => {

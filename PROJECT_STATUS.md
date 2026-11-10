@@ -153,6 +153,7 @@ El negocio nunca ve Chatwoot. Lo conecta Simplia en `/admin`, que además copia 
 | Reparto de leads | [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md) |
 | Campañas de seguimiento | [`CAMPANAS_DE_SEGUIMIENTO.md`](docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md) |
 | Campañas puntuales y plantillas de WhatsApp | [`CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) |
+| Costos y tarifas de WhatsApp | [`COSTOS_Y_TARIFAS_WHATSAPP.md`](docs/campaigns/COSTOS_Y_TARIFAS_WHATSAPP.md) |
 | Marketing interno | [`MARKETING_INTERNO_SIMPLIALEADS.md`](docs/campaigns/MARKETING_INTERNO_SIMPLIALEADS.md) |
 | Cobros en el chat | [`docs/cobros/README.md`](docs/cobros/README.md) |
 | Ayuda y soporte | [`OPERACION_SOPORTE_SLA_Y_CANALES.md`](docs/help-center/OPERACION_SOPORTE_SLA_Y_CANALES.md), [videos](docs/help-center/PRODUCCION_DE_VIDEOS.md) |
@@ -346,7 +347,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Cobros en el chat | Sigue en «Próximamente». Faltan visión de comprobantes, flujo de recordatorios y reuniones. Implementar Datafast además de PayPhone: tiene consulta de estado y reembolsos por API. Consulta legal pendiente | [`docs/cobros/README.md`](docs/cobros/README.md), SL-PMO-016 |
 | Venta de productos | Tercer objetivo `ventas`. Bloqueado por inventario: validar la reserva con 3 clientes | SL-PMO-017 |
 | Recordatorios de pago | Pospuesto. Se retoma con plantillas utility; la carga de cartera vencida va aparte | SL-PMO-018 |
-| Campañas puntuales | Construidas por WhatsApp (ventana abierta, plantillas, Excel, tandas, insights). Desplegadas en producción el 2026-11-09. Falta la QA en vivo, que hará el dueño con Prodeseg Test en Chatwoot Cloud. Faltan también el canal Email, la baja automática por «BAJA», plantillas con multimedia y estados de entrega/lectura | [manual](docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §9 y §11 |
+| Campañas puntuales | Construidas por WhatsApp (ventana abierta, plantillas, Excel, tandas, insights). Desplegadas en producción el 2026-11-09. Falta la QA en vivo, que hará el dueño con Prodeseg Test en Chatwoot Cloud. Faltan también el canal Email, la baja automática por «BAJA», plantillas con multimedia y estados de entrega/lectura. Costos de WhatsApp: falta descontar los 1 000 mensajes de servicio gratis del mes y tomar el costo real de los webhooks de estado de Meta | [manual](docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §9 y §11, [costos](docs/campaigns/COSTOS_Y_TARIFAS_WHATSAPP.md) §7 |
 | Cobro recurrente con tarjeta | **Hace falta un VPS en Ecuador**, porque PayPhone bloquea llamadas de servidores de fuera y el cobro corre sin navegador. El proxy ya está escrito (`infra/payphone-proxy/`). Hoy el recurrente es manual | [checklist](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md) §6, SL-PMO-003, SL-PMO-006 |
 | Factura electrónica SRI | Emisión automática; recomendación API-first: Dátil. Hoy es manual | SL-PMO-002 |
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |

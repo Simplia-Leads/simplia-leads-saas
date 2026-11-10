@@ -37,11 +37,13 @@ import {
     type CampaignRecipient,
     type CampaignStats,
     EMPTY_CAMPAIGN_STATS,
+    EMPTY_COST_FILTERS,
     RECIPIENTS_PAGE_SIZE,
     type RecipientFilter,
     type WhatsappTemplate,
 } from '@/infrastructure/supabase/CampaignsClient';
-import { type CampaignActions, useCampaignRecipients } from '../hooks/useCampaigns';
+import { formatUnitUsd, formatUsd, PRICING_CATEGORY_LABELS } from '@/domain/campaigns/campaignCosts';
+import { type CampaignActions, useCampaignCostSummary, useCampaignRecipients } from '../hooks/useCampaigns';
 import { CampaignConversationDialog } from './CampaignConversationDialog';
 
 type Tone = 'success' | 'warning' | 'danger' | 'neutral' | 'brand' | 'info';
@@ -294,14 +296,19 @@ export const CampaignDetailDialog = ({ organizationId, campaign, stats, onOpenCh
     const live = campaign?.status === 'sending' || campaign?.status === 'scheduled';
     const recipients = useCampaignRecipients(organizationId, campaign?.id ?? '', filter, page, Boolean(live));
     const totalPages = Math.max(1, Math.ceil((recipients.data?.total ?? 0) / RECIPIENTS_PAGE_SIZE));
+    const costFilters = { ...EMPTY_COST_FILTERS, campaignIds: campaign ? [campaign.id] : [] };
+    const cost = useCampaignCostSummary(organizationId, { from: null, to: null }, costFilters, Boolean(campaign));
+    const costRow = cost.data?.byCampaign.find((row) => row.campaignId === campaign?.id);
 
-    const tiles = [
+    const tiles: Array<{ label: string; value: string | number; hint?: string }> = [
         { label: 'Destinatarios', value: stats.total },
         { label: 'Enviados', value: stats.sent },
         { label: 'Respondieron', value: stats.replied, hint: `${percent(stats.replied, stats.sent)}% de los enviados` },
         { label: 'No respondieron', value: Math.max(0, stats.sent - stats.replied) },
         { label: 'Fallaron', value: stats.failed },
         { label: 'Omitidos', value: stats.skipped },
+        { label: 'Gastado (Meta)', value: formatUsd(costRow?.spentUsd ?? 0), hint: `${costRow?.billableMessages ?? 0} mensajes cobrables` },
+        { label: 'Por gastar', value: formatUsd(costRow?.pendingUsd ?? 0), hint: `${costRow?.pendingMessages ?? 0} en cola, tarifa de hoy` },
     ];
 
     return (
@@ -317,7 +324,7 @@ export const CampaignDetailDialog = ({ organizationId, campaign, stats, onOpenCh
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {tiles.map((tile) => (
                             <div key={tile.label} className="rounded-xl border border-border p-3">
                                 <p className="text-xs text-muted-foreground">{tile.label}</p>
@@ -328,7 +335,8 @@ export const CampaignDetailDialog = ({ organizationId, campaign, stats, onOpenCh
                     </div>
                     <p className="text-xs text-muted-foreground">
                         «Respondió» se calcula cruzando su celular o su conversación con los mensajes que llegan después del envío
-                        (revisión cada 5 min, durante 30 días).
+                        (revisión cada 5 min, durante 30 días). El gasto es una estimación con la tarifa de lista de Meta para el país
+                        de cada número; Meta te lo factura directamente.
                     </p>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -356,16 +364,17 @@ export const CampaignDetailDialog = ({ organizationId, campaign, stats, onOpenCh
                                     <TableHead>Canal</TableHead>
                                     <TableHead>Estado</TableHead>
                                     <TableHead>Enviado</TableHead>
+                                    <TableHead>Costo</TableHead>
                                     <TableHead>Respuesta</TableHead>
                                     <TableHead className="w-12" />
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {recipients.isLoading && (
-                                    <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground">Cargando…</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={7} className="text-center text-sm text-muted-foreground">Cargando…</TableCell></TableRow>
                                 )}
                                 {!recipients.isLoading && (recipients.data?.rows.length ?? 0) === 0 && (
-                                    <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground">Sin destinatarios en este filtro.</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={7} className="text-center text-sm text-muted-foreground">Sin destinatarios en este filtro.</TableCell></TableRow>
                                 )}
                                 {(recipients.data?.rows ?? []).map((recipient) => (
                                     <TableRow key={recipient.id}>
@@ -391,6 +400,18 @@ export const CampaignDetailDialog = ({ organizationId, campaign, stats, onOpenCh
                                             )}
                                         </TableCell>
                                         <TableCell className="text-sm">{recipient.sentAt ? formatDateTime(recipient.sentAt) : '—'}</TableCell>
+                                        <TableCell className="whitespace-nowrap text-sm">
+                                            {recipient.status === 'sent' && recipient.costCategory ? (
+                                                <>
+                                                    {formatUnitUsd(recipient.costUsd ?? 0)}
+                                                    <p className="text-[11px] text-muted-foreground">
+                                                        {PRICING_CATEGORY_LABELS[recipient.costCategory]}{recipient.costCountryCode ? ` · ${recipient.costCountryCode}` : ''}
+                                                    </p>
+                                                </>
+                                            ) : recipient.status === 'sent' ? (
+                                                <span className="text-xs text-muted-foreground">Sin costo de Meta</span>
+                                            ) : '—'}
+                                        </TableCell>
                                         <TableCell className="max-w-[260px] text-sm">
                                             {recipient.repliedAt ? (
                                                 <>

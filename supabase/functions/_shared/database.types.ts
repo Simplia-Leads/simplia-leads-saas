@@ -5510,6 +5510,10 @@ export type Database = {
           chatwoot_contact_id: number | null
           chatwoot_conversation_id: number | null
           claimed_at: string | null
+          cost_category: string | null
+          cost_country_code: string | null
+          cost_price_id: string | null
+          cost_usd: number | null
           created_at: string
           display_name: string
           error_message: string | null
@@ -5537,6 +5541,10 @@ export type Database = {
           chatwoot_contact_id?: number | null
           chatwoot_conversation_id?: number | null
           claimed_at?: string | null
+          cost_category?: string | null
+          cost_country_code?: string | null
+          cost_price_id?: string | null
+          cost_usd?: number | null
           created_at?: string
           display_name?: string
           error_message?: string | null
@@ -5564,6 +5572,10 @@ export type Database = {
           chatwoot_contact_id?: number | null
           chatwoot_conversation_id?: number | null
           claimed_at?: string | null
+          cost_category?: string | null
+          cost_country_code?: string | null
+          cost_price_id?: string | null
+          cost_usd?: number | null
           created_at?: string
           display_name?: string
           error_message?: string | null
@@ -5589,6 +5601,13 @@ export type Database = {
             columns: ["campaign_id"]
             isOneToOne: false
             referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_recipients_cost_price_id_fkey"
+            columns: ["cost_price_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_message_prices"
             referencedColumns: ["id"]
           },
           {
@@ -11322,6 +11341,83 @@ export type Database = {
           },
         ]
       }
+      whatsapp_message_prices: {
+        Row: {
+          category: string
+          country_code: string
+          created_at: string
+          created_by: string | null
+          created_by_email: string
+          effective_from: string
+          id: string
+          price_usd: number
+          reason: string
+          source: string
+          superseded_at: string | null
+        }
+        Insert: {
+          category: string
+          country_code: string
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string
+          effective_from?: string
+          id?: string
+          price_usd: number
+          reason?: string
+          source?: string
+          superseded_at?: string | null
+        }
+        Update: {
+          category?: string
+          country_code?: string
+          created_at?: string
+          created_by?: string | null
+          created_by_email?: string
+          effective_from?: string
+          id?: string
+          price_usd?: number
+          reason?: string
+          source?: string
+          superseded_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_message_prices_country_code_fkey"
+            columns: ["country_code"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_pricing_countries"
+            referencedColumns: ["country_code"]
+          },
+        ]
+      }
+      whatsapp_pricing_countries: {
+        Row: {
+          calling_prefixes: string[]
+          country_code: string
+          created_at: string
+          is_active: boolean
+          meta_market: string
+          name_es: string
+        }
+        Insert: {
+          calling_prefixes?: string[]
+          country_code: string
+          created_at?: string
+          is_active?: boolean
+          meta_market: string
+          name_es: string
+        }
+        Update: {
+          calling_prefixes?: string[]
+          country_code?: string
+          created_at?: string
+          is_active?: boolean
+          meta_market?: string
+          name_es?: string
+        }
+        Relationships: []
+      }
       whatsapp_templates: {
         Row: {
           body_text: string
@@ -11446,6 +11542,16 @@ export type Database = {
           phone_number: string
         }[]
       }
+      admin_set_whatsapp_prices: {
+        Args: {
+          p_actor: string
+          p_actor_email: string
+          p_changes: Json
+          p_reason: string
+          p_source: string
+        }
+        Returns: number
+      }
       apply_discount_to_organization: {
         Args: { p_code: string; p_note?: string; p_organization_id: string }
         Returns: Json
@@ -11531,6 +11637,10 @@ export type Database = {
           source_label: string
         }[]
       }
+      campaign_business_pricing_country: {
+        Args: { p_organization_id: string }
+        Returns: string
+      }
       campaign_channel_kind: {
         Args: { p_channel_type: string }
         Returns: string
@@ -11555,6 +11665,29 @@ export type Database = {
           phone_e164: string
           window_expires_at: string
         }[]
+      }
+      campaign_cost_category: {
+        Args: { p_channel: string; p_kind: string; p_template_category: string }
+        Returns: string
+      }
+      campaign_cost_estimate: {
+        Args: {
+          p_campaign_id?: string
+          p_filters?: Json
+          p_kind: string
+          p_organization_id: string
+          p_template_id?: string
+        }
+        Returns: Json
+      }
+      campaign_cost_summary: {
+        Args: {
+          p_filters?: Json
+          p_from?: string
+          p_organization_id: string
+          p_to?: string
+        }
+        Returns: Json
       }
       campaign_materialize_conversation_recipients: {
         Args: { p_campaign_id: string; p_max: number }
@@ -12257,6 +12390,19 @@ export type Database = {
         Returns: number
       }
       trial_registration_ip_quota: { Args: { p_ip: string }; Returns: Json }
+      whatsapp_message_price: {
+        Args: { p_category: string; p_phone: string }
+        Returns: {
+          category: string
+          country_code: string
+          price_id: string
+          price_usd: number
+        }[]
+      }
+      whatsapp_pricing_country_for_phone: {
+        Args: { p_phone: string }
+        Returns: string
+      }
     }
     Enums: {
       app_role:

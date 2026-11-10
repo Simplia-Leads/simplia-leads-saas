@@ -123,6 +123,10 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_set_organization_discount: FINANCE_WRITE,
     admin_get_notification_emails: FINANCE_READ,
     admin_update_notification_emails: FINANCE_WRITE,
+    // Finanzas → Tarifas de WhatsApp: costo de referencia que ven los negocios
+    // en Campañas. Step-up + motivo + audit_events; sin maker/checker (no
+    // cambia ningún cobro de Simplia). La lectura va por PostgREST.
+    admin_update_whatsapp_prices: ["manage_finance"],
     // Finanzas → Métricas (/admin): 7 lecturas agregadas nuevas — ninguna
     // pasa por maker/checker, "Marcar pago" sigue siendo
     // admin_update_billing_period_payment de arriba, reutilizado tal cual.
@@ -167,6 +171,35 @@ const parseNotificationEmails = (value: unknown): string[] => {
     }
     const single = cleanText(record.email);
     return single ? [single] : [];
+};
+
+// admin_update_whatsapp_prices: [{countryCodes: ["EC"]} | {market: "Rest of Latin America"},
+// prices: {marketing?, utility?, authentication?, service?}]. Devuelve el error o null.
+// La RPC vuelve a validar (país o mercado existentes, rango del precio).
+const WHATSAPP_PRICE_CATEGORIES = ["marketing", "utility", "authentication", "service"] as const;
+const validateWhatsappPriceChanges = (changes: unknown): string | null => {
+    if (!Array.isArray(changes) || changes.length === 0) return "No hay tarifas para guardar.";
+    if (changes.length > 300) return "Demasiados cambios en una sola operación (máximo 300).";
+    for (const change of changes) {
+        if (!change || typeof change !== "object") return "Cada cambio debe ser un objeto.";
+        const record = change as UnknownRecord;
+        const hasMarket = typeof record.market === "string" && record.market.trim().length > 0;
+        const countries = Array.isArray(record.countryCodes) ? record.countryCodes as unknown[] : null;
+        if (!hasMarket && (!countries || countries.length === 0 || countries.some((code) => typeof code !== "string" || !/^[A-Z]{2}$/.test(code)))) {
+            return "Cada cambio necesita un mercado o una lista de países (código ISO de 2 letras).";
+        }
+        const prices = record.prices;
+        if (!prices || typeof prices !== "object") return "Cada cambio necesita sus tarifas.";
+        const entries = Object.entries(prices as UnknownRecord);
+        if (entries.length === 0) return "Cada cambio necesita al menos una tarifa.";
+        for (const [category, value] of entries) {
+            if (!(WHATSAPP_PRICE_CATEGORIES as readonly string[]).includes(category)) return `Categoría desconocida: ${category}.`;
+            if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value >= 10) {
+                return `La tarifa de ${category} debe ser un número en USD entre 0 y 10.`;
+            }
+        }
+    }
+    return null;
 };
 
 const errorMessage = (error: unknown) => {
@@ -4845,6 +4878,48 @@ serve(async (req) => {
                 .upsert({ key: "admin_notification_email", value: { email: emails[0], emails } }, { onConflict: "key" });
             if (error) throw new Error(error.message);
             return jsonResponse({ ok: true });
+        }
+
+        // Finanzas → Tarifas de WhatsApp (docs/campaigns/COSTOS_Y_TARIFAS_WHATSAPP.md).
+        // Edición manual por país o por mercado, o importación del CSV de Meta.
+        // Nunca sobrescribe: admin_set_whatsapp_prices cierra la fila vigente e
+        // inserta otra, y lo ya enviado conserva su instantánea de precio.
+        if (action === "admin_update_whatsapp_prices") {
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const reason = cleanText(body.reason);
+            const source = cleanText(body.source) === "meta_csv" ? "meta_csv" : "manual";
+            // Congelado tal cual llegó: el hash del step-up se calculó sobre esto.
+            const changes = body.changes as unknown;
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (reason.length < 4) return jsonResponse({ ok: false, error: "Debes indicar el motivo del cambio (mínimo 4 caracteres)." }, { status: 400 });
+            const priceError = validateWhatsappPriceChanges(changes);
+            if (priceError) return jsonResponse({ ok: false, error: priceError }, { status: 400 });
+
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "update_whatsapp_prices",
+                resourceType: "whatsapp_message_prices",
+                resourceId: null,
+                payload: { changes, source },
+            });
+            const { data: changedRows, error } = await supabase.rpc("admin_set_whatsapp_prices", {
+                p_changes: toJson(changes),
+                p_reason: reason,
+                p_source: source,
+                p_actor: profile.userId,
+                p_actor_email: profile.email,
+            });
+            if (error) throw new Error(error.message);
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "whatsapp_prices.updated",
+                resourceType: "whatsapp_message_prices",
+                resourceId: null,
+                newValue: { changes, source, changedRows },
+                reason,
+                riskLevel: "N2",
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, changedRows: Number(changedRows ?? 0) });
         }
 
         // Decide (aprueba/rechaza) las solicitudes creadas por

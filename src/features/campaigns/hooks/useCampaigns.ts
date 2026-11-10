@@ -8,7 +8,12 @@ import {
     type CampaignLifecycleAction,
     clearCampaignImport,
     countConversationAudience,
+    type CostSummaryFilters,
     createCampaign,
+    fetchBusinessPricingCountry,
+    fetchCampaignCostEstimate,
+    fetchCampaignCostSummary,
+    fetchPricingTable,
     createWhatsappTemplate,
     deleteWhatsappTemplate,
     fetchCampaignImports,
@@ -32,7 +37,7 @@ import {
     updateCampaign,
     updateWhatsappTemplate,
 } from '@/infrastructure/supabase/CampaignsClient';
-import { DEFAULT_CAMPAIGN_LIMITS } from '@/domain/campaigns/campaignModel';
+import { type CampaignKind, DEFAULT_CAMPAIGN_LIMITS } from '@/domain/campaigns/campaignModel';
 import type { WhatsappTemplateDraft } from '@/domain/campaigns/whatsappTemplate';
 
 /**
@@ -123,6 +128,45 @@ export const useCampaignSuppressions = (orgId: string) =>
 
 export const useLabelCatalog = (enabled: boolean) =>
     useQuery({ queryKey: ['campaigns', 'labels'], queryFn: fetchLabelCatalog, enabled, staleTime: 5 * 60_000 });
+
+// --- Costos de WhatsApp -------------------------------------------------------
+
+/** Tarifas vigentes: datos de referencia comunes a todos los negocios. */
+export const usePricingTable = (enabled = true) =>
+    useQuery({ queryKey: ['whatsapp-pricing', 'table'], queryFn: fetchPricingTable, enabled, staleTime: 10 * 60_000 });
+
+export const useBusinessPricingCountry = (orgId: string) =>
+    useQuery({
+        queryKey: ['campaigns', orgId, 'pricing-country'],
+        queryFn: () => fetchBusinessPricingCountry(orgId),
+        enabled: Boolean(orgId),
+        staleTime: 30 * 60_000,
+    });
+
+export const useCampaignCostEstimate = (
+    orgId: string,
+    input: { kind: CampaignKind; templateId: string | null; campaignId: string | null; filters: CampaignAudienceFilters },
+    enabled: boolean,
+) =>
+    useQuery({
+        queryKey: ['campaigns', orgId, 'cost-estimate', input],
+        queryFn: () => fetchCampaignCostEstimate({ organizationId: orgId, ...input }),
+        enabled: Boolean(orgId) && enabled,
+        staleTime: 30_000,
+    });
+
+export const useCampaignCostSummary = (
+    orgId: string,
+    range: { from: Date | null; to: Date | null },
+    filters: CostSummaryFilters,
+    enabled = true,
+) =>
+    useQuery({
+        queryKey: ['campaigns', orgId, 'cost-summary', range.from?.toISOString() ?? null, range.to?.toISOString() ?? null, filters],
+        queryFn: () => fetchCampaignCostSummary({ organizationId: orgId, from: range.from, to: range.to, filters }),
+        enabled: Boolean(orgId) && enabled,
+        refetchInterval: LIVE_REFRESH_MS,
+    });
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'No se pudo completar la acción.');
 

@@ -25,18 +25,81 @@ import {
     validateCampaignDraft,
 } from '@/domain/campaigns/campaignModel';
 import { extractTemplateVariableKeys } from '@/domain/campaigns/whatsappTemplate';
+import { formatUnitUsd, formatUsd, PRICING_CATEGORY_LABELS } from '@/domain/campaigns/campaignCosts';
 import {
     type Campaign,
     type CampaignAudienceFilters,
+    type CampaignCostEstimate,
     type CampaignInput,
     DEFAULT_AUDIENCE_FILTERS,
     type WhatsappCloudAccount,
     type WhatsappTemplate,
 } from '@/infrastructure/supabase/CampaignsClient';
-import { type CampaignActions, useAudienceCount, useCampaignImports } from '../hooks/useCampaigns';
+import { type CampaignActions, useAudienceCount, useCampaignCostEstimate, useCampaignImports } from '../hooks/useCampaigns';
 import { WhatsappBubblePreview } from './WhatsappTemplatesTab';
 
 const IMPORT_CHUNK = 500;
+
+// ---------------------------------------------------------------------------
+// Costo estimado (campaign_cost_estimate: tarifa vigente × país de cada número)
+// ---------------------------------------------------------------------------
+
+interface CostEstimateNoticeProps {
+    kind: CampaignKind;
+    estimate: CampaignCostEstimate | undefined;
+    loading: boolean;
+    waiting: boolean;
+    templateMissing: boolean;
+}
+
+const CostEstimateNotice = ({ kind, estimate, loading, waiting, templateMissing }: CostEstimateNoticeProps) => {
+    if (waiting) {
+        return (
+            <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
+                {templateMissing
+                    ? 'Elige la plantilla para ver cuánto costará el envío.'
+                    : 'Guarda el borrador y carga la lista para ver cuánto costará el envío.'}
+            </p>
+        );
+    }
+    if (!estimate) {
+        return (
+            <p className="flex items-center gap-2 rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />} Calculando el costo estimado…
+            </p>
+        );
+    }
+    const freeMessages = estimate.messages - estimate.billableMessages;
+    const topCountries = estimate.byCountry.slice(0, 4);
+    return (
+        <div className="space-y-2 rounded-xl border border-[#DFDDED] bg-[#F5F5F8] p-3 text-sm">
+            <p className="flex items-start gap-2 text-[#071D4F]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#773AFB]" />
+                <span>
+                    Costo estimado de Meta: <strong>{formatUsd(estimate.totalUsd)}</strong>
+                    {' '}({estimate.billableMessages} {estimate.billableMessages === 1 ? 'mensaje' : 'mensajes'}
+                    {estimate.category ? ` · ${PRICING_CATEGORY_LABELS[estimate.category]}` : ''}).
+                    {loading && <Loader2 className="ml-2 inline h-3 w-3 animate-spin" />}
+                </span>
+            </p>
+            {topCountries.length > 0 && (
+                <ul className="space-y-0.5 pl-6 text-xs text-[#5F6F8C]">
+                    {topCountries.map((country) => (
+                        <li key={country.countryCode}>
+                            {country.countryName}: {country.messages} × {formatUnitUsd(country.unitPriceUsd ?? 0)} = {formatUsd(country.usd)}
+                        </li>
+                    ))}
+                    {estimate.byCountry.length > topCountries.length && <li>y {estimate.byCountry.length - topCountries.length} países más.</li>}
+                </ul>
+            )}
+            <p className="pl-6 text-xs text-[#5F6F8C]">
+                Meta te lo cobra directamente a tu cuenta de WhatsApp Business (no a tu plan de SimpliaLeads), según el país de cada número.
+                {kind === 'window' ? ' Cada número de WhatsApp tiene 1.000 mensajes de servicio gratis al mes; esta estimación no los descuenta.' : ''}
+                {freeMessages > 0 ? ` ${freeMessages} van por canales que Meta no cobra.` : ''}
+            </p>
+        </div>
+    );
+};
 
 const toLocalInput = (iso: string | null) => {
     if (!iso) return '';
@@ -476,6 +539,14 @@ export const CampaignEditorDialog = ({
         ? (imports.data ?? []).reduce((sum, item) => sum + item.validRows, 0)
         : audienceCount.data ?? 0;
     const plan = planCampaignBatches(recipientsEstimate, batchSize, batchInterval);
+    // Con lista importada hace falta el borrador guardado (los destinatarios viven en la campaña).
+    const costEnabled = (kind === 'window' || Boolean(templateId)) && (input.audienceSource === 'conversations' || Boolean(campaign));
+    const costEstimate = useCampaignCostEstimate(organizationId, {
+        kind,
+        templateId: kind === 'template' ? templateId : null,
+        campaignId: campaign?.id ?? null,
+        filters,
+    }, costEnabled);
 
     const save = async (): Promise<Campaign> => {
         if (campaign) {
@@ -517,7 +588,7 @@ export const CampaignEditorDialog = ({
                     </DialogTitle>
                     <DialogDescription>
                         {kind === 'window'
-                            ? 'Escríbele a quien te escribió hace poco: el mensaje sale por tu bandeja de Chatwoot, sin plantilla y sin costo de Meta.'
+                            ? 'Escríbele a quien te escribió hace poco: el mensaje sale por tu bandeja de Chatwoot, sin plantilla. En WhatsApp, Meta lo cobra como mensaje de servicio.'
                             : 'Escríbele a quien ya no tiene la ventana abierta, o a una lista de tu Excel, con una plantilla aprobada por Meta.'}
                     </DialogDescription>
                 </DialogHeader>
@@ -653,10 +724,10 @@ export const CampaignEditorDialog = ({
                                 usa tandas más grandes o más seguidas.
                             </p>
                         )}
+                        <CostEstimateNotice kind={kind} estimate={costEstimate.data} loading={costEstimate.isFetching}
+                            waiting={!costEnabled} templateMissing={kind === 'template' && !templateId} />
                         {kind === 'template' && (
-                            <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                                Meta cobra cada plantilla enviada directamente a tu cuenta de WhatsApp Business (no a tu plan de SimpliaLeads).
+                            <p className="text-xs text-muted-foreground">
                                 Envía solo a personas que aceptaron recibir tus mensajes.
                             </p>
                         )}

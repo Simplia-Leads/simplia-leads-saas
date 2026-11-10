@@ -1,6 +1,6 @@
 # Campañas puntuales y plantillas de WhatsApp
 
-**Versión:** 1.0
+**Versión:** 1.1
 **Fecha:** 2026-11-09
 **Estado:** Desplegado en producción el 2026-11-09: migración `20261109190000`, `campaigns-api` v1, `campaign-dispatch-worker` v1 y `organization-integrations-api` v145. El primer latido del worker llegó a las 23:14 UTC sin errores. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
 
@@ -9,10 +9,11 @@
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-11-09 | Primera versión: ventana abierta (‑24 h), fuera de ventana con plantilla (+24 h), importación de Excel, plantillas de Meta, historial e insights de respuesta. |
+| 1.1 | 2026-11-09 | Pestaña «Costos», estimación en el editor y gasto por campaña. Meta cobra los mensajes de servicio desde el 2026-10-01, así que las tandas con ventana abierta por WhatsApp ya no son gratis (§8). Detalle en [`COSTOS_Y_TARIFAS_WHATSAPP.md`](COSTOS_Y_TARIFAS_WHATSAPP.md). |
 
 ## 1. Qué es
 
-`/campanas` tiene cinco pestañas (`?tab=`):
+`/campanas` tiene seis pestañas (`?tab=`):
 
 | Pestaña | `tab` | Qué hace |
 |---|---|---|
@@ -21,6 +22,7 @@
 | Fuera de ventana (+24 h) | `plantilla` | Campañas con plantilla aprobada de WhatsApp, a leads que ya escribieron o a una lista de Excel. Lista «No contactar». |
 | Plantillas de WhatsApp | `plantillas` | Cuenta de WhatsApp Cloud del negocio y plantillas de Meta: crear, editar, eliminar, ver estado y categoría. |
 | Historial | `historial` | Todas las campañas: activas, pausadas, borradores, terminadas y eliminadas, con su detalle. |
+| Costos | `costos` | Gasto estimado de WhatsApp: lo gastado y lo que falta, con filtros de fechas, país, categoría, tipo y campaña, más las tarifas vigentes. Manual aparte: [`COSTOS_Y_TARIFAS_WHATSAPP.md`](COSTOS_Y_TARIFAS_WHATSAPP.md). |
 
 ### Ventana por canal
 
@@ -151,9 +153,10 @@ Guarda `replied_at`, `reply_conversation_id` y los primeros 280 caracteres de la
 
 - **Prueba gratuita:** todo Campañas bloqueado (`TrialLockedFeature: "campaigns"` + `PlanLockedOverlay`). El contador «En ventana ahora» sí se ve, como adelanto. El candado real está en `campaigns-api` (`isTrialOrganization` → 403, salvo `get_limits`) y en `claim_campaign_recipients` (`organization_plan_tier = 'paid'`). Simplia en «Entrar como administrador» no tiene el candado, como en el resto de la app.
 - **Pago:** todo habilitado.
-- **Costos:**
-  - Los mensajes con ventana abierta salen por Chatwoot y cuentan en la cuota de WhatsApp del plan (`count_whatsapp_messages`), igual que el seguimiento automático.
-  - Las plantillas las cobra **Meta directamente** a la cuenta de WhatsApp del negocio y no consumen la cuota del plan. El editor lo advierte antes de lanzar.
+- **Costos** (detalle en [`COSTOS_Y_TARIFAS_WHATSAPP.md`](COSTOS_Y_TARIFAS_WHATSAPP.md)):
+  - Los mensajes con ventana abierta salen por Chatwoot y cuentan en la cuota de WhatsApp del plan (`count_whatsapp_messages`), igual que el seguimiento automático. **Además**, desde el 2026-10-01 Meta los cobra como mensajes de servicio, con 1 000 gratis al mes por número. Instagram, Facebook, TikTok y Telegram no tienen costo de Meta.
+  - Las plantillas las cobra **Meta directamente** a la cuenta de WhatsApp del negocio, según la categoría y el país del número que recibe. No consumen la cuota del plan.
+  - El editor muestra el costo estimado antes de lanzar (`campaign_cost_estimate`). Cada envío guarda su precio (`campaign_recipients.cost_*`), y la pestaña «Costos» suma lo gastado y lo que falta.
 - **Límites:** son datos, no código (`billing_settings.campaign_limits`, se cambian con un `UPDATE`):
 
   | Límite | Valor |

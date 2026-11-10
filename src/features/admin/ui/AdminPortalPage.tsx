@@ -30,6 +30,7 @@ import { SubscriptionsTab } from "./SubscriptionsTab";
 import { TrialsTab } from "./TrialsTab";
 import { SupportTab } from "./support/SupportTab";
 import { MetricsTab } from "./MetricsTab";
+import { WhatsappPricesPanel } from "./finance/WhatsappPricesPanel";
 import { MarketingTab } from "./marketing/MarketingTab";
 import { PartnersTab } from "./partners/PartnersTab";
 import { BrandWordmark, PageHeader } from "@/shared/ui/brand";
@@ -45,7 +46,7 @@ const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: strin
     },
     finance: {
         title: "Finanzas",
-        description: "Configura planes y consulta las métricas financieras de la plataforma.",
+        description: "Configura planes, consulta las métricas financieras y mantén las tarifas de WhatsApp que ven los negocios.",
     },
     support: {
         title: "Soporte",
@@ -218,9 +219,11 @@ export const AdminPortalPage = () => {
                             <TabsList className="mb-5">
                                 <TabsTrigger value="plans">Planes</TabsTrigger>
                                 <TabsTrigger value="metrics">Métricas</TabsTrigger>
+                                <TabsTrigger value="whatsapp_prices">Tarifas de WhatsApp</TabsTrigger>
                             </TabsList>
                             <TabsContent value="plans"><PlansTab /></TabsContent>
                             <TabsContent value="metrics"><MetricsTab onNavigateToOrg={navigateToOrg} /></TabsContent>
+                            <TabsContent value="whatsapp_prices"><WhatsappPricesPanel /></TabsContent>
                         </Tabs>
                     </TabsContent>
                     )}
