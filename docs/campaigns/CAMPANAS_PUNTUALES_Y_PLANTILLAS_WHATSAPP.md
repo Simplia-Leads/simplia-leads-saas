@@ -200,6 +200,22 @@ select * from public.cron_job_heartbeats where job_name = 'campaign-dispatch-wor
 
 `claim_campaign_recipients` **no es de solo lectura**: reclama de verdad. Para inspeccionarla, `begin; … rollback;`.
 
+**«Comprobar y guardar» de WhatsApp Cloud falla con el código 100 de Meta** (caso real, Prodeseg Test, 2026-11-10):
+- **Qué significa.** El código 100 dice «ese ID no existe o tu token no tiene acceso». No distingue un ID equivocado de un token sin permiso.
+- **Qué muestra la app** (`campaigns-api` v2):
+  - El mensaje nombra el campo que falló (Phone Number ID o WABA) y adjunta el texto literal de Meta.
+  - El detalle completo (`Graph <status> code=… subcode=…`) queda en `organization_action_log.error_message` y en los logs de la función:
+
+    ```sql
+    select created_at, error_message from public.organization_action_log
+    where action = 'save_whatsapp_cloud_config' order by created_at desc limit 5;
+    ```
+
+- **Causa más común: el WABA ID equivocado.**
+  - El correcto es el `asset_id` de la URL de WhatsApp Manager, o el «WhatsApp Business Account ID» de Meta for Developers → WhatsApp → Configuración de la API.
+  - No sirven el `business_id` (portafolio) ni el ID de la app.
+- **Si el ID es correcto, el problema es el token.** El usuario del sistema debe tener esa cuenta de WhatsApp asignada como activo.
+
 ## 11. Pendiente
 
 - La QA en vivo (§9).
