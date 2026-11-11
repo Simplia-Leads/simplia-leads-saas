@@ -252,7 +252,8 @@ const CampaignsPage = () => {
 
                 <TabsContent value="plantillas">
                     {lockWrap('Plantillas de WhatsApp', (
-                        <WhatsappTemplatesTab account={account.data ?? null} templates={allTemplates} actions={actions} locked={locked} />
+                        <WhatsappTemplatesTab account={account.data ?? null} templates={allTemplates} actions={actions} locked={locked}
+                            organizationId={orgId} />
                     ))}
                 </TabsContent>
 

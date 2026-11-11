@@ -38,8 +38,14 @@ import {
     type WhatsappTemplateDraft,
     type WhatsappTemplateStatus,
 } from '@/domain/campaigns/whatsappTemplate';
+import {
+    assessUtilityCategoryRisk,
+    CATEGORY_RISK_TITLES,
+    type CategoryRiskAssessment,
+} from '@/domain/campaigns/templateCategoryRisk';
+import { formatUnitUsd } from '@/domain/campaigns/campaignCosts';
 import type { WhatsappCloudAccount, WhatsappTemplate } from '@/infrastructure/supabase/CampaignsClient';
-import type { CampaignActions } from '../hooks/useCampaigns';
+import { type CampaignActions, useBusinessPricingCountry, usePricingTable } from '../hooks/useCampaigns';
 
 // ---------------------------------------------------------------------------
 // Cuenta de WhatsApp Cloud
@@ -229,14 +235,45 @@ export const WhatsappBubblePreview = ({ draft, values }: { draft: BubbleDraft; v
     );
 };
 
+// ---------------------------------------------------------------------------
+// Revisión de categoría antes de enviar a Meta (domain/campaigns/templateCategoryRisk.ts)
+// ---------------------------------------------------------------------------
+
+const RISK_STYLES: Record<CategoryRiskAssessment['level'], string> = {
+    high: 'border-amber-300 bg-amber-50 text-amber-900',
+    medium: 'border-amber-200 bg-amber-50/60 text-amber-900',
+    low: 'border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]',
+};
+
+const CategoryRiskPanel = ({ risk }: { risk: CategoryRiskAssessment }) => (
+    <div className={`space-y-1.5 rounded-xl border p-3 text-xs ${RISK_STYLES[risk.level]}`}>
+        <p className="flex items-center gap-1.5 font-semibold">
+            {risk.level === 'low' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <ShieldAlert className="h-3.5 w-3.5" />}
+            {CATEGORY_RISK_TITLES[risk.level]}
+        </p>
+        {risk.reasons.length > 0 ? (
+            <ul className="space-y-1 pl-5">
+                {risk.reasons.map((reason) => <li key={reason.message} className="list-disc">{reason.message}</li>)}
+            </ul>
+        ) : (
+            <p>Habla de algo concreto que el cliente pidió o tiene en curso, sin promoción. Meta igual decide al revisarla.</p>
+        )}
+        <p>
+            Para que Meta la acepte como Utilidad: menciona la transacción con sus datos (por ejemplo «tu cita del {'{{fecha}}'} a las{' '}
+            {'{{hora}}'}»), sin ofertas, invitaciones ni enlaces a tu tienda.
+        </p>
+    </div>
+);
+
 interface TemplateEditorDialogProps {
     open: boolean;
     template: WhatsappTemplate | null;
+    organizationId: string;
     actions: CampaignActions;
     onOpenChange: (open: boolean) => void;
 }
 
-const TemplateEditorDialog = ({ open, template, actions, onOpenChange }: TemplateEditorDialogProps) => {
+const TemplateEditorDialog = ({ open, template, organizationId, actions, onOpenChange }: TemplateEditorDialogProps) => {
     const editing = Boolean(template);
     const [friendlyName, setFriendlyName] = useState(template?.name ?? '');
     const [draft, setDraft] = useState<WhatsappTemplateDraft>(template ? draftFromTemplate(template) : EMPTY_DRAFT);
@@ -285,13 +322,29 @@ const TemplateEditorDialog = ({ open, template, actions, onOpenChange }: Templat
     const setButton = (index: number, patch: Partial<WhatsappTemplateButton>) =>
         update({ buttons: draft.buttons.map((button, i) => (i === index ? { ...button, ...patch } : button)) });
 
+    // Meta no avisa por API si va a reclasificar; replicamos sus reglas publicadas antes de enviar.
+    const risk = draft.category === 'UTILITY' ? assessUtilityCategoryRisk(fullDraft) : null;
+    const [confirmCategory, setConfirmCategory] = useState(false);
+    const pricing = usePricingTable(draft.category === 'UTILITY');
+    const businessCountry = useBusinessPricingCountry(organizationId);
+    const countryPrices = (pricing.data ?? []).find((country) => country.countryCode === businessCountry.data) ?? null;
+
     const submit = async () => {
         if (template) await actions.updateTemplate.mutateAsync({ templateId: template.id, draft: fullDraft });
         else await actions.createTemplate.mutateAsync(fullDraft);
         onOpenChange(false);
     };
 
+    const requestSubmit = () => {
+        if (risk && risk.level !== 'low') {
+            setConfirmCategory(true);
+            return;
+        }
+        void submit().catch(() => undefined);
+    };
+
     return (
+        <>
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="flex max-h-[92dvh] max-w-4xl flex-col">
                 <DialogHeader>
@@ -342,6 +395,7 @@ const TemplateEditorDialog = ({ open, template, actions, onOpenChange }: Templat
                                     </button>
                                 ))}
                             </div>
+                            {risk && <CategoryRiskPanel risk={risk} />}
                         </fieldset>
 
                         <div className="space-y-1.5">
@@ -457,13 +511,54 @@ const TemplateEditorDialog = ({ open, template, actions, onOpenChange }: Templat
 
                 <DialogFooter>
                     <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-                    <Button type="button" disabled={issues.length > 0 || saving} onClick={() => void submit()}>
+                    <Button type="button" disabled={issues.length > 0 || saving} onClick={requestSubmit}>
                         {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         {editing ? 'Enviar cambios a revisión' : 'Enviar a Meta para revisión'}
                     </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+
+        <AlertDialog open={confirmCategory} onOpenChange={setConfirmCategory}>
+            <AlertDialogContent className="max-h-[92dvh] overflow-y-auto">
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{risk ? CATEGORY_RISK_TITLES[risk.level] : ''}</AlertDialogTitle>
+                    <AlertDialogDescription asChild>
+                        <div className="space-y-3 text-sm text-muted-foreground">
+                            <p>
+                                Pediste <strong>Utilidad</strong>. Si Meta decide que es Marketing, la aprueba como Marketing (no la
+                                rechaza) y cada envío se cobra con la tarifa de Marketing.
+                            </p>
+                            {risk && risk.reasons.length > 0 && (
+                                <ul className="space-y-1 rounded-lg bg-amber-50 p-3 pl-7 text-xs text-amber-900">
+                                    {risk.reasons.map((reason) => <li key={reason.message} className="list-disc">{reason.message}</li>)}
+                                </ul>
+                            )}
+                            {countryPrices?.prices.marketing && countryPrices.prices.utility && (
+                                <p>
+                                    En {countryPrices.name}: Utilidad {formatUnitUsd(countryPrices.prices.utility.priceUsd)} por mensaje,
+                                    Marketing {formatUnitUsd(countryPrices.prices.marketing.priceUsd)}. Meta cobra según el país de cada número.
+                                </p>
+                            )}
+                            <p>
+                                Si no estás de acuerdo con la categoría que asigne, puedes apelarla en Meta Business Support Home →
+                                «Template Category Updates».
+                            </p>
+                        </div>
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>Revisar el texto</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => {
+                        setConfirmCategory(false);
+                        void submit().catch(() => undefined);
+                    }}>
+                        Entiendo, enviar a Meta
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+        </>
     );
 };
 
@@ -483,9 +578,10 @@ interface WhatsappTemplatesTabProps {
     templates: WhatsappTemplate[];
     actions: CampaignActions;
     locked: boolean;
+    organizationId: string;
 }
 
-export const WhatsappTemplatesTab = ({ account, templates, actions, locked }: WhatsappTemplatesTabProps) => {
+export const WhatsappTemplatesTab = ({ account, templates, actions, locked, organizationId }: WhatsappTemplatesTabProps) => {
     const [editor, setEditor] = useState<{ open: boolean; template: WhatsappTemplate | null; key: number }>({ open: false, template: null, key: 0 });
     const [toDelete, setToDelete] = useState<WhatsappTemplate | null>(null);
     const openEditor = (template: WhatsappTemplate | null) => setEditor((current) => ({ open: true, template, key: current.key + 1 }));
@@ -575,6 +671,7 @@ export const WhatsappTemplatesTab = ({ account, templates, actions, locked }: Wh
 
             {editor.open && (
                 <TemplateEditorDialog key={editor.key} open={editor.open} template={editor.template} actions={actions}
+                    organizationId={organizationId}
                     onOpenChange={(open) => setEditor((current) => ({ ...current, open }))} />
             )}
 

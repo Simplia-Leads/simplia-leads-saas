@@ -1,7 +1,7 @@
 # Campañas puntuales y plantillas de WhatsApp
 
-**Versión:** 1.1
-**Fecha:** 2026-11-09
+**Versión:** 1.2
+**Fecha:** 2026-11-11
 **Estado:** Desplegado en producción el 2026-11-09: migración `20261109190000`, `campaigns-api` v1, `campaign-dispatch-worker` v1 y `organization-integrations-api` v145. El primer latido del worker llegó a las 23:14 UTC sin errores. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
 
 ## Control del documento
@@ -10,6 +10,7 @@
 |---|---|---|
 | 1.0 | 2026-11-09 | Primera versión: ventana abierta (‑24 h), fuera de ventana con plantilla (+24 h), importación de Excel, plantillas de Meta, historial e insights de respuesta. |
 | 1.1 | 2026-11-09 | Pestaña «Costos», estimación en el editor y gasto por campaña. Meta cobra los mensajes de servicio desde el 2026-10-01, así que las tandas con ventana abierta por WhatsApp ya no son gratis (§8). Detalle en [`COSTOS_Y_TARIFAS_WHATSAPP.md`](COSTOS_Y_TARIFAS_WHATSAPP.md). |
+| 1.2 | 2026-11-11 | Revisión de categoría antes de enviar una plantilla de Utilidad: motivos en vivo y confirmación con el costo si Meta puede pasarla a Marketing (§5). Formulario de WhatsApp Cloud: dónde está cada ID y el error del código 100 (§10). |
 
 ## 1. Qué es
 
@@ -128,6 +129,18 @@ Fuente única: `src/domain/campaigns/campaignModel.ts` ↔ `_shared/campaign-mod
   - Encabezado con una variable como máximo; pie sin variables.
   - Hasta 3 botones (respuesta rápida o URL `https`).
 - **Estado:** Meta no avisa a esta app por webhook, porque el webhook del número pertenece a la app conectada a Chatwoot. El worker consulta cada plantilla `PENDING` o `IN_APPEAL` como mucho cada 10 min. La UI vuelve a leer cada minuto mientras alguna esté en revisión, y está el botón «Actualizar estado». Si Meta cambia la categoría (pediste Utilidad y la puso en Marketing), la tarjeta lo dice.
+- **Utilidad o Marketing: revisión antes de enviar** (`src/domain/campaigns/templateCategoryRisk.ts`, prueba `tests/domain/templateCategoryRisk.test.mjs`).
+  - **Cómo decide Meta.** Desde abril de 2025, una plantilla pedida como Utilidad que Meta considera promocional se **aprueba como Marketing** (no se rechaza) y cada envío se cobra a la tarifa de Marketing. Meta no tiene una API que lo prediga.
+  - **Qué hace la app.** Aplica las reglas que Meta publica:
+    - Utilidad es un aviso sobre una transacción o cuenta concreta del cliente: su cita, su pedido, su pago.
+    - Cualquier promoción o invitación la vuelve Marketing, igual que un texto genérico sin datos de esa transacción.
+    - Mientras se escribe, muestra bajo «Categoría» el nivel de riesgo y sus motivos.
+    - Si el riesgo es medio o alto, «Enviar a Meta» abre una confirmación (como la de la interfaz de Meta) con los motivos, las tarifas de Utilidad y de Marketing del país del negocio y cómo apelar.
+    - Es una estimación: Meta tiene la última palabra.
+  - **Caso real (Prodeseg Test, 2026-11-11).** Las 3 plantillas pedidas como Utilidad quedaron en Marketing:
+    - `seguimiento_test_saas` hablaba de un «lanzamiento» y una «última invitación»: es promoción.
+    - `recordatorio_test` («Hola {{nombre}} Este es un test de recordatorio de prueba de flujo») no menciona ninguna cita, pedido ni dato concreto. El único dato es el nombre y dice «test», así que Meta lo ve como un mensaje genérico que podría ir a cualquiera.
+    - La versión que sí pasa como Utilidad: «Hola {{nombre}}, te recordamos tu cita del {{fecha}} a las {{hora}} en {{sede}}. Si necesitas cambiarla, responde a este mensaje.»
 - **Editar:** `POST /{template_id}` con los componentes. Nombre e idioma no se pueden cambiar en Meta. La plantilla vuelve a `PENDING`.
 - **Eliminar:** `DELETE /{waba}/message_templates?name=&hsm_id=`. Se rechaza si una campaña programada, enviando o pausada la usa. Meta no deja reutilizar el nombre durante 30 días.
 - **Sincronizar:** «Traer de Meta» importa las creadas en Business Manager (`origin = 'meta'`, incluidas las posicionales `{{1}}`) y marca como eliminadas las que desaparecieron.
