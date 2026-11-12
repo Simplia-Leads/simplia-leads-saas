@@ -1,7 +1,7 @@
 {
   "business": "Prodeseg Test",
   "projectId": "ed0d9ba9-c5d3-4127-b805-d7aeb3024d90",
-  "publishedVersion": 5,
+  "publishedVersion": 6,
   "objective": "meetings",
   "tree": {
     "config": {
@@ -197,19 +197,21 @@
   "leadFields": [
     {
       "label": "Nombre completo",
+      "reason": "Identificar al lead en confirmación, consulta y agenda.",
       "enabled": true,
       "fieldKey": "full_name",
-      "required": true,
+      "required": false,
       "customKey": null,
       "valueType": "text",
       "isSensitive": false,
       "captureTiming": "conversation_start",
       "choiceOptions": [],
-      "blocksEarlyFlow": true
+      "blocksEarlyFlow": false
     },
     {
       "label": "Número Celular",
-      "enabled": true,
+      "reason": "Necesario si el lead no viene de WhatsApp o si el negocio requiere seguimiento.",
+      "enabled": false,
       "fieldKey": "phone",
       "required": false,
       "customKey": null,
@@ -221,6 +223,7 @@
     },
     {
       "label": "Correo Electrónico",
+      "reason": "Especialmente relevante para reuniones e invitaciones.",
       "enabled": true,
       "fieldKey": "email",
       "required": true,
@@ -233,7 +236,8 @@
     },
     {
       "label": "Identificación",
-      "enabled": false,
+      "reason": "Solo si el negocio lo necesita por operación o validación.",
+      "enabled": true,
       "fieldKey": "national_id",
       "required": false,
       "customKey": null,
@@ -245,6 +249,7 @@
     },
     {
       "label": "Edad",
+      "reason": "Solo si existe requisito de edad o segmentación.",
       "enabled": false,
       "fieldKey": "age",
       "required": false,
@@ -257,6 +262,7 @@
     },
     {
       "label": "Ciudad",
+      "reason": "Útil para citas, sedes, cobertura y filtros.",
       "enabled": true,
       "fieldKey": "city",
       "required": true,

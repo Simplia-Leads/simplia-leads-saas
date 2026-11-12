@@ -14,6 +14,7 @@ Cómo está hoy el producto y dónde está el detalle de cada cosa. Comprobado c
 - **El asistente sigue el flujo que configura cada negocio** y solo afirma lo que el negocio le dio: dirección, precios y coberturas. La plataforma de la reunión sale de su calendario.
 - **Lo que recopila se ve en la app:** ficha y recorrido del lead en las tres ventanas de conversación, y «Leads para atender» en Seguimiento.
 - **Avisos:** van a los correos que configura el negocio; sin ellos, a su dueño.
+- **PRODESEG publicó la v4 (2026-11-12):** fecha de nacimiento en lugar de edad en el seguro médico, con género y parentesco de cada asegurado; placa o RAMV, o marca, modelo y año, en vehicular; emojis solo en bienvenida y ofertas. La espera de respuesta sigue en 20 s, por decisión del dueño.
 - **Buffer de mensajes:** la clave de Redis lleva el negocio en citas y reuniones, y un mensaje que es solo un enlace recibe respuesta en los dos.
 - **Entrega de mensajes:** durable. El webhook de sincronización guarda cada mensaje entrante en `bot_event_deliveries` y un cron reintenta (`N8N_WORKFLOW.md`).
 - **Negocios por versión y motor:** [manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §12. PRODESEG tiene 0 productos cargados.
@@ -345,6 +346,9 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Tema | Qué falta | Detalle |
 |---|---|---|
 | Cobros en el chat | Sigue en «Próximamente». Faltan visión de comprobantes, flujo de recordatorios y reuniones. Implementar Datafast además de PayPhone: tiene consulta de estado y reembolsos por API. Consulta legal pendiente | [`docs/cobros/README.md`](docs/cobros/README.md), SL-PMO-016 |
+| Cotización sin reunión | Pedido de PRODESEG (2026-11-12): que el cliente elija entre agendar o recibir la cotización por correo o WhatsApp. Hoy una respuesta solo lleva a agendar (`qualify`) o a derivar (`handoff`); falta una salida que pida los datos, cierre sin reunión, avise al equipo y cuente como SQL | — |
+| Calendario del asesor | Pedido de PRODESEG (2026-11-12): ofrecer solo horas libres en el calendario real del asesor. Hoy los horarios salen de la agenda configurada y de las reservas en `scheduled_appointments`; no se lee Outlook ni Google (haría falta `getSchedule`/free-busy con la conexión que ya existe) | [`agenda-slots.ts`](supabase/functions/_shared/agenda-slots.ts) |
+| Dato que depende de otro dato | El motor no puede preguntar algo distinto según lo que el cliente respondió en otro dato (por ejemplo, si no tiene placa, pedir marca, modelo y año). Se resuelve con un solo dato que admite las dos respuestas | — |
 | Venta de productos | Tercer objetivo `ventas`. Bloqueado por inventario: validar la reserva con 3 clientes | SL-PMO-017 |
 | Recordatorios de pago | Pospuesto. Se retoma con plantillas utility; la carga de cartera vencida va aparte | SL-PMO-018 |
 | Campañas puntuales | Construidas por WhatsApp (ventana abierta, plantillas, Excel, tandas, insights). Desplegadas en producción el 2026-11-09. Falta la QA en vivo, que hará el dueño con Prodeseg Test en Chatwoot Cloud. Faltan también el canal Email, la baja automática por «BAJA», plantillas con multimedia y estados de entrega/lectura. Costos de WhatsApp: falta descontar los 1 000 mensajes de servicio gratis del mes y tomar el costo real de los webhooks de estado de Meta | [manual](docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §9 y §11, [costos](docs/campaigns/COSTOS_Y_TARIFAS_WHATSAPP.md) §7 |

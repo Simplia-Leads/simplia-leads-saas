@@ -1,7 +1,7 @@
 {
   "business": "Prodeseg",
   "projectId": "ddc7fc4e-9332-4e0c-ae0e-29c01455c062",
-  "publishedVersion": 3,
+  "publishedVersion": 4,
   "objective": "meetings",
   "tree": {
     "config": {
@@ -11,12 +11,12 @@
     },
     "questions": [
       {
-        "id": "a3a234aa-94b2-42c0-ac51-0e7deb9cafd6",
+        "id": "1a82a652-0b86-4025-99a5-749af4127d9e",
         "isRoot": true,
         "nodeKey": "intencion_principal",
         "options": [
           {
-            "id": "05160170-e469-4f97-abcb-14b5514f6f7a",
+            "id": "431ab960-48f5-4b85-88ae-2f771ded5fc6",
             "label": "Quiero una cotización",
             "outcome": "continue",
             "optionKey": "cotizacion",
@@ -26,7 +26,7 @@
             "nextQuestionKey": "seguro_cotizacion"
           },
           {
-            "id": "4ba45c70-6cfd-4acf-abb5-d8f1dc61579f",
+            "id": "03030003-7063-45a0-af7e-ba5e9a2ba032",
             "label": "Quiero asesoría",
             "outcome": "continue",
             "optionKey": "asesoria",
@@ -48,12 +48,12 @@
         "fallbackQuestionKey": null
       },
       {
-        "id": "13137d54-68b4-423e-bd93-75b2ed77390a",
+        "id": "5f001ee2-40b9-4459-b62e-a1cca250dc73",
         "isRoot": false,
         "nodeKey": "seguro_cotizacion",
         "options": [
           {
-            "id": "960a8a06-9c4e-4ef0-a6cf-1b7d222d7ec4",
+            "id": "ce10b38b-2cf3-4f57-932a-308fcf66c06a",
             "label": "Seguro Vehicular",
             "outcome": "qualify",
             "optionKey": "vehicular",
@@ -63,7 +63,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "50111406-78ec-4f76-a359-e6d5facb2f42",
+            "id": "dd13976d-ac33-4db0-b0e0-33c34e69e418",
             "label": "Seguro Médico",
             "outcome": "continue",
             "optionKey": "medico",
@@ -73,7 +73,7 @@
             "nextQuestionKey": "cobertura_medica"
           },
           {
-            "id": "d0e3d6af-720c-4675-bb2a-2e9267ea43bd",
+            "id": "181dce33-23e0-4af2-9b13-0927b6ca7b7b",
             "label": "Seguro de Vida",
             "outcome": "qualify",
             "optionKey": "vida",
@@ -83,7 +83,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "b2f22628-2700-4ac9-ae7b-3921d1710a06",
+            "id": "00463e50-48ab-4cfd-9127-e2419b44c776",
             "label": "Seguro de Hogar",
             "outcome": "qualify",
             "optionKey": "hogar",
@@ -93,7 +93,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "f7e1c119-ac1b-411f-a840-b359effe50b5",
+            "id": "fdf620cc-53c3-4e7c-9367-2af8b5c373e0",
             "label": "Seguro de Accidentes Personales",
             "outcome": "qualify",
             "optionKey": "accidentes",
@@ -103,7 +103,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "94afbbd7-ff02-4059-bbca-3d4a36e2c73f",
+            "id": "820e3290-7989-4e66-b8ba-7acaff6e589b",
             "label": "Otro seguro",
             "outcome": "handoff",
             "optionKey": "otro",
@@ -125,12 +125,12 @@
         "fallbackQuestionKey": null
       },
       {
-        "id": "609da919-216e-4313-84a9-c25e28f66b5a",
+        "id": "594b554a-359e-4371-a611-4f5763609f49",
         "isRoot": false,
         "nodeKey": "seguro_asesoria",
         "options": [
           {
-            "id": "ca6c9cc1-2cdb-4328-904f-d30945066553",
+            "id": "599fcefb-b8d0-4670-bbca-cce295be40de",
             "label": "Seguro Vehicular",
             "outcome": "handoff",
             "optionKey": "vehicular",
@@ -140,7 +140,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "fb437ef3-c7e8-41e0-950f-2b7a73ba8035",
+            "id": "9ed8946b-e341-4071-b0d4-c80ef56f0d57",
             "label": "Seguro Médico",
             "outcome": "handoff",
             "optionKey": "medico",
@@ -150,7 +150,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "d19512d0-ccaa-45a7-bab9-8b93a2215de4",
+            "id": "2c4a2afe-2ea7-44eb-ba77-eab02ab80146",
             "label": "Seguro de Vida",
             "outcome": "handoff",
             "optionKey": "vida",
@@ -160,7 +160,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "349b47f7-c4aa-46a3-abfe-eda451d8bf6c",
+            "id": "4bba879e-349e-44a3-ba56-18bb57df3f78",
             "label": "Seguro de Hogar",
             "outcome": "handoff",
             "optionKey": "hogar",
@@ -170,7 +170,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "98388250-6742-4966-bb58-ad6957431855",
+            "id": "7b2cf141-1930-4577-ade5-ed4dd77100ce",
             "label": "Seguro de Accidentes Personales",
             "outcome": "handoff",
             "optionKey": "accidentes",
@@ -180,7 +180,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "886ebe70-d337-4e00-854d-2e31a05becd1",
+            "id": "7354e970-ed55-4ce6-b758-4a9fb776c670",
             "label": "No estoy seguro",
             "outcome": "handoff",
             "optionKey": "no_seguro",
@@ -202,12 +202,12 @@
         "fallbackQuestionKey": null
       },
       {
-        "id": "64e93959-f16a-4289-94c9-d23474e954c3",
+        "id": "a9d76b98-2e4d-46d6-83f3-e2e5d4c767eb",
         "isRoot": false,
         "nodeKey": "cobertura_medica",
         "options": [
           {
-            "id": "d0522fac-d072-4dc8-a6b8-394ddc4aef03",
+            "id": "8803975d-3e07-4f4b-873a-379426a2e80f",
             "label": "Para mí",
             "outcome": "qualify",
             "optionKey": "titular",
@@ -217,7 +217,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "e2279113-76c1-4789-8756-b01526f6d68d",
+            "id": "16a2fc6a-071e-4ffb-a5d2-e55fc7630584",
             "label": "Para mí y mi cónyuge",
             "outcome": "qualify",
             "optionKey": "pareja",
@@ -227,7 +227,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "b274186c-6fca-4e46-a718-a5322d5ad53c",
+            "id": "6d5bab8e-05fe-434c-9ac8-7a97dc411f8c",
             "label": "Para mí y mi familia",
             "outcome": "qualify",
             "optionKey": "familia",
@@ -237,7 +237,7 @@
             "nextQuestionKey": null
           },
           {
-            "id": "59e2770f-27e6-4c0a-b251-cd56240c55d9",
+            "id": "7be997b0-a0c6-4c8c-b8b6-6f19655c2abc",
             "label": "Para otra persona",
             "outcome": "qualify",
             "optionKey": "otra_persona",
@@ -348,7 +348,24 @@
           "exit": "option",
           "optionKey": "accidentes",
           "questionKey": "seguro_cotizacion"
-        },
+        }
+      ],
+      "conditionCaptureVariable": null
+    },
+    {
+      "label": "Fecha de nacimiento",
+      "reason": "Para cotizar el seguro médico del titular.",
+      "enabled": true,
+      "fieldKey": "custom",
+      "required": true,
+      "customKey": "fecha_nacimiento_titular",
+      "valueType": "text",
+      "isSensitive": true,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false,
+      "conditionValues": [],
+      "conditionExitRefs": [
         {
           "exit": "option",
           "optionKey": "titular",
@@ -374,8 +391,8 @@
       "conditionCaptureVariable": null
     },
     {
-      "label": "Placa o RAMV del vehículo",
-      "reason": "Dato opcional; si el cliente no lo tiene, puede continuar a la reunión.",
+      "label": "Placa o RAMV del vehículo (si no la tiene: marca, modelo y año)",
+      "reason": "Para cotizar el seguro vehicular. Si el cliente no tiene placa ni RAMV, vale la marca, el modelo y el año.",
       "enabled": true,
       "fieldKey": "custom",
       "required": true,
@@ -440,8 +457,8 @@
       "conditionCaptureVariable": null
     },
     {
-      "label": "Edades y géneros de las personas a asegurar",
-      "reason": "Dato opcional y sensible para preparar una cotización médica familiar.",
+      "label": "Fecha de nacimiento, género y parentesco de cada persona a asegurar (ej.: 12/03/1985, femenino, cónyuge)",
+      "reason": "Para cotizar el seguro médico de cada asegurado: fecha de nacimiento, género y relación con el titular.",
       "enabled": true,
       "fieldKey": "custom",
       "required": true,
