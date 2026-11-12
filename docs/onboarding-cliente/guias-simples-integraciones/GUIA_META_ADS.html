@@ -400,6 +400,7 @@
 <section class="block">
     <div class="block-head"><span class="block-num">8</span><h2>Genera el token en System Users</h2></div>
     <p>En <strong>System Users</strong>, crea (o usa) un "Conversions API System User" y presiona <strong>"Generate token"</strong>. Selecciona la app, dale los permisos de <strong>ads_management</strong> y <strong>ads_read</strong>, y genera el token de larga duración — este no caduca en 24 horas como los de prueba.</p>
+    <p><strong>Si vas a usar este mismo token para Meta CAPI</strong> (recomendado), en ese mismo paso marca también <strong>whatsapp_business_management</strong> y <strong>whatsapp_business_messaging</strong>, y en "Assign assets" dale al usuario de sistema tres activos: tu <strong>cuenta publicitaria</strong>, tu <strong>dataset de conversiones</strong> (Data sources → Datasets, acceso "Manage dataset") y tu <strong>cuenta de WhatsApp Business</strong>. Sin eso, SimpliaLeads no podrá crear el dataset de WhatsApp ni enviar las conversiones.</p>
   </section>
         </div>
         <div class="slide-split-art"><img src="assets/metaads-step6-system-users-token.gif" alt="Generando el token de larga duración en System Users" loading="lazy"></div>
@@ -431,6 +432,7 @@
     <div class="faq">
       <div class="faq-item"><p class="faq-q">¿Por qué no veo ninguna campaña?</p><p class="faq-a">Revisa que el ID de cuenta (empieza con <code>act_</code>) sea el correcto y que el token tenga permisos sobre esa cuenta publicitaria específica.</p></div>
       <div class="faq-item"><p class="faq-q">¿Por qué los números están en cero?</p><p class="faq-a">Si la campaña no tuvo actividad en el rango de fechas consultado, es normal — Meta todavía no tiene nada que mostrar.</p></div>
+      <div class="faq-item"><p class="faq-q">¿Este token sirve también para Meta CAPI?</p><p class="faq-a">Sí, si al generarlo marcaste además <code>whatsapp_business_management</code> y <code>whatsapp_business_messaging</code>, y le asignaste al usuario de sistema el dataset de conversiones y la cuenta de WhatsApp Business. Si no, genera uno nuevo con eso y reemplázalo en las dos integraciones.</p></div>
       <div class="faq-item"><p class="faq-q">¿Qué hago si el token deja de funcionar?</p><p class="faq-a">Genera uno nuevo desde System Users y pégalo en Integraciones. El anterior se puede revocar después, una vez confirmado que el nuevo funciona.</p></div>
     </div>
   </section>

@@ -125,7 +125,8 @@ const guide: IntegrationGuide = {
         {
             "title": "Genera el token en System Users",
             "body": [
-                "En **System Users**, crea (o usa) un \"Conversions API System User\" y presiona **\"Generate token\"**. Selecciona la app, dale los permisos de **ads_management** y **ads_read**, y genera el token de larga duración — este no caduca en 24 horas como los de prueba."
+                "En **System Users**, crea (o usa) un \"Conversions API System User\" y presiona **\"Generate token\"**. Selecciona la app, dale los permisos de **ads_management** y **ads_read**, y genera el token de larga duración — este no caduca en 24 horas como los de prueba.",
+                "**Si vas a usar este mismo token para Meta CAPI** (recomendado), en ese mismo paso marca también **whatsapp_business_management** y **whatsapp_business_messaging**, y en \"Assign assets\" dale al usuario de sistema tres activos: tu **cuenta publicitaria**, tu **dataset de conversiones** (Data sources → Datasets, acceso \"Manage dataset\") y tu **cuenta de WhatsApp Business**. Sin eso, SimpliaLeads no podrá crear el dataset de WhatsApp ni enviar las conversiones."
             ],
             "notes": [],
             "media": {
@@ -159,6 +160,10 @@ const guide: IntegrationGuide = {
         {
             "q": "¿Por qué los números están en cero?",
             "a": "Si la campaña no tuvo actividad en el rango de fechas consultado, es normal — Meta todavía no tiene nada que mostrar."
+        },
+        {
+            "q": "¿Este token sirve también para Meta CAPI?",
+            "a": "Sí, si al generarlo marcaste además `whatsapp_business_management` y `whatsapp_business_messaging`, y le asignaste al usuario de sistema el dataset de conversiones y la cuenta de WhatsApp Business. Si no, genera uno nuevo con eso y reemplázalo en las dos integraciones."
         },
         {
             "q": "¿Qué hago si el token deja de funcionar?",

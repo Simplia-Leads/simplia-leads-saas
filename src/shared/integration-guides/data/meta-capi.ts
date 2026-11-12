@@ -51,7 +51,7 @@ const guide: IntegrationGuide = {
             ]
         },
         {
-            "text": "Un **token de Meta con acceso a Conversions API** para el conjunto de datos que vas a usar. **Recomendado: usa el mismo token de larga duración que ya generaste para Meta Ads** (si le diste permisos de Conversions API al crearlo) — así no tienes que crear ni mantener un segundo usuario de sistema solo para esto. Solo genera uno nuevo si el de Meta Ads no tiene ese acceso.",
+            "text": "Un **token de Meta con acceso a Conversions API**. **Recomendado: usa el mismo token de larga duración que ya generaste para Meta Ads**, siempre que al crearlo hayas marcado `ads_management`, `whatsapp_business_management` y `whatsapp_business_messaging`, y le hayas asignado al usuario de sistema el dataset de conversiones y la cuenta de WhatsApp Business. Así no mantienes dos tokens. Solo genera uno nuevo si al de Meta Ads le falta algo de eso.",
             "links": []
         },
         {
@@ -59,7 +59,7 @@ const guide: IntegrationGuide = {
             "links": []
         },
         {
-            "text": "**Opcional:** el ID de tu cuenta de WhatsApp Business, si quieres relacionar las conversiones con anuncios que abren WhatsApp. Es distinto del ID del portafolio empresarial y del número telefónico.",
+            "text": "**Si anuncias con botón a WhatsApp:** el ID de tu cuenta de WhatsApp Business (WABA). Con ese ID, SimpliaLeads crea por ti un **segundo dataset, el de WhatsApp**, adonde van las citas y ventas de los clientes que llegaron desde un anuncio de WhatsApp. No tienes que crearlo en Events Manager. Es distinto del ID del portafolio empresarial y del número telefónico.",
             "links": []
         }
     ],
@@ -95,7 +95,7 @@ const guide: IntegrationGuide = {
         {
             "title": "Elige \"Web\" como fuente de datos",
             "body": [
-                "En \"Connect a new data source\" selecciona **Web**, no App — el evento representa una conversión de tu sitio (una cita agendada), aunque el envío técnico lo haga tu servidor."
+                "En \"Connect a new data source\" selecciona **Web**, no App. Es solo el tipo de dataset: a este mismo dataset llegan todas las conversiones, y cada aviso dice dónde ocurrió de verdad (en un chat, por llamada, en la tienda o en la web)."
             ],
             "notes": [],
             "media": {
@@ -150,7 +150,7 @@ const guide: IntegrationGuide = {
         {
             "title": "Revisa el evento y sus parámetros",
             "body": [
-                "Elige el evento **Schedule** (porque el caso de uso es agendar una cita) y revisa los parámetros que se enviarán: datos del evento y datos del cliente."
+                "Elige el evento **Schedule** (citas) para que Meta genere las instrucciones y revisa los parámetros: datos del evento y datos del cliente. SimpliaLeads también enviará **Purchase** (ventas) y, cuando el cliente llegó desde un anuncio de WhatsApp, **QualifiedLead**; esos no hace falta registrarlos aquí."
             ],
             "notes": [],
             "media": {
@@ -196,9 +196,9 @@ const guide: IntegrationGuide = {
         "title": "Ya en SimpliaLeads",
         "items": [
             "Entra a [**Integraciones → Meta Ads y CAPI → Meta CAPI**](https://simplialeads.com/integraciones?tab=meta).",
-            "Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar.\n\n**Sobre el token:** puedes pegar directamente el mismo **token permanente que generaste para Meta Ads**, con los permisos que ya le diste ahí — es lo recomendado, así no mantienes dos tokens distintos.",
+            "Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar. Si anuncias con botón a WhatsApp, pega también el **ID de tu cuenta de WhatsApp Business**: el dataset de WhatsApp se crea solo al guardar.\n\n**Sobre el token:** puedes pegar directamente el mismo **token permanente que generaste para Meta Ads**, con los permisos que ya le diste ahí — es lo recomendado, así no mantienes dos tokens distintos.",
             "Guarda y usa \"Enviar prueba\" con el código de Eventos de prueba del Administrador de eventos de Meta. Guardar la configuración no comprueba aún si Meta acepta el token.",
-            "Listo: desde ahora, cada cita que agenda tu asistente le avisa a Meta sola."
+            "Listo: desde ahora, cada cita y cada venta que registra tu asistente o tu equipo le avisa a Meta sola, indicando dónde ocurrió (chat, llamada, tienda o web)."
         ]
     },
     "video": {
@@ -207,6 +207,14 @@ const guide: IntegrationGuide = {
         "description": "La grabación completa, de principio a fin, con audio."
     },
     "faq": [
+        {
+            "q": "¿Cuántos datasets necesito?",
+            "a": "Dos como máximo: el **principal**, que creas tú con esta guía y sirve para todo (web, chat, llamadas, tienda), y el de **WhatsApp**, que SimpliaLeads crea solo a partir del ID de tu cuenta de WhatsApp Business. Si no anuncias con botón a WhatsApp, con el principal basta."
+        },
+        {
+            "q": "¿Qué pasa si puse mal el dataset?",
+            "a": "Nada se rompe: tu asistente sigue igual. El aviso llega a un dataset que no es el tuyo (no lo verás en Events Manager) o Meta lo rechaza, y el historial de Integraciones lo muestra como error. Corrige el ID, guarda y vuelve a usar \"Enviar prueba\"."
+        },
         {
             "q": "¿Qué es la \"calidad de coincidencia\" (Event Match Quality)?",
             "a": "Un puntaje de 0 a 10 que indica qué tan bien Meta pudo relacionar el evento con una persona real. Empezar solo con el correo del lead ya da una calidad media — mejora si más adelante se agregan más datos."
