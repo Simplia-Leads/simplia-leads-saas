@@ -3,9 +3,9 @@
 | Campo | Valor |
 |-------|-------|
 | Código | SL-ONB-001 |
-| Versión | 1.4 |
+| Versión | 1.7 |
 | Estado | **Vigente** |
-| Fecha | 15 de octubre de 2026 |
+| Fecha | 16 de noviembre de 2026 |
 | Responsable | Simplia — Implementación |
 | Audiencia | Cliente (negocio que acaba de contratar SimpliaLeads) |
 | Archivo adjunto | `Plantilla_Catalogo_SimpliaLeads.xlsx` — solo productos y servicios |
@@ -19,6 +19,9 @@
 | 1.1 | 2026-08-20 | Se incorporan los 4 videos guía que ya existen en el paso "Activación", cada uno enlazado desde su propia sección y listados en el Anexo B. La plantilla de Excel se reduce a productos y servicios, que es el único archivo que se sube dentro de la configuración; sedes, preguntas filtro y datos internos se llenan aquí. Se detallan los requisitos reales de Meta y Chatwoot para conectar WhatsApp, Facebook e Instagram. |
 | 1.2 | 2026-08-27 | La plataforma muestra una pantalla inicial "Antes de empezar" con prerequisitos prácticos y el análisis de sitio/redes corre en segundo plano mientras el cliente avanza a Datos internos. |
 | 1.3 | 2026-10-07 | **Vacío real corregido**: desde el 18-sep-2026 la plataforma también acepta Microsoft 365 (Outlook + Teams) como alternativa a Google para correo y calendario, y este kit solo mencionaba Google. La sección 11.1 pasa a cubrir ambos proveedores, con la misma lógica de "correo" y "calendario/reuniones" como dos decisiones independientes que ya usa el producto. Se agrega el 5° video guía (Microsoft 365) al Anexo B y se ajusta el ítem 17 del checklist final. |
+| 1.7 | 2026-11-16 | **El paso cero de Meta se dice en todas partes y WhatsApp deja de pedir lo que ya no pide.** §11.6.0 incorpora la guía en video del portafolio comercial que se entrega cuando el negocio no lo tiene creado (<https://www.youtube.com/watch?v=CcdGYXw-k6w>, tramos 1:26–5:00 y 8:08–9:30), el mismo enlace que ahora llevan SL-ONB-003 y SL-ONB-004. §11.6.1 se reescribe: con el portafolio listo, **la conexión directa crea sola la aplicación en Meta for Developers** y el cliente solo agrega el número — el formulario manual con token permanente, Phone Number ID y WABA pasa a ser la alternativa para quien ya tenía su propia app (así es desde la v3.1 del runbook de canales, 12-oct-2026, y este kit seguía pidiéndolo como único camino). Se ajusta el ítem 21 del checklist final. El runbook `docs/integraciones/CANALES_DE_CHATWOOT.md` sube a 4.4 con lo mismo en su §4.4. |
+| 1.6 | 2026-11-16 | Se separa el entregable en dos: antes de pedir datos hay que **dar a conocer los temas**. Nueva guía `GUIA_QUE_NECESITAS_ARRANQUE_SL-ONB-004_v1.0.html`, que se manda apenas firma el negocio y no pide escribir nada, con los **cinco videos de las cuentas** (OpenAI, Google, Microsoft 365/Teams, Meta Ads, Meta CAPI). §0.6 pasa a describir los dos y en qué orden se mandan. |
+| 1.5 | 2026-11-16 | Se publica la **versión interactiva** de este kit (SL-ONB-003 v3.0, `FORMULARIO_DATOS_ARRANQUE_SL-ONB-003_v3.0.html`): deja de ser un checklist marcable y pasa a ser un **formulario donde el negocio escribe sus datos** antes de la sesión, con ramas condicionales reales (citas/reuniones, Gmail/Outlook, país fuera de Ecuador, canales de Meta) y exportación en texto + JSON para no volver a teclear la configuración. Nueva §0.6. **Descartado en el camino:** incrustar los 25 clips por pantalla del wizard — se probaron en una versión anterior y se quitaron, porque muestran una pantalla que el cliente aún no tiene delante; los útiles antes de la sesión son los de integraciones, que enseñan a crear las cuentas. Se precisa además en §11.1 qué pasa si no se conecta ningún proveedor de correo y calendario (modo «sin correo»), que el kit no decía. |
 | 1.4 | 2026-10-15 | **La configuración de la plataforma se rediseñó** y este kit usaba los nombres anteriores. Nueva sección 0.5: las 3 partes, el nombre de cada paso y qué sección de este kit corresponde a cada uno. Pasos renombrados («Datos internos» → «Tus números de venta», «Productos y servicios» → «Qué vendes», «Activación» → «Conecta y activa»). Google, Microsoft 365, Meta Ads y Meta CAPI ya no muestran un video de Loom: cada tarjeta trae una **guía paso a paso** con diapositivas y clips; solo OpenAI conserva su video. Anexo B rehecho. Se mencionan «Ver un ejemplo», «¿Te ayudo?» y que lo escrito sin guardar no se pierde. **Corregido también (vacío previo, no del rediseño)**: §11.6 decía que Facebook, Instagram y TikTok los conectaba Simplia; desde el 7-oct-2026 los conecta el propio negocio desde Integraciones. |
 
 ---
@@ -118,6 +121,40 @@ Tres cosas que te ayudan dentro de la plataforma:
 - **No pierdes lo que escribes**: si cambias de paso o cierras la pestaña sin guardar, al volver lo encuentras ahí (en el mismo equipo y navegador). Igual, guarda cada paso al terminarlo.
 
 > Si una sección no aplica a tu negocio (por ejemplo, sedes cuando atiendes por reuniones), la plataforma no te muestra ese paso. Los canales (§11.6) no son parte de esta configuración: se conectan desde el módulo Integraciones una vez activo tu panel.
+
+### 0.6 Las dos versiones interactivas de este kit
+
+Este documento tiene dos derivados interactivos, y **se mandan en ese orden**:
+
+| Cuándo | Qué se manda | Para qué |
+|---|---|---|
+| **Apenas firma** | `GUIA_QUE_NECESITAS_ARRANQUE_SL-ONB-004_v1.0.html` — `https://claude.ai/artifact/6Be1UV5oZTufZuQ2dr3iYB` | **Dar a conocer los temas.** No se escribe nada: el negocio ve qué se le va a pedir, marca lo que ya tiene y mira los videos de las cuentas que debe crear |
+| **T-7, con la plantilla** | `FORMULARIO_DATOS_ARRANQUE_SL-ONB-003_v3.0.html` — `https://claude.ai/artifact/1UV1PAMZfGxQQwuiRu5LYb` | **Recoger los datos.** Ahí sí escribe, y nos los devuelve con «Copiar todo para enviar» |
+
+#### 0.6.1 La guía de temas (SL-ONB-004)
+
+8 bloques y 25 temas, cada uno con un «qué tienes que tener listo» concreto. Solo lleva **cinco videos**, los de las cuentas que hay que crear antes de la sesión: **OpenAI, Google (Gmail + Calendar), Microsoft 365 (Outlook + Teams), Meta Ads y Meta CAPI**, que son los `guias/v1/<guía>-completo.mp4` de R2. **Los videos del panel se dejaron fuera a propósito:** sirven cuando el negocio ya está operando, no para preparar la sesión.
+
+> **Trampa, comprobada el 2026-11-16:** el visor de artifacts de claude.ai **solo sirve medios desde su propio origen**. Un `<video>` apuntando a `videos.simpliaconsulting.com` carga bien al abrir el HTML como archivo suelto, pero dentro del artifact publicado muestra un reproductor vacío en 0:00, sin error visible. Hay dos salidas: **subir el video como archivo del propio artifact** (`action: "publish"` con `asset: true`, y declarar `capabilities: {assets: {}}`; queda servido en `/_blob/<id>`), que es lo que hace SL-ONB-004 con sus cinco videos, o **enlazarlo para que se abra en una pestaña aparte**, que es lo que hace SL-ONB-003 porque son 31 videos y no caben como archivos del artifact. Los dos HTML eligen la fuente según `location.protocol`, para que la copia del repo siga funcionando abierta a mano.
+
+#### 0.6.2 El formulario de datos (SL-ONB-003)
+
+- **Enlace:** `https://claude.ai/artifact/1UV1PAMZfGxQQwuiRu5LYb`
+- **Fuente en el repo:** `FORMULARIO_DATOS_ARRANQUE_SL-ONB-003_v3.0.html`, en esta misma carpeta. Es el archivo que se publica en ese enlace: para cambiar la página se edita el HTML aquí y se vuelve a publicar sobre esa misma URL, con `capabilities: {downloads: true}`.
+
+**No es un checklist: es captura de datos.** El negocio escribe ahí lo mismo que después teclearía en el wizard —identidad, propuesta, FAQ, ticket/LTV/CAC, catálogo, árbol de preguntas, sedes, agenda, datos del lead, cuentas— y al terminar pulsa «Copiar todo para enviar». Lo que nos llega es su configuración completa, en texto legible **y en un bloque JSON** al final, pensado para que la carga al wizard pueda automatizarse más adelante. Hoy esa carga es manual: el JSON está ahí para no volver a teclear.
+
+Qué más hace, y por qué importa en la sesión:
+
+- **Paso 0 de responsables:** asigna los tres roles de §12 antes de empezar a llenar.
+- **Ramas de verdad**, no texto condicional: al elegir citas aparecen las sedes y al elegir reuniones el horario semanal, la zona horaria y la duración; al elegir Gmail se abren los pasos de Google Cloud y al elegir Outlook los de Azure; un país distinto de Ecuador abre el texto de protección de datos; marcar WhatsApp abre los requisitos del número. **Un campo que queda fuera de su rama no se cuenta ni se exporta**, aunque conserve lo escrito por si el cliente vuelve atrás.
+- **Filas que se agregan y se quitan** para FAQ, productos, árbol de preguntas, sedes y equipo.
+- **Nunca pide una clave.** Ni la secret key de OpenAI, ni los secretos de Google o Microsoft, ni los tokens de Meta: solo pregunta qué cuenta se va a conectar y qué requisitos ya están listos. Esas claves se siguen pegando en la plataforma, durante la sesión.
+- **Videos embebidos:** los de integraciones (canales, Google Calendar, Meta Ads, Meta CAPI) y los del panel. **Los 25 clips por pantalla del wizard se quitaron a propósito** en la v3.0: muestran una pantalla que el cliente todavía no tiene delante y no le ayudan a preparar nada. Los que sí sirven antes de la sesión son los que enseñan a crear las cuentas.
+
+Lo que escribe se guarda en el navegador del cliente, no en nuestros servidores: si no pulsa «Copiar todo» o «Descargar archivo» y nos lo manda, no nos llega nada.
+
+> Los videos salen de `videos.simpliaconsulting.com` (R2, público por construcción, igual que en la app).
 
 ---
 
@@ -553,6 +590,8 @@ Tu asistente necesita una cuenta real desde la que enviar correos y, si agendas 
 
 No tienen que coincidir: puedes enviar correos por Outlook y agendar con Google Meet, o cualquier otra combinación — lo único obligatorio es que el proveedor elegido para cada cosa esté conectado. La mayoría de negocios elige uno solo y lo usa para ambas, pero no es obligatorio.
 
+> **Si no se conecta ninguno de los dos:** el asistente sigue conversando y la reserva queda guardada igual, pero no se envía invitación de calendario ni correo de confirmación, y en reuniones no se genera el enlace de la videollamada (la plataforma lo llama modo «sin correo»). Es un modo válido para empezar o para una prueba, no para quedarse: en la configuración inicial se pide conectar uno.
+
 > Recomendación, para cualquiera de los dos: usa una cuenta **de la empresa** (por ejemplo `agenda@tuempresa.com`), no la cuenta personal de alguien del equipo. Si esa persona sale de la empresa y se cierra su cuenta, tu asistente deja de agendar y de enviar correos.
 
 #### Opción A — Google: Calendar y Gmail
@@ -689,9 +728,11 @@ El **portafolio comercial** (antes llamado "Business Manager") es la cuenta dond
 
 > **Ojo con los roles.** Ser administrador de la *página* de Facebook no es lo mismo que ser administrador del *portafolio*. Necesitas ambos. Y tiene que ser una persona real de tu empresa que siga estando ahí dentro de un año: si esa cuenta se cierra, se caen los canales.
 
+**Si el negocio no lo tiene creado**, la guía que se le entrega es esta: [cómo crear el Facebook Business Manager / Portafolio](https://www.youtube.com/watch?v=CcdGYXw-k6w). No hace falta verla completa, solo dos tramos — **1:26–5:00** crea el portafolio y **8:08–9:30** agrega la página de Facebook. Es el mismo enlace y los mismos tramos que aparecen en SL-ONB-003 y SL-ONB-004, y está también en el runbook de canales (`docs/integraciones/CANALES_DE_CHATWOOT.md` §4.4).
+
 ### 11.6.1 WhatsApp *(lo conectas tú)*
 
-WhatsApp se conecta desde el módulo Integraciones con la **API de WhatsApp Cloud** de Meta, llenando un formulario con los 4 datos de abajo. La tarjeta de WhatsApp trae su **«Ver guía paso a paso»**.
+Con el portafolio ya creado, **el WhatsApp API no lo arma el negocio**. El botón «Conectar» de la tarjeta de WhatsApp abre la conexión directa: el cliente inicia sesión con su Facebook, elige su portafolio y agrega el número, y la aplicación en Meta for Developers **se crea sola** en ese mismo flujo. No entra a Meta for Developers, no crea ninguna app y no genera tokens a mano. Lo único que tiene que resolver antes de la sesión es **cuál número va a usar**, porque queda dedicado al asistente. La tarjeta trae su **«Ver guía paso a paso»**.
 
 **Requisitos del número de teléfono.** Estos los pone Meta y no tienen excepción:
 
@@ -710,7 +751,7 @@ WhatsApp se conecta desde el módulo Integraciones con la **API de WhatsApp Clou
 
 **Además del número, necesitas su nombre para mostrar.** Es el nombre que ven tus clientes. Meta lo revisa y lo rechaza si no coincide con tu marca real, así que usa el nombre comercial de tu negocio, no un eslogan ni algo genérico.
 
-**Los 4 datos que te pedirá la plataforma:**
+**La vía manual: solo si el negocio ya tiene su propia aplicación de Meta.** La tarjeta conserva un enlace al formulario manual de la API de WhatsApp Cloud, con su propio enlace aparte del botón principal. No es la recomendada y solo tiene sentido si el cliente ya trabajaba así. Ahí sí se piden 4 datos:
 
 | Campo en SimpliaLeads | Qué es | Tu valor |
 |---|---|---|
@@ -719,7 +760,7 @@ WhatsApp se conecta desde el módulo Integraciones con la **API de WhatsApp Clou
 | **Business Account ID (WABA)** | El identificador de tu cuenta de WhatsApp Business | |
 | **Token permanente** | El token de un **usuario de sistema** de tu portafolio | |
 
-> **El token tiene que ser permanente, no temporal.** Los tokens de prueba que Meta muestra por defecto **caducan a las 24 horas** y tu WhatsApp dejaría de funcionar al día siguiente. Se genera creando un *usuario de sistema* en la configuración de tu portafolio comercial, asignándole tu WABA y pidiendo un token sin caducidad.
+> **Por esa vía, el token tiene que ser permanente, no temporal.** Los tokens de prueba que Meta muestra por defecto **caducan a las 24 horas** y tu WhatsApp dejaría de funcionar al día siguiente. Se genera creando un *usuario de sistema* en la configuración de tu portafolio comercial, asignándole tu WABA y pidiendo un token sin caducidad. Por la conexión directa no hace falta nada de esto.
 
 **Guía oficial:** [Chatwoot — How to setup a WhatsApp channel](https://www.chatwoot.com/hc/user-guide/articles/1677832735-how-to-setup-a-whats_app-channel) · [Chatwoot — flujo manual paso a paso](https://www.chatwoot.com/hc/user-guide/articles/1756799850-how-to-setup-a-whats_app-channel-manual-flow) · [Meta — requisitos de números de teléfono](https://developers.facebook.com/docs/whatsapp/phone-numbers)
 
@@ -728,9 +769,8 @@ WhatsApp se conecta desde el módulo Integraciones con la **API de WhatsApp Clou
 | ☐ | Número elegido y liberado de WhatsApp / de otro CRM |
 | ☐ | El número puede recibir SMS o llamada |
 | ☐ | Nombre para mostrar decidido |
-| ☐ | Cuenta de WhatsApp Business (WABA) creada en el portafolio |
-| ☐ | Usuario de sistema creado y token permanente generado |
-| ☐ | Phone Number ID y Business Account ID anotados |
+| ☐ | La persona administradora del portafolio disponible para autorizar la conexión |
+| ☐ | *Solo por la vía manual:* usuario de sistema con token permanente, más el Phone Number ID y el Business Account ID |
 
 ### 11.6.2 Facebook Messenger *(lo conectas tú)*
 
@@ -820,7 +860,7 @@ Revísala antes de T-3. Es la misma lista que usa tu ejecutivo para confirmar o 
 | 18 | Cuenta de OpenAI con saldo y secret key | **Sí** | Ambos | | ☐ | |
 | 19 | Los 3 correos de notificación definidos | **Sí** | Ambos | | ☐ | |
 | 20 | Portafolio comercial de Meta con la página y el Instagram vinculados | **Sí** *(si usas canales de Meta)* | Ambos | | ☐ | |
-| 21 | Número de WhatsApp liberado, con token permanente y sus 2 IDs | **Sí** *(si usas WhatsApp)* | Ambos | | ☐ | |
+| 21 | Número de WhatsApp liberado y nombre para mostrar decidido (la app de Meta la crea la conexión directa) | **Sí** *(si usas WhatsApp)* | Ambos | | ☐ | |
 | 22 | Administrador de la página disponible para autorizar Facebook e Instagram | **Sí** *(si los usas)* | Ambos | | ☐ | |
 | 23 | Meta Ads y CAPI (si anuncias en Meta) | No | Ambos | | ☐ | |
 | 24 | Participantes confirmados para la sesión de 2 horas | **Sí** | Ambos | | ☐ | |
@@ -869,6 +909,8 @@ Los canales de conversación (WhatsApp, Telegram, Facebook, Instagram y TikTok, 
 **Las dos primeras (elige una) y la de OpenAI son las importantes.** Revísalas apenas recibas este kit: es la cuenta de correo/calendario (Google *o* Microsoft 365, no hace falta ver los dos si ya sabes cuál usarás) y la de OpenAI, que tienen que estar creadas antes de la sesión y son las que más tiempo toman.
 
 Las últimas dos solo aplican si haces publicidad en Meta. Si no anuncias, sáltatelos: no bloquean nada y se pueden configurar después desde el módulo Integraciones.
+
+**Si quieres todos los videos en una sola página**, usa la versión interactiva de este kit (§0.6): trae embebidos los videos de integraciones y los del panel, sin tener que entrar a la plataforma.
 
 **Para el resto de las secciones**, cada pantalla de la plataforma tiene su clip en «Ver un ejemplo» y el botón «¿Te ayudo?». Lo que necesitas preparar está escrito en este documento, y en la sesión te guiamos paso a paso. Si al leer alguna sección te queda una duda, anótala y la resolvemos ahí.
 

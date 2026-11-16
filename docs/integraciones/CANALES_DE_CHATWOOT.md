@@ -3,8 +3,8 @@
 | Campo | Valor |
 |-------|-------|
 | Estado | Implementado y desplegado en producción |
-| Versión | 4.3 |
-| Fecha | 13 de octubre de 2026 |
+| Versión | 4.4 |
+| Fecha | 16 de noviembre de 2026 |
 | Responsable | Simplia — Producto y Tecnología |
 | Audiencia | Producto, Soporte/Operaciones, Desarrollo |
 | Decisión de producto | `docs/business/SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` (hoy es autoservicio, sin ticket: ver §0) |
@@ -29,6 +29,7 @@ Módulo cliente en `/integraciones` (sidebar, solo `company_owner` / `company_ad
 | 4.1 | 2026-10-13 | Los mismos campos (correo + password/clave de Platform API) ahora también se piden en la primera activación (`/admin` → Empresas → Activaciones → "Chatwoot y OpenAI", opcional, no bloquea activar), no solo al reconectar un negocio ya activo — con la explicación completa de qué es la clave de Platform API y dónde conseguirla en ambos lugares. |
 | 4.2 | 2026-10-13 | Dos bugs reales encontrados probando en vivo contra Test 3 (self-hosted → Cloud), corregidos el mismo día. (1) Cambiar de conexión dejaba vivos el correo y el secreto (password/clave de Platform API) de la conexión ANTERIOR, apuntando a una cuenta que puede ya no existir — `saveChatwootCredentialsForOrg` los limpia ahora siempre que detecta `connectionChanged`. (2) `chatwoot_base_url` puede guardar literalmente `"https://app.chatwoot.com"` para una conexión Cloud (no `NULL`) — ningún código debe derivar self-hosted-ness de `Boolean(chatwoot_base_url)`; `getStatusForOrg` expone ahora un campo `isSelfHosted` correcto (vía `isSelfHostedChatwootInstance()`) que el frontend consume en vez de re-derivarlo, cerrando una mala clasificación real que mostraba los controles de self-hosted para un negocio ya en Cloud. **Decisión explícita de producto, probada en vivo el mismo día**: el correo/password de Cloud SÍ se muestran al negocio (campos para copiar/pegar en el diálogo) cuando Chatwoot reta el login en un navegador nuevo — ver §2.2. |
 | **4.3** | **2026-10-13** | **`delete_channel` deja de exigir fila de procedencia.** Decisión explícita del negocio: se puede eliminar desde `/integraciones` CUALQUIER bandeja que aparezca listada, sin excepción — incluido el WhatsApp que Simplia provisiona a mano en Chatwoot (antes protegido a propósito contra borrado accidental). `reconnect_channel` sigue exigiendo procedencia (solo renueva credenciales de canales que SimpliaLeads sabe recrear); eso no cambió. |
+| 4.4 | 2026-11-16 | §4.4 documenta el **paso cero del negocio**: su portafolio comercial de Meta (Business Manager) tiene que existir antes de conectar cualquier canal de Meta, con la guía en video que se le entrega (tramos 1:26–5:00 y 8:08–9:30) y el detalle de qué roles hacen falta. Se deja escrito, además, que con el portafolio listo el Embedded Signup **crea la app de Meta for Developers por sí solo** y el cliente únicamente agrega el número: nada de tokens ni IDs a mano, que es solo la vía manual de §4.1. Es lo que afirman ahora los dos entregables de arranque (SL-ONB-003 y SL-ONB-004). |
 
 ---
 
@@ -158,6 +159,10 @@ Nada que preparar del lado de datos — el negocio solo necesita iniciar sesión
 - **Instagram**: cuenta profesional (empresa o creador), vinculada a una página de Facebook.
 - **TikTok**: cuenta de empresa con mensajería habilitada. Canal en **Beta** en Chatwoot.
 - **WhatsApp Embedded Signup**: WABA existente o flujo para crearlo durante el propio Embedded Signup.
+
+**Paso cero del negocio: su portafolio comercial de Meta** (el antiguo Business Manager, `business.facebook.com`). No es un requisito del código ni de Chatwoot, pero sin él los canales de Meta no se pueden conectar, y es donde más se traban los negocios en el arranque. Hace falta: el portafolio creado con el cliente como **administrador** (ser admin de la página no alcanza), la página de Facebook **dentro** del portafolio, el Instagram vinculado a esa página y en modo profesional, y la verificación del negocio iniciada (Meta la exige para levantar los límites de envío de WhatsApp y tarda días). Guía que se le entrega cuando no lo tiene creado: <https://www.youtube.com/watch?v=CcdGYXw-k6w> — tramos **1:26–5:00** (crear el portafolio) y **8:08–9:30** (agregar la página de Facebook). Está enlazada así en SL-ONB-003 y SL-ONB-004.
+
+**Con el portafolio listo, el negocio no arma nada en Meta for Developers.** El Embedded Signup crea la aplicación de Meta por sí solo: el cliente inicia sesión con su Facebook, elige su portafolio y agrega el número. Ni app, ni token permanente, ni Phone Number ID a mano — eso es solo la vía manual de §4.1, para quien ya traía su propia app. Es el mensaje que se le da al cliente antes del arranque.
 
 ---
 

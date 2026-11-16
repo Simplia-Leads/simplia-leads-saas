@@ -1,0 +1,805 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onboarding - Simplia Leads</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
+
+  :root{
+    color-scheme:light;
+    --bg:#F5F5F8; --surface:#FFFFFF; --surface-2:#FBFBFE; --surface-sunken:#F0F0F6;
+    --navy-900:#000B3A; --navy-800:#071D4F;
+    --violet:#773AFB; --violet-2:#8F64F4; --violet-tint:#F1ECFE;
+    --border:#DFDDED; --border-soft:#E9E7F2;
+    --text:#1C2140; --text-muted:#5F6F8C; --text-faint:#8A93AC;
+    --success:#187A54; --success-bg:#E6F5EE; --success-border:#BFE3D2;
+    --warning:#8A5A12; --warning-bg:#FBF0DD; --warning-border:#EFD8A6;
+    --danger:#A11857; --danger-bg:#FCEAF1; --danger-border:#F0C4D8;
+    --info:#1B4C9B; --info-bg:#EAF1FD; --info-border:#C3D6F6;
+    --shadow-card:0 1px 2px rgba(7,29,79,.04), 0 8px 24px -12px rgba(7,29,79,.14);
+    --shadow-pop:0 12px 32px -8px rgba(7,29,79,.28);
+    --focus-ring:0 0 0 3px rgba(119,58,251,.35);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      color-scheme:dark;
+      --bg:#080D24; --surface:#111832; --surface-2:#161F3E; --surface-sunken:#0C1230;
+      --navy-900:#04081C; --navy-800:#0A1230;
+      --violet:#9B7BFF; --violet-2:#B39DFF; --violet-tint:#1C1A44;
+      --border:#28305A; --border-soft:#212948;
+      --text:#EEF0FB; --text-muted:#A6AFD1; --text-faint:#7B84A8;
+      --success:#4ADE9C; --success-bg:#0F2B24; --success-border:#1E5240;
+      --warning:#F2C368; --warning-bg:#2E2410; --warning-border:#5A461C;
+      --danger:#F293BC; --danger-bg:#301524; --danger-border:#5C2A44;
+      --info:#9EC0F5; --info-bg:#101D3C; --info-border:#27406E;
+      --shadow-card:0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.5);
+      --shadow-pop:0 16px 40px -10px rgba(0,0,0,.6);
+    }
+  }
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --bg:#080D24; --surface:#111832; --surface-2:#161F3E; --surface-sunken:#0C1230;
+    --navy-900:#04081C; --navy-800:#0A1230;
+    --violet:#9B7BFF; --violet-2:#B39DFF; --violet-tint:#1C1A44;
+    --border:#28305A; --border-soft:#212948;
+    --text:#EEF0FB; --text-muted:#A6AFD1; --text-faint:#7B84A8;
+    --success:#4ADE9C; --success-bg:#0F2B24; --success-border:#1E5240;
+    --warning:#F2C368; --warning-bg:#2E2410; --warning-border:#5A461C;
+    --danger:#F293BC; --danger-bg:#301524; --danger-border:#5C2A44;
+    --info:#9EC0F5; --info-bg:#101D3C; --info-border:#27406E;
+    --shadow-card:0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.5);
+    --shadow-pop:0 16px 40px -10px rgba(0,0,0,.6);
+  }
+
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; scroll-behavior:smooth; }
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-size:15px; line-height:1.55; -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,h4{ font-family:'Sora','IBM Plex Sans',sans-serif; text-wrap:balance; margin:0; color:var(--text); }
+  code,.mono{ font-family:'IBM Plex Mono',ui-monospace,monospace; font-variant-numeric:tabular-nums; }
+  a{ color:var(--violet); }
+  video{ max-width:100%; }
+
+  .page{ max-width:940px; margin:0 auto; padding-bottom:80px; }
+  .wrap{ padding:0 32px; }
+
+  .hero{
+    background:
+      radial-gradient(120% 160% at 12% -10%, rgba(143,100,244,.35), transparent 55%),
+      linear-gradient(160deg, var(--navy-800), var(--navy-900));
+    padding:40px 32px 104px; position:relative; overflow:hidden;
+  }
+  .hero::after{
+    content:""; position:absolute; inset:0;
+    background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);
+    background-size:34px 34px; mask-image:linear-gradient(180deg,black,transparent 85%); pointer-events:none;
+  }
+  .hero-inner{ position:relative; max-width:660px; }
+  .brand-badge{
+    display:inline-flex; align-items:center; gap:8px; color:#C9B8FF; font-family:'IBM Plex Mono',monospace;
+    font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; margin-bottom:18px;
+  }
+  .brand-badge .sq{ width:9px; height:9px; border-radius:2.5px; background:var(--violet-2); }
+  .hero h1{ color:#fff; font-size:clamp(28px,4.4vw,38px); font-weight:800; line-height:1.14; letter-spacing:-.01em; }
+  .hero p{ color:#C4CBEA; font-size:16px; margin:16px 0 0; max-width:56ch; }
+  .hero-facts{ display:flex; flex-wrap:wrap; gap:8px; margin-top:22px; }
+  .hero-fact{
+    display:inline-flex; align-items:center; gap:7px; background:rgba(255,255,255,.1);
+    border:1px solid rgba(255,255,255,.16); color:#E6E9F8; border-radius:99px; padding:6px 13px;
+    font-size:12.5px; font-weight:600;
+  }
+
+  .progress-card{
+    background:var(--surface); border:1px solid var(--border); border-radius:20px; box-shadow:var(--shadow-pop);
+    margin:-72px 32px 0; padding:24px 26px 20px; position:relative; display:flex; gap:22px; align-items:flex-start; flex-wrap:wrap;
+  }
+  .ring-wrap{ flex:none; position:relative; width:80px; height:80px; }
+  .ring-wrap svg{ width:80px; height:80px; transform:rotate(-90deg); }
+  .ring-track{ fill:none; stroke:var(--border-soft); stroke-width:8; }
+  .ring-fill{ fill:none; stroke:var(--violet); stroke-width:8; stroke-linecap:round; transition:stroke-dasharray .4s ease; }
+  .ring-pct{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:17px; }
+  .progress-main{ flex:1 1 300px; min-width:250px; }
+  .progress-main h2{ font-size:16px; font-weight:700; }
+  .progress-count{ color:var(--text-muted); font-size:13.5px; margin-top:3px; }
+  .progress-bar-track{ margin-top:12px; height:7px; border-radius:99px; background:var(--surface-sunken); overflow:hidden; }
+  .progress-bar-fill{ height:100%; border-radius:99px; background:linear-gradient(90deg,var(--violet),var(--violet-2)); width:0%; transition:width .4s ease; }
+  .progress-note{ font-size:12px; color:var(--text-faint); margin-top:12px; padding-top:12px; border-top:1px solid var(--border-soft); }
+
+  .block{ margin-top:40px; }
+  .block-eyebrow{ color:var(--violet); font-size:11.5px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
+  .block h2{ font-size:22px; font-weight:700; margin-top:4px; }
+  .block > p{ color:var(--text-muted); font-size:14.5px; margin:8px 0 0; max-width:72ch; }
+
+  .how-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(228px,1fr)); gap:12px; margin-top:16px; }
+  .how-card{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:15px 16px; box-shadow:var(--shadow-card); }
+  .how-n{ width:24px; height:24px; border-radius:7px; background:var(--navy-800); color:#fff;
+    font-family:'IBM Plex Mono',monospace; font-size:12px; font-weight:600;
+    display:flex; align-items:center; justify-content:center; margin-bottom:9px; }
+  .how-card h3{ font-size:13.5px; font-weight:700; }
+  .how-card p{ font-size:12.5px; color:var(--text-muted); margin:5px 0 0; }
+
+  .auto-box{ background:var(--success-bg); border:1px solid var(--success-border); border-radius:14px; padding:16px 18px; margin-top:16px; }
+  .auto-box h3{ font-size:14px; font-weight:700; color:var(--success); }
+  .auto-box p{ font-size:13px; color:var(--success); opacity:.92; margin:7px 0 0; }
+  .auto-list{ display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
+  .auto-chip{ font-size:12px; font-weight:600; color:var(--success); background:rgba(255,255,255,.55);
+    border:1px solid var(--success-border); border-radius:99px; padding:4px 11px; }
+  :root[data-theme="dark"] .auto-chip{ background:rgba(255,255,255,.07); }
+  @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .auto-chip{ background:rgba(255,255,255,.07); } }
+
+  .group{ margin-top:42px; scroll-margin-top:12px; }
+  .group-head{ display:flex; gap:14px; align-items:flex-start; }
+  .group-num{ flex:none; width:36px; height:36px; border-radius:11px; background:var(--navy-800); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-family:'Sora',sans-serif; font-weight:700; font-size:15px; }
+  .group-titles{ flex:1; min-width:0; }
+  .group-titles h2{ font-size:20px; font-weight:700; }
+  .group-titles p{ color:var(--text-muted); font-size:13.5px; margin:6px 0 0; max-width:66ch; }
+  .group-count{ flex:none; font-family:'IBM Plex Mono',monospace; font-size:12.5px; font-weight:600; color:var(--text-muted);
+    background:var(--surface-sunken); border:1px solid var(--border-soft); border-radius:99px; padding:5px 11px; }
+
+  .card{
+    background:var(--surface); border:1px solid var(--border); border-radius:15px; box-shadow:var(--shadow-card);
+    padding:18px 20px; margin-top:14px;
+  }
+  .card.done{ border-color:var(--success-border); background:var(--success-bg); }
+  .card-head{ display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; }
+  .card-check{ flex:none; width:20px; height:20px; margin-top:2px; accent-color:var(--success); cursor:pointer; }
+  .card-check:focus-visible{ outline:none; box-shadow:var(--focus-ring); border-radius:4px; }
+  .card-titles{ flex:1 1 220px; min-width:0; }
+  .card-titles h3{ font-size:16px; font-weight:700; }
+  .card-titles label{ cursor:pointer; }
+  .card-badges{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .req-badge{
+    display:inline-flex; align-items:center; font-family:'IBM Plex Mono',monospace; font-size:10px; font-weight:600;
+    letter-spacing:.04em; text-transform:uppercase; padding:2px 7px; border-radius:99px; white-space:nowrap; flex:none;
+  }
+  .b-required{ background:var(--danger-bg); color:var(--danger); border:1px solid var(--danger-border); }
+  .b-recommended{ background:var(--warning-bg); color:var(--warning); border:1px solid var(--warning-border); }
+  .b-optional{ background:var(--violet-tint); color:var(--violet); border:1px solid transparent; }
+  .b-cond{ background:var(--info-bg); color:var(--info); border:1px solid var(--info-border); }
+  :root[data-theme="dark"] .b-optional{ color:#DCD3FF; }
+  @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .b-optional{ color:#DCD3FF; } }
+
+  .card-what{ font-size:13.5px; color:var(--text); margin:12px 0 0; }
+  .need{ margin-top:13px; background:var(--surface-2); border:1px solid var(--border-soft); border-radius:11px; padding:12px 14px; }
+  .card.done .need{ background:rgba(255,255,255,.5); }
+  :root[data-theme="dark"] .card.done .need{ background:rgba(255,255,255,.05); }
+  @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .card.done .need{ background:rgba(255,255,255,.05); } }
+  .need-label{ font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--text-faint); margin-bottom:7px; }
+  .need ul{ margin:0; padding-left:18px; }
+  .need li{ font-size:13px; color:var(--text-muted); margin:5px 0; }
+  .need li strong{ color:var(--text); font-weight:600; }
+  .need li code{ background:var(--surface-sunken); border:1px solid var(--border-soft); border-radius:5px; padding:1px 5px; font-size:12px; }
+
+  .tip{ font-size:12.5px; color:var(--text-faint); margin-top:11px; font-style:italic; }
+
+  .videos{ display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .vid-btn{
+    display:inline-flex; align-items:center; gap:8px; font-family:inherit; font-size:12.5px; font-weight:600;
+    color:#fff; background:var(--violet); border:1px solid transparent; border-radius:99px; padding:8px 15px; cursor:pointer;
+  }
+  .vid-btn:hover{ background:var(--violet-2); }
+  .vid-btn:focus-visible{ outline:none; box-shadow:var(--focus-ring); }
+  .vid-btn .play{ flex:none; width:0; height:0; border-top:4.5px solid transparent; border-bottom:4.5px solid transparent; border-left:7px solid currentColor; }
+  .vid-btn[aria-expanded="true"]{ background:var(--navy-800); }
+  .vid-stage{ flex-basis:100%; }
+  .vid-stage video{ width:100%; max-width:580px; border-radius:12px; border:1px solid var(--border); background:#000; margin-top:6px; display:block; }
+  .vid-cap{ font-size:11.5px; color:var(--text-faint); margin-top:6px; max-width:62ch; }
+
+  .dl-link{
+    display:inline-flex; align-items:center; gap:6px; margin-top:13px; font-size:12.5px; font-weight:600;
+    color:var(--violet); text-decoration:none; background:var(--violet-tint); border:1px solid transparent;
+    border-radius:99px; padding:8px 15px;
+  }
+  .dl-link:hover{ border-color:var(--violet); }
+
+  .callout{ border-radius:11px; padding:12px 14px; border:1px solid; display:flex; gap:10px; margin-top:13px; }
+  .callout .ic{ flex:none; font-weight:700; }
+  .callout .ct-title{ font-size:12.5px; font-weight:700; }
+  .callout p{ font-size:12.5px; margin:4px 0 0; line-height:1.5; opacity:.93; }
+  .callout.warning{ background:var(--warning-bg); border-color:var(--warning-border); color:var(--warning); }
+  .callout.danger{ background:var(--danger-bg); border-color:var(--danger-border); color:var(--danger); }
+  .callout.info{ background:var(--info-bg); border-color:var(--info-border); color:var(--info); }
+
+  .page-foot{ margin-top:54px; padding-top:20px; border-top:1px solid var(--border); font-size:12px; color:var(--text-faint);
+    display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+
+  @media (max-width:640px){
+    .hero{ padding:32px 20px 92px; }
+    .progress-card{ margin:-64px 16px 0; padding:20px 16px 16px; }
+    .wrap{ padding:0 20px; }
+    .card{ padding:16px 14px; }
+    .group-num{ width:30px; height:30px; font-size:13px; }
+  }
+</style>
+</head><body>
+
+<div class="page">
+
+  <div class="hero">
+    <div class="hero-inner">
+      <div class="brand-badge"><span class="sq"></span>SimpliaLeads</div>
+      <h1>Lo que vas a necesitar para configurar tu asistente</h1>
+      <p>Esto no es un formulario: <strong>no tienes que escribir nada aquí</strong>. Es la lista de los temas que vamos a tocar en tu sesión de configuración, para que llegues con la información a la mano y no tengamos que parar a buscarla. Marca lo que ya tengas resuelto.</p>
+      <div class="hero-facts">
+        <span class="hero-fact">1 sesión · 2 horas</span>
+        <span class="hero-fact">Videos guía de cada cuenta</span>
+        <span class="hero-fact">Nunca te pedimos contraseñas</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="progress-card">
+    <div class="ring-wrap">
+      <svg viewBox="0 0 80 80" aria-hidden="true">
+        <circle class="ring-track" cx="40" cy="40" r="34"></circle>
+        <circle class="ring-fill" id="ringFill" cx="40" cy="40" r="34" stroke-dasharray="0 214"></circle>
+      </svg>
+      <div class="ring-pct" id="ringPct">0%</div>
+    </div>
+    <div class="progress-main">
+      <h2>Qué tan listo llegas</h2>
+      <div class="progress-count" id="progressCount">Cargando…</div>
+      <div class="progress-bar-track"><div class="progress-bar-fill" id="progressBarFill"></div></div>
+      <div class="progress-note">Tus marcas se guardan en este navegador, solo para ti. Nada se envía a nadie.</div>
+    </div>
+  </div>
+
+  <div class="wrap">
+
+    <div class="block">
+      <div class="block-eyebrow">Cómo va a ser</div>
+      <h2>Tu configuración, en resumen</h2>
+      <div class="how-grid">
+        <div class="how-card"><div class="how-n">1</div><h3>Antes de la sesión</h3>
+          <p>Reúnes la información de esta lista y creas las cuentas que te pedimos. Eso es todo lo que hay que hacer por adelantado.</p></div>
+        <div class="how-card"><div class="how-n">2</div><h3>En la sesión, 2 horas</h3>
+          <p>Por videollamada con pantalla compartida: tú llenas tu configuración paso a paso y nosotros te guiamos. Si llegas con esto listo, alcanza de sobra.</p></div>
+        <div class="how-card"><div class="how-n">3</div><h3>Después</h3>
+          <p>Tu asistente queda atendiendo, y todo lo que configuraste lo puedes cambiar tú mismo desde tu panel cuando quieras.</p></div>
+      </div>
+      <div class="callout danger">
+        <div class="ic">!</div>
+        <div><div class="ct-title">Nunca te vamos a pedir una contraseña ni una clave por mensaje</div>
+        <p>Las claves (la de OpenAI, los secretos de Google o de Microsoft, los tokens de Meta) las pegas tú, en tu pantalla, dentro de la plataforma y durante la sesión. Simplia nunca te las pedirá por correo, por WhatsApp ni en un Excel: si alguien lo hace, no es Simplia.</p></div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="block-eyebrow">Buena noticia</div>
+      <h2>Lo que NO tienes que preparar</h2>
+      <div class="auto-box">
+        <h3>Esto lo saca el sistema solo, leyendo tu página web y tus redes</h3>
+        <p>Tú solo lo revisas y lo corriges en la sesión. Todo lo que aparece más abajo es justamente lo que <strong>no</strong> se puede deducir de internet: por eso te lo pedimos a ti.</p>
+        <div class="auto-list" id="autoList"></div>
+      </div>
+    </div>
+
+    <div id="groups"></div>
+
+    <div class="page-foot">
+      <span>SL-ONB-004 · v1.0 — SimpliaLeads</span>
+      <span id="lastUpdatedFoot"></span>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var STORAGE_KEY = 'simplialeads-que-necesitas-v1';
+
+  /**
+   * Cada video vive en dos sitios. Publicado como artifact, el visor solo
+   * sirve medios de su propio origen, así que se usa la copia subida al
+   * artifact (`/_blob/...`). Abierto como archivo suelto —la copia del
+   * repo— esa ruta no existe y se usa la pública de R2, que es la misma
+   * que ve el cliente dentro de la plataforma. Si una falla, se prueba la
+   * otra.
+   */
+  var V = 'https://videos.simpliaconsulting.com/guias/v1/';
+  var IN_VIEWER = (location.protocol !== 'file:');
+
+  var AUTO_FOUND = [
+    'Razón social y eslogan','Misión y visión','Industria','Servicios publicados','Beneficios y diferenciadores',
+    'Garantías','El tono que ya usas','Preguntas frecuentes publicadas','Ubicaciones visibles','Horarios publicados',
+    'Teléfonos y correos públicos','Políticas y términos publicados'
+  ];
+
+  var BADGES = {
+    required:    ['Obligatorio','b-required'],
+    recommended: ['Recomendado','b-recommended'],
+    optional:    ['Opcional','b-optional'],
+    citas:       ['Solo citas','b-cond'],
+    reuniones:   ['Solo reuniones','b-cond'],
+    meta:        ['Solo si anuncias en Meta','b-cond'],
+    canal:       ['Solo si usas ese canal','b-cond'],
+    ec:          ['Solo fuera de Ecuador','b-cond']
+  };
+
+  var GROUPS = [
+    {
+      id:'g-decisiones', num:1, eyebrow:'Bloque 1', title:'Las decisiones que tienes que tomar',
+      summary:'Son tres, y conviene hablarlas con tu equipo antes. En la sesión se configuran en minutos, pero decidirlas en caliente es lo que más atrasa.',
+      items:[
+        { id:'d-objetivo', badge:'required', title:'¿Citas presenciales o reuniones online?',
+          what:'Es la primera decisión y condiciona todo lo demás: si configuras sedes o un horario único, qué datos se le piden al cliente y si hace falta conectar un calendario.',
+          need:[
+            '<strong>Citas:</strong> el cliente va a un lugar tuyo (sede, agencia, consultorio, taller). Configuras una o varias sedes, cada una con su horario.',
+            '<strong>Reuniones:</strong> encuentros virtuales, con enlace automático de Google Meet o de Microsoft Teams. Un horario semanal único, y el correo y la ciudad del cliente pasan a ser obligatorios.',
+            'Un asistente atiende <strong>un solo objetivo</strong>. Si necesitas los dos flujos por separado, es un segundo negocio con su propia suscripción.'
+          ],
+          tip:'Se puede cambiar después, pero obliga a rehacer sedes, agenda y datos del cliente. Decídelo con calma ahora. Si eliges reuniones, confírmalo con tu ejecutivo: tiene condiciones comerciales propias.' },
+
+        { id:'d-preguntas', badge:'optional', title:'¿Quieres que pregunte algo antes de agendar?',
+          what:'Son las preguntas filtro: lo que tu asistente pregunta <strong>antes</strong> de ofrecer la cita, para entender qué busca el cliente. La respuesta queda guardada y llega hasta la ficha del lead, así tu equipo sabe de qué se trata antes de atender. También sirven para no agendar a quien no calificas.',
+          need:[
+            'Decidir si las quieres o prefieres que agende directo. <strong>Las dos respuestas son válidas.</strong>',
+            'Si las quieres: traer pensadas <strong>2 o 3 preguntas</strong> con sus opciones de respuesta.',
+            'Para cada opción, qué debería pasar: seguir con otra pregunta, pasar a agendar, o no ofrecerle agenda.',
+            'Te sirven sobre todo si vendes cosas muy distintas entre sí, si hay clientes que no calificas, o si tu equipo pierde la primera llamada averiguando lo básico.'
+          ],
+          tip:'Empieza con 2 o 3. Un árbol largo hace que la conversación se sienta como un interrogatorio, y siempre puedes ampliarlo después desde tu panel.' },
+
+        { id:'d-tono', badge:'required', title:'¿Cómo quieres que escriba?',
+          what:'El estilo de los mensajes de tu asistente. En la pantalla verás el mismo mensaje escrito con cada opción, para elegir viendo el resultado.',
+          need:[
+            'Emojis moderados, sin emojis, o solo en la bienvenida y mensajes comerciales.',
+            'Una frase que describa tu tono: por ejemplo «cercano, claro y profesional, tratando de usted».'
+          ],
+          tip:'Moderado va bien en negocios de consumo; sin emojis, en servicios corporativos, legales o financieros.' }
+      ]
+    },
+
+    {
+      id:'g-negocio', num:2, eyebrow:'Bloque 2', title:'La información de tu negocio',
+      summary:'Tu asistente responde con esto y con nada más: no inventa direcciones, precios ni coberturas. El sistema propone lo que encuentre en tu web, pero tu versión es la que manda.',
+      items:[
+        { id:'n-identidad', badge:'required', title:'Identidad y propuesta comercial',
+          what:'Quién eres, qué vendes y qué te diferencia, en tus palabras.',
+          need:[
+            'Nombre comercial (el que usan tus clientes), descripción del negocio en uno o dos párrafos, industria y país.',
+            'Tu propuesta de valor en una frase concreta, centrada en el beneficio que te diferencia.',
+            'Tus 3 a 6 productos o servicios principales y tus beneficios, concretos y no adjetivos.',
+            '<strong>Tus restricciones: qué NO haces</strong> o bajo qué condiciones. Si no hay ninguna, se deja escrito «Ninguna».'
+          ],
+          tip:'Las restricciones son lo más valioso de toda la lista: son lo que evita que tu asistente prometa algo que tu operación no puede cumplir.' },
+
+        { id:'n-cliente', badge:'required', title:'Tu cliente ideal',
+          what:'A quién le vendes, qué necesita y en qué contexto. Con esto tu asistente ajusta cómo explica las cosas.',
+          need:[
+            'Una descripción breve: edad, zona, qué problema viene a resolver.',
+            'Ejemplo: «adultos de 25 a 45 años en Quito que buscan corregir su sonrisa sin brackets visibles».'
+          ] },
+
+        { id:'n-faq', badge:'required', title:'Tus preguntas frecuentes, con su respuesta',
+          what:'Son las preguntas que tu asistente va a contestar solo, sin molestar a nadie de tu equipo. <strong>Trae entre 3 y 20, cada una con la respuesta escrita.</strong>',
+          need:[
+            'La pregunta tal como la hace tu cliente, no como la escribirías en un folleto.',
+            'La respuesta completa: si tiene condiciones o excepciones, que estén ahí.',
+            'Si no las traes, el sistema intentará detectarlas de tu web, pero las tuyas siempre serán mejores.'
+          ],
+          tip:'Atajo para conseguirlas en 10 minutos: abre el WhatsApp de ventas, revisa los últimos 30 mensajes y anota las preguntas que se repiten. Esas son.' },
+
+        { id:'n-numeros', badge:'required', title:'Tus números de venta: ticket promedio, LTV y CAC',
+          what:'Con estos números tu panel mide <strong>si tu asistente y tus campañas te están dejando ganancia</strong>. Son estimaciones, no tienen que ser exactos, pero sin ellos el panel no puede decirte si el dinero que inviertes vuelve. No existen en internet: solo los tienes tú.',
+          need:[
+            '<strong>Ticket promedio:</strong> lo que gasta un cliente en UNA compra. Ventas del período ÷ número de ventas.',
+            '<strong>LTV:</strong> lo que te deja en TODA su relación contigo. Ticket × compras al año × años que dura. Si vendes una sola vez, tu LTV es igual a tu ticket: es una respuesta válida.',
+            '<strong>CAC:</strong> lo que te cuesta conseguir un cliente nuevo. (Marketing + ventas) ÷ clientes nuevos del período.',
+            'La moneda de los tres, y tu modelo de negocio (venta única, recurrente, suscripción, servicios por cita…).'
+          ],
+          tip:'Usa los últimos 3 meses y quédate con un número redondo: buscamos el orden de magnitud, no precisión contable. Esta es la causa número uno de sesiones que se atrasan, así que resuélvelo antes. En la plataforma hay un «Calcúlalo conmigo» que los estima contigo.' }
+      ]
+    },
+
+    {
+      id:'g-catalogo', num:3, eyebrow:'Bloque 3', title:'Qué vendes',
+      summary:'Para que tu asistente pueda nombrar tus productos cuando le pregunten qué vendes y, si consultan uno en concreto, responder con su descripción y su precio sin inventar nada.',
+      items:[
+        { id:'c-catalogo', badge:'recommended', title:'Tu catálogo de productos y servicios',
+          what:'Sin catálogo tu asistente agenda igual de bien, pero responde en genérico cuando le preguntan por un producto. <strong>Tienes dos caminos y puedes combinarlos:</strong> llenar nuestra plantilla, o subir el catálogo que ya tengas.',
+          need:[
+            '<strong>Opción A — la plantilla:</strong> una fila por producto. Solo son obligatorias dos columnas, <strong>Nombre</strong> y <strong>Tipo</strong> (Producto o Servicio); categoría, moneda, precio desde/hasta, nota de precio y detalle son opcionales.',
+            '<strong>Opción B — tu propio archivo:</strong> si ya tienes un catálogo o lista de precios en Excel, Word o PDF, se sube tal como está y funciona igual.',
+            'Hasta <strong>60 productos</strong> cargados como fichas; si tienes más, los 60 más vendidos y el resto dentro de un documento.',
+            'Formatos de documento: XLSX, PDF, DOCX, CSV, TXT y MD. Hasta 20 MB por archivo, 20 archivos y 50 MB en total.',
+            'Los nombres, <strong>como los dice tu cliente</strong>, no códigos internos.'
+          ],
+          link:{ text:'Abrir y descargar la plantilla de productos', href:'https://docs.google.com/spreadsheets/d/15ppfFc0Ma_QpurBcrxeYkYFBwTMOL4-2Gopz2N9T4f8/edit?usp=sharing' },
+          callout:{ tone:'warning', icon:'!', title:'Dos cosas que conviene saber antes de llenarla',
+            body:'Todo lo que quede escrito en el archivo lo aprende tu asistente: no agregues hojas con notas internas ni dejes filas de prueba, porque acabarían en las respuestas a tus clientes. Y un PDF escaneado no sirve: si no puedes seleccionar el texto con el mouse, el archivo se rechaza — envíalo en Word o Excel.' } }
+      ]
+    },
+
+    {
+      id:'g-operacion', num:4, eyebrow:'Bloque 4', title:'Dónde y cuándo atiendes',
+      summary:'Para que tu asistente no ofrezca horas imposibles ni mande a nadie a una dirección equivocada.',
+      items:[
+        { id:'o-sedes', badge:'citas', title:'Tus sedes',
+          what:'Solo si elegiste citas presenciales. Tu asistente las usa para dar la dirección correcta y ofrecer los horarios de cada una.',
+          need:[
+            'Nombre de cada sede, tal como la llaman tus clientes: «Sede Norte», «Agencia Mall del Sol».',
+            'Dirección completa: calle, ciudad y una referencia. Mientras más precisa, mejor reconoce de qué sede habla el cliente.',
+            'El <strong>horario de los 7 días</strong> de cada sede, en formato <code>09:00-18:00</code> o «Cerrado».',
+            'Opcional: el enlace de Google Maps y notas (feriados, hora de almuerzo, atención solo con cita previa).'
+          ],
+          tip:'No hace falta que escribas cómo la llama la gente («la del norte», «la que está junto al centro comercial»): eso lo aprende solo después de guardarla.' },
+
+        { id:'o-agenda-reuniones', badge:'reuniones', title:'Tu agenda de reuniones',
+          what:'Solo si elegiste reuniones online. Es el horario único con el que tu asistente ofrece espacios.',
+          need:[
+            'Tu <strong>zona horaria</strong> en formato internacional: <code>America/Guayaquil</code>, <code>Europe/Madrid</code>…',
+            'La <strong>duración</strong> de cada reunión: 15, 30, 60 o 120 minutos.',
+            'Tu horario semanal, con al menos un día con horas.'
+          ],
+          tip:'La zona horaria importa más de lo que parece: si un cliente en Quito pide las 9:00 y tu negocio está en Madrid, el sistema convierte la hora, valida contra TU horario y le responde en la hora DEL CLIENTE. Mal puesta, todas las reuniones caen a la hora equivocada.' },
+
+        { id:'o-reglas', badge:'required', title:'Tus reglas de tiempo',
+          what:'Cada cuánto empieza un espacio y cuántas personas atiendes a la misma hora.',
+          need:[
+            '<strong>Intervalo:</strong> cada 15, 30 o 60 minutos.',
+            '<strong>Cupos por horario:</strong> cuántas personas pueden tomar el mismo espacio. En citas existe «Ilimitado»; en reuniones es 1 o más.',
+            'Si no estás seguro, empieza con 30 minutos y 1 persona: se cambia después en segundos.'
+          ],
+          callout:{ tone:'info', icon:'i', title:'Lo que hoy no existe',
+            body:'No hay configuración de anticipación mínima («no agendar con menos de 2 horas») ni de espacio obligatorio entre citas. Si tu operación lo necesita, dilo en la sesión y lo registramos como pedido de producto.' } },
+
+        { id:'o-datos-lead', badge:'required', title:'Qué datos le va a pedir a tu cliente',
+          what:'Lo que tu asistente pide para confirmar la cita y para que tú puedas atender. <strong>Cada dato que pides es una oportunidad de que el cliente abandone la conversación</strong>: trae pensado el mínimo que tu equipo necesita de verdad.',
+          need:[
+            'De esta lista: nombre completo, celular, correo, identificación, edad y ciudad.',
+            'Para cada uno: si es obligatorio, y si se pide al inicio de la conversación o al momento de agendar.',
+            'Si tu negocio necesita algún dato propio (una placa, un número de póliza, un RUC), tráelo anotado.',
+            'En <strong>reuniones</strong>, el correo y la ciudad quedan activos y obligatorios y no se pueden desactivar.'
+          ],
+          tip:'En WhatsApp tu asistente no pide el teléfono, porque ya lo tiene. Si dudas, deja nombre y correo: pedir menos datos hace que más clientes terminen de agendar.' },
+
+        { id:'o-proteccion', badge:'ec', title:'Tu texto de protección de datos',
+          what:'El aviso de tratamiento de datos personales que tu asistente usa en la conversación. <strong>Si operas en Ecuador, sáltate esto</strong>: se aplica automáticamente según la LOPDP.',
+          need:[
+            'Si operas fuera de Ecuador: trae el texto de tu empresa, o la decisión de usar el que proponga el sistema y validarlo con tu abogado.',
+            'El sistema propone según tu jurisdicción: RGPD en España y la UE, Reino Unido, varios estados de Estados Unidos.'
+          ] }
+      ]
+    },
+
+    {
+      id:'g-cuentas', num:5, eyebrow:'Bloque 5', title:'Las cuentas que tienes que crear antes',
+      summary:'Este es el bloque que decide si tu activación tarda un día o dos semanas, porque son trámites con Google, Microsoft y OpenAI. Cada uno tiene su video: míralos con calma y déjalo hecho antes de la sesión. No nos envíes ninguna clave: las pegas tú, en tu pantalla, el día de la sesión.',
+      items:[
+        { id:'a-openai', badge:'required', title:'OpenAI: la inteligencia de tu asistente',
+          what:'Tu asistente conversacional funciona con una cuenta de OpenAI <strong>propia de tu negocio</strong>, para que su consumo se facture a tu nombre y tengas control y visibilidad sobre él. El resto de la inteligencia de la plataforma (el análisis de tu web, los reportes) la cubre Simplia con sus propias claves.',
+          need:[
+            'Una cuenta creada en <strong>platform.openai.com</strong>.',
+            'Un <strong>método de pago agregado y saldo cargado</strong>. Sin saldo, tu asistente no responde.',
+            'Un proyecto llamado exactamente <code>Simplia Leads - Bot</code>.',
+            'Una <strong>secret key</strong> creada dentro de ese proyecto y guardada en un lugar seguro.'
+          ],
+          tip:'OpenAI solo te muestra la clave una vez, al crearla: si la pierdes, hay que generar otra. Durante la prueba gratuita Simplia pone una clave temporal; al activar tu plan de pago, la tuya pasa a ser indispensable.',
+          video:{ label:'Ver el video guía de OpenAI', src:V+'openaikey-completo.mp4', blob:'/_blob/8fefd3236a06f423c46d18816ae7f068',
+                  cap:'El recorrido completo: crear la cuenta, cargar saldo, crear el proyecto y generar la clave.' } },
+
+        { id:'a-google', badge:'recommended', title:'Google: Gmail y Google Calendar',
+          what:'Tu asistente necesita una cuenta real <strong>desde la que enviar los correos</strong> de confirmación y, si agendas reuniones, un <strong>calendario donde crear los eventos</strong> y generar el enlace de Google Meet. SimpliaLeads no tiene correo ni calendario propios: usa el tuyo. <strong>Esta es una de dos opciones</strong>: si tu negocio vive en Microsoft, mira la siguiente y sáltate esta.',
+          need:[
+            'Una <strong>cuenta de Google de la empresa</strong> (por ejemplo <code>agenda@tuempresa.com</code>), no la personal de alguien del equipo.',
+            'Un proyecto creado en Google Cloud Console, con la <strong>Gmail API</strong> y la <strong>Google Calendar API</strong> habilitadas en ese mismo proyecto.',
+            'La pantalla de consentimiento configurada con los datos de tu empresa.',
+            'Unas credenciales de tipo <strong>ID de cliente de OAuth 2.0</strong> (aplicación web), con su Client ID y su Client Secret guardados.'
+          ],
+          tip:'Usa una cuenta de la empresa: si esa persona sale y se cierra su cuenta, tu asistente deja de agendar y de enviar correos.',
+          video:{ label:'Ver el video guía de Google Calendar y Gmail', src:V+'gcal-gmail-completo.mp4', blob:'/_blob/ee189fab8a0e22ecb005996c2fa16820',
+                  cap:'El recorrido completo en Google Cloud, hasta ver la conexión funcionando.' } },
+
+        { id:'a-microsoft', badge:'recommended', title:'Microsoft 365: Outlook y Teams',
+          what:'La otra opción, si tu negocio ya vive en Microsoft 365: los correos salen de Outlook y cada reunión se crea con su <strong>enlace de Microsoft Teams</strong> automático. No hace falta abrir una cuenta de Google solo para esto.',
+          need:[
+            'La cuenta de <strong>Microsoft 365 del negocio</strong>, con acceso de administrador.',
+            'Una aplicación registrada en el <strong>Azure Portal</strong> (App registrations), de tipo <strong>Web</strong>.',
+            'Los permisos de envío de correo (<code>Mail.Send</code>) y, si usarás reuniones, los de calendario (<code>Calendars.ReadWrite</code>).',
+            'El <strong>Tenant ID</strong>, el <strong>Application (client) ID</strong> y un <strong>Client Secret</strong> guardados.',
+            'Si vas a usar reuniones: licencia con <strong>Teams habilitado</strong> en el buzón que se va a conectar.'
+          ],
+          tip:'Microsoft solo muestra el Client Secret una vez, al crearlo. Y para producción no te quedes en el dominio ...onmicrosoft.com: la entrega final de correos necesita un dominio propio con SPF, DKIM y DMARC, o algunos correos rebotan.',
+          video:{ label:'Ver el video guía de Microsoft 365 y Teams', src:V+'azure-outlook-completo.mp4', blob:'/_blob/ececa8d77158ad4c366445419b01d37c',
+                  cap:'El recorrido completo en Azure, hasta ver la conexión funcionando.' } },
+
+        { id:'a-correos', badge:'recommended', title:'Los correos donde te vamos a avisar',
+          what:'Son los buzones a los que llegan los avisos de tu asistente. <strong>Pueden ser el mismo los tres.</strong> Si no los defines, todo va al correo del dueño de la cuenta.',
+          need:[
+            '<strong>Leads con dudas:</strong> cuando un cliente pide hablar con una persona.',
+            '<strong>Errores del asistente:</strong> cuando no pudo atender a alguien. Aquí llega también el aviso de «se agendó una cita».',
+            '<strong>Cancelaciones:</strong> cuando se cancela una cita o reunión.',
+            'Que sean correos que alguien lee todos los días, no un buzón que nadie abre.'
+          ] }
+      ]
+    },
+
+    {
+      id:'g-meta', num:6, eyebrow:'Bloque 6', title:'Si anuncias en Facebook o Instagram',
+      summary:'Opcional y solo para quien hace publicidad en Meta. Si no anuncias, sáltate este bloque entero: no bloquea nada y se puede conectar después. Ten en cuenta que todo esto vive dentro de tu portafolio comercial de Meta, el antiguo Business Manager: ese paso previo, que está explicado en el bloque 7, tiene que estar hecho primero.',
+      items:[
+        { id:'m-ads', badge:'meta', title:'Meta Ads: el rendimiento de tus campañas en tu panel',
+          what:'Trae los resultados de tus campañas de Facebook e Instagram <strong>a tu propio panel</strong>, al lado de los leads que generaron, para que no tengas que ir y venir entre dos pantallas.',
+          need:[
+            'Tu <strong>portafolio comercial de Meta</strong> ya creado, con tu cuenta publicitaria dentro. Si aún no lo tienes, <a href="https://www.youtube.com/watch?v=CcdGYXw-k6w&amp;t=86s" target="_blank" rel="noopener">esta guía en video</a> lo cubre (1:26–5:00 y 8:08–9:30).',
+            'El <strong>ID de tu cuenta publicitaria</strong>, con el formato <code>act_1234567890</code>.',
+            'Un <strong>token de larga duración</strong>, generado desde tu portafolio comercial de Meta.',
+            'Acceso de administrador a ese portafolio.'
+          ],
+          video:{ label:'Ver el video guía de Meta Ads', src:V+'metaads-completo.mp4', blob:'/_blob/210597c0cba19eff3c7e2d2dda674cee',
+                  cap:'Dónde se saca el ID de la cuenta y cómo se genera el token permanente.' } },
+
+        { id:'m-capi', badge:'meta', title:'Meta CAPI: devolverle a Meta tus conversiones reales',
+          what:'Es el camino de vuelta. Cada vez que un lead agenda, se le avisa a Meta <strong>que esa conversión ocurrió de verdad</strong>, para que optimice tus campañas con resultados de negocio y no solo con clics. Suele ser lo que más baja el costo por lead con el tiempo.',
+          need:[
+            'El <strong>Dataset ID</strong> de Conversions API.',
+            'El mismo token del punto anterior.',
+            'Tu sitio web registrado en Meta.'
+          ],
+          video:{ label:'Ver el video guía de Meta CAPI', src:V+'metacapi-completo.mp4', blob:'/_blob/172bba774a3c1d224a9895f98ac8392f',
+                  cap:'Qué es el dataset, dónde se encuentra y cómo se comprueba que lleguen los eventos.' } }
+      ]
+    },
+
+    {
+      id:'g-canales', num:7, eyebrow:'Bloque 7', title:'Por dónde te van a escribir',
+      summary:'Los canales no son parte de la configuración inicial: se conectan desde tu panel cuando quieras. Pero aquí es donde más negocios se traban, porque los requisitos los pone Meta y algunos tardan días. Y antes de hablar de WhatsApp, Facebook o Instagram hay un paso previo que tiene que estar hecho: tu portafolio comercial de Meta, el antiguo Business Manager. Si piensas usar WhatsApp, empieza por ahí cuanto antes.',
+      items:[
+        { id:'ch-meta', badge:'canal', title:'El paso cero: tu portafolio comercial de Meta (Business Manager)',
+          what:'<strong>Ten en cuenta que esto ya debe estar creado antes de conectar cualquier red social.</strong> Sin un portafolio comercial de Meta no se puede conectar WhatsApp, Facebook ni Instagram: es la cuenta donde Meta agrupa los activos de tu empresa — páginas, cuentas de Instagram, números de WhatsApp, píxeles — y se crea gratis en business.facebook.com.',
+          need:[
+            'El portafolio comercial creado, y tú con rol de <strong>administrador</strong> en él.',
+            'Tu página de Facebook <strong>dentro</strong> del portafolio.',
+            'Tu cuenta de Instagram <strong>vinculada</strong> a esa página, y en modo profesional (Empresa o Creador).',
+            'La <strong>verificación del negocio</strong> iniciada: Meta la exige para levantar los límites de envío de WhatsApp y puede tardar días.'
+          ],
+          link:{ href:'https://www.youtube.com/watch?v=CcdGYXw-k6w&t=86s',
+                 text:'Guía en video: cómo crear el Facebook Business Manager / Portafolio' },
+          callout:{ tone:'info', icon:'i', title:'Si todavía no lo tienes creado',
+            body:'Te recomendamos ver esta guía en video: <a href="https://www.youtube.com/watch?v=CcdGYXw-k6w&amp;t=86s" target="_blank" rel="noopener">cómo crear el Facebook Business Manager / Portafolio</a>. No hace falta verla completa, solo dos tramos: del <strong>1:26 al 5:00</strong> se crea el portafolio, y del <strong>8:08 al 9:30</strong> se agrega la página de Facebook. Con esos dos tramos quedas listo para todo lo que sigue.' },
+          tip:'Ser administrador de la página NO es lo mismo que serlo del portafolio: necesitas los dos. Y en Instagram hay que activar el acceso a los mensajes desde herramientas externas, o la conexión se completa pero no llega ni un solo mensaje.' },
+
+        { id:'ch-whatsapp', badge:'canal', title:'WhatsApp: solo el número (la API se crea sola)',
+          what:'Con el portafolio ya creado, el WhatsApp API <strong>no lo tienes que armar tú</strong>. Se conecta desde la plataforma con la integración directa: inicias sesión con tu Facebook, eliges tu portafolio, agregas el número y la aplicación en Meta for Developers se crea sola. No entras a Meta for Developers, no creas ninguna app y no generas tokens a mano. Lo único que tienes que decidir de antemano es <strong>cuál número vas a usar</strong>, porque queda dedicado al asistente.',
+          need:[
+            'Un número que <strong>no esté en uso</strong> en WhatsApp ni en WhatsApp Business, ni conectado a otro CRM.',
+            'Que pueda recibir un SMS o una llamada de verificación, para confirmarlo durante la conexión.',
+            'El <strong>nombre para mostrar</strong> que verán tus clientes: Meta lo revisa y lo rechaza si no coincide con tu marca real.',
+            'La persona administradora del portafolio disponible unos 10 minutos, para iniciar sesión y autorizar.'
+          ],
+          tip:'Existe además una vía manual, para quien ya tenga su propia aplicación de Meta: ahí se pegan a mano el token permanente, el Phone Number ID y el Business Account ID. No es la recomendada, y solo tiene sentido si ya trabajabas así.',
+          callout:{ tone:'warning', icon:'!', title:'La decisión que más duele',
+            body:'Si el número que quieres usar hoy tiene WhatsApp Business en un celular, hay que borrar esa cuenta antes, y se pierde ese historial de chats. Casi siempre conviene un número nuevo, exclusivo para el asistente, en vez del que tu equipo usa a diario. Y si eliges la vía manual, el token tiene que ser permanente y de un usuario de sistema: los de prueba caducan en 24 horas y tu WhatsApp dejaría de funcionar al día siguiente.' } },
+
+        { id:'ch-otros', badge:'canal', title:'Telegram, el chat de tu web, Facebook, Instagram y TikTok',
+          what:'Los demás canales son bastante más simples que WhatsApp.',
+          need:[
+            '<strong>Telegram:</strong> se crea un bot escribiéndole a <code>@BotFather</code> dentro de Telegram. Toma 2 minutos.',
+            '<strong>Chat en tu web:</strong> solo tu dirección web y poder pegar un código en ella, o que tu equipo de sistemas lo haga.',
+            '<strong>Facebook, Instagram y TikTok:</strong> la persona administradora disponible unos 10 minutos para autorizar, aceptando todos los permisos de la lista.',
+            'En la <strong>prueba gratuita</strong> solo se puede conectar Telegram, y un único canal. El resto se habilita al activar tu plan.'
+          ],
+          tip:'Si se desmarca alguno de los permisos durante la autorización, el canal queda a medias y hay que rehacerlo.' }
+      ]
+    },
+
+    {
+      id:'g-equipo', num:8, eyebrow:'Bloque 8', title:'Tu equipo y la sesión',
+      summary:'Lo último, y lo más fácil de olvidar.',
+      items:[
+        { id:'e-roles', badge:'required', title:'Quiénes van a estar en la sesión',
+          what:'En las dos horas se <strong>decide</strong>, se <strong>describe la operación</strong> y se <strong>pegan credenciales</strong>. Hacen falta tres roles cubiertos, aunque sean dos personas o incluso una.',
+          need:[
+            '<strong>Quien decide:</strong> dueño, gerente o director comercial.',
+            '<strong>Quien conoce la operación:</strong> jefe comercial, de agenda o de recepción. Sabe los horarios reales y qué preguntan los clientes.',
+            '<strong>Quien tiene el acceso técnico:</strong> administra Google o Microsoft 365, OpenAI y Meta.'
+          ],
+          tip:'Si falta quien tiene el acceso técnico, la parte de conexión queda a medias y hay que agendar una segunda sesión.' },
+
+        { id:'e-panel', badge:'optional', title:'Quién va a usar el panel después',
+          what:'Tu equipo entra al panel con permisos distintos, y los leads se pueden repartir entre tus asesores <strong>por producto</strong>: cada lead llega solo a quien le corresponde, al que menos leads abiertos tenga. No hace falta decidirlo antes, pero ayuda llegar pensándolo.',
+          need:[
+            'Quiénes de tu equipo van a entrar, con su nombre y su correo.',
+            'Qué debería ver cada uno: todo el negocio, solo la configuración del asistente, solo su seguimiento, o solo lectura.',
+            'Si tienes varios asesores: cómo quieres repartir los leads entre ellos.'
+          ] },
+
+        { id:'e-dudas', badge:'optional', title:'Tus dudas, anotadas',
+          what:'Todo lo que te haya quedado en el aire al leer esta lista.',
+          need:[
+            'Particularidades de tu operación que no viste reflejadas aquí.',
+            'Algo que tu asistente nunca debería decir.',
+            '2 o 3 casos reales a la mano, para practicar en vivo durante la sesión.'
+          ],
+          tip:'Escríbelas ahora, mientras las tienes frescas: en la sesión se olvidan.' }
+      ]
+    }
+  ];
+
+  /* ---------------- render ---------------- */
+
+  function esc(s){
+    return String(s == null ? '' : s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  // Authored copy carries <strong>/<code>; never viewer input.
+  function rich(s){ return String(s == null ? '' : s); }
+
+  function badge(k){
+    var b = BADGES[k];
+    return b ? '<span class="req-badge ' + b[1] + '">' + esc(b[0]) + '</span>' : '';
+  }
+
+  var ALL = [];
+  GROUPS.forEach(function(g){ g.items.forEach(function(i){ ALL.push(i.id); }); });
+
+  var state = {};
+  ALL.forEach(function(id){ state[id] = false; });
+
+  function renderAuto(){
+    document.getElementById('autoList').innerHTML = AUTO_FOUND.map(function(a){
+      return '<span class="auto-chip">' + esc(a) + '</span>';
+    }).join('');
+  }
+
+  function renderGroups(){
+    var html = '';
+    GROUPS.forEach(function(g){
+      html += '<div class="group" id="' + g.id + '"><div class="group-head"><div class="group-num">' + g.num + '</div>'
+           +  '<div class="group-titles"><div class="block-eyebrow">' + esc(g.eyebrow) + '</div>'
+           +  '<h2>' + esc(g.title) + '</h2><p>' + esc(g.summary) + '</p></div>'
+           +  '<div class="group-count" id="gc-' + g.id + '">0/' + g.items.length + '</div></div>';
+
+      g.items.forEach(function(it){
+        html += '<div class="card" id="card-' + it.id + '">'
+             +  '<div class="card-head">'
+             +  '<input type="checkbox" class="card-check" id="chk-' + it.id + '" data-item="' + it.id + '">'
+             +  '<div class="card-titles"><h3><label for="chk-' + it.id + '">' + esc(it.title) + '</label></h3></div>'
+             +  '<div class="card-badges">' + badge(it.badge) + '</div></div>'
+             +  '<p class="card-what">' + rich(it.what) + '</p>'
+             +  '<div class="need"><div class="need-label">Qué tienes que tener listo</div><ul>'
+             +  it.need.map(function(n){ return '<li>' + rich(n) + '</li>'; }).join('')
+             +  '</ul></div>';
+
+        if (it.link){
+          html += '<a class="dl-link" href="' + esc(it.link.href) + '" target="_blank" rel="noopener">'
+               +  esc(it.link.text) + ' &#8599;</a>';
+        }
+        if (it.video){
+          var stage = 'v-' + it.id;
+          var primary = (IN_VIEWER && it.video.blob) ? it.video.blob : it.video.src;
+          var alt = (primary === it.video.src) ? (it.video.blob || '') : it.video.src;
+          html += '<div class="videos"><button class="vid-btn" type="button" data-video="' + esc(primary) + '"'
+               +  ' data-video-alt="' + esc(alt) + '"'
+               +  ' data-stage="' + stage + '" aria-expanded="false" aria-controls="' + stage + '">'
+               +  '<span class="play"></span>' + esc(it.video.label) + '</button>'
+               +  '<div class="vid-stage" id="' + stage + '" hidden'
+               +  (it.video.cap ? ' data-cap="' + esc(it.video.cap) + '"' : '') + '></div></div>';
+        }
+        if (it.tip){ html += '<div class="tip">' + rich(it.tip) + '</div>'; }
+        if (it.callout){
+          html += '<div class="callout ' + it.callout.tone + '"><div class="ic">' + esc(it.callout.icon) + '</div><div>'
+               +  '<div class="ct-title">' + esc(it.callout.title) + '</div><p>' + rich(it.callout.body) + '</p></div></div>';
+        }
+        html += '</div>';
+      });
+
+      html += '</div>';
+    });
+    document.getElementById('groups').innerHTML = html;
+  }
+
+  /* ---------------- behaviour ---------------- */
+
+  var RING_C = 2 * Math.PI * 34;
+
+  function paint(){
+    var done = 0;
+    ALL.forEach(function(id){
+      var chk = document.getElementById('chk-' + id);
+      var card = document.getElementById('card-' + id);
+      chk.checked = !!state[id];
+      card.classList.toggle('done', !!state[id]);
+      if (state[id]) done++;
+    });
+
+    var pct = ALL.length ? Math.round(done / ALL.length * 100) : 0;
+    document.getElementById('ringPct').textContent = pct + '%';
+    document.getElementById('ringFill').setAttribute('stroke-dasharray', (RING_C * pct / 100).toFixed(1) + ' ' + RING_C.toFixed(1));
+    document.getElementById('progressCount').textContent = done + ' de ' + ALL.length + ' temas resueltos';
+    document.getElementById('progressBarFill').style.width = pct + '%';
+
+    GROUPS.forEach(function(g){
+      var d = 0;
+      g.items.forEach(function(i){ if (state[i.id]) d++; });
+      var el = document.getElementById('gc-' + g.id);
+      if (el) el.textContent = d + '/' + g.items.length;
+    });
+  }
+
+  function save(){
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e){ /* storage blocked */ }
+    var f = document.getElementById('lastUpdatedFoot');
+    if (f) f.textContent = 'Tus marcas, guardadas ' + new Date().toLocaleString('es-EC', { dateStyle:'medium', timeStyle:'short' });
+  }
+
+  function load(){
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      var saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return;
+      ALL.forEach(function(id){ if (typeof saved[id] !== 'undefined') state[id] = !!saved[id]; });
+    } catch(e){ /* private mode: start blank, still usable */ }
+  }
+
+  function toggleVideo(btn){
+    var stage = document.getElementById(btn.getAttribute('data-stage'));
+    if (!stage) return;
+    if (btn.getAttribute('aria-expanded') === 'true'){
+      var playing = stage.querySelector('video');
+      if (playing){ try { playing.pause(); } catch(e){} }
+      stage.hidden = true;
+      btn.setAttribute('aria-expanded','false');
+      return;
+    }
+    if (!stage.querySelector('video')){
+      var v = document.createElement('video');
+      v.src = btn.getAttribute('data-video');
+      v.controls = true; v.preload = 'none'; v.playsInline = true;
+      var alt = btn.getAttribute('data-video-alt');
+      if (alt){
+        v.addEventListener('error', function onFail(){
+          v.removeEventListener('error', onFail);
+          v.src = alt;
+          var retry = v.play();
+          if (retry && retry.catch) retry.catch(function(){});
+        });
+      }
+      stage.insertBefore(v, stage.firstChild);
+      var cap = stage.getAttribute('data-cap');
+      if (cap && !stage.querySelector('.vid-cap')){
+        var c = document.createElement('div');
+        c.className = 'vid-cap'; c.textContent = cap;
+        stage.appendChild(c);
+      }
+    }
+    stage.hidden = false;
+    btn.setAttribute('aria-expanded','true');
+    var el = stage.querySelector('video');
+    if (el){ var p = el.play(); if (p && p.catch) p.catch(function(){}); }
+  }
+
+  function bind(){
+    document.addEventListener('change', function(ev){
+      var id = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-item') : null;
+      if (!id) return;
+      state[id] = ev.target.checked;
+      paint();
+      save();
+    });
+    document.addEventListener('click', function(ev){
+      var btn = ev.target.closest ? ev.target.closest('.vid-btn[data-video]') : null;
+      if (btn) toggleVideo(btn);
+    });
+  }
+
+  function init(){
+    load();
+    renderAuto();
+    renderGroups();
+    bind();
+    paint();
+  }
+
+  if (document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+})();
+</script>
+</body></html>
