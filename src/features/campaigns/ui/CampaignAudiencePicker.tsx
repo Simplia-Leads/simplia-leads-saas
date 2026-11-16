@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ExternalLink, Loader2, Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Loader2, MessageSquareText, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatDateTime, getChatwootUrl } from '@/lib/leadDisplay';
+import { formatDateTime } from '@/lib/leadDisplay';
 import { CAMPAIGN_CHANNEL_RULES, isCampaignChannelKind } from '@/domain/campaigns/channelWindows';
 import { AUDIENCE_PAGE_SIZE, type CampaignAudienceFilters } from '@/infrastructure/supabase/CampaignsClient';
 import { useAudienceCandidates } from '../hooks/useCampaigns';
@@ -83,7 +84,10 @@ export const CampaignAudiencePicker = ({ open, organizationId, mode, filters, on
                         <>
                             <strong>{Math.max(0, total - excluded.size)}</strong> de {total} incluidos
                             {excluded.size > 0 ? ` · ${excluded.size} quitados a mano` : ''}.
-                            <span className="text-muted-foreground"> Si un número tiene varias conversaciones, recibe un solo mensaje.</span>
+                            <span className="text-muted-foreground">
+                                {' '}Si un número tiene varias conversaciones, recibe un solo mensaje. El número de conversación la abre
+                                en el dashboard (Conversaciones): guarda antes el borrador para no perder lo que llevas.
+                            </span>
                         </>
                     )}
                 </p>
@@ -113,7 +117,6 @@ export const CampaignAudiencePicker = ({ open, organizationId, mode, filters, on
                             )}
                             {rows.map((row) => {
                                 const included = !excluded.has(row.conversationId);
-                                const url = getChatwootUrl(row.conversationId);
                                 return (
                                     <TableRow key={row.conversationId} className={included ? '' : 'opacity-60'}>
                                         <TableCell>
@@ -142,11 +145,12 @@ export const CampaignAudiencePicker = ({ open, organizationId, mode, filters, on
                                             )}
                                         </TableCell>
                                         <TableCell className="whitespace-nowrap text-sm">
-                                            {url ? (
-                                                <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-                                                    #{row.conversationId} <ExternalLink className="h-3 w-3" />
-                                                </a>
-                                            ) : `#${row.conversationId}`}
+                                            {/* Dashboard → Conversaciones, en la misma pestaña: una pestaña nueva
+                                                perdería «Entrar como administrador», que vive solo en memoria. */}
+                                            <Link to={`/?tab=chats&conversation=${row.conversationId}`}
+                                                className="inline-flex items-center gap-1 text-primary hover:underline">
+                                                #{row.conversationId} <MessageSquareText className="h-3 w-3" />
+                                            </Link>
                                         </TableCell>
                                     </TableRow>
                                 );

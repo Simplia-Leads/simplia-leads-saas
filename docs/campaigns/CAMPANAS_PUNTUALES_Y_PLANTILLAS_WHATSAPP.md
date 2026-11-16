@@ -154,7 +154,10 @@ Al elegir la plantilla, el editor sugiere la fuente por el nombre de la variable
 ### 4.2 Ver la audiencia y quitar leads a mano
 
 En «Leads que ya escribieron» (ventana abierta o plantilla), junto al contador está **«Ver y elegir los leads»**.
-- **Qué muestra.** La lista de quienes cumplen los filtros (`CampaignAudiencePicker.tsx`): nombre, celular, canal, etiquetas, último mensaje suyo y la conversación con enlace a Chatwoot. Se puede buscar por nombre o celular, y va paginada de 50 en 50.
+- **Qué muestra.** La lista de quienes cumplen los filtros (`CampaignAudiencePicker.tsx`): nombre, celular, canal, etiquetas, último mensaje suyo y la conversación.
+  - El número de conversación abre el dashboard → Conversaciones (`/?tab=chats&conversation=<id>`) en la **misma pestaña**. Una pestaña nueva perdería «Entrar como administrador», que vive solo en memoria (`adminViewContext`).
+  - El borrador sin guardar se pierde al salir del editor; la lista lo advierte.
+  - Si la conversación aún no está sincronizada, el dashboard lo avisa en lugar de no hacer nada. Se puede buscar por nombre o celular, y va paginada de 50 en 50.
 - **Quitar a alguien.** Se desmarca y se aplica.
 - **Dónde se guarda.** En `campaigns.audience_filters.excludeConversationIds`. `campaigns-api` acepta solo enteros positivos, sin repetidos y hasta 5 000.
 - **Dónde se aplica.** En la única función de candidatos, `public.campaign_conversation_candidates` (migración `20261116150000`). Por eso el contador, el costo estimado, la cobertura de variables y el lanzamiento respetan la misma exclusión.

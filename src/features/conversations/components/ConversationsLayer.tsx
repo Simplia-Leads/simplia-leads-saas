@@ -591,10 +591,14 @@ const ConversationsLayer = () => {
         const id = new URLSearchParams(window.location.search).get('conversation');
         if (!id || !/^\d+$/.test(id) || !conversations.length) return;
         const lead = conversations.find((item) => String(item.id) === id);
-        if (!lead) return;
         const params = new URLSearchParams(window.location.search);
         params.delete('conversation');
         window.history.replaceState(null, '', `${window.location.pathname}?${params}${window.location.hash}`);
+        if (!lead) {
+            // Sin esto el enlace (p. ej. desde Campañas) no hacía nada y parecía roto.
+            toast.info(`La conversación #${id} todavía no está sincronizada en el dashboard. Búscala de nuevo en unos minutos.`);
+            return;
+        }
         void handleOpenHistory(lead);
     }, [conversations]);
 
