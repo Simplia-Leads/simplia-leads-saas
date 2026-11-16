@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { AlertTriangle, Download, FileSpreadsheet, Loader2, Upload } from 'lucide-react';
+import { AlertTriangle, Download, FileSpreadsheet, Loader2, Upload, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -48,6 +48,7 @@ import {
     useVariableCoverage,
 } from '../hooks/useCampaigns';
 import { WhatsappBubblePreview } from './WhatsappTemplatesTab';
+import { CampaignAudiencePicker } from './CampaignAudiencePicker';
 
 const IMPORT_CHUNK = 500;
 
@@ -144,6 +145,7 @@ const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter(
 
 const AudienceFilters = ({ mode, filters, labels, organizationId, onChange }: AudienceFiltersProps) => {
     const count = useAudienceCount(organizationId, mode, filters, true);
+    const [pickerOpen, setPickerOpen] = useState(false);
     return (
         <div className="space-y-4">
             {mode === 'open' && (
@@ -213,16 +215,29 @@ const AudienceFilters = ({ mode, filters, labels, organizationId, onChange }: Au
                 </div>
             )}
 
-            <p className="rounded-lg bg-primary/5 p-3 text-sm text-[#071D4F]">
-                {count.isLoading ? 'Contando…' : (
-                    <>
-                        <strong>{count.data ?? 0}</strong>{' '}
-                        {mode === 'open'
-                            ? 'leads tienen la ventana abierta ahora con estos filtros. La lista final se toma al lanzar.'
-                            : 'leads de WhatsApp con la ventana cerrada y celular conocido cumplen estos filtros. La lista final se toma al lanzar.'}
-                    </>
-                )}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 p-3 text-sm text-[#071D4F]">
+                <p>
+                    {count.isLoading ? 'Contando…' : (
+                        <>
+                            <strong>{count.data ?? 0}</strong>{' '}
+                            {mode === 'open'
+                                ? 'leads tienen la ventana abierta ahora con estos filtros. La lista final se toma al lanzar.'
+                                : 'leads de WhatsApp con la ventana cerrada y celular conocido cumplen estos filtros. La lista final se toma al lanzar.'}
+                            {filters.excludeConversationIds.length > 0 && (
+                                <span className="text-muted-foreground"> ({filters.excludeConversationIds.length} quitados a mano)</span>
+                            )}
+                        </>
+                    )}
+                </p>
+                <Button type="button" size="sm" variant="outline" onClick={() => setPickerOpen(true)}>
+                    <Users className="mr-2 h-4 w-4" /> Ver y elegir los leads
+                </Button>
+            </div>
+            {pickerOpen && (
+                <CampaignAudiencePicker open={pickerOpen} organizationId={organizationId} mode={mode} filters={filters}
+                    onOpenChange={setPickerOpen}
+                    onApply={(excludeConversationIds) => onChange({ ...filters, excludeConversationIds })} />
+            )}
         </div>
     );
 };

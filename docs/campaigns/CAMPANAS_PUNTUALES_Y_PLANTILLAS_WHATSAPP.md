@@ -1,6 +1,6 @@
 # Campañas puntuales y plantillas de WhatsApp
 
-**Versión:** 1.3
+**Versión:** 1.4
 **Fecha:** 2026-11-16
 **Estado:** En producción.
 - 2026-11-09: migración `20261109190000` y primer latido del worker a las 23:14 UTC, sin errores.
@@ -14,6 +14,7 @@
 | 1.1 | 2026-11-09 | Pestaña «Costos», estimación en el editor y gasto por campaña. Meta cobra los mensajes de servicio desde el 2026-10-01, así que las tandas con ventana abierta por WhatsApp ya no son gratis (§8). Detalle en [`COSTOS_Y_TARIFAS_WHATSAPP.md`](COSTOS_Y_TARIFAS_WHATSAPP.md). |
 | 1.2 | 2026-11-11 | Revisión de categoría antes de enviar una plantilla de Utilidad: motivos en vivo y confirmación con el costo si Meta puede pasarla a Marketing (§5). Formulario de WhatsApp Cloud: dónde está cada ID y el error del código 100 (§10). |
 | 1.3 | 2026-11-16 | Variables de plantilla (§4.1): fuente «dato del lead» (producto, ciudad, cita, sede), decisión obligatoria si falta el dato (respaldo o no enviarle), cobertura antes de lanzar, y fin del «-» en mensajes con datos vacíos. Migración `20261116120000`. |
+| 1.4 | 2026-11-16 | Ver la audiencia de «Leads que ya escribieron» y quitar leads a mano (§4.2). Migración `20261116150000`. |
 
 ## 1. Qué es
 
@@ -149,6 +150,17 @@ Al elegir la plantilla, el editor sugiere la fuente por el nombre de la variable
 **Los datos se congelan al lanzar.** `campaign_materialize_conversation_recipients` guarda `source_data.__lead` con lo que hay en ese momento. Si el asistente aprende el producto después, esa campaña no lo usa.
 
 **Dato medido (2026-11-16).** De 432 conversaciones de todos los negocios, solo 31 tenían `producto` (7 %) y 19 `ciudad`. En el negocio con más conversaciones, ninguno de los 28 leads fuera de ventana tenía producto. Una plantilla que dependa de `{{producto}}` necesita un respaldo que se lea bien, o «No enviarle».
+
+### 4.2 Ver la audiencia y quitar leads a mano
+
+En «Leads que ya escribieron» (ventana abierta o plantilla), junto al contador está **«Ver y elegir los leads»**.
+- **Qué muestra.** La lista de quienes cumplen los filtros (`CampaignAudiencePicker.tsx`): nombre, celular, canal, etiquetas, último mensaje suyo y la conversación con enlace a Chatwoot. Se puede buscar por nombre o celular, y va paginada de 50 en 50.
+- **Quitar a alguien.** Se desmarca y se aplica.
+- **Dónde se guarda.** En `campaigns.audience_filters.excludeConversationIds`. `campaigns-api` acepta solo enteros positivos, sin repetidos y hasta 5 000.
+- **Dónde se aplica.** En la única función de candidatos, `public.campaign_conversation_candidates` (migración `20261116150000`). Por eso el contador, el costo estimado, la cobertura de variables y el lanzamiento respetan la misma exclusión.
+- **La lista del selector se pide sin las exclusiones,** para que el excluido siga visible y desmarcado, y se pueda volver a incluir.
+- **Al lanzar,** la audiencia se toma con los filtros de ese momento, sin los excluidos. Un lead nuevo que cumpla los filtros entra; uno que se quitó a mano, no.
+- **Un número con varias conversaciones** recibe un solo mensaje, igual que antes.
 
 ## 5. Plantillas de WhatsApp
 

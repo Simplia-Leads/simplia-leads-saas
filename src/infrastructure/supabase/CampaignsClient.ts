@@ -83,6 +83,8 @@ export interface CampaignAudienceFilters {
     excludeLabels: string[];
     lastIncomingFrom: string | null;
     lastIncomingTo: string | null;
+    /** Conversaciones quitadas a mano en el editor (se respetan al contar, estimar y lanzar). */
+    excludeConversationIds: number[];
 }
 
 export const DEFAULT_AUDIENCE_FILTERS: CampaignAudienceFilters = {
@@ -91,6 +93,7 @@ export const DEFAULT_AUDIENCE_FILTERS: CampaignAudienceFilters = {
     excludeLabels: ['desinteresado'],
     lastIncomingFrom: null,
     lastIncomingTo: null,
+    excludeConversationIds: [],
 };
 
 export interface Campaign {
@@ -234,6 +237,9 @@ const mapFilters = (value: unknown): CampaignAudienceFilters => {
         excludeLabels: Array.isArray(filters.excludeLabels) ? list(filters.excludeLabels) : ['desinteresado'],
         lastIncomingFrom: nullableText(filters.lastIncomingFrom),
         lastIncomingTo: nullableText(filters.lastIncomingTo),
+        excludeConversationIds: Array.isArray(filters.excludeConversationIds)
+            ? filters.excludeConversationIds.map(num).filter((value) => value > 0)
+            : [],
     };
 };
 
@@ -384,7 +390,62 @@ const filtersPayload = (filters: CampaignAudienceFilters) => ({
     excludeLabels: filters.excludeLabels,
     lastIncomingFrom: filters.lastIncomingFrom,
     lastIncomingTo: filters.lastIncomingTo,
+    excludeConversationIds: filters.excludeConversationIds ?? [],
 });
+
+export interface AudienceCandidate {
+    conversationId: number;
+    contactId: number | null;
+    channel: CampaignChannelKind;
+    name: string;
+    phoneE164: string | null;
+    labels: string[];
+    lastIncomingAt: string;
+    windowExpiresAt: string | null;
+}
+
+export const AUDIENCE_PAGE_SIZE = 50;
+
+/**
+ * Lista de candidatos para revisar y quitar a mano. Se pide SIN las exclusiones
+ * manuales, para que el excluido siga visible (desmarcado) y se pueda volver a incluir.
+ */
+export const fetchAudienceCandidates = async (input: {
+    organizationId: string;
+    mode: 'open' | 'closed';
+    filters: CampaignAudienceFilters;
+    search: string;
+    page: number;
+}): Promise<{ rows: AudienceCandidate[]; total: number }> => {
+    let query = supabase.rpc(
+        'campaign_conversation_candidates',
+        {
+            p_organization_id: input.organizationId,
+            p_mode: input.mode,
+            p_filters: { ...filtersPayload(input.filters), excludeConversationIds: [] },
+        },
+        { count: 'exact' },
+    );
+    // Solo letras, números, espacios y «+»: el texto va dentro de un filtro de PostgREST.
+    const search = input.search.replace(/[^\p{L}\p{N}\s+]/gu, '').trim();
+    if (search) query = query.or(`contact_name.ilike.*${search}*,phone_e164.ilike.*${search}*`);
+    const from = input.page * AUDIENCE_PAGE_SIZE;
+    const { data, error, count } = await query.range(from, from + AUDIENCE_PAGE_SIZE - 1);
+    assertOk(error);
+    return {
+        total: count ?? 0,
+        rows: ((data ?? []) as Row[]).map((row) => ({
+            conversationId: num(row.chatwoot_conversation_id),
+            contactId: nullableNum(row.chatwoot_contact_id),
+            channel: text(row.channel) as CampaignChannelKind,
+            name: text(row.contact_name),
+            phoneE164: nullableText(row.phone_e164),
+            labels: Array.isArray(row.labels) ? row.labels.map(text) : [],
+            lastIncomingAt: text(row.last_incoming_at),
+            windowExpiresAt: nullableText(row.window_expires_at),
+        })),
+    };
+};
 
 export const fetchWindowAudience = async (
     organizationId: string,

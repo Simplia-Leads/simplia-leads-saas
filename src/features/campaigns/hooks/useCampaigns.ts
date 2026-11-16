@@ -15,6 +15,7 @@ import {
     fetchCampaignCostSummary,
     fetchPricingTable,
     fetchVariableCoverage,
+    fetchAudienceCandidates,
     createWhatsappTemplate,
     deleteWhatsappTemplate,
     fetchCampaignImports,
@@ -129,6 +130,19 @@ export const useCampaignSuppressions = (orgId: string) =>
 
 export const useLabelCatalog = (enabled: boolean) =>
     useQuery({ queryKey: ['campaigns', 'labels'], queryFn: fetchLabelCatalog, enabled, staleTime: 5 * 60_000 });
+
+/** Candidatos para revisar y quitar a mano (paginado, con búsqueda por nombre o celular). */
+export const useAudienceCandidates = (
+    orgId: string,
+    input: { mode: 'open' | 'closed'; filters: CampaignAudienceFilters; search: string; page: number },
+    enabled: boolean,
+) =>
+    useQuery({
+        queryKey: ['campaigns', orgId, 'audience-candidates', input.mode, { ...input.filters, excludeConversationIds: [] }, input.search, input.page],
+        queryFn: () => fetchAudienceCandidates({ organizationId: orgId, ...input }),
+        enabled: Boolean(orgId) && enabled,
+        placeholderData: (previous) => previous,
+    });
 
 /** Cuántos destinatarios no tienen cada dato de la plantilla, con la fuente elegida. */
 export const useVariableCoverage = (

@@ -474,6 +474,11 @@ const readCampaignInput = (body: UnknownRecord): CampaignInput => {
             excludeLabels: Array.isArray(filters.excludeLabels) ? list(filters.excludeLabels) : ["desinteresado"],
             lastIncomingFrom: cleanText(filters.lastIncomingFrom) || null,
             lastIncomingTo: cleanText(filters.lastIncomingTo) || null,
+            // Leads quitados a mano en el editor (public.campaign_conversation_candidates los descarta).
+            excludeConversationIds: Array.isArray(filters.excludeConversationIds)
+                ? [...new Set(filters.excludeConversationIds.map((value) => Math.trunc(Number(value))).filter((value) => Number.isFinite(value) && value > 0))]
+                    .slice(0, 5000)
+                : [],
         },
         batchSize: Math.trunc(Number(body.batchSize ?? 100)),
         batchIntervalMinutes: Math.trunc(Number(body.batchIntervalMinutes ?? 10)),
