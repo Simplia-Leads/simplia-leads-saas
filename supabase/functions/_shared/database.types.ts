@@ -11689,6 +11689,10 @@ export type Database = {
         }
         Returns: Json
       }
+      campaign_lead_fields: {
+        Args: { p_conversation_id: number; p_organization_id: string }
+        Returns: Json
+      }
       campaign_materialize_conversation_recipients: {
         Args: { p_campaign_id: string; p_max: number }
         Returns: number
@@ -11709,6 +11713,17 @@ export type Database = {
           skipped: number
           total: number
         }[]
+      }
+      campaign_variable_coverage: {
+        Args: {
+          p_campaign_id?: string
+          p_filters?: Json
+          p_keys?: string[]
+          p_kind: string
+          p_mapping?: Json
+          p_organization_id: string
+        }
+        Returns: Json
       }
       campaign_window_audience: {
         Args: {
