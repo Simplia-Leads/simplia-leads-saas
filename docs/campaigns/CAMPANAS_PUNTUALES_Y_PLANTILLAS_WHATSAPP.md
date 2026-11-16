@@ -1,7 +1,7 @@
 # Campañas puntuales y plantillas de WhatsApp
 
-**Versión:** 1.2
-**Fecha:** 2026-11-11
+**Versión:** 1.3
+**Fecha:** 2026-11-16
 **Estado:** Desplegado en producción el 2026-11-09: migración `20261109190000`, `campaigns-api` v1, `campaign-dispatch-worker` v1 y `organization-integrations-api` v145. El primer latido del worker llegó a las 23:14 UTC sin errores. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
 
 ## Control del documento
@@ -11,6 +11,7 @@
 | 1.0 | 2026-11-09 | Primera versión: ventana abierta (‑24 h), fuera de ventana con plantilla (+24 h), importación de Excel, plantillas de Meta, historial e insights de respuesta. |
 | 1.1 | 2026-11-09 | Pestaña «Costos», estimación en el editor y gasto por campaña. Meta cobra los mensajes de servicio desde el 2026-10-01, así que las tandas con ventana abierta por WhatsApp ya no son gratis (§8). Detalle en [`COSTOS_Y_TARIFAS_WHATSAPP.md`](COSTOS_Y_TARIFAS_WHATSAPP.md). |
 | 1.2 | 2026-11-11 | Revisión de categoría antes de enviar una plantilla de Utilidad: motivos en vivo y confirmación con el costo si Meta puede pasarla a Marketing (§5). Formulario de WhatsApp Cloud: dónde está cada ID y el error del código 100 (§10). |
+| 1.3 | 2026-11-16 | Variables de plantilla (§4.1): fuente «dato del lead» (producto, ciudad, cita, sede), decisión obligatoria si falta el dato (respaldo o no enviarle), cobertura antes de lanzar, y fin del «-» en mensajes con datos vacíos. Migración `20261116120000`. |
 
 ## 1. Qué es
 
@@ -119,6 +120,33 @@ Fuente única: `src/domain/campaigns/campaignModel.ts` ↔ `_shared/campaign-mod
 **Lanzar** toma la audiencia en ese momento. En `conversations`, los filtros se evalúan al lanzar y después la lista ya no cambia. En `import`, la lista es la que se cargó.
 
 **A lo sumo una vez:** un destinatario reclamado que no se confirma en 15 min queda `failed` y no se reintenta. Solo los errores transitorios (429, 5xx, códigos de límite de Meta) vuelven a la cola.
+
+### 4.1 Variables de la plantilla: de dónde sale cada dato y qué pasa si falta
+
+Cada `{{dato}}` de una plantilla se llena por persona al enviar. En el editor de campaña, para cada uno se elige:
+
+**1. De dónde sale** (`CampaignVariableSource` en `campaignModel.ts`):
+
+| Fuente | De dónde | Disponible en |
+|---|---|---|
+| Nombre de la persona (`lead_name`) | Primer nombre del contacto. Un «nombre» que es solo un número cuenta como faltante. | Leads y Excel |
+| Dato del lead (`lead_field`) | Lo que guardó el asistente en Chatwoot: producto, ciudad, fecha y hora de su cita, sede (`CAMPAIGN_LEAD_FIELDS`). `public.campaign_lead_fields` lee la columna del sync y, si no está, los atributos del contacto o de la conversación. | Solo «Leads que ya escribieron» |
+| Columna del Excel (`column`) | La celda de esa persona. | Solo lista importada |
+| Texto igual para todos (`fixed`) | El mismo texto para todos; nunca falta. | Ambos |
+
+Al elegir la plantilla, el editor sugiere la fuente por el nombre de la variable (`suggestVariableSource`). `{{nombre}}` se llena con su nombre; `{{producto}}`, `{{ciudad}}`, `{{fecha}}`, `{{hora}}` y `{{sede}}` con el dato del lead. En una lista de Excel, se sugiere la columna que se llame igual.
+
+**2. Qué hacer si a alguien le falta** (`ifMissing`), obligatorio para toda fuente salvo el texto fijo. Lo exige `validateCampaignDraft` en la UI y en `campaigns-api`:
+- **Usar este texto** (respaldo). Ejemplo: quien no tiene producto recibe «nuestros servicios». Hay que escribirlo.
+- **No enviarle el mensaje.** El worker lo deja `skipped: missing_variable` y no se cobra.
+
+**Nunca se envía un hueco.** Meta rechaza un parámetro vacío. Hasta el 2026-11-16, un dato faltante sin respaldo salía como «-» («Hola -,»). Ahora el worker comprueba con `findMissingRecipientValues` antes de llamar a Graph y omite a esa persona.
+
+**Cobertura antes de lanzar.** `public.campaign_variable_coverage` cuenta, con la misma regla, cuántos destinatarios no tienen cada dato. El editor lo muestra («28 de 28 no tienen producto: recibirán “nuestros servicios”»). La vista previa alterna entre «Tiene los datos» y «Le faltan datos».
+
+**Los datos se congelan al lanzar.** `campaign_materialize_conversation_recipients` guarda `source_data.__lead` con lo que hay en ese momento. Si el asistente aprende el producto después, esa campaña no lo usa.
+
+**Dato medido (2026-11-16).** De 432 conversaciones de todos los negocios, solo 31 tenían `producto` (7 %) y 19 `ciudad`. En el negocio con más conversaciones, ninguno de los 28 leads fuera de ventana tenía producto. Una plantilla que dependa de `{{producto}}` necesita un respaldo que se lea bien, o «No enviarle».
 
 ## 5. Plantillas de WhatsApp
 

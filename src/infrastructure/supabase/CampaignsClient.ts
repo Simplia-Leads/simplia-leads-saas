@@ -672,6 +672,37 @@ export const fetchCampaignCostSummary = async (input: {
     };
 };
 
+export interface VariableCoverage {
+    total: number;
+    /** Cuántos destinatarios no tienen el dato (antes del respaldo), por variable. */
+    missing: Record<string, number>;
+}
+
+/** ¿A cuántos les falta cada dato? (public.campaign_variable_coverage) */
+export const fetchVariableCoverage = async (input: {
+    organizationId: string;
+    kind: CampaignKind;
+    campaignId: string | null;
+    filters: CampaignAudienceFilters;
+    mapping: CampaignVariableMapping;
+    keys: string[];
+}): Promise<VariableCoverage> => {
+    const { data, error } = await supabase.rpc('campaign_variable_coverage', {
+        p_organization_id: input.organizationId,
+        p_kind: input.kind,
+        p_campaign_id: input.campaignId,
+        p_filters: filtersPayload(input.filters),
+        p_mapping: input.mapping,
+        p_keys: input.keys,
+    });
+    assertOk(error);
+    const payload = record(data);
+    return {
+        total: num(payload.total),
+        missing: Object.fromEntries(Object.entries(record(payload.keys)).map(([key, value]) => [key, num(value)])),
+    };
+};
+
 export const fetchLabelCatalog = async (): Promise<string[]> => {
     const { data, error } = await supabase.schema('cw').from(CW_DATA_PLANE.labels).select('title').order('title');
     assertOk(error);

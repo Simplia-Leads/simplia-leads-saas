@@ -18,10 +18,14 @@ import {
     type CampaignLimits,
     type CampaignVariableMapping,
     type CampaignVariableSource,
+    CAMPAIGN_LEAD_FIELDS,
     DEFAULT_CAMPAIGN_LIMITS,
+    findMissingRecipientValues,
+    isCampaignLeadField,
     planCampaignBatches,
     renderWindowMessage,
     resolveRecipientVariables,
+    suggestVariableSource,
     validateCampaignDraft,
 } from '@/domain/campaigns/campaignModel';
 import { extractTemplateVariableKeys } from '@/domain/campaigns/whatsappTemplate';
@@ -32,10 +36,17 @@ import {
     type CampaignCostEstimate,
     type CampaignInput,
     DEFAULT_AUDIENCE_FILTERS,
+    type VariableCoverage,
     type WhatsappCloudAccount,
     type WhatsappTemplate,
 } from '@/infrastructure/supabase/CampaignsClient';
-import { type CampaignActions, useAudienceCount, useCampaignCostEstimate, useCampaignImports } from '../hooks/useCampaigns';
+import {
+    type CampaignActions,
+    useAudienceCount,
+    useCampaignCostEstimate,
+    useCampaignImports,
+    useVariableCoverage,
+} from '../hooks/useCampaigns';
 import { WhatsappBubblePreview } from './WhatsappTemplatesTab';
 
 const IMPORT_CHUNK = 500;
@@ -418,46 +429,115 @@ interface VariableMappingEditorProps {
     mapping: CampaignVariableMapping;
     audienceSource: CampaignAudienceSource;
     columns: string[];
+    coverage: VariableCoverage | undefined;
     onChange: (mapping: CampaignVariableMapping) => void;
 }
 
 const sourceValue = (source: CampaignVariableSource | undefined) => {
     if (!source) return '';
     if (source.type === 'column') return `column:${source.column}`;
+    if (source.type === 'lead_field') return `lead_field:${source.field}`;
     return source.type;
 };
 
-const VariableMappingEditor = ({ keys, mapping, audienceSource, columns, onChange }: VariableMappingEditorProps) => {
+const fallbackPlaceholder = (source: CampaignVariableSource) => {
+    if (source.type === 'lead_name') return 'Ej. cliente';
+    if (source.type === 'lead_field' && source.field === 'producto') return 'Ej. nuestros servicios';
+    if (source.type === 'lead_field' && source.field === 'ciudad') return 'Ej. tu ciudad';
+    return 'Texto si le falta el dato';
+};
+
+const sourceLabel = (source: CampaignVariableSource) => {
+    if (source.type === 'lead_name') return 'su nombre';
+    if (source.type === 'lead_field') return (CAMPAIGN_LEAD_FIELDS.find((field) => field.key === source.field)?.label ?? source.field).toLowerCase();
+    if (source.type === 'column') return `la columna «${source.column}»`;
+    return 'el texto';
+};
+
+/** Línea de cobertura: cuántos no tienen el dato y qué recibirán. */
+const CoverageLine = ({ source, missing, total }: { source: CampaignVariableSource; missing: number | undefined; total: number }) => {
+    if (source.type === 'fixed' || missing === undefined || total === 0) return null;
+    if (missing === 0) {
+        return <p className="text-xs text-emerald-700">Los {total} destinatarios tienen {sourceLabel(source)}.</p>;
+    }
+    const skip = source.ifMissing === 'skip';
+    const fallback = (source.fallback ?? '').trim();
+    return (
+        <p className={`text-xs ${skip ? 'text-amber-900' : 'text-[#5F6F8C]'}`}>
+            <strong>{missing} de {total}</strong> no tienen {sourceLabel(source)}:{' '}
+            {skip
+                ? 'no se les enviará y quedarán como «Omitidos».'
+                : fallback ? `recibirán «${fallback}» en su lugar.` : 'escribe qué recibirán en su lugar.'}
+        </p>
+    );
+};
+
+const VariableMappingEditor = ({ keys, mapping, audienceSource, columns, coverage, onChange }: VariableMappingEditorProps) => {
     if (keys.length === 0) return <p className="text-sm text-muted-foreground">Esta plantilla no tiene datos personalizados.</p>;
     const set = (key: string, source: CampaignVariableSource) => onChange({ ...mapping, [key]: source });
+    const changeSource = (key: string, value: string) => {
+        const previous = mapping[key];
+        const fallback = previous && previous.type !== 'fixed' ? previous.fallback : '';
+        const ifMissing = previous && previous.type !== 'fixed' ? previous.ifMissing : undefined;
+        if (value === 'lead_name') set(key, { type: 'lead_name', fallback, ifMissing });
+        else if (value === 'fixed') set(key, { type: 'fixed', value: '' });
+        else if (value.startsWith('lead_field:')) {
+            const field = value.slice(11);
+            if (isCampaignLeadField(field)) set(key, { type: 'lead_field', field, fallback, ifMissing });
+        } else if (value.startsWith('column:')) set(key, { type: 'column', column: value.slice(7), fallback, ifMissing });
+    };
     return (
         <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">Elige de dónde sale cada dato. Si queda vacío para alguien, se usa el respaldo.</p>
+            <p className="text-sm text-muted-foreground">
+                Elige de dónde sale cada dato y qué hacer con quien no lo tenga. Nunca se envía un espacio en blanco.
+            </p>
             {keys.map((key) => {
                 const source = mapping[key];
                 return (
-                    <div key={key} className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[120px_1fr_1fr] sm:items-center">
-                        <code className="text-sm">{`{{${key}}}`}</code>
-                        <Select value={sourceValue(source)} onValueChange={(value) => {
-                            if (value === 'lead_name') set(key, { type: 'lead_name', fallback: source?.fallback });
-                            else if (value === 'fixed') set(key, { type: 'fixed', value: '', fallback: source?.fallback });
-                            else if (value.startsWith('column:')) set(key, { type: 'column', column: value.slice(7), fallback: source?.fallback });
-                        }}>
-                            <SelectTrigger><SelectValue placeholder="¿De dónde sale?" /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="lead_name">Nombre de la persona</SelectItem>
-                                {audienceSource === 'import' && columns.map((column) => (
-                                    <SelectItem key={column} value={`column:${column}`}>Columna «{column}»</SelectItem>
-                                ))}
-                                <SelectItem value="fixed">Un texto igual para todos</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        {source?.type === 'fixed' ? (
-                            <Input value={source.value} placeholder="Texto para todos" onChange={(event) => set(key, { ...source, value: event.target.value })} />
-                        ) : (
-                            <Input value={source?.fallback ?? ''} placeholder="Respaldo si está vacío (ej. cliente)" disabled={!source}
-                                onChange={(event) => source && set(key, { ...source, fallback: event.target.value })} />
+                    <div key={key} className="space-y-2 rounded-xl border border-border p-3">
+                        <p className="text-sm font-medium text-[#071D4F]"><code>{`{{${key}}}`}</code></p>
+                        <div className="space-y-1">
+                            <Label className="text-xs text-muted-foreground">De dónde sale</Label>
+                            <Select value={sourceValue(source)} onValueChange={(value) => changeSource(key, value)}>
+                                <SelectTrigger className="w-full"><SelectValue placeholder="¿De dónde sale?" /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="lead_name">Nombre de la persona</SelectItem>
+                                    {audienceSource === 'conversations' && CAMPAIGN_LEAD_FIELDS.map((field) => (
+                                        <SelectItem key={field.key} value={`lead_field:${field.key}`}>
+                                            {field.label} (lo guarda tu asistente)
+                                        </SelectItem>
+                                    ))}
+                                    {audienceSource === 'import' && columns.map((column) => (
+                                        <SelectItem key={column} value={`column:${column}`}>Columna «{column}» del Excel</SelectItem>
+                                    ))}
+                                    <SelectItem value="fixed">Un texto igual para todos</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        {source?.type === 'fixed' && (
+                            <Input value={source.value} placeholder="Texto que reciben todos"
+                                onChange={(event) => set(key, { ...source, value: event.target.value })} />
                         )}
+                        {source && source.type !== 'fixed' && (
+                            <div className="space-y-1">
+                                <Label className="text-xs text-muted-foreground">Si a alguien le falta este dato</Label>
+                                <div className="grid gap-2 sm:grid-cols-[minmax(0,220px)_1fr]">
+                                    <Select value={source.ifMissing === 'skip' ? 'skip' : 'fallback'}
+                                        onValueChange={(value) => set(key, { ...source, ifMissing: value === 'skip' ? 'skip' : 'fallback' })}>
+                                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="fallback">Usar este texto</SelectItem>
+                                            <SelectItem value="skip">No enviarle el mensaje</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    {source.ifMissing !== 'skip' && (
+                                        <Input value={source.fallback ?? ''} placeholder={fallbackPlaceholder(source)}
+                                            onChange={(event) => set(key, { ...source, fallback: event.target.value })} />
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                        {source && <CoverageLine source={source} missing={coverage?.missing[key]} total={coverage?.total ?? 0} />}
                     </div>
                 );
             })}
@@ -541,6 +621,28 @@ export const CampaignEditorDialog = ({
     const plan = planCampaignBatches(recipientsEstimate, batchSize, batchInterval);
     // Con lista importada hace falta el borrador guardado (los destinatarios viven en la campaña).
     const costEnabled = (kind === 'window' || Boolean(templateId)) && (input.audienceSource === 'conversations' || Boolean(campaign));
+    const coverage = useVariableCoverage(organizationId, {
+        kind,
+        campaignId: campaign?.id ?? null,
+        filters,
+        mapping,
+        keys: kind === 'template' ? variableKeys : [],
+    }, kind === 'template' && Boolean(template) && (input.audienceSource === 'conversations' || Boolean(campaign)));
+    // Vista previa con un lead de ejemplo que tiene todos los datos, o ninguno.
+    // Los valores de ejemplo salen de los ejemplos que la plantilla ya le dio a Meta.
+    const [previewMode, setPreviewMode] = useState<'with' | 'without'>('with');
+    const exampleFor = (key: string) => template?.variables.find((variable) => variable.key === key)?.example || '';
+    const sampleLeadFields: Record<string, string> = {};
+    const sampleColumns: Record<string, string> = {};
+    for (const [key, source] of Object.entries(mapping)) {
+        if (source.type === 'lead_field') sampleLeadFields[source.field] = exampleFor(key) || source.field;
+        if (source.type === 'column') sampleColumns[source.column] = exampleFor(key) || source.column;
+    }
+    const previewRecipient = previewMode === 'with'
+        ? { name: exampleFor('nombre') || 'María', columns: sampleColumns, leadFields: sampleLeadFields }
+        : { name: '', columns: {}, leadFields: {} };
+    const previewValues = resolveRecipientVariables(mapping, previewRecipient);
+    const previewMissing = template ? findMissingRecipientValues(variableKeys, previewValues) : [];
     const costEstimate = useCampaignCostEstimate(organizationId, {
         kind,
         templateId: kind === 'template' ? templateId : null,
@@ -670,7 +772,17 @@ export const CampaignEditorDialog = ({
                                 ) : (
                                     <Select value={templateId ?? ''} onValueChange={(value) => {
                                         setTemplateId(value);
-                                        setMapping({});
+                                        // Sugerencia por nombre: {{nombre}} → su nombre, {{producto}} → su producto…
+                                        const chosen = templates.find((item) => item.id === value);
+                                        const keys = chosen
+                                            ? [...new Set([...extractTemplateVariableKeys(chosen.headerText), ...extractTemplateVariableKeys(chosen.bodyText)])]
+                                            : [];
+                                        const suggested: CampaignVariableMapping = {};
+                                        for (const key of keys) {
+                                            const source = suggestVariableSource(key, input.audienceSource, importColumns);
+                                            if (source) suggested[key] = source;
+                                        }
+                                        setMapping(suggested);
                                     }}>
                                         <SelectTrigger><SelectValue placeholder="Elige una plantilla aprobada" /></SelectTrigger>
                                         <SelectContent>
@@ -683,9 +795,25 @@ export const CampaignEditorDialog = ({
                                 {template && (
                                     <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
                                         <VariableMappingEditor keys={variableKeys} mapping={mapping} audienceSource={input.audienceSource}
-                                            columns={importColumns} onChange={setMapping} />
-                                        <WhatsappBubblePreview draft={template}
-                                            values={resolveRecipientVariables(mapping, { name: previewName, columns: {} })} />
+                                            columns={importColumns} coverage={coverage.data} onChange={setMapping} />
+                                        <div className="space-y-2">
+                                            <div className="flex gap-1 rounded-lg bg-muted/40 p-1 text-xs">
+                                                {([['with', 'Tiene los datos'], ['without', 'Le faltan datos']] as const).map(([value, label]) => (
+                                                    <button key={value} type="button" onClick={() => setPreviewMode(value)}
+                                                        className={`flex-1 rounded-md px-2 py-1 ${previewMode === value ? 'bg-white font-semibold text-[#071D4F] shadow-sm' : 'text-muted-foreground'}`}>
+                                                        {label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            {previewMissing.length > 0 ? (
+                                                <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+                                                    A esta persona no se le envía: le falta {previewMissing.map((key) => `{{${key}}}`).join(', ')} y
+                                                    elegiste «No enviarle el mensaje» (o aún no escribes el texto de respaldo).
+                                                </p>
+                                            ) : (
+                                                <WhatsappBubblePreview draft={template} values={previewValues} />
+                                            )}
+                                        </div>
                                     </div>
                                 )}
                             </div>

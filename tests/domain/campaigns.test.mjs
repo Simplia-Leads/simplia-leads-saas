@@ -295,3 +295,58 @@ test("límites desde billing_settings, con respaldo por defecto", () => {
     assert.equal(limits.maxImportRows, 20000);
     assert.equal(limits.maxBatchSize, model.DEFAULT_CAMPAIGN_LIMITS.maxBatchSize);
 });
+
+// ---------------------------------------------------------------------------
+// Datos que le faltan a una persona (2026-11-16): nunca se envía un hueco ni un «-»
+// ---------------------------------------------------------------------------
+
+test("dato del lead: usa su producto si lo tiene y el respaldo si no", () => {
+    const mapping = { producto: { type: "lead_field", field: "producto", fallback: "nuestros servicios" } };
+    assert.deepEqual(model.resolveRecipientVariables(mapping, { name: "Ana", columns: {}, leadFields: { producto: "Limpieza dental" } }), { producto: "Limpieza dental" });
+    assert.deepEqual(model.resolveRecipientVariables(mapping, { name: "Ana", columns: {}, leadFields: {} }), { producto: "nuestros servicios" });
+});
+
+test("«No enviarle»: sin el dato queda vacío y el worker lo omite, aunque haya un respaldo escrito", () => {
+    const mapping = { producto: { type: "lead_field", field: "producto", fallback: "algo", ifMissing: "skip" } };
+    const values = model.resolveRecipientVariables(mapping, { name: "Ana", columns: {}, leadFields: {} });
+    assert.deepEqual(model.findMissingRecipientValues(["producto"], values), ["producto"]);
+});
+
+test("un nombre que es solo un número cuenta como faltante", () => {
+    const mapping = { nombre: { type: "lead_name", fallback: "" } };
+    const values = model.resolveRecipientVariables(mapping, { name: "+593 99 123 4567", columns: {} });
+    assert.deepEqual(model.findMissingRecipientValues(["nombre"], values), ["nombre"]);
+});
+
+test("validar exige decidir qué pasa si falta el dato (respaldo o no enviarle)", () => {
+    const base = {
+        name: "Reactivar", kind: "template", audienceSource: "conversations", messageText: "", templateId: "t1",
+        templateVariableKeys: ["nombre", "producto"], batchSize: 100, batchIntervalMinutes: 10, scheduledAtMs: null,
+    };
+    const limits = model.DEFAULT_CAMPAIGN_LIMITS;
+    const sinPolitica = model.validateCampaignDraft({ ...base, variableMapping: {
+        nombre: { type: "lead_name" }, producto: { type: "lead_field", field: "producto" },
+    } }, limits, 0);
+    assert.ok(sinPolitica.some((error) => error.includes("{{nombre}}, {{producto}}") && error.includes("No enviarle")));
+    const conPolitica = model.validateCampaignDraft({ ...base, variableMapping: {
+        nombre: { type: "lead_name", fallback: "cliente" }, producto: { type: "lead_field", field: "producto", ifMissing: "skip" },
+    } }, limits, 0);
+    assert.deepEqual(conPolitica, []);
+});
+
+test("una lista de Excel no puede usar datos del lead de Chatwoot", () => {
+    const errors = model.validateCampaignDraft({
+        name: "Excel", kind: "template", audienceSource: "import", messageText: "", templateId: "t1",
+        templateVariableKeys: ["producto"], batchSize: 100, batchIntervalMinutes: 10, scheduledAtMs: null,
+        variableMapping: { producto: { type: "lead_field", field: "producto", fallback: "x" } },
+    }, model.DEFAULT_CAMPAIGN_LIMITS, 0);
+    assert.ok(errors.some((error) => error.includes("lista de Excel")));
+});
+
+test("sugerencias al elegir la plantilla: nombre, producto y columna del Excel con el mismo nombre", () => {
+    assert.deepEqual(model.suggestVariableSource("nombre", "conversations", []), { type: "lead_name", fallback: "" });
+    assert.deepEqual(model.suggestVariableSource("Producto", "conversations", []), { type: "lead_field", field: "producto", fallback: "" });
+    assert.deepEqual(model.suggestVariableSource("producto", "import", ["Producto"]), { type: "column", column: "Producto", fallback: "" });
+    assert.equal(model.suggestVariableSource("producto", "import", ["Otra"]), null);
+    assert.equal(model.suggestVariableSource("nombre_del_test", "conversations", []), null);
+});

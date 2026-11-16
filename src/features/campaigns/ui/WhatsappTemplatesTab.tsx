@@ -433,8 +433,11 @@ const TemplateEditorDialog = ({ open, template, organizationId, actions, onOpenC
                                 </div>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Cada <code>{'{{dato}}'}</code> se reemplaza por un valor distinto para cada persona al enviar
-                                (su nombre, una fecha de tu Excel…). {draft.bodyText.length}/{TEMPLATE_LIMITS.bodyMax}
+                                Cada <code>{'{{dato}}'}</code> se reemplaza por un valor distinto para cada persona al enviar.
+                                Al lanzar la campaña eliges de dónde sale (su nombre, el producto que guardó tu asistente, una
+                                columna de tu Excel o un texto fijo) y qué hacer con quien no lo tenga: un texto de respaldo o no
+                                enviarle. Nombre y producto no siempre están: escribe el mensaje para que se lea bien con el
+                                respaldo. {draft.bodyText.length}/{TEMPLATE_LIMITS.bodyMax}
                             </p>
                         </div>
 

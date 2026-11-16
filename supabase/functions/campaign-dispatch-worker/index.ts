@@ -21,8 +21,19 @@ import type { Database } from "../_shared/database.types.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
-import { buildTemplateSendComponents, normalizeTemplateStatus, parseMetaTemplate, renderTemplateText } from "../_shared/whatsapp-template.ts";
-import { type CampaignVariableMapping, renderWindowMessage, resolveRecipientVariables } from "../_shared/campaign-model.ts";
+import {
+    buildTemplateSendComponents,
+    extractTemplateVariableKeys,
+    normalizeTemplateStatus,
+    parseMetaTemplate,
+    renderTemplateText,
+} from "../_shared/whatsapp-template.ts";
+import {
+    type CampaignVariableMapping,
+    findMissingRecipientValues,
+    renderWindowMessage,
+    resolveRecipientVariables,
+} from "../_shared/campaign-model.ts";
 import {
     getMessageTemplate,
     loadWhatsappCloudCredentials,
@@ -206,11 +217,23 @@ const sendTemplate = async (supabase: SupabaseClient, caches: Caches, recipient:
     if (!recipient.phone_e164) return { status: "failed", error: "Sin número de WhatsApp." };
     if (!recipient.template_name) return { status: "skipped", skipReason: "template_not_approved" };
 
+    // source_data: columnas del Excel, o `__lead` (datos de Chatwoot congelados al lanzar; public.campaign_lead_fields).
+    const sourceData = asRecord(recipient.source_data);
+    const leadFields = Object.fromEntries(Object.entries(asRecord(sourceData.__lead)).map(([key, value]) => [key, cleanText(value)]));
     const values = resolveRecipientVariables(asRecord(recipient.variable_mapping) as CampaignVariableMapping, {
         name: recipient.display_name,
-        columns: Object.fromEntries(Object.entries(asRecord(recipient.source_data)).map(([key, value]) => [key, cleanText(value)])),
+        columns: Object.fromEntries(
+            Object.entries(sourceData).filter(([key]) => key !== "__lead").map(([key, value]) => [key, cleanText(value)]),
+        ),
+        leadFields,
     });
     const draft = { headerText: recipient.template_header ?? "", bodyText: recipient.template_body ?? "" };
+    // Un dato vacío sin respaldo («no enviarle») no sale: Meta rechaza el parámetro vacío y un «-» se ve roto.
+    const missing = findMissingRecipientValues(
+        [...new Set([...extractTemplateVariableKeys(draft.headerText), ...extractTemplateVariableKeys(draft.bodyText)])],
+        values,
+    );
+    if (missing.length > 0) return { status: "skipped", skipReason: "missing_variable" };
     const rendered = [draft.headerText ? renderTemplateText(draft.headerText, values) : "", renderTemplateText(draft.bodyText, values)]
         .filter(Boolean).join("\n\n");
 

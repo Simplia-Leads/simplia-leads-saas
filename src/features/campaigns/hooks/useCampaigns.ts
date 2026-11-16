@@ -14,6 +14,7 @@ import {
     fetchCampaignCostEstimate,
     fetchCampaignCostSummary,
     fetchPricingTable,
+    fetchVariableCoverage,
     createWhatsappTemplate,
     deleteWhatsappTemplate,
     fetchCampaignImports,
@@ -37,7 +38,7 @@ import {
     updateCampaign,
     updateWhatsappTemplate,
 } from '@/infrastructure/supabase/CampaignsClient';
-import { type CampaignKind, DEFAULT_CAMPAIGN_LIMITS } from '@/domain/campaigns/campaignModel';
+import { type CampaignKind, type CampaignVariableMapping, DEFAULT_CAMPAIGN_LIMITS } from '@/domain/campaigns/campaignModel';
 import type { WhatsappTemplateDraft } from '@/domain/campaigns/whatsappTemplate';
 
 /**
@@ -128,6 +129,20 @@ export const useCampaignSuppressions = (orgId: string) =>
 
 export const useLabelCatalog = (enabled: boolean) =>
     useQuery({ queryKey: ['campaigns', 'labels'], queryFn: fetchLabelCatalog, enabled, staleTime: 5 * 60_000 });
+
+/** Cuántos destinatarios no tienen cada dato de la plantilla, con la fuente elegida. */
+export const useVariableCoverage = (
+    orgId: string,
+    input: { kind: CampaignKind; campaignId: string | null; filters: CampaignAudienceFilters; mapping: CampaignVariableMapping; keys: string[] },
+    enabled: boolean,
+) =>
+    useQuery({
+        queryKey: ['campaigns', orgId, 'variable-coverage', input],
+        queryFn: () => fetchVariableCoverage({ organizationId: orgId, ...input }),
+        enabled: Boolean(orgId) && enabled && input.keys.length > 0,
+        staleTime: 30_000,
+        placeholderData: (previous) => previous,
+    });
 
 // --- Costos de WhatsApp -------------------------------------------------------
 
