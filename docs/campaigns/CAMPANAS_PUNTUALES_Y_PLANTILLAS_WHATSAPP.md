@@ -4,7 +4,7 @@
 **Fecha:** 2026-11-16
 **Estado:** En producción.
 - 2026-11-09: migración `20261109190000` y primer latido del worker a las 23:14 UTC, sin errores.
-- 2026-11-16: migración `20261116120000` (variables con datos del lead), `campaigns-api` v3 y `campaign-dispatch-worker` v2. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
+- 2026-11-16: migraciones `20261116120000` (variables con datos del lead) y `20261116150000` (quitar leads a mano), `campaigns-api` v4 y `campaign-dispatch-worker` v2. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
 
 ## Control del documento
 
