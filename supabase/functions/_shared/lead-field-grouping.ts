@@ -17,7 +17,31 @@
 export type GroupableLeadField = { key: string; label: string; valueType: string; required: boolean };
 
 const EMAIL_PATTERN = /[^\s@,;:<>()]+@[^\s@,;:<>()]+\.[^\s@,;:<>()]{2,}/;
-const PHONE_PATTERN = /\+?\d[\d\s().-]{6,}\d/;
+// Dentro de una línea: con `\s` la regla cruzaba saltos de línea y pegaba el celular a la cédula de la
+// línea siguiente en un solo «número» de 20 dígitos (PRODESEG, conversación 19, 2026-11-18).
+const PHONE_PATTERN = /\+?\d[\d \t().-]{6,}\d/g;
+
+/** Tope del nombre de un dato: el de un negocio medía 104 y el mensaje salía cortado (antes 100). */
+export const LEAD_FIELD_LABEL_MAX = 300;
+/** Tope de lo que responde el cliente: la lista de una familia pasaba de 200. */
+export const LEAD_FIELD_VALUE_MAX = 1000;
+
+/**
+ * Teléfonos posibles del mensaje, por segmento (línea, coma o punto y coma). Un candidato con
+ * espacios que no valida entero se prueba también por partes: «0995657852 1723223995».
+ */
+export const phoneCandidates = (message: string): string[] => {
+    const candidates: string[] = [];
+    for (const segment of message.split(/[\n\r,;]+/)) {
+        for (const match of segment.match(PHONE_PATTERN) ?? []) {
+            const candidate = match.trim();
+            candidates.push(candidate);
+            const parts = candidate.split(/\s+/).filter((part) => /\d{7,}/.test(part));
+            if (parts.length > 1) candidates.push(...parts);
+        }
+    }
+    return candidates;
+};
 
 
 /** «Para continuar, compártame por favor:» + una viñeta por dato. Nunca dice «opcional». */
@@ -36,18 +60,24 @@ export const groupedLeadFieldLabel = (key: string, label: string): string => {
     return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : key;
 };
 
-/** Correo y teléfono, sin modelo. El teléfono se busca fuera del correo. */
+/**
+ * Correo y teléfono, sin modelo. El teléfono se busca fuera del correo. Con `acceptPhone`, solo se
+ * da por resuelto un candidato que valide (la cédula no es un celular): si ninguno valida, el
+ * teléfono queda para el modelo en vez de quedar «dado pero inválido».
+ */
 export const extractDeterministicLeadValues = (
     fields: Array<Pick<GroupableLeadField, "key">>,
     message: string,
+    acceptPhone?: (candidate: string) => boolean,
 ): Record<string, string> => {
     const values: Record<string, string> = {};
     const keys = new Set(fields.map((field) => field.key));
     const email = message.match(EMAIL_PATTERN)?.[0] ?? "";
     if (keys.has("email") && email) values.email = email.replace(/[.]+$/, "");
-    const withoutEmail = email ? message.replace(email, " ") : message;
-    const phone = withoutEmail.match(PHONE_PATTERN)?.[0] ?? "";
-    if (keys.has("phone") && phone) values.phone = phone.trim();
+    const withoutEmail = email ? message.replace(email, "\n") : message;
+    const candidates = phoneCandidates(withoutEmail);
+    const phone = acceptPhone ? candidates.find((candidate) => acceptPhone(candidate)) : candidates[0];
+    if (keys.has("phone") && phone) values.phone = phone;
     return values;
 };
 
@@ -81,7 +111,7 @@ export const parseLeadExtraction = (raw: string, keys: string[]): Record<string,
     for (const key of keys) {
         const value = (parsed as Record<string, unknown>)[key];
         if (typeof value === "string" || typeof value === "number") {
-            const text = String(value).trim().slice(0, 200);
+            const text = String(value).trim().slice(0, LEAD_FIELD_VALUE_MAX);
             if (text) values[key] = text;
         }
     }

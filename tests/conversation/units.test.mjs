@@ -1,5 +1,6 @@
 // Piezas sueltas de la corrección de la conversación 8 (N8N_WORKFLOW.md §78).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import createJiti from 'jiti';
 import { loadFixture } from './simulator.mjs';
@@ -272,4 +273,46 @@ test('el editor avisa de la pregunta que no lleva a agendar, sin bloquear', () =
     const dead = warnings.filter((item) => item.id.startsWith('no-booking-path:'));
     assert.deepEqual(dead.map((item) => item.questionKey), ['seguro_asesoria']);
     assert.match(dead[0].message, /no lleva a agendar/);
+});
+
+// PRODESEG, conversación 19 (2026-11-18): el cliente dio todo en un mensaje y se le pidió el celular tres veces.
+const grouping = jiti('../../supabase/functions/_shared/lead-field-grouping.ts');
+const { normalizePhone } = jiti('../../supabase/functions/_shared/qualification-intent.ts');
+
+test('el celular no se pega a la cédula de la línea siguiente', () => {
+    const message = 'Jorge Andrade\n0995657852\njorge.andrade@prodeseg.com\n1723223995\nQuito\n11/12/2001 hombre hijo';
+    const fields = [{ key: 'full_name' }, { key: 'phone' }, { key: 'email' }, { key: 'national_id' }];
+    const values = grouping.extractDeterministicLeadValues(fields, message, (candidate) => Boolean(normalizePhone(candidate, 'EC')));
+    assert.equal(values.phone, '0995657852');
+    assert.equal(values.email, 'jorge.andrade@prodeseg.com');
+    // En una sola línea, separados por comas, también.
+    assert.equal(grouping.extractDeterministicLeadValues(fields, 'Jorge, 1723223995, 0995657852', (c) => Boolean(normalizePhone(c, 'EC'))).phone, '0995657852');
+    // Ningún candidato válido: el teléfono no se da por resuelto y lo lee el modelo.
+    assert.equal(grouping.extractDeterministicLeadValues(fields, 'mi cédula es 1723223995', (c) => Boolean(normalizePhone(c, 'EC'))).phone, undefined);
+    // Un número partido con espacios sigue siendo un solo número.
+    assert.equal(grouping.extractDeterministicLeadValues(fields, 'cel 099 565 7852', (c) => Boolean(normalizePhone(c, 'EC'))).phone, '099 565 7852');
+});
+
+test('el nombre de un dato y la respuesta del cliente no se cortan', () => {
+    const label = 'Fecha de nacimiento, género y parentesco de cada persona a asegurar (ej.: 12/03/1985, femenino, cónyuge)';
+    assert.ok(grouping.LEAD_FIELD_LABEL_MAX >= label.length);
+    const familia = '12/03/1985 femenino cónyuge; 11/12/2001 masculino hijo; 04/05/2004 femenino hija; 23/08/1960 masculino padre; 30/01/1962 femenino madre';
+    assert.equal(grouping.parseLeadExtraction(JSON.stringify({ familia: familia.repeat(2) }), ['familia']).familia, familia.repeat(2));
+    const runtime = readFileSync(new URL('../../supabase/functions/qualification-runtime-api/index.ts', import.meta.url), 'utf8');
+    assert.match(runtime, /LEAD_FIELD_LABEL_MAX\)/, 'el runtime usa el tope compartido para el nombre del dato');
+    assert.doesNotMatch(runtime, /leadFieldKey\(field\), 100\)/);
+});
+
+test('«no quiero reunión» no es querer agendar, y pedir que un asesor llame sí es pedir una persona', () => {
+    for (const message of ['no quiero reunión', 'no quiero reunión, quiero que me envíe una cotización', 'no deseo una cita']) {
+        assert.equal(wantsToBook(message), false, message);
+    }
+    assert.equal(wantsToBook('quiero una reunión'), true);
+    for (const message of ['que me llame un asesor', 'prefiero que me llamen', 'que me contacten', 'asesor', 'un asesor',
+        'no quiero reunión, quiero que un asesor me envíe la cotización']) {
+        assert.equal(classifyGlobalConversationIntent(message), 'human_request', message);
+    }
+    for (const message of ['no quiero un asesor', 'no necesito que me llamen', 'no quiero hablar con un asesor']) {
+        assert.equal(declinesPerson(message), true, message);
+    }
 });

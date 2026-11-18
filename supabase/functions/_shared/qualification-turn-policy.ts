@@ -30,7 +30,8 @@ const foldText = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "
 // Wording that says the visitor changed their mind. In front of a free-text question only this
 // counts, because its answer can name an option in passing ("quiero priorizar mi vida").
 const CHANGES_MIND = /\b(?:mejor|prefiero|cambi\w+|en realidad|mas bien|en vez|en lugar|ya no)\b/;
-const WANTS_SOMETHING = /\b(?:quiero|quisiera|busco|buscaba|necesito|me interesa)\b/;
+// «Estoy buscando un seguro para mi carro» did not count as a wish (PRODESEG, conversation 19).
+const WANTS_SOMETHING = /\b(?:quiero|quisiera|busco|buscaba|buscando|necesito|me interesa|deseo|me gustaria|tambien quiero|ademas)\b/;
 // «ya no quiero el vehicular, mejor el médico»: the negated part names what they are leaving.
 const CLAUSE_BREAK = /[,.;:!\n]+|\s+(?=(?:mejor|sino|pero|ahora)\b)/i;
 
@@ -320,6 +321,23 @@ export interface RouteChangePlan {
     decision: QualifyingDecision;
     turn: QualifyingTurn;
 }
+
+/**
+ * The route the new request takes when, after booking, the visitor asks for another option of the
+ * tree («busco un seguro vehicular» after booking the medical one). Applied to the new request, it
+ * keeps the answers that still apply and goes straight to the new route's data, instead of asking the
+ * first question again (PRODESEG, conversation 19, 2026-11-18).
+ */
+export const afterBookingRouteChange = ({ tree, state, message }: {
+    tree: QualifyingTree;
+    state: QualifyingRuntimeState | null;
+    message: string;
+}): RouteChangePlan | null => {
+    if (!state || planAfterBooking({ tree, state, message }) !== "new_request") return null;
+    const folded = foldText(message).replace(/[^a-z0-9]+/g, " ");
+    if (looksLikeInformationRequest(message) || !(CHANGES_MIND.test(folded) || WANTS_SOMETHING.test(folded))) return null;
+    return clauseRouteChange(tree, { ...state, status: "qualified", routeChanges: 0 }, message);
+};
 
 /** The first clause that names, in full, another option of a question already answered. */
 const clauseRouteChange = (tree: QualifyingTree, state: QualifyingRuntimeState, message: string): RouteChangePlan | null => {

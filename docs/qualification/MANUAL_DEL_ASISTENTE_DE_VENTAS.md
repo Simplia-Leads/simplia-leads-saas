@@ -84,7 +84,8 @@ se repite.
 - Las opciones salen en viñetas. Se aceptan número («2», «opción 2»), ordinal
   («la segunda»), el texto con errores («vehciul») y el emoji de la opción («🚗»),
   todo sin modelo. Los sinónimos («carro») van al clasificador, que usa el modelo del bot y
-  solo cuenta si responde con confianza alta. Una opción redactada como negación («No estoy
+  solo cuenta si responde con confianza alta, **y solo en la pregunta que está en pantalla**:
+  para cambiar de ruta o pedir otro producto tras agendar hace falta el nombre de la opción. Una opción redactada como negación («No estoy
   seguro») solo se elige con su texto exacto.
 - **Una pregunta que el cliente no ha visto no se elige por él.** Solo la consumen sus propias
   palabras («quiero cotizar»). Un número no elige nada y el modelo ni se consulta: se muestra la
@@ -119,8 +120,9 @@ se repite.
   asistente normal. Sin reserva, avisa que no ve ninguna y sigue con el paso pendiente.
 - Sin coincidencia en una pregunta **bloqueante**, no se avanza a agendar.
 - **Un mensaje que es solo un enlace o una mención en una historia** recibe «Por aquí no puedo abrir enlaces ni historias. Cuénteme en un mensaje qué necesita…», sin modelo. El siguiente mensaje sigue donde iba.
-- **Cambiar de idea (2026-11-05).** Si el cliente dice «mejor», «prefiero», «busco» o
-  «quiero» más el nombre completo de otra opción de una pregunta ya respondida, la ruta lo
+- **Cambiar de idea (2026-11-05).** Si el cliente dice «mejor», «prefiero», «busco»,
+  «estoy buscando», «quiero», «deseo», «me gustaría» o «también quiero» más el nombre
+  completo de otra opción de una pregunta ya respondida, la ruta lo
   sigue, también mientras da sus datos: «Perfecto, cambiamos a …», hace las preguntas de
   esa opción y borra los datos que solo aplicaban a la anterior. Dos cambios como máximo
   por solicitud. Una opción suelta, una pregunta sobre ella o una negación no cambian nada.
@@ -210,9 +212,11 @@ su zona horaria.
 
 - La reserva cierra la solicitud del motor. Cancelar, reprogramar o preguntar algo lo
   atiende el asistente normal, sin volver a pedir datos.
-- **Pedir agendar o pedir otro producto abren una solicitud nueva (2026-11-05),** que pasa
-  por las preguntas de esa ruta y hereda solo los datos generales: nombre, teléfono, correo
-  y ciudad.
+- **Pedir agendar o pedir otro producto abren una solicitud nueva (2026-11-05),** que hereda
+  solo los datos que no dependen de una ruta. Pedir otro producto («hola, estoy buscando un
+  seguro vehicular» tras agendar el médico) arranca **en esa ruta**: no repite la primera
+  pregunta y pide solo los datos de ese producto (`afterBookingRouteChange`, PRODESEG,
+  conversación 19, 2026-11-18). «No quiero reunión» no abre nada.
 - **Cancelar** lista sus reservas y pide el número. El listado lo arma
   el **código** con las reservas reales de esa conversación (`CANCEL_LIST_2026_10_19`).
   Con una sola reserva, «sí» cuenta como «1». Al elegirlo, la reserva queda
@@ -237,6 +241,10 @@ su zona horaria.
   sí lleva a agendar y nunca elige la opción por el cliente, porque es un dato suyo. Máximo dos
   veces por solicitud; después, o si ninguna respuesta lleva a agendar, responde que el equipo
   coordinará por el chat, sin volver a preguntar.
+- **Cuenta como pedir una persona:** «quiero hablar con un asesor», «asesor» o «un asesor» solos,
+  «que me llame un asesor», «prefiero que me llamen» y «que me contacten». «No quiero reunión,
+  quiero que un asesor me llame» también: la negación solo alcanza a lo que viene antes del
+  nuevo deseo. «No quiero un asesor» y «no necesito que me llamen» lo rechazan.
 - **Se le dice que puede:** el aviso agrega «Si prefiere agendar ahora mismo, dígamelo y seguimos
   por aquí» solo si es cierto. Detalle en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 - **Una opción que descarta tampoco es el final:** puede elegir otra. Si ninguna lleva a agendar,
@@ -399,6 +407,9 @@ negocio. La agenda sigue bloqueada hasta completar preguntas y datos aplicables.
   - Si falta un obligatorio, se pide solo ese.
   - Si falta un opcional, se sigue sin volver a pedirlo.
   - Correo y teléfono se leen sin modelo; el resto lo extrae `gpt-4.1-mini` con la clave del bot del negocio.
+  - **El teléfono se busca línea por línea** y solo cuenta si es un número válido para el país del negocio (`phoneCandidates`). Antes la búsqueda cruzaba saltos de línea y pegaba el celular a la cédula de la línea siguiente: el número no validaba y se volvía a pedir sin explicación (PRODESEG, conversación 19). Si ningún número valida, lo lee el modelo.
+  - **Un dato mal escrito, aunque sea opcional, se vuelve a pedir con el motivo** («Ese número no parece válido…»). A la segunda, un opcional se omite.
+  - **Nada se corta:** el nombre de un dato admite hasta 300 caracteres (`LEAD_FIELD_LABEL_MAX`) y la respuesta hasta 1 000 (`LEAD_FIELD_VALUE_MAX`). Con el tope de 100, un dato de 104 caracteres llegó al cliente cortado a media palabra.
 - Si el negocio de pago no conectó su correo (modo `no_email`), la cita o reunión se guarda igual, pero sin evento, enlace ni correos. La confirmación no promete invitación: «Un asesor le compartirá el enlace…».
 - En prueba (modo `demo`) no se crea evento ni se envían correos.
 - Detalle: `docs/onboarding-cliente/CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md`.
@@ -459,6 +470,8 @@ configurados, recibió respuesta a los **48 segundos**:
   un trabajo aparte que no se ha hecho.
 - **Lo que n8n hace después de responder** (etiquetas, puntaje, reservas) no retrasa la
   respuesta, aunque alargue la ejecución.
+- **PRODESEG usa 10 s desde el 2026-11-18,** el mínimo, a pedido de su equipo: prefieren una
+  conversación más ágil aunque a veces se respondan por separado mensajes seguidos.
 - **La espera la configura cada negocio** en Asistente de Ventas → Disponibilidad, y se suma
   entera: el mismo día, testpayhone con 25 s respondió entre 46 y 54 s, y las respuestas de
   Prodeseg Test con 40 s tardaron entre 80 y 104 s.

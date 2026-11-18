@@ -152,9 +152,12 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             if (!humanRequested && policy.planAfterBooking({ tree, state: request.state, message }) === 'stay') {
                 return { stage: 'off', action: 'disabled', reason: 'booked', status: 'reserved' };
             }
+            const afterBooking = humanRequested ? null : policy.afterBookingRouteChange({ tree, state: request.state, message });
             const routeBound = new Set((fixture.leadFields ?? []).filter((field) => !leadFieldConditionMatches(field, {}, [])).map(fieldKey));
             for (const key of [...values.keys()]) if (routeBound.has(key)) values.delete(key);
             Object.assign(request, { status: 'active', state: null, turns: [] });
+            // Otra opción del árbol tras reservar: la solicitud nueva arranca en esa ruta.
+            if (afterBooking) return respond(afterBooking.decision, afterBooking.turn, afterBooking.label);
         }
         const dataNow = request.status === 'qualified' || request.status === 'bypass';
         const open = question(tree, request.state?.nodeKey ?? null)?.answerKind === 'free_text';

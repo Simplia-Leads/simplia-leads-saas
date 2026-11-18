@@ -85,7 +85,8 @@ export interface HeldValues {
 }
 
 const EMAIL_IN_TEXT = /[^\s@,;:()<>]+@[^\s@,;:()<>]+\.[^\s@,;:()<>]+/;
-const PHONE_IN_TEXT = /\+?\d[\d\s().-]{5,}\d/;
+// Within one line: across lines it glued a phone to the id number below it (PRODESEG, conversation 19).
+const PHONE_IN_TEXT = /\+?\d[\d \t().-]{5,}\d/;
 const PHONE_WORDS = /\b(?:telefono|celular|cel|whatsapp|wsp|numero|movil|contacto)\b/;
 const NAME_INTRO = /(?<!\p{L})(?<!no\s)(?:me llamo|mi nombre es|soy)\s+([^,.;:!?¿¡\n]+)/iu;
 // Where the name ends, and words after «soy» that are never a name: «soy de Quito», «soy cliente».

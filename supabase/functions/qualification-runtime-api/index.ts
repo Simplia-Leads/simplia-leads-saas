@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { advanceQualifyingTurn, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
-import { asksForPerson, canResumeBooking, fieldFillerKind, interpretQualifyingMessage, planAfterBooking, planHandoffReentry, planRouteChange, planVisitorTurn, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
+import { afterBookingRouteChange, asksForPerson, canResumeBooking, fieldFillerKind, interpretQualifyingMessage, planAfterBooking, planHandoffReentry, planRouteChange, planVisitorTurn, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
 import { classifyVisitorMessage, extractHeldValues, withoutHeldValues } from "../_shared/visitor-message.ts";
 import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
 import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
@@ -17,9 +17,9 @@ import {
 import { QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
 import { leadFieldConditionMatches, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
 import {
-    LEAD_EXTRACTION_SYSTEM, buildLeadExtractionUserContent, extractDeterministicLeadValues,
-    groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadFieldTurnMessageId, parseLeadExtraction,
-    type GroupableLeadField,
+    LEAD_EXTRACTION_SYSTEM, LEAD_FIELD_LABEL_MAX, LEAD_FIELD_VALUE_MAX, buildLeadExtractionUserContent,
+    extractDeterministicLeadValues, groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadFieldTurnMessageId,
+    parseLeadExtraction, phoneCandidates, type GroupableLeadField,
 } from "../_shared/lead-field-grouping.ts";
 
 // El navegador llama a human_eligibility y mark_human_sql con la sesión del usuario. A n8n estas cabeceras no le afectan.
@@ -68,7 +68,7 @@ const leadFieldKey = (field: LeadField) => field.fieldKey === "custom" ? field.c
 const fieldLabel = (field: LeadField) => text(field.label || ({
     full_name: "nombre completo", email: "correo electrónico", phone: "teléfono",
     identification: "identificación", city: "ciudad", age: "edad",
-} as Record<string, string>)[leadFieldKey(field) || ""] || leadFieldKey(field), 100);
+} as Record<string, string>)[leadFieldKey(field) || ""] || leadFieldKey(field), LEAD_FIELD_LABEL_MAX);
 const fieldQuestion = (field: LeadField) => field.valueType === "file"
     ? `Para continuar, suba ${fieldLabel(field)} mediante el enlace privado que le enviaré.`
     : leadFieldKey(field) === "full_name" ? "Para atenderle mejor, ¿me comparte su nombre y apellido?"
@@ -152,8 +152,10 @@ const extractLeadValues = async (
     fields: GroupableLeadField[],
     message: string,
     model: string,
+    country: string | null,
 ): Promise<Record<string, string>> => {
-    const values = extractDeterministicLeadValues(fields, message);
+    // A phone that does not validate is left to the model, never taken as given (conversation 19).
+    const values = extractDeterministicLeadValues(fields, message, (candidate) => Boolean(normalizePhone(candidate, country)));
     const rest = fields.filter((field) => !values[field.key]);
     if (!rest.length) return values;
     const apiKey = await resolveApiKey();
@@ -634,7 +636,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const knownFields = Object.fromEntries((values || [])
                 .filter((row: { field_key: string }) => !row.field_key.startsWith("_") && row.field_key !== "full_name_partial")
                 .map((row: { field_key: string; field_value: string }) =>
-                    [names[row.field_key] || row.field_key, text(row.field_value, 200)]));
+                    [names[row.field_key] || row.field_key, text(row.field_value, LEAD_FIELD_VALUE_MAX)]));
             // What the visitor chose in the filter questions, so the confirmation never repeats an
             // earlier product from the chat history (2026-11-05).
             const chosenProduct = text(request.state?.captures?.producto_interes, 200);
@@ -774,6 +776,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             // exactly as before the engine existed; only a new booking or a request for
             // a person opens a new request, and it inherits the data already given.
             let carryFromRequestId: string | null = null;
+            // Another option of the tree after booking: the new request starts on that route.
+            let afterBookingPlan: ReturnType<typeof afterBookingRouteChange> = null;
             {
                 const { data: openNow, error: openNowError } = await db.from("qualification_requests")
                     .select("id").eq("organization_id", organizationId).eq("project_id", projectId)
@@ -792,6 +796,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             return json({ stage: "off", action: "disabled", reason: "booked", bookingAllowed: null });
                         }
                         carryFromRequestId = lastBooked.id;
+                        if (turn?.intent !== "human_request") {
+                            afterBookingPlan = afterBookingRouteChange({ tree: lastBooked.tree_snapshot as unknown as QualifyingTree,
+                                state: lastBooked.state as unknown as QualifyingRuntimeState | null, message });
+                        }
                     }
                 }
             }
@@ -917,6 +925,15 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 }
                 const request = opened?.request as RequestRow | undefined;
                 if (!request) throw new Error("No se pudo abrir la solicitud.");
+                // «Busco un seguro vehicular» after booking the medical one: the new request takes that route
+                // and asks its data, without asking the first question again (PRODESEG, conversation 19).
+                if (afterBookingPlan && request.state === null && request.status === "active") {
+                    const plan = afterBookingPlan;
+                    afterBookingPlan = null;
+                    const committed = await commitDecision(request, plan.decision, plan.turn, plan.label);
+                    if (committed) return committed;
+                    continue;
+                }
                 // «Persona» answers a question that offers «Persona natural».
                 if (turn?.intent === "human_request" && globalIntent === "human_request"
                     && !asksForPerson({ tree: request.tree_snapshot, state: request.state, message })) turn = null;
@@ -1329,7 +1346,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     if (nextField && group.length >= 2 && nextField.valueType !== "file") {
                         const skip = wantsToDeclineField(message);
                         const country = await resolveBusinessCountry();
-                        const extracted = await extractLeadValues(resolveBotKey, group, message, botModel);
+                        const extracted = await extractLeadValues(resolveBotKey, group, message, botModel, country);
                         const errors: string[] = [];
                         let capturedAny = false;
                         for (const field of pending) {
@@ -1342,7 +1359,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             }
                             const error = validateLeadValue(field, value, country);
                             if (error) {
-                                if (field.required === true) errors.push(error);
+                                // An optional one stays pending too, so it is asked again with the reason
+                                // instead of being repeated in silence (conversation 19).
+                                errors.push(error);
                                 continue;
                             }
                             const { data: captured, error: captureError } = await db.rpc("record_qualification_field_turn", {
@@ -1383,7 +1402,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         // A valid phone sent while another field is pending is kept, not
                         // ignored (live QA 2026-10-16). Only a bare phone message: one that
                         // also carries an e-mail or words stays with the pending field.
-                        const phoneCandidate = message.match(/\+?\d[\d\s().-]{6,}\d/)?.[0] || "";
+                        const phoneCandidate = phoneCandidates(message).find((candidate) => normalizePhone(candidate, country)) || "";
                         const phoneField = ((request.lead_fields_snapshot || []) as LeadField[])
                             .find((field) => field.enabled === true
                                 && leadFieldConditionMatches(field, request.state?.captures, request.state?.path)

@@ -802,3 +802,43 @@ for (const flow of FLOWS) {
         assert.match((await conversation.send('no quiero un asesor')).text, /^De acuerdo, seguimos por aquí\./);
     });
 }
+
+// PRODESEG, conversación 19 (2026-11-17/18), mensajes literales: el vehículo nunca entró a su ruta.
+const toMedicalData = async (flow) => {
+    const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+    await conversation.send('Hola');
+    await conversation.send('busco un seguro médico');
+    await conversation.send('Quiero una cotización');
+    const data = await conversation.send('Para mí y mi familia');
+    assert.equal(data.action, 'ask_field');
+    assert.equal(data.captures.producto_interes, 'Seguro Médico');
+    return conversation;
+};
+
+for (const flow of FLOWS) {
+    test(`${flow}: PRODESEG conv. 19, «estoy buscando» un seguro vehicular mientras da sus datos cambia de ruta`, async () => {
+        const conversation = await toMedicalData(flow);
+        const after = await conversation.send('Hola! estoy buscando un seguro vehicular');
+        assert.equal(after.routeChangedTo, 'Seguro Vehicular');
+        assert.equal(after.captures.producto_interes, 'Seguro Vehicular');
+        assert.ok(after.fields.includes('placa_ramv_vehiculo'), 'pide los datos del vehículo');
+    });
+
+    test(`${flow}: PRODESEG conv. 19, tras agendar, pedir otro seguro abre su ruta sin repetir la primera pregunta`, async () => {
+        const conversation = await toMedicalData(flow);
+        conversation.book();
+        const after = await conversation.send('hola, estoy buscando un seguro vehicular');
+        assert.equal(after.action, 'ask_field', 'pasa directo a los datos del vehículo');
+        assert.equal(after.captures.producto_interes, 'Seguro Vehicular');
+        assert.ok(after.fields.includes('placa_ramv_vehiculo'));
+        assert.ok(!after.fields.includes('edades_generos_asegurados'), 'los datos de la ruta médica no se piden');
+        assert.deepEqual(after.path.map((step) => step.nodeKey), ['intencion_principal', 'seguro_cotizacion']);
+    });
+
+    test(`${flow}: PRODESEG conv. 19, «no quiero reunión» después de agendar no abre otra reserva`, async () => {
+        const conversation = await toMedicalData(flow);
+        conversation.book();
+        const after = await conversation.send('no quiero reunión, quiero que me envíe una cotización');
+        assert.equal(after.action, 'disabled');
+    });
+}

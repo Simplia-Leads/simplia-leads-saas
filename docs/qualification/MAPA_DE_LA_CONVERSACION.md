@@ -77,9 +77,14 @@ Todo vuelve al camino que lleva a agendar, sin bucles.
 
 ## Después de reservar
 
-Cancelar, cambiar la hora y las preguntas siguen con el asistente normal. **Pedir agendar o pedir otro producto abren una solicitud nueva,** que pasa por las preguntas de esa ruta (`planAfterBooking`). Antes el modelo podía crear otra reunión sin preguntas ni datos.
+Cancelar, cambiar la hora y las preguntas siguen con el asistente normal. **Pedir agendar o pedir otro producto abren una solicitud nueva** (`planAfterBooking`); «no quiero reunión» no abre nada.
 
-La solicitud nueva **solo hereda los datos generales:** nombre, teléfono, correo y ciudad. Lo que aplicaba a esa ruta (una placa, unas edades) es de la reserva anterior.
+- **Otro producto:** un deseo («busco», «estoy buscando», «quiero», «me gustaría», «también quiero»…) más el nombre completo de otra opción del árbol. La solicitud nueva **arranca en esa ruta** (`afterBookingRouteChange`): conserva las respuestas que siguen valiendo, no repite la primera pregunta y pide solo los datos de esa ruta.
+- **Pedir agendar sin nombrar otro producto:** la solicitud nueva vuelve a recorrer las preguntas desde la primera.
+
+La solicitud nueva **solo hereda los datos que no dependen de una ruta** (nombre, teléfono, correo, identificación, ciudad). Lo que aplicaba a esa ruta (una placa, unas edades) es de la reserva anterior.
+
+**Límite:** un sinónimo que no es el nombre de la opción («carro» por «Seguro Vehicular») no abre esa ruta. Fuera de la pregunta que está en pantalla, el clasificador no se consulta.
 
 «Ya tengo mi cita agendada» o «¿a qué hora es mi reunión?» hablan de la que ya tiene: no abren nada.
 

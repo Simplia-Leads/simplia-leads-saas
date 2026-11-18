@@ -4,12 +4,15 @@ const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/
     .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // «No quiero asesoría, quiero cotizar» is about the service, so «asesor» stops at the person.
-const DECLINES_PERSON = /\b(?:no|ni|tampoco)\s+(?:me\s+)?(?:quiero|queria|queiro|quisiera|necesito|deseo|quise|pedi|busco|hace falta)\b.{0,30}\b(?:asesor(?:a|es)?|ayuda|persona|alguien|nadie|humano|agente|ejecutivo|que me (?:llamen|contacten|escriban))\b|^(?:prefiero\s+(?:seguir|continuar)|sigamos|continuemos)(?:\s+(?:aqui|aca|por aqui|por aca|contigo|con usted|asi))?$/;
+// The gap never crosses a new wish: «no quiero reunión, quiero que un asesor me llame» asks for one (conversation 19).
+const DECLINES_PERSON = /\b(?:no|ni|tampoco)\s+(?:me\s+)?(?:quiero|queria|queiro|quisiera|necesito|deseo|quise|pedi|busco|hace falta)\b(?:(?!\b(?:quiero|quisiera|prefiero|pero|sino|mejor|solo)\b).){0,30}\b(?:asesor(?:a|es)?|ayuda|persona|alguien|nadie|humano|agente|ejecutivo|que me (?:llamen|contacten|escriban))\b|^(?:prefiero\s+(?:seguir|continuar)|sigamos|continuemos)(?:\s+(?:aqui|aca|por aqui|por aca|contigo|con usted|asi))?$/;
 
 /** «No quiero un asesor», «prefiero seguir por aquí». Read as asking for one until 2026-11-05. */
 export const declinesPerson = (message: string): boolean => DECLINES_PERSON.test(fold(message));
 
-const BARE_PERSON = /^(?:con\s+)?(?:una?\s+)?(?:persona|humano|agente|ejecutivo)$/;
+const BARE_PERSON = /^(?:con\s+)?(?:una?\s+)?(?:persona|humano|agente|ejecutivo|asesor|asesora)$/;
+// «Que me llame un asesor», «prefiero que me llamen», «que me contacten» (conversation 19 of PRODESEG).
+const CONTACT_ME = /\b(?:que|me)\s+(?:me\s+)?(?:llamen|llame|contacten|contacte|escriban|escriba)\b/;
 /** One word and nothing else: it asks for a person, unless the question on screen offers «Persona natural». */
 export const isBarePersonRequest = (message: string): boolean => BARE_PERSON.test(fold(message));
 
@@ -43,9 +46,10 @@ export const classifyGlobalConversationIntent = (message: string): GlobalConvers
     if (declinesPerson(message)) return "other";
     // «Para otra persona» says who it is for, not that they want to talk to someone.
     const value = fold(message).replace(/\bpara\s+(?:otra|una|esa|mi)\s+persona\b/g, " ").replace(/\s+/g, " ").trim();
-    if (/\b(?:habl\w*|ahb\w*|ablar|convers\w*|contact\w*|pas\w*|comunic\w*|atend\w*)\b.{0,35}\b(?:asesor(?:a|es)?|persona|alguien|humano|agente|ejecutivo)\b/.test(value)
+    if (/\b(?:habl\w*|ahb\w*|ablar|convers\w*|contact\w*|pas\w*|comunic\w*|atend\w*|llam(?:e|en|ar\w*))\b.{0,35}\b(?:asesor(?:a|es)?|persona|alguien|humano|agente|ejecutivo)\b/.test(value)
         || /\b(?:quiero|necesito|prefiero)\b.{0,25}\b(?:asesor(?:a|es)?|persona|alguien|humano|agente)\b/.test(value)
         || /\b(?:y mi asesor|donde esta mi asesor)\b/.test(value)
+        || CONTACT_ME.test(value)
         || BARE_PERSON.test(value)) return "human_request";
     if (/\b(?:tengo dudas|tengo una duda|no entiendo|no comprendo|necesito ayuda|estoy confundid\w*)\b/.test(value)
         || standsAloneAsDoubt(value)) return "human_doubt";
@@ -102,6 +106,9 @@ export const classifyFirstMessage = (message: string): FirstMessageKind => {
 export const wantsToBook = (message: string): boolean => {
     const value = fold(message);
     if (managesBooking(message)) return false;
+    // «No quiero reunión» refuses one (conversation 19). Read with punctuation: «no, quiero agendar» still wants it.
+    const raw = message.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    if (/\b(?:no|tampoco)\s+(?:me\s+)?(?:quiero|quisiera|deseo|necesito|busco)\b[^,.;!?\n]{0,20}\b(?:cita|reunion|turno|videollamada|agend\w*)\b/.test(raw)) return false;
     return classifyFirstMessage(message) === "booking"
         || /\ba[gjh]e?n?d[aeo]\w*/.test(value)
         || /\b(?:quiero|quisiera|necesito|deseo|puedo|podria)\b.{0,20}\b(?:cita|reunion|turno)\b/.test(value);
