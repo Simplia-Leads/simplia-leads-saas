@@ -21,6 +21,7 @@
 6. **Desactivar las preguntas las archiva** y al reactivarlas se ofrece «Restaurar mis preguntas».
 7. **Se eliminó «¿Cuándo debe pedir este dato?»** (siempre / solo si una respuesta coincide) del onboarding. Se conserva, renombrado «¿En qué momento lo pide?», el momento al inicio / al agendar de nombre e identificación.
 8. «¿Cómo responde el cliente?» ofrece solo tres tipos: **Opciones** (elige una), **Varias opciones** y **Respuesta libre**. El atajo «Sí / No» de la primera versión se quitó a pedido del negocio (un Sí/No es una pregunta de Opciones con dos respuestas).
+9. **Cada opción tiene «Otras formas de decirlo»** (2026-11-18): palabras separadas por comas («carro, auto» en «Seguro Vehicular») que cuentan como el nombre de la opción, también para cambiar de ruta durante los datos. Detalle en [`../catalogo/CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md`](../catalogo/CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md) §5.4.2.
 
 ## 2. Modelo de datos
 

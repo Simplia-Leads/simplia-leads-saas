@@ -97,6 +97,8 @@ export interface QualifyingOption {
     outcome: QualifyingOutcome;
     captureVariable?: QualifyingCaptureVariable | null;
     captureValue?: string | null;
+    /** Otras formas de nombrar la opción («carro» para «Seguro Vehicular»); cada una cuenta como su nombre completo. */
+    aliases?: string[];
     // Hubo un `catalogItemId` que vinculaba la opcion con una ficha del
     // catalogo por id, en vez de por texto. Se retiro el 2026-08-24: ninguna
     // UI lo escribio jamas (0 de 11 filas en produccion, 11 dias despues de
@@ -186,6 +188,12 @@ export const effectiveMaxQuestions = (tree: QualifyingTree): number => {
 };
 
 const NODE_KEY_PATTERN = /^[a-z0-9_]{2,40}$/;
+
+/** Formas de decir una opción: lo mismo que admite la base (CHECK de `bre.qualifying_options.aliases`). */
+export const QUALIFYING_MAX_ALIASES = 12;
+export const QUALIFYING_ALIAS_MAX_LENGTH = 60;
+const foldOptionName = (value: string): string => value.normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Slug estable a partir del texto de la pregunta. */
 export const slugifyNodeKey = (value: string): string =>
@@ -370,6 +378,30 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
                     `Pregunta "${label}", opción "${optionLabel}": indica qué valor se guarda en `
                     + `${option.captureVariable}.`,
                 );
+            }
+            const aliases = (option.aliases ?? []).map((alias) => alias.trim()).filter(Boolean);
+            if (aliases.length > QUALIFYING_MAX_ALIASES) {
+                errors.push(`Pregunta "${label}", opción "${optionLabel}": máximo ${QUALIFYING_MAX_ALIASES} formas de decirlo.`);
+            }
+            if (aliases.some((alias) => alias.length > QUALIFYING_ALIAS_MAX_LENGTH)) {
+                errors.push(`Pregunta "${label}", opción "${optionLabel}": cada forma de decirlo admite hasta ${QUALIFYING_ALIAS_MAX_LENGTH} caracteres.`);
+            }
+        }
+        // Un alias que nombra otra opción de la misma pregunta haría que dos opciones respondan igual.
+        // Dos opciones con el mismo texto siguen siendo solo un aviso (qualifyingWarnings).
+        const names = new Map<string, string>();
+        for (const option of question.options) {
+            const name = foldOptionName(option.label ?? "");
+            if (name && !names.has(name)) names.set(name, option.optionKey);
+        }
+        for (const option of question.options) {
+            const optionLabel = option.label?.trim() || option.optionKey || "(sin nombre)";
+            for (const alias of (option.aliases ?? []).map(foldOptionName).filter(Boolean)) {
+                const owner = names.get(alias);
+                if (owner && owner !== option.optionKey) {
+                    errors.push(`Pregunta "${label}", opción "${optionLabel}": «${alias}» ya nombra otra opción de esta pregunta.`);
+                }
+                if (!owner) names.set(alias, option.optionKey);
             }
         }
     }

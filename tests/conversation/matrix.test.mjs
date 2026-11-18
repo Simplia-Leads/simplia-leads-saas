@@ -305,11 +305,12 @@ test('las palabras de todos los días no eligen una opción de ningún negocio',
         for (const question of fixture.tree.questions) {
             if (question.answerKind === 'free_text') continue;
             for (const word of EVERYDAY_WORDS) {
-                // Una opción que contiene esa misma palabra sí responde: «familia» → «Para mí y mi familia».
+                // Una opción que contiene esa misma palabra sí responde: «familia» → «Para mí y mi familia». También
+                // la que el negocio declaró en «Otras formas de decirlo» («carro» para «Seguro Vehicular»).
                 const keys = matchQualifyingOptionKeys(question, word).filter((key) => {
-                    const label = question.options.find((option) => option.optionKey === key).label
-                        .normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-                    return !label.split(/[^a-z0-9]+/).includes(word);
+                    const option = question.options.find((item) => item.optionKey === key);
+                    return ![option.label, ...(option.aliases ?? [])].some((name) => name
+                        .normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).includes(word));
                 });
                 if (keys.length) wrong.push(`${fixture.slug}/${question.nodeKey}: «${word}» → ${keys.join(',')}`);
             }

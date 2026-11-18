@@ -1169,6 +1169,7 @@ export type Database = {
       }
       qualifying_options: {
         Row: {
+          aliases: string[]
           capture_value: string | null
           capture_variable: string | null
           created_at: string
@@ -1183,6 +1184,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          aliases?: string[]
           capture_value?: string | null
           capture_variable?: string | null
           created_at?: string
@@ -1197,6 +1199,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          aliases?: string[]
           capture_value?: string | null
           capture_variable?: string | null
           created_at?: string

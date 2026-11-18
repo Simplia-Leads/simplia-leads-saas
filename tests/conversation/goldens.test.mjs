@@ -835,6 +835,46 @@ for (const flow of FLOWS) {
         assert.deepEqual(after.path.map((step) => step.nodeKey), ['intencion_principal', 'seguro_cotizacion']);
     });
 
+    // Con «Otras formas de decirlo» del negocio, las palabras literales de Jorge («carro») abren la ruta vehicular.
+    const withAliases = structuredClone(prodeseg);
+    withAliases.tree.questions.find((item) => item.nodeKey === 'seguro_cotizacion').options
+        .find((option) => option.optionKey === 'vehicular').aliases = ['carro', 'auto', 'vehículo', 'moto', 'camioneta'];
+
+    test(`${flow}: PRODESEG conv. 19 literal, «seguro para mi carro» con alias cambia a la ruta vehicular`, async () => {
+        const conversation = createConversation({ fixture: withAliases, flow, model: models.undecided });
+        await conversation.send('Hola');
+        await conversation.send('busco un seguro médico');
+        await conversation.send('Quiero una cotización');
+        await conversation.send('Para mí y mi familia');
+        const during = await conversation.send('Hola! estoy buscando un seguro para mi carro');
+        assert.equal(during.routeChangedTo, 'Seguro Vehicular');
+        assert.ok(during.fields.includes('placa_ramv_vehiculo'));
+    });
+
+    test(`${flow}: PRODESEG conv. 19 literal, tras agendar, «busco un seguro para mi carro» con alias pide los datos del vehículo`, async () => {
+        const conversation = createConversation({ fixture: withAliases, flow, model: models.undecided });
+        await conversation.send('Hola');
+        await conversation.send('busco un seguro médico');
+        await conversation.send('Quiero una cotización');
+        await conversation.send('Para mí y mi familia');
+        conversation.book();
+        const after = await conversation.send('Hola, busco un seguro para mi carro');
+        assert.equal(after.action, 'ask_field');
+        assert.equal(after.captures.producto_interes, 'Seguro Vehicular');
+        assert.ok(after.fields.includes('placa_ramv_vehiculo'));
+    });
+
+    test(`${flow}: un alias solo responde en el negocio que lo declaró`, async () => {
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        const plain = await conversation.send('carro');
+        assert.equal(plain.captures.producto_interes, undefined, 'sin alias, «carro» no elige nada sin el modelo');
+        const declared = createConversation({ fixture: withAliases, flow, model: models.none });
+        await declared.send('Quiero una cotización');
+        const chosen = await declared.send('carro');
+        assert.equal(chosen.captures.producto_interes, 'Seguro Vehicular', 'con alias lo resuelve el código, sin modelo');
+    });
+
     test(`${flow}: PRODESEG conv. 19, «no quiero reunión» después de agendar no abre otra reserva`, async () => {
         const conversation = await toMedicalData(flow);
         conversation.book();

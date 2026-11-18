@@ -1,0 +1,46 @@
+// Un borrador que solo cambia lo que el motor lee de la instantánea (alias) debe anunciarse como cambio,
+// o el negocio no lo publica y el alias nunca llega al runtime. supabase/functions/_shared/runtime-rules-summary.ts
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import createJiti from "jiti";
+
+const jiti = createJiti(import.meta.url);
+const { describeRuntimeRules, RUNTIME_RULES_BLOCK_KEY } = jiti("../../supabase/functions/_shared/runtime-rules-summary.ts");
+
+const tree = (options) => ({
+    config: { enabled: true, maxQuestionsPerConversation: 4 },
+    questions: [{ id: "q-uuid-1", nodeKey: "seguro", question: "¿Qué seguro busca?", isRoot: true, isRequired: false, answerKind: "single_choice", options }],
+});
+
+test("una versión vieja sin la clave aliases equivale a una con aliases vacíos, aunque cambien los id", () => {
+    const viejo = tree([{ id: "a", optionKey: "veh", label: "Seguro Vehicular", outcome: "continue", displayOrder: 0 }]);
+    const nuevo = tree([{ id: "b", optionKey: "veh", label: "Seguro Vehicular", outcome: "continue", displayOrder: 0, aliases: [] }]);
+    assert.equal(describeRuntimeRules(viejo), "");
+    assert.equal(describeRuntimeRules(nuevo), describeRuntimeRules(viejo));
+    assert.equal(describeRuntimeRules(null), "");
+});
+
+test("agregar, cambiar o quitar un alias cambia el resumen, en orden estable", () => {
+    const sinAlias = tree([{ optionKey: "veh", label: "Seguro Vehicular", outcome: "continue", displayOrder: 0 }]);
+    const conAlias = tree([
+        { optionKey: "med", label: "Seguro Médico", outcome: "continue", displayOrder: 1, aliases: ["salud"] },
+        { optionKey: "veh", label: "Seguro Vehicular", outcome: "continue", displayOrder: 0, aliases: [" carro ", "", "auto"] },
+    ]);
+    const resumen = describeRuntimeRules(conAlias);
+    assert.notEqual(resumen, describeRuntimeRules(sinAlias));
+    assert.equal(resumen, [
+        "«Seguro Vehicular» (en «¿Qué seguro busca?») también se reconoce como: carro, auto",
+        "«Seguro Médico» (en «¿Qué seguro busca?») también se reconoce como: salud",
+    ].join("\n"));
+});
+
+test("el resumen decide el diff del guardado y de la comparación, con etiqueta en español y sin entrar al CHECK", () => {
+    const api = readFileSync(new URL("../../supabase/functions/onboarding-bre-api/index.ts", import.meta.url), "utf8");
+    assert.match(api, /computeChangedBlocks\(assets\.blocks, describeRuntimeRules\(data\.qualifying\)\)/);
+    assert.match(api, /blocks\.push\(\{ blockKey: RUNTIME_RULES_BLOCK_KEY/);
+    // Un literal `blockKey: "runtime_rules"` obligaría a admitirlo en bre.prompt_blocks, y no es un bloque guardado.
+    assert.doesNotMatch(api, /blockKey:\s*"runtime_rules"/);
+    const labels = readFileSync(new URL("../../src/features/sales-assistant/domain/botSettings.ts", import.meta.url), "utf8");
+    assert.match(labels, new RegExp(`${RUNTIME_RULES_BLOCK_KEY}: '`));
+});

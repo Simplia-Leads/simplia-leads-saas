@@ -84,7 +84,7 @@ Cancelar, cambiar la hora y las preguntas siguen con el asistente normal. **Pedi
 
 La solicitud nueva **solo hereda los datos que no dependen de una ruta** (nombre, teléfono, correo, identificación, ciudad). Lo que aplicaba a esa ruta (una placa, unas edades) es de la reserva anterior.
 
-**Límite:** un sinónimo que no es el nombre de la opción («carro» por «Seguro Vehicular») no abre esa ruta. Fuera de la pregunta que está en pantalla, el clasificador no se consulta.
+**Sinónimos:** «carro» abre la ruta de «Seguro Vehicular» solo si el negocio lo escribió en «Otras formas de decirlo» de esa opción (`aliases`). Un alias cuenta como el nombre completo. Un sinónimo no declarado no abre la ruta: fuera de la pregunta que está en pantalla, el clasificador no se consulta.
 
 «Ya tengo mi cita agendada» o «¿a qué hora es mi reunión?» hablan de la que ya tiene: no abren nada.
 
@@ -220,7 +220,7 @@ El motor corrige sin modelo. Cuanto más corta la palabra, menos cambios admite,
 
 El mismo término en otro género siempre vale («médica» → Médico). **Lo que se queda sin leer va al clasificador,** que cuesta una fracción de centavo y solo cuenta si responde con confianza alta. Nunca se elige por parecido dudoso.
 
-En una frase, una palabra de una opción de varias palabras no basta si el mensaje tiene más de dos palabras con contenido: «ayer tuve un accidente con mi carro» no elige Accidentes Personales. Eso también lo lee el clasificador.
+En una frase, una palabra de una opción de varias palabras no basta si el mensaje tiene más de dos palabras con contenido: «ayer tuve un accidente con mi carro» no elige Accidentes Personales. Eso también lo lee el clasificador. Un alias del negocio sí cuenta en una frase, porque es un nombre completo: si Seguro Vehicular declara «carro», «algo para mi carro» lo elige, y también «ayer tuve un accidente con mi carro». «No tengo carro» no elige nada.
 
 ## Cómo se prueba
 

@@ -303,6 +303,26 @@ test('el nombre de un dato y la respuesta del cliente no se cortan', () => {
     assert.doesNotMatch(runtime, /leadFieldKey\(field\), 100\)/);
 });
 
+test('«Otras formas de decirlo»: un alias no puede nombrar otra opción, y el árbol sin alias valida igual', () => {
+    const tree = (aliases) => ({
+        config: { enabled: true, maxQuestionsPerConversation: 1 },
+        questions: [{ nodeKey: 'tipo', question: '¿Qué seguro busca?', isRoot: true, isRequired: true, answerKind: 'single_choice',
+            options: [
+                { optionKey: 'vehicular', label: 'Seguro Vehicular', outcome: 'qualify', aliases },
+                { optionKey: 'medico', label: 'Seguro Médico', outcome: 'qualify' },
+            ] }],
+    });
+    for (const copy of [jiti('../../supabase/functions/_shared/qualifying-tree.ts'), jiti('../../src/domain/bre/qualifyingTree.ts')]) {
+        assert.deepEqual(copy.validateQualifyingTree(tree(['carro', ' auto ', ''])), []);
+        assert.match(copy.validateQualifyingTree(tree(['seguro medico'])).join(' '), /ya nombra otra opción/);
+        assert.match(copy.validateQualifyingTree(tree(Array.from({ length: 13 }, (_, i) => `alias ${i}`))).join(' '), /máximo 12/);
+    }
+    const question = tree(['carro', 'auto']).questions[0];
+    assert.equal(engine.matchMentionedOptionKey(question, 'busco un seguro para mi carro'), 'vehicular');
+    assert.deepEqual(engine.matchQualifyingOptionKeys(question, 'auto'), ['vehicular']);
+    assert.equal(engine.matchMentionedOptionKey(tree([]).questions[0], 'busco un seguro para mi carro'), null);
+});
+
 test('«no quiero reunión» no es querer agendar, y pedir que un asesor llame sí es pedir una persona', () => {
     for (const message of ['no quiero reunión', 'no quiero reunión, quiero que me envíe una cotización', 'no deseo una cita']) {
         assert.equal(wantsToBook(message), false, message);

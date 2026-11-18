@@ -359,6 +359,17 @@ export const QuestionWizard = ({
                                                 <Button type="button" variant="ghost" size="icon" aria-label={`Quitar respuesta ${index + 1}`} onClick={() => removeOption(option.optionKey)}><Trash2 className="h-4 w-4" /></Button>
                                             )}
                                         </div>
+                                        {/* Joined with "," (no space) so typing «carro, auto» round-trips exactly; the server trims. */}
+                                        <div className="pl-10">
+                                            <Input
+                                                value={(option.aliases ?? []).join(",")}
+                                                maxLength={400}
+                                                aria-label={`Otras formas de decir la respuesta ${index + 1}`}
+                                                placeholder="Otras formas de decirlo, separadas por comas (ej.: carro, auto)"
+                                                className="min-h-10 text-sm"
+                                                onChange={(event) => updateOption(option.optionKey, { aliases: event.target.value.split(",") })}
+                                            />
+                                        </div>
                                         <details className="pl-10 text-sm">
                                             <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Guardar en la ficha del lead (avanzado)</summary>
                                             <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -383,6 +394,10 @@ export const QuestionWizard = ({
                                     </div>
                                 ))}
                                 <datalist id={`catalog-${question.nodeKey}`}>{catalogItemNames.map((name) => <option key={name} value={name} />)}</datalist>
+                                <p className="text-xs text-muted-foreground">
+                                    En «Otras formas de decirlo» escribe cómo nombran tus clientes cada respuesta. Si alguien escribe
+                                    «busco un seguro para mi carro», el asistente lo entiende como esa respuesta, también si cambia de idea a mitad de la conversación.
+                                </p>
                                 {question.options.length < QUALIFYING_MAX_OPTIONS && (
                                     <Button type="button" variant="outline" className="min-h-11" onClick={addOption}><Plus className="mr-1 h-4 w-4" />Agregar respuesta</Button>
                                 )}

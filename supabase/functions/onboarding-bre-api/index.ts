@@ -32,6 +32,7 @@ import {
     type QualifyingQuestion,
     type QualifyingTree,
 } from "../_shared/qualifying-tree.ts";
+import { describeRuntimeRules, RUNTIME_RULES_BLOCK_KEY } from "../_shared/runtime-rules-summary.ts";
 import {
     hasLeadFieldCondition,
     leadFieldConditionOptions,
@@ -5747,6 +5748,7 @@ serve(async (req) => {
                         outcome: row.outcome as QualifyingOption["outcome"],
                         captureVariable: row.capture_variable as QualifyingOption["captureVariable"],
                         captureValue: row.capture_value,
+                        aliases: Array.isArray(row.aliases) ? row.aliases : [],
                     });
                     optionsByQuestion.set(row.question_id, list);
                 }
@@ -5954,6 +5956,10 @@ serve(async (req) => {
                                 : "end_branch",
                             captureVariable: option?.captureVariable || null,
                             captureValue: option?.captureValue ? String(option.captureValue).trim() : null,
+                            // «carro, auto» for «Seguro Vehicular»: trimmed, no empties, no repeats.
+                            aliases: Array.isArray(option?.aliases)
+                                ? [...new Set(option.aliases.map((alias: unknown) => String(alias ?? "").trim()).filter(Boolean))] as string[]
+                                : [],
                         }))
                         : [],
                 })),
@@ -6109,6 +6115,7 @@ serve(async (req) => {
                 outcome: option.outcome,
                 capture_variable: option.captureVariable || null,
                 capture_value: option.captureValue || null,
+                aliases: option.aliases ?? [],
             })));
             if (optionRows.length) assertDb(await bre.from("qualifying_options").insert(optionRows));
         };
@@ -8435,9 +8442,11 @@ serve(async (req) => {
                 }));
             };
 
-            const computeChangedBlocks = async (newBlocks: Array<{ blockKey: string; content: string }>) => {
+            // `runtimeRules` cubre lo que el motor lee de la instantánea y el texto no muestra
+            // (alias): sin él, un borrador que solo cambia eso se anunciaba «idéntico».
+            const computeChangedBlocks = async (newBlocks: Array<{ blockKey: string; content: string }>, runtimeRules: string) => {
                 const { data: publishedVersion } = await bre.from("prompt_versions")
-                    .select("id")
+                    .select("id,qualifying_tree_snapshot")
                     .eq("project_id", project.id)
                     .eq("status", "published")
                     .maybeSingle();
@@ -8447,9 +8456,12 @@ serve(async (req) => {
                     .eq("prompt_version_id", publishedVersion.id);
                 if (error) throw error;
                 const publishedByKey = new Map((publishedBlocks || []).map((block: any) => [String(block.block_key), String(block.content || "")]));
-                return newBlocks
+                const changed = newBlocks
                     .filter((block) => publishedByKey.get(block.blockKey) !== block.content)
                     .map((block) => block.blockKey);
+                const publishedRules = describeRuntimeRules(publishedVersion.qualifying_tree_snapshot as unknown as QualifyingTree | null);
+                if (publishedRules !== runtimeRules) changed.push(RUNTIME_RULES_BLOCK_KEY);
+                return changed;
             };
 
             const buildSettingsWarnings = (assets: any) => {
@@ -8513,7 +8525,7 @@ serve(async (req) => {
                     matcher_code: assets.matcherCode,
                     created_by: user.id,
                 }));
-                const changedBlocks = await computeChangedBlocks(assets.blocks);
+                const changedBlocks = await computeChangedBlocks(assets.blocks, describeRuntimeRules(data.qualifying));
                 assertDb(await bre.from("audit_logs").insert({
                     project_id: project.id,
                     actor_id: user.id,
@@ -9071,6 +9083,17 @@ serve(async (req) => {
                     const change = before === after ? "igual" : before === null ? "nuevo" : after === null ? "eliminado" : "modificado";
                     return { blockKey: key, change, before, after };
                 });
+
+                // Las reglas que el motor lee de la instantánea y el texto no muestra (alias).
+                const baselineTree = baseline
+                    ? (await bre.from("prompt_versions").select("qualifying_tree_snapshot").eq("id", baseline.id).single()).data?.qualifying_tree_snapshot
+                    : null;
+                const rulesBefore = describeRuntimeRules(baselineTree as unknown as QualifyingTree | null) || null;
+                const rulesAfter = describeRuntimeRules(target.qualifying_tree_snapshot as unknown as QualifyingTree | null) || null;
+                if (rulesBefore !== null || rulesAfter !== null) {
+                    const change = rulesBefore === rulesAfter ? "igual" : rulesBefore === null ? "nuevo" : rulesAfter === null ? "eliminado" : "modificado";
+                    blocks.push({ blockKey: RUNTIME_RULES_BLOCK_KEY, change, before: rulesBefore, after: rulesAfter });
+                }
 
                 return json({
                     target: { id: target.id, versionNumber: target.version_number, status: target.status, source: target.source },

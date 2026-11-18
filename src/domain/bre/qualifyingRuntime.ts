@@ -196,6 +196,10 @@ const tokenMatches = (answer: string, label: string): boolean => {
         .some((candidate) => candidate.length >= 4 && editDistance(answer, candidate, substitutionCost) <= allowed);
 };
 
+/** The option's label plus the other ways the business said its customers name it («carro»). */
+const optionNames = (option: QualifyingOption): string[] =>
+    [option.label, ...(option.aliases ?? []).map((alias) => alias.trim()).filter(Boolean)];
+
 const coreTokens = (value: string): string[] => {
     const tokens = fold(value).split(" ").filter(Boolean);
     const core = tokens.filter((token) => !GENERIC_TOKENS.has(token));
@@ -249,7 +253,7 @@ export const answersOptionExactly = (question: QualifyingQuestion, text: string)
         const emojis = text.match(/\p{Extended_Pictographic}/gu) || [];
         return options.filter((option) => emojis.some((emoji) => option.label.includes(emoji))).length === 1;
     }
-    return options.some((option) => fold(option.label) === folded) || yesNoOption(options, folded) !== null;
+    return options.some((option) => optionNames(option).some((name) => fold(name) === folded)) || yesNoOption(options, folded) !== null;
 };
 
 /**
@@ -278,7 +282,7 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
     }
     const folded = fold(text);
     if (!folded) return [];
-    const exact = options.filter((option) => fold(option.label) === folded);
+    const exact = options.filter((option) => optionNames(option).some((name) => fold(name) === folded));
     if (exact.length === 1) return [exact[0].optionKey];
     const opening = yesNoOption(options, folded);
     if (opening) return [opening.optionKey];
@@ -290,9 +294,13 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
     // "estoy buscando un seguro" shares words with it and means the opposite.
     const affirmative = options.filter((option) => !coreTokens(option.label).some((token) => NEGATIONS.has(token)));
     const scored = affirmative.map((option) => {
-        const label = distinctiveTokens(coreTokens(option.label));
-        const hits = label.filter((token) => meaningful.some((answer) => tokenMatches(answer, token))).length;
-        return { option, score: label.length ? hits / label.length : 0 };
+        // The best of its names: «carro» answers «Seguro Vehicular» when the business declared it.
+        const score = Math.max(...optionNames(option).map((name) => {
+            const label = distinctiveTokens(coreTokens(name));
+            const hits = label.filter((token) => meaningful.some((answer) => tokenMatches(answer, token))).length;
+            return label.length ? hits / label.length : 0;
+        }));
+        return { option, score };
         // In a long sentence, one word of a longer label is a coincidence: the classifier reads it.
     }).filter((entry) => entry.score === 1 || (entry.score > 0 && meaningful.length <= 2));
     if (!scored.length) return [];
@@ -313,8 +321,8 @@ export const matchMentionedOptionKey = (question: QualifyingQuestion, text: stri
     if (tokens.some((token) => NEGATIONS.has(token))) return null;
     const meaningful = tokens.filter((token) => !GENERIC_TOKENS.has(token) && token.length >= 3);
     if (meaningful.length > 8) return null;
-    const hits = orderedOptions(question).filter((option) => {
-        const label = coreTokens(option.label);
+    const hits = orderedOptions(question).filter((option) => optionNames(option).some((name) => {
+        const label = coreTokens(name);
         // A label made only of generic words ("Para mí") has nothing to compare word by word: it counts only if the message
         // ends exactly like that. "para mi esposa" is someone else. One word ("Sí") never: any sentence can end that way.
         if (label.length >= 2 && label.every((token) => GENERIC_TOKENS.has(token))) {
@@ -322,7 +330,7 @@ export const matchMentionedOptionKey = (question: QualifyingQuestion, text: stri
         }
         if (label.some((token) => NEGATIONS.has(token) || CATCH_ALL_TOKENS.has(token) || GENERIC_TOKENS.has(token))) return false;
         return label.length > 0 && label.every((token) => meaningful.some((answer) => tokenMatches(answer, token)));
-    });
+    }));
     return hits.length === 1 ? hits[0].optionKey : null;
 };
 
@@ -372,7 +380,7 @@ export const repeatsChosenOption = (tree: QualifyingTree, state: QualifyingRunti
 /** Some option of this question carries the whole word: «persona» in «Persona natural», never in «Personales». */
 export const optionSaysWord = (question: QualifyingQuestion, text: string): boolean => {
     const word = fold(text).split(" ").pop() ?? "";
-    return orderedOptions(question).some((option) => fold(option.label).split(" ").includes(word));
+    return orderedOptions(question).some((option) => optionNames(option).some((name) => fold(name).split(" ").includes(word)));
 };
 
 const MAX_MENTIONS = 3;

@@ -83,10 +83,13 @@ se repite.
 
 - Las opciones salen en viñetas. Se aceptan número («2», «opción 2»), ordinal
   («la segunda»), el texto con errores («vehciul») y el emoji de la opción («🚗»),
-  todo sin modelo. Los sinónimos («carro») van al clasificador, que usa el modelo del bot y
-  solo cuenta si responde con confianza alta, **y solo en la pregunta que está en pantalla**:
-  para cambiar de ruta o pedir otro producto tras agendar hace falta el nombre de la opción. Una opción redactada como negación («No estoy
-  seguro») solo se elige con su texto exacto.
+  todo sin modelo. **Las «Otras formas de decirlo» que el negocio escribe en cada opción**
+  («carro, auto, moto» en Seguro Vehicular, hasta 12 por opción) cuentan igual que el nombre,
+  también sin modelo y en cualquier momento: durante los datos para cambiar de ruta y tras
+  agendar para pedir otro producto. Un sinónimo que el negocio no declaró va al clasificador,
+  que usa el modelo del bot y solo cuenta si responde con confianza alta, **y solo en la
+  pregunta que está en pantalla**. Una opción redactada como negación («No estoy seguro») solo
+  se elige con su texto exacto.
 - **Una pregunta que el cliente no ha visto no se elige por él.** Solo la consumen sus propias
   palabras («quiero cotizar»). Un número no elige nada y el modelo ni se consulta: se muestra la
   pregunta.

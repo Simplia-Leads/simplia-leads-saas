@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.6 |
-| **Fecha** | 2026-10-26 |
+| **Versión** | 1.7 |
+| **Fecha** | 2026-11-18 |
 | **Estado** | Cambios de recorrido y UX implementados en el repositorio; requieren migración, despliegue y republicación de prompts para entrar en producción. |
 | **Alcance** | Onboarding, Ajustes → Asistente de Ventas, compilador de prompt, los dos workflows de n8n |
 
@@ -99,6 +99,9 @@ alcanza estas tablas en absoluto. Los únicos lectores son las Edge Functions co
   OpenAI paga la ingesta.
 - `bre.catalog_chunks` — fragmentos con `embedding vector(1536)`.
 - `bre.qualifying_config` / `qualifying_questions` / `qualifying_options`.
+  `qualifying_options.aliases text[]` guarda las «Otras formas de decirlo»
+  (máximo 12, `CHECK cardinality(aliases) <= 12`, migración
+  `20261118120000_qualifying_option_aliases.sql`). Ver §5.4.2.
 
 ### 4.1 Por qué NO hay índice vectorial
 
@@ -430,6 +433,64 @@ agenda, los datos extra de esa ruta, guardados como `condition_exit_refs`
 condición antigua sigue vigente. Detalle completo, runtime y compatibilidad:
 [`../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md`](../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md).
 Ajustes → Asistente de Ventas usa el mismo editor (módulo `qualifying_flow`); el editor de §5.3 (`QualifyingTreeEditor`) ya no se usa en ninguna pantalla de configuración.
+
+### 5.4.2 «Otras formas de decirlo»: alias por opción (2026-11-18)
+
+**Para qué:** en la conversación 19 de PRODESEG, «estoy buscando un seguro para mi carro»
+no abrió la ruta de «Seguro Vehicular», porque «carro» no es ninguna palabra de esa opción.
+El código solo reconoce el nombre de la opción con errores de escritura (§ tabla de
+`tokenMatches` en `MAPA_DE_LA_CONVERSACION.md`), y el clasificador con modelo solo se consulta
+en la pregunta que está en pantalla.
+
+**Qué hace el negocio:** en el editor (`QuestionWizard`, Onboarding y Ajustes → Asistente de
+Ventas → Preguntas filtro), cada opción tiene el campo «Otras formas de decirlo, separadas por
+comas». Por ejemplo, en «Seguro Vehicular»: carro, auto, vehículo, moto, camioneta.
+
+**Cómo funciona:**
+
+- Un alias cuenta **igual que el nombre completo de la opción**, sin modelo, en los cuatro
+  lectores de `_shared/qualifying-runtime.ts` ↔ `src/domain/bre/qualifyingRuntime.ts`:
+  `answersOptionExactly`, `matchQualifyingOptionKeys` (el puntaje es el mejor entre los
+  nombres), `matchMentionedOptionKey` y `optionSaysWord`.
+- Por eso funciona también fuera de la pregunta en pantalla: para cambiar de ruta durante
+  los datos y para pedir otro producto tras agendar.
+- Una negación («no tengo carro») no elige nada, igual que con el nombre.
+- Los alias **no entran al prompt**: los lee solo el código.
+
+**Validación** (`validateQualifyingTree`, en las dos copias de `qualifying-tree.ts`):
+
+- Máximo 12 por opción (`QUALIFYING_MAX_ALIASES`) y 60 caracteres cada uno
+  (`QUALIFYING_ALIAS_MAX_LENGTH`).
+- Un alias no puede nombrar otra opción de la misma pregunta, ni por su nombre ni por su alias:
+  error «"x" ya nombra otra opción de esta pregunta».
+- Dos opciones con el mismo nombre siguen siendo solo un aviso, como antes.
+
+**Base de datos:** columna `bre.qualifying_options.aliases text[] not null default '{}'`, con
+`CHECK cardinality(aliases) <= 12` (migración `20261118120000_qualifying_option_aliases.sql`).
+`onboarding-bre-api` la carga (`select("*")`), la normaliza (recorta y quita repetidos) y la
+guarda. Viaja en `qualifying_tree_snapshot`, que es lo que lee el runtime: **un alias empieza a
+funcionar cuando se publica la versión**.
+
+**El borrador lo anuncia:**
+
+- Como los alias no cambian el texto del prompt, comparar solo los bloques decía «ninguno (el
+  borrador es idéntico a la versión publicada)» y nadie publicaba.
+- `_shared/runtime-rules-summary.ts` (`describeRuntimeRules`) resume en texto lo que el motor
+  lee de la instantánea y el prompt no muestra. Ignora los `id`, que cambian en cada guardado,
+  y trata una clave ausente de una versión vieja igual que un valor vacío.
+- Si el resumen difiere del de la versión publicada, `update_bot_settings_module` agrega a
+  `changedBlocks` la clave `runtime_rules` («Reglas de respuestas y datos»). Esa clave no es un
+  bloque de `bre.prompt_blocks`, así que no va en su `CHECK`.
+- `compare_prompt_versions` la muestra con el mismo texto, antes y después.
+
+**Pruebas:**
+
+- `tests/conversation/goldens.test.mjs`: la conversación 19 literal con alias, tanto durante
+  los datos como tras agendar, y un alias que solo responde en el negocio que lo declaró.
+- `tests/conversation/units.test.mjs`: validación y lectura en las dos copias.
+- `tests/conversation/matrix.test.mjs`: sigue prohibiendo que una palabra cotidiana («carro»)
+  elija algo en general, salvo el alias que declaró el negocio.
+- `tests/features/runtimeRulesSummary.test.mjs`: el resumen y su uso en el diff.
 
 ### 5.5 Correcciones del prompt pendientes de prueba conversacional (2026-10-08)
 
