@@ -20,8 +20,9 @@ Cómo está hoy el producto y dónde está el detalle de cada cosa. Comprobado c
   - **Opciones nuevas por negocio**, que PRODESEG decide si enciende:
     - «Otras formas de decirlo» en cada opción del árbol;
     - «Pedir los datos en dos mensajes», en Ajustes → Datos del lead;
-    - «Ofrecer contacto con un asesor sin agendar», en Ajustes → Agenda.
-  - **Pendiente del mismo plan:** «Pedir datos antes de pasar al equipo» (E) y la prueba en vivo en Prodeseg Test, que necesita aprobación de costo.
+    - «Ofrecer contacto con un asesor sin agendar», en Ajustes → Agenda;
+    - «Pedir datos antes de pasar al equipo», en cada respuesta que pasa a una persona. No se cobra como SQL, por decisión del dueño.
+  - **Pendiente del mismo plan:** la prueba en vivo en Prodeseg Test, con su configuración copiada de PRODESEG. Necesita aprobación de costo y que el dueño pegue la clave de QA en la app.
 - **Flujo de campañas editado a mano en vivo (visto el 2026-11-18):** `retryOnFail` en `Claim Due Follow-ups (postgres)` y datos fijados de prueba en `Every 5 Minutes`. El generador `scripts/n8n_followup_campaigns_workflow.mjs` no los conoce, así que regenerar el flujo los quitaría. Falta decidir si el reintento se pasa al generador o se quita (`N8N_WORKFLOW.md` §80).
 - **Buffer de mensajes:** la clave de Redis lleva el negocio en citas y reuniones, y un mensaje que es solo un enlace recibe respuesta en los dos.
 - **Entrega de mensajes:** durable. El webhook de sincronización guarda cada mensaje entrante en `bot_event_deliveries` y un cron reintenta (`N8N_WORKFLOW.md`).

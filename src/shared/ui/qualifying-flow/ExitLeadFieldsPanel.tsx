@@ -81,12 +81,16 @@ export const ExitLeadFieldsPanel = ({
     const inherited = data.varies.filter((field) => !isOnThisExit(field));
     const askedHere = [...data.general, ...data.route];
     const extraCount = data.route.length;
+    // «Pedir datos antes de pasar al equipo» (2026-11-18): la salida no agenda, avisa al equipo.
+    const toTeam = exit.destination.kind === "handoff";
 
     return (
         <Collapsible open={open} onOpenChange={setOpen} className="rounded-2xl border border-emerald-200 bg-emerald-50/40">
             <CollapsibleTrigger className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl p-4 text-left">
                 <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-[#071D4F]">Si responde «{exit.label}» → puede agendar</span>
+                    <span className="block text-sm font-semibold text-[#071D4F]">
+                        Si responde «{exit.label}» → {toTeam ? "pasa a tu equipo después de pedir los datos" : "puede agendar"}
+                    </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
                         {extraCount ? `${extraCount} ${extraCount === 1 ? "dato extra" : "datos extra"} además de los generales` : "Solo los datos generales"}
                     </span>
@@ -94,7 +98,10 @@ export const ExitLeadFieldsPanel = ({
                 <ChevronDown className={`h-5 w-5 flex-none text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-4 px-4 pb-4">
-            <p className="text-xs leading-5 text-muted-foreground">Antes de confirmar, el asistente pedirá estos datos. Los generales ya se piden en todas las rutas.</p>
+            <p className="text-xs leading-5 text-muted-foreground">
+                {toTeam ? "Antes de avisar a tu equipo, el asistente pedirá estos datos." : "Antes de confirmar, el asistente pedirá estos datos."}
+                {" "}Los generales ya se piden en todas las rutas.
+            </p>
 
             <div className="rounded-xl border bg-white p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -141,8 +148,10 @@ export const ExitLeadFieldsPanel = ({
                     <DialogHeader>
                         <DialogTitle>Nuevo dato para «{exit.label}»</DialogTitle>
                         <DialogDescription>
-                            El asistente lo pedirá solo a quien llegue a la agenda por esta respuesta. Después podrás
-                            marcarlo también en otras respuestas.
+                            {toTeam
+                                ? "El asistente lo pedirá solo a quien elija esta respuesta, antes de pasarlo a tu equipo."
+                                : "El asistente lo pedirá solo a quien llegue a la agenda por esta respuesta."}
+                            {" "}Después podrás marcarlo también en otras respuestas.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
@@ -172,7 +181,7 @@ export const ExitLeadFieldsPanel = ({
                         <label className="flex items-start gap-3 rounded-xl border bg-white p-3 text-sm">
                             <Checkbox className="mt-0.5" checked={draft.required} onCheckedChange={(checked) => setDraft((value) => ({ ...value, required: Boolean(checked) }))} />
                             <span>
-                                <span className="block font-semibold text-[#071D4F]">¿Es obligatorio para agendar?</span>
+                                <span className="block font-semibold text-[#071D4F]">{toTeam ? "¿Es obligatorio antes de pasarlo al equipo?" : "¿Es obligatorio para agendar?"}</span>
                                 <span className="mt-1 block text-xs text-muted-foreground">Si es opcional, se pedirá igual, pero el cliente podrá continuar sin darlo.</span>
                             </span>
                         </label>

@@ -1116,3 +1116,24 @@ Sin la opción, `offerContact` no llega y nada cambia. Pruebas: `tests/features/
 - se agregó la sticky note `STICKY META CAPI`.
 
 Se exportó lo vivo con `n8n_export_workflows.mjs`, que no encontró secretos, y el parche se aplicó encima. La misma comprobación mostró que el flujo de campañas tiene `retryOnFail` puesto a mano en `Claim Due Follow-ups (postgres)` y datos fijados de prueba en `Every 5 Minutes`. Su generador (`scripts/n8n_followup_campaigns_workflow.mjs`) no los conoce: regenerarlo los quitaría. Queda anotado en `PROJECT_STATUS.md`.
+
+## §81 — «Pedir datos antes de pasar al equipo», sin cobro de SQL · 2026-11-18
+
+**Por qué.** Una respuesta del filtro configurada como «pasa a una persona» derivaba sin datos, como la rama de asesoría de PRODESEG. Ahora cada opción así puede pedirlos antes. Comportamiento: [manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §8.
+
+**El problema de cobro y cómo se resolvió.** El motor pasa por la etapa de datos (`status: qualified`) con la marca `state.handoffAfterData`. `PIPELINE_STAGE_MATCHER` ponía `interesado`, que se cobra, a todo `status === 'qualified'`. Además, la derivación final lo conservaba por `qualifiedBefore`. El dueño decidió que **no se cobra** salvo que el cliente pida una persona:
+- **Runtime:** no registra `qualified_branch` con la marca, y la devuelve como `handoffAfterData` en la respuesta.
+- **n8n:** con esa marca, la etapa del turno es `tiene_dudas`.
+
+**Qué cambió en n8n** (`scripts/n8n_handoff_after_data_2026-11-18.mjs`, marca `HANDOFF_AFTER_DATA_2026_11_18`, citas y reuniones):
+
+| Nodo | Cambio |
+|---|---|
+| `PIPELINE_STAGE_MATCHER` | `else if (runtime.handoffAfterData === true) runtimeStage = 'tiene_dudas';` antes de la regla que pone `interesado` por `status === 'qualified'` |
+| `QUALIFICATION_DIRECT_REPLY` | Con la marca, la transición dice «Para que un asesor de nuestro equipo le contacte…», no «Para coordinar su reunión…» |
+
+**Base de datos** (migración `20261118150000_handoff_after_data.sql`):
+- Columna `bre.qualifying_options.collect_data_before_handoff`, solo con `outcome = 'handoff'`.
+- `queue_qualification_handoff` da el motivo correcto al correo. El motivo salía de `node_key_before`, que en la etapa de datos es nulo, y decía «solicitó atención de una persona».
+
+Pruebas: `tests/features/handoffAfterData.test.mjs` (motor, etiquetas, texto e idempotencia del parche) y la rama de asesoría de PRODESEG en `goldens.test.mjs`.

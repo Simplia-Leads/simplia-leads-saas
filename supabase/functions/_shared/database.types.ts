@@ -1190,6 +1190,7 @@ export type Database = {
           aliases: string[]
           capture_value: string | null
           capture_variable: string | null
+          collect_data_before_handoff: boolean
           created_at: string
           display_order: number
           id: string
@@ -1205,6 +1206,7 @@ export type Database = {
           aliases?: string[]
           capture_value?: string | null
           capture_variable?: string | null
+          collect_data_before_handoff?: boolean
           created_at?: string
           display_order?: number
           id?: string
@@ -1220,6 +1222,7 @@ export type Database = {
           aliases?: string[]
           capture_value?: string | null
           capture_variable?: string | null
+          collect_data_before_handoff?: boolean
           created_at?: string
           display_order?: number
           id?: string

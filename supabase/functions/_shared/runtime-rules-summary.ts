@@ -32,9 +32,12 @@ export const describeRuntimeRules = (
     const lines: string[] = [];
     for (const question of byDisplayOrder(tree?.questions)) {
         for (const option of byDisplayOrder(question.options)) {
+            const where = `«${clean(option.label)}» (en «${clean(question.question)}»)`;
             const aliases = (Array.isArray(option.aliases) ? option.aliases : []).map(clean).filter(Boolean);
-            if (!aliases.length) continue;
-            lines.push(`«${clean(option.label)}» (en «${clean(question.question)}») también se reconoce como: ${aliases.join(", ")}`);
+            if (aliases.length) lines.push(`${where} también se reconoce como: ${aliases.join(", ")}`);
+            if (option.outcome === "handoff" && option.collectDataBeforeHandoff === true) {
+                lines.push(`${where} pide los datos antes de pasar al equipo`);
+            }
         }
     }
 

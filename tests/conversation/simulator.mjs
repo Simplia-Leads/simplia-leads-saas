@@ -120,6 +120,14 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
     let contactOffered = false;
     const presentData = () => {
         const step = dataStep();
+        // «Pedir datos antes de pasar al equipo»: con los datos completos, deriva en vez de ofrecer horarios.
+        if (request.state?.handoffAfterData === true) {
+            if (step.fields.length) return { ...step, handoffAfterData: true };
+            const state = { ...request.state, status: 'handoff', nodeKey: null, attempts: 0, pendingOptionKeys: [] };
+            commit(state, 'handoff');
+            return { action: 'handoff', status: 'handoff', handoffReason: 'configured_option', handoffAfterData: true,
+                bookingAvailable: policy.canResumeBooking(tree, state) };
+        }
         const offer = contact.contactOfferSettings(tree.config);
         if (offer.enabled && offer.moment === 'data' && !contactOffered && step.fields.length) {
             contactOffered = true;

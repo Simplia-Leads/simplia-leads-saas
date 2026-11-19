@@ -55,6 +55,15 @@ test("«Pedir los datos en dos mensajes» entra al resumen con el nombre de cada
     assert.notEqual(describeRuntimeRules(otroTexto, fields), describeRuntimeRules(encendida, fields));
 });
 
+test("«Pedir datos antes de pasar al equipo» entra al resumen solo en una opción que deriva", () => {
+    const pide = tree([
+        { optionKey: "asesoria", label: "Quiero asesoría", outcome: "handoff", displayOrder: 0, collectDataBeforeHandoff: true },
+        { optionKey: "veh", label: "Seguro Vehicular", outcome: "qualify", displayOrder: 1, collectDataBeforeHandoff: true },
+    ]);
+    assert.equal(describeRuntimeRules(pide), "«Quiero asesoría» (en «¿Qué seguro busca?») pide los datos antes de pasar al equipo");
+    assert.equal(describeRuntimeRules(tree([{ optionKey: "asesoria", label: "Quiero asesoría", outcome: "handoff", displayOrder: 0 }])), "");
+});
+
 test("«Ofrecer contacto con un asesor sin agendar» entra al resumen con su momento y su texto", () => {
     const off = tree([]);
     assert.equal(describeRuntimeRules(off), "");

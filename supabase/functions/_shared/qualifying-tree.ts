@@ -99,6 +99,11 @@ export interface QualifyingOption {
     captureValue?: string | null;
     /** Otras formas de nombrar la opción («carro» para «Seguro Vehicular»); cada una cuenta como su nombre completo. */
     aliases?: string[];
+    /**
+     * Solo con `outcome: "handoff"`: antes de pasar al equipo, el asistente pide los datos generales y los
+     * ligados a esta salida (2026-11-18). No cobra SQL salvo que el cliente pida una persona.
+     */
+    collectDataBeforeHandoff?: boolean;
     // Hubo un `catalogItemId` que vinculaba la opcion con una ficha del
     // catalogo por id, en vez de por texto. Se retiro el 2026-08-24: ninguna
     // UI lo escribio jamas (0 de 11 filas en produccion, 11 dias despues de

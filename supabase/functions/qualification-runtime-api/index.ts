@@ -406,7 +406,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             });
             return error ? null : typeof data === "string" ? data : null;
         };
-        const recordQualifiedBranch = async (requestId: string) => {
+        const recordQualifiedBranch = async (requestId: string, state?: QualifyingRuntimeState | null) => {
+            // «Pedir datos antes de pasar al equipo»: dar los datos no califica; solo pedir una persona es SQL.
+            if (state?.handoffAfterData === true) return null;
             const { data, error } = await db.rpc("record_qualification_billing_event", {
                 p_request_id: requestId, p_cause: "qualified_branch",
             });
@@ -653,8 +655,42 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 second ? `${lead === AFTER_CAPTURE_LEAD ? "Gracias. " : ""}${second}` : lead, Boolean(second));
         };
         /**
+         * «Pedir datos antes de pasar al equipo» (2026-11-18): con los datos completos, la solicitud pasa al
+         * equipo como la opción configurada (`configured_option`), sin horarios ni cobro de SQL. El aviso lo
+         * encola el disparador de `qualification_turns` (queue_qualification_handoff).
+         */
+        const handoffAfterData = async (request: RequestRow, duplicate: boolean, turnMessageId?: string) => {
+            const state: QualifyingRuntimeState = {
+                ...(request.state as QualifyingRuntimeState),
+                status: "handoff", nodeKey: null, attempts: 0, pendingOptionKeys: [],
+            };
+            let committedNow = false;
+            if (turnMessageId && !duplicate) {
+                const { data: committed, error } = await db.rpc("commit_qualification_turn", {
+                    p_request_id: request.id,
+                    // Its own id: the data turn already used the message id.
+                    p_message_id: `${turnMessageId}#handoff_after_data`,
+                    p_expected_revision: request.revision,
+                    p_state: state,
+                    p_action: "handoff",
+                    p_selected_option_keys: [],
+                    p_response_value: null,
+                });
+                if (error) throw error;
+                committedNow = committed?.status === "ok";
+            }
+            return {
+                stage, handoffTeamId, requestId: request.id, promptVersionId: request.prompt_version_id,
+                action: "handoff", status: "handoff", duplicate: !committedNow, notifyHuman: committedNow,
+                handoffReason: "configured_option", handoffAfterData: true, noted: false,
+                question: null, selectedOptionKeys: [], captures: state.captures || {},
+                bookingAvailable: canResumeBooking(request.tree_snapshot, state), bookingAllowed: false,
+            };
+        };
+        /**
          * `offerMessageId`: solo las llamadas cuya respuesta llega tal cual al cliente lo pasan, para que la
-         * oferta de contacto (una vez por solicitud) no se gaste en un paso que no se muestra.
+         * oferta de contacto (una vez por solicitud) no se gaste en un paso que no se muestra. También es el
+         * mensaje con el que se registra la derivación de «Pedir datos antes de pasar al equipo».
          */
         const presentLeadStep = async (
             request: RequestRow, duplicate = false, lead?: string, previousGroup?: LeadMessageGroup, offerMessageId?: string,
@@ -662,7 +698,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const progress = await leadFieldProgress(request);
             const { nextField } = progress;
             const offer = contactOfferSettings(request.tree_snapshot?.config);
-            const offerNow = async (moment: "data" | "booking") => offer.enabled && offer.moment === moment
+            // Quien ya va a pasar al equipo no recibe la oferta de contacto: es lo que va a pasar.
+            const toTeam = request.state?.handoffAfterData === true;
+            const offerNow = async (moment: "data" | "booking") => offer.enabled && offer.moment === moment && !toTeam
                 && Boolean(offerMessageId) && !duplicate && await claimContactOffer(request, offerMessageId as string);
             if (nextField) return {
                 stage, requestId: request.id, status: request.status,
@@ -670,7 +708,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 objective: request.objective, product: request.state?.captures?.producto_interes || null,
                 ...(await presentCurrentLeadMessage(request, progress, lead, previousGroup)),
                 offerContact: await offerNow("data") ? offer.text : undefined,
+                // n8n etiqueta `tiene_dudas` y no `interesado` (PIPELINE_STAGE_MATCHER, HANDOFF_AFTER_DATA_2026_11_18).
+                handoffAfterData: toTeam || undefined,
             };
+            if (toTeam) return await handoffAfterData(request, duplicate, offerMessageId);
             const { data, error } = await db.rpc("authorize_qualification_booking", { p_request_id: request.id });
             if (error) throw error;
             // Lead data already captured by the engine goes to the model, so the booking
@@ -879,7 +920,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 if (committed?.status === "conflict") return null;
                 if (committed?.status === "duplicate") {
                     const latest = committed.request as RequestRow;
-                    if (latest.status === "qualified") await recordQualifiedBranch(latest.id);
+                    if (latest.status === "qualified") await recordQualifiedBranch(latest.id, latest.state);
                     if (latest.status === "qualified" || latest.status === "bypass") {
                         return json(await presentLeadStep(latest, true));
                     }
@@ -899,7 +940,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 }
                 if (committed?.status !== "ok") return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
                 if (routeChangedTo) await forgetAbandonedRouteValues(committed.request as RequestRow);
-                if (decision.action === "qualified") await recordQualifiedBranch(request.id);
+                if (decision.action === "qualified") await recordQualifiedBranch(request.id, decision.state);
                 if (decision.action === "qualified" || decision.action === "bypass") {
                     // First data request after the filter questions carries a transition
                     // ("para coordinar su reunión necesito unos datos"), live QA 2026-10-15.
@@ -989,6 +1030,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 // «Ofrecer contacto con un asesor sin agendar» (opción del negocio): mientras se piden los datos o
                 // se elige la hora, «solo envíeme la cotización» o «que me contacten» es pedir una persona.
                 if (turn?.intent !== "human_request" && (request.status === "qualified" || request.status === "bypass")
+                    && request.state?.handoffAfterData !== true
                     && contactOfferSettings(request.tree_snapshot?.config).enabled && acceptsContactOffer(message)) {
                     turn = { text: message, intent: "human_request" };
                 }
@@ -1445,7 +1487,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             });
                             if (skipError) throw skipError;
                         }
-                        if (capturedAny) await recordQualifiedBranch(request.id);
+                        if (capturedAny) await recordQualifiedBranch(request.id, request.state);
                         const refreshed = (await getRequest(request.id)) || request;
                         const nextStep = await presentLeadStep(refreshed, false, AFTER_CAPTURE_LEAD, shownGroup, messageId);
                         if (nextStep.action !== "ask_field") return json(nextStep);
@@ -1554,7 +1596,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
                         }
                         if (leadFieldKey(nextField) === "full_name") await clearPartialName(request.id);
-                        await recordQualifiedBranch(request.id);
+                        await recordQualifiedBranch(request.id, request.state);
                         return json(await presentLeadStep(request, captured.status === "duplicate", undefined, undefined, messageId));
                     }
                     return json(await presentLeadStep(request, false, undefined, undefined, messageId));
@@ -1644,7 +1686,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             });
             if (error?.code === "23505") return json({ captured: true, alreadyPresent: true });
             if (error) throw error;
-            if (request.status === "qualified") await recordQualifiedBranch(requestId);
+            if (request.status === "qualified") await recordQualifiedBranch(requestId, request.state);
             return json({ captured: true, alreadyPresent: false });
         }
         return json({ error: "Acción desconocida." }, 400);

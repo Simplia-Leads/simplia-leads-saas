@@ -136,14 +136,17 @@ export const collectQualifyingWarnings = (
         }
     }
 
-    // Derivar no pide datos: el equipo recibe solo lo que el cliente haya escrito (2026-11-05).
+    // Derivar sin pedir datos: el equipo recibe solo lo que el cliente haya escrito (2026-11-05). Desde el
+    // 2026-11-18 cada opción puede pedirlos antes («Pedir datos antes de pasar al equipo»).
     for (const question of questions) {
-        const handedOff = question.options.filter((option) => option.outcome === "handoff").map((option) => `"${option.label}"`);
+        const handedOff = question.options
+            .filter((option) => option.outcome === "handoff" && option.collectDataBeforeHandoff !== true)
+            .map((option) => `"${option.label}"`);
         if (handedOff.length && numbering[question.nodeKey]?.reachable) {
             warnings.push({
                 id: `handoff-without-data:${question.nodeKey}`,
                 questionKey: question.nodeKey,
-                message: `En ${questionLabel(question, numbering)}, ${handedOff.join(", ")} pasa${handedOff.length > 1 ? "n" : ""} a una persona sin pedir datos: tu equipo solo tendrá lo que el cliente haya escrito en el chat.`,
+                message: `En ${questionLabel(question, numbering)}, ${handedOff.join(", ")} pasa${handedOff.length > 1 ? "n" : ""} a una persona sin pedir datos: tu equipo solo tendrá lo que el cliente haya escrito en el chat. Si quieres sus datos, marca «Pedir datos antes de pasar al equipo».`,
             });
         }
     }

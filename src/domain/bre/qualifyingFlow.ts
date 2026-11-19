@@ -132,6 +132,18 @@ export const isAgendaExit = (exit: Pick<QualifyingExit, "destination">): boolean
 export const agendaExitsOfQuestion = (tree: QualifyingTree, questionKey: string): QualifyingExit[] =>
     listQualifyingExits(tree).filter((exit) => exit.questionKey === questionKey && isAgendaExit(exit));
 
+/** «Pedir datos antes de pasar al equipo» (2026-11-18): una opción que deriva y antes pide datos. */
+export const collectsDataBeforeHandoff = (tree: QualifyingTree, ref: LeadFieldExitRef): boolean => {
+    if (ref.exit !== "option") return false;
+    const option = findQuestion(tree, ref.questionKey)?.options.find((item) => item.optionKey === ref.optionKey);
+    return option?.outcome === "handoff" && option.collectDataBeforeHandoff === true;
+};
+
+/** Salidas de una pregunta donde se piden datos: las que llevan a la agenda y las que pasan al equipo pidiéndolos antes. */
+export const dataExitsOfQuestion = (tree: QualifyingTree, questionKey: string): QualifyingExit[] =>
+    listQualifyingExits(tree).filter((exit) => exit.questionKey === questionKey
+        && (isAgendaExit(exit) || collectsDataBeforeHandoff(tree, exit.ref)));
+
 export const generalLeadFields = <F extends FlowLeadField>(fields: F[]): F[] =>
     fields.filter((field) => field.enabled && !hasLeadFieldCondition(field));
 
@@ -409,7 +421,11 @@ const patchExit = (
         return {
             ...question,
             options: question.options.map((option) => option.optionKey === ref.optionKey
-                ? { ...option, outcome: (outcome ?? "handoff") as QualifyingOption["outcome"], nextQuestionKey: nextQuestionKey ?? null }
+                ? {
+                    ...option, outcome: (outcome ?? "handoff") as QualifyingOption["outcome"], nextQuestionKey: nextQuestionKey ?? null,
+                    // Pedir datos antes de derivar solo existe mientras la opción pasa al equipo.
+                    collectDataBeforeHandoff: (outcome ?? "handoff") === "handoff" ? option.collectDataBeforeHandoff : false,
+                }
                 : option),
         };
     }),

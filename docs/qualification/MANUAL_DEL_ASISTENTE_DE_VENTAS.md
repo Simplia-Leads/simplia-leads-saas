@@ -264,6 +264,20 @@ su zona horaria.
   - Código: `_shared/contact-offer.ts` (`contactOfferSettings`, `acceptsContactOffer`), marca
     `_contact_offered` en `lead_request_values`. Ajustes: `bre.qualifying_config.offer_contact_*`, en la
     instantánea, así que se aplica al publicar y el borrador lo anuncia en «Reglas de respuestas y datos».
+- **«Pedir datos antes de pasar al equipo»** (2026-11-18, casilla de cada opción que «pasa a una persona»
+  en el editor de preguntas, onboarding y Ajustes; apagada por defecto). Nació del pedido de PRODESEG de que
+  la rama de asesoría no derive sin datos.
+  - Al elegir esa opción, el motor deja la solicitud en la etapa de datos con `state.handoffAfterData`.
+    Pide los datos generales y los ligados a esa salida, que el negocio marca en el paso de datos de la
+    pregunta (`condition_exit_refs`). Con los datos completos deriva (`configured_option`) en vez de ofrecer
+    horarios, y el correo al equipo dice «Eligió una respuesta del filtro que pasa al equipo y dejó sus datos».
+  - **No se cobra como SQL** (decisión del dueño): el runtime no registra `qualified_branch` y n8n etiqueta
+    `tiene_dudas`, no `interesado` (`N8N_WORKFLOW.md` §81). Si en ese tramo pide una persona, la marca se quita
+    y sí es SQL, como siempre. Tampoco se le ofrece «contacto sin agendar»: ya va al equipo.
+  - Transición propia: «Perfecto. Para que un asesor de nuestro equipo le contacte, necesito algunos datos.»
+  - Código: `terminal`/`transition` en `_shared/qualifying-runtime.ts` (y su espejo), `handoffAfterData` en
+    `qualification-runtime-api`, columna `bre.qualifying_options.collect_data_before_handoff`. Pruebas:
+    `tests/features/handoffAfterData.test.mjs` y la rama de asesoría de PRODESEG en `goldens.test.mjs`.
 - **Se le dice que puede:** el aviso agrega «Si prefiere agendar ahora mismo, dígamelo y seguimos
   por aquí» solo si es cierto. Detalle en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 - **Una opción que descarta tampoco es el final:** puede elegir otra. Si ninguna lleva a agendar,

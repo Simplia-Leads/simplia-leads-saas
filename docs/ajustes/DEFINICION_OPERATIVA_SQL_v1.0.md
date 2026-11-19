@@ -62,6 +62,7 @@ Un lead se clasifica como SQL únicamente cuando se cumplen todas las condicione
 | Dice "me interesa" sin contexto suficiente | La frase es ambigua y no confirma una acción | solicita_informacion |
 | Recibe un cierre genérico o una oferta de ayuda | Una plantilla de salida no califica por sí sola | Sin clasificar |
 | No cumple un filtro obligatorio o presenta una exclusión | No corresponde al perfil comercial configurado | no_calificado |
+| Elige una respuesta del filtro que pasa al equipo con «Pedir datos antes de pasar al equipo» y deja sus datos (2026-11-18, decisión del dueño) | Dejar datos para que lo contacten no es pedir una persona; la respuesta la configuró el negocio como derivación | tiene_dudas (sin interesado). Si en ese tramo pide una persona, sí es SQL |
 
 | **Criterio conservador.** Ante una señal ambigua, clasificar como solicita_informacion. No debe marcarse SQL por inferencia débil, especialmente cuando la etiqueta puede activar un cobro o evento irreversible. |
 |----|

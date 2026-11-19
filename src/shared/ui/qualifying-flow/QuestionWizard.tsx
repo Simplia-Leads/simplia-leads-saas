@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CornerDownRight, ListChecks, MessageSquareText, Plus, Star, Trash2, X } from "lucide-react";
 import { leadFieldExitRefId, type LeadFieldExitRef } from "@/domain/bre/leadFieldConditions";
 import {
-    agendaExitsOfQuestion,
     canLinkQuestion,
+    collectsDataBeforeHandoff,
+    dataExitsOfQuestion,
     exitDestination,
     listQualifyingExits,
     questionLocalErrors,
@@ -25,6 +26,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -97,8 +99,9 @@ export const QuestionWizard = ({
     const question = tree.questions.find((item) => item.nodeKey === frame.questionKey);
     const headingRef = useRef<HTMLHeadingElement>(null);
     const [localErrors, setLocalErrors] = useState<string[]>([]);
-    const agendaExits = useMemo(() => question ? agendaExitsOfQuestion(tree, question.nodeKey) : [], [tree, question]);
-    const slides: SlideId[] = agendaExits.length ? ["question", "answers", "destinations", "data"] : ["question", "answers", "destinations"];
+    // Salidas que piden datos: las que llevan a la agenda y las que pasan al equipo pidiéndolos antes.
+    const dataExits = useMemo(() => question ? dataExitsOfQuestion(tree, question.nodeKey) : [], [tree, question]);
+    const slides: SlideId[] = dataExits.length ? ["question", "answers", "destinations", "data"] : ["question", "answers", "destinations"];
     const slideIndex = Math.min(Math.max(frame.slide, 1), slides.length) - 1;
     const slide = slides[slideIndex];
     const parent = stack.length > 1 ? stack[stack.length - 2] : null;
@@ -186,9 +189,11 @@ export const QuestionWizard = ({
                 : { nextQuestionKey: null, completionOutcome: destination.kind === "end_branch" ? "handoff" : destination.kind });
             return;
         }
+        // Pedir datos antes de derivar solo existe mientras la opción pasa al equipo.
         updateOption(ref.optionKey as string, destination.kind === "question"
-            ? { outcome: "continue", nextQuestionKey: destination.questionKey }
-            : { outcome: destination.kind, nextQuestionKey: null });
+            ? { outcome: "continue", nextQuestionKey: destination.questionKey, collectDataBeforeHandoff: false }
+            : { outcome: destination.kind, nextQuestionKey: null,
+                ...(destination.kind === "handoff" ? {} : { collectDataBeforeHandoff: false }) });
     };
 
     const goTo = (index: number) => {
@@ -424,6 +429,22 @@ export const QuestionWizard = ({
                                         onChange={(choice) => chooseDestination(exit.ref, choice)}
                                     />
                                 </div>
+                                {exit.ref.exit === "option" && exit.destination.kind === "handoff" && (
+                                    <label className="flex items-start gap-3 rounded-lg bg-[#F5F5F8] p-2 text-sm sm:col-span-2">
+                                        <Checkbox
+                                            className="mt-0.5"
+                                            checked={collectsDataBeforeHandoff(tree, exit.ref)}
+                                            onCheckedChange={(checked) => updateOption(exit.ref.optionKey as string, { collectDataBeforeHandoff: checked === true })}
+                                        />
+                                        <span>
+                                            <span className="block font-medium text-[#071D4F]">Pedir datos antes de pasar al equipo</span>
+                                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                                                El asistente pide los datos generales y los que elijas en el paso siguiente, y después avisa a tu
+                                                equipo. No cuenta como lead calificado salvo que el cliente pida hablar con una persona.
+                                            </span>
+                                        </span>
+                                    </label>
+                                )}
                             </div>
                         ))}
                         <p className="text-xs leading-5 text-muted-foreground">
@@ -434,7 +455,7 @@ export const QuestionWizard = ({
 
                 {slide === "data" && (
                     <div className="space-y-4">
-                        {agendaExits.map((exit, index) => (
+                        {dataExits.map((exit, index) => (
                             <ExitLeadFieldsPanel
                                 key={exit.id}
                                 exit={exit}

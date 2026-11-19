@@ -5751,6 +5751,7 @@ serve(async (req) => {
                         captureVariable: row.capture_variable as QualifyingOption["captureVariable"],
                         captureValue: row.capture_value,
                         aliases: Array.isArray(row.aliases) ? row.aliases : [],
+                        collectDataBeforeHandoff: row.collect_data_before_handoff === true,
                     });
                     optionsByQuestion.set(row.question_id, list);
                 }
@@ -5970,6 +5971,8 @@ serve(async (req) => {
                             aliases: Array.isArray(option?.aliases)
                                 ? [...new Set(option.aliases.map((alias: unknown) => String(alias ?? "").trim()).filter(Boolean))] as string[]
                                 : [],
+                            // «Pedir datos antes de pasar al equipo»: solo existe en una opción que deriva.
+                            collectDataBeforeHandoff: option?.outcome === "handoff" && option?.collectDataBeforeHandoff === true,
                         }))
                         : [],
                 })),
@@ -6126,6 +6129,7 @@ serve(async (req) => {
                 capture_variable: option.captureVariable || null,
                 capture_value: option.captureValue || null,
                 aliases: option.aliases ?? [],
+                collect_data_before_handoff: option.outcome === "handoff" && option.collectDataBeforeHandoff === true,
             })));
             if (optionRows.length) assertDb(await bre.from("qualifying_options").insert(optionRows));
         };

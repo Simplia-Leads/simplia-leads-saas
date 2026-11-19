@@ -938,6 +938,30 @@ for (const flow of FLOWS) {
         assert.notEqual(after.action, 'handoff');
     });
 
+    // «Pedir datos antes de pasar al equipo» en la rama de asesoría de PRODESEG (todas sus opciones derivan).
+    test(`${flow}: asesoría con «Pedir datos antes de pasar al equipo» pide los datos generales y después deriva`, async () => {
+        const withData = structuredClone(prodeseg);
+        for (const option of withData.tree.questions.find((item) => item.nodeKey === 'seguro_asesoria').options) {
+            option.collectDataBeforeHandoff = true;
+        }
+        const conversation = createConversation({ fixture: withData, flow, model: models.undecided });
+        await conversation.send('Quiero asesoría');
+        const data = await conversation.send('Seguro Vehicular');
+        assert.equal(data.action, 'ask_field');
+        assert.equal(data.handoffAfterData, true);
+        assert.match(data.text, /^Perfecto\. Para que un asesor de nuestro equipo le contacte/);
+        assert.ok(!data.fields.includes('placa_ramv_vehiculo'), 'los datos de la ruta de cotización no se piden en la de asesoría');
+        for (const key of data.fields) conversation.values.set(key, 'dato');
+        const handoff = await conversation.send('listo');
+        assert.equal(handoff.action, 'handoff');
+        assert.equal(handoff.status, 'handoff');
+        assert.equal(handoff.handoffReason, 'configured_option', 'no es un pedido de persona: no se cobra');
+
+        const direct = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await direct.send('Quiero asesoría');
+        assert.equal((await direct.send('Seguro Vehicular')).action, 'handoff', 'sin la casilla, deriva directo como hoy');
+    });
+
     test(`${flow}: PRODESEG conv. 19, «no quiero reunión» después de agendar no abre otra reserva`, async () => {
         const conversation = await toMedicalData(flow);
         conversation.book();
