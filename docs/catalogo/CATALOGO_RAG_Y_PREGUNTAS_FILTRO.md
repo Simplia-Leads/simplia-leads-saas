@@ -99,7 +99,7 @@ alcanza estas tablas en absoluto. Los únicos lectores son las Edge Functions co
   OpenAI paga la ingesta.
 - `bre.catalog_chunks` — fragmentos con `embedding vector(1536)`.
 - `bre.qualifying_config` / `qualifying_questions` / `qualifying_options`.
-  `qualifying_options.aliases text[]` guarda las «Otras formas de decirlo»
+  `qualifying_options.aliases text[]` guarda los «Sinónimos»
   (máximo 12, `CHECK cardinality(aliases) <= 12`, migración
   `20261118120000_qualifying_option_aliases.sql`). Ver §5.4.2.
 
@@ -434,7 +434,7 @@ condición antigua sigue vigente. Detalle completo, runtime y compatibilidad:
 [`../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md`](../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md).
 Ajustes → Asistente de Ventas usa el mismo editor (módulo `qualifying_flow`); el editor de §5.3 (`QualifyingTreeEditor`) ya no se usa en ninguna pantalla de configuración.
 
-### 5.4.2 «Otras formas de decirlo»: alias por opción (2026-11-18)
+### 5.4.2 «Sinónimos»: alias por opción (2026-11-18)
 
 **Para qué:** en la conversación 19 de PRODESEG, «estoy buscando un seguro para mi carro»
 no abrió la ruta de «Seguro Vehicular», porque «carro» no es ninguna palabra de esa opción.
@@ -443,8 +443,12 @@ El código solo reconoce el nombre de la opción con errores de escritura (§ ta
 en la pregunta que está en pantalla.
 
 **Qué hace el negocio:** en el editor (`QuestionWizard`, Onboarding y Ajustes → Asistente de
-Ventas → Preguntas filtro), cada opción tiene el campo «Otras formas de decirlo, separadas por
-comas». Por ejemplo, en «Seguro Vehicular»: carro, auto, vehículo, moto, camioneta.
+Ventas → Preguntas filtro), cada opción tiene el campo **«Sinónimos (otras palabras que usan tus
+clientes)»**, separados por comas, con un contador de 12. Por ejemplo, en «Seguro Vehicular»: carro,
+auto, vehículo, moto, camioneta. Debajo, una frase en vivo dice qué va a entender el asistente: «Si el
+cliente escribe «carro» o «auto», el asistente lo entiende como «Seguro Vehicular».»
+(`aliasExampleSentence`, `src/domain/bre/qualifyingAliases.ts`). El campo se llamaba «Otras formas de
+decirlo» hasta el 2026-11-19 y no se entendía.
 
 **Cómo funciona:**
 

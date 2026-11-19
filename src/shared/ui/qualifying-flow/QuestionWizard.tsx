@@ -22,6 +22,7 @@ import {
     type QualifyingTree,
 } from "@/domain/bre/qualifyingTree";
 import type { QualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
+import { aliasCountLabel, aliasExampleSentence } from "@/domain/bre/qualifyingAliases";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -365,15 +366,25 @@ export const QuestionWizard = ({
                                             )}
                                         </div>
                                         {/* Joined with "," (no space) so typing «carro, auto» round-trips exactly; the server trims. */}
-                                        <div className="pl-10">
+                                        <div className="space-y-1 pl-10">
+                                            <div className="flex items-baseline justify-between gap-2">
+                                                <Label htmlFor={`aliases-${option.optionKey}`} className="text-xs font-medium text-[#071D4F]">
+                                                    Sinónimos (otras palabras que usan tus clientes)
+                                                </Label>
+                                                <span className="text-[11px] text-muted-foreground">{aliasCountLabel(option.aliases)}</span>
+                                            </div>
                                             <Input
+                                                id={`aliases-${option.optionKey}`}
                                                 value={(option.aliases ?? []).join(",")}
                                                 maxLength={400}
-                                                aria-label={`Otras formas de decir la respuesta ${index + 1}`}
-                                                placeholder="Otras formas de decirlo, separadas por comas (ej.: carro, auto)"
+                                                aria-label={`Sinónimos de la respuesta ${index + 1}`}
+                                                placeholder="Separados por comas, por ejemplo: carro, auto"
                                                 className="min-h-10 text-sm"
                                                 onChange={(event) => updateOption(option.optionKey, { aliases: event.target.value.split(",") })}
                                             />
+                                            {aliasExampleSentence(option.label, option.aliases) && (
+                                                <p className="text-xs text-emerald-700">{aliasExampleSentence(option.label, option.aliases)}</p>
+                                            )}
                                         </div>
                                         <details className="pl-10 text-sm">
                                             <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Guardar en la ficha del lead (avanzado)</summary>
@@ -400,8 +411,10 @@ export const QuestionWizard = ({
                                 ))}
                                 <datalist id={`catalog-${question.nodeKey}`}>{catalogItemNames.map((name) => <option key={name} value={name} />)}</datalist>
                                 <p className="text-xs text-muted-foreground">
-                                    En «Otras formas de decirlo» escribe cómo nombran tus clientes cada respuesta. Si alguien escribe
-                                    «busco un seguro para mi carro», el asistente lo entiende como esa respuesta, también si cambia de idea a mitad de la conversación.
+                                    En «Sinónimos» escribe otras palabras con las que tus clientes nombran cada respuesta, separadas por
+                                    comas. Cuentan igual que el nombre: si «carro» es sinónimo de «Seguro Vehicular» y alguien escribe «busco
+                                    un seguro para mi carro», el asistente elige esa respuesta, también si cambia de idea a mitad de la
+                                    conversación. No hace falta escribir errores de tipeo: esos ya los entiende solo.
                                 </p>
                                 {question.options.length < QUALIFYING_MAX_OPTIONS && (
                                     <Button type="button" variant="outline" className="min-h-11" onClick={addOption}><Plus className="mr-1 h-4 w-4" />Agregar respuesta</Button>

@@ -83,7 +83,7 @@ se repite.
 
 - Las opciones salen en viñetas. Se aceptan número («2», «opción 2»), ordinal
   («la segunda»), el texto con errores («vehciul») y el emoji de la opción («🚗»),
-  todo sin modelo. **Las «Otras formas de decirlo» que el negocio escribe en cada opción**
+  todo sin modelo. **Los «Sinónimos» que el negocio escribe en cada opción**
   («carro, auto, moto» en Seguro Vehicular, hasta 12 por opción) cuentan igual que el nombre,
   también sin modelo y en cualquier momento: durante los datos para cambiar de ruta y tras
   agendar para pedir otro producto. Un sinónimo que el negocio no declaró va al clasificador,

@@ -179,7 +179,7 @@ export const PROMPT_BLOCK_LABELS: Record<string, string> = {
     faq_products_block: 'Preguntas frecuentes',
     payment_block: 'Cobros',
     // No es un bloque del prompt: lo que el asistente lee de la versión y el texto no
-    // muestra, como las «Otras formas de decirlo» (`_shared/runtime-rules-summary.ts`).
+    // muestra, como los «Sinónimos» (`_shared/runtime-rules-summary.ts`).
     runtime_rules: 'Reglas de respuestas y datos',
     // `compiled_prompt` a propósito NO está aquí: es el prompt ya ensamblado
     // (el resto de bloques concatenados) y el backend no lo envía al cliente.

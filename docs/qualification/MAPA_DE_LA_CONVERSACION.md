@@ -84,7 +84,7 @@ Cancelar, cambiar la hora y las preguntas siguen con el asistente normal. **Pedi
 
 La solicitud nueva **solo hereda los datos que no dependen de una ruta** (nombre, teléfono, correo, identificación, ciudad). Lo que aplicaba a esa ruta (una placa, unas edades) es de la reserva anterior.
 
-**Sinónimos:** «carro» abre la ruta de «Seguro Vehicular» solo si el negocio lo escribió en «Otras formas de decirlo» de esa opción (`aliases`). Un alias cuenta como el nombre completo. Un sinónimo no declarado no abre la ruta: fuera de la pregunta que está en pantalla, el clasificador no se consulta.
+**Sinónimos:** «carro» abre la ruta de «Seguro Vehicular» solo si el negocio lo escribió en los «Sinónimos» de esa opción (`aliases`). Un alias cuenta como el nombre completo. Un sinónimo no declarado no abre la ruta: fuera de la pregunta que está en pantalla, el clasificador no se consulta.
 
 «Ya tengo mi cita agendada» o «¿a qué hora es mi reunión?» hablan de la que ya tiene: no abren nada.
 
