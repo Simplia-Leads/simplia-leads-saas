@@ -206,9 +206,11 @@ mano antes de darlo por fallo de memoria.
 | `reuniones/` | camino feliz con las 3 zonas horarias, `meeting_link`/`meeting_id` y producto canónico |
 | `ajustes/` | guardar → publicar → el prompt compilado cambia → **el bot lo usa** → restaurar; y el **rollback**: republica la archivada y **el bot deja de aplicarla** |
 | `rag/` | responde con SU catálogo, no inventa precios, y no se cuela el catálogo de otro negocio |
-| `plan6/` (**solo explícita**, Prodeseg Test) | La segunda prueba de Jorge (PRODESEG, conversación 19) y las opciones por negocio del Plan 6: alias «carro», datos en dos mensajes, oferta de contacto sin agendar y «pedir datos antes de pasar al equipo», que no debe poner `interesado` |
 
-**Casos `soloExplicita` (2026-11-18).** `plan6` corre sobre `prodesegtest`, el negocio Prodeseg Test con la configuración de PRODESEG copiada. Se copia con `get_bot_settings` y `update_bot_settings_module`, sin IA. Un caso con `soloExplicita: true` solo corre si `--suites` lo nombra, así que nunca entra en una corrida completa de test3/test4. Su `preparar` cierra la solicitud abierta del motor, borra la oferta pendiente y vacía las etiquetas de la conversación, porque la batería no reinicia el estado del motor entre casos y las etiquetas nunca retroceden. La espera se baja **por negocio** (`response_wait_seconds`, mínimo 10 s) y no con `n8n_set_wait_seconds.mjs --pruebas`: ese perfil cambia los `Wait` de los dos flujos para todos los negocios, PRODESEG incluido.
+
+> **⚠️ Esta batería no llega al asistente desde el endurecimiento por negocio (comprobado el 2026-11-19).** `scripts/qa/bot-conversation.mjs` (`turno`) llama directo al webhook de n8n sin `?integration=<webhook_route_token>`, sin firma HMAC y sin `x-simplia-delivery-id`. n8n lo descarta en `Resolve Business` («Webhook del bot sin negocio identificable: integration=(sin token)») y no responde, en cualquier negocio: el 2026-11-19 los dos primeros turnos de una corrida en Prodeseg Test quedaron sin respuesta y sin costo. **Hasta repararla, la prueba en vivo se hace con el arnés del widget** (abajo), que entra por Chatwoot y recorre el camino real. Repararla significa inyectar por el widget o firmar como `chatwoot-sync`, no saltarse la guarda.
+
+**Bajar la espera para una prueba:** **por negocio** (`response_wait_seconds`, mínimo 10 s), no con `n8n_set_wait_seconds.mjs --pruebas`, que cambia los `Wait` de los dos flujos para todos los negocios, PRODESEG incluido.
 
 ## Cobertura: qué caso prueba cada requisito
 

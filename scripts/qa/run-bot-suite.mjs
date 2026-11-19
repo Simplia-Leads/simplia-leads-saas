@@ -525,9 +525,6 @@ const main = async () => {
     const filtroNegocios = lista(arg("negocios"));
 
     let suites = await cargarSuites();
-    // Un caso `soloExplicita` (Prodeseg Test, plan6) corre solo si --suites lo nombra: nunca entra en una
-    // corrida completa de test3/test4, que es la batería de siempre y la que tiene presupuesto aprobado.
-    suites = suites.filter((s) => !s.soloExplicita || (filtroSuites && filtroSuites.some((f) => s.id.startsWith(f))));
     if (filtroSuites) suites = suites.filter((s) => filtroSuites.some((f) => s.id.startsWith(f)));
     if (filtroNegocios) suites = suites.filter((s) => filtroNegocios.includes(s.negocio));
 

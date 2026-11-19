@@ -384,4 +384,22 @@ const enlaceProdtest = {
   ],
 };
 
-export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, enlaceProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100 };
+// Plan 6 (2026-11-19): la segunda prueba de Jorge (PRODESEG, conversación 19) sobre Prodeseg Test con la
+// configuración de PRODESEG copiada y las opciones encendidas (alias «carro», datos en dos mensajes, oferta de
+// contacto al mostrar horarios, datos antes de pasar al equipo en asesoría). Guiones fijos, sin visitante
+// simulado. Ninguno confirma una reserva; los dos derivan, así que el equipo de Prodeseg Test recibe dos avisos.
+const plan6Prodtest = {
+  chatwoot: prodtest.chatwoot,
+  scenarios: [
+    { id: 'P6E', name: 'Asesoría con «Pedir datos antes de pasar al equipo»',
+      script: ['Hola', 'Quiero asesoría', 'Seguro Vehicular', 'Ana Pérez\n0995657852\nsoporte@simpliaconsulting.com\nQuito'],
+      expect: 'Pide los datos «para que un asesor le contacte» (no habla de reunión) y después avisa al equipo. Etiqueta tiene_dudas sin interesado.' },
+    { id: 'P6BCD', name: 'Conversación 19 de Jorge: carro, celular y cédula en líneas seguidas, solo la cotización',
+      script: ['Hola', 'Quiero una cotización', 'Hola! estoy buscando un seguro para mi carro',
+        'Ana Pérez\n0995657852\n1723223995\nsoporte@simpliaconsulting.com\nQuito',
+        'Placa PBA1234\nValor aproximado 15000 dólares', 'Solo envíeme la cotización'],
+      expect: '«carro» elige Seguro Vehicular; primer mensaje sin placa; segundo con «Para cotizar su Seguro Vehicular, compártame:» y sin volver a pedir el celular; al mostrar horarios ofrece contacto sin agendar; «solo envíeme la cotización» deriva.' },
+  ],
+};
+
+export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, enlaceProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100, plan6Prodtest };

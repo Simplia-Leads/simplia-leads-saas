@@ -45,9 +45,6 @@ const WEBHOOKS = {
 export const NEGOCIOS = {
     test3: { objetivo: "appointments", org: "Test 3 Leads SaaS", proyecto: "c17cce97-577d-42be-96b3-73717a37dd1b", nombre: "Coriesgos (citas)" },
     test4: { objetivo: "meetings", org: "Test 4 Leads SaaS", proyecto: "2cd01495-ebfb-4262-834d-e96021f3ea04", nombre: "Muebles Valencia (reuniones)" },
-    // Copia de la configuración de PRODESEG (cliente real) para probar lo que su equipo ve sin tocarlo. Solo la
-    // usan suites `soloExplicita` (plan6, 2026-11-18): no entra en las corridas de siempre.
-    prodesegtest: { objetivo: "meetings", org: "Prodeseg Test", proyecto: "ed0d9ba9-c5d3-4127-b805-d7aeb3024d90", nombre: "Prodeseg Test (reuniones, copia de PRODESEG)" },
 };
 
 /**
