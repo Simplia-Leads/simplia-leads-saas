@@ -66,6 +66,7 @@ export const QualifyingConversationPreview = ({
             path: route.path,
             captures: route.captures,
             toTeam: route.collectsData === true,
+            handoffFieldKeys: route.handoffFieldKeys,
             fields: leadFields,
             splitLeadRequest: conversation?.splitLeadRequest === true,
             contactOffer: conversation?.contactOffer ?? null,

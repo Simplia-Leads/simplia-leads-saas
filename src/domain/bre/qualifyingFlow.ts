@@ -15,6 +15,7 @@ import {
     leadFieldConditionMatches,
     leadFieldExitRefId,
     leadFieldGeneralScope,
+    leadFieldStorageKey,
     listQualifyingExitRefs,
     normalizeLeadConditionValue,
     normalizeLeadFieldExitRefs,
@@ -25,6 +26,7 @@ import {
 } from "./leadFieldConditions";
 import {
     QUALIFYING_MAX_NODES,
+    normalizeHandoffFieldKeys,
     orderQualifyingQuestions,
     type QualifyingOption,
     type QualifyingQuestion,
@@ -40,6 +42,7 @@ export interface FlowLeadField extends LeadFieldCondition {
     required: boolean;
     captureTiming?: "conversation_start" | "when_scheduling";
     blocksEarlyFlow?: boolean;
+    valueType?: string;
 }
 
 export type FlowDestination =
@@ -133,10 +136,22 @@ export const isAgendaExit = (exit: Pick<QualifyingExit, "destination">): boolean
 export const agendaExitsOfQuestion = (tree: QualifyingTree, questionKey: string): QualifyingExit[] =>
     listQualifyingExits(tree).filter((exit) => exit.questionKey === questionKey && isAgendaExit(exit));
 
-/** «Pedir datos antes de pasar al equipo» (2026-11-18): una opción que deriva y antes pide datos. */
+/**
+ * «Pedir datos antes de pasar al equipo» (2026-11-18): una salida que deriva y antes pide datos. Desde el
+ * 2026-11-19 la tiene cualquier salida que pasa al equipo: una opción, «Si no responde ninguna opción clara» y
+ * «Después de su respuesta» de una pregunta de texto libre.
+ */
 export const collectsDataBeforeHandoff = (tree: QualifyingTree, ref: LeadFieldExitRef): boolean => {
-    if (ref.exit !== "option") return false;
-    const option = findQuestion(tree, ref.questionKey)?.options.find((item) => item.optionKey === ref.optionKey);
+    const question = findQuestion(tree, ref.questionKey);
+    if (!question) return false;
+    if (ref.exit === "fallback") {
+        return !question.isRequired && question.fallbackOutcome === "handoff" && question.fallbackCollectDataBeforeHandoff === true;
+    }
+    if (ref.exit === "completion") {
+        return question.answerKind === "free_text" && !question.nextQuestionKey && question.completionOutcome === "handoff"
+            && question.completionCollectDataBeforeHandoff === true;
+    }
+    const option = question.options.find((item) => item.optionKey === ref.optionKey);
     return option?.outcome === "handoff" && option.collectDataBeforeHandoff === true;
 };
 
@@ -145,20 +160,21 @@ export const dataExitsOfQuestion = (tree: QualifyingTree, questionKey: string): 
     listQualifyingExits(tree).filter((exit) => exit.questionKey === questionKey
         && (isAgendaExit(exit) || collectsDataBeforeHandoff(tree, exit.ref)));
 
-/** Dónde se usan los datos generales: al agendar o antes de pasar al equipo («Pedir datos antes de pasar al equipo»). */
+/** Dónde se usan los datos generales: al agendar o antes de pasar al equipo. */
 export type GeneralLeadFieldsStage = "booking" | "handoff";
 
-/** ¿Alguna opción pide datos antes de pasar al equipo? Espejo de `treeCollectsDataBeforeHandoff` en onboarding-bre-api. */
+/** ¿Alguna salida pide datos antes de pasar al equipo? Espejo de `treeCollectsDataBeforeHandoff` en onboarding-bre-api. */
 export const treeCollectsDataBeforeHandoff = (tree: QualifyingTree | null | undefined): boolean =>
-    Boolean(tree?.config.enabled) && (tree?.questions ?? []).some((question) => question.options.some((option) =>
-        option.outcome === "handoff" && option.collectDataBeforeHandoff === true));
+    Boolean(tree?.config.enabled) && (tree?.questions ?? []).some((question) => question.fallbackCollectDataBeforeHandoff === true
+        || question.completionCollectDataBeforeHandoff === true
+        || question.options.some((option) => option.outcome === "handoff" && option.collectDataBeforeHandoff === true));
 
 const generalFor = (field: FlowLeadField, stage: GeneralLeadFieldsStage): boolean => {
     const scope = leadFieldGeneralScope(field);
     return scope === "all" || scope === stage;
 };
 
-/** Datos generales de una etapa (2026-11-19): los de la agenda y los de pasar al equipo se eligen por separado. */
+/** Datos generales de una etapa: `handoff` es la selección de las salidas sin lista propia (antes del 2026-11-19). */
 export const generalLeadFields = <F extends FlowLeadField>(fields: F[], stage: GeneralLeadFieldsStage = "booking"): F[] =>
     fields.filter((field) => field.enabled && !hasLeadFieldCondition(field) && generalFor(field, stage));
 
@@ -175,40 +191,106 @@ const switchedOff = <F extends FlowLeadField>(field: F): F => ({
     ...field, enabled: false, required: false, generalScope: "all", captureTiming: "when_scheduling", blocksEarlyFlow: false,
 });
 
-/**
- * «Datos generales para pasar al equipo»: marca o desmarca un dato general en la selección del equipo sin tocar
- * la de la agenda. Un dato de ruta no se toca (se elige por respuesta) y uno del inicio de la conversación se
- * pide a todos.
- */
-export const setHandoffGeneral = <F extends FlowLeadField>(fields: F[], identity: string, on: boolean): F[] =>
-    fields.map((field) => {
-        if (leadFieldIdentity(field) !== identity) return field;
-        if (field.enabled && (hasLeadFieldCondition(field) || field.captureTiming === "conversation_start")) return field;
-        const scope = leadFieldGeneralScope(field);
-        if (on) {
-            if (!field.enabled) return asGeneral({ ...field, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false }, "handoff");
-            return scope === "booking" ? { ...field, generalScope: "all" } : field;
-        }
-        if (!field.enabled) return field;
-        if (scope === "handoff") return switchedOff(field);
-        return scope === "all" ? { ...field, generalScope: "booking" } : field;
-    });
+/** La lista propia de una salida que pasa al equipo; `null` si no la tiene (salida guardada antes del 2026-11-19). */
+export const handoffFieldKeysOfExit = (tree: QualifyingTree, ref: LeadFieldExitRef): string[] | null => {
+    const question = findQuestion(tree, ref.questionKey);
+    if (!question) return null;
+    if (ref.exit === "fallback") return normalizeHandoffFieldKeys(question.fallbackHandoffFieldKeys);
+    if (ref.exit === "completion") return normalizeHandoffFieldKeys(question.completionHandoffFieldKeys);
+    return normalizeHandoffFieldKeys(question.options.find((item) => item.optionKey === ref.optionKey)?.handoffFieldKeys);
+};
 
 /**
- * Lo mismo para la agenda. Sin ninguna opción que pida datos antes de pasar al equipo no hay segunda selección:
- * encender o apagar es lo de siempre. Con ella, apagar un dato que también usa el equipo lo deja solo del equipo.
+ * Qué pide una salida antes de pasar al equipo, en el orden de los datos. Con lista propia, esa lista (un dato
+ * apagado o un archivo no se pide); sin ella, lo de antes: los generales para el equipo y los extras de la salida.
  */
-export const setBookingGeneral = <F extends FlowLeadField>(fields: F[], identity: string, on: boolean, handoffExists: boolean): F[] =>
+export const teamFieldsForExit = <F extends FlowLeadField>(tree: QualifyingTree, fields: F[], ref: LeadFieldExitRef): F[] => {
+    const keys = handoffFieldKeysOfExit(tree, ref);
+    if (keys) return fields.filter((field) => field.enabled && field.valueType !== "file" && keys.includes(leadFieldStorageKey(field)));
+    const legacy = leadFieldsForExit(tree, fields, ref);
+    return [...legacy.general, ...legacy.route, ...legacy.varies];
+};
+
+const writeExitKeys = (tree: QualifyingTree, ref: LeadFieldExitRef, collect: boolean, keys: string[] | null): QualifyingTree => ({
+    ...tree,
+    questions: tree.questions.map((question) => {
+        if (question.nodeKey !== ref.questionKey) return question;
+        if (ref.exit === "fallback") return { ...question, fallbackCollectDataBeforeHandoff: collect, fallbackHandoffFieldKeys: collect ? keys : null };
+        if (ref.exit === "completion") return { ...question, completionCollectDataBeforeHandoff: collect, completionHandoffFieldKeys: collect ? keys : null };
+        return {
+            ...question,
+            options: question.options.map((option) => option.optionKey !== ref.optionKey ? option
+                : { ...option, collectDataBeforeHandoff: collect, handoffFieldKeys: collect ? keys : null }),
+        };
+    }),
+});
+
+/**
+ * Marca o desmarca «Pedir datos antes de pasar al equipo» en una salida. Al marcarla arranca con los datos
+ * generales de la agenda; después cada salida quita o suma los suyos.
+ */
+export const setExitCollectsData = <F extends FlowLeadField>(tree: QualifyingTree, fields: F[], ref: LeadFieldExitRef, on: boolean): QualifyingTree =>
+    writeExitKeys(tree, ref, on, on
+        ? generalLeadFields(fields, "booking").filter((field) => field.valueType !== "file").map(leadFieldStorageKey)
+        : null);
+
+/** Claves que alguna salida que pasa al equipo pide hoy (con lista propia o con la regla de antes). */
+export const teamFieldKeysInUse = <F extends FlowLeadField>(tree: QualifyingTree | null | undefined, fields: F[]): Set<string> => {
+    const keys = new Set<string>();
+    if (!tree?.config.enabled) return keys;
+    for (const exit of listQualifyingExits(tree)) {
+        if (!collectsDataBeforeHandoff(tree, exit.ref)) continue;
+        for (const field of teamFieldsForExit(tree, fields, exit.ref)) keys.add(leadFieldStorageKey(field));
+    }
+    return keys;
+};
+
+/**
+ * Pide (o deja de pedir) un dato en una salida que pasa al equipo. Una salida sin lista propia la estrena con lo
+ * que pedía. Un dato apagado se enciende solo para el equipo (no se pide al agendar); uno que solo era del equipo
+ * y ya no lo pide nadie se apaga, y su definición se conserva.
+ */
+export const setHandoffExitField = <F extends FlowLeadField>(
+    tree: QualifyingTree,
+    fields: F[],
+    ref: LeadFieldExitRef,
+    identity: string,
+    on: boolean,
+): { tree: QualifyingTree; fields: F[] } => {
+    const target = fields.find((field) => leadFieldIdentity(field) === identity);
+    if (!target) return { tree, fields };
+    const key = leadFieldStorageKey(target);
+    const current = teamFieldsForExit(tree, fields, ref).map(leadFieldStorageKey);
+    const keys = on ? [...current.filter((item) => item !== key), key] : current.filter((item) => item !== key);
+    const nextTree = writeExitKeys(tree, ref, true, keys);
+    let nextFields = fields;
+    if (on && !target.enabled) {
+        nextFields = fields.map((field) => field === target
+            ? asGeneral({ ...field, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false }, "handoff")
+            : field);
+    }
+    if (!on && target.enabled && !hasLeadFieldCondition(target) && leadFieldGeneralScope(target) === "handoff"
+        && !teamFieldKeysInUse(nextTree, fields).has(key)) {
+        nextFields = fields.map((field) => field === target ? switchedOff(field) : field);
+    }
+    return { tree: nextTree, fields: nextFields };
+};
+
+/**
+ * Enciende o apaga un dato en la agenda. Apagar uno que también pide alguna salida que pasa al equipo lo deja
+ * solo del equipo (no se pide al agendar); encender uno así lo devuelve a la agenda.
+ */
+export const setBookingGeneral = <F extends FlowLeadField>(fields: F[], identity: string, on: boolean, usedByTeam: boolean): F[] =>
     fields.map((field) => {
         if (leadFieldIdentity(field) !== identity) return field;
         if (field.enabled && hasLeadFieldCondition(field)) return field;
         const scope = leadFieldGeneralScope(field);
         if (on) {
-            if (!field.enabled) return asGeneral(field, handoffExists ? "booking" : "all");
+            if (!field.enabled) return asGeneral(field, "all");
             return scope === "handoff" ? { ...field, generalScope: "all" } : field;
         }
         if (!field.enabled) return field;
-        if (handoffExists && scope === "all" && field.captureTiming !== "conversation_start") return { ...field, generalScope: "handoff" };
+        if (usedByTeam && field.captureTiming !== "conversation_start") return { ...field, generalScope: "handoff" };
         return switchedOff(field);
     });
 

@@ -1021,6 +1021,45 @@ for (const flow of FLOWS) {
         assert(!advice.fields.includes('email'));
     });
 
+    // Cada salida que pasa al equipo elige sus datos (2026-11-19, pedido del dueño sobre PRODESEG): en P1, «sin
+    // respuesta clara» pide solo el celular; en P2, «Otro seguro» pide solo el nombre.
+    const perExit = () => {
+        const fixture = structuredClone(prodeseg);
+        const p1 = fixture.tree.questions.find((item) => item.nodeKey === 'intencion_principal');
+        Object.assign(p1, { isRequired: false, fallbackOutcome: 'handoff', fallbackCollectDataBeforeHandoff: true, fallbackHandoffFieldKeys: ['phone'] });
+        const otro = fixture.tree.questions.find((item) => item.nodeKey === 'seguro_cotizacion').options.find((item) => item.optionKey === 'otro');
+        Object.assign(otro, { collectDataBeforeHandoff: true, handoffFieldKeys: ['full_name'] });
+        return fixture;
+    };
+
+    test(`${flow}: P1 sin respuesta clara pide solo el celular y después avisa al equipo`, async () => {
+        const conversation = createConversation({ fixture: perExit(), flow, model: models.undecided });
+        await conversation.send('Hola');
+        await conversation.send('azul marino');
+        assert.equal((await conversation.send('el perro ladra')).action, 'clarify');
+        const data = await conversation.send('la luna es grande');
+        assert.equal(data.action, 'ask_field');
+        assert.equal(data.handoffAfterData, true);
+        assert.deepEqual(data.fields, ['phone'], 'solo lo que eligió esa salida');
+        assert.equal(conversation.request.state.handoffReason, 'no_match');
+        conversation.values.set('phone', '0991234567');
+        const handoff = await conversation.send('ya le pasé el número');
+        assert.equal(handoff.action, 'handoff');
+        assert.equal(handoff.handoffReason, 'no_match');
+    });
+
+    test(`${flow}: P2 «Otro seguro» pide solo el nombre; sin la casilla deriva directo como siempre`, async () => {
+        const conversation = createConversation({ fixture: perExit(), flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        const data = await conversation.send('Otro seguro');
+        assert.equal(data.handoffAfterData, true);
+        assert.deepEqual(data.fields, ['full_name']);
+        assert.match(data.text, /^Perfecto\. Para que un asesor de nuestro equipo le contacte/);
+        const direct = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await direct.send('Quiero una cotización');
+        assert.equal((await direct.send('Otro seguro')).action, 'handoff');
+    });
+
     test(`${flow}: PRODESEG conv. 19, «no quiero reunión» después de agendar no abre otra reserva`, async () => {
         const conversation = await toMedicalData(flow);
         conversation.book();

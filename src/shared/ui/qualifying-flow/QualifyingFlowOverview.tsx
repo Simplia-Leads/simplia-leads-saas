@@ -7,9 +7,8 @@ import {
     generalLeadFields,
     leadFieldsForExit,
     listQualifyingExits,
-    treeCollectsDataBeforeHandoff,
+    teamFieldsForExit,
     type FlowDestination,
-    type GeneralLeadFieldsStage,
     type QualifyingExit,
 } from "@/domain/bre/qualifyingFlow";
 import { orderQualifyingQuestions, type QualifyingTree } from "@/domain/bre/qualifyingTree";
@@ -51,7 +50,7 @@ export const QualifyingFlowOverview = ({
     onAddFirstQuestion: () => void;
     onAddQuestionFrom: (exit: QualifyingExit) => void;
     onDeleteQuestion: (questionKey: string, replacement: FlowDestination) => void;
-    onOpenGeneral: (mode?: GeneralLeadFieldsStage) => void;
+    onOpenGeneral: () => void;
 }) => {
     const [mapOpen, setMapOpen] = useState(false);
     const [addOpen, setAddOpen] = useState(false);
@@ -60,9 +59,6 @@ export const QualifyingFlowOverview = ({
     const [replacement, setReplacement] = useState<"handoff" | "qualify" | "disqualify">("handoff");
     const exits = listQualifyingExits(tree);
     const general = generalLeadFields(fields, "booking");
-    // «Datos generales para pasar al equipo» (2026-11-19): solo existen si alguna respuesta pasa al equipo pidiendo datos.
-    const handoffExists = treeCollectsDataBeforeHandoff(tree);
-    const teamGeneral = generalLeadFields(fields, "handoff");
     const routeFieldCount = fields.filter((field) => field.enabled && hasLeadFieldCondition(field)).length;
     const questionLabel = (key: string) => {
         const number = numbering[key]?.number;
@@ -85,18 +81,7 @@ export const QualifyingFlowOverview = ({
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">* obligatorio</p>
                     </div>
-                    <Button type="button" variant="outline" className="min-h-11" onClick={() => onOpenGeneral("booking")}>Editar datos generales</Button>
-                    {handoffExists && (
-                        <div className="basis-full rounded-xl border border-dashed p-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="min-w-0 flex-1 text-sm leading-6 text-muted-foreground">
-                                    <span className="flex items-center gap-1 font-semibold text-[#071D4F]"><UserRound className="h-4 w-4" aria-hidden />Datos generales para pasar al equipo</span>
-                                    Se piden antes de avisar a tu equipo en las respuestas que lo hacen: {teamGeneral.length ? names(teamGeneral).join(", ") : "ninguno todavía"}.
-                                </p>
-                                <Button type="button" variant="outline" className="min-h-11" onClick={() => onOpenGeneral("handoff")}>Elegir datos para el equipo</Button>
-                            </div>
-                        </div>
-                    )}
+                    <Button type="button" variant="outline" className="min-h-11" onClick={onOpenGeneral}>Editar datos generales</Button>
                 </CardContent>
             </Card>
 
@@ -130,9 +115,11 @@ export const QualifyingFlowOverview = ({
                                     </div>
                                     <ul className="mt-3 space-y-1.5 text-sm">
                                         {own.map((exit) => {
+                                            // Una respuesta que pasa al equipo pidiendo datos tiene su propia lista (2026-11-19).
                                             const toTeam = collectsDataBeforeHandoff(tree, exit.ref);
-                                            const data = exit.destination.kind === "qualify" || toTeam ? leadFieldsForExit(tree, fields, exit.ref) : null;
+                                            const data = exit.destination.kind === "qualify" ? leadFieldsForExit(tree, fields, exit.ref) : null;
                                             const extra = data ? [...data.route, ...data.varies] : [];
+                                            const team = toTeam ? teamFieldsForExit(tree, fields, exit.ref) : [];
                                             return (
                                                 <li key={exit.id} className="flex flex-wrap items-start gap-x-2 text-muted-foreground">
                                                     <span className="font-medium text-[#071D4F]">{exit.ref.exit === "fallback" ? "Sin respuesta clara" : exit.label}</span>
@@ -142,7 +129,10 @@ export const QualifyingFlowOverview = ({
                                                         {destinationText(exit.destination, questionLabel, objective)}
                                                     </span>
                                                     {data && (
-                                                        <span className="basis-full pl-4 text-xs">📋 Pide: {toTeam ? "generales para el equipo" : "generales"}{extra.length ? ` + ${names(extra).join(", ")}` : ""}</span>
+                                                        <span className="basis-full pl-4 text-xs">📋 Pide: generales{extra.length ? ` + ${names(extra).join(", ")}` : ""}</span>
+                                                    )}
+                                                    {toTeam && (
+                                                        <span className="basis-full pl-4 text-xs">📋 Antes de avisar a tu equipo pide: {team.length ? names(team).join(", ") : "ningún dato"}</span>
                                                     )}
                                                     {exit.destination.kind === "end_branch" && <span className="flex items-center gap-1 text-xs text-destructive"><AlertTriangle className="h-3 w-3" aria-hidden />Revisa este destino</span>}
                                                 </li>

@@ -41,6 +41,8 @@ export interface ConversationPreviewInput {
     captures?: Record<string, unknown>;
     /** La ruta termina en una respuesta con «Pedir datos antes de pasar al equipo». */
     toTeam?: boolean;
+    /** Lo que pide esa salida antes de pasar al equipo (2026-11-19); sin lista, la regla de antes. */
+    handoffFieldKeys?: string[] | null;
     fields: ConversationPreviewField[];
     splitLeadRequest: boolean;
     contactOffer?: { enabled: boolean; text?: string | null; moment: ContactOfferMoment } | null;
@@ -82,10 +84,10 @@ const singleQuestion = (field: ConversationPreviewField): string =>
     SINGLE_QUESTIONS[fieldKeyOf(field)] ?? `¿Cuál es ${field.label.trim() || fieldKeyOf(field)}?`;
 
 /** Datos que el asistente pide en esa ruta y etapa, en el orden del negocio. Los archivos van aparte, con su enlace. */
-export const previewLeadFields = (input: Pick<ConversationPreviewInput, "fields" | "captures" | "path" | "toTeam">): ConversationPreviewField[] =>
+export const previewLeadFields = (input: Pick<ConversationPreviewInput, "fields" | "captures" | "path" | "toTeam" | "handoffFieldKeys">): ConversationPreviewField[] =>
     input.fields.filter((field) => field.enabled && field.valueType !== "file"
         && (field.fieldKey !== "custom" || field.label.trim())
-        && leadFieldApplies(field, input.captures ?? {}, input.path ?? [], input.toTeam === true));
+        && leadFieldApplies(field, input.captures ?? {}, input.path ?? [], input.toTeam === true, input.handoffFieldKeys));
 
 const productOf = (captures?: Record<string, unknown>): string | null => {
     const value = String(captures?.producto_interes ?? "").trim();
@@ -147,6 +149,7 @@ export interface PreviewRoute {
     path: QualifyingPathStep[];
     captures: Record<string, string>;
     toTeam: boolean;
+    handoffFieldKeys?: string[] | null;
 }
 
 /** Sin preguntas filtro, una sola ruta sin preguntas. Con ellas, las rutas que piden datos (sin modelo). */
@@ -158,11 +161,12 @@ export const previewRoutes = (tree: QualifyingTree | null | undefined): PreviewR
         .filter((route) => route.result === "qualify" || route.collectsData === true)
         .map((route) => ({
             id: route.id,
-            label: `${route.steps.map((step) => step.answer).join(" › ")}${route.collectsData ? " (pasa al equipo)" : ""}`,
+            label: `${route.steps.map((step) => step.answer === "Sin respuesta" ? "Sin respuesta clara" : step.answer).join(" › ")}${route.collectsData ? " (pasa al equipo)" : ""}`,
             steps: route.steps.map(({ question, answer }) => ({ question, answer })),
             path: route.path,
             captures: route.captures,
             toTeam: route.collectsData === true,
+            handoffFieldKeys: route.handoffFieldKeys ?? null,
         }));
 };
 

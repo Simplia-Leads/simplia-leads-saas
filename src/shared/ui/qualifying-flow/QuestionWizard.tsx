@@ -8,8 +8,8 @@ import {
     exitDestination,
     listQualifyingExits,
     questionLocalErrors,
+    setExitCollectsData,
     type FlowDestination,
-    type GeneralLeadFieldsStage,
     type QuestionEditFrame,
 } from "@/domain/bre/qualifyingFlow";
 import {
@@ -79,6 +79,7 @@ export const QuestionWizard = ({
     onFinish,
     onCancel,
     onOpenGeneral,
+    onFlowChange,
 }: {
     tree: QualifyingTree;
     fields: LeadCaptureField[];
@@ -95,7 +96,9 @@ export const QuestionWizard = ({
     onCreateChild: (origin: LeadFieldExitRef) => void;
     onFinish: () => void;
     onCancel: () => void;
-    onOpenGeneral: (mode?: GeneralLeadFieldsStage) => void;
+    onOpenGeneral: () => void;
+    /** Árbol y datos juntos: la lista de lo que pide una salida que pasa al equipo vive en el árbol. */
+    onFlowChange: (tree: QualifyingTree, fields: LeadCaptureField[]) => void;
 }) => {
     const frame = stack[stack.length - 1];
     const question = tree.questions.find((item) => item.nodeKey === frame.questionKey);
@@ -174,6 +177,8 @@ export const QuestionWizard = ({
         const current = exitDestination(tree, ref);
         if (current && JSON.stringify(current) === JSON.stringify(choice)) return;
         const destination = choice as FlowDestination;
+        // Pedir datos antes de pasar al equipo solo existe mientras esa salida pasa al equipo.
+        const keepsTeam = destination.kind === "handoff";
         if (ref.exit === "fallback") {
             onTreeChange({
                 ...tree,
@@ -181,21 +186,24 @@ export const QuestionWizard = ({
                     ...item,
                     fallbackOutcome: destination.kind === "question" ? "continue" : destination.kind === "end_branch" ? "handoff" : destination.kind,
                     fallbackQuestionKey: destination.kind === "question" ? destination.questionKey : null,
+                    ...(keepsTeam ? {} : { fallbackCollectDataBeforeHandoff: false, fallbackHandoffFieldKeys: null }),
                 }),
             });
             return;
         }
         if (ref.exit === "completion") {
-            updateQuestion(destination.kind === "question"
-                ? { nextQuestionKey: destination.questionKey, completionOutcome: null }
-                : { nextQuestionKey: null, completionOutcome: destination.kind === "end_branch" ? "handoff" : destination.kind });
+            updateQuestion({
+                ...(destination.kind === "question"
+                    ? { nextQuestionKey: destination.questionKey, completionOutcome: null }
+                    : { nextQuestionKey: null, completionOutcome: destination.kind === "end_branch" ? "handoff" : destination.kind }),
+                ...(keepsTeam ? {} : { completionCollectDataBeforeHandoff: false, completionHandoffFieldKeys: null }),
+            });
             return;
         }
-        // Pedir datos antes de derivar solo existe mientras la opción pasa al equipo.
         updateOption(ref.optionKey as string, destination.kind === "question"
-            ? { outcome: "continue", nextQuestionKey: destination.questionKey, collectDataBeforeHandoff: false }
+            ? { outcome: "continue", nextQuestionKey: destination.questionKey, collectDataBeforeHandoff: false, handoffFieldKeys: null }
             : { outcome: destination.kind, nextQuestionKey: null,
-                ...(destination.kind === "handoff" ? {} : { collectDataBeforeHandoff: false }) });
+                ...(keepsTeam ? {} : { collectDataBeforeHandoff: false, handoffFieldKeys: null }) });
     };
 
     const goTo = (index: number) => {
@@ -443,18 +451,19 @@ export const QuestionWizard = ({
                                         onChange={(choice) => chooseDestination(exit.ref, choice)}
                                     />
                                 </div>
-                                {exit.ref.exit === "option" && exit.destination.kind === "handoff" && (
+                                {exit.destination.kind === "handoff" && (
                                     <label className="flex items-start gap-3 rounded-lg bg-[#F5F5F8] p-2 text-sm sm:col-span-2">
                                         <Checkbox
                                             className="mt-0.5"
                                             checked={collectsDataBeforeHandoff(tree, exit.ref)}
-                                            onCheckedChange={(checked) => updateOption(exit.ref.optionKey as string, { collectDataBeforeHandoff: checked === true })}
+                                            onCheckedChange={(checked) => onTreeChange(setExitCollectsData(tree, fields, exit.ref, checked === true))}
                                         />
                                         <span>
                                             <span className="block font-medium text-[#071D4F]">Pedir datos antes de pasar al equipo</span>
                                             <span className="mt-0.5 block text-xs text-muted-foreground">
-                                                El asistente pide los datos generales y los que elijas en el paso siguiente, y después avisa a tu
-                                                equipo. No cuenta como lead calificado salvo que el cliente pida hablar con una persona.
+                                                En el paso siguiente eliges qué datos pide esta respuesta; arranca con tus datos generales.
+                                                Después avisa a tu equipo. No cuenta como lead calificado salvo que el cliente pida hablar con
+                                                una persona.
                                             </span>
                                         </span>
                                     </label>
@@ -478,6 +487,7 @@ export const QuestionWizard = ({
                                 objective={objective}
                                 defaultOpen={index === 0}
                                 onFieldsChange={onFieldsChange}
+                                onFlowChange={onFlowChange}
                                 onEditGeneral={onOpenGeneral}
                             />
                         ))}

@@ -61,7 +61,7 @@ const runtime = readFileSync(path.join(root, "supabase/functions/qualification-r
 assert.doesNotMatch(runtime, /leadField(ConditionMatches|Applies)\((field|item), request\.state\?\.captures\)/);
 assert.match(runtime, /leadFieldConditionMatches\(field, request\.state\?\.captures, request\.state\?\.path\)/);
 // Desde el 2026-11-19 pedir un dato también mira la etapa (leadFieldApplies), siempre con el camino.
-assert.match(runtime, /leadFieldApplies\(item, request\.state\?\.captures, request\.state\?\.path, request\.state\?\.handoffAfterData === true\)/);
+assert.match(runtime, /leadFieldApplies\(item, request\.state\?\.captures, request\.state\?\.path, request\.state\?\.handoffAfterData === true, request\.state\?\.handoffFieldKeys\)/);
 const exitMigration = readFileSync(path.join(root, "supabase/migrations/20261026120000_lead_field_exit_conditions.sql"), "utf8");
 assert.match(exitMigration, /p_field->'conditionExitRefs'/);
 assert.match(exitMigration, /p_state->'path'/);

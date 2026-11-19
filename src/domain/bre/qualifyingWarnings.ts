@@ -20,7 +20,8 @@ import {
     type QualifyingTree,
 } from "./qualifyingTree";
 import { canReachBooking } from "./qualifyingRuntime";
-import { hasLeadFieldCondition, leadFieldGeneralScope, type LeadFieldCondition } from "./leadFieldConditions";
+import { hasLeadFieldCondition, leadFieldGeneralScope, leadFieldStorageKey, type LeadFieldCondition } from "./leadFieldConditions";
+import { collectsDataBeforeHandoff, listQualifyingExits, teamFieldKeysInUse, teamFieldsForExit, type FlowLeadField } from "./qualifyingFlow";
 
 export interface QualifyingQuestionNumbering {
     /** Número real que usa el prompt (P1, P2, ...) — igual al de `buildQualifyingTreeBlock`. */
@@ -101,7 +102,7 @@ const questionLabel = (question: QualifyingQuestion, numbering: Record<string, Q
  */
 export const collectQualifyingWarnings = (
     tree: QualifyingTree,
-    leadFields: Array<LeadFieldCondition & { enabled?: boolean; label?: string }> = [],
+    leadFields: Array<LeadFieldCondition & { enabled?: boolean; label?: string; fieldKey?: string; customKey?: string | null; required?: boolean }> = [],
 ): QualifyingWarning[] => {
     const { config, questions } = tree;
     if (!config.enabled || !questions.length) return [];
@@ -167,33 +168,33 @@ export const collectQualifyingWarnings = (
         });
     }
 
-    // «Datos generales para pasar al equipo» (2026-11-19): son una selección propia, así que puede quedar vacía.
-    const teamGeneral = leadFields.filter((field) => field.enabled !== false && !hasLeadFieldCondition(field)
-        && leadFieldGeneralScope(field) !== "booking");
-    let collectsBeforeHandoff = false;
+    // «Pedir datos antes de pasar al equipo» (2026-11-19): cada salida que pasa al equipo elige sus datos, así
+    // que una puede quedar sin ninguno.
+    const flowFields = leadFields.filter((field): field is FlowLeadField => typeof field.fieldKey === "string");
     for (const question of questions) {
-        const collecting = question.options.filter((option) => option.outcome === "handoff" && option.collectDataBeforeHandoff === true);
-        if (collecting.length) collectsBeforeHandoff = true;
-        const empty = collecting.filter((option) => !teamGeneral.length && !asksRouteData(question.nodeKey, option.optionKey))
-            .map((option) => `"${option.label}"`);
-        if (empty.length && numbering[question.nodeKey]?.reachable) {
+        if (!numbering[question.nodeKey]?.reachable) continue;
+        const empty = listQualifyingExits(tree).filter((exit) => exit.questionKey === question.nodeKey
+            && collectsDataBeforeHandoff(tree, exit.ref) && !teamFieldsForExit(tree, flowFields, exit.ref).length)
+            .map((exit) => exit.ref.exit === "fallback" ? "«Si no responde ninguna opción clara»"
+                : exit.ref.exit === "completion" ? "«Después de su respuesta»" : `"${exit.label}"`);
+        if (empty.length) {
             warnings.push({
                 id: `handoff-data-empty:${question.nodeKey}`,
                 questionKey: question.nodeKey,
-                message: `En ${questionLabel(question, numbering)}, ${empty.join(", ")} pasa${empty.length > 1 ? "n" : ""} a tu equipo después de pedir los datos, pero no hay ningún dato elegido. Elige los «Datos generales para pasar al equipo» o datos para esa respuesta.`,
+                message: `En ${questionLabel(question, numbering)}, ${empty.join(", ")} pasa${empty.length > 1 ? "n" : ""} a tu equipo después de pedir los datos, pero no tiene${empty.length > 1 ? "n" : ""} ningún dato elegido. Marca los datos de esa respuesta en el paso de datos.`,
             });
         }
     }
-    if (!collectsBeforeHandoff) {
-        const unused = leadFields.filter((field) => field.enabled !== false && !hasLeadFieldCondition(field)
-            && leadFieldGeneralScope(field) === "handoff").map((field) => `"${field.label ?? ""}"`);
-        if (unused.length) {
-            const plural = unused.length > 1;
-            warnings.push({
-                id: "handoff-fields-unused",
-                message: `${unused.join(", ")} solo se pide${plural ? "n" : ""} antes de pasar al equipo y ninguna respuesta lo hace. Al guardar quedará${plural ? "n" : ""} desactivado${plural ? "s" : ""}; su definición se conserva.`,
-            });
-        }
+    const inUse = teamFieldKeysInUse(tree, flowFields);
+    const unused = flowFields.filter((field) => field.enabled !== false && !hasLeadFieldCondition(field)
+        && leadFieldGeneralScope(field) === "handoff" && !inUse.has(leadFieldStorageKey(field)))
+        .map((field) => `"${field.label ?? ""}"`);
+    if (unused.length) {
+        const plural = unused.length > 1;
+        warnings.push({
+            id: "handoff-fields-unused",
+            message: `${unused.join(", ")} solo se pide${plural ? "n" : ""} antes de pasar al equipo y ninguna respuesta lo hace. Al guardar quedará${plural ? "n" : ""} desactivado${plural ? "s" : ""}; su definición se conserva.`,
+        });
     }
 
     // La captura personal pertenece al módulo de Datos del lead. Es un aviso

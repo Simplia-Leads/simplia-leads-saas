@@ -66,7 +66,7 @@ test("el SQL compara la etapa como jsonb, igual que `=== true`, y no exige corre
 
 test("el runtime usa la etapa al pedir datos y no al olvidar una ruta", () => {
     const runtime = read("supabase/functions/qualification-runtime-api/index.ts");
-    assert.match(runtime, /const toTeam = request\.state\?\.handoffAfterData === true;\s+const enabled = fields\.filter\(\(field\) => field\.enabled === true\s+&& leadFieldApplies\(field, request\.state\?\.captures, request\.state\?\.path, toTeam\)\);/);
+    assert.match(runtime, /const toTeam = request\.state\?\.handoffAfterData === true;\s+const enabled = fields\.filter\(\(field\) => field\.enabled === true\s+&& leadFieldApplies\(field, request\.state\?\.captures, request\.state\?\.path, toTeam, request\.state\?\.handoffFieldKeys\)\);/);
     assert.match(runtime, /if \(request\.objective === "meetings" && !toTeam\) \{/);
     assert.match(runtime, /const forgetAbandonedRouteValues = async[\s\S]{0,200}!leadFieldConditionMatches\(field, request\.state\?\.captures, request\.state\?\.path\)/);
     assert.match(runtime, /\.filter\(\(field\) => !leadFieldConditionMatches\(field, \{\}, \[\]\)\)/);
@@ -87,26 +87,16 @@ test("onboarding-bre-api guarda el alcance en los cuatro guardados y lo conserva
 
 test("editor: la agenda y el equipo se eligen por separado sobre los mismos datos", () => {
     const fields = [field("full_name"), field("email"), field("phone", { enabled: false }), field("custom", { customKey: "placa", conditionExitRefs: ROUTE })];
-    const teamOff = flow.setHandoffGeneral(fields, "email", false);
-    assert.equal(teamOff[1].generalScope, "booking", "sale del equipo y sigue en la agenda");
-    assert.deepEqual(keys(flow.generalLeadFields(teamOff, "booking")), ["full_name", "email"]);
-    assert.deepEqual(keys(flow.generalLeadFields(teamOff, "handoff")), ["full_name"]);
-    const phoneTeam = flow.setHandoffGeneral(teamOff, "phone", true);
-    assert.equal(phoneTeam[2].enabled, true);
-    assert.equal(phoneTeam[2].generalScope, "handoff", "un dato apagado entra solo al equipo");
-    assert.deepEqual(keys(flow.generalLeadFields(phoneTeam, "booking")), ["full_name", "email"]);
-    assert.equal(flow.setHandoffGeneral(phoneTeam, "custom:placa", true)[3], phoneTeam[3], "un dato de ruta no se toca");
-    // Apagar en la agenda un dato que también usa el equipo lo deja solo del equipo, y al revés.
-    const bookingOff = flow.setBookingGeneral(phoneTeam, "full_name", false, true);
+    // Una salida que pasa al equipo sin lista propia (guardada antes del 2026-11-19) lee la selección vieja.
+    const legacy = fields.map((item) => item.fieldKey === "email" ? { ...item, generalScope: "booking" } : item);
+    const asesor = { questionKey: "p1", exit: "option", optionKey: "asesor" };
+    assert.deepEqual(keys(flow.teamFieldsForExit(tree(), legacy, asesor)), ["full_name"]);
+    assert.deepEqual(keys(flow.leadFieldsForExit(tree(), legacy, ROUTE[0]).general), ["full_name", "email"]);
+    // Apagar en la agenda un dato que pide alguna respuesta al equipo lo deja solo del equipo, y al revés.
+    const bookingOff = flow.setBookingGeneral(fields, "full_name", false, true);
     assert.equal(bookingOff[0].generalScope, "handoff");
     assert.equal(flow.setBookingGeneral(bookingOff, "full_name", true, true)[0].generalScope, "all");
-    assert.equal(flow.setHandoffGeneral(bookingOff, "full_name", false)[0].enabled, false);
-    // Sin una segunda selección, apagar es lo de siempre.
-    assert.equal(flow.setBookingGeneral(fields, "email", false, false)[1].enabled, false);
-    // Las salidas leen su propia selección.
-    const data = flow.leadFieldsForExit(tree(), teamOff, { questionKey: "p1", exit: "option", optionKey: "asesor" });
-    assert.deepEqual(keys(data.general), ["full_name"]);
-    assert.deepEqual(keys(flow.leadFieldsForExit(tree(), teamOff, ROUTE[0]).general), ["full_name", "email"]);
+    assert.equal(flow.setBookingGeneral(fields, "email", false, false)[1].enabled, false, "si nadie más lo usa, apagar es lo de siempre");
     assert.equal(flow.treeCollectsDataBeforeHandoff(tree()), true);
     assert.equal(flow.treeCollectsDataBeforeHandoff(tree(false)), false);
 });

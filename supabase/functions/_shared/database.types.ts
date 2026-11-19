@@ -1190,6 +1190,7 @@ export type Database = {
           collect_data_before_handoff: boolean
           created_at: string
           display_order: number
+          handoff_field_keys: string[] | null
           id: string
           label: string
           next_question_id: string | null
@@ -1206,6 +1207,7 @@ export type Database = {
           collect_data_before_handoff?: boolean
           created_at?: string
           display_order?: number
+          handoff_field_keys?: string[] | null
           id?: string
           label: string
           next_question_id?: string | null
@@ -1222,6 +1224,7 @@ export type Database = {
           collect_data_before_handoff?: boolean
           created_at?: string
           display_order?: number
+          handoff_field_keys?: string[] | null
           id?: string
           label?: string
           next_question_id?: string | null
@@ -1259,9 +1262,13 @@ export type Database = {
         Row: {
           answer_kind: string
           capture_variable: string | null
+          completion_collect_data: boolean
+          completion_handoff_field_keys: string[] | null
           completion_outcome: string | null
           created_at: string
           display_order: number
+          fallback_collect_data: boolean
+          fallback_handoff_field_keys: string[] | null
           fallback_outcome: string | null
           fallback_question_id: string | null
           help_text: string | null
@@ -1277,9 +1284,13 @@ export type Database = {
         Insert: {
           answer_kind?: string
           capture_variable?: string | null
+          completion_collect_data?: boolean
+          completion_handoff_field_keys?: string[] | null
           completion_outcome?: string | null
           created_at?: string
           display_order?: number
+          fallback_collect_data?: boolean
+          fallback_handoff_field_keys?: string[] | null
           fallback_outcome?: string | null
           fallback_question_id?: string | null
           help_text?: string | null
@@ -1295,9 +1306,13 @@ export type Database = {
         Update: {
           answer_kind?: string
           capture_variable?: string | null
+          completion_collect_data?: boolean
+          completion_handoff_field_keys?: string[] | null
           completion_outcome?: string | null
           created_at?: string
           display_order?: number
+          fallback_collect_data?: boolean
+          fallback_handoff_field_keys?: string[] | null
           fallback_outcome?: string | null
           fallback_question_id?: string | null
           help_text?: string | null

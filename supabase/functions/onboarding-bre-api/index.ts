@@ -31,6 +31,7 @@ import {
     type QualifyingOption,
     type QualifyingQuestion,
     type QualifyingTree,
+    normalizeHandoffFieldKeys,
 } from "../_shared/qualifying-tree.ts";
 import { describeRuntimeRules, RUNTIME_RULES_BLOCK_KEY } from "../_shared/runtime-rules-summary.ts";
 import { CONTACT_OFFER_TEXT_MAX } from "../_shared/contact-offer.ts";
@@ -638,8 +639,28 @@ const loadStoredLeadFieldScopes = async (bre: any, projectId: string): Promise<S
 
 /** ¿Alguna opción pide datos antes de pasar al equipo? Sin ella, el alcance de un dato general no significa nada. */
 const treeCollectsDataBeforeHandoff = (tree?: QualifyingTree | null): boolean => Boolean(tree?.config.enabled)
-    && (tree?.questions || []).some((question) => question.options.some((option) =>
-        option.outcome === "handoff" && option.collectDataBeforeHandoff === true));
+    && (tree?.questions || []).some((question) => question.fallbackCollectDataBeforeHandoff === true
+        || question.completionCollectDataBeforeHandoff === true
+        || question.options.some((option) => option.outcome === "handoff" && option.collectDataBeforeHandoff === true));
+
+/**
+ * Las listas de cada salida que pasa al equipo solo pueden nombrar datos activos (2026-11-19). Un dato que se
+ * desactivó o se borró sale de la lista; la salida sigue pidiendo los demás.
+ */
+const pruneHandoffFieldKeys = (tree: QualifyingTree, fields: any[]): QualifyingTree => {
+    const active = new Set(fields.filter((field: any) => field.enabled && field.valueType !== "file")
+        .map((field: any) => field.fieldKey === "custom" ? field.customKey : field.fieldKey));
+    const keep = (keys: string[] | null | undefined) => Array.isArray(keys) ? keys.filter((key) => active.has(key)) : keys ?? null;
+    return {
+        ...tree,
+        questions: tree.questions.map((question) => ({
+            ...question,
+            fallbackHandoffFieldKeys: keep(question.fallbackHandoffFieldKeys),
+            completionHandoffFieldKeys: keep(question.completionHandoffFieldKeys),
+            options: question.options.map((option) => ({ ...option, handoffFieldKeys: keep(option.handoffFieldKeys) })),
+        })),
+    };
+};
 
 const validateLeadFieldsPayload = (
     fields: any[],
@@ -5840,6 +5861,7 @@ serve(async (req) => {
                         captureValue: row.capture_value,
                         aliases: Array.isArray(row.aliases) ? row.aliases : [],
                         collectDataBeforeHandoff: row.collect_data_before_handoff === true,
+                        handoffFieldKeys: normalizeHandoffFieldKeys(row.handoff_field_keys),
                     });
                     optionsByQuestion.set(row.question_id, list);
                 }
@@ -5856,6 +5878,10 @@ serve(async (req) => {
                     completionOutcome: row.completion_outcome as QualifyingQuestion["completionOutcome"],
                     fallbackOutcome: row.fallback_outcome as QualifyingQuestion["fallbackOutcome"],
                     fallbackQuestionKey: row.fallback_question_id ? keyById.get(row.fallback_question_id) ?? null : null,
+                    fallbackCollectDataBeforeHandoff: row.fallback_collect_data === true,
+                    fallbackHandoffFieldKeys: normalizeHandoffFieldKeys(row.fallback_handoff_field_keys),
+                    completionCollectDataBeforeHandoff: row.completion_collect_data === true,
+                    completionHandoffFieldKeys: normalizeHandoffFieldKeys(row.completion_handoff_field_keys),
                     displayOrder: row.display_order,
                     options: optionsByQuestion.get(row.id) || [],
                 }));
@@ -6025,7 +6051,17 @@ serve(async (req) => {
                     maxQuestionsPerConversation: Math.min(Math.max(Number(config.maxQuestionsPerConversation || 3), 1), 20),
                     askAllQuestions: true,
                 },
-                questions: questions.map((question: any): QualifyingQuestion => ({
+                questions: questions.map((question: any): QualifyingQuestion => {
+                    const isRequired = Boolean(question?.isRequired);
+                    const answerKind = ["single_choice", "multi_choice", "free_text"].includes(question?.answerKind)
+                        ? question.answerKind : "single_choice";
+                    // «Pedir datos antes de pasar al equipo» en «Si no responde ninguna opción clara» y en una
+                    // respuesta libre: solo mientras esa salida pasa al equipo (2026-11-19).
+                    const fallbackCollect = !isRequired && question?.fallbackOutcome === "handoff"
+                        && question?.fallbackCollectDataBeforeHandoff === true;
+                    const completionCollect = answerKind === "free_text" && !question?.nextQuestionKey
+                        && question?.completionOutcome === "handoff" && question?.completionCollectDataBeforeHandoff === true;
+                    return {
                     nodeKey: String(question?.nodeKey || "").trim(),
                     question: String(question?.question || "").trim(),
                     helpText: question?.helpText ? String(question.helpText) : null,
@@ -6041,6 +6077,10 @@ serve(async (req) => {
                     fallbackOutcome: ["continue", "qualify", "handoff", "disqualify"].includes(question?.fallbackOutcome)
                         ? question.fallbackOutcome : null,
                     fallbackQuestionKey: question?.fallbackQuestionKey || null,
+                    fallbackCollectDataBeforeHandoff: fallbackCollect,
+                    fallbackHandoffFieldKeys: fallbackCollect ? normalizeHandoffFieldKeys(question?.fallbackHandoffFieldKeys) : null,
+                    completionCollectDataBeforeHandoff: completionCollect,
+                    completionHandoffFieldKeys: completionCollect ? normalizeHandoffFieldKeys(question?.completionHandoffFieldKeys) : null,
                     displayOrder: Number(question?.displayOrder || 0),
                     options: Array.isArray(question?.options)
                         ? question.options.map((option: any): QualifyingOption => ({
@@ -6059,9 +6099,12 @@ serve(async (req) => {
                                 : [],
                             // «Pedir datos antes de pasar al equipo»: solo existe en una opción que deriva.
                             collectDataBeforeHandoff: option?.outcome === "handoff" && option?.collectDataBeforeHandoff === true,
+                            handoffFieldKeys: option?.outcome === "handoff" && option?.collectDataBeforeHandoff === true
+                                ? normalizeHandoffFieldKeys(option?.handoffFieldKeys) : null,
                         }))
                         : [],
-                })),
+                    };
+                }),
             };
         };
 
@@ -6180,7 +6223,8 @@ serve(async (req) => {
             // se sueltan las salidas de las preguntas, y al final las preguntas.
             assertDb(await bre.from("qualifying_options").delete().eq("project_id", projectId));
             assertDb(await bre.from("qualifying_questions")
-                .update({ next_question_id: null, fallback_question_id: null, fallback_outcome: null })
+                .update({ next_question_id: null, fallback_question_id: null, fallback_outcome: null,
+                    fallback_collect_data: false, fallback_handoff_field_keys: null })
                 .eq("project_id", projectId));
             assertDb(await bre.from("qualifying_questions").delete().eq("project_id", projectId));
             if (!tree.config.enabled || !tree.questions.length) return;
@@ -6200,6 +6244,12 @@ serve(async (req) => {
                         ? question.completionOutcome || null : null,
                     fallback_outcome: question.isRequired || question.fallbackOutcome === "continue"
                         ? null : question.fallbackOutcome || null,
+                    fallback_collect_data: question.fallbackCollectDataBeforeHandoff === true,
+                    fallback_handoff_field_keys: question.fallbackCollectDataBeforeHandoff === true
+                        ? normalizeHandoffFieldKeys(question.fallbackHandoffFieldKeys) : null,
+                    completion_collect_data: question.completionCollectDataBeforeHandoff === true,
+                    completion_handoff_field_keys: question.completionCollectDataBeforeHandoff === true
+                        ? normalizeHandoffFieldKeys(question.completionHandoffFieldKeys) : null,
                     display_order: index,
                 })))
                 .select("id,node_key");
@@ -6233,6 +6283,8 @@ serve(async (req) => {
                 capture_value: option.captureValue || null,
                 aliases: option.aliases ?? [],
                 collect_data_before_handoff: option.outcome === "handoff" && option.collectDataBeforeHandoff === true,
+                handoff_field_keys: option.outcome === "handoff" && option.collectDataBeforeHandoff === true
+                    ? normalizeHandoffFieldKeys(option.handoffFieldKeys) : null,
             })));
             if (optionRows.length) assertDb(await bre.from("qualifying_options").insert(optionRows));
         };
@@ -7951,7 +8003,7 @@ serve(async (req) => {
             const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective, tree,
                 await loadStoredLeadFieldScopes(bre, project.id));
 
-            await saveQualifyingTree(project.id, tree, user.id);
+            await saveQualifyingTree(project.id, pruneHandoffFieldKeys(tree, fields), user.id);
             await invalidateFromLeadFields(bre, project.id);
             assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
             assertDb(await bre.from("lead_capture_fields").insert(
@@ -8977,7 +9029,7 @@ serve(async (req) => {
                     if (objectiveError) throw objectiveError;
                     const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective, tree,
                         await loadStoredLeadFieldScopes(bre, project.id));
-                    await saveQualifyingTree(project.id, tree, user.id);
+                    await saveQualifyingTree(project.id, pruneHandoffFieldKeys(tree, fields), user.id);
                     assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
                     assertDb(await bre.from("lead_capture_fields").insert(fields.map((field: any, index: number) => leadFieldToRow(project.id, field, index, user.id))));
                     summary.qualifyingEnabled = tree.config.enabled;

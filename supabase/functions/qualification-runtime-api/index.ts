@@ -425,7 +425,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             // negocio (general_scope); correo y ciudad se fuerzan solo para la invitación, que ahí no existe.
             const toTeam = request.state?.handoffAfterData === true;
             const enabled = fields.filter((field) => field.enabled === true
-                && leadFieldApplies(field, request.state?.captures, request.state?.path, toTeam));
+                && leadFieldApplies(field, request.state?.captures, request.state?.path, toTeam, request.state?.handoffFieldKeys));
             const required = enabled.filter((field) => field.required === true);
             if (request.objective === "meetings" && !toTeam) {
                 for (const key of ["email", "city"]) {
@@ -463,7 +463,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const skipped = new Set(request.early_skipped_fields || []);
             const fields = (request.lead_fields_snapshot || []) as LeadField[];
             return fields.find((field) => field.enabled === true
-                && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true)
+                && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true, request.state?.handoffFieldKeys)
                 && field.captureTiming === "conversation_start"
                 && !received.has(leadFieldKey(field) || "")
                 && !skipped.has(leadFieldKey(field) || "")) || null;
@@ -690,7 +690,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             return {
                 stage, handoffTeamId, requestId: request.id, promptVersionId: request.prompt_version_id,
                 action: "handoff", status: "handoff", duplicate: !committedNow, notifyHuman: committedNow,
-                handoffReason: "configured_option", handoffAfterData: true, noted: false,
+                // «Sin respuesta clara» que pide datos conserva su motivo (no_match); una opción, configured_option.
+                handoffReason: request.state?.handoffReason === "no_match" ? "no_match" : "configured_option", handoffAfterData: true, noted: false,
                 question: null, selectedOptionKeys: [], captures: state.captures || {},
                 bookingAvailable: canResumeBooking(request.tree_snapshot, state), bookingAllowed: false,
             };
@@ -1513,7 +1514,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         const phoneCandidate = phoneCandidates(message).find((candidate) => normalizePhone(candidate, country)) || "";
                         const phoneField = ((request.lead_fields_snapshot || []) as LeadField[])
                             .find((field) => field.enabled === true
-                                && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true)
+                                && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true, request.state?.handoffFieldKeys)
                                 && leadFieldKey(field) === "phone");
                         const strayPhone = !skip && phoneField && leadFieldKey(nextField) !== "phone"
                             && !received.has("phone") && phoneCandidate && !/@/.test(message)
@@ -1642,7 +1643,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const field = request.lead_fields_snapshot.find((item) =>
                 (item.fieldKey === "custom" ? item.customKey : item.fieldKey) === fieldKey
                 && item.enabled === true && item.valueType === "file"
-                && leadFieldApplies(item, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true));
+                && leadFieldApplies(item, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true, request.state?.handoffFieldKeys));
             if (!field) return json({ error: "Campo de archivo no configurado." }, 400);
             const linkSecret = Deno.env.get("LEAD_FILE_LINK_SECRET") || "";
             if (!linkSecret) return json({ error: "Carga privada no configurada." }, 503);
@@ -1665,7 +1666,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const field = request.lead_fields_snapshot.find((item) => {
                 const key = item.fieldKey === "custom" ? item.customKey : item.fieldKey;
                 return key === fieldKey && item.enabled === true
-                    && leadFieldApplies(item, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true);
+                    && leadFieldApplies(item, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true, request.state?.handoffFieldKeys);
             });
             if (!field || field.valueType === "file") return json({ error: "Campo no configurado para texto." }, 400);
             if (fieldKey === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {

@@ -1137,3 +1137,5 @@ Se exportó lo vivo con `n8n_export_workflows.mjs`, que no encontró secretos, y
 - `queue_qualification_handoff` da el motivo correcto al correo. El motivo salía de `node_key_before`, que en la etapa de datos es nulo, y decía «solicitó atención de una persona».
 
 Pruebas: `tests/features/handoffAfterData.test.mjs` (motor, etiquetas, texto e idempotencia del parche) y la rama de asesoría de PRODESEG en `goldens.test.mjs`.
+
+**Desde el 2026-11-19** la casilla está en cada salida que pasa al equipo, también «Si no responde ninguna opción clara» y la respuesta libre, y cada una elige sus datos (`state.handoffFieldKeys`). n8n no cambió: la salida «sin respuesta clara» que pide datos llega con `handoffAfterData: true` y `handoffReason: no_match`, así que `PIPELINE_STAGE_MATCHER` la etiqueta `tiene_dudas` y el texto de transición es el mismo («Para que un asesor de nuestro equipo le contacte…»).

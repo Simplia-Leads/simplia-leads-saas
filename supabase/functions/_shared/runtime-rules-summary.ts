@@ -14,7 +14,8 @@
 import type { QualifyingTree } from "./qualifying-tree.ts";
 import { LEAD_MESSAGE_MAX_FIELDS, splitsLeadRequest } from "./lead-field-grouping.ts";
 import { contactOfferSettings } from "./contact-offer.ts";
-import { hasLeadFieldCondition, leadFieldGeneralScope, type LeadFieldCondition } from "./lead-field-conditions.ts";
+import { hasLeadFieldCondition, leadFieldGeneralScope, leadFieldStorageKey, type LeadFieldCondition } from "./lead-field-conditions.ts";
+import { normalizeHandoffFieldKeys } from "./qualifying-tree.ts";
 
 /** No es un bloque de `bre.prompt_blocks`: solo existe en el diff de publicación. */
 export const RUNTIME_RULES_BLOCK_KEY = "runtime_rules";
@@ -33,16 +34,35 @@ export const describeRuntimeRules = (
     leadFields?: SnapshotLeadField[] | null,
 ): string => {
     const lines: string[] = [];
+    // Salidas sin lista propia (guardadas antes del 2026-11-19): piden los datos generales para el equipo.
     let collectsBeforeHandoff = false;
+    const labelOf = (key: string) => {
+        const field = (leadFields ?? []).find((item) => leadFieldStorageKey(item) === key);
+        return field ? `${clean(field.label) || key}${field.required === true ? " (obligatorio)" : ""}` : key;
+    };
+    // Cada salida que pasa al equipo pidiendo datos: con su lista propia, qué pide; sin ella, el texto de siempre.
+    const handoffLine = (where: string, keys: unknown) => {
+        const list = normalizeHandoffFieldKeys(keys);
+        if (!list) {
+            collectsBeforeHandoff = true;
+            return `${where} pide los datos antes de pasar al equipo`;
+        }
+        return `${where} pide antes de pasar al equipo: ${list.length ? list.map(labelOf).join(", ") : "ningún dato"}`;
+    };
     for (const question of byDisplayOrder(tree?.questions)) {
         for (const option of byDisplayOrder(question.options)) {
             const where = `«${clean(option.label)}» (en «${clean(question.question)}»)`;
             const aliases = (Array.isArray(option.aliases) ? option.aliases : []).map(clean).filter(Boolean);
             if (aliases.length) lines.push(`${where} también se reconoce como: ${aliases.join(", ")}`);
             if (option.outcome === "handoff" && option.collectDataBeforeHandoff === true) {
-                lines.push(`${where} pide los datos antes de pasar al equipo`);
-                collectsBeforeHandoff = true;
+                lines.push(handoffLine(where, option.handoffFieldKeys));
             }
+        }
+        if (question.fallbackCollectDataBeforeHandoff === true) {
+            lines.push(handoffLine(`Sin respuesta clara (en «${clean(question.question)}»)`, question.fallbackHandoffFieldKeys));
+        }
+        if (question.completionCollectDataBeforeHandoff === true) {
+            lines.push(handoffLine(`Su respuesta (en «${clean(question.question)}»)`, question.completionHandoffFieldKeys));
         }
     }
 

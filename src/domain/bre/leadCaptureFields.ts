@@ -6,8 +6,8 @@
  * (`src/shared/ui/qualifying-flow/`). Antes estaban en el modelo del
  * onboarding, que los sigue re-exportando con los mismos nombres.
  */
-import { hasLeadFieldCondition, leadFieldConditionOptions, leadFieldGeneralScope, normalizeLeadFieldExitRefs, pruneLeadFieldExitRefs, type LeadFieldExitRef, type LeadFieldGeneralScope } from "./leadFieldConditions";
-import { treeCollectsDataBeforeHandoff } from "./qualifyingFlow";
+import { hasLeadFieldCondition, leadFieldConditionOptions, leadFieldGeneralScope, leadFieldStorageKey, normalizeLeadFieldExitRefs, pruneLeadFieldExitRefs, type LeadFieldExitRef, type LeadFieldGeneralScope } from "./leadFieldConditions";
+import { teamFieldKeysInUse, treeCollectsDataBeforeHandoff } from "./qualifyingFlow";
 import type { QualifyingCaptureVariable, QualifyingTree } from "./qualifyingTree";
 
 export type LeadFieldKey = "full_name" | "phone" | "email" | "national_id" | "age" | "city" | "custom";
@@ -148,14 +148,23 @@ export const newCustomLeadField = (fields: Array<Pick<LeadCaptureField, "customK
  * vuelve a «todos».
  */
 export const normalizeLeadFieldScopesForTree = <F extends LeadCaptureField>(fields: F[], tree: QualifyingTree | null | undefined): F[] => {
-    if (treeCollectsDataBeforeHandoff(tree)) return fields;
-    return fields.map((field) => {
+    const collects = treeCollectsDataBeforeHandoff(tree);
+    // Desde el 2026-11-19 cada salida que pasa al equipo elige sus datos: un dato solo del equipo que ninguna pide se apaga.
+    const inUse = teamFieldKeysInUse(tree, fields);
+    let changed = false;
+    const next = fields.map((field) => {
         const scope = leadFieldGeneralScope(field);
         if (scope === "all") return field;
-        return scope === "handoff" && field.enabled && !hasLeadFieldCondition(field)
-            ? { ...field, enabled: false, required: false, generalScope: "all" }
-            : { ...field, generalScope: "all" };
+        if (scope === "booking") {
+            if (collects) return field;
+            changed = true;
+            return { ...field, generalScope: "all" };
+        }
+        if (!field.enabled || hasLeadFieldCondition(field) || inUse.has(leadFieldStorageKey(field))) return field;
+        changed = true;
+        return { ...field, enabled: false, required: false, generalScope: "all" };
     });
+    return changed ? next : fields;
 };
 
 /**

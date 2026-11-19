@@ -402,16 +402,19 @@ const plan6Prodtest = {
   ],
 };
 
-// Plan 7 (2026-11-19): las opciones corregidas sobre Prodeseg Test. Antes de correr, en Prodeseg Test: correo y
-// ciudad solo para agendar (general_scope = 'booking'), así la selección del equipo queda en nombre, celular e
-// identificación. Guiones fijos; ninguno confirma una reserva y los dos derivan (dos avisos al equipo de prueba).
+// Plan 7 (2026-11-19): las opciones corregidas sobre Prodeseg Test. Antes de correr, en Prodeseg Test (sin IA):
+// P1 «Si no responde ninguna opción clara» → pedir solo el celular; P2 «Otro seguro» → pedir solo el nombre.
+// Guiones fijos; ninguno confirma una reserva y los tres derivan (tres avisos al equipo de prueba).
 // Correo de example.com: no llega a nadie.
 const plan7Prodtest = {
   chatwoot: prodtest.chatwoot,
   scenarios: [
-    { id: 'P7E', name: 'Asesoría con «Datos generales para pasar al equipo» propios',
-      script: ['Hola', 'Quiero asesoría', 'Seguro Médico', 'Ana Pérez\n0995657852\n1723223995'],
-      expect: 'Pide «para que un asesor le contacte» solo nombre, número de contacto e identificación (ni correo ni ciudad) y, con eso, avisa al equipo. Etiqueta tiene_dudas sin interesado.' },
+    { id: 'P7F', name: 'P1 sin respuesta clara: pide solo el celular',
+      script: ['Hola', 'azul marino', 'el perro ladra', 'la luna es grande', '0995657852'],
+      expect: 'Tras dos respuestas que no encajan, pide «para que un asesor le contacte» solo el número de contacto; con él avisa al equipo (motivo: no respondió con una opción clara). Etiqueta tiene_dudas sin interesado.' },
+    { id: 'P7O', name: 'P2 «Otro seguro»: pide solo el nombre',
+      script: ['Hola', 'Quiero una cotización', 'Otro seguro', 'Ana Pérez'],
+      expect: 'Pide «para que un asesor le contacte» solo el nombre y apellido; con él avisa al equipo. Etiqueta tiene_dudas sin interesado.' },
     { id: 'P7CD', name: 'Vehicular en dos mensajes y «prefiero que me contacten» junto a los horarios',
       script: ['Hola', 'Quiero una cotización', 'Seguro Vehicular',
         'Ana Pérez\n0995657852\n1723223995\nana.qa@example.com\nQuito',

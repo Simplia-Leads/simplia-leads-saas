@@ -106,7 +106,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
     const dataStep = () => {
         // «Datos generales para pasar al equipo» (2026-11-19): la etapa decide qué datos generales se piden.
         const pending = (fixture.leadFields ?? []).filter((field) => field.enabled === true
-            && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true)
+            && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true, request.state?.handoffFieldKeys)
             && !values.has(fieldKey(field)));
         const chunks = grouping.splitsLeadRequest(tree.config)
             ? grouping.leadMessageChunks(pending.filter((field) => field.valueType !== 'file'), true, (field) => hasLeadFieldCondition(field))
@@ -125,7 +125,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             if (step.fields.length) return { ...step, handoffAfterData: true };
             const state = { ...request.state, status: 'handoff', nodeKey: null, attempts: 0, pendingOptionKeys: [] };
             commit(state, 'handoff');
-            return { action: 'handoff', status: 'handoff', handoffReason: 'configured_option', handoffAfterData: true,
+            return { action: 'handoff', status: 'handoff', handoffReason: request.state?.handoffReason === 'no_match' ? 'no_match' : 'configured_option', handoffAfterData: true,
                 bookingAvailable: policy.canResumeBooking(tree, state) };
         }
         const offer = contact.contactOfferSettings(tree.config);

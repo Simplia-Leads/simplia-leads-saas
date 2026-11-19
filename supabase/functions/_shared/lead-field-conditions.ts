@@ -97,18 +97,25 @@ export const hasLeadFieldCondition = (field: LeadFieldCondition): boolean =>
 export const leadFieldGeneralScope = (field: Pick<LeadFieldCondition, "generalScope">): LeadFieldGeneralScope =>
     field.generalScope === "booking" || field.generalScope === "handoff" ? field.generalScope : "all";
 
+/** Clave guardada de un dato (`custom_key` en un dato propio): la que usan las listas de cada salida. */
+export const leadFieldStorageKey = (field: { fieldKey?: unknown; customKey?: unknown }): string =>
+    String((field.fieldKey === "custom" ? field.customKey : field.fieldKey) ?? "");
+
 /**
- * Whether the assistant asks a field in the current stage. Route data follows its route; general data follows
- * the stage: the agenda, or the data an option asks before handing off to the team (`handoffAfterData`).
+ * Whether the assistant asks a field in the current stage. Before handing off to the team, the exit's own list
+ * wins (`handoffFieldKeys`, 2026-11-19). Otherwise route data follows its route and general data follows the
+ * stage: the agenda, or the data an exit asks before handing off (`handoffAfterData`).
  * `leadFieldConditionMatches` stays route-only on purpose: forgetting the values of an abandoned route and
  * carrying data to a second booking must not depend on the stage.
  */
 export const leadFieldApplies = (
-    field: LeadFieldCondition,
+    field: LeadFieldCondition & { fieldKey?: unknown; customKey?: unknown },
     captures: Record<string, unknown> | null | undefined,
     path?: QualifyingPathStep[] | null,
     handoffAfterData = false,
+    handoffFieldKeys?: readonly string[] | null,
 ): boolean => {
+    if (handoffAfterData && Array.isArray(handoffFieldKeys)) return handoffFieldKeys.includes(leadFieldStorageKey(field));
     if (hasLeadFieldCondition(field)) return leadFieldConditionMatches(field, captures, path);
     const scope = leadFieldGeneralScope(field);
     return scope === "all" || (scope === "handoff") === handoffAfterData;

@@ -104,6 +104,11 @@ export interface QualifyingOption {
      * ligados a esta salida (2026-11-18). No cobra SQL salvo que el cliente pida una persona.
      */
     collectDataBeforeHandoff?: boolean;
+    /**
+     * Qué datos pide esta salida antes de pasar al equipo (claves de `lead_capture_fields`, 2026-11-19). Cada
+     * salida elige los suyos. `null`/ausente = como antes: datos generales para el equipo + extras de la salida.
+     */
+    handoffFieldKeys?: string[] | null;
     // Hubo un `catalogItemId` que vinculaba la opcion con una ficha del
     // catalogo por id, en vez de por texto. Se retiro el 2026-08-24: ninguna
     // UI lo escribio jamas (0 de 11 filas en produccion, 11 dias despues de
@@ -136,6 +141,12 @@ export interface QualifyingQuestion {
     /** Explicit transition when a nonblocking question receives no usable answer. */
     fallbackOutcome?: "continue" | QualifyingTerminalOutcome | null;
     fallbackQuestionKey?: string | null;
+    /** «Si no responde ninguna opción clara» pasa al equipo pidiendo antes estos datos (2026-11-19). */
+    fallbackCollectDataBeforeHandoff?: boolean;
+    fallbackHandoffFieldKeys?: string[] | null;
+    /** Respuesta libre que pasa al equipo pidiendo antes estos datos (2026-11-19). */
+    completionCollectDataBeforeHandoff?: boolean;
+    completionHandoffFieldKeys?: string[] | null;
     displayOrder?: number;
     options: QualifyingOption[];
 }
@@ -286,6 +297,11 @@ export const findQualifyingCycles = (questions: QualifyingQuestion[]): string[] 
     for (const question of questions) walk(question.nodeKey);
     return [...cycles].sort();
 };
+
+/** Claves de los datos de una salida que pasa al equipo: sin vacías ni repetidas. `null` = sin lista propia. */
+export const normalizeHandoffFieldKeys = (value: unknown): string[] | null => Array.isArray(value)
+    ? [...new Set(value.map((key) => String(key ?? "").trim()).filter(Boolean))].slice(0, 40)
+    : null;
 
 export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
     const errors: string[] = [];

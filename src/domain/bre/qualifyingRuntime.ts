@@ -1,3 +1,4 @@
+import { normalizeHandoffFieldKeys } from "./qualifyingTree";
 import type {
     QualifyingOption,
     QualifyingOutcome,
@@ -38,6 +39,11 @@ export interface QualifyingRuntimeState {
      * Not billed as SQL unless the visitor asks for a person.
      */
     handoffAfterData?: boolean;
+    /**
+     * The data that exit asks before handing off, chosen per exit (2026-11-19). Absent = the general data for
+     * the team plus the exit's extras (exits saved before per-exit lists existed).
+     */
+    handoffFieldKeys?: string[];
     /** Times a handoff of this request was undone (capped: see MAX_HANDOFF_REOPENS). */
     reopenCount?: number;
     /** Times the visitor changed an answer already given (capped: see MAX_ROUTE_CHANGES). */
@@ -106,6 +112,7 @@ const decision = (
 const withoutHandoffAfterData = (state: QualifyingRuntimeState): QualifyingRuntimeState => {
     const copy = { ...state };
     delete copy.handoffAfterData;
+    delete copy.handoffFieldKeys;
     return copy;
 };
 
@@ -115,13 +122,16 @@ const terminal = (
     outcome: QualifyingOutcome | null | undefined,
     handoffReason: QualifyingHandoffReason = "configured_option",
     collectDataBeforeHandoff = false,
+    handoffFieldKeys: string[] | null = null,
 ): QualifyingDecision => {
     const base = withoutHandoffAfterData(state);
-    // «Pedir datos antes de pasar al equipo»: the data stage first, the handoff when it is complete.
-    if (outcome === "handoff" && collectDataBeforeHandoff && handoffReason === "configured_option") {
+    // «Pedir datos antes de pasar al equipo»: the data stage first, the handoff when it is complete. An option,
+    // «no clear answer» or a free-text answer can ask for it; asking for a person never waits for data.
+    if (outcome === "handoff" && collectDataBeforeHandoff && handoffReason !== "human_request") {
         return decision("qualified", {
             ...base, status: "qualified", nodeKey: null, attempts: 0, pendingOptionKeys: [],
             handoffAfterData: true, handoffReason, handoffNodeKey: state.nodeKey,
+            ...(handoffFieldKeys ? { handoffFieldKeys } : {}),
         }, tree);
     }
     const status: QualifyingStatus = outcome === "qualify" ? "qualified"
@@ -139,8 +149,9 @@ const transition = (
     outcome: QualifyingOutcome | null | undefined,
     nextQuestionKey: string | null | undefined,
     collectDataBeforeHandoff = false,
+    handoffFieldKeys: string[] | null = null,
 ): QualifyingDecision => {
-    if (outcome !== "continue") return terminal(state, tree, outcome, "configured_option", collectDataBeforeHandoff);
+    if (outcome !== "continue") return terminal(state, tree, outcome, "configured_option", collectDataBeforeHandoff, handoffFieldKeys);
     const next = nextQuestionKey ? findQuestion(tree, nextQuestionKey) : null;
     if (!next) return terminal(state, tree, "handoff");
     return decision("ask", {
@@ -451,12 +462,18 @@ const noMatch = (
         .test(fold(response));
     if (!question.isRequired && omitted) {
         return transition(tree, recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }),
-            question.fallbackOutcome ?? "handoff", question.fallbackQuestionKey);
+            question.fallbackOutcome ?? "handoff", question.fallbackQuestionKey,
+            question.fallbackCollectDataBeforeHandoff === true, normalizeHandoffFieldKeys(question.fallbackHandoffFieldKeys));
     }
     if (state.attempts < 1) return decision("clarify", { ...state, attempts: 1 }, tree);
     // Twice with something that fits nothing: where the business said it should go. A blocking
     // question is never skipped, and no configuration means a person.
     const destination = question.fallbackOutcome;
+    // «Si no responde ninguna opción clara» → al equipo, pidiendo antes los datos que eligió el negocio (2026-11-19).
+    if (!question.isRequired && destination === "handoff" && question.fallbackCollectDataBeforeHandoff === true) {
+        return terminal(recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }), tree,
+            "handoff", "no_match", true, normalizeHandoffFieldKeys(question.fallbackHandoffFieldKeys));
+    }
     if (question.isRequired || !destination || destination === "handoff") return terminal(state, tree, "handoff", "no_match");
     return transition(tree, recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }),
         destination, question.fallbackQuestionKey);
@@ -521,7 +538,9 @@ const stepQualifyingTurn = (
             ? { ...current.captures, [question.captureVariable]: value }
             : current.captures;
         const answered = recordStep({ ...current, captures }, { nodeKey: question.nodeKey, exit: "completion", optionKeys: [], source });
-        return transition(tree, answered, question.nextQuestionKey ? "continue" : question.completionOutcome, question.nextQuestionKey);
+        return transition(tree, answered, question.nextQuestionKey ? "continue" : question.completionOutcome, question.nextQuestionKey,
+            !question.nextQuestionKey && question.completionCollectDataBeforeHandoff === true,
+            normalizeHandoffFieldKeys(question.completionHandoffFieldKeys));
     }
 
     const options = selectedOptions(question, turn);
@@ -544,13 +563,15 @@ const stepQualifyingTurn = (
             capture(current, orderedOptions(question).filter((option) => pending.includes(option.optionKey))),
             { nodeKey: question.nodeKey, exit: "option", optionKeys: pending, source },
         );
-        const result = transition(tree, nextState, selected.outcome, selected.nextQuestionKey, selected.collectDataBeforeHandoff === true);
+        const result = transition(tree, nextState, selected.outcome, selected.nextQuestionKey, selected.collectDataBeforeHandoff === true,
+            normalizeHandoffFieldKeys(selected.handoffFieldKeys));
         return { ...result, selectedOptionKeys: pending };
     }
     if (question.answerKind === "single_choice" && options.length !== 1) return noMatch(tree, current, question, turn.text);
     // Handing off with or without asking for data first are different paths.
     const paths = new Set(options.map((option) =>
-        `${option.outcome}:${option.nextQuestionKey ?? ""}:${option.outcome === "handoff" && option.collectDataBeforeHandoff === true ? "data" : ""}`));
+        `${option.outcome}:${option.nextQuestionKey ?? ""}:${option.outcome === "handoff" && option.collectDataBeforeHandoff === true
+            ? `data:${(normalizeHandoffFieldKeys(option.handoffFieldKeys) ?? ["*"]).join(",")}` : ""}`));
     if (paths.size > 1) {
         return decision("ask_priority", {
             ...current, pendingOptionKeys: options.map((option) => option.optionKey), attempts: 0,
@@ -560,7 +581,8 @@ const stepQualifyingTurn = (
         nodeKey: question.nodeKey, exit: "option", optionKeys: options.map((option) => option.optionKey), source,
     });
     const first = options[0];
-    const result = transition(tree, nextState, first.outcome, first.nextQuestionKey, first.collectDataBeforeHandoff === true);
+    const result = transition(tree, nextState, first.outcome, first.nextQuestionKey, first.collectDataBeforeHandoff === true,
+        normalizeHandoffFieldKeys(first.handoffFieldKeys));
     return { ...result, selectedOptionKeys: options.map((option) => option.optionKey) };
 };
 

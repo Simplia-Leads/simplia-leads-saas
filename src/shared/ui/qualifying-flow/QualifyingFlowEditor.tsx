@@ -6,9 +6,8 @@ import {
     newQualifyingQuestion,
     pruneFlowLeadFields,
     removeQuestionWithReplacement,
-    treeCollectsDataBeforeHandoff,
+    teamFieldKeysInUse,
     type FlowDestination,
-    type GeneralLeadFieldsStage,
     type QualifyingExit,
     type QuestionEditFrame,
 } from "@/domain/bre/qualifyingFlow";
@@ -54,9 +53,7 @@ export const QualifyingFlowEditor = ({
     showAdminControls?: boolean;
 }) => {
     const [generalOpen, setGeneralOpen] = useState(false);
-    // «Datos generales para pasar al equipo» (2026-11-19): el mismo diálogo, con la selección del equipo.
-    const [generalMode, setGeneralMode] = useState<GeneralLeadFieldsStage>("booking");
-    const openGeneral = (mode: GeneralLeadFieldsStage = "booking") => { setGeneralMode(mode); setGeneralOpen(true); };
+    const openGeneral = () => setGeneralOpen(true);
     const [focusExitId, setFocusExitId] = useState<string | null>(null);
     // Un borrador restaurado puede apuntar a una pregunta que ya no existe.
     const liveStack = stack.filter((frame) => tree.questions.some((question) => question.nodeKey === frame.questionKey));
@@ -143,6 +140,7 @@ export const QualifyingFlowEditor = ({
                     focusExitId={focusExitId}
                     onTreeChange={(next) => apply(next)}
                     onFieldsChange={onFieldsChange}
+                    onFlowChange={(nextTree, nextFields) => apply(nextTree, nextFields)}
                     onSlideChange={(slide) => setTop({ slide })}
                     onCreateChild={createChild}
                     onFinish={finish}
@@ -169,8 +167,7 @@ export const QualifyingFlowEditor = ({
                 objective={objective}
                 onFieldsChange={onFieldsChange}
                 showAdminControls={showAdminControls}
-                mode={generalMode}
-                handoffExists={treeCollectsDataBeforeHandoff(tree)}
+                teamFieldKeys={teamFieldKeysInUse(tree, fields)}
             />
         </>
     );

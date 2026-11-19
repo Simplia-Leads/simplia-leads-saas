@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { hasLeadFieldCondition } from "@/domain/bre/leadFieldConditions";
-import { generalLeadFields, treeCollectsDataBeforeHandoff } from "@/domain/bre/qualifyingFlow";
+import { collectsDataBeforeHandoff, generalLeadFields, listQualifyingExits } from "@/domain/bre/qualifyingFlow";
 import { conversationOptionsFromTree } from "@/features/onboarding-bre/model/conversationOptions";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
@@ -62,8 +62,9 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
     // «Datos generales para pasar al equipo» (2026-11-19): los de la agenda y los del equipo se eligen aparte.
     const generalFields = generalLeadFields(enabledFields, "booking");
     const routeFieldCount = enabledFields.filter((field) => hasLeadFieldCondition(field)).length;
-    const handoffExists = treeCollectsDataBeforeHandoff(project.qualifyingTree);
-    const teamFields = generalLeadFields(enabledFields, "handoff");
+    // Respuestas que pasan al equipo pidiendo antes sus propios datos (2026-11-19).
+    const tree = project.qualifyingTree;
+    const teamExits = tree?.config.enabled ? listQualifyingExits(tree).filter((exit) => collectsDataBeforeHandoff(tree, exit.ref)).length : 0;
     const conversation = conversationOptionsFromTree(project.qualifyingTree);
     const dataStage: WizardStage = qualifyingCount ? "qualifying" : "lead_fields";
     // Orden 2026-10-26 (objetivo → tiempo → tono → preguntas y datos). Con
@@ -81,11 +82,11 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
             title: "Datos que pedirá",
             value: `${generalFields.map((field) => field.label).join(", ") || "Ninguno"}${routeFieldCount ? ` · + ${routeFieldCount} dato(s) según la ruta` : ""}`,
         },
-        ...(handoffExists ? [{
+        ...(teamExits ? [{
             stage: "qualifying" as WizardStage,
             icon: UserRound,
             title: "Para pasar al equipo",
-            value: teamFields.map((field) => field.label).join(", ") || "Ningún dato general",
+            value: `${teamExits} respuesta(s) piden datos antes de pasar al equipo`,
         }] : []),
         {
             stage: dataStage,

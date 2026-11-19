@@ -46,6 +46,7 @@ export const ConversationOptionsPreview = ({
     }
     const messages = buildConversationPreview({
         objective, steps: route.steps, path: route.path, captures: route.captures, toTeam: route.toTeam,
+        handoffFieldKeys: route.handoffFieldKeys,
         fields, splitLeadRequest, contactOffer, showOfferAccepted: contactOffer.enabled,
     });
 
