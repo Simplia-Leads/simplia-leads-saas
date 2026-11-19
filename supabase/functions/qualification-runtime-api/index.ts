@@ -19,9 +19,9 @@ import { hasLeadFieldCondition, leadFieldConditionMatches, type LeadFieldExitRef
 import { acceptsContactOffer, contactOfferSettings } from "../_shared/contact-offer.ts";
 import {
     AFTER_CAPTURE_LEAD, LEAD_EXTRACTION_SYSTEM, LEAD_FIELD_LABEL_MAX, LEAD_FIELD_VALUE_MAX, buildLeadExtractionUserContent,
-    currentLeadMessage, extractDeterministicLeadValues, groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadFieldTurnMessageId,
-    leadMessageGroupOf, leadMessageSettings, parseLeadExtraction, phoneCandidates, secondMessageLeadText,
-    type GroupableLeadField, type LeadMessageGroup,
+    extractDeterministicLeadValues, groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadChunkHeading, leadFieldTurnMessageId,
+    leadMessageChunks, parseLeadExtraction, phoneCandidates, splitsLeadRequest,
+    type GroupableLeadField,
 } from "../_shared/lead-field-grouping.ts";
 
 // El navegador llama a human_eligibility y mark_human_sql con la sesión del usuario. A n8n estas cabeceras no le afectan.
@@ -443,14 +443,14 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const pending = ordered
                 .filter((field) => !received.has(leadFieldKey(field) || "") && !skipped.has(leadFieldKey(field) || ""))
                 .map((field) => requiredKeys.has(leadFieldKey(field)) ? { ...field, required: true } : field);
-            // «Pedir los datos en dos mensajes»: se muestra el primer grupo que tenga pendientes; `pending`
-            // sigue trayendo todos para leer lo que el cliente adelante.
-            const messages = leadMessageSettings(request.tree_snapshot?.config);
-            const current = messages.split
-                ? currentLeadMessage(pending, (field) =>
-                    leadMessageGroupOf(messages, leadFieldKey(field) || "", hasLeadFieldCondition(field)))
-                : { group: 1 as LeadMessageGroup, fields: pending };
-            return { received, pending, shown: current.fields, shownGroup: current.group, nextField: current.fields[0] || null };
+            // «Pedir los datos en varios mensajes»: se muestra la primera tanda pendiente (leadMessageChunks);
+            // `pending` sigue trayendo todo para leer lo que el cliente adelante. Los archivos no entran en las
+            // tandas: van con su enlace cuando ya no queda nada más.
+            const chunks = splitsLeadRequest(request.tree_snapshot?.config)
+                ? leadMessageChunks(pending.filter((field) => field.valueType !== "file"), true, (field) => hasLeadFieldCondition(field))
+                : [];
+            const shown = chunks.length ? chunks[0] : pending;
+            return { received, pending, shown, nextField: shown[0] || null };
         };
         const earlyFieldProgress = async (request: RequestRow) => {
             const { data, error } = await db.from("lead_request_values")
@@ -639,20 +639,25 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 fields: group.map((item) => ({ ...item, label: groupedLeadFieldLabel(item.key, item.label) })) };
         };
         /**
-         * Lo que se pide ahora. Con «dos mensajes», el segundo abre con el encabezado del negocio
-         * ({producto}) la primera vez y cada vez que se vuelve a pedir; tras completar el primero, agradece.
+         * Lo que se pide ahora. Con «varios mensajes», el encabezado de cada tanda lo decide el código
+         * (leadChunkHeading): «aún necesito» si repite algo de la que se mostró, «Ahora…» si es nueva.
          */
         const presentCurrentLeadMessage = async (
             request: RequestRow, progress: Awaited<ReturnType<typeof leadFieldProgress>>,
-            lead?: string, previousGroup?: LeadMessageGroup,
+            lead?: string, previousShownKeys?: string[],
         ) => {
-            const messages = leadMessageSettings(request.tree_snapshot?.config);
-            const opensSecond = messages.split && progress.shownGroup === 2
-                && (lead === undefined || (lead === AFTER_CAPTURE_LEAD && previousGroup === 1));
-            const second = opensSecond
-                ? secondMessageLeadText(messages.secondLead, request.state?.captures?.producto_interes) : null;
-            return presentLeadFields(request, progress.shown,
-                second ? `${lead === AFTER_CAPTURE_LEAD ? "Gracias. " : ""}${second}` : lead, Boolean(second));
+            if (!splitsLeadRequest(request.tree_snapshot?.config) || !progress.shown.length) {
+                return presentLeadFields(request, progress.shown, lead);
+            }
+            const keys = progress.shown.map((field) => leadFieldKey(field) || "");
+            const heading = leadChunkHeading({
+                afterCapture: lead === AFTER_CAPTURE_LEAD,
+                overlapsPrevious: (previousShownKeys ?? []).some((key) => keys.includes(key)),
+                routeOnly: progress.shown.every((field) => hasLeadFieldCondition(field)),
+                product: request.state?.captures?.producto_interes,
+            });
+            // «Ahora…» y «Para su…» van en lista aunque quede un solo dato; «aún necesito» como siempre.
+            return presentLeadFields(request, progress.shown, heading ?? lead, heading !== undefined && heading !== AFTER_CAPTURE_LEAD);
         };
         /**
          * «Pedir datos antes de pasar al equipo» (2026-11-18): con los datos completos, la solicitud pasa al
@@ -693,7 +698,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
          * mensaje con el que se registra la derivación de «Pedir datos antes de pasar al equipo».
          */
         const presentLeadStep = async (
-            request: RequestRow, duplicate = false, lead?: string, previousGroup?: LeadMessageGroup, offerMessageId?: string,
+            request: RequestRow, duplicate = false, lead?: string, previousShownKeys?: string[], offerMessageId?: string,
         ) => {
             const progress = await leadFieldProgress(request);
             const { nextField } = progress;
@@ -706,7 +711,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 stage, requestId: request.id, status: request.status,
                 action: "ask_field", duplicate, bookingAllowed: false,
                 objective: request.objective, product: request.state?.captures?.producto_interes || null,
-                ...(await presentCurrentLeadMessage(request, progress, lead, previousGroup)),
+                ...(await presentCurrentLeadMessage(request, progress, lead, previousShownKeys)),
                 offerContact: await offerNow("data") ? offer.text : undefined,
                 // n8n etiqueta `tiene_dudas` y no `interesado` (PIPELINE_STAGE_MATCHER, HANDOFF_AFTER_DATA_2026_11_18).
                 handoffAfterData: toTeam || undefined,
@@ -1434,7 +1439,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     // Here the contact details are exactly what is being read.
                     const message = fullMessage;
                     const progress = await leadFieldProgress(request);
-                    const { nextField, received, pending, shown, shownGroup } = progress;
+                    const { nextField, received, pending, shown } = progress;
                     const fillerKind = nextField ? fieldFillerKind({ message, customField: nextField.fieldKey === "custom" }) : null;
                     if (fillerKind) return json({ ...(await presentLeadStep(request, false, undefined, undefined, messageId)), messageKind: fillerKind });
                     const group = groupableFields(pending);
@@ -1489,7 +1494,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         }
                         if (capturedAny) await recordQualifiedBranch(request.id, request.state);
                         const refreshed = (await getRequest(request.id)) || request;
-                        const nextStep = await presentLeadStep(refreshed, false, AFTER_CAPTURE_LEAD, shownGroup, messageId);
+                        const nextStep = await presentLeadStep(refreshed, false, AFTER_CAPTURE_LEAD, shown.map((field) => leadFieldKey(field) || ""), messageId);
                         if (nextStep.action !== "ask_field") return json(nextStep);
                         const firstMissing = (await leadFieldProgress(refreshed)).nextField;
                         return json({ ...nextStep,

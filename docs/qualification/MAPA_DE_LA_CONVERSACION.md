@@ -105,7 +105,7 @@ Solo se guardan los datos que ese negocio pide, y solo si son válidos. En una p
 
 **Una opción de palabras comunes** solo se toma de lo adelantado si el mensaje termina exactamente en ella: «…un seguro médico para mí» elige «Para mí», y «…para mi esposa» no elige nada (`matchMentionedOptionKey`).
 
-**Datos en dos mensajes** (opción de cada negocio, apagada por defecto): primero los datos generales y, cuando están completos, los de la ruta, con el encabezado del negocio («Para cotizar su {producto}, compártame:»). Lo que el cliente adelanta del segundo se guarda igual. Detalle en el manual, §18.
+**Datos en varios mensajes** (opción de cada negocio, apagada por defecto, solo un interruptor): con más de 5 datos, primero los generales y después los de la ruta, en tandas de 5 como máximo, con encabezados automáticos («Gracias. Ahora, para su {producto}, compártame:»). Lo que el cliente adelanta de otra tanda se guarda igual. Detalle en el manual, §18.
 
 **Todo en un mensaje:** «Soy Ana Pérez, 0991234567, ana@correo.com, quiero cotizar un seguro vehicular» guarda los tres datos, responde las preguntas que pueda y pide solo lo que falta. Lo que quiere el cliente se lee sin sus datos (`withoutHeldValues`), porque si no ocupaban el lugar de «quiero cotizar» y no se elegía nada.
 

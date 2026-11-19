@@ -101,19 +101,18 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             if (value && collects(key)) values.set(key, value);
         }
     };
-    // Mismo reparto que leadFieldProgress del runtime: con «Pedir los datos en dos mensajes», el primer
-    // grupo que tenga pendientes.
+    // Mismo reparto que leadFieldProgress del runtime: con «Pedir los datos en varios mensajes», la primera
+    // tanda pendiente (leadMessageChunks). `remainingFields` es todo lo que falta, para las pruebas.
     const dataStep = () => {
         const pending = (fixture.leadFields ?? []).filter((field) => field.enabled === true
             && leadFieldConditionMatches(field, request.state?.captures, request.state?.path)
             && !values.has(fieldKey(field)));
-        const messages = grouping.leadMessageSettings(tree.config);
-        const current = messages.split
-            ? grouping.currentLeadMessage(pending, (field) =>
-                grouping.leadMessageGroupOf(messages, fieldKey(field), hasLeadFieldCondition(field)))
-            : { group: 1, fields: pending };
+        const chunks = grouping.splitsLeadRequest(tree.config)
+            ? grouping.leadMessageChunks(pending.filter((field) => field.valueType !== 'file'), true, (field) => hasLeadFieldCondition(field))
+            : [];
+        const shown = chunks.length ? chunks[0] : pending;
         return { status: request.status, action: 'ask_field', transition: true,
-            fields: current.fields.map(fieldKey), messageGroup: current.group };
+            fields: shown.map(fieldKey), remainingFields: pending.map(fieldKey) };
     };
     // Lo que presentLeadStep del runtime devuelve al cliente: con «Ofrecer contacto con un asesor sin
     // agendar» al pedir los datos, la oferta va una sola vez por solicitud.
@@ -233,7 +232,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             if (fillerKind) return { ...presentData(), transition: false, messageKind: fillerKind };
             if (intent.looksLikeInformationRequest(message) || kind === 'objection') {
                 const step = dataStep();
-                return { status: request.status, action: 'answer_catalog', fields: step.fields, messageGroup: step.messageGroup };
+                return { status: request.status, action: 'answer_catalog', fields: step.fields, remainingFields: step.remainingFields };
             }
             return presentData();
         }

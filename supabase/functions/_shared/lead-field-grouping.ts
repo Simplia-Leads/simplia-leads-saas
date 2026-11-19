@@ -52,48 +52,67 @@ export const groupedLeadFieldsQuestion = (labels: string[], lead = "Para continu
 export const AFTER_CAPTURE_LEAD = "Gracias. Para continuar, aún necesito:";
 
 /*
- * «Pedir los datos en dos mensajes» (2026-11-18), opción de cada negocio. Con ella el asistente pide
- * primero el grupo 1 (contacto) y, cuando está completo, el grupo 2 (lo del producto), con un
- * encabezado propio. Lo que el cliente adelante del grupo 2 se lee igual. Vive en
- * `qualifying_tree_snapshot.config` (bre.qualifying_config); sin esas claves se pide todo junto.
+ * «Pedir los datos en varios mensajes» (2026-11-19), opción de cada negocio: solo se enciende o se apaga.
+ * El reparto lo decide el código, igual para todos: con más de LEAD_MESSAGE_MAX_FIELDS datos pendientes,
+ * primero los generales y después los de la ruta, cada grupo en tandas parejas de ese tope como máximo.
+ * Siempre se decide sobre lo pendiente: si falta un obligatorio, se junta con la tanda siguiente y no
+ * cuesta un turno de más. Lo que el cliente adelanta de otra tanda se lee igual. Vive en
+ * `qualifying_tree_snapshot.config.splitLeadRequest` (bre.qualifying_config).
+ *
+ * Hasta el 2026-11-19 el negocio elegía en qué mensaje iba cada dato y el encabezado del segundo
+ * (`leadMessageGroups`, `secondMessageLead`): no se entendía y se retiró. Una versión publicada que aún
+ * traiga esas claves se lee igual: se ignoran.
  */
-export const DEFAULT_SECOND_MESSAGE_LEAD = "Para cotizar su {producto}, compártame:";
-export const SECOND_MESSAGE_LEAD_MAX = 200;
+export const LEAD_MESSAGE_MAX_FIELDS = 5;
 
-export type LeadMessageGroup = 1 | 2;
-export type LeadMessageSettings = { split: boolean; secondLead: string; groups: Record<string, LeadMessageGroup> };
+export const splitsLeadRequest = (config: unknown): boolean =>
+    Boolean(config) && typeof config === "object" && (config as Record<string, unknown>).splitLeadRequest === true;
 
-export const leadMessageSettings = (config: unknown): LeadMessageSettings => {
-    const raw = config && typeof config === "object" ? config as Record<string, unknown> : {};
-    const groups: Record<string, LeadMessageGroup> = {};
-    const rawGroups = raw.leadMessageGroups;
-    if (rawGroups && typeof rawGroups === "object" && !Array.isArray(rawGroups)) {
-        for (const [key, value] of Object.entries(rawGroups as Record<string, unknown>)) {
-            if (value === 1 || value === 2) groups[key] = value;
-        }
+const balancedChunks = <T>(items: T[], max: number): T[][] => {
+    if (!items.length) return [];
+    const count = Math.ceil(items.length / max);
+    const base = Math.floor(items.length / count);
+    const extra = items.length % count;
+    const chunks: T[][] = [];
+    let at = 0;
+    for (let index = 0; index < count; index += 1) {
+        const size = base + (index < extra ? 1 : 0);
+        chunks.push(items.slice(at, at + size));
+        at += size;
     }
-    const lead = typeof raw.secondMessageLead === "string" ? raw.secondMessageLead.trim() : "";
-    return { split: raw.splitLeadRequest === true, secondLead: lead || DEFAULT_SECOND_MESSAGE_LEAD, groups };
+    return chunks;
 };
 
-/** El grupo que eligió el negocio o, si no eligió, el de siempre: un dato de una ruta va en el segundo. */
-export const leadMessageGroupOf = (settings: LeadMessageSettings, key: string, routeBound: boolean): LeadMessageGroup =>
-    settings.groups[key] ?? (routeBound ? 2 : 1);
-
-/** Los pendientes que se piden ahora: los del primer grupo que todavía tenga alguno. */
-export const currentLeadMessage = <T>(
+/**
+ * Las tandas en que se piden los pendientes, en orden. Apagada, o con el tope o menos, una sola tanda en
+ * el orden de siempre. Los archivos los deja fuera quien llama: se piden con su enlace propio.
+ */
+export const leadMessageChunks = <T>(
     pending: T[],
-    groupOf: (item: T) => LeadMessageGroup,
-): { group: LeadMessageGroup; fields: T[] } => {
-    const group: LeadMessageGroup = pending.some((item) => groupOf(item) === 1) ? 1 : 2;
-    return { group, fields: pending.filter((item) => groupOf(item) === group) };
+    split: boolean,
+    isRouteBound: (item: T) => boolean,
+    max = LEAD_MESSAGE_MAX_FIELDS,
+): T[][] => {
+    if (!pending.length) return [];
+    if (!split || pending.length <= max) return [pending];
+    return [...balancedChunks(pending.filter((item) => !isRouteBound(item)), max),
+        ...balancedChunks(pending.filter(isRouteBound), max)];
 };
 
-/** Encabezado del segundo mensaje. Con {producto} y sin producto elegido, null: va el de siempre. */
-export const secondMessageLeadText = (template: string, product: string | null | undefined): string | null => {
+/**
+ * El encabezado de la tanda que se muestra, cuando hay varias. Tras guardar parte de los datos: si la tanda
+ * repite algo de la anterior, «aún necesito»; si es nueva, «Ahora…», con el producto cuando la tanda es solo
+ * de la ruta. Nunca dice «cotizar»: lo usan también clínicas y derivaciones. Con varios productos elegidos
+ * («Seguro Médico, Seguro de Vida») no nombra ninguno.
+ */
+export const leadChunkHeading = ({ afterCapture, overlapsPrevious, routeOnly, product }: {
+    afterCapture: boolean; overlapsPrevious: boolean; routeOnly: boolean; product?: string | null;
+}): string | undefined => {
     const name = String(product ?? "").trim();
-    if (template.includes("{producto}") && !name) return null;
-    return template.split("{producto}").join(name);
+    const single = name && !name.includes(",") ? name : "";
+    if (afterCapture && overlapsPrevious) return AFTER_CAPTURE_LEAD;
+    if (afterCapture) return routeOnly && single ? `Gracias. Ahora, para su ${single}, compártame:` : "Gracias. Ahora, compártame por favor:";
+    return routeOnly && single ? `Para su ${single}, compártame:` : undefined;
 };
 
 /** Etiqueta que ve el cliente para cada dato de la lista. */

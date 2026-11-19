@@ -1,38 +1,48 @@
 /**
- * «Pedir los datos en dos mensajes» del lado del navegador (2026-11-18).
+ * «Pedir los datos en varios mensajes» del lado del navegador (2026-11-19): lo usan las vistas previas.
  *
- * Copia de las constantes y de la regla por defecto de
- * `supabase/functions/_shared/lead-field-grouping.ts`, que es lo que aplica el runtime. Prueba de
- * paridad: `tests/features/leadMessagesParity.test.mjs`. Cambia los dos juntos.
+ * Copia exacta del reparto de `supabase/functions/_shared/lead-field-grouping.ts`, que es lo que hace el
+ * runtime; la prueba `tests/features/leadMessagesParity.test.mjs` exige que den lo mismo. Cambia los dos juntos.
+ * El negocio solo enciende o apaga la opción: con más de LEAD_MESSAGE_MAX_FIELDS datos pendientes, primero los
+ * generales y después los de la ruta, cada grupo en tandas parejas de ese tope como máximo.
  */
-import { hasLeadFieldCondition, type LeadFieldCondition } from './leadFieldConditions';
+export const LEAD_MESSAGE_MAX_FIELDS = 5;
+export const AFTER_CAPTURE_LEAD = 'Gracias. Para continuar, aún necesito:';
+export const DEFAULT_LEAD_FIELDS_LEAD = 'Para continuar, compártame por favor:';
 
-export const DEFAULT_SECOND_MESSAGE_LEAD = 'Para cotizar su {producto}, compártame:';
-export const SECOND_MESSAGE_LEAD_MAX = 200;
-
-export type LeadMessageGroup = 1 | 2;
-
-/** La clave con la que el runtime identifica un dato: la propia en un dato personalizado. */
-export const leadMessageFieldKey = (field: { fieldKey: string; customKey?: string | null }): string =>
-    (field.fieldKey === 'custom' ? field.customKey : field.fieldKey) || '';
-
-/** Sin elección del negocio, un dato de una ruta va en el segundo mensaje y el resto en el primero. */
-export const defaultLeadMessageGroup = (field: LeadFieldCondition): LeadMessageGroup =>
-    hasLeadFieldCondition(field) ? 2 : 1;
-
-/**
- * Lo que se guarda: solo los datos que el negocio movió de su grupo por defecto. Así un dato que
- * después pasa a ser de una ruta toma el grupo que le toca sin que nadie lo edite.
- */
-export const leadMessageGroupOverrides = <T extends LeadFieldCondition & { fieldKey: string; customKey?: string | null }>(
-    fields: T[],
-    chosen: Record<string, LeadMessageGroup>,
-): Record<string, LeadMessageGroup> => {
-    const overrides: Record<string, LeadMessageGroup> = {};
-    for (const field of fields) {
-        const key = leadMessageFieldKey(field);
-        const group = chosen[key];
-        if (key && group && group !== defaultLeadMessageGroup(field)) overrides[key] = group;
+const balancedChunks = <T>(items: T[], max: number): T[][] => {
+    if (!items.length) return [];
+    const count = Math.ceil(items.length / max);
+    const base = Math.floor(items.length / count);
+    const extra = items.length % count;
+    const chunks: T[][] = [];
+    let at = 0;
+    for (let index = 0; index < count; index += 1) {
+        const size = base + (index < extra ? 1 : 0);
+        chunks.push(items.slice(at, at + size));
+        at += size;
     }
-    return overrides;
+    return chunks;
+};
+
+export const leadMessageChunks = <T>(
+    pending: T[],
+    split: boolean,
+    isRouteBound: (item: T) => boolean,
+    max = LEAD_MESSAGE_MAX_FIELDS,
+): T[][] => {
+    if (!pending.length) return [];
+    if (!split || pending.length <= max) return [pending];
+    return [...balancedChunks(pending.filter((item) => !isRouteBound(item)), max),
+        ...balancedChunks(pending.filter(isRouteBound), max)];
+};
+
+export const leadChunkHeading = ({ afterCapture, overlapsPrevious, routeOnly, product }: {
+    afterCapture: boolean; overlapsPrevious: boolean; routeOnly: boolean; product?: string | null;
+}): string | undefined => {
+    const name = String(product ?? '').trim();
+    const single = name && !name.includes(',') ? name : '';
+    if (afterCapture && overlapsPrevious) return AFTER_CAPTURE_LEAD;
+    if (afterCapture) return routeOnly && single ? `Gracias. Ahora, para su ${single}, compártame:` : 'Gracias. Ahora, compártame por favor:';
+    return routeOnly && single ? `Para su ${single}, compártame:` : undefined;
 };

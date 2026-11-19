@@ -12,7 +12,7 @@
  * **Todo ajuste nuevo que solo lea el motor se agrega aquí.**
  */
 import type { QualifyingTree } from "./qualifying-tree.ts";
-import { DEFAULT_SECOND_MESSAGE_LEAD, leadMessageSettings } from "./lead-field-grouping.ts";
+import { LEAD_MESSAGE_MAX_FIELDS, splitsLeadRequest } from "./lead-field-grouping.ts";
 import { contactOfferSettings } from "./contact-offer.ts";
 
 /** No es un bloque de `bre.prompt_blocks`: solo existe en el diff de publicación. */
@@ -41,22 +41,11 @@ export const describeRuntimeRules = (
         }
     }
 
-    const messages = leadMessageSettings(tree?.config);
-    if (messages.split) {
-        lines.push(`Pide los datos en dos mensajes. El segundo empieza con: «${clean(messages.secondLead) || DEFAULT_SECOND_MESSAGE_LEAD}»`);
-        const labels = new Map<string, string>();
-        for (const field of Array.isArray(leadFields) ? leadFields : []) {
-            const key = clean(field.fieldKey === "custom" ? field.customKey : field.fieldKey);
-            if (key) labels.set(key, clean(field.label) || key);
-        }
-        for (const group of [1, 2] as const) {
-            const names = Object.entries(messages.groups)
-                .filter(([, value]) => value === group)
-                .map(([key]) => labels.get(key) ?? key)
-                .sort((a, b) => a.localeCompare(b, "es"));
-            if (names.length) lines.push(`En el ${group === 1 ? "primer" : "segundo"} mensaje: ${names.join(", ")}`);
-        }
+    // El reparto lo decide el código (leadMessageChunks): las claves viejas de grupos y encabezado no cuentan.
+    if (splitsLeadRequest(tree?.config)) {
+        lines.push(`Pide los datos en varios mensajes cuando son más de ${LEAD_MESSAGE_MAX_FIELDS}`);
     }
+    void leadFields;
 
     const offer = contactOfferSettings(tree?.config);
     if (offer.enabled) {

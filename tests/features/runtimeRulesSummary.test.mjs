@@ -35,24 +35,17 @@ test("agregar, cambiar o quitar un alias cambia el resumen, en orden estable", (
     ].join("\n"));
 });
 
-test("«Pedir los datos en dos mensajes» entra al resumen con el nombre de cada dato; apagada, no", () => {
-    const fields = [
-        { fieldKey: "phone", customKey: null, label: "Número de celular" },
-        { fieldKey: "custom", customKey: "placa", label: "Placa o RAMV" },
-    ];
+test("«Pedir los datos en varios mensajes» entra al resumen como interruptor; los grupos viejos no cuentan", () => {
     const apagada = tree([]);
     apagada.config = { ...apagada.config, splitLeadRequest: false, leadMessageGroups: { placa: 2 } };
-    assert.equal(describeRuntimeRules(apagada, fields), "");
+    assert.equal(describeRuntimeRules(apagada), "");
     const encendida = tree([]);
-    encendida.config = { ...encendida.config, splitLeadRequest: true, secondMessageLead: null, leadMessageGroups: { placa: 2, phone: 1 } };
-    assert.equal(describeRuntimeRules(encendida, fields), [
-        "Pide los datos en dos mensajes. El segundo empieza con: «Para cotizar su {producto}, compártame:»",
-        "En el primer mensaje: Número de celular",
-        "En el segundo mensaje: Placa o RAMV",
-    ].join("\n"));
-    const otroTexto = tree([]);
-    otroTexto.config = { ...encendida.config, secondMessageLead: "Ahora, los de su vehículo:" };
-    assert.notEqual(describeRuntimeRules(otroTexto, fields), describeRuntimeRules(encendida, fields));
+    encendida.config = { ...encendida.config, splitLeadRequest: true };
+    assert.equal(describeRuntimeRules(encendida), "Pide los datos en varios mensajes cuando son más de 5");
+    // Una versión publicada con grupos o encabezado propio (Plan 6) no debe aparecer como diferencia.
+    const vieja = tree([]);
+    vieja.config = { ...encendida.config, secondMessageLead: "Ahora, los de su vehículo:", leadMessageGroups: { placa: 2, phone: 1 } };
+    assert.equal(describeRuntimeRules(vieja), describeRuntimeRules(encendida));
 });
 
 test("«Pedir datos antes de pasar al equipo» entra al resumen solo en una opción que deriva", () => {

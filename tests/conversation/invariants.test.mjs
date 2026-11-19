@@ -54,8 +54,8 @@ for (const flow of FLOWS) {
             }
         });
 
-        // «Pedir los datos en dos mensajes»: repartir nunca agrega, quita ni repite un dato.
-        optionRootTest(`${name}: con «dos mensajes», los dos mensajes piden lo mismo que uno solo`, async () => {
+        // «Pedir los datos en varios mensajes»: repartir nunca agrega, quita ni repite un dato, y ninguna tanda pasa de 5.
+        optionRootTest(`${name}: con «varios mensajes», las tandas piden lo mismo que un solo mensaje`, async () => {
             const split = { ...fixture, tree: { ...fixture.tree, config: { ...fixture.tree.config, splitLeadRequest: true } } };
             for (const route of routes.filter((item) => item.end === 'qualify')) {
                 const routeName = route.steps.map((step) => step.answer?.label ?? FREE_ANSWER).join(' → ');
@@ -64,9 +64,19 @@ for (const flow of FLOWS) {
                 const first = await drive(conversation, route, answerStyles.label);
                 assert.equal(first.action, 'ask_field', routeName);
                 for (const key of first.fields) conversation.values.set(key, 'dato');
-                const second = first.messageGroup === 1 && first.fields.length < whole.fields.length
-                    ? (await conversation.send('¿qué más necesitan?')).fields : [];
-                assert.deepEqual([...first.fields, ...second].sort(), [...whole.fields].sort(), routeName);
+                // Tanda a tanda hasta que no quede nada: ninguna pasa de 5 y juntas piden lo mismo que un solo mensaje.
+                const asked = [...first.fields];
+                assert.ok(first.fields.length <= 5, `${routeName}: la primera tanda tiene ${first.fields.length} datos`);
+                let step = first;
+                for (let guard = 0; guard < 10 && step.remainingFields?.length > step.fields.length; guard += 1) {
+                    for (const key of step.fields) conversation.values.set(key, 'dato');
+                    step = await conversation.send('¿qué más necesitan?');
+                    assert.ok(step.fields.length <= 5, `${routeName}: una tanda tiene ${step.fields.length} datos`);
+                    asked.push(...step.fields);
+                }
+                for (const key of step.fields) conversation.values.set(key, 'dato');
+                assert.deepEqual([...asked].sort(), [...whole.fields].sort(), routeName);
+                assert.equal(new Set(asked).size, asked.length, `${routeName}: ningún dato se pide dos veces`);
             }
         });
 

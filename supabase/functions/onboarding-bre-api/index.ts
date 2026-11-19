@@ -33,7 +33,6 @@ import {
     type QualifyingTree,
 } from "../_shared/qualifying-tree.ts";
 import { describeRuntimeRules, RUNTIME_RULES_BLOCK_KEY } from "../_shared/runtime-rules-summary.ts";
-import { leadMessageSettings, SECOND_MESSAGE_LEAD_MAX } from "../_shared/lead-field-grouping.ts";
 import { CONTACT_OFFER_TEXT_MAX } from "../_shared/contact-offer.ts";
 import {
     hasLeadFieldCondition,
@@ -5778,8 +5777,6 @@ serve(async (req) => {
                         askAllQuestions: true,
                         // «Pedir los datos en dos mensajes»: viaja en la instantánea y lo lee el runtime.
                         splitLeadRequest: config.split_lead_request === true,
-                        secondMessageLead: config.second_message_lead ?? null,
-                        leadMessageGroups: leadMessageSettings({ leadMessageGroups: config.lead_message_groups }).groups,
                         // «Ofrecer contacto con un asesor sin agendar»: también lo lee solo el runtime.
                         offerContactEnabled: config.offer_contact_enabled === true,
                         offerContactText: config.offer_contact_text ?? null,
@@ -8883,32 +8880,11 @@ serve(async (req) => {
 
                 // «Pedir los datos en dos mensajes» (2026-11-18). Va en qualifying_config y no en
                 // lead_capture_fields, que cuatro editores reescriben con delete-then-insert.
+                // Solo el interruptor (2026-11-19): el reparto lo decide el código (leadMessageChunks). Las claves
+                // viejas de grupos y encabezado que mande una pestaña antigua se ignoran.
                 if (moduleKey === "lead_messages") {
-                    const leadText = String(payload.secondMessageLead ?? "").replace(/\s+/g, " ").trim();
-                    assert(leadText.length <= SECOND_MESSAGE_LEAD_MAX,
-                        `El encabezado del segundo mensaje admite hasta ${SECOND_MESSAGE_LEAD_MAX} caracteres.`);
-                    assert(!leadText.includes("{{"), "El encabezado del segundo mensaje no puede llevar {{ }}.");
-                    const rawGroups = payload.leadMessageGroups && typeof payload.leadMessageGroups === "object"
-                        && !Array.isArray(payload.leadMessageGroups) ? payload.leadMessageGroups as Record<string, unknown> : {};
-                    // Solo claves de datos que el negocio tiene; correo y ciudad existen siempre en reuniones.
-                    const { data: fieldRows, error: fieldRowsError } = await bre.from("lead_capture_fields")
-                        .select("field_key,custom_key").eq("project_id", project.id);
-                    if (fieldRowsError) throw fieldRowsError;
-                    const known = new Set<string>(["email", "city"]);
-                    for (const row of fieldRows || []) {
-                        const key = row.field_key === "custom" ? row.custom_key : row.field_key;
-                        if (key) known.add(key);
-                    }
-                    const groups: Record<string, 1 | 2> = {};
-                    for (const [key, value] of Object.entries(rawGroups)) {
-                        if (!known.has(key)) continue;
-                        assert(value === 1 || value === 2, "Cada dato va en el primer o en el segundo mensaje.");
-                        groups[key] = value;
-                    }
                     const settingsRow = {
                         split_lead_request: payload.splitLeadRequest === true,
-                        second_message_lead: leadText || null,
-                        lead_message_groups: groups,
                         updated_by: user.id,
                         updated_at: new Date().toISOString(),
                     };
@@ -8922,8 +8898,6 @@ serve(async (req) => {
                         }));
                     }
                     summary.splitLeadRequest = settingsRow.split_lead_request;
-                    summary.customSecondMessageLead = Boolean(leadText);
-                    summary.groupedFieldCount = Object.keys(groups).length;
                 }
 
                 // «Ofrecer contacto con un asesor sin agendar» (2026-11-18), citas y reuniones.

@@ -48,33 +48,48 @@ test("model extraction accepts only requested keys and non-empty text", () => {
     assert.deepEqual(grouping.parseLeadExtraction("[1,2]", ["city"]), {});
 });
 
-test("«dos mensajes»: una versión sin la opción pide todo junto y valores extraños se ignoran", () => {
-    assert.deepEqual(grouping.leadMessageSettings(undefined), { split: false, secondLead: grouping.DEFAULT_SECOND_MESSAGE_LEAD, groups: {} });
-    assert.deepEqual(grouping.leadMessageSettings({ enabled: true, maxQuestionsPerConversation: 4 }).split, false);
-    const settings = grouping.leadMessageSettings({ splitLeadRequest: true, secondMessageLead: "  ", leadMessageGroups: { phone: 1, placa: 2, edad: 3, x: "2" } });
-    assert.deepEqual(settings, { split: true, secondLead: grouping.DEFAULT_SECOND_MESSAGE_LEAD, groups: { phone: 1, placa: 2 } });
+// «Pedir los datos en varios mensajes» (2026-11-19): el reparto lo decide el código, con tope de 5.
+const field = (key, route = false) => ({ key, route });
+const PRODESEG_GENERAL = ["full_name", "phone", "email", "national_id", "city"].map((key) => field(key));
+const chunkKeys = (list, split = true) => grouping.leadMessageChunks(list, split, (item) => item.route).map((chunk) => chunk.map((item) => item.key));
+
+test("«varios mensajes»: apagada o con 5 o menos, un solo mensaje en el orden de siempre", () => {
+    assert.equal(grouping.LEAD_MESSAGE_MAX_FIELDS, 5);
+    assert.equal(grouping.splitsLeadRequest(undefined), false);
+    assert.equal(grouping.splitsLeadRequest({ splitLeadRequest: true, leadMessageGroups: { phone: 2 }, secondMessageLead: "x" }), true);
+    const eight = [...PRODESEG_GENERAL, field("placa", true), field("cedula_propietario", true), field("valor", true)];
+    assert.deepEqual(chunkKeys(eight, false), [eight.map((item) => item.key)]);
+    assert.deepEqual(chunkKeys([field("placa", true), ...PRODESEG_GENERAL.slice(0, 3)]), [["placa", "full_name", "phone", "email"]]);
+    assert.deepEqual(chunkKeys([]), []);
 });
 
-test("«dos mensajes»: por defecto un dato de ruta va en el segundo, y el negocio puede moverlo", () => {
-    const settings = grouping.leadMessageSettings({ splitLeadRequest: true, leadMessageGroups: { national_id: 2, placa: 1 } });
-    assert.equal(grouping.leadMessageGroupOf(settings, "full_name", false), 1);
-    assert.equal(grouping.leadMessageGroupOf(settings, "edades", true), 2);
-    assert.equal(grouping.leadMessageGroupOf(settings, "national_id", false), 2);
-    assert.equal(grouping.leadMessageGroupOf(settings, "placa", true), 1);
+test("«varios mensajes»: las rutas de PRODESEG quedan como en la prueba en vivo", () => {
+    const vehicular = [...PRODESEG_GENERAL, field("placa", true), field("cedula_propietario", true), field("valor", true)];
+    assert.deepEqual(chunkKeys(vehicular), [["full_name", "phone", "email", "national_id", "city"], ["placa", "cedula_propietario", "valor"]]);
+    const medico = [...PRODESEG_GENERAL, field("fecha_nacimiento", true)];
+    assert.deepEqual(chunkKeys(medico), [["full_name", "phone", "email", "national_id", "city"], ["fecha_nacimiento"]]);
+    assert.deepEqual(chunkKeys(PRODESEG_GENERAL), [["full_name", "phone", "email", "national_id", "city"]]);
 });
 
-test("«dos mensajes»: se muestra el primer grupo con pendientes; sin pendientes del 1, el 2", () => {
-    const fields = [{ key: "full_name", g: 1 }, { key: "placa", g: 2 }, { key: "phone", g: 1 }];
-    const groupOf = (field) => field.g;
-    assert.deepEqual(grouping.currentLeadMessage(fields, groupOf), { group: 1, fields: [fields[0], fields[2]] });
-    assert.deepEqual(grouping.currentLeadMessage([fields[1]], groupOf), { group: 2, fields: [fields[1]] });
-    assert.deepEqual(grouping.currentLeadMessage([], groupOf), { group: 2, fields: [] });
+test("«varios mensajes»: muchos datos se reparten en tandas parejas, primero los generales", () => {
+    const eleven = Array.from({ length: 11 }, (_, index) => field(`g${index}`));
+    assert.deepEqual(chunkKeys(eleven).map((chunk) => chunk.length), [4, 4, 3]);
+    const mixed = [field("r1", true), field("g1"), field("g2"), field("r2", true), field("g3"), field("g4")];
+    assert.deepEqual(chunkKeys(mixed), [["g1", "g2", "g3", "g4"], ["r1", "r2"]], "los generales van primero aunque la ruta esté antes en la lista");
+    for (const chunk of chunkKeys(Array.from({ length: 17 }, (_, index) => field(`g${index}`)))) assert.ok(chunk.length <= 5);
 });
 
-test("«dos mensajes»: el encabezado pone el producto, y sin producto vuelve al de siempre", () => {
-    assert.equal(grouping.secondMessageLeadText(grouping.DEFAULT_SECOND_MESSAGE_LEAD, "Seguro Vehicular"), "Para cotizar su Seguro Vehicular, compártame:");
-    assert.equal(grouping.secondMessageLeadText(grouping.DEFAULT_SECOND_MESSAGE_LEAD, "  "), null);
-    assert.equal(grouping.secondMessageLeadText("Ahora, los datos de su póliza:", null), "Ahora, los datos de su póliza:");
+test("«varios mensajes»: encabezados automáticos, sin «cotizar», y con el producto solo si es uno", () => {
+    const heading = (input) => grouping.leadChunkHeading({ afterCapture: false, overlapsPrevious: false, routeOnly: false, product: null, ...input });
+    assert.equal(heading({}), undefined, "la primera tanda usa el encabezado de siempre");
+    assert.equal(heading({ afterCapture: true, overlapsPrevious: true }), grouping.AFTER_CAPTURE_LEAD);
+    assert.equal(heading({ afterCapture: true, routeOnly: true, product: "Seguro Vehicular" }), "Gracias. Ahora, para su Seguro Vehicular, compártame:");
+    assert.equal(heading({ afterCapture: true }), "Gracias. Ahora, compártame por favor:");
+    assert.equal(heading({ afterCapture: true, routeOnly: true, product: "Seguro Médico, Seguro de Vida" }), "Gracias. Ahora, compártame por favor:");
+    assert.equal(heading({ routeOnly: true, product: "Seguro Vehicular" }), "Para su Seguro Vehicular, compártame:");
+    for (const text of [heading({ afterCapture: true, routeOnly: true, product: "X" }), heading({ routeOnly: true, product: "X" })]) {
+        assert.ok(!/cotizar/i.test(text));
+    }
 });
 
 test("each grouped value gets its own idempotency key", () => {

@@ -398,7 +398,7 @@ const plan6Prodtest = {
       script: ['Hola', 'Quiero una cotización', 'Hola! estoy buscando un seguro para mi carro',
         'Ana Pérez\n0995657852\n1723223995\nsoporte@simpliaconsulting.com\nQuito',
         'Placa PBA1234\nValor aproximado 15000 dólares', 'Solo envíeme la cotización'],
-      expect: '«carro» elige Seguro Vehicular; primer mensaje sin placa; segundo con «Para cotizar su Seguro Vehicular, compártame:» y sin volver a pedir el celular; al mostrar horarios ofrece contacto sin agendar; «solo envíeme la cotización» deriva.' },
+      expect: '«carro» elige Seguro Vehicular; primer mensaje sin placa; segundo con «Gracias. Ahora, para su Seguro Vehicular, compártame:» y sin volver a pedir el celular; al mostrar horarios ofrece contacto sin agendar; «solo envíeme la cotización» deriva.' },
   ],
 };
 
