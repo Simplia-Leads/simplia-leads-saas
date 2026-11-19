@@ -402,4 +402,22 @@ const plan6Prodtest = {
   ],
 };
 
-export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, enlaceProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100, plan6Prodtest };
+// Plan 7 (2026-11-19): las opciones corregidas sobre Prodeseg Test. Antes de correr, en Prodeseg Test: correo y
+// ciudad solo para agendar (general_scope = 'booking'), así la selección del equipo queda en nombre, celular e
+// identificación. Guiones fijos; ninguno confirma una reserva y los dos derivan (dos avisos al equipo de prueba).
+// Correo de example.com: no llega a nadie.
+const plan7Prodtest = {
+  chatwoot: prodtest.chatwoot,
+  scenarios: [
+    { id: 'P7E', name: 'Asesoría con «Datos generales para pasar al equipo» propios',
+      script: ['Hola', 'Quiero asesoría', 'Seguro Médico', 'Ana Pérez\n0995657852\n1723223995'],
+      expect: 'Pide «para que un asesor le contacte» solo nombre, número de contacto e identificación (ni correo ni ciudad) y, con eso, avisa al equipo. Etiqueta tiene_dudas sin interesado.' },
+    { id: 'P7CD', name: 'Vehicular en dos mensajes y «prefiero que me contacten» junto a los horarios',
+      script: ['Hola', 'Quiero una cotización', 'Seguro Vehicular',
+        'Ana Pérez\n0995657852\n1723223995\nana.qa@example.com\nQuito',
+        'Placa PBA1234\nValor aproximado 15000 dólares', 'Prefiero que me contacten'],
+      expect: 'Primer mensaje con los 5 datos generales; segundo con «Gracias. Ahora, para su Seguro Vehicular, compártame:» y los de la ruta; los horarios llevan la línea de contacto sin agendar; «prefiero que me contacten» deriva (pedido de persona).' },
+  ],
+};
+
+export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, enlaceProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100, plan6Prodtest, plan7Prodtest };
