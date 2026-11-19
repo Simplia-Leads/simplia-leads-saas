@@ -248,6 +248,22 @@ su zona horaria.
   «que me llame un asesor», «prefiero que me llamen» y «que me contacten». «No quiero reunión,
   quiero que un asesor me llame» también: la negación solo alcanza a lo que viene antes del
   nuevo deseo. «No quiero un asesor» y «no necesito que me llamen» lo rechazan.
+- **«Ofrecer contacto con un asesor sin agendar»** (2026-11-18, opción de cada negocio en Ajustes →
+  Asistente de Ventas → Agenda, citas y reuniones; apagada por defecto). Nació del punto 4 de Jorge:
+  «solo envíeme la cotización» insistía en la reunión.
+  - El asistente ofrece **una vez por solicitud** que un asesor lo contacte sin agendar, con el texto del
+    negocio (por defecto «Si prefiere que un asesor le contacte sin agendar, dígamelo.»). El negocio elige
+    el momento: **al mostrar los horarios** (por defecto) o **al pedir los datos**. La línea la arma el
+    runtime y n8n la agrega en código (`N8N_WORKFLOW.md` §80); nunca en una confirmación.
+  - **Mientras se piden los datos o se elige la hora,** cuentan como aceptar: «solo envíeme la cotización»,
+    «envíenme la cotización por correo», «sin agendar», «no quiero reunión, solo la cotización», «que me
+    contacten», «llámenme». Se deriva como si hubiera pedido una persona: aviso al equipo y lead calificado.
+  - **No cuentan:** un «sí» suelto, porque junto a los horarios también responde a otra pregunta; «no me
+    llamen»; «no quiero agendar todavía», que es posponer; y «no quiero cita el lunes, mejor el martes»,
+    que es cambiar el día.
+  - Código: `_shared/contact-offer.ts` (`contactOfferSettings`, `acceptsContactOffer`), marca
+    `_contact_offered` en `lead_request_values`. Ajustes: `bre.qualifying_config.offer_contact_*`, en la
+    instantánea, así que se aplica al publicar y el borrador lo anuncia en «Reglas de respuestas y datos».
 - **Se le dice que puede:** el aviso agrega «Si prefiere agendar ahora mismo, dígamelo y seguimos
   por aquí» solo si es cierto. Detalle en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 - **Una opción que descarta tampoco es el final:** puede elegir otra. Si ninguna lleva a agendar,

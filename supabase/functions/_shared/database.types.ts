@@ -1134,6 +1134,9 @@ export type Database = {
           enabled: boolean
           lead_message_groups: Json
           max_questions_per_conversation: number
+          offer_contact_enabled: boolean
+          offer_contact_moment: string
+          offer_contact_text: string | null
           project_id: string
           second_message_lead: string | null
           split_lead_request: boolean
@@ -1147,6 +1150,9 @@ export type Database = {
           enabled?: boolean
           lead_message_groups?: Json
           max_questions_per_conversation?: number
+          offer_contact_enabled?: boolean
+          offer_contact_moment?: string
+          offer_contact_text?: string | null
           project_id: string
           second_message_lead?: string | null
           split_lead_request?: boolean
@@ -1160,6 +1166,9 @@ export type Database = {
           enabled?: boolean
           lead_message_groups?: Json
           max_questions_per_conversation?: number
+          offer_contact_enabled?: boolean
+          offer_contact_moment?: string
+          offer_contact_text?: string | null
           project_id?: string
           second_message_lead?: string | null
           split_lead_request?: boolean

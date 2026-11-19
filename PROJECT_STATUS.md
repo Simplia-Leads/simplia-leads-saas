@@ -19,8 +19,10 @@ Cómo está hoy el producto y dónde está el detalle de cada cosa. Comprobado c
   - **Corregido para todos los negocios:** etiquetas de datos cortadas a 100 caracteres; celular pegado a la cédula; «no quiero reunión»; «que me llame un asesor»; «estoy buscando»; otro producto tras agendar.
   - **Opciones nuevas por negocio**, que PRODESEG decide si enciende:
     - «Otras formas de decirlo» en cada opción del árbol;
-    - «Pedir los datos en dos mensajes», en Ajustes → Datos del lead.
-  - **Pendiente del mismo plan:** «Ofrecer contacto con un asesor sin agendar» (D) y «Pedir datos antes de pasar al equipo» (E).
+    - «Pedir los datos en dos mensajes», en Ajustes → Datos del lead;
+    - «Ofrecer contacto con un asesor sin agendar», en Ajustes → Agenda.
+  - **Pendiente del mismo plan:** «Pedir datos antes de pasar al equipo» (E) y la prueba en vivo en Prodeseg Test, que necesita aprobación de costo.
+- **Flujo de campañas editado a mano en vivo (visto el 2026-11-18):** `retryOnFail` en `Claim Due Follow-ups (postgres)` y datos fijados de prueba en `Every 5 Minutes`. El generador `scripts/n8n_followup_campaigns_workflow.mjs` no los conoce, así que regenerar el flujo los quitaría. Falta decidir si el reintento se pasa al generador o se quita (`N8N_WORKFLOW.md` §80).
 - **Buffer de mensajes:** la clave de Redis lleva el negocio en citas y reuniones, y un mensaje que es solo un enlace recibe respuesta en los dos.
 - **Entrega de mensajes:** durable. El webhook de sincronización guarda cada mensaje entrante en `bot_event_deliveries` y un cron reintenta (`N8N_WORKFLOW.md`).
 - **Negocios por versión y motor:** [manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §12. PRODESEG tiene 0 productos cargados.

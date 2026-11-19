@@ -1093,3 +1093,26 @@ Migración `20261106120000` (`public.organization_owner_email`, `security define
 **Sin corregir, a propósito:** las consultas de `pg_timezone_names` tardaron 15 a 19 s bajo carga alta y sin ella no se notan.
 
 **Lo que afirma sin datos (2026-11-06, `scripts/n8n_location_facts_2026-11-06.mjs`; `citas` y `reuniones`, sin nodos nuevos).** `BOT_BUILD_REQUEST`: `LOCATION_FACTS` (reuniones: reemplaza en memoria «no existen sedes físicas», `virtualLine` usa FAQ o información y luego «no tengo una dirección…», plataforma por `calendar_provider` y `scheduling_mode`) y `FACTS_LINE` (ambos: no deducir precios, coberturas ni condiciones). `BOT_PARSE_RESPONSE`: `MODEL_QUESTION_TAIL`, `NO_FAREWELL` y `NO_ADDRESS_FIRST_PERSON`. `RESPONSE_CHUNKER_FINAL`: `EMOJI_NOT_ON_OPTION` y, en citas, `OPTIONS_TOGETHER`. El reemplazo alcanza a las versiones publicadas sin regenerarlas; `onboarding-bre-api` v165 ya compila el texto nuevo. Regla de `verify:n8n` en la §79. Resultados: [reporte](docs/qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md#lo-que-dice-sin-datos-corregido-2026-11-06).
+
+## §80 — «Ofrecer contacto con un asesor sin agendar», opción de cada negocio · 2026-11-18
+
+**Por qué.** Jorge (PRODESEG, punto 4) escribió «solo envíeme la cotización» y el asistente insistió en la reunión. Cada negocio, en citas o reuniones, ahora puede encender en Ajustes → Asistente de Ventas → Agenda que el asistente ofrezca, una vez por solicitud, que un asesor lo contacte sin agendar. Apagada por defecto. Comportamiento completo: [manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §8.
+
+**Quién decide qué:**
+- **El runtime decide y n8n solo pega la línea.** `qualification-runtime-api` (`presentLeadStep`) devuelve `offerContact` una sola vez por solicitud, con la marca `_contact_offered` en `lead_request_values`, igual que `_lopd_notified`. Lo hace en `ask_field` si el momento es «al pedir los datos», o en `ready_to_book` si es «al mostrar los horarios».
+- **Aceptar es pedir una persona.** Mientras se piden los datos o se elige la hora, el runtime convierte en `human_request` frases como «solo envíeme la cotización», «sin agendar» o «que me contacten» (`acceptsContactOffer`, `_shared/contact-offer.ts`). Un «sí» suelto no cuenta.
+
+**Qué cambió en n8n** (`scripts/n8n_contact_offer_2026-11-18.mjs`, marca `CONTACT_OFFER_2026_11_18`, citas y reuniones, sin nodos nuevos):
+
+| Nodo | Cambio |
+|---|---|
+| `QUALIFICATION_DIRECT_REPLY` | `ask_field` y su variante pendiente agregan `r.offerContact` al final |
+| `BOT_PARSE_RESPONSE` | Antes del `return` final: en `ready_to_book`, agrega `runtime.offerContact` a la respuesta del modelo, salvo que sea una confirmación o ya la traiga |
+
+Sin la opción, `offerContact` no llega y nada cambia. Pruebas: `tests/features/contactOfferN8n.test.mjs` (el bloque y la idempotencia del parche) y las conversaciones de `goldens.test.mjs`.
+
+**La guarda detuvo el primer intento, y con razón.** Lo vivo no coincidía con lo versionado. El 2026-11-11 alguien cambió a mano los dos flujos:
+- el `jsonBody` de `CAPI meta` pasó de `={{ $json }}` a una expresión con un interruptor de pruebas `DRY_RUN = false`, que con `false` envía lo mismo;
+- se agregó la sticky note `STICKY META CAPI`.
+
+Se exportó lo vivo con `n8n_export_workflows.mjs`, que no encontró secretos, y el parche se aplicó encima. La misma comprobación mostró que el flujo de campañas tiene `retryOnFail` puesto a mano en `Claim Due Follow-ups (postgres)` y datos fijados de prueba en `Every 5 Minutes`. Su generador (`scripts/n8n_followup_campaigns_workflow.mjs`) no los conoce: regenerarlo los quitaría. Queda anotado en `PROJECT_STATUS.md`.

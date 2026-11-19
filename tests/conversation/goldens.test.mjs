@@ -904,6 +904,40 @@ for (const flow of FLOWS) {
         assert.equal(all.fields.length, 8, 'sin la opción, los ocho datos de la ruta en un mensaje, como hoy');
     });
 
+    // «Ofrecer contacto con un asesor sin agendar» (Jorge, punto 4), al pedir los datos.
+    const withContactOffer = structuredClone(prodeseg);
+    withContactOffer.tree.config = { ...withContactOffer.tree.config, offerContactEnabled: true, offerContactMoment: 'data' };
+
+    test(`${flow}: con la oferta de contacto, se ofrece una vez al pedir los datos y «solo envíeme la cotización» deriva`, async () => {
+        const conversation = createConversation({ fixture: withContactOffer, flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        const data = await conversation.send('Seguro Vehicular');
+        assert.equal(data.action, 'ask_field');
+        assert.match(data.text, /Si prefiere que un asesor le contacte sin agendar, dígamelo\.$/);
+        const again = await conversation.send('ok');
+        assert.ok(!(again.text ?? '').includes('sin agendar'), 'la oferta no se repite');
+        const after = await conversation.send('Solo envíeme la cotización');
+        assert.equal(after.action, 'handoff');
+        assert.equal(after.status, 'handoff');
+    });
+
+    test(`${flow}: con la oferta de contacto, el mensaje literal de Jorge deriva en vez de insistir en la reunión`, async () => {
+        const conversation = createConversation({ fixture: withContactOffer, flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        await conversation.send('Seguro Vehicular');
+        const after = await conversation.send('no quiero reunión, quiero que me envíe una cotización');
+        assert.equal(after.action, 'handoff');
+    });
+
+    test(`${flow}: sin la oferta de contacto, nada cambia: no se ofrece y «solo envíeme la cotización» no deriva`, async () => {
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        const data = await conversation.send('Seguro Vehicular');
+        assert.ok(!data.text.includes('sin agendar'));
+        const after = await conversation.send('Solo envíeme la cotización');
+        assert.notEqual(after.action, 'handoff');
+    });
+
     test(`${flow}: PRODESEG conv. 19, «no quiero reunión» después de agendar no abre otra reserva`, async () => {
         const conversation = await toMedicalData(flow);
         conversation.book();

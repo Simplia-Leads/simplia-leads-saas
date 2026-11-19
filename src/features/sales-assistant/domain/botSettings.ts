@@ -22,6 +22,8 @@ export type BotSettingsModuleKey =
     | 'lead_fields'
     /** «Pedir los datos en dos mensajes» (2026-11-18). */
     | 'lead_messages'
+    /** «Ofrecer contacto con un asesor sin agendar» (2026-11-18). */
+    | 'contact_offer'
     | 'locations'
     | 'agenda'
     | 'restrictions';

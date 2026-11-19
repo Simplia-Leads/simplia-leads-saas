@@ -12,6 +12,7 @@ import {
 import { BehaviorForm, FaqsForm, RestrictionsForm, TemplatesForm, FiltersForm } from './BotTextForms';
 import { AgendaForm, LeadFieldsForm, LocationsForm } from './BotStructuredForms';
 import { LeadMessagesForm } from './LeadMessagesForm';
+import { ContactOfferForm } from './ContactOfferForm';
 import { BusinessDataForm } from './BusinessDataForm';
 import { CatalogForm, QualifyingForm } from './BotCatalogForms';
 
@@ -220,6 +221,7 @@ export const BotAssistantConfigSection = ({
             )}
             <TabsContent value="agenda">
                 <AgendaForm agenda={settings.agenda} isAppointments={isAppointments} saving={saving} onSave={onModuleSave} />
+                <ContactOfferForm settings={settings} saving={saving} onSave={onModuleSave} />
             </TabsContent>
             <TabsContent value="restrictions">
                 <RestrictionsForm restrictions={settings.restrictions} saving={saving} onSave={onModuleSave} />

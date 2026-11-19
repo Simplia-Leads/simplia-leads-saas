@@ -18,6 +18,7 @@ const intent = shared('qualification-intent');
 const visitor = shared('visitor-message');
 const { hasLeadFieldCondition, leadFieldConditionMatches } = shared('lead-field-conditions');
 const grouping = shared('lead-field-grouping');
+const contact = shared('contact-offer');
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
@@ -114,10 +115,22 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         return { status: request.status, action: 'ask_field', transition: true,
             fields: current.fields.map(fieldKey), messageGroup: current.group };
     };
+    // Lo que presentLeadStep del runtime devuelve al cliente: con «Ofrecer contacto con un asesor sin
+    // agendar» al pedir los datos, la oferta va una sola vez por solicitud.
+    let contactOffered = false;
+    const presentData = () => {
+        const step = dataStep();
+        const offer = contact.contactOfferSettings(tree.config);
+        if (offer.enabled && offer.moment === 'data' && !contactOffered && step.fields.length) {
+            contactOffered = true;
+            step.offerContact = offer.text;
+        }
+        return step;
+    };
     const respond = (decision, turn, routeChangedTo) => {
         commit(decision.state, decision.action, decision.selectedOptionKeys);
         if (decision.action === 'qualified' || decision.action === 'bypass') {
-            return { ...dataStep(), transition: !routeChangedTo, routeChangedTo };
+            return { ...presentData(), transition: !routeChangedTo, routeChangedTo };
         }
         return {
             action: decision.action,
@@ -139,8 +152,10 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         const kind = visitor.classifyVisitorMessage(message);
         const offerStood = offerPending;
         const acceptedOffer = offerStood && intent.acceptsHumanHandoff(message);
-        const humanRequested = policy.asksForPerson({ tree, state: request.state, message }) || acceptedOffer;
         const dataStage = request.status === 'qualified' || request.status === 'bypass';
+        // «Ofrecer contacto con un asesor sin agendar»: en datos o agenda, «solo envíeme la cotización» pide una persona.
+        const contactAccepted = dataStage && contact.contactOfferSettings(tree.config).enabled && contact.acceptsContactOffer(message);
+        const humanRequested = policy.asksForPerson({ tree, state: request.state, message }) || acceptedOffer || contactAccepted;
         const doubtOnQuestion = request.status === 'active' && request.state?.nodeKey
             && (intent.looksLikeConfusion(message) || !intent.standsAloneAsDoubt(message));
         if (globalIntent === 'human_doubt' && !doubtOnQuestion) {
@@ -207,12 +222,12 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         if (routeChange) return respond(routeChange.decision, routeChange.turn, routeChange.label);
         if (dataStage) {
             const fillerKind = fieldsPending() ? policy.fieldFillerKind({ message: fullMessage, customField: false }) : null;
-            if (fillerKind) return { ...dataStep(), transition: false, messageKind: fillerKind };
+            if (fillerKind) return { ...presentData(), transition: false, messageKind: fillerKind };
             if (intent.looksLikeInformationRequest(message) || kind === 'objection') {
                 const step = dataStep();
                 return { status: request.status, action: 'answer_catalog', fields: step.fields, messageGroup: step.messageGroup };
             }
-            return dataStep();
+            return presentData();
         }
         const opensWithGreeting = request.state === null && request.status === 'active'
             && (firstContact ? firstKind === 'greeting' : globalIntent === 'greeting');

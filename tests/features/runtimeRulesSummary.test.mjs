@@ -55,6 +55,18 @@ test("«Pedir los datos en dos mensajes» entra al resumen con el nombre de cada
     assert.notEqual(describeRuntimeRules(otroTexto, fields), describeRuntimeRules(encendida, fields));
 });
 
+test("«Ofrecer contacto con un asesor sin agendar» entra al resumen con su momento y su texto", () => {
+    const off = tree([]);
+    assert.equal(describeRuntimeRules(off), "");
+    const on = tree([]);
+    on.config = { ...on.config, offerContactEnabled: true, offerContactMoment: "data" };
+    assert.equal(describeRuntimeRules(on),
+        "Ofrece contacto con un asesor sin agendar, al pedir los datos: «Si prefiere que un asesor le contacte sin agendar, dígamelo.»");
+    const booking = tree([]);
+    booking.config = { ...on.config, offerContactMoment: "booking" };
+    assert.notEqual(describeRuntimeRules(booking), describeRuntimeRules(on));
+});
+
 test("el resumen decide el diff del guardado y de la comparación, con etiqueta en español y sin entrar al CHECK", () => {
     const api = readFileSync(new URL("../../supabase/functions/onboarding-bre-api/index.ts", import.meta.url), "utf8");
     assert.match(api, /computeChangedBlocks\(assets\.blocks,\s*describeRuntimeRules\(data\.qualifying, data\.leadFieldRows\.map\(leadFieldRowToPayload\)\)\)/);

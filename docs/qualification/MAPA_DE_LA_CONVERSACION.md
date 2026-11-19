@@ -141,6 +141,7 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 - Si la pide, en cualquier etapa. Una frase («quiero hablar con alguien») o la palabra sola («persona»).
 - Si acepta la oferta, y solo en el mensaje siguiente a esa oferta. Un «sí» más adelante ya contesta otra cosa.
 - Si eligió una opción configurada para derivar.
+- **Con «Ofrecer contacto con un asesor sin agendar» encendida** (opción del negocio), mientras se piden los datos o se elige la hora: «solo envíeme la cotización», «sin agendar», «que me contacten». Un «sí» suelto no cuenta. Detalle en el manual, §8.
 - Tras dos respuestas sin relación, cuando el negocio no configuró otro destino. **Si lo configuró, se respeta:** seguir con otra pregunta, calificar o descartar. Una pregunta bloqueante nunca se salta. Hasta el 2026-11-05 este ajuste no se aplicaba y siempre derivaba.
 
 ## Cuando algo falla o el negocio está cerrado

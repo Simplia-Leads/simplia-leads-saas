@@ -16,6 +16,7 @@ import {
 // The deterministic matcher runs first, so most turns never reach the classifier.
 import { QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
 import { hasLeadFieldCondition, leadFieldConditionMatches, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
+import { acceptsContactOffer, contactOfferSettings } from "../_shared/contact-offer.ts";
 import {
     AFTER_CAPTURE_LEAD, LEAD_EXTRACTION_SYSTEM, LEAD_FIELD_LABEL_MAX, LEAD_FIELD_VALUE_MAX, buildLeadExtractionUserContent,
     currentLeadMessage, extractDeterministicLeadValues, groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadFieldTurnMessageId,
@@ -526,6 +527,17 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             });
             return !error;
         };
+        /** «Ofrecer contacto con un asesor sin agendar»: true una sola vez por solicitud, como el aviso LOPD. */
+        const claimContactOffer = async (request: RequestRow, messageId: string): Promise<boolean> => {
+            const { data } = await db.from("lead_request_values").select("field_key")
+                .eq("request_id", request.id).eq("field_key", "_contact_offered").maybeSingle();
+            if (data) return false;
+            const { error } = await db.from("lead_request_values").insert({
+                request_id: request.id, field_key: "_contact_offered", field_value: new Date().toISOString(),
+                source_message_id: messageId, source: "chat", prompt_version_id: request.prompt_version_id,
+            });
+            return !error;
+        };
         const lopdAlreadyNotified = async (requestId: string): Promise<boolean> => {
             const { data } = await db.from("lead_request_values").select("field_key")
                 .eq("request_id", requestId).eq("field_key", "_lopd_notified").maybeSingle();
@@ -640,14 +652,24 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             return presentLeadFields(request, progress.shown,
                 second ? `${lead === AFTER_CAPTURE_LEAD ? "Gracias. " : ""}${second}` : lead, Boolean(second));
         };
-        const presentLeadStep = async (request: RequestRow, duplicate = false, lead?: string, previousGroup?: LeadMessageGroup) => {
+        /**
+         * `offerMessageId`: solo las llamadas cuya respuesta llega tal cual al cliente lo pasan, para que la
+         * oferta de contacto (una vez por solicitud) no se gaste en un paso que no se muestra.
+         */
+        const presentLeadStep = async (
+            request: RequestRow, duplicate = false, lead?: string, previousGroup?: LeadMessageGroup, offerMessageId?: string,
+        ) => {
             const progress = await leadFieldProgress(request);
             const { nextField } = progress;
+            const offer = contactOfferSettings(request.tree_snapshot?.config);
+            const offerNow = async (moment: "data" | "booking") => offer.enabled && offer.moment === moment
+                && Boolean(offerMessageId) && !duplicate && await claimContactOffer(request, offerMessageId as string);
             if (nextField) return {
                 stage, requestId: request.id, status: request.status,
                 action: "ask_field", duplicate, bookingAllowed: false,
                 objective: request.objective, product: request.state?.captures?.producto_interes || null,
                 ...(await presentCurrentLeadMessage(request, progress, lead, previousGroup)),
+                offerContact: await offerNow("data") ? offer.text : undefined,
             };
             const { data, error } = await db.rpc("authorize_qualification_booking", { p_request_id: request.id });
             if (error) throw error;
@@ -702,7 +724,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             } catch (slotError) {
                 console.warn("free slots unavailable", slotError instanceof Error ? slotError.message : slotError);
             }
-            return { stage, requestId: request.id, status: request.status,
+            // n8n la agrega en código a la respuesta del modelo (CONTACT_OFFER_2026_11_18 en BOT_PARSE_RESPONSE).
+            const offerContact = data?.allowed === true && await offerNow("booking") ? offer.text : undefined;
+            return { stage, requestId: request.id, status: request.status, offerContact,
                 action: "ready_to_book", duplicate, bookingAllowed: data?.allowed === true,
                 missingFields: data?.missingFields || [], knownFields, freeSlots,
                 objective: request.objective, product: request.state?.captures?.producto_interes || null,
@@ -879,7 +903,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 if (decision.action === "qualified" || decision.action === "bypass") {
                     // First data request after the filter questions carries a transition
                     // ("para coordinar su reunión necesito unos datos"), live QA 2026-10-15.
-                    return json({ ...(await presentLeadStep(committed.request as RequestRow)),
+                    return json({ ...(await presentLeadStep(committed.request as RequestRow, false, undefined, undefined, messageId)),
                         transition: !routeChangedTo, routeChangedTo });
                 }
                 return json({ stage,
@@ -962,6 +986,12 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 // «Persona» answers a question that offers «Persona natural».
                 if (turn?.intent === "human_request" && globalIntent === "human_request"
                     && !asksForPerson({ tree: request.tree_snapshot, state: request.state, message })) turn = null;
+                // «Ofrecer contacto con un asesor sin agendar» (opción del negocio): mientras se piden los datos o
+                // se elige la hora, «solo envíeme la cotización» o «que me contacten» es pedir una persona.
+                if (turn?.intent !== "human_request" && (request.status === "qualified" || request.status === "bypass")
+                    && contactOfferSettings(request.tree_snapshot?.config).enabled && acceptsContactOffer(message)) {
+                    turn = { text: message, intent: "human_request" };
+                }
                 // What the visitor gives before being asked is kept, so it is not asked again (2026-11-05).
                 // In the data step it is read there, and in front of an open question it is the answer.
                 const openQuestion = request.tree_snapshot.questions.find((item) => item.nodeKey === request.state?.nodeKey)?.answerKind === "free_text";
@@ -1347,7 +1377,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         if (startError) throw startError;
                         if (started?.status === "conflict") { turn = null; continue; }
                         if (start.action === "bypass") return json({
-                            ...(await presentLeadStep(started.request as RequestRow)),
+                            ...(await presentLeadStep(started.request as RequestRow, false, undefined, undefined, messageId)),
                             greetName: parsedName?.name || null, lopd, transition: true });
                         return json({ stage, requestId: request.id, action: start.action,
                             status: "active", bookingAllowed: false, greetName: parsedName?.name || null, lopd,
@@ -1364,7 +1394,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     const progress = await leadFieldProgress(request);
                     const { nextField, received, pending, shown, shownGroup } = progress;
                     const fillerKind = nextField ? fieldFillerKind({ message, customField: nextField.fieldKey === "custom" }) : null;
-                    if (fillerKind) return json({ ...(await presentLeadStep(request)), messageKind: fillerKind });
+                    if (fillerKind) return json({ ...(await presentLeadStep(request, false, undefined, undefined, messageId)), messageKind: fillerKind });
                     const group = groupableFields(pending);
                     // Dos o más datos pendientes: se pidieron juntos y se leen juntos
                     // (2026-10-26). Con uno solo se sigue el camino de siempre (nombre por
@@ -1417,7 +1447,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         }
                         if (capturedAny) await recordQualifiedBranch(request.id);
                         const refreshed = (await getRequest(request.id)) || request;
-                        const nextStep = await presentLeadStep(refreshed, false, AFTER_CAPTURE_LEAD, shownGroup);
+                        const nextStep = await presentLeadStep(refreshed, false, AFTER_CAPTURE_LEAD, shownGroup, messageId);
                         if (nextStep.action !== "ask_field") return json(nextStep);
                         const firstMissing = (await leadFieldProgress(refreshed)).nextField;
                         return json({ ...nextStep,
@@ -1446,7 +1476,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             });
                             if (phoneError) throw phoneError;
                             const refreshed = (await getRequest(request.id)) || request;
-                            return json({ ...(await presentLeadStep(refreshed, phoneTurn?.status === "duplicate")),
+                            return json({ ...(await presentLeadStep(refreshed, phoneTurn?.status === "duplicate", undefined, undefined, messageId)),
                                 notice: phoneTurn?.status === "captured" ? "Gracias, guardé su teléfono." : null });
                         }
                         // A question, a complaint or a comment ("¿invitación de qué?", "es para mi
@@ -1495,7 +1525,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             }
                             const updated = await getRequest(request.id);
                             if (!updated) throw new Error("Solicitud desaparecida.");
-                            return json({ ...(await presentLeadStep(updated)),
+                            return json({ ...(await presentLeadStep(updated, false, undefined, undefined, messageId)),
                                 notice: optionalInvalid ? "Sin problema, seguimos sin ese dato." : null });
                         }
                         // The name asked before booking also accepts it in pieces (2026-10-16): before,
@@ -1525,9 +1555,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         }
                         if (leadFieldKey(nextField) === "full_name") await clearPartialName(request.id);
                         await recordQualifiedBranch(request.id);
-                        return json(await presentLeadStep(request, captured.status === "duplicate"));
+                        return json(await presentLeadStep(request, captured.status === "duplicate", undefined, undefined, messageId));
                     }
-                    return json(await presentLeadStep(request));
+                    return json(await presentLeadStep(request, false, undefined, undefined, messageId));
                 }
                 const decision = advanceQualifyingTurn(request.tree_snapshot, request.state, turn);
                 const response = await commitDecision(request, decision, turn);

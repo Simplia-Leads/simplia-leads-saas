@@ -13,6 +13,7 @@
  */
 import type { QualifyingTree } from "./qualifying-tree.ts";
 import { DEFAULT_SECOND_MESSAGE_LEAD, leadMessageSettings } from "./lead-field-grouping.ts";
+import { contactOfferSettings } from "./contact-offer.ts";
 
 /** No es un bloque de `bre.prompt_blocks`: solo existe en el diff de publicación. */
 export const RUNTIME_RULES_BLOCK_KEY = "runtime_rules";
@@ -52,6 +53,12 @@ export const describeRuntimeRules = (
                 .sort((a, b) => a.localeCompare(b, "es"));
             if (names.length) lines.push(`En el ${group === 1 ? "primer" : "segundo"} mensaje: ${names.join(", ")}`);
         }
+    }
+
+    const offer = contactOfferSettings(tree?.config);
+    if (offer.enabled) {
+        const moment = offer.moment === "data" ? "al pedir los datos" : "al mostrar los horarios";
+        lines.push(`Ofrece contacto con un asesor sin agendar, ${moment}: «${offer.text}»`);
     }
     return lines.join("\n");
 };

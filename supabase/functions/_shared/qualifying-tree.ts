@@ -147,6 +147,12 @@ export interface QualifyingConfig {
     secondMessageLead?: string | null;
     /** Grupo elegido por dato (clave de runtime). Sin clave: los datos de ruta en el 2 y el resto en el 1. */
     leadMessageGroups?: Record<string, 1 | 2>;
+    /** «Ofrecer contacto con un asesor sin agendar» (`_shared/contact-offer.ts`). */
+    offerContactEnabled?: boolean;
+    /** Texto de la oferta. null = el texto por defecto. */
+    offerContactText?: string | null;
+    /** Cuándo se ofrece, una vez por solicitud: al mostrar los horarios o al pedir los datos. */
+    offerContactMoment?: "booking" | "data";
 }
 
 export interface QualifyingTree {

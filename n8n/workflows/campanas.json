@@ -2,7 +2,7 @@
   "active": true,
   "activeVersion": {
     "authors": "Gerencia Simplia",
-    "autosaved": false,
+    "autosaved": true,
     "connections": {
       "Apply Human Handover Label": {
         "main": [
@@ -154,8 +154,8 @@
         ]
       }
     },
-    "description": null,
-    "name": null,
+    "description": "",
+    "name": "Version 4ba59ce8",
     "nodeGroups": [],
     "nodes": [
       {
@@ -210,6 +210,7 @@
           352,
           304
         ],
+        "retryOnFail": true,
         "type": "n8n-nodes-base.postgres",
         "typeVersion": 2.6
       },
@@ -616,13 +617,13 @@
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 1051,
+        "id": 1844,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "ATNXwyxqaiQCwUWG"
       }
     ]
   },
-  "activeVersionId": "9414d602-ffe6-448f-895e-898570cdfa5c",
+  "activeVersionId": "4ba59ce8-ac31-40f6-b9a6-e8def22610e1",
   "connections": {
     "Apply Human Handover Label": {
       "main": [
@@ -833,6 +834,7 @@
         352,
         304
       ],
+      "retryOnFail": true,
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
     },
@@ -1235,8 +1237,30 @@
       "typeVersion": 2.6
     }
   ],
-  "pinData": {},
+  "pinData": {
+    "Every 5 Minutes": [
+      {
+        "json": {
+          "Day of month": "15",
+          "Day of week": "Sunday",
+          "Hour": "20",
+          "Minute": "30",
+          "Month": "November",
+          "Readable date": "November 15th 2026, 8:30:37 pm",
+          "Readable time": "8:30:37 pm",
+          "Second": "37",
+          "Timezone": "America/Guayaquil (UTC-05:00)",
+          "Year": "2026",
+          "timestamp": "2026-11-15T20:30:37.025-05:00"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
   "settings": {
+    "binaryMode": "separate",
     "errorWorkflow": "lwvhKbhFCKEPXJth",
     "executionOrder": "v1",
     "timezone": "America/Guayaquil"
@@ -1253,5 +1277,5 @@
     }
   },
   "tags": [],
-  "versionCounter": 5
+  "versionCounter": 7
 }

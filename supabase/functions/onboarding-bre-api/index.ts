@@ -34,6 +34,7 @@ import {
 } from "../_shared/qualifying-tree.ts";
 import { describeRuntimeRules, RUNTIME_RULES_BLOCK_KEY } from "../_shared/runtime-rules-summary.ts";
 import { leadMessageSettings, SECOND_MESSAGE_LEAD_MAX } from "../_shared/lead-field-grouping.ts";
+import { CONTACT_OFFER_TEXT_MAX } from "../_shared/contact-offer.ts";
 import {
     hasLeadFieldCondition,
     leadFieldConditionOptions,
@@ -5778,6 +5779,10 @@ serve(async (req) => {
                         splitLeadRequest: config.split_lead_request === true,
                         secondMessageLead: config.second_message_lead ?? null,
                         leadMessageGroups: leadMessageSettings({ leadMessageGroups: config.lead_message_groups }).groups,
+                        // «Ofrecer contacto con un asesor sin agendar»: también lo lee solo el runtime.
+                        offerContactEnabled: config.offer_contact_enabled === true,
+                        offerContactText: config.offer_contact_text ?? null,
+                        offerContactMoment: config.offer_contact_moment === "data" ? "data" : "booking",
                     },
                     questions,
                 };
@@ -8669,7 +8674,7 @@ serve(async (req) => {
 
             if (action === "update_bot_settings_module") {
                 const moduleKey = String(body.module || "");
-                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "lead_messages", "locations", "agenda", "restrictions"]);
+                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "lead_messages", "contact_offer", "locations", "agenda", "restrictions"]);
                 assert(settingsModules.has(moduleKey), "Módulo de ajustes no soportado.");
                 const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
                 const summary: Record<string, unknown> = {};
@@ -8908,6 +8913,35 @@ serve(async (req) => {
                     summary.splitLeadRequest = settingsRow.split_lead_request;
                     summary.customSecondMessageLead = Boolean(leadText);
                     summary.groupedFieldCount = Object.keys(groups).length;
+                }
+
+                // «Ofrecer contacto con un asesor sin agendar» (2026-11-18), citas y reuniones.
+                if (moduleKey === "contact_offer") {
+                    const offerText = String(payload.offerContactText ?? "").replace(/\s+/g, " ").trim();
+                    assert(offerText.length <= CONTACT_OFFER_TEXT_MAX,
+                        `El texto de la oferta admite hasta ${CONTACT_OFFER_TEXT_MAX} caracteres.`);
+                    assert(!offerText.includes("{{"), "El texto de la oferta no puede llevar {{ }}.");
+                    const moment = String(payload.offerContactMoment || "booking");
+                    assert(moment === "booking" || moment === "data", "Elige cuándo se ofrece el contacto.");
+                    const offerRow = {
+                        offer_contact_enabled: payload.offerContactEnabled === true,
+                        offer_contact_text: offerText || null,
+                        offer_contact_moment: moment,
+                        updated_by: user.id,
+                        updated_at: new Date().toISOString(),
+                    };
+                    const { data: updatedOffer, error: updateOfferError } = await bre.from("qualifying_config")
+                        .update(offerRow).eq("project_id", project.id).select("project_id");
+                    if (updateOfferError) throw updateOfferError;
+                    if (!updatedOffer?.length) {
+                        assertDb(await bre.from("qualifying_config").insert({
+                            project_id: project.id, enabled: false, max_questions_per_conversation: 3,
+                            ask_all_questions: true, ...offerRow,
+                        }));
+                    }
+                    summary.offerContactEnabled = offerRow.offer_contact_enabled;
+                    summary.offerContactMoment = moment;
+                    summary.customOfferContactText = Boolean(offerText);
                 }
 
                 if (moduleKey === "locations") {
