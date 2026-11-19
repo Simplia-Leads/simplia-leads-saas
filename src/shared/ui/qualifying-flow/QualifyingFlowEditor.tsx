@@ -6,7 +6,9 @@ import {
     newQualifyingQuestion,
     pruneFlowLeadFields,
     removeQuestionWithReplacement,
+    treeCollectsDataBeforeHandoff,
     type FlowDestination,
+    type GeneralLeadFieldsStage,
     type QualifyingExit,
     type QuestionEditFrame,
 } from "@/domain/bre/qualifyingFlow";
@@ -52,6 +54,9 @@ export const QualifyingFlowEditor = ({
     showAdminControls?: boolean;
 }) => {
     const [generalOpen, setGeneralOpen] = useState(false);
+    // «Datos generales para pasar al equipo» (2026-11-19): el mismo diálogo, con la selección del equipo.
+    const [generalMode, setGeneralMode] = useState<GeneralLeadFieldsStage>("booking");
+    const openGeneral = (mode: GeneralLeadFieldsStage = "booking") => { setGeneralMode(mode); setGeneralOpen(true); };
     const [focusExitId, setFocusExitId] = useState<string | null>(null);
     // Un borrador restaurado puede apuntar a una pregunta que ya no existe.
     const liveStack = stack.filter((frame) => tree.questions.some((question) => question.nodeKey === frame.questionKey));
@@ -142,7 +147,7 @@ export const QualifyingFlowEditor = ({
                     onCreateChild={createChild}
                     onFinish={finish}
                     onCancel={cancel}
-                    onOpenGeneral={() => setGeneralOpen(true)}
+                    onOpenGeneral={openGeneral}
                 />
             ) : (
                 <QualifyingFlowOverview
@@ -154,7 +159,7 @@ export const QualifyingFlowEditor = ({
                     onAddFirstQuestion={addFirstQuestion}
                     onAddQuestionFrom={addQuestionFrom}
                     onDeleteQuestion={deleteQuestion}
-                    onOpenGeneral={() => setGeneralOpen(true)}
+                    onOpenGeneral={openGeneral}
                 />
             )}
             <GeneralLeadFieldsDialog
@@ -164,6 +169,8 @@ export const QualifyingFlowEditor = ({
                 objective={objective}
                 onFieldsChange={onFieldsChange}
                 showAdminControls={showAdminControls}
+                mode={generalMode}
+                handoffExists={treeCollectsDataBeforeHandoff(tree)}
             />
         </>
     );

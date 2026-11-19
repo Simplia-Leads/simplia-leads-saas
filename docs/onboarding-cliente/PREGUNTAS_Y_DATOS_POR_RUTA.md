@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.1 |
-| Fecha | 2026-10-26 |
+| Versión | 1.2 |
+| Fecha | 2026-11-19 |
 | Estado | **En producción desde el 2026-10-26** (con confirmación del usuario): migración `20261026120000`, `onboarding-bre-api` v155 y `qualification-runtime-api` v28 (ambas con `verify_jwt = false`), frontend `6332132` en `simplialeads.com`. Los asistentes ya publicados no cambian hasta que cada negocio genere y publique de nuevo. |
 | Alcance | Onboarding (`/configuracion-inicial`), Ajustes → Asistente de Ventas (mismo editor), motor de calificación (`qualification-runtime-api` + SQL) y compilador de prompt. |
 | Origen | Pedido del negocio: GAP 1 («Datos que pedirá» aparecía después de «Qué preguntar antes» y nadie descubría que se podían pedir datos según la respuesta) y GAP 2 (nadie descubría que una respuesta podía llevar a otra pregunta), con el prototipo `Tu embudo de ventas.html` como guía de UI. |
@@ -24,10 +24,12 @@
 9. **Cada opción tiene «Sinónimos»** (2026-11-18): palabras separadas por comas («carro, auto» en «Seguro Vehicular») que cuentan como el nombre de la opción, también para cambiar de ruta durante los datos. Detalle en [`../catalogo/CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md`](../catalogo/CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md) §5.4.2.
 10. **«Pedir los datos en varios mensajes»** (solo en Ajustes → Asistente de Ventas → Datos del lead, un interruptor): con más de 5 datos, primero los generales y después los de la ruta, en tandas de 5 como máximo. El reparto lo decide el código; desde el 2026-11-19 el negocio ya no elige en qué mensaje va cada dato. Detalle en [`../qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md`](../qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §18.
 11. **«Pedir datos antes de pasar al equipo»** (2026-11-18): en «¿Qué pasa con cada respuesta?», una respuesta que pasa a una persona tiene esa casilla. Marcada, la respuesta aparece también en el paso de datos («Si responde «X» → pasa a tu equipo después de pedir los datos») y el aviso «pasa a una persona sin pedir datos» desaparece. Cambiar el destino de esa respuesta desmarca la casilla. Detalle: [`../qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md`](../qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §8.
+12. **«Datos generales para pasar al equipo»** (2026-11-19): esas respuestas no usan los datos generales de la agenda sino una selección propia sobre los mismos datos. Se elige en «Elegir datos para el equipo» (en el resumen y en el paso de datos de la respuesta), una lista de casillas con «Agregar» para un dato que solo necesita el equipo. Con esa selección, el diálogo de la agenda se llama «Datos generales para agendar», y apagar ahí un dato que también usa el equipo lo deja solo del equipo. En el paso de datos de una respuesta, un dato general de la otra etapa se ve apagado con dónde agregarlo. Avisos: una respuesta que pasa al equipo sin ningún dato elegido, y datos solo del equipo que ninguna respuesta usa.
 
 ## 2. Modelo de datos
 
 - **Una sola tabla**: `bre.lead_capture_fields`, una fila por dato. General = habilitado y sin condición.
+- **Dónde se pide un dato general**: `general_scope` (`all` | `booking` | `handoff`, migración `20261119130000_lead_field_general_scope.sql`), con CHECK: solo un dato sin condición que se pide al agendar puede ser distinto de `all`. `validateLeadFieldsPayload` lo normaliza (correo y ciudad en reuniones nunca `handoff`; sin opción que pida datos antes de pasar al equipo, un dato `handoff` se apaga) y, si una pestaña vieja manda los datos sin la clave, conserva el valor guardado (`loadStoredLeadFieldScopes`, leído antes del borrado en los cuatro guardados).
 - **Dato de ruta**: columna nueva `condition_exit_refs jsonb` (migración `20261026120000_lead_field_exit_conditions.sql`): lista de salidas `{questionKey, exit: "option"|"completion"|"fallback", optionKey}` por **claves estables** (`node_key`/`option_key`), nunca por texto, ids ni número P1..Pn. CHECK: no convive con la condición antigua y exige `capture_timing = 'when_scheduling'`.
 - **Condición antigua** (`condition_capture_variable` + `condition_values`, 2026-10-22) se sigue leyendo y evaluando igual, para siempre: la usan los snapshots publicados y las solicitudes abiertas. Solo se convierte a salidas cuando el negocio **edita ese dato** en el editor nuevo (todas las opciones que capturan ese valor; prueba de equivalencia en `tests/domain/qualifyingFlow.test.mjs`). Abrir y guardar sin tocar no reescribe nada.
 - **`required` es por dato** (igual en todas las rutas donde se pide). No hay «obligatorio por ruta»: no hubo un caso real que lo pidiera.

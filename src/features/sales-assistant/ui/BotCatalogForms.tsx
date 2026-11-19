@@ -10,6 +10,7 @@ import type { QuestionEditFrame } from '@/domain/bre/qualifyingFlow';
 import {
     enforceMeetingRequiredLeadFields,
     normalizeLeadCaptureFieldsForUi,
+    normalizeLeadFieldScopesForTree,
     restoreArchivedLeadFieldConditions,
     validateLeadCaptureFields,
     type LeadCaptureField,
@@ -172,7 +173,7 @@ export const QualifyingForm = ({ settings, saving, onSave }: ModuleFormProps) =>
         if (nextErrors.length === 0) {
             onSave('qualifying_flow', {
                 qualifying: tree,
-                fields: normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(fields, objective)),
+                fields: normalizeLeadFieldScopesForTree(normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(fields, objective)), tree),
             });
         }
     };

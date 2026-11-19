@@ -14,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { type BreLeadCaptureFieldV1, type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { DEFAULT_LEAD_FIELDS, enforceMeetingRequiredLeadFields, normalizeLeadCaptureFieldsForUi, restoreArchivedLeadFieldConditions, validateLeadCaptureFields } from "@/features/onboarding-bre/model/onboardingBreModel";
+import { normalizeLeadFieldScopesForTree } from "@/domain/bre/leadCaptureFields";
 import { buildQualifyingRecommendation, treeFromQualifyingRecommendation } from "@/features/onboarding-bre/model/qualifyingRecommendations";
 import { projectKey, LoadingOverlay, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
@@ -164,7 +165,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
         // archivado y los datos se eligen en «Datos que pedirá».
         mutationFn: () => tree.config.enabled
             ? onboardingBreApiClient.saveQualifyingFlow(project.id, tree,
-                normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(fields, objective)))
+                normalizeLeadFieldScopesForTree(normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(fields, objective)), tree))
             : onboardingBreApiClient.saveQualifyingTree(project.id, tree),
         onSuccess: (updated) => {
             draft.markSaved();

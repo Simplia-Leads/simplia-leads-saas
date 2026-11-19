@@ -6,7 +6,8 @@
  * (`src/shared/ui/qualifying-flow/`). Antes estaban en el modelo del
  * onboarding, que los sigue re-exportando con los mismos nombres.
  */
-import { hasLeadFieldCondition, leadFieldConditionOptions, normalizeLeadFieldExitRefs, pruneLeadFieldExitRefs, type LeadFieldExitRef } from "./leadFieldConditions";
+import { hasLeadFieldCondition, leadFieldConditionOptions, leadFieldGeneralScope, normalizeLeadFieldExitRefs, pruneLeadFieldExitRefs, type LeadFieldExitRef, type LeadFieldGeneralScope } from "./leadFieldConditions";
+import { treeCollectsDataBeforeHandoff } from "./qualifyingFlow";
 import type { QualifyingCaptureVariable, QualifyingTree } from "./qualifyingTree";
 
 export type LeadFieldKey = "full_name" | "phone" | "email" | "national_id" | "age" | "city" | "custom";
@@ -29,6 +30,8 @@ export interface LeadCaptureField {
     conditionValues?: string[];
     /** Datos de ruta (2026-10-26): se piden solo si el lead pasó por una de estas salidas. */
     conditionExitRefs?: LeadFieldExitRef[];
+    /** Dato general (2026-11-19): en la agenda y antes de pasar al equipo (`all`), o solo en una de las dos. */
+    generalScope?: LeadFieldGeneralScope;
 }
 
 /** Árbol y datos de ruta guardados al desactivar las preguntas, para poder restaurarlos. */
@@ -36,7 +39,7 @@ export interface QualifyingArchive {
     archivedAt: string;
     tree: QualifyingTree;
     fieldConditions: Array<Pick<LeadCaptureField,
-        "fieldKey" | "customKey" | "required" | "conditionCaptureVariable" | "conditionValues" | "conditionExitRefs">>;
+        "fieldKey" | "customKey" | "required" | "conditionCaptureVariable" | "conditionValues" | "conditionExitRefs" | "generalScope">>;
 }
 
 // Reuniones (Google Meet) necesita sí o sí correo (para la invitación) y
@@ -55,16 +58,21 @@ export const enforceMeetingRequiredLeadFields = <F extends LeadCaptureField>(
 ): F[] =>
     fields.map((field) => (
         isMeetingRequiredLeadField(field.fieldKey, objective)
-            ? { ...field, enabled: true, required: true, conditionCaptureVariable: null, conditionValues: [], conditionExitRefs: [] }
+            // La invitación los necesita: nunca quedan fuera de la agenda (sí pueden quedar fuera del equipo).
+            ? { ...field, enabled: true, required: true, conditionCaptureVariable: null, conditionValues: [], conditionExitRefs: [],
+                generalScope: field.generalScope === "booking" ? "booking" : "all" }
             : field
     ));
 
 export const normalizeLeadCaptureFieldLabel = <F extends LeadCaptureField>(field: F): F => {
     const conditionExitRefs = field.enabled ? normalizeLeadFieldExitRefs(field.conditionExitRefs) : [];
     const conditioned = Boolean(field.conditionCaptureVariable) || conditionExitRefs.length > 0;
+    const captureTiming: LeadFieldCaptureTiming = field.enabled && !conditioned && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" ? "conversation_start" : "when_scheduling";
     return {
         ...field,
-        captureTiming: field.enabled && !conditioned && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" ? "conversation_start" : "when_scheduling",
+        captureTiming,
+        // Solo un dato general que se pide al agendar tiene alcance (igual que validateLeadFieldsPayload).
+        generalScope: field.enabled && !conditioned && captureTiming === "when_scheduling" ? leadFieldGeneralScope(field) : "all",
         blocksEarlyFlow: Boolean(field.enabled && !conditioned && field.required && ["full_name", "national_id"].includes(field.fieldKey) && field.captureTiming === "conversation_start" && field.blocksEarlyFlow),
         // La regla nueva (salidas) excluye a la antigua (valor capturado), igual que en el servidor.
         conditionCaptureVariable: field.enabled && !conditionExitRefs.length && field.conditionCaptureVariable && field.conditionValues?.some((value) => value.trim())
@@ -131,8 +139,24 @@ export const newCustomLeadField = (fields: Array<Pick<LeadCaptureField, "customK
     fieldKey: "custom", customKey: nextCustomLeadFieldKey(fields),
     label, enabled, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false,
     valueType: "text", choiceOptions: [], isSensitive: false,
-    conditionCaptureVariable: null, conditionValues: [], conditionExitRefs: [],
+    conditionCaptureVariable: null, conditionValues: [], conditionExitRefs: [], generalScope: "all",
 });
+
+/**
+ * Espejo de validateLeadFieldsPayload al guardar: sin ninguna opción que pida datos antes de pasar al equipo, el
+ * alcance no existe. Un dato que solo era del equipo se apaga (su definición se conserva) y uno solo de la agenda
+ * vuelve a «todos».
+ */
+export const normalizeLeadFieldScopesForTree = <F extends LeadCaptureField>(fields: F[], tree: QualifyingTree | null | undefined): F[] => {
+    if (treeCollectsDataBeforeHandoff(tree)) return fields;
+    return fields.map((field) => {
+        const scope = leadFieldGeneralScope(field);
+        if (scope === "all") return field;
+        return scope === "handoff" && field.enabled && !hasLeadFieldCondition(field)
+            ? { ...field, enabled: false, required: false, generalScope: "all" }
+            : { ...field, generalScope: "all" };
+    });
+};
 
 /**
  * Devuelve las condiciones archivadas al desactivar las preguntas a los datos
@@ -146,6 +170,18 @@ export const restoreArchivedLeadFieldConditions = <F extends LeadCaptureField>(
     const saved = archive.fieldConditions.find((item) => item.fieldKey === field.fieldKey
         && (field.fieldKey !== "custom" || item.customKey === field.customKey));
     if (!saved) return field;
+    const savedScope = leadFieldGeneralScope(saved);
+    const savedRoute = normalizeLeadFieldExitRefs(saved.conditionExitRefs).length > 0 || Boolean(saved.conditionCaptureVariable);
+    if (!savedRoute) {
+        // «Datos generales para pasar al equipo»: el alcance vuelve si nadie cambió el dato después de archivar.
+        if (savedScope === "handoff" && !field.enabled) {
+            return normalizeLeadCaptureFieldLabel({ ...field, enabled: true, required: Boolean(saved.required), captureTiming: "when_scheduling", blocksEarlyFlow: false, generalScope: "handoff" });
+        }
+        if (savedScope === "booking" && field.enabled && !hasLeadFieldCondition(field) && leadFieldGeneralScope(field) === "all") {
+            return normalizeLeadCaptureFieldLabel({ ...field, generalScope: "booking" });
+        }
+        return field;
+    }
     if (field.enabled && !hasLeadFieldCondition(field)) return field;
     return normalizeLeadCaptureFieldLabel({
         ...field,

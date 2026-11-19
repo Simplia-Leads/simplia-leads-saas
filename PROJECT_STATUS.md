@@ -22,7 +22,7 @@ Cómo está hoy el producto y dónde está el detalle de cada cosa. Comprobado c
     - «Otras formas de decirlo» en cada opción del árbol;
     - «Pedir los datos en varios mensajes», en Ajustes → Datos del lead (desde el 2026-11-19, solo un interruptor; el reparto lo decide el código);
     - «Ofrecer contacto con un asesor sin agendar», en Ajustes → Agenda;
-    - «Pedir datos antes de pasar al equipo», en cada respuesta que pasa a una persona. No se cobra como SQL, por decisión del dueño.
+    - «Pedir datos antes de pasar al equipo», en cada respuesta que pasa a una persona. No se cobra como SQL, por decisión del dueño. Desde el 2026-11-19 usa su propia selección, «Datos generales para pasar al equipo» (`general_scope`); los negocios existentes quedaron en `all`, así que nada cambió hasta que la editen.
   - **Probado en vivo el 2026-11-19** en Prodeseg Test, con la configuración de PRODESEG copiada: 10/10 turnos ([reporte](docs/qa/REPORTE_QA_PLAN6_PRODESEG_TEST_2026-11-19.md)). El mismo día se encendieron en PRODESEG real, a pedido del dueño, como pasaron la prueba: **v5 publicada**, que frente a la v4 solo cambia `runtime_rules`.
 - **La batería `run-bot-suite.mjs` no llega al asistente (visto el 2026-11-19):** su conductor llama directo a n8n sin token `?integration=`, sin firma y sin id de entrega, y n8n lo descarta. Mientras tanto, la prueba en vivo se hace con el arnés del widget. Falta repararla para que entre por el widget ([detalle](docs/qa/BATERIA_CONVERSACIONAL.md)).
 - **Fase 2 de «varios mensajes» (pendiente):** borrar las columnas obsoletas `bre.qualifying_config.second_message_lead` y `lead_message_groups`, ya vacías desde la migración `20261119120000`. Hay que hacerlo en otra migración, después de que las funciones desplegadas dejen de nombrarlas.
@@ -370,6 +370,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |
 | LinkedIn como fuente | «Próximamente» en el onboarding | — |
 | Video de 1 minuto | En la pantalla inicial del onboarding. Todavía no existe | [rediseño](docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md) |
+| Opciones de conversación, Plan 7 (pasos 4 a 7) | Hechos: sinónimos claros, reparto automático en varios mensajes y datos propios para pasar al equipo. Faltan: «Ofrecer contacto con un asesor sin agendar» con momento recomendado, ejemplos de qué lo activa y vista previa con la conversación del negocio; el subpaso «Cómo conversa el asistente» en el onboarding (`save_conversation_options`); la QA en vivo en Prodeseg Test; y la fase 2 de las columnas obsoletas | [manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §8 y §18 |
 | Cobro de SQL por eventos | El motor ya está en `enforce` para todos, PRODESEG incluido. Falta decidir el corte de facturación: `qualification_billing_cutovers` no tiene filas, así que el cobro sigue por etiquetas | [ROLLOUT](docs/qualification/ROLLOUT.md) |
 
 ### Integraciones y bot

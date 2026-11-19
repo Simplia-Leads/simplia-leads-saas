@@ -22,7 +22,16 @@ export type QualifyingPathStep = {
     optionKeys: string[];
 };
 
+/**
+ * Where a general field (no route condition, asked at booking) is asked (2026-11-19): at booking and before
+ * handing off to the team (`all`, the default), only at booking, or only before handing off. Route data and
+ * fields asked at the start of the conversation are always `all`.
+ */
+export type LeadFieldGeneralScope = "all" | "booking" | "handoff";
+
 export interface LeadFieldCondition {
+    /** «Datos generales para pasar al equipo»: only meaningful without a route condition. */
+    generalScope?: LeadFieldGeneralScope | null;
     /** Legacy (2026-10-22): ask only when a captured value matches. Kept for published snapshots. */
     conditionCaptureVariable?: QualifyingCaptureVariable | null;
     conditionValues?: string[];
@@ -83,6 +92,27 @@ export const normalizeLeadFieldExitRefs = (value: unknown): LeadFieldExitRef[] =
 export const hasLeadFieldCondition = (field: LeadFieldCondition): boolean =>
     normalizeLeadFieldExitRefs(field.conditionExitRefs).length > 0
     || (Boolean(field.conditionCaptureVariable) && (field.conditionValues || []).some((value) => String(value).trim()));
+
+/** Unknown or missing values count as `all`, like `qualification_field_condition_matches` in SQL. */
+export const leadFieldGeneralScope = (field: Pick<LeadFieldCondition, "generalScope">): LeadFieldGeneralScope =>
+    field.generalScope === "booking" || field.generalScope === "handoff" ? field.generalScope : "all";
+
+/**
+ * Whether the assistant asks a field in the current stage. Route data follows its route; general data follows
+ * the stage: the agenda, or the data an option asks before handing off to the team (`handoffAfterData`).
+ * `leadFieldConditionMatches` stays route-only on purpose: forgetting the values of an abandoned route and
+ * carrying data to a second booking must not depend on the stage.
+ */
+export const leadFieldApplies = (
+    field: LeadFieldCondition,
+    captures: Record<string, unknown> | null | undefined,
+    path?: QualifyingPathStep[] | null,
+    handoffAfterData = false,
+): boolean => {
+    if (hasLeadFieldCondition(field)) return leadFieldConditionMatches(field, captures, path);
+    const scope = leadFieldGeneralScope(field);
+    return scope === "all" || (scope === "handoff") === handoffAfterData;
+};
 
 export const leadFieldConditionOptions = (tree: QualifyingTree | null | undefined): LeadFieldConditionOption[] => {
     if (!tree?.config.enabled) return [];

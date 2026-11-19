@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.7 |
-| **Fecha** | 2026-11-06 |
+| **Versión** | 1.8 |
+| **Fecha** | 2026-11-19 |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
 
@@ -268,16 +268,32 @@ su zona horaria.
   en el editor de preguntas, onboarding y Ajustes; apagada por defecto). Nació del pedido de PRODESEG de que
   la rama de asesoría no derive sin datos.
   - Al elegir esa opción, el motor deja la solicitud en la etapa de datos con `state.handoffAfterData`.
-    Pide los datos generales y los ligados a esa salida, que el negocio marca en el paso de datos de la
-    pregunta (`condition_exit_refs`). Con los datos completos deriva (`configured_option`) en vez de ofrecer
-    horarios, y el correo al equipo dice «Eligió una respuesta del filtro que pasa al equipo y dejó sus datos».
+    Pide los **«Datos generales para pasar al equipo»** y los extras de esa salida, que el negocio marca en el
+    paso de datos de la pregunta (`condition_exit_refs`). Con los datos completos deriva (`configured_option`)
+    en vez de ofrecer horarios, y el correo al equipo dice «Eligió una respuesta del filtro que pasa al equipo y
+    dejó sus datos».
+  - **La selección del equipo es propia** (2026-11-19, pedido del dueño). Los datos se definen una sola vez y
+    cada dato general guarda dónde se pide en `bre.lead_capture_fields.general_scope`: `all` (agenda y
+    equipo, el valor de siempre, así que sin tocar nada todo sigue igual), `booking` (solo agenda) o
+    `handoff` (solo antes de pasar al equipo). Lo decide `leadFieldApplies` (`_shared/lead-field-conditions.ts`
+    y su espejo) y, en SQL, `qualification_field_condition_matches`. Antes de pasar al equipo no se exigen
+    correo y ciudad en reuniones (no hay invitación): solo lo que elija el negocio. Al agendar siguen siendo
+    obligatorios y no pueden quedar solo «del equipo».
+  - Límites: un dato general de la agenda no puede ser extra de una sola respuesta que pasa al equipo (se
+    agrega a la selección del equipo), y «Obligatorio» es uno por dato, igual en las dos etapas. Sin ninguna
+    opción que pida datos antes de pasar al equipo el alcance no existe: al guardar, un dato solo del equipo se
+    apaga (su definición se conserva) y uno solo de la agenda vuelve a `all`. Desactivar las preguntas lo
+    guarda en el archivo y «Restaurar mis preguntas» lo devuelve. Cambiar de ruta nunca olvida un dato general
+    (`forgetAbandonedRouteValues` usa la regla de ruta, no la de etapa).
   - **No se cobra como SQL** (decisión del dueño): el runtime no registra `qualified_branch` y n8n etiqueta
     `tiene_dudas`, no `interesado` (`N8N_WORKFLOW.md` §81). Si en ese tramo pide una persona, la marca se quita
     y sí es SQL, como siempre. Tampoco se le ofrece «contacto sin agendar»: ya va al equipo.
   - Transición propia: «Perfecto. Para que un asesor de nuestro equipo le contacte, necesito algunos datos.»
   - Código: `terminal`/`transition` en `_shared/qualifying-runtime.ts` (y su espejo), `handoffAfterData` en
-    `qualification-runtime-api`, columna `bre.qualifying_options.collect_data_before_handoff`. Pruebas:
-    `tests/features/handoffAfterData.test.mjs` y la rama de asesoría de PRODESEG en `goldens.test.mjs`.
+    `qualification-runtime-api`, columnas `bre.qualifying_options.collect_data_before_handoff` y
+    `bre.lead_capture_fields.general_scope` (migración `20261119130000`). Pruebas:
+    `tests/features/handoffAfterData.test.mjs`, `tests/features/leadFieldGeneralScope.test.mjs` y la rama de
+    asesoría de PRODESEG en `goldens.test.mjs` (grupo reducido, dato solo del equipo, correo conservado).
 - **Se le dice que puede:** el aviso agrega «Si prefiere agendar ahora mismo, dígamelo y seguimos
   por aquí» solo si es cierto. Detalle en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 - **Una opción que descarta tampoco es el final:** puede elegir otra. Si ninguna lleva a agendar,

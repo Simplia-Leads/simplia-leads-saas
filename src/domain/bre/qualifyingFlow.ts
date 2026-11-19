@@ -14,6 +14,7 @@ import {
     hasLeadFieldCondition,
     leadFieldConditionMatches,
     leadFieldExitRefId,
+    leadFieldGeneralScope,
     listQualifyingExitRefs,
     normalizeLeadConditionValue,
     normalizeLeadFieldExitRefs,
@@ -144,8 +145,72 @@ export const dataExitsOfQuestion = (tree: QualifyingTree, questionKey: string): 
     listQualifyingExits(tree).filter((exit) => exit.questionKey === questionKey
         && (isAgendaExit(exit) || collectsDataBeforeHandoff(tree, exit.ref)));
 
-export const generalLeadFields = <F extends FlowLeadField>(fields: F[]): F[] =>
-    fields.filter((field) => field.enabled && !hasLeadFieldCondition(field));
+/** Dónde se usan los datos generales: al agendar o antes de pasar al equipo («Pedir datos antes de pasar al equipo»). */
+export type GeneralLeadFieldsStage = "booking" | "handoff";
+
+/** ¿Alguna opción pide datos antes de pasar al equipo? Espejo de `treeCollectsDataBeforeHandoff` en onboarding-bre-api. */
+export const treeCollectsDataBeforeHandoff = (tree: QualifyingTree | null | undefined): boolean =>
+    Boolean(tree?.config.enabled) && (tree?.questions ?? []).some((question) => question.options.some((option) =>
+        option.outcome === "handoff" && option.collectDataBeforeHandoff === true));
+
+const generalFor = (field: FlowLeadField, stage: GeneralLeadFieldsStage): boolean => {
+    const scope = leadFieldGeneralScope(field);
+    return scope === "all" || scope === stage;
+};
+
+/** Datos generales de una etapa (2026-11-19): los de la agenda y los de pasar al equipo se eligen por separado. */
+export const generalLeadFields = <F extends FlowLeadField>(fields: F[], stage: GeneralLeadFieldsStage = "booking"): F[] =>
+    fields.filter((field) => field.enabled && !hasLeadFieldCondition(field) && generalFor(field, stage));
+
+const asGeneral = <F extends FlowLeadField>(field: F, generalScope: "all" | GeneralLeadFieldsStage): F => ({
+    ...field,
+    enabled: true,
+    generalScope,
+    conditionCaptureVariable: null,
+    conditionValues: [],
+    conditionExitRefs: [],
+});
+
+const switchedOff = <F extends FlowLeadField>(field: F): F => ({
+    ...field, enabled: false, required: false, generalScope: "all", captureTiming: "when_scheduling", blocksEarlyFlow: false,
+});
+
+/**
+ * «Datos generales para pasar al equipo»: marca o desmarca un dato general en la selección del equipo sin tocar
+ * la de la agenda. Un dato de ruta no se toca (se elige por respuesta) y uno del inicio de la conversación se
+ * pide a todos.
+ */
+export const setHandoffGeneral = <F extends FlowLeadField>(fields: F[], identity: string, on: boolean): F[] =>
+    fields.map((field) => {
+        if (leadFieldIdentity(field) !== identity) return field;
+        if (field.enabled && (hasLeadFieldCondition(field) || field.captureTiming === "conversation_start")) return field;
+        const scope = leadFieldGeneralScope(field);
+        if (on) {
+            if (!field.enabled) return asGeneral({ ...field, required: false, captureTiming: "when_scheduling", blocksEarlyFlow: false }, "handoff");
+            return scope === "booking" ? { ...field, generalScope: "all" } : field;
+        }
+        if (!field.enabled) return field;
+        if (scope === "handoff") return switchedOff(field);
+        return scope === "all" ? { ...field, generalScope: "booking" } : field;
+    });
+
+/**
+ * Lo mismo para la agenda. Sin ninguna opción que pida datos antes de pasar al equipo no hay segunda selección:
+ * encender o apagar es lo de siempre. Con ella, apagar un dato que también usa el equipo lo deja solo del equipo.
+ */
+export const setBookingGeneral = <F extends FlowLeadField>(fields: F[], identity: string, on: boolean, handoffExists: boolean): F[] =>
+    fields.map((field) => {
+        if (leadFieldIdentity(field) !== identity) return field;
+        if (field.enabled && hasLeadFieldCondition(field)) return field;
+        const scope = leadFieldGeneralScope(field);
+        if (on) {
+            if (!field.enabled) return asGeneral(field, handoffExists ? "booking" : "all");
+            return scope === "handoff" ? { ...field, generalScope: "all" } : field;
+        }
+        if (!field.enabled) return field;
+        if (handoffExists && scope === "all" && field.captureTiming !== "conversation_start") return { ...field, generalScope: "handoff" };
+        return switchedOff(field);
+    });
 
 /**
  * Caminos desde P1 hasta (e incluyendo) una salida. Simula lo que el runtime
@@ -203,7 +268,7 @@ export const leadFieldsForExit = <F extends FlowLeadField>(
     fields: F[],
     exit: LeadFieldExitRef,
 ): ExitLeadFields<F> => {
-    const general = generalLeadFields(fields);
+    const general = generalLeadFields(fields, collectsDataBeforeHandoff(tree, exit) ? "handoff" : "booking");
     const paths = pathsToExit(tree, exit);
     const route: F[] = [];
     const varies: F[] = [];
@@ -252,6 +317,7 @@ const withRefs = <F extends FlowLeadField>(field: F, refs: LeadFieldExitRef[]): 
     conditionCaptureVariable: null,
     conditionValues: [],
     conditionExitRefs: refs,
+    generalScope: "all",
     enabled: refs.length > 0,
     required: refs.length > 0 ? field.required : false,
     captureTiming: "when_scheduling",

@@ -16,7 +16,7 @@ const engine = shared('qualifying-runtime');
 const policy = shared('qualification-turn-policy');
 const intent = shared('qualification-intent');
 const visitor = shared('visitor-message');
-const { hasLeadFieldCondition, leadFieldConditionMatches } = shared('lead-field-conditions');
+const { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches } = shared('lead-field-conditions');
 const grouping = shared('lead-field-grouping');
 const contact = shared('contact-offer');
 
@@ -104,8 +104,9 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
     // Mismo reparto que leadFieldProgress del runtime: con «Pedir los datos en varios mensajes», la primera
     // tanda pendiente (leadMessageChunks). `remainingFields` es todo lo que falta, para las pruebas.
     const dataStep = () => {
+        // «Datos generales para pasar al equipo» (2026-11-19): la etapa decide qué datos generales se piden.
         const pending = (fixture.leadFields ?? []).filter((field) => field.enabled === true
-            && leadFieldConditionMatches(field, request.state?.captures, request.state?.path)
+            && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true)
             && !values.has(fieldKey(field)));
         const chunks = grouping.splitsLeadRequest(tree.config)
             ? grouping.leadMessageChunks(pending.filter((field) => field.valueType !== 'file'), true, (field) => hasLeadFieldCondition(field))
@@ -136,6 +137,12 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
     };
     const respond = (decision, turn, routeChangedTo) => {
         commit(decision.state, decision.action, decision.selectedOptionKeys);
+        // forgetAbandonedRouteValues del runtime: solo los datos de la ruta que dejó (nunca por etapa).
+        if (routeChangedTo) {
+            for (const field of fixture.leadFields ?? []) {
+                if (!leadFieldConditionMatches(field, request.state?.captures, request.state?.path)) values.delete(fieldKey(field));
+            }
+        }
         if (decision.action === 'qualified' || decision.action === 'bypass') {
             return { ...presentData(), transition: !routeChangedTo, routeChangedTo };
         }

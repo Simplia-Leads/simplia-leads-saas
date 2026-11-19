@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.2 |
-| **Fecha** | 2026-11-05 |
+| **Versión** | 1.3 |
+| **Fecha** | 2026-11-19 |
 | **Alcance** | Todos los negocios, citas y reuniones. Motor de calificación y nodos directos de n8n |
 | **Dónde se comprueba** | `tests/conversation/matrix.test.mjs`, dentro de `npm run check`. Sin modelo y sin costo |
 | **Relacionado** | [Manual del asistente](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) · [Contrato conversacional](../qa/CONTRATO_CONVERSACIONAL.md) · `N8N_WORKFLOW.md` §79 |
@@ -140,7 +140,7 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 
 - Si la pide, en cualquier etapa. Una frase («quiero hablar con alguien») o la palabra sola («persona»).
 - Si acepta la oferta, y solo en el mensaje siguiente a esa oferta. Un «sí» más adelante ya contesta otra cosa.
-- Si eligió una opción configurada para derivar. **Si esa opción tiene «Pedir datos antes de pasar al equipo»,** primero pide los datos y después deriva; no se cobra como SQL salvo que pida una persona (manual, §8).
+- Si eligió una opción configurada para derivar. **Si esa opción tiene «Pedir datos antes de pasar al equipo»,** primero pide los «Datos generales para pasar al equipo» (una selección propia, sin correo ni ciudad forzados) y los extras de esa respuesta, y después deriva; no se cobra como SQL salvo que pida una persona (manual, §8).
 - **Con «Ofrecer contacto con un asesor sin agendar» encendida** (opción del negocio), mientras se piden los datos o se elige la hora: «solo envíeme la cotización», «sin agendar», «que me contacten». Un «sí» suelto no cuenta. Detalle en el manual, §8.
 - Tras dos respuestas sin relación, cuando el negocio no configuró otro destino. **Si lo configuró, se respeta:** seguir con otra pregunta, calificar o descartar. Una pregunta bloqueante nunca se salta. Hasta el 2026-11-05 este ajuste no se aplicaba y siempre derivaba.
 

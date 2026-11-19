@@ -9,6 +9,7 @@ import {
     listQualifyingExits,
     questionLocalErrors,
     type FlowDestination,
+    type GeneralLeadFieldsStage,
     type QuestionEditFrame,
 } from "@/domain/bre/qualifyingFlow";
 import {
@@ -94,7 +95,7 @@ export const QuestionWizard = ({
     onCreateChild: (origin: LeadFieldExitRef) => void;
     onFinish: () => void;
     onCancel: () => void;
-    onOpenGeneral: () => void;
+    onOpenGeneral: (mode?: GeneralLeadFieldsStage) => void;
 }) => {
     const frame = stack[stack.length - 1];
     const question = tree.questions.find((item) => item.nodeKey === frame.questionKey);

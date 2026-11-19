@@ -15,7 +15,7 @@ import {
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
 import { QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
-import { hasLeadFieldCondition, leadFieldConditionMatches, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
+import { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
 import { acceptsContactOffer, contactOfferSettings } from "../_shared/contact-offer.ts";
 import {
     AFTER_CAPTURE_LEAD, LEAD_EXTRACTION_SYSTEM, LEAD_FIELD_LABEL_MAX, LEAD_FIELD_VALUE_MAX, buildLeadExtractionUserContent,
@@ -421,10 +421,13 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             if (error) throw error;
             const received = new Set((data || []).map((row: { field_key: string }) => row.field_key));
             const fields = (request.lead_fields_snapshot || []) as LeadField[];
+            // «Datos generales para pasar al equipo» (2026-11-19): antes de derivar solo se piden los que eligió el
+            // negocio (general_scope); correo y ciudad se fuerzan solo para la invitación, que ahí no existe.
+            const toTeam = request.state?.handoffAfterData === true;
             const enabled = fields.filter((field) => field.enabled === true
-                && leadFieldConditionMatches(field, request.state?.captures, request.state?.path));
+                && leadFieldApplies(field, request.state?.captures, request.state?.path, toTeam));
             const required = enabled.filter((field) => field.required === true);
-            if (request.objective === "meetings") {
+            if (request.objective === "meetings" && !toTeam) {
                 for (const key of ["email", "city"]) {
                     if (!required.some((field) => leadFieldKey(field) === key)) {
                         const field = enabled.find((item) => leadFieldKey(item) === key);
@@ -460,7 +463,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const skipped = new Set(request.early_skipped_fields || []);
             const fields = (request.lead_fields_snapshot || []) as LeadField[];
             return fields.find((field) => field.enabled === true
-                && leadFieldConditionMatches(field, request.state?.captures, request.state?.path)
+                && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true)
                 && field.captureTiming === "conversation_start"
                 && !received.has(leadFieldKey(field) || "")
                 && !skipped.has(leadFieldKey(field) || "")) || null;
@@ -1510,7 +1513,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         const phoneCandidate = phoneCandidates(message).find((candidate) => normalizePhone(candidate, country)) || "";
                         const phoneField = ((request.lead_fields_snapshot || []) as LeadField[])
                             .find((field) => field.enabled === true
-                                && leadFieldConditionMatches(field, request.state?.captures, request.state?.path)
+                                && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true)
                                 && leadFieldKey(field) === "phone");
                         const strayPhone = !skip && phoneField && leadFieldKey(nextField) !== "phone"
                             && !received.has("phone") && phoneCandidate && !/@/.test(message)
@@ -1639,7 +1642,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const field = request.lead_fields_snapshot.find((item) =>
                 (item.fieldKey === "custom" ? item.customKey : item.fieldKey) === fieldKey
                 && item.enabled === true && item.valueType === "file"
-                && leadFieldConditionMatches(item, request.state?.captures, request.state?.path));
+                && leadFieldApplies(item, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true));
             if (!field) return json({ error: "Campo de archivo no configurado." }, 400);
             const linkSecret = Deno.env.get("LEAD_FILE_LINK_SECRET") || "";
             if (!linkSecret) return json({ error: "Carga privada no configurada." }, 503);
@@ -1662,7 +1665,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const field = request.lead_fields_snapshot.find((item) => {
                 const key = item.fieldKey === "custom" ? item.customKey : item.fieldKey;
                 return key === fieldKey && item.enabled === true
-                    && leadFieldConditionMatches(item, request.state?.captures, request.state?.path);
+                    && leadFieldApplies(item, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true);
             });
             if (!field || field.valueType === "file") return json({ error: "Campo no configurado para texto." }, 400);
             if (fieldKey === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {

@@ -604,6 +604,7 @@ export type Database = {
           display_order: number
           enabled: boolean
           field_key: string
+          general_scope: string
           id: string
           is_sensitive: boolean
           label: string
@@ -626,6 +627,7 @@ export type Database = {
           display_order?: number
           enabled?: boolean
           field_key: string
+          general_scope?: string
           id?: string
           is_sensitive?: boolean
           label: string
@@ -648,6 +650,7 @@ export type Database = {
           display_order?: number
           enabled?: boolean
           field_key?: string
+          general_scope?: string
           id?: string
           is_sensitive?: boolean
           label?: string

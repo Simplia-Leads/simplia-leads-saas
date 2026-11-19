@@ -64,6 +64,8 @@ export interface BotLeadField {
     conditionValues?: string[];
     /** Datos de ruta (2026-10-26): se eligen en el editor de preguntas; aquí se conservan al guardar. */
     conditionExitRefs?: import("@/domain/bre/leadFieldConditions").LeadFieldExitRef[];
+    /** «Datos generales para pasar al equipo» (2026-11-19): se elige en el editor de preguntas; aquí se conserva al guardar. */
+    generalScope?: import("@/domain/bre/leadFieldConditions").LeadFieldGeneralScope;
 }
 
 export interface BotLocation {

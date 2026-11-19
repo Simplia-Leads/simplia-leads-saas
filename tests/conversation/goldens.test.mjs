@@ -961,6 +961,66 @@ for (const flow of FLOWS) {
         assert.equal((await direct.send('Seguro Vehicular')).action, 'handoff', 'sin la casilla, deriva directo como hoy');
     });
 
+    // «Datos generales para pasar al equipo» (2026-11-19): la selección del equipo es propia, no la de la agenda.
+    const withTeamData = (scopes) => {
+        const fixture = structuredClone(prodeseg);
+        for (const option of fixture.tree.questions.find((item) => item.nodeKey === 'seguro_asesoria').options) {
+            option.collectDataBeforeHandoff = true;
+        }
+        for (const field of fixture.leadFields) {
+            const key = field.fieldKey === 'custom' ? field.customKey : field.fieldKey;
+            if (scopes[key]) field.generalScope = scopes[key];
+        }
+        return fixture;
+    };
+
+    test(`${flow}: asesoría con un grupo reducido para el equipo no pide correo ni ciudad, y la agenda sí`, async () => {
+        const fixture = withTeamData({ email: 'booking', city: 'booking', national_id: 'booking' });
+        const advice = createConversation({ fixture, flow, model: models.undecided });
+        await advice.send('Quiero asesoría');
+        const data = await advice.send('Seguro Vehicular');
+        assert.equal(data.handoffAfterData, true);
+        assert.deepEqual(data.fields, ['full_name', 'phone'], 'solo lo elegido para pasar al equipo');
+        for (const key of data.fields) advice.values.set(key, 'dato');
+        const handoff = await advice.send('listo');
+        assert.equal(handoff.action, 'handoff');
+        assert.equal(handoff.handoffReason, 'configured_option');
+
+        const quote = createConversation({ fixture, flow, model: models.undecided });
+        await quote.send('Quiero una cotización');
+        const booking = await quote.send('Seguro Vehicular');
+        assert.equal(booking.handoffAfterData, undefined);
+        for (const key of ['full_name', 'email', 'city', 'national_id', 'placa_ramv_vehiculo']) {
+            assert(booking.remainingFields.includes(key), `la agenda sigue pidiendo ${key}`);
+        }
+    });
+
+    test(`${flow}: un dato solo del equipo no se pide al agendar`, async () => {
+        const fixture = withTeamData({});
+        fixture.leadFields.push({ fieldKey: 'custom', customKey: 'horario_llamada', label: 'Horario para llamarle',
+            enabled: true, required: false, captureTiming: 'when_scheduling', valueType: 'text', conditionExitRefs: [], generalScope: 'handoff' });
+        const quote = createConversation({ fixture, flow, model: models.undecided });
+        await quote.send('Quiero una cotización');
+        assert(!(await quote.send('Seguro Vehicular')).remainingFields.includes('horario_llamada'));
+        const advice = createConversation({ fixture, flow, model: models.undecided });
+        await advice.send('Quiero asesoría');
+        assert((await advice.send('Seguro Vehicular')).remainingFields.includes('horario_llamada'));
+    });
+
+    test(`${flow}: el correo dado en la cotización se conserva al pasar a asesoría, aunque el equipo no lo pida`, async () => {
+        const fixture = withTeamData({ email: 'booking', city: 'booking' });
+        const conversation = createConversation({ fixture, flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        await conversation.send('Seguro Vehicular');
+        conversation.values.set('email', 'cliente@example.com');
+        conversation.values.set('placa_ramv_vehiculo', 'PBA-1234');
+        const advice = await conversation.send('mejor quiero asesoría');
+        assert.equal(advice.handoffAfterData, true, '«Seguro Vehicular» ya estaba dicho y en asesoría pide los datos del equipo');
+        assert.equal(conversation.values.get('email'), 'cliente@example.com', 'un dato general no se olvida al cambiar de ruta');
+        assert(!conversation.values.has('placa_ramv_vehiculo'), 'el dato de la ruta abandonada sí se olvida');
+        assert(!advice.fields.includes('email'));
+    });
+
     test(`${flow}: PRODESEG conv. 19, «no quiero reunión» después de agendar no abre otra reserva`, async () => {
         const conversation = await toMedicalData(flow);
         conversation.book();

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Check, ChevronDown, Plus } from "lucide-react";
-import { hasLeadFieldCondition, leadFieldExitRefId } from "@/domain/bre/leadFieldConditions";
+import { hasLeadFieldCondition, leadFieldExitRefId, leadFieldGeneralScope } from "@/domain/bre/leadFieldConditions";
 import {
     exitRefsOfField,
     leadFieldIdentity,
     leadFieldsForExit,
     setLeadFieldOnExit,
+    treeCollectsDataBeforeHandoff,
+    type GeneralLeadFieldsStage,
     type QualifyingExit,
 } from "@/domain/bre/qualifyingFlow";
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
@@ -43,7 +45,7 @@ export const ExitLeadFieldsPanel = ({
     objective: LeadFieldObjective | null | undefined;
     defaultOpen?: boolean;
     onFieldsChange: (fields: LeadCaptureField[]) => void;
-    onEditGeneral: () => void;
+    onEditGeneral: (mode: GeneralLeadFieldsStage) => void;
 }) => {
     const [open, setOpen] = useState(defaultOpen);
     const [creating, setCreating] = useState(false);
@@ -83,6 +85,12 @@ export const ExitLeadFieldsPanel = ({
     const extraCount = data.route.length;
     // «Pedir datos antes de pasar al equipo» (2026-11-18): la salida no agenda, avisa al equipo.
     const toTeam = exit.destination.kind === "handoff";
+    // Desde el 2026-11-19 la agenda y el equipo tienen cada uno sus datos generales. Un dato general de la otra
+    // etapa no puede ser extra de esta respuesta: se muestra apagado, con dónde agregarlo.
+    const handoffExists = treeCollectsDataBeforeHandoff(tree);
+    const otherStageOnly = handoffExists ? fields.filter((field) => field.enabled && !hasLeadFieldCondition(field)
+        && leadFieldGeneralScope(field) === (toTeam ? "booking" : "handoff") && field.valueType !== "file") : [];
+    const generalTitle = toTeam ? "Datos generales para pasar al equipo" : handoffExists ? "Datos generales para agendar" : "Datos generales (todas las rutas)";
 
     return (
         <Collapsible open={open} onOpenChange={setOpen} className="rounded-2xl border border-emerald-200 bg-emerald-50/40">
@@ -99,14 +107,17 @@ export const ExitLeadFieldsPanel = ({
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-4 px-4 pb-4">
             <p className="text-xs leading-5 text-muted-foreground">
-                {toTeam ? "Antes de avisar a tu equipo, el asistente pedirá estos datos." : "Antes de confirmar, el asistente pedirá estos datos."}
-                {" "}Los generales ya se piden en todas las rutas.
+                {toTeam
+                    ? "Antes de avisar a tu equipo, el asistente pedirá estos datos. Los generales para pasar al equipo se piden en todas las respuestas que pasan al equipo pidiendo datos."
+                    : "Antes de confirmar, el asistente pedirá estos datos. Los generales ya se piden en todas las rutas que llegan a la agenda."}
             </p>
 
             <div className="rounded-xl border bg-white p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Datos generales (todas las rutas)</p>
-                    <Button type="button" variant="ghost" size="sm" className="min-h-9" onClick={onEditGeneral}>Editar generales</Button>
+                    <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">{generalTitle}</p>
+                    <Button type="button" variant="ghost" size="sm" className="min-h-9" onClick={() => onEditGeneral(toTeam ? "handoff" : "booking")}>
+                        {toTeam ? "Elegir datos para el equipo" : "Editar generales"}
+                    </Button>
                 </div>
                 <p className="mt-1 text-sm text-[#071D4F]">{data.general.length ? listNames(data.general).join(", ") : "Ninguno todavía"}</p>
             </div>
@@ -137,6 +148,19 @@ export const ExitLeadFieldsPanel = ({
                         );
                     })}
                 </div>
+                {otherStageOnly.map((field) => (
+                    <div key={`other-${leadFieldIdentity(field)}`} className="flex min-h-12 items-start gap-3 rounded-xl border border-dashed bg-muted/30 p-3 text-sm text-muted-foreground">
+                        <Checkbox checked={false} disabled aria-label={`${fieldName(field)}: no se pide en esta respuesta`} className="mt-0.5" />
+                        <span className="min-w-0 flex-1">
+                            <span className="block font-medium">{fieldName(field)}</span>
+                            <span className="block text-xs">
+                                {toTeam
+                                    ? "Solo se pide al agendar. Para pedirlo aquí, agrégalo a los datos generales para pasar al equipo."
+                                    : "Solo se pide antes de pasar al equipo. Para pedirlo aquí, agrégalo a los datos generales para agendar."}
+                            </span>
+                        </span>
+                    </div>
+                ))}
                 <Button type="button" variant="outline" className="min-h-11" onClick={() => setCreating(true)}>
                     <Plus className="mr-1 h-4 w-4" />Agregar otro dato
                 </Button>
@@ -204,7 +228,7 @@ export const ExitLeadFieldsPanel = ({
                 <Check className="mt-0.5 h-4 w-4 flex-none text-emerald-600" aria-hidden />
                 <p>
                     Cuando alguien llegue por «{exit.label}» le pediremos: <strong>{askedHere.length ? listNames(askedHere).join(", ") : "ningún dato"}</strong>.
-                    {objective === "meetings" && " Correo y ciudad siempre se piden para enviar la invitación."}
+                    {objective === "meetings" && !toTeam && " Correo y ciudad siempre se piden para enviar la invitación."}
                 </p>
             </div>
         </Collapsible>

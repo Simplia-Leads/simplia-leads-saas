@@ -38,8 +38,10 @@ import {
     hasLeadFieldCondition,
     leadFieldConditionOptions,
     leadFieldConditionSummary,
+    leadFieldGeneralScope,
     normalizeLeadFieldExitRefs,
     pruneLeadFieldExitRefs,
+    type LeadFieldGeneralScope,
 } from "../_shared/lead-field-conditions.ts";
 import {
     buildPaymentBlock,
@@ -579,8 +581,39 @@ const normalizeLeadFieldCaptureTiming = (field: any) =>
 const normalizeLeadFieldBlocksEarlyFlow = (field: any, required: boolean, captureTiming: string) =>
     Boolean(required && captureTiming === "conversation_start" && (field?.blocksEarlyFlow ?? field?.blocks_early_flow));
 
-const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?: QualifyingTree | null) => {
+/** `custom:<clave>` o la clave estándar: identifica un dato entre guardados. */
+const leadFieldScopeIdentity = (fieldKey: unknown, customKey: unknown): string =>
+    fieldKey === "custom" ? `custom:${String(customKey ?? "").trim()}` : String(fieldKey ?? "");
+
+type StoredLeadFieldScopes = Map<string, LeadFieldGeneralScope>;
+
+/**
+ * Los cuatro guardados de datos borran y reinsertan. Una pestaña abierta antes del 2026-11-19 manda los datos sin
+ * `generalScope`: se lee lo guardado antes del borrado para no perder «Datos generales para pasar al equipo».
+ */
+const loadStoredLeadFieldScopes = async (bre: any, projectId: string): Promise<StoredLeadFieldScopes> => {
+    const { data, error } = await bre.from("lead_capture_fields")
+        .select("field_key,custom_key,general_scope").eq("project_id", projectId);
+    if (error) throw error;
+    return new Map((data || []).map((row: any) => [
+        leadFieldScopeIdentity(row.field_key, row.custom_key),
+        leadFieldGeneralScope({ generalScope: row.general_scope }),
+    ]));
+};
+
+/** ¿Alguna opción pide datos antes de pasar al equipo? Sin ella, el alcance de un dato general no significa nada. */
+const treeCollectsDataBeforeHandoff = (tree?: QualifyingTree | null): boolean => Boolean(tree?.config.enabled)
+    && (tree?.questions || []).some((question) => question.options.some((option) =>
+        option.outcome === "handoff" && option.collectDataBeforeHandoff === true));
+
+const validateLeadFieldsPayload = (
+    fields: any[],
+    objective: string,
+    qualifying?: QualifyingTree | null,
+    storedScopes?: StoredLeadFieldScopes,
+) => {
     assert(Array.isArray(fields), "Los datos del lead son obligatorios.");
+    const collectsBeforeHandoff = treeCollectsDataBeforeHandoff(qualifying);
     const normalized = fields.map((field: any, index: number) => {
         const fieldKey = leadFieldKeys.has(field?.fieldKey) ? field.fieldKey : "custom";
         const label = normalizeLeadFieldLabel(fieldKey, field?.label);
@@ -615,6 +648,18 @@ const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?
                 option.captureVariable === conditionCaptureVariable && conditionValues.includes(option.value));
             assert(valid, `La condición de «${label}» ya no coincide con una respuesta de Preguntas filtro.`, 400);
         }
+        // «Datos generales para pasar al equipo» (2026-11-19): solo un dato general que se pide al agendar tiene
+        // alcance. En reuniones, correo y ciudad nunca quedan fuera de la agenda (la invitación los necesita).
+        const rawScope = field?.generalScope ?? field?.general_scope;
+        const requestedScope: LeadFieldGeneralScope = rawScope === undefined
+            ? storedScopes?.get(leadFieldScopeIdentity(fieldKey, customKey)) ?? "all"
+            : leadFieldGeneralScope({ generalScope: rawScope });
+        const isGeneral = enabled && captureTiming === "when_scheduling" && !conditionExitRefs.length && !conditionCaptureVariable;
+        const generalScope: LeadFieldGeneralScope = isGeneral && collectsBeforeHandoff
+            && !(isMeetingRequired && requestedScope === "handoff") ? requestedScope : "all";
+        // Sin ninguna opción que pida datos antes de pasar al equipo, un dato que solo era «del equipo» no se
+        // pediría nunca: queda desactivado y su definición se conserva para reutilizarlo.
+        const orphanHandoff = isGeneral && !collectsBeforeHandoff && requestedScope === "handoff" && !isMeetingRequired;
         const blocksEarlyFlow = normalizeLeadFieldBlocksEarlyFlow(field, required, captureTiming);
         const valueType = fieldKey === "custom" && ["text", "number"].includes(field?.valueType)
             ? field.valueType : fieldKey === "age" ? "number" : "text";
@@ -632,8 +677,8 @@ const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?
         return {
             fieldKey,
             label,
-            enabled,
-            required,
+            enabled: enabled && !orphanHandoff,
+            required: required && !orphanHandoff,
             captureTiming,
             blocksEarlyFlow,
             reason: String(field?.reason || "").trim() || null,
@@ -644,6 +689,7 @@ const validateLeadFieldsPayload = (fields: any[], objective: string, qualifying?
             conditionCaptureVariable,
             conditionValues: conditionCaptureVariable ? conditionValues : [],
             conditionExitRefs,
+            generalScope,
         };
     });
     const enabled = normalized.filter((field: any) => field.enabled);
@@ -671,6 +717,7 @@ const leadCaptureFieldRowToDto = (field: any) => {
         conditionCaptureVariable: field.condition_capture_variable || null,
         conditionValues: Array.isArray(field.condition_values) ? field.condition_values : [],
         conditionExitRefs: normalizeLeadFieldExitRefs(field.condition_exit_refs),
+        generalScope: leadFieldGeneralScope({ generalScope: field.general_scope }),
     };
 };
 
@@ -694,6 +741,7 @@ const leadFieldRowToPayload = (field: any) => ({
     conditionCaptureVariable: field.condition_capture_variable,
     conditionValues: field.condition_values || [],
     conditionExitRefs: normalizeLeadFieldExitRefs(field.condition_exit_refs),
+    generalScope: leadFieldGeneralScope({ generalScope: field.general_scope }),
 });
 
 /** Payload ya validado → fila a insertar (delete-then-insert con `display_order` = índice). */
@@ -714,6 +762,7 @@ const leadFieldToRow = (projectId: string, field: any, index: number, updatedBy:
     condition_capture_variable: field.conditionCaptureVariable,
     condition_values: field.conditionValues,
     condition_exit_refs: field.conditionExitRefs || [],
+    general_scope: leadFieldGeneralScope(field),
     updated_by: updatedBy,
 });
 
@@ -4519,7 +4568,9 @@ const buildOperationalAssets = (params: {
             .map((item: any) => `${item.day}: ${item.startTime}-${item.endTime}`)
             .join("\n");
     const enabledLeadFields = leadFieldsForObjective.filter((field: any) => field.enabled);
-    const unconditionalLeadFields = enabledLeadFields.filter((field: any) => !hasLeadFieldCondition(field));
+    // Un dato solo «para pasar al equipo» no se pide al agendar (2026-11-19).
+    const unconditionalLeadFields = enabledLeadFields.filter((field: any) => !hasLeadFieldCondition(field)
+        && leadFieldGeneralScope(field) !== "handoff");
     const requiredLeadFields = unconditionalLeadFields.filter((field: any) => field.required);
     const requiredLeadFieldLabels = requiredLeadFields.map((field: any) => leadFieldRequestLabel(field)).join(", ");
     const earlyLeadFields = unconditionalLeadFields.filter((field: any) => field.captureTiming === "conversation_start");
@@ -4534,7 +4585,10 @@ const buildOperationalAssets = (params: {
         .filter((field: any) => field.enabled)
         .map((field: any) => {
             const condition = leadFieldConditionSummary(field, qualifyingConditionOptions, qualifyingTree);
-            return `- ${leadFieldRequestLabel(field)}: ${field.required ? "obligatorio" : "opcional"}; captura: ${leadFieldCaptureTimingLabel(field)}; bloqueo: ${leadFieldBlockingLabel(field)}${condition ? `; pedir solo si ${condition}` : ""}`;
+            const scope = hasLeadFieldCondition(field) ? "all" : leadFieldGeneralScope(field);
+            const scopeNote = scope === "booking" ? "; pedir solo al agendar, no antes de pasar al equipo"
+                : scope === "handoff" ? "; pedir solo antes de pasar al equipo, no al agendar" : "";
+            return `- ${leadFieldRequestLabel(field)}: ${field.required ? "obligatorio" : "opcional"}; captura: ${leadFieldCaptureTimingLabel(field)}; bloqueo: ${leadFieldBlockingLabel(field)}${condition ? `; pedir solo si ${condition}` : ""}${scopeNote}`;
         })
         .join("\n");
     const appointmentFilters = [
@@ -4667,7 +4721,7 @@ const buildOperationalAssets = (params: {
         appointmentLocationQuestion: locationStrategy.promptQuestion,
     }), params.style.emoji_mode).map(applyTemplateOverride);
     const objectiveTemplateEntries = applyEmojiPolicyToTemplates(isAppointments
-        ? buildAppointmentTemplates(businessName, locationTerm, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field)), lopdpText, {
+        ? buildAppointmentTemplates(businessName, locationTerm, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field) && leadFieldGeneralScope(field) !== "handoff"), lopdpText, {
             agenda: params.agenda,
             emojiMode: params.style.emoji_mode,
             locationListingLines,
@@ -4677,7 +4731,7 @@ const buildOperationalAssets = (params: {
             hasQualifyingTree: qualifyingEnabled,
             businessSummary: shortBusinessSummary(valueProposition || services, businessName),
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field)), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled, businessSummary: shortBusinessSummary(valueProposition || services, businessName) }), params.style.emoji_mode).map(applyTemplateOverride);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field) && leadFieldGeneralScope(field) !== "handoff"), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled, businessSummary: shortBusinessSummary(valueProposition || services, businessName) }), params.style.emoji_mode).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
@@ -6033,16 +6087,26 @@ serve(async (req) => {
                     condition_exit_refs: [],
                 }).eq("id", row.id));
             }
+            // «Datos generales para pasar al equipo»: sin preguntas no hay a quién derivar pidiendo datos. Un dato
+            // solo del equipo se desactiva y uno solo de la agenda vuelve a «todos»; el alcance viaja en el archivo.
+            const scoped = (rows || []).filter((row: any) => !conditional.includes(row)
+                && leadFieldGeneralScope({ generalScope: row.general_scope }) !== "all");
+            for (const row of scoped) {
+                assertDb(await bre.from("lead_capture_fields").update(row.general_scope === "handoff"
+                    ? { enabled: false, required: false, general_scope: "all" }
+                    : { general_scope: "all" }).eq("id", row.id));
+            }
             return {
                 archivedAt: new Date().toISOString(),
                 tree: JSON.parse(JSON.stringify(current)),
-                fieldConditions: conditional.map((row: any) => ({
+                fieldConditions: [...conditional, ...scoped].map((row: any) => ({
                     fieldKey: row.field_key,
                     customKey: row.custom_key,
                     required: Boolean(row.required),
                     conditionCaptureVariable: row.condition_capture_variable,
                     conditionValues: row.condition_values || [],
                     conditionExitRefs: normalizeLeadFieldExitRefs(row.condition_exit_refs),
+                    generalScope: leadFieldGeneralScope({ generalScope: row.general_scope }),
                 })),
             };
         };
@@ -7849,7 +7913,8 @@ serve(async (req) => {
             const { data: objective, error: objectiveError } = await bre.from("operational_objectives")
                 .select("objective").eq("project_id", project.id).single();
             if (objectiveError) throw objectiveError;
-            const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective, tree);
+            const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective, tree,
+                await loadStoredLeadFieldScopes(bre, project.id));
 
             await saveQualifyingTree(project.id, tree, user.id);
             await invalidateFromLeadFields(bre, project.id);
@@ -7867,7 +7932,8 @@ serve(async (req) => {
             const { data: objective, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
             if (objectiveError) throw objectiveError;
             const { qualifying } = await loadCatalogAndQualifying(project.id);
-            const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective, qualifying);
+            const fields = validateLeadFieldsPayload(Array.isArray(body.fields) ? body.fields : [], objective.objective, qualifying,
+                await loadStoredLeadFieldScopes(bre, project.id));
             // Un payload inválido no debe borrar la versión publicada del bot.
             await invalidateFromLeadFields(bre, project.id);
             assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
@@ -8859,7 +8925,8 @@ serve(async (req) => {
                     assert(treeErrors.length === 0, treeErrors.join(" "));
                     const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
                     if (objectiveError) throw objectiveError;
-                    const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective, tree);
+                    const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective, tree,
+                        await loadStoredLeadFieldScopes(bre, project.id));
                     await saveQualifyingTree(project.id, tree, user.id);
                     assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
                     assertDb(await bre.from("lead_capture_fields").insert(fields.map((field: any, index: number) => leadFieldToRow(project.id, field, index, user.id))));
@@ -8872,7 +8939,8 @@ serve(async (req) => {
                     const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
                     if (objectiveError) throw objectiveError;
                     const { qualifying } = await loadCatalogAndQualifying(project.id);
-                    const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective, qualifying);
+                    const fields = validateLeadFieldsPayload(Array.isArray(payload.fields) ? payload.fields : [], objectiveRow.objective, qualifying,
+                        await loadStoredLeadFieldScopes(bre, project.id));
                     assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
                     assertDb(await bre.from("lead_capture_fields").insert(fields.map((field: any, index: number) => leadFieldToRow(project.id, field, index, user.id))));
                     summary.leadFieldCount = fields.length;
