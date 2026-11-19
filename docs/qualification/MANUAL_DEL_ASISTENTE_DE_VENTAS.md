@@ -291,7 +291,7 @@ su zona horaria.
     `qualification_field_condition_matches`. Antes de pasar al equipo no se exigen correo y ciudad en reuniones
     (no hay invitación): solo lo de la lista. El servidor quita de las listas los datos apagados al guardar
     (`pruneHandoffFieldKeys`).
-  - **Salidas sin lista propia** (guardadas antes del 2026-11-19, como las de asesoría de PRODESEG v5) siguen igual:
+  - **Salidas sin lista propia** (guardadas antes del 2026-11-19) siguen igual:
     piden los datos generales que no son solo de la agenda (`bre.lead_capture_fields.general_scope`, `all` o
     `handoff`) y los extras de la salida. El editor muestra lo que piden y estrena la lista en cuanto se toca.
   - **Datos solo del equipo:** un dato apagado que se marca en una salida se enciende con `general_scope =
@@ -379,8 +379,8 @@ cancelación aplican a todos.
 
 | Negocio | Objetivo | Motor | Versión publicada | Fichas |
 |---|---|---|---|---|
-| PRODESEG (real) | reuniones | activo | v3 | 0 |
-| Prodeseg Test | reuniones | activo | v5 | 6 |
+| PRODESEG (real) | reuniones | activo | v6 | 0 |
+| Prodeseg Test | reuniones | activo | v8 | 6 |
 | testpayhone | reuniones | activo | v3 | 0 |
 | Test 3 (Coriesgos) | citas | activo | v75 | 5 |
 | Test 100 | citas | activo | v4 | 0 |
