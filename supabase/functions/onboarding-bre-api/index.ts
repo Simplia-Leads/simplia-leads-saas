@@ -6078,7 +6078,14 @@ serve(async (req) => {
                 updated_at: new Date().toISOString(),
             }, { onConflict: "project_id" }));
 
-            // Las opciones caen por CASCADE con sus preguntas.
+            // Se borra en orden. Las salidas son ON DELETE SET NULL: borrar las preguntas de golpe actualizaba
+            // opciones y salidas que quedaban en `continue` sin destino (CHECK 23514), y que fallara o no
+            // dependía del orden físico de las filas (Prodeseg Test, 2026-11-18). Primero las opciones, luego
+            // se sueltan las salidas de las preguntas, y al final las preguntas.
+            assertDb(await bre.from("qualifying_options").delete().eq("project_id", projectId));
+            assertDb(await bre.from("qualifying_questions")
+                .update({ next_question_id: null, fallback_question_id: null, fallback_outcome: null })
+                .eq("project_id", projectId));
             assertDb(await bre.from("qualifying_questions").delete().eq("project_id", projectId));
             if (!tree.config.enabled || !tree.questions.length) return;
             await pruneStoredLeadFieldExitRefs(projectId, tree);
