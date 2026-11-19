@@ -581,6 +581,41 @@ const normalizeLeadFieldCaptureTiming = (field: any) =>
 const normalizeLeadFieldBlocksEarlyFlow = (field: any, required: boolean, captureTiming: string) =>
     Boolean(required && captureTiming === "conversation_start" && (field?.blocksEarlyFlow ?? field?.blocks_early_flow));
 
+/**
+ * «Ofrecer contacto con un asesor sin agendar»: lo mismo desde Ajustes (módulo `contact_offer`) y desde el
+ * onboarding (`save_conversation_options`). Sin `{{ }}`, que n8n leería como expresión.
+ */
+const normalizeContactOfferPayload = (payload: any) => {
+    const offerText = String(payload?.offerContactText ?? "").replace(/\s+/g, " ").trim();
+    assert(offerText.length <= CONTACT_OFFER_TEXT_MAX,
+        `El texto de la oferta admite hasta ${CONTACT_OFFER_TEXT_MAX} caracteres.`);
+    assert(!offerText.includes("{{"), "El texto de la oferta no puede llevar {{ }}.");
+    const moment = String(payload?.offerContactMoment || "booking");
+    assert(moment === "booking" || moment === "data", "Elige cuándo se ofrece el contacto.");
+    return {
+        offer_contact_enabled: payload?.offerContactEnabled === true,
+        offer_contact_text: offerText || null,
+        offer_contact_moment: moment,
+    };
+};
+
+/**
+ * Escribe opciones de conversación en `bre.qualifying_config` sin tocar el árbol: actualiza la fila o, si el
+ * negocio nunca configuró preguntas, la crea apagada. Nunca va por `lead_capture_fields`, que cuatro editores
+ * reescriben con delete-then-insert.
+ */
+const writeQualifyingConfigOptions = async (bre: any, projectId: string, row: Record<string, unknown>) => {
+    const { data: updated, error } = await bre.from("qualifying_config")
+        .update(row).eq("project_id", projectId).select("project_id");
+    if (error) throw error;
+    if (!updated?.length) {
+        assertDb(await bre.from("qualifying_config").insert({
+            project_id: projectId, enabled: false, max_questions_per_conversation: 3,
+            ask_all_questions: true, ...row,
+        }));
+    }
+};
+
 /** `custom:<clave>` o la clave estándar: identifica un dato entre guardados. */
 const leadFieldScopeIdentity = (fieldKey: unknown, customKey: unknown): string =>
     fieldKey === "custom" ? `custom:${String(customKey ?? "").trim()}` : String(fieldKey ?? "");
@@ -7945,6 +7980,21 @@ serve(async (req) => {
             return json({ project: await getProjectDto(project.id) });
         }
 
+        // «Cómo conversa el asistente» (Plan 7, 2026-11-19): el último subpaso de los datos. Solo escribe las dos
+        // opciones de conversación; no invalida nada ni mueve current_step (el subpaso es opcional: «Ahora no»).
+        // El onboarding no pasa por el candado de prueba de Ajustes: un negocio en prueba también las elige.
+        if (action === "save_conversation_options") {
+            const project = await assertProjectAccess(String(body.projectId || ""));
+            assertBaseCompleted(project);
+            await writeQualifyingConfigOptions(bre, project.id, {
+                split_lead_request: body.splitLeadRequest === true,
+                ...normalizeContactOfferPayload(body),
+                updated_by: user.id,
+                updated_at: new Date().toISOString(),
+            });
+            return json({ project: await getProjectDto(project.id) });
+        }
+
         if (action === "save_style_preference") {
             const project = await assertProjectAccess(String(body.projectId || ""));
             assertBaseCompleted(project);
@@ -8951,50 +9001,22 @@ serve(async (req) => {
                 // Solo el interruptor (2026-11-19): el reparto lo decide el código (leadMessageChunks). Las claves
                 // viejas de grupos y encabezado que mande una pestaña antigua se ignoran.
                 if (moduleKey === "lead_messages") {
-                    const settingsRow = {
-                        split_lead_request: payload.splitLeadRequest === true,
-                        updated_by: user.id,
-                        updated_at: new Date().toISOString(),
-                    };
-                    const { data: updatedConfig, error: updateConfigError } = await bre.from("qualifying_config")
-                        .update(settingsRow).eq("project_id", project.id).select("project_id");
-                    if (updateConfigError) throw updateConfigError;
-                    if (!updatedConfig?.length) {
-                        assertDb(await bre.from("qualifying_config").insert({
-                            project_id: project.id, enabled: false, max_questions_per_conversation: 3,
-                            ask_all_questions: true, ...settingsRow,
-                        }));
-                    }
-                    summary.splitLeadRequest = settingsRow.split_lead_request;
+                    const splitLeadRequest = payload.splitLeadRequest === true;
+                    await writeQualifyingConfigOptions(bre, project.id, {
+                        split_lead_request: splitLeadRequest, updated_by: user.id, updated_at: new Date().toISOString(),
+                    });
+                    summary.splitLeadRequest = splitLeadRequest;
                 }
 
                 // «Ofrecer contacto con un asesor sin agendar» (2026-11-18), citas y reuniones.
                 if (moduleKey === "contact_offer") {
-                    const offerText = String(payload.offerContactText ?? "").replace(/\s+/g, " ").trim();
-                    assert(offerText.length <= CONTACT_OFFER_TEXT_MAX,
-                        `El texto de la oferta admite hasta ${CONTACT_OFFER_TEXT_MAX} caracteres.`);
-                    assert(!offerText.includes("{{"), "El texto de la oferta no puede llevar {{ }}.");
-                    const moment = String(payload.offerContactMoment || "booking");
-                    assert(moment === "booking" || moment === "data", "Elige cuándo se ofrece el contacto.");
-                    const offerRow = {
-                        offer_contact_enabled: payload.offerContactEnabled === true,
-                        offer_contact_text: offerText || null,
-                        offer_contact_moment: moment,
-                        updated_by: user.id,
-                        updated_at: new Date().toISOString(),
-                    };
-                    const { data: updatedOffer, error: updateOfferError } = await bre.from("qualifying_config")
-                        .update(offerRow).eq("project_id", project.id).select("project_id");
-                    if (updateOfferError) throw updateOfferError;
-                    if (!updatedOffer?.length) {
-                        assertDb(await bre.from("qualifying_config").insert({
-                            project_id: project.id, enabled: false, max_questions_per_conversation: 3,
-                            ask_all_questions: true, ...offerRow,
-                        }));
-                    }
+                    const offerRow = normalizeContactOfferPayload(payload);
+                    await writeQualifyingConfigOptions(bre, project.id, {
+                        ...offerRow, updated_by: user.id, updated_at: new Date().toISOString(),
+                    });
                     summary.offerContactEnabled = offerRow.offer_contact_enabled;
-                    summary.offerContactMoment = moment;
-                    summary.customOfferContactText = Boolean(offerText);
+                    summary.offerContactMoment = offerRow.offer_contact_moment;
+                    summary.customOfferContactText = Boolean(offerRow.offer_contact_text);
                 }
 
                 if (moduleKey === "locations") {

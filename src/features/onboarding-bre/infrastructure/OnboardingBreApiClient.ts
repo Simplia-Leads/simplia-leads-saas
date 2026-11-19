@@ -7,6 +7,7 @@ import type {
     OnboardingBreProjectSummaryV1,
     OnboardingBreProjectV1,
     SaveBreAgendaConfigV1,
+    SaveBreConversationOptionsV1,
     SaveBreLeadCaptureFieldsV1,
     SaveBreLocationsV1,
     SaveBreStylePreferenceV1,
@@ -230,6 +231,15 @@ export class OnboardingBreApiClient {
     async saveLeadCaptureFields(input: SaveBreLeadCaptureFieldsV1) {
         const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
             action: "save_lead_capture_fields",
+            ...input,
+        });
+        return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
+    }
+
+    /** Solo las dos opciones de conversación (`save_conversation_options`): no mueve el paso del onboarding. */
+    async saveConversationOptions(input: SaveBreConversationOptionsV1) {
+        const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
+            action: "save_conversation_options",
             ...input,
         });
         return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };

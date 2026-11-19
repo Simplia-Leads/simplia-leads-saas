@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bot, CalendarClock, ExternalLink, HelpCircle, ListChecks, Loader2, MapPin, Package, Pencil, ShieldCheck, Smile, Target, type LucideIcon } from "lucide-react";
+import { Bot, CalendarClock, ExternalLink, HelpCircle, ListChecks, Loader2, MapPin, MessageCircle, Package, Pencil, ShieldCheck, Smile, Target, UserRound, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { hasLeadFieldCondition } from "@/domain/bre/leadFieldConditions";
+import { generalLeadFields, treeCollectsDataBeforeHandoff } from "@/domain/bre/qualifyingFlow";
+import { conversationOptionsFromTree } from "@/features/onboarding-bre/model/conversationOptions";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { canSeeTechnicalReview, type WizardStage } from "@/features/onboarding-bre/model/onboardingParts";
@@ -57,8 +59,13 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
     const agenda = project.agendaConfig;
     const qualifyingCount = project.qualifyingTree?.config.enabled ? project.qualifyingTree.questions.length : 0;
     const enabledFields = project.leadCaptureFields.filter((field) => field.enabled);
-    const generalFields = enabledFields.filter((field) => !hasLeadFieldCondition(field));
-    const routeFieldCount = enabledFields.length - generalFields.length;
+    // «Datos generales para pasar al equipo» (2026-11-19): los de la agenda y los del equipo se eligen aparte.
+    const generalFields = generalLeadFields(enabledFields, "booking");
+    const routeFieldCount = enabledFields.filter((field) => hasLeadFieldCondition(field)).length;
+    const handoffExists = treeCollectsDataBeforeHandoff(project.qualifyingTree);
+    const teamFields = generalLeadFields(enabledFields, "handoff");
+    const conversation = conversationOptionsFromTree(project.qualifyingTree);
+    const dataStage: WizardStage = qualifyingCount ? "qualifying" : "lead_fields";
     // Orden 2026-10-26 (objetivo → tiempo → tono → preguntas y datos). Con
     // preguntas, los datos se editan dentro de «Qué preguntar antes».
     const rows: SummaryRow[] = [
@@ -69,10 +76,27 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
         { stage: "style", icon: Smile, title: "Tono", value: EMOJI_LABEL[project.stylePreference?.emojiMode ?? ""] ?? "Pendiente" },
         { stage: "qualifying", icon: HelpCircle, title: "Qué pregunta antes", value: qualifyingCount ? `${qualifyingCount} pregunta(s)` : "Sin preguntas antes de agendar" },
         {
-            stage: qualifyingCount ? "qualifying" : "lead_fields",
+            stage: dataStage,
             icon: ListChecks,
             title: "Datos que pedirá",
             value: `${generalFields.map((field) => field.label).join(", ") || "Ninguno"}${routeFieldCount ? ` · + ${routeFieldCount} dato(s) según la ruta` : ""}`,
+        },
+        ...(handoffExists ? [{
+            stage: "qualifying" as WizardStage,
+            icon: UserRound,
+            title: "Para pasar al equipo",
+            value: teamFields.map((field) => field.label).join(", ") || "Ningún dato general",
+        }] : []),
+        {
+            stage: dataStage,
+            icon: MessageCircle,
+            title: "Cómo conversa",
+            value: [
+                conversation.splitLeadRequest ? "Datos en varios mensajes" : "Datos en un mensaje",
+                conversation.contactOffer.enabled
+                    ? `ofrece contacto sin agendar ${conversation.contactOffer.moment === "data" ? "al pedir los datos" : "al mostrar los horarios"}`
+                    : "solo ofrece agendar",
+            ].join(" · "),
         },
     ];
     return (

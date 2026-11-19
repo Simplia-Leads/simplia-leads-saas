@@ -422,6 +422,15 @@ export interface SaveBreLeadCaptureFieldsV1 {
     fields: BreLeadCaptureFieldV1[];
 }
 
+/** «Cómo conversa el asistente» (Plan 7, 2026-11-19): las dos opciones de conversación del onboarding. */
+export interface SaveBreConversationOptionsV1 {
+    projectId: string;
+    splitLeadRequest: boolean;
+    offerContactEnabled: boolean;
+    offerContactText: string | null;
+    offerContactMoment: "booking" | "data";
+}
+
 export interface SaveBreStylePreferenceV1 {
     projectId: string;
     stylePreference: BreStylePreferenceV1;

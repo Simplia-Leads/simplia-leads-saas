@@ -15,6 +15,8 @@ import { type BreLeadCaptureFieldV1, type OnboardingBreProjectV1 } from "@/featu
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { DEFAULT_LEAD_FIELDS, enforceMeetingRequiredLeadFields, normalizeLeadCaptureFieldsForUi, restoreArchivedLeadFieldConditions, validateLeadCaptureFields } from "@/features/onboarding-bre/model/onboardingBreModel";
 import { normalizeLeadFieldScopesForTree } from "@/domain/bre/leadCaptureFields";
+import { ConversationOptionsSubStep } from "@/features/onboarding-bre/ui/steps/conversation/ConversationOptionsSubStep";
+import { conversationOptionsFromTree } from "@/features/onboarding-bre/model/conversationOptions";
 import { buildQualifyingRecommendation, treeFromQualifyingRecommendation } from "@/features/onboarding-bre/model/qualifyingRecommendations";
 import { projectKey, LoadingOverlay, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
@@ -24,7 +26,8 @@ import { QualifyingConversationPreview } from "@/features/onboarding-bre/ui/step
 import { QualifyingFlowEditor } from "@/shared/ui/qualifying-flow/QualifyingFlowEditor";
 import { useAuth } from "@/context/useAuth";
 
-const SUB_STEPS = ["como_funciona", "activar", "que_configuraras", "destinos", "para_que_sirven", "como_se_numeran", "recomendacion", "configurar"] as const;
+// «como_conversa» (Plan 7, 2026-11-19): el último subpaso, después de guardar preguntas y datos.
+const SUB_STEPS = ["como_funciona", "activar", "que_configuraras", "destinos", "para_que_sirven", "como_se_numeran", "recomendacion", "configurar", "como_conversa"] as const;
 const GUIDE_STEPS = SUB_STEPS.slice(0, 7);
 type Decision = "yes" | "no" | null;
 
@@ -36,7 +39,7 @@ const GuideProgressCue = ({
     onReplay: () => void;
 }) => {
     const index = GUIDE_STEPS.indexOf(current);
-    const completed = current === "configurar";
+    const completed = current === "configurar" || current === "como_conversa";
     if (index < 0 && !completed) return null;
     const activeIndex = completed ? GUIDE_STEPS.length - 1 : index;
     const last = activeIndex === GUIDE_STEPS.length - 1;
@@ -172,10 +175,14 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
             fieldsDraft.markSaved();
             navDraft.markSaved();
             queryClient.setQueryData(projectKey(project.id), updated);
-            toast.success(tree.config.enabled
-                ? "Preguntas y datos guardados. Ahora revisa y crea tu asistente."
-                : "Continuamos sin preguntas previas. Ahora elige qué datos pedirá tu asistente.");
-            onSaved(tree.config.enabled);
+            if (tree.config.enabled) {
+                // Antes de generar, el subpaso «Cómo conversa el asistente» (opcional: «Ahora no»).
+                toast.success("Preguntas y datos guardados. Ahora elige cómo conversa tu asistente.");
+                goSub("como_conversa");
+                return;
+            }
+            toast.success("Continuamos sin preguntas previas. Ahora elige qué datos pedirá tu asistente.");
+            onSaved(false);
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
@@ -220,6 +227,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
             { key: "como_se_numeran", label: "Cómo se numeran", done: ["recomendacion", "configurar"].includes(activeSub) },
             { key: "recomendacion", label: "Recomendación", done: activeSub === "configurar" },
             { key: "configurar", label: "Configurar preguntas y rutas", done: tree.questions.length > 0, error: errors.length > 0 },
+            { key: "como_conversa", label: "Cómo conversa el asistente", done: false },
         ] : []),
     ].map((item) => ({
         ...item,
@@ -466,8 +474,19 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                                 </div>
                             )}
                         </div>
-                        <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={objective} leadFields={fields} focusNodeKey={editingKey} />
+                        <QualifyingConversationPreview routes={routePreviews.routes} businessName={project.name} fallbackQuestion={recommendation.question.question} fallbackOptions={recommendation.question.options.map((option) => option.label)} objective={objective} leadFields={fields} focusNodeKey={editingKey} conversation={conversationOptionsFromTree(project.qualifyingTree)} />
                     </div>
+                )}
+
+                {activeSub === "como_conversa" && tree.config.enabled && (
+                    <ConversationOptionsSubStep
+                        project={project}
+                        stage="qualifying"
+                        tree={tree}
+                        fields={fields}
+                        onBack={() => goSub("configurar")}
+                        onDone={() => onSaved(true)}
+                    />
                 )}
                 </div>
             </div>

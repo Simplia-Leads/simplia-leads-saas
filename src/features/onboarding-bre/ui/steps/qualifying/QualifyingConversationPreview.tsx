@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { leadFieldConditionMatches } from "@/domain/bre/leadFieldConditions";
+import { buildConversationPreview } from "@/domain/bre/conversationPreview";
 import type { QualifyingRoutePreview } from "@/domain/bre/qualifyingRoutes";
+import type { ConversationOptionsDraft } from "@/features/onboarding-bre/model/conversationOptions";
 import type { BreLeadCaptureFieldV1, BreOperationalObjective } from "@/features/onboarding-bre/domain/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +29,7 @@ export const QualifyingConversationPreview = ({
     objective,
     leadFields,
     focusNodeKey,
+    conversation,
 }: {
     routes: QualifyingRoutePreview[];
     businessName: string;
@@ -38,6 +40,8 @@ export const QualifyingConversationPreview = ({
     leadFields?: BreLeadCaptureFieldV1[];
     /** Pregunta que se está editando: se prefiere una ruta que pase por ella. */
     focusNodeKey?: string | null;
+    /** Opciones de conversación guardadas («Cómo conversa el asistente»). */
+    conversation?: ConversationOptionsDraft;
 }) => {
     const [selectedRouteId, setSelectedRouteId] = useState("ruta_1");
     const route = routes.find((item) => item.id === selectedRouteId) ?? routes[0];
@@ -53,13 +57,20 @@ export const QualifyingConversationPreview = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [focusNodeKey]);
 
-    // Misma evaluación que el runtime: camino registrado + capturas acumuladas.
-    const askedData = route?.result === "qualify" && leadFields
-        ? leadFields.filter((field) => field.enabled && field.label.trim()
-            && leadFieldConditionMatches(field, route.captures, route.path))
-        : [];
-
-    const messages: ChatPreviewMessage[] = route
+    // Una ruta que pide datos (agenda, o «Pedir datos antes de pasar al equipo») se arma con los textos reales
+    // del asistente y la misma regla de datos que el runtime (buildConversationPreview, 2026-11-19).
+    const messages: ChatPreviewMessage[] = route && leadFields && (route.result === "qualify" || route.collectsData)
+        ? buildConversationPreview({
+            objective: objective ?? "appointments",
+            steps: route.steps,
+            path: route.path,
+            captures: route.captures,
+            toTeam: route.collectsData === true,
+            fields: leadFields,
+            splitLeadRequest: conversation?.splitLeadRequest === true,
+            contactOffer: conversation?.contactOffer ?? null,
+        })
+        : route
         ? [
             { from: "client", text: "Hola, quisiera conocer sus opciones." },
             ...route.steps.flatMap((step) => [
@@ -67,13 +78,6 @@ export const QualifyingConversationPreview = ({
                 { from: "client" as const, text: step.answer || "La respuesta del cliente aparecerá aquí." },
             ]),
             { from: "bot", text: resultMessage(route.result, objective) },
-            // Todos los datos en un solo mensaje y sin «opcional», igual que el asistente real.
-            ...(askedData.length ? [
-                { from: "bot" as const, text: askedData.length === 1
-                    ? `¿Me compartes tu ${askedData[0].label.trim().toLowerCase()}?`
-                    : ["Para continuar, compártame por favor:", ...askedData.map((field) => `• ${field.label.trim()}`)].join("\n") },
-                { from: "client" as const, text: "…" },
-            ] : []),
         ]
         : [
             { from: "client", text: "Hola, quisiera conocer sus opciones." },
@@ -93,7 +97,7 @@ export const QualifyingConversationPreview = ({
                         <SelectTrigger aria-label="Ruta que se mostrará en la vista simulada"><SelectValue /></SelectTrigger>
                         <SelectContent>
                             {routes.map((item, index) => (
-                                <SelectItem key={item.id} value={item.id}>Ruta {index + 1} · {item.steps.length} {item.steps.length === 1 ? "pregunta" : "preguntas"}</SelectItem>
+                                <SelectItem key={item.id} value={item.id}>Ruta {index + 1} · {item.steps.length} {item.steps.length === 1 ? "pregunta" : "preguntas"}{item.collectsData ? " · pasa al equipo" : ""}</SelectItem>
                             ))}
                         </SelectContent>
                     </Select>

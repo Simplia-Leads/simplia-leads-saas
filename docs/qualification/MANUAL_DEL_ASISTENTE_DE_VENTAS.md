@@ -490,7 +490,7 @@ negocio. La agenda sigue bloqueada hasta completar preguntas y datos aplicables.
     previa son de ejemplo. `tests/features/conversationPreview.test.mjs` comprueba esos textos contra
     `n8n/workflows/*.json` y el runtime: **si cambias la transición o el texto de derivación en n8n, cambia la
     vista previa**, o la prueba falla.
-  - **El onboarding no la ofrece:** un negocio nuevo empieza con un solo mensaje y la enciende en Ajustes.
+  - **También en el onboarding** (2026-11-19): el subpaso «Cómo conversa el asistente» (`como_conversa`) cierra el paso de datos, con preguntas filtro después de «Configurar preguntas y rutas» y sin ellas después de «Datos propios». Mismos componentes y misma vista previa que Ajustes, para las dos opciones; guarda con `save_conversation_options`, que solo escribe `split_lead_request` y `offer_contact_*` con el normalizador de Ajustes (`normalizeContactOfferPayload`, `writeQualifyingConfigOptions`) y no mueve `current_step`. «Ahora no» sigue sin guardar. No pasa por el candado de prueba de Ajustes. El resumen de «Revisa y genera» muestra la fila «Cómo conversa» y, si alguna respuesta pasa al equipo pidiendo datos, «Para pasar al equipo». Prueba: `tests/features/conversationOptions.test.mjs` (también comprueba que guardar el árbol no pise esas columnas).
 - Si el negocio de pago no conectó su correo (modo `no_email`), la cita o reunión se guarda igual, pero sin evento, enlace ni correos. La confirmación no promete invitación: «Un asesor le compartirá el enlace…».
 - En prueba (modo `demo`) no se crea evento ni se envían correos.
 - Detalle: `docs/onboarding-cliente/CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md`.

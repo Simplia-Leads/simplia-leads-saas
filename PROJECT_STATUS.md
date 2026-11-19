@@ -370,7 +370,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |
 | LinkedIn como fuente | «Próximamente» en el onboarding | — |
 | Video de 1 minuto | En la pantalla inicial del onboarding. Todavía no existe | [rediseño](docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md) |
-| Opciones de conversación, Plan 7 (pasos 5 a 7) | Hechos: sinónimos claros, reparto automático en varios mensajes, datos propios para pasar al equipo y, en Ajustes, la recomendación de momento, los ejemplos y la vista previa de la conversación del negocio para las dos opciones. Faltan: el subpaso «Cómo conversa el asistente» en el onboarding (`save_conversation_options`); la QA en vivo en Prodeseg Test; y la fase 2 de las columnas obsoletas | [manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §8 y §18 |
+| Opciones de conversación, Plan 7 (pasos 6 y 7) | Hechos: sinónimos claros, reparto automático en varios mensajes, datos propios para pasar al equipo, la recomendación de momento, los ejemplos y la vista previa de la conversación del negocio, en Ajustes y en el subpaso «Cómo conversa el asistente» del onboarding. Faltan: la QA en vivo en Prodeseg Test; y la fase 2 de las columnas obsoletas | [manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §8 y §18 |
 | Cobro de SQL por eventos | El motor ya está en `enforce` para todos, PRODESEG incluido. Falta decidir el corte de facturación: `qualification_billing_cutovers` no tiene filas, así que el cobro sigue por etiquetas | [ROLLOUT](docs/qualification/ROLLOUT.md) |
 
 ### Integraciones y bot

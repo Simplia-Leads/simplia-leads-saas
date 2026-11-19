@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
@@ -18,8 +18,10 @@ import { LeadFieldCard, STANDARD_FIELD_KEYS } from "@/shared/ui/qualifying-flow/
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
 import { LeadFieldsChatPreview } from "@/shared/ui/onboarding/examples/LeadFieldsChatPreview";
 import { leadFieldConditionOptions, leadFieldConditionSummary } from "@/domain/bre/leadFieldConditions";
+import { ConversationOptionsSubStep } from "@/features/onboarding-bre/ui/steps/conversation/ConversationOptionsSubStep";
 
-const SUB_STEPS = [...STANDARD_FIELD_KEYS, "propios"] as const;
+// «como_conversa» (Plan 7, 2026-11-19): el último subpaso, después de guardar los datos.
+const SUB_STEPS = [...STANDARD_FIELD_KEYS, "propios", "como_conversa"] as const;
 
 /**
  * «Datos que pedirá» como paso propio. Desde 2026-10-26 solo aparece cuando el
@@ -50,6 +52,12 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
     const sub = useSubStep(SUB_STEPS);
     const errorRef = useRef<HTMLDivElement>(null);
     const [errors, setErrors] = useState<string[]>([]);
+    // «Cómo conversa» se abre con los datos ya guardados: su «Ahora no» avanza al siguiente paso.
+    const [savedNow, setSavedNow] = useState(false);
+    const canConverse = savedNow || (project.leadCaptureFields.length > 0 && !draft.dirty);
+    useEffect(() => {
+        if (sub.current === "como_conversa" && !canConverse) sub.go("propios");
+    }, [sub, canConverse]);
     // Datos propios abren/cierran como las tarjetas de Preguntas filtro: solo
     // el que se acaba de crear empieza abierto, el resto arranca cerrado.
     const [expandedCustomKeys, setExpandedCustomKeys] = useState<Set<string>>(new Set());
@@ -75,8 +83,9 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
         onSuccess: (updated) => {
             draft.markSaved();
             queryClient.setQueryData(projectKey(project.id), updated);
-            toast.success("Datos guardados. Ahora revisa y crea tu asistente.");
-            onSaved();
+            toast.success("Datos guardados. Ahora elige cómo conversa tu asistente.");
+            setSavedNow(true);
+            sub.go("como_conversa");
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
@@ -127,8 +136,19 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                             done: sub.index > index,
                         })),
                         { key: "propios", label: customCount ? `Datos propios (${customCount})` : "Datos propios (opcional)", done: sub.current === "propios" && customCount > 0 },
+                        { key: "como_conversa", label: "Cómo conversa el asistente", done: false, disabled: !canConverse },
                     ]}
                 />
+                {sub.current === "como_conversa" && canConverse ? (
+                    <ConversationOptionsSubStep
+                        project={project}
+                        stage="lead_fields"
+                        tree={project.qualifyingTree?.config.enabled ? project.qualifyingTree : null}
+                        fields={fields}
+                        onBack={() => sub.go("propios")}
+                        onDone={onSaved}
+                    />
+                ) : (
                 <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)] lg:items-start">
                     {/* Avisos, botones y la ayuda viven en la columna de la
                         configuración: colgados de la grilla quedaban debajo de
@@ -180,7 +200,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                         )}
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <Button type="button" variant="outline" className="min-h-11" disabled={!sub.previous} onClick={() => sub.previous && sub.go(sub.previous)}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button>
-                            {sub.next ? (
+                            {sub.current !== "propios" ? (
                                 <Button type="button" size="lg" className="min-h-12" onClick={() => sub.next && sub.go(sub.next)}>{sub.current === "city" ? "Revisar datos propios" : "Siguiente dato"}<ChevronRight className="ml-2 h-4 w-4" /></Button>
                             ) : (
                                 <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>
@@ -205,6 +225,7 @@ export const LeadFieldsStep = ({ project, onSaved }: { project: OnboardingBrePro
                         <LeadFieldsChatPreview fields={previewFields} businessName={project.name} isMeeting={objective === "meetings"} />
                     </div>
                 </div>
+                )}
             </div>
         </StepFrame>
     );

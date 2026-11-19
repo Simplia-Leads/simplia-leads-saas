@@ -5,7 +5,7 @@
 | Campo | Valor |
 |---|---|
 | Versión | 2.1 (recorrido animado y conversión de trial) |
-| Fecha | 2026-10-22 |
+| Fecha | 2026-11-19 (subpaso «Cómo conversa el asistente») |
 | Rama | `feat/onboarding-ui-ux`, integrada a `main` (`a3c253a`) y **desplegada a producción el 2026-10-15** (`npm run deploy:prod`, versión del Worker `fa8a5b96`), con confirmación explícita del usuario |
 | Alcance | UI/UX del onboarding (`/configuracion-inicial/:projectId`), tarjetas de `/integraciones`, recuperación del snippet web y gate obligatorio de OpenAI tras convertir una demo a plan. |
 | Fuentes | Prompt «Rediseño y mejora del onboarding UI-UX del SaaS», `SimpliaLeads_Onboarding_Final_UI_UX.md`, prototipo `SimpliaLeads_Onboarding_5.0.html`, las 10 guías audiovisuales de `guias-simples-integraciones/` y el manual compartido del sitio web. |
@@ -42,8 +42,8 @@
 | Tu embudo de ventas | `funnel.objective` | Qué quieres lograr | Citas presenciales / Reuniones online (Google Meet **o** Microsoft Teams) |
 | | `locations` | Tus sedes (solo citas) | Una sede a la vez + «usar el horario del primer día en todos» |
 | | `agenda` | Reglas de tiempo | Etiquetas simples + horas reales que ofrecerá |
-| | `funnel.qualifying` | Qué preguntar antes (Opcional) | Activación sí/no · recomendación · una pregunta por pantalla · mapa en diálogo |
-| | `lead_fields` | Datos que pedirá | Estándar · propios + chat en vivo; avisos largos plegados (texto intacto) |
+| | `funnel.qualifying` | Qué preguntar antes (Opcional) | Activación sí/no · recomendación · una pregunta por pantalla · mapa en diálogo · «Cómo conversa el asistente» al final |
+| | `lead_fields` | Datos que pedirá | Estándar · propios + chat en vivo; avisos largos plegados (texto intacto) · «Cómo conversa el asistente» al final |
 | | `style` | Tono y emojis | Vista previa de WhatsApp por opción |
 | | `funnel.summary` | Revisa y genera | Resumen legible derivado de datos existentes; no crea un objeto nuevo |
 | Tu embudo de ventas | `admin.review` | Revisión técnica | Solo `platform_admin`, también en view-as |
