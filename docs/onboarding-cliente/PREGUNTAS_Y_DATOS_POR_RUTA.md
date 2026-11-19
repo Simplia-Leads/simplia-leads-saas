@@ -48,6 +48,10 @@
 - `invalidateFromAgenda` **ya no borra** `lead_capture_fields`: con el orden nuevo, corregir un horario borraba los datos de cada ruta. Cambiar el objetivo tampoco los borra (el texto de `ObjectiveSwitchCard` se corrigió; decía además que se borraba «Estilo», lo que nunca fue cierto).
 - `current_step`: agenda → `style`, estilo → `qualifying`, datos → `generate`.
 - Las cuatro traducciones fila→objeto escritas a mano se unificaron en `leadFieldRowToPayload` / `leadFieldToRow`.
+- **Volver a guardar un árbol encadenado podía fallar (corregido el 2026-11-18).** Al copiar la configuración de PRODESEG a Prodeseg Test, `qualifying_flow` respondía «No pudimos completar la operación». Había dos causas, y las dos dependían del orden físico de las filas:
+  - **El disparador de inquilino.** `saveQualifyingTree` borraba las preguntas de golpe, y las salidas son `ON DELETE SET NULL`. Ese borrado actualiza opciones de preguntas ya borradas en la misma sentencia. El disparador `assert_qualifying_option_tenant` lo tomaba por «otro proyecto» (23514). Ahora comprueba solo al insertar o cuando la columna cambia (migración `20261118160000`), y sigue rechazando un cruce real entre proyectos (probado).
+  - **Los `CHECK`.** Una opción `continue`, o una pregunta con `fallback_outcome = 'continue'`, quedaba sin destino y violaba su `CHECK`. Ahora se borra en orden: primero las opciones, luego se sueltan las salidas de las preguntas y al final las preguntas.
+  - **Riesgo sin verificar:** borrar un negocio va por cascada desde la organización y podría toparse con la misma trampa en un árbol encadenado (`PROJECT_STATUS.md`).
 
 ## 5. Frontend
 
