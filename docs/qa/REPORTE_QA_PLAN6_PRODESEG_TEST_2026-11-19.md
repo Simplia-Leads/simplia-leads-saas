@@ -67,6 +67,13 @@ Para igualar la copia se borraron dos cosas de Prodeseg Test, que guarda el resp
 2. **Copiar el horario de atención crea uno.** `update_service_hours` guarda una fila aunque el origen no tenga horario configurado. El negocio dejaba de responder fuera de 09:00–18:00, y se corrigió antes de la prueba.
 3. **Volver a guardar un árbol encadenado fallaba según el orden de las filas.** Ya está corregido (migración `20261118160000` y `saveQualifyingTree`; [`PREGUNTAS_Y_DATOS_POR_RUTA.md`](../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md) §4).
 
+## Después de la prueba
+
+El mismo día, a pedido del dueño, las cuatro opciones se encendieron en **PRODESEG real** con la misma configuración, y se publicó la **v5**:
+- **Qué cambia:** frente a la v4, solo `runtime_rules`; el texto del prompt no cambia.
+- **Respaldo:** la configuración anterior quedó en el scratchpad de la sesión.
+- **Cuándo aplica:** una conversación que ya estaba abierta sigue con la versión con la que empezó; las nuevas usan la v5.
+
 ## Costo y limpieza
 
 - **Costo:** 10 turnos, en su mayoría sin modelo, porque las preguntas, los datos y las derivaciones salen en código. El modelo solo leyó los datos y redactó los horarios. No hay cifra exacta por turno; el estimador de la batería daba entre $0.08 y $0.50 como techo.
