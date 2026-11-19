@@ -264,6 +264,15 @@ su zona horaria.
   - Código: `_shared/contact-offer.ts` (`contactOfferSettings`, `acceptsContactOffer`), marca
     `_contact_offered` en `lead_request_values`. Ajustes: `bre.qualifying_config.offer_contact_*`, en la
     instantánea, así que se aplica al publicar y el borrador lo anuncia en «Reglas de respuestas y datos».
+  - **Pantalla** (2026-11-19, Plan 7, componente compartido `ContactOfferOption`): «Al mostrar los horarios» va
+    marcado **Recomendado** (`RECOMMENDED_CONTACT_OFFER_MOMENT`: el cliente ya dejó sus datos, así que el equipo
+    igual puede contactarlo; ofrecerlo antes resta agenda). Los ejemplos «lo entiende como que me contacten» y
+    «no lo activan» salen de `CONTACT_OFFER_TRIGGER_EXAMPLES` y `CONTACT_OFFER_NON_TRIGGER_EXAMPLES`
+    (`src/domain/bre/contactOffer.ts`), y `conversationPreview.test.mjs` los pasa por `acceptsContactOffer`: la
+    pantalla no puede prometer una frase que el runtime no reconoce. Si ninguna respuesta lleva a la agenda, la
+    opción queda deshabilitada. Al lado va la vista previa de la conversación del negocio (§18).
+  - Límite conocido: «envíenme la información por correo», sin la palabra cotización, no se reconoce
+    (comprobado el 2026-11-19); no se agregó a los ejemplos.
 - **«Pedir datos antes de pasar al equipo»** (2026-11-18, casilla de cada opción que «pasa a una persona»
   en el editor de preguntas, onboarding y Ajustes; apagada por defecto). Nació del pedido de PRODESEG de que
   la rama de asesoría no derive sin datos.
@@ -471,6 +480,16 @@ negocio. La agenda sigue bloqueada hasta completar preguntas y datos aplicables.
   - Vive en `bre.qualifying_config.split_lead_request` y viaja en `qualifying_tree_snapshot.config`, así que **se aplica al publicar** y el borrador lo anuncia como «Reglas de respuestas y datos» (`runtime_rules`). Las columnas `second_message_lead` y `lead_message_groups` quedaron obsoletas y vacías (migración `20261119120000`); una versión publicada que aún traiga esas claves se lee igual, porque se ignoran.
   - Copia para el navegador en `src/domain/bre/leadMessages.ts`, con prueba de paridad `tests/features/leadMessagesParity.test.mjs`. Pruebas: `leadFieldGrouping.test.mjs` (las rutas de PRODESEG y los encabezados) y `invariants.test.mjs` (en cada ruta de cada negocio, las tandas piden lo mismo que un mensaje, ninguna pasa de 5 y nada se repite).
   - **n8n no cambia:** `ask_field` es una acción directa y escribe `field.question` tal cual.
+  - **Pantalla y vista previa** (2026-11-19, Plan 7): el interruptor (`LeadMessagesOption`) muestra «Recomendado para
+    ti» cuando alguna ruta pide más de 5 datos (`largestDataRequest`). Al lado, en Ajustes, la conversación del
+    propio negocio (`ConversationOptionsPreview`), que arranca en la ruta que más datos pide y deja elegir otra,
+    también las que pasan al equipo pidiendo datos. La arma `buildConversationPreview`
+    (`src/domain/bre/conversationPreview.ts`) con los textos reales: transición y derivación de
+    QUALIFICATION_DIRECT_REPLY, preguntas de `fieldQuestion`, tandas, encabezados y etiquetas del runtime, la
+    oferta de contacto y qué datos aplican (`leadFieldApplies`). Los horarios los escribe el modelo: en la vista
+    previa son de ejemplo. `tests/features/conversationPreview.test.mjs` comprueba esos textos contra
+    `n8n/workflows/*.json` y el runtime: **si cambias la transición o el texto de derivación en n8n, cambia la
+    vista previa**, o la prueba falla.
   - **El onboarding no la ofrece:** un negocio nuevo empieza con un solo mensaje y la enciende en Ajustes.
 - Si el negocio de pago no conectó su correo (modo `no_email`), la cita o reunión se guarda igual, pero sin evento, enlace ni correos. La confirmación no promete invitación: «Un asesor le compartirá el enlace…».
 - En prueba (modo `demo`) no se crea evento ni se envían correos.

@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Switch } from '@/components/ui/switch';
-import { LEAD_MESSAGE_MAX_FIELDS } from '@/domain/bre/leadMessages';
+import { Card, CardContent } from '@/components/ui/card';
+import { largestDataRequest, previewRoutes } from '@/domain/bre/conversationPreview';
+import { ConversationOptionsPreview } from '@/shared/ui/conversation-options/ConversationOptionsPreview';
+import { LeadMessagesOption } from '@/shared/ui/conversation-options/LeadMessagesOption';
 import type { BotSettings, BotSettingsModuleKey } from '../domain/botSettings';
 
 interface LeadMessagesFormProps {
@@ -15,10 +16,14 @@ interface LeadMessagesFormProps {
 /**
  * «Pedir los datos en varios mensajes» (2026-11-19): solo un interruptor. El reparto lo decide el código igual
  * para todos (`_shared/lead-field-grouping.ts`, `leadMessageChunks`); el negocio no elige en qué mensaje va cada
- * dato. Se aplica al publicar la nueva versión.
+ * dato. Se aplica al publicar la nueva versión. La vista previa muestra su propia conversación
+ * (`LeadMessagesOption` + `ConversationOptionsPreview`, compartidos con el onboarding).
  */
 export const LeadMessagesForm = ({ settings, saving, onSave }: LeadMessagesFormProps) => {
-    const [split, setSplit] = useState(settings.qualifying?.config.splitLeadRequest === true);
+    const config = settings.qualifying?.config;
+    const [split, setSplit] = useState(config?.splitLeadRequest === true);
+    const routes = useMemo(() => previewRoutes(settings.qualifying), [settings.qualifying]);
+    const largest = useMemo(() => largestDataRequest(routes, settings.leadFields), [routes, settings.leadFields]);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -27,27 +32,26 @@ export const LeadMessagesForm = ({ settings, saving, onSave }: LeadMessagesFormP
 
     return (
         <Card className="mt-4">
-            <CardHeader>
-                <CardTitle className="text-base">Pedir los datos en varios mensajes</CardTitle>
-                <CardDescription>
-                    Si el asistente tiene que pedir más de {LEAD_MESSAGE_MAX_FIELDS} datos, los reparte en varios mensajes
-                    cortos: primero los de contacto y después los de la ruta que eligió el cliente, hasta{' '}
-                    {LEAD_MESSAGE_MAX_FIELDS} por mensaje. El reparto lo decide el asistente según la ruta; tú solo lo
-                    enciendes o lo apagas. Lo que el cliente adelante de otro mensaje se guarda igual. Se aplica cuando
-                    publiques la nueva versión.
-                </CardDescription>
-            </CardHeader>
-            <CardContent>
+            <CardContent className="grid gap-6 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
                 <form className="space-y-5" onSubmit={submit}>
-                    <label className="flex items-center gap-3 text-sm font-medium text-[#071D4F]">
-                        <Switch checked={split} onCheckedChange={setSplit} />
-                        {split ? 'Activado: con muchos datos, los pide en varios mensajes' : 'Desactivado: todos los datos van en un mensaje'}
-                    </label>
+                    <LeadMessagesOption checked={split} onCheckedChange={setSplit} largestRequest={largest} />
+                    <p className="text-xs text-muted-foreground">Se aplica cuando publiques la nueva versión.</p>
                     <Button type="submit" disabled={saving}>
                         {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         Guardar como borrador
                     </Button>
                 </form>
+                <ConversationOptionsPreview
+                    objective={settings.objective.objective}
+                    routes={routes}
+                    fields={settings.leadFields}
+                    splitLeadRequest={split}
+                    contactOffer={{
+                        enabled: config?.offerContactEnabled === true,
+                        text: config?.offerContactText ?? '',
+                        moment: config?.offerContactMoment === 'data' ? 'data' : 'booking',
+                    }}
+                />
             </CardContent>
         </Card>
     );

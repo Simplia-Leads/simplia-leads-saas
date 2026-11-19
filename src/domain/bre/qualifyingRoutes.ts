@@ -11,6 +11,8 @@ export interface QualifyingRoutePreview {
     id: string;
     steps: QualifyingRouteStep[];
     result: 'qualify' | 'handoff' | 'disqualify';
+    /** Termina en una respuesta con «Pedir datos antes de pasar al equipo»: pide datos y después deriva. */
+    collectsData?: boolean;
     /** Lo que el runtime registraría en `state.path` al recorrer esta ruta. */
     path: QualifyingPathStep[];
     /** Capturas acumuladas, igual que `state.captures` (para datos con la condición antigua). */
@@ -29,13 +31,14 @@ export const enumerateQualifyingRoutes = (tree: QualifyingTree, maxRoutes = 100)
     if (!root) return { routes, truncated };
     const questions = new Map(tree.questions.map((question) => [question.nodeKey, question]));
     type Trail = { steps: QualifyingRouteStep[]; path: QualifyingPathStep[]; captures: Record<string, string> };
-    const finish = (trail: Trail, outcome?: QualifyingOutcome | null) => {
+    const finish = (trail: Trail, outcome?: QualifyingOutcome | null, collectsData = false) => {
         if (routes.length >= maxRoutes) { truncated = true; return; }
         routes.push({
             id: `ruta_${routes.length + 1}`,
             steps: trail.steps,
             result: outcome === 'qualify' ? 'qualify'
                 : outcome === 'disqualify' ? 'disqualify' : 'handoff',
+            ...(collectsData && outcome === 'handoff' ? { collectsData: true } : {}),
             path: trail.path,
             captures: trail.captures,
         });
@@ -54,6 +57,7 @@ export const enumerateQualifyingRoutes = (tree: QualifyingTree, maxRoutes = 100)
             captures: Record<string, string>,
             outcome?: QualifyingOutcome | null,
             next?: string | null,
+            collectsData = false,
         ) => {
             const nextTrail: Trail = {
                 steps: [...trail.steps, { nodeKey: key, question: question.question, answer }],
@@ -61,7 +65,7 @@ export const enumerateQualifyingRoutes = (tree: QualifyingTree, maxRoutes = 100)
                 captures,
             };
             if (outcome === 'continue' && next) walk(next, nextTrail, seen);
-            else finish(nextTrail, outcome);
+            else finish(nextTrail, outcome, collectsData);
         };
         if (question.answerKind === 'free_text') {
             advance('Respuesta libre', { nodeKey: key, exit: 'completion', optionKeys: [] }, trail.captures,
@@ -77,7 +81,7 @@ export const enumerateQualifyingRoutes = (tree: QualifyingTree, maxRoutes = 100)
                     captures[option.captureVariable] = [...values].join(', ');
                 }
                 advance(option.label, { nodeKey: key, exit: 'option', optionKeys: [option.optionKey] }, captures,
-                    option.outcome, option.nextQuestionKey);
+                    option.outcome, option.nextQuestionKey, option.collectDataBeforeHandoff === true);
             }
         }
         if (!question.isRequired) {

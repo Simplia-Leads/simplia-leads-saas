@@ -46,3 +46,19 @@ export const leadChunkHeading = ({ afterCapture, overlapsPrevious, routeOnly, pr
     if (afterCapture) return routeOnly && single ? `Gracias. Ahora, para su ${single}, compártame:` : 'Gracias. Ahora, compártame por favor:';
     return routeOnly && single ? `Para su ${single}, compártame:` : undefined;
 };
+
+/** «Para continuar, compártame por favor:» + una viñeta por dato. Nunca dice «opcional». */
+export const groupedLeadFieldsQuestion = (labels: string[], lead = DEFAULT_LEAD_FIELDS_LEAD): string =>
+    [lead, ...labels.map((label) => `• ${label}`)].join('\n');
+
+/** Etiqueta que ve el cliente para cada dato de la lista. */
+export const groupedLeadFieldLabel = (key: string, label: string): string => {
+    if (key === 'full_name') return 'Nombre y apellido';
+    if (key === 'email') return 'Correo electrónico';
+    if (key === 'phone') return 'Número de contacto';
+    if (key === 'city') return 'Ciudad';
+    if (key === 'national_id') return 'Número de identificación';
+    if (key === 'age') return 'Edad';
+    const clean = label.trim();
+    return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : key;
+};
