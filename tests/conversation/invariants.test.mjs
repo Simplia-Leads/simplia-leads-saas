@@ -54,6 +54,22 @@ for (const flow of FLOWS) {
             }
         });
 
+        // «Pedir los datos en dos mensajes»: repartir nunca agrega, quita ni repite un dato.
+        optionRootTest(`${name}: con «dos mensajes», los dos mensajes piden lo mismo que uno solo`, async () => {
+            const split = { ...fixture, tree: { ...fixture.tree, config: { ...fixture.tree.config, splitLeadRequest: true } } };
+            for (const route of routes.filter((item) => item.end === 'qualify')) {
+                const routeName = route.steps.map((step) => step.answer?.label ?? FREE_ANSWER).join(' → ');
+                const whole = await drive(createConversation({ fixture, flow, model: models.unavailable }), route, answerStyles.label);
+                const conversation = createConversation({ fixture: split, flow, model: models.unavailable });
+                const first = await drive(conversation, route, answerStyles.label);
+                assert.equal(first.action, 'ask_field', routeName);
+                for (const key of first.fields) conversation.values.set(key, 'dato');
+                const second = first.messageGroup === 1 && first.fields.length < whole.fields.length
+                    ? (await conversation.send('¿qué más necesitan?')).fields : [];
+                assert.deepEqual([...first.fields, ...second].sort(), [...whole.fields].sort(), routeName);
+            }
+        });
+
         optionRootTest(`${name}: ninguna pregunta se hace dos veces en un recorrido normal`, async () => {
             for (const route of routes) {
                 const asked = [];

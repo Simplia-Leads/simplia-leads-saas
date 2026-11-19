@@ -33,6 +33,7 @@ import {
     type QualifyingTree,
 } from "../_shared/qualifying-tree.ts";
 import { describeRuntimeRules, RUNTIME_RULES_BLOCK_KEY } from "../_shared/runtime-rules-summary.ts";
+import { leadMessageSettings, SECOND_MESSAGE_LEAD_MAX } from "../_shared/lead-field-grouping.ts";
 import {
     hasLeadFieldCondition,
     leadFieldConditionOptions,
@@ -5773,6 +5774,10 @@ serve(async (req) => {
                         enabled: config.enabled,
                         maxQuestionsPerConversation: config.max_questions_per_conversation,
                         askAllQuestions: true,
+                        // «Pedir los datos en dos mensajes»: viaja en la instantánea y lo lee el runtime.
+                        splitLeadRequest: config.split_lead_request === true,
+                        secondMessageLead: config.second_message_lead ?? null,
+                        leadMessageGroups: leadMessageSettings({ leadMessageGroups: config.lead_message_groups }).groups,
                     },
                     questions,
                 };
@@ -8446,7 +8451,7 @@ serve(async (req) => {
             // (alias): sin él, un borrador que solo cambia eso se anunciaba «idéntico».
             const computeChangedBlocks = async (newBlocks: Array<{ blockKey: string; content: string }>, runtimeRules: string) => {
                 const { data: publishedVersion } = await bre.from("prompt_versions")
-                    .select("id,qualifying_tree_snapshot")
+                    .select("id,qualifying_tree_snapshot,lead_fields_snapshot")
                     .eq("project_id", project.id)
                     .eq("status", "published")
                     .maybeSingle();
@@ -8459,7 +8464,10 @@ serve(async (req) => {
                 const changed = newBlocks
                     .filter((block) => publishedByKey.get(block.blockKey) !== block.content)
                     .map((block) => block.blockKey);
-                const publishedRules = describeRuntimeRules(publishedVersion.qualifying_tree_snapshot as unknown as QualifyingTree | null);
+                const publishedRules = describeRuntimeRules(
+                    publishedVersion.qualifying_tree_snapshot as unknown as QualifyingTree | null,
+                    publishedVersion.lead_fields_snapshot as unknown as Array<Record<string, unknown>> | null,
+                );
                 if (publishedRules !== runtimeRules) changed.push(RUNTIME_RULES_BLOCK_KEY);
                 return changed;
             };
@@ -8525,7 +8533,8 @@ serve(async (req) => {
                     matcher_code: assets.matcherCode,
                     created_by: user.id,
                 }));
-                const changedBlocks = await computeChangedBlocks(assets.blocks, describeRuntimeRules(data.qualifying));
+                const changedBlocks = await computeChangedBlocks(assets.blocks,
+                    describeRuntimeRules(data.qualifying, data.leadFieldRows.map(leadFieldRowToPayload)));
                 assertDb(await bre.from("audit_logs").insert({
                     project_id: project.id,
                     actor_id: user.id,
@@ -8660,7 +8669,7 @@ serve(async (req) => {
 
             if (action === "update_bot_settings_module") {
                 const moduleKey = String(body.module || "");
-                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "locations", "agenda", "restrictions"]);
+                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "lead_messages", "locations", "agenda", "restrictions"]);
                 assert(settingsModules.has(moduleKey), "Módulo de ajustes no soportado.");
                 const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
                 const summary: Record<string, unknown> = {};
@@ -8854,6 +8863,51 @@ serve(async (req) => {
                     assertDb(await bre.from("lead_capture_fields").delete().eq("project_id", project.id));
                     assertDb(await bre.from("lead_capture_fields").insert(fields.map((field: any, index: number) => leadFieldToRow(project.id, field, index, user.id))));
                     summary.leadFieldCount = fields.length;
+                }
+
+                // «Pedir los datos en dos mensajes» (2026-11-18). Va en qualifying_config y no en
+                // lead_capture_fields, que cuatro editores reescriben con delete-then-insert.
+                if (moduleKey === "lead_messages") {
+                    const leadText = String(payload.secondMessageLead ?? "").replace(/\s+/g, " ").trim();
+                    assert(leadText.length <= SECOND_MESSAGE_LEAD_MAX,
+                        `El encabezado del segundo mensaje admite hasta ${SECOND_MESSAGE_LEAD_MAX} caracteres.`);
+                    assert(!leadText.includes("{{"), "El encabezado del segundo mensaje no puede llevar {{ }}.");
+                    const rawGroups = payload.leadMessageGroups && typeof payload.leadMessageGroups === "object"
+                        && !Array.isArray(payload.leadMessageGroups) ? payload.leadMessageGroups as Record<string, unknown> : {};
+                    // Solo claves de datos que el negocio tiene; correo y ciudad existen siempre en reuniones.
+                    const { data: fieldRows, error: fieldRowsError } = await bre.from("lead_capture_fields")
+                        .select("field_key,custom_key").eq("project_id", project.id);
+                    if (fieldRowsError) throw fieldRowsError;
+                    const known = new Set<string>(["email", "city"]);
+                    for (const row of fieldRows || []) {
+                        const key = row.field_key === "custom" ? row.custom_key : row.field_key;
+                        if (key) known.add(key);
+                    }
+                    const groups: Record<string, 1 | 2> = {};
+                    for (const [key, value] of Object.entries(rawGroups)) {
+                        if (!known.has(key)) continue;
+                        assert(value === 1 || value === 2, "Cada dato va en el primer o en el segundo mensaje.");
+                        groups[key] = value;
+                    }
+                    const settingsRow = {
+                        split_lead_request: payload.splitLeadRequest === true,
+                        second_message_lead: leadText || null,
+                        lead_message_groups: groups,
+                        updated_by: user.id,
+                        updated_at: new Date().toISOString(),
+                    };
+                    const { data: updatedConfig, error: updateConfigError } = await bre.from("qualifying_config")
+                        .update(settingsRow).eq("project_id", project.id).select("project_id");
+                    if (updateConfigError) throw updateConfigError;
+                    if (!updatedConfig?.length) {
+                        assertDb(await bre.from("qualifying_config").insert({
+                            project_id: project.id, enabled: false, max_questions_per_conversation: 3,
+                            ask_all_questions: true, ...settingsRow,
+                        }));
+                    }
+                    summary.splitLeadRequest = settingsRow.split_lead_request;
+                    summary.customSecondMessageLead = Boolean(leadText);
+                    summary.groupedFieldCount = Object.keys(groups).length;
                 }
 
                 if (moduleKey === "locations") {
@@ -9084,12 +9138,18 @@ serve(async (req) => {
                     return { blockKey: key, change, before, after };
                 });
 
-                // Las reglas que el motor lee de la instantánea y el texto no muestra (alias).
-                const baselineTree = baseline
-                    ? (await bre.from("prompt_versions").select("qualifying_tree_snapshot").eq("id", baseline.id).single()).data?.qualifying_tree_snapshot
+                // Las reglas que el motor lee de la instantánea y el texto no muestra (alias, dos mensajes).
+                const baselineSnapshots = baseline
+                    ? (await bre.from("prompt_versions").select("qualifying_tree_snapshot,lead_fields_snapshot").eq("id", baseline.id).single()).data
                     : null;
-                const rulesBefore = describeRuntimeRules(baselineTree as unknown as QualifyingTree | null) || null;
-                const rulesAfter = describeRuntimeRules(target.qualifying_tree_snapshot as unknown as QualifyingTree | null) || null;
+                const rulesBefore = describeRuntimeRules(
+                    baselineSnapshots?.qualifying_tree_snapshot as unknown as QualifyingTree | null,
+                    baselineSnapshots?.lead_fields_snapshot as unknown as Array<Record<string, unknown>> | null,
+                ) || null;
+                const rulesAfter = describeRuntimeRules(
+                    target.qualifying_tree_snapshot as unknown as QualifyingTree | null,
+                    target.lead_fields_snapshot as unknown as Array<Record<string, unknown>> | null,
+                ) || null;
                 if (rulesBefore !== null || rulesAfter !== null) {
                     const change = rulesBefore === rulesAfter ? "igual" : rulesBefore === null ? "nuevo" : rulesAfter === null ? "eliminado" : "modificado";
                     blocks.push({ blockKey: RUNTIME_RULES_BLOCK_KEY, change, before: rulesBefore, after: rulesAfter });

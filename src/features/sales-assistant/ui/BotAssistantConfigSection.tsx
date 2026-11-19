@@ -11,6 +11,7 @@ import {
 } from '../domain/botSettings';
 import { BehaviorForm, FaqsForm, RestrictionsForm, TemplatesForm, FiltersForm } from './BotTextForms';
 import { AgendaForm, LeadFieldsForm, LocationsForm } from './BotStructuredForms';
+import { LeadMessagesForm } from './LeadMessagesForm';
 import { BusinessDataForm } from './BusinessDataForm';
 import { CatalogForm, QualifyingForm } from './BotCatalogForms';
 
@@ -209,6 +210,8 @@ export const BotAssistantConfigSection = ({
                         onSave={onModuleSave}
                     />
                 )}
+                {/* Con o sin preguntas filtro: es la forma de pedir los datos, no cuáles se piden. */}
+                <LeadMessagesForm settings={settings} saving={saving} onSave={onModuleSave} />
             </TabsContent>
             {isAppointments && (
                 <TabsContent value="locations">

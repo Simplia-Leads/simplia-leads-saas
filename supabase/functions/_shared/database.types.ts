@@ -1132,8 +1132,11 @@ export type Database = {
           ask_all_questions: boolean
           created_at: string
           enabled: boolean
+          lead_message_groups: Json
           max_questions_per_conversation: number
           project_id: string
+          second_message_lead: string | null
+          split_lead_request: boolean
           updated_at: string
           updated_by: string | null
         }
@@ -1142,8 +1145,11 @@ export type Database = {
           ask_all_questions?: boolean
           created_at?: string
           enabled?: boolean
+          lead_message_groups?: Json
           max_questions_per_conversation?: number
           project_id: string
+          second_message_lead?: string | null
+          split_lead_request?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -1152,8 +1158,11 @@ export type Database = {
           ask_all_questions?: boolean
           created_at?: string
           enabled?: boolean
+          lead_message_groups?: Json
           max_questions_per_conversation?: number
           project_id?: string
+          second_message_lead?: string | null
+          split_lead_request?: boolean
           updated_at?: string
           updated_by?: string | null
         }

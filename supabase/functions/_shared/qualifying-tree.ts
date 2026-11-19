@@ -141,6 +141,12 @@ export interface QualifyingConfig {
     maxQuestionsPerConversation: number;
     /** Columna histórica: nuevas escrituras siempre la dejan en true. */
     askAllQuestions?: boolean;
+    /** «Pedir los datos en dos mensajes»: primero el grupo 1 y luego el 2 (`_shared/lead-field-grouping.ts`). */
+    splitLeadRequest?: boolean;
+    /** Encabezado del segundo mensaje, con {producto}. null = el texto por defecto. */
+    secondMessageLead?: string | null;
+    /** Grupo elegido por dato (clave de runtime). Sin clave: los datos de ruta en el 2 y el resto en el 1. */
+    leadMessageGroups?: Record<string, 1 | 2>;
 }
 
 export interface QualifyingTree {

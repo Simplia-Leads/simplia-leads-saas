@@ -35,9 +35,29 @@ test("agregar, cambiar o quitar un alias cambia el resumen, en orden estable", (
     ].join("\n"));
 });
 
+test("«Pedir los datos en dos mensajes» entra al resumen con el nombre de cada dato; apagada, no", () => {
+    const fields = [
+        { fieldKey: "phone", customKey: null, label: "Número de celular" },
+        { fieldKey: "custom", customKey: "placa", label: "Placa o RAMV" },
+    ];
+    const apagada = tree([]);
+    apagada.config = { ...apagada.config, splitLeadRequest: false, leadMessageGroups: { placa: 2 } };
+    assert.equal(describeRuntimeRules(apagada, fields), "");
+    const encendida = tree([]);
+    encendida.config = { ...encendida.config, splitLeadRequest: true, secondMessageLead: null, leadMessageGroups: { placa: 2, phone: 1 } };
+    assert.equal(describeRuntimeRules(encendida, fields), [
+        "Pide los datos en dos mensajes. El segundo empieza con: «Para cotizar su {producto}, compártame:»",
+        "En el primer mensaje: Número de celular",
+        "En el segundo mensaje: Placa o RAMV",
+    ].join("\n"));
+    const otroTexto = tree([]);
+    otroTexto.config = { ...encendida.config, secondMessageLead: "Ahora, los de su vehículo:" };
+    assert.notEqual(describeRuntimeRules(otroTexto, fields), describeRuntimeRules(encendida, fields));
+});
+
 test("el resumen decide el diff del guardado y de la comparación, con etiqueta en español y sin entrar al CHECK", () => {
     const api = readFileSync(new URL("../../supabase/functions/onboarding-bre-api/index.ts", import.meta.url), "utf8");
-    assert.match(api, /computeChangedBlocks\(assets\.blocks, describeRuntimeRules\(data\.qualifying\)\)/);
+    assert.match(api, /computeChangedBlocks\(assets\.blocks,\s*describeRuntimeRules\(data\.qualifying, data\.leadFieldRows\.map\(leadFieldRowToPayload\)\)\)/);
     assert.match(api, /blocks\.push\(\{ blockKey: RUNTIME_RULES_BLOCK_KEY/);
     // Un literal `blockKey: "runtime_rules"` obligaría a admitirlo en bre.prompt_blocks, y no es un bloque guardado.
     assert.doesNotMatch(api, /blockKey:\s*"runtime_rules"/);

@@ -14,12 +14,18 @@ Cómo está hoy el producto y dónde está el detalle de cada cosa. Comprobado c
 - **El asistente sigue el flujo que configura cada negocio** y solo afirma lo que el negocio le dio: dirección, precios y coberturas. La plataforma de la reunión sale de su calendario.
 - **Lo que recopila se ve en la app:** ficha y recorrido del lead en las tres ventanas de conversación, y «Leads para atender» en Seguimiento.
 - **Avisos:** van a los correos que configura el negocio; sin ellos, a su dueño.
-- **PRODESEG publicó la v4 (2026-11-12):** fecha de nacimiento en lugar de edad en el seguro médico, con género y parentesco de cada asegurado; placa o RAMV, o marca, modelo y año, en vehicular; emojis solo en bienvenida y ofertas. La espera de respuesta sigue en 20 s, por decisión del dueño.
+- **PRODESEG publicó la v4 (2026-11-12):** fecha de nacimiento en lugar de edad en el seguro médico, con género y parentesco de cada asegurado; placa o RAMV, o marca, modelo y año, en vehicular; emojis solo en bienvenida y ofertas. La espera de respuesta bajó a 10 s el 2026-11-18, a pedido de Jorge.
+- **Segunda prueba de Jorge (conversación 19, 2026-11-18), Plan 6:**
+  - **Corregido para todos los negocios:** etiquetas de datos cortadas a 100 caracteres; celular pegado a la cédula; «no quiero reunión»; «que me llame un asesor»; «estoy buscando»; otro producto tras agendar.
+  - **Opciones nuevas por negocio**, que PRODESEG decide si enciende:
+    - «Otras formas de decirlo» en cada opción del árbol;
+    - «Pedir los datos en dos mensajes», en Ajustes → Datos del lead.
+  - **Pendiente del mismo plan:** «Ofrecer contacto con un asesor sin agendar» (D) y «Pedir datos antes de pasar al equipo» (E).
 - **Buffer de mensajes:** la clave de Redis lleva el negocio en citas y reuniones, y un mensaje que es solo un enlace recibe respuesta en los dos.
 - **Entrega de mensajes:** durable. El webhook de sincronización guarda cada mensaje entrante en `bot_event_deliveries` y un cron reintenta (`N8N_WORKFLOW.md`).
 - **Negocios por versión y motor:** [manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §12. PRODESEG tiene 0 productos cargados.
 - **Correos de Auth:** los manda `auth-email-hook`, con parte de texto plano. Si el hook falla, el registro falla, a propósito; se apaga con `hook_send_email_enabled = false`.
-- **Tiempo de respuesta:** con 20 s de espera, mediana de 35 s en PRODESEG. n8n comparte servidor con los Chatwoot de prueba ([capacidad](docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14).
+- **Tiempo de respuesta:** con 20 s de espera, la mediana de PRODESEG era de 35 s; desde el 2026-11-18 espera 10 s, sin medición nueva todavía. n8n comparte servidor con los Chatwoot de prueba ([capacidad](docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14).
 - **Base de datos:** 153 MB de los 500 del plan gratuito de Supabase.
 - **Dominio:** `simplialeads.com`, para la app y el correo. `leads.simpliaconsulting.com` redirige (301) y no se apaga, porque hay correos enviados que apuntan ahí.
 

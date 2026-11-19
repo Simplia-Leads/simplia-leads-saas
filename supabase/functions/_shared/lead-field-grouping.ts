@@ -48,6 +48,54 @@ export const phoneCandidates = (message: string): string[] => {
 export const groupedLeadFieldsQuestion = (labels: string[], lead = "Para continuar, compártame por favor:"): string =>
     [lead, ...labels.map((label) => `• ${label}`)].join("\n");
 
+/** Encabezado tras guardar parte de los datos. */
+export const AFTER_CAPTURE_LEAD = "Gracias. Para continuar, aún necesito:";
+
+/*
+ * «Pedir los datos en dos mensajes» (2026-11-18), opción de cada negocio. Con ella el asistente pide
+ * primero el grupo 1 (contacto) y, cuando está completo, el grupo 2 (lo del producto), con un
+ * encabezado propio. Lo que el cliente adelante del grupo 2 se lee igual. Vive en
+ * `qualifying_tree_snapshot.config` (bre.qualifying_config); sin esas claves se pide todo junto.
+ */
+export const DEFAULT_SECOND_MESSAGE_LEAD = "Para cotizar su {producto}, compártame:";
+export const SECOND_MESSAGE_LEAD_MAX = 200;
+
+export type LeadMessageGroup = 1 | 2;
+export type LeadMessageSettings = { split: boolean; secondLead: string; groups: Record<string, LeadMessageGroup> };
+
+export const leadMessageSettings = (config: unknown): LeadMessageSettings => {
+    const raw = config && typeof config === "object" ? config as Record<string, unknown> : {};
+    const groups: Record<string, LeadMessageGroup> = {};
+    const rawGroups = raw.leadMessageGroups;
+    if (rawGroups && typeof rawGroups === "object" && !Array.isArray(rawGroups)) {
+        for (const [key, value] of Object.entries(rawGroups as Record<string, unknown>)) {
+            if (value === 1 || value === 2) groups[key] = value;
+        }
+    }
+    const lead = typeof raw.secondMessageLead === "string" ? raw.secondMessageLead.trim() : "";
+    return { split: raw.splitLeadRequest === true, secondLead: lead || DEFAULT_SECOND_MESSAGE_LEAD, groups };
+};
+
+/** El grupo que eligió el negocio o, si no eligió, el de siempre: un dato de una ruta va en el segundo. */
+export const leadMessageGroupOf = (settings: LeadMessageSettings, key: string, routeBound: boolean): LeadMessageGroup =>
+    settings.groups[key] ?? (routeBound ? 2 : 1);
+
+/** Los pendientes que se piden ahora: los del primer grupo que todavía tenga alguno. */
+export const currentLeadMessage = <T>(
+    pending: T[],
+    groupOf: (item: T) => LeadMessageGroup,
+): { group: LeadMessageGroup; fields: T[] } => {
+    const group: LeadMessageGroup = pending.some((item) => groupOf(item) === 1) ? 1 : 2;
+    return { group, fields: pending.filter((item) => groupOf(item) === group) };
+};
+
+/** Encabezado del segundo mensaje. Con {producto} y sin producto elegido, null: va el de siempre. */
+export const secondMessageLeadText = (template: string, product: string | null | undefined): string | null => {
+    const name = String(product ?? "").trim();
+    if (template.includes("{producto}") && !name) return null;
+    return template.split("{producto}").join(name);
+};
+
 /** Etiqueta que ve el cliente para cada dato de la lista. */
 export const groupedLeadFieldLabel = (key: string, label: string): string => {
     if (key === "full_name") return "Nombre y apellido";

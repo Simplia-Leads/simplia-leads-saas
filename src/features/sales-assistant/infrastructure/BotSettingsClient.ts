@@ -50,6 +50,7 @@ export type BotSettingsModulePayload =
     | { module: 'catalog'; payload: { items: CatalogItem[] } }
     | { module: 'qualifying'; payload: { qualifying: QualifyingTree } }
     | { module: 'lead_fields'; payload: { fields: BotLeadField[] } }
+    | { module: 'lead_messages'; payload: { splitLeadRequest: boolean; secondMessageLead: string | null; leadMessageGroups: Record<string, 1 | 2> } }
     | { module: 'locations'; payload: { locations: Array<Omit<BotLocation, 'id'>> } }
     | { module: 'agenda'; payload: { agenda: BotAgendaConfig } }
     | { module: 'templates'; payload: { overrides: Array<{ templateKey: string; content: string; reset?: boolean }> } };

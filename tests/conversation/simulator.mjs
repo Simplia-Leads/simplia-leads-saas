@@ -16,7 +16,8 @@ const engine = shared('qualifying-runtime');
 const policy = shared('qualification-turn-policy');
 const intent = shared('qualification-intent');
 const visitor = shared('visitor-message');
-const { leadFieldConditionMatches } = shared('lead-field-conditions');
+const { hasLeadFieldCondition, leadFieldConditionMatches } = shared('lead-field-conditions');
+const grouping = shared('lead-field-grouping');
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
@@ -99,14 +100,20 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             if (value && collects(key)) values.set(key, value);
         }
     };
-    const dataStep = () => ({
-        status: request.status,
-        action: 'ask_field',
-        transition: true,
-        fields: (fixture.leadFields ?? []).filter((field) => field.enabled === true
-            && leadFieldConditionMatches(field, request.state?.captures, request.state?.path))
-            .map(fieldKey).filter((key) => !values.has(key)),
-    });
+    // Mismo reparto que leadFieldProgress del runtime: con «Pedir los datos en dos mensajes», el primer
+    // grupo que tenga pendientes.
+    const dataStep = () => {
+        const pending = (fixture.leadFields ?? []).filter((field) => field.enabled === true
+            && leadFieldConditionMatches(field, request.state?.captures, request.state?.path)
+            && !values.has(fieldKey(field)));
+        const messages = grouping.leadMessageSettings(tree.config);
+        const current = messages.split
+            ? grouping.currentLeadMessage(pending, (field) =>
+                grouping.leadMessageGroupOf(messages, fieldKey(field), hasLeadFieldCondition(field)))
+            : { group: 1, fields: pending };
+        return { status: request.status, action: 'ask_field', transition: true,
+            fields: current.fields.map(fieldKey), messageGroup: current.group };
+    };
     const respond = (decision, turn, routeChangedTo) => {
         commit(decision.state, decision.action, decision.selectedOptionKeys);
         if (decision.action === 'qualified' || decision.action === 'bypass') {
@@ -202,7 +209,8 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             const fillerKind = fieldsPending() ? policy.fieldFillerKind({ message: fullMessage, customField: false }) : null;
             if (fillerKind) return { ...dataStep(), transition: false, messageKind: fillerKind };
             if (intent.looksLikeInformationRequest(message) || kind === 'objection') {
-                return { status: request.status, action: 'answer_catalog', fields: dataStep().fields };
+                const step = dataStep();
+                return { status: request.status, action: 'answer_catalog', fields: step.fields, messageGroup: step.messageGroup };
             }
             return dataStep();
         }

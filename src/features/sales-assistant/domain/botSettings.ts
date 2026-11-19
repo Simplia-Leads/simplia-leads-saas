@@ -20,6 +20,8 @@ export type BotSettingsModuleKey =
     | 'qualifying_flow'
     | 'catalog'
     | 'lead_fields'
+    /** «Pedir los datos en dos mensajes» (2026-11-18). */
+    | 'lead_messages'
     | 'locations'
     | 'agenda'
     | 'restrictions';

@@ -875,6 +875,35 @@ for (const flow of FLOWS) {
         assert.equal(chosen.captures.producto_interes, 'Seguro Vehicular', 'con alias lo resuelve el código, sin modelo');
     });
 
+    // «Pedir los datos en dos mensajes» (pedido de Jorge, punto 5): primero los generales, después los del vehículo.
+    test(`${flow}: con «dos mensajes», la ruta vehicular pide primero los datos generales y después los del vehículo`, async () => {
+        const split = structuredClone(prodeseg);
+        split.tree.config = { ...split.tree.config, splitLeadRequest: true };
+        const conversation = createConversation({ fixture: split, flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        const first = await conversation.send('Seguro Vehicular');
+        assert.equal(first.action, 'ask_field');
+        assert.equal(first.messageGroup, 1);
+        assert.deepEqual(first.fields, ['full_name', 'phone', 'email', 'national_id', 'city']);
+        for (const key of first.fields) conversation.values.set(key, 'dato');
+        const second = await conversation.send('¿qué más necesitan?');
+        assert.equal(second.messageGroup, 2);
+        assert.deepEqual(second.fields, ['placa_ramv_vehiculo', 'cedula_propietario_vehiculo', 'valor_aproximado_vehiculo']);
+    });
+
+    test(`${flow}: con «dos mensajes», el negocio mueve un dato de grupo; apagada, todo va en uno`, async () => {
+        const moved = structuredClone(prodeseg);
+        moved.tree.config = { ...moved.tree.config, splitLeadRequest: true, leadMessageGroups: { national_id: 2, placa_ramv_vehiculo: 1 } };
+        const conversation = createConversation({ fixture: moved, flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        const first = await conversation.send('Seguro Vehicular');
+        assert.deepEqual(first.fields, ['full_name', 'phone', 'email', 'city', 'placa_ramv_vehiculo']);
+        const off = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await off.send('Quiero una cotización');
+        const all = await off.send('Seguro Vehicular');
+        assert.equal(all.fields.length, 8, 'sin la opción, los ocho datos de la ruta en un mensaje, como hoy');
+    });
+
     test(`${flow}: PRODESEG conv. 19, «no quiero reunión» después de agendar no abre otra reserva`, async () => {
         const conversation = await toMedicalData(flow);
         conversation.book();
