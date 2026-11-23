@@ -147,6 +147,22 @@ serve(async (req) => {
         // refresh token save above (the part that actually matters) already
         // succeeded, so a failure here must never block marking the
         // connection as done.
+        // Cuenta conectada (permisos `openid email`, pedidos desde 2026-11-20): Campañas por
+        // correo la muestra como remitente y elige el cupo diario (Gmail gratuito o
+        // Workspace). Sin esos permisos (una conexión vieja) no hay cuenta, y nada falla.
+        let connectedMailbox: string | null = null;
+        try {
+            const userinfo = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+                headers: { Authorization: `Bearer ${oauthTokenData.access_token}` },
+            });
+            if (userinfo.ok) {
+                const profile = await userinfo.json().catch(() => ({}));
+                connectedMailbox = cleanText(profile?.email).toLowerCase() || null;
+            }
+        } catch {
+            // best-effort: la cuenta solo afina el cupo; la conexión sigue siendo válida.
+        }
+
         let n8nAttachWarning: string | null = null;
         try {
             await attachN8nGoogleCalendarOAuthToken(N8N_BASE_URL, n8nApiKey, credentialId, credentialName, clientId, clientSecret, oauthTokenData);
@@ -162,12 +178,19 @@ serve(async (req) => {
                     status: "connected",
                     // Reconectar resuelve el aviso «el calendario falló» (record_calendar_failure, 2026-10-28).
                     calendar_failure: null,
+                    ...(connectedMailbox ? { connectedMailbox } : {}),
                     ...(n8nAttachWarning ? { n8n_attach_warning: { message: n8nAttachWarning, at: new Date().toISOString() } } : {}),
                 },
             })
             .eq("organization_id", verified.organizationId)
             .eq("integration", "google_calendar_oauth");
         if (updateError) return await redirectToApp(breProjectId, "error", "mark_connected_failed", { message: updateError.message });
+
+        // Reconectar también reabre las Campañas por correo que se pausaron por la conexión.
+        await supabase.from("organization_email_sending_state")
+            .update({ blocked_until: null, block_reason: null })
+            .eq("organization_id", verified.organizationId)
+            .in("block_reason", ["email_auth_failed", "email_blocked"]);
 
         return await redirectToApp(breProjectId, "connected");
     } catch {

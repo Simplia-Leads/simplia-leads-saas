@@ -200,7 +200,7 @@ export const useCampaignCostSummary = (
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'No se pudo completar la acción.');
 
 /** Mutación que refresca todo Campañas al terminar y avisa con un toast. */
-const useCampaignMutation = <TInput, TResult>(
+export const useCampaignMutation =<TInput, TResult>(
     orgId: string,
     fn: (input: TInput) => Promise<TResult>,
     success?: string | ((result: TResult) => string),

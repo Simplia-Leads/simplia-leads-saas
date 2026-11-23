@@ -1,7 +1,7 @@
 # Campañas puntuales y plantillas de WhatsApp
 
-**Versión:** 1.4
-**Fecha:** 2026-11-16
+**Versión:** 1.5
+**Fecha:** 2026-11-20
 **Estado:** En producción.
 - 2026-11-09: migración `20261109190000` y primer latido del worker a las 23:14 UTC, sin errores.
 - 2026-11-16: migraciones `20261116120000` (variables con datos del lead) y `20261116150000` (quitar leads a mano), `campaigns-api` v4 y `campaign-dispatch-worker` v2. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
@@ -15,10 +15,11 @@
 | 1.2 | 2026-11-11 | Revisión de categoría antes de enviar una plantilla de Utilidad: motivos en vivo y confirmación con el costo si Meta puede pasarla a Marketing (§5). Formulario de WhatsApp Cloud: dónde está cada ID y el error del código 100 (§10). |
 | 1.3 | 2026-11-16 | Variables de plantilla (§4.1): fuente «dato del lead» (producto, ciudad, cita, sede), decisión obligatoria si falta el dato (respaldo o no enviarle), cobertura antes de lanzar, y fin del «-» en mensajes con datos vacíos. Migración `20261116120000`. |
 | 1.4 | 2026-11-16 | Ver la audiencia de «Leads que ya escribieron» y quitar leads a mano (§4.2). Migración `20261116150000`. |
+| 1.5 | 2026-11-20 | Campañas por correo, en el mismo módulo y con las mismas tablas: manual aparte en [`CAMPANAS_POR_CORREO.md`](CAMPANAS_POR_CORREO.md). Arreglo de la importación de Excel: la restricción única `(campaign_id, phone_e164)` ya no es un índice parcial (§6). Migración `20261120120000`. |
 
 ## 1. Qué es
 
-`/campanas` tiene seis pestañas (`?tab=`):
+`/campanas` tiene ocho pestañas (`?tab=`). Las dos de correo (`correo` y `plantillas-correo`) están en [`CAMPANAS_POR_CORREO.md`](CAMPANAS_POR_CORREO.md); aquí van las de WhatsApp, más «Historial» y «Costos», que son comunes:
 
 | Pestaña | `tab` | Qué hace |
 |---|---|---|
@@ -84,10 +85,12 @@ Migración `20261109190000_campaigns_window_and_templates.sql`. Todas las tablas
 |---|---|
 | `organization_whatsapp_cloud_accounts` | Phone Number ID, WABA, número y nombre verificado. El **token** va en Vault (`organization_integration_secrets`, clave `whatsapp_cloud_access_token`). |
 | `whatsapp_templates` | Copia local de cada plantilla: estado de Meta, categoría pedida (`category_requested`) y asignada (`category`), motivo de rechazo, componentes, variables con ejemplo y `origin` (`simplialeads` o `meta`). Borrado lógico (`deleted_at`). |
-| `campaigns` | Cabecera: `kind` (`window`/`template`), `audience_source` (`conversations`/`import`), estado, mensaje o plantilla, `variable_mapping`, `audience_filters`, tandas y fechas. Borrado lógico. |
-| `campaign_imports` | Cada archivo cargado: columnas, columna del celular, código de país usado y conteos (válidos, inválidos, repetidos, excluidos). |
-| `campaign_recipients` | Un destinatario por campaña: celular E.164 o conversación, `source_data` (la fila del Excel), tanda (`batch_number`, `scheduled_for`), estado, `provider_message_id`, `rendered_text` (lo que recibió), y `replied_at`, `reply_conversation_id` y `first_reply_preview`. |
-| `campaign_suppressions` | «No contactar»: números que nunca reciben campañas. |
+| `campaigns` | Cabecera: `kind` (`window`/`template`, o `email` para las de correo), `audience_source` (`conversations`/`import`), estado, mensaje o plantilla, `variable_mapping`, `audience_filters`, tandas y fechas. Borrado lógico. |
+| `campaign_imports` | Cada archivo cargado: columnas, columna del celular (o del correo), código de país usado y conteos (válidos, inválidos, repetidos, excluidos). |
+| `campaign_recipients` | Un destinatario por campaña: celular E.164, conversación o correo, `source_data` (la fila del Excel), tanda (`batch_number`, `scheduled_for`), estado, `provider_message_id`, `rendered_text` (lo que recibió), y `replied_at`, `reply_conversation_id` y `first_reply_preview`. |
+| `campaign_suppressions` | «No contactar»: números (y, desde 2026-11-20, correos) que nunca reciben campañas. |
+
+El claim de WhatsApp (`claim_campaign_recipients`) nunca toma un destinatario de una campaña `email`: su condición exige `kind = 'window'` o una plantilla de Meta aprobada. Lo vigila `campaignsParity`, y las de correo tienen su propio claim ([`CAMPANAS_POR_CORREO.md`](CAMPANAS_POR_CORREO.md) §6).
 
 **Evidencia que sobrevive a Chatwoot:** si alguien borra el contacto en Chatwoot, la reconciliación de inventario borra también sus `cw.messages_v2` (tombstone en cascada). Lo que la campaña guardó —a quién, qué texto, cuándo, si respondió y su primera respuesta— queda en `campaign_recipients`. La conversación completa solo se ve mientras exista. Se decidió no tocar la purga de `cw.*` (2026-11-09).
 
@@ -196,7 +199,8 @@ En «Leads que ya escribieron» (ventana abierta o plantilla), junto al contador
 - Se lee en el navegador con el lector del módulo Importar (`readLeadImportFile`, vía `@/lib/leadImport`): xlsx, xls o csv, primera hoja.
 - El **celular es obligatorio**; nombre y demás columnas son opcionales y sirven para las variables. Hay un botón para descargar una plantilla de Excel con las columnas de la plantilla elegida.
 - **Teléfonos:** `src/domain/phone/phoneNormalization.ts` ↔ `_shared/phone.ts` normaliza a E.164. Un número local se completa con el código de país por defecto, que sale del número de WhatsApp del negocio (`inferCallingCode`) y es editable. No hay reglas de país escritas en el código.
-- Se envía en trozos de 500 a `add_import_rows`. El servidor vuelve a normalizar, deduplica (índice único `campaign_id, phone_e164`), aplica «No contactar» y el límite.
+- Se envía en trozos de 500 a `add_import_rows`. El servidor vuelve a normalizar, deduplica (restricción única `campaign_id, phone_e164`), aplica «No contactar» y el límite.
+- **Trampa (arreglada en `20261120120000`):** la deduplicación era un índice único **parcial** (`where phone_e164 is not null`). El `upsert(..., { onConflict: 'campaign_id,phone_e164' })` de PostgREST genera `ON CONFLICT (campaign_id, phone_e164)` sin predicado, y Postgres no puede usar un índice parcial como árbitro así: falla con 42P10. Ahora es una restricción única completa, que es equivalente porque los NULL no chocan entre sí. Toda restricción que use un `onConflict` debe ser completa.
 
 ## 7. ¿Respondió?
 

@@ -15,6 +15,10 @@
 //
 // Además, en cada corrida: refresca el estado de las plantillas en revisión,
 // cruza respuestas (`reconcile_campaign_replies`) y cierra campañas terminadas.
+//
+// Las campañas por correo van en un segundo bucle EN PARALELO (email-dispatch.ts,
+// docs/campaigns/CAMPANAS_POR_CORREO.md): salen del Gmail o Microsoft 365 del
+// negocio, a su ritmo y con su cupo diario, sin competir con WhatsApp.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
@@ -42,6 +46,7 @@ import {
     WhatsappCloudError,
 } from "../_shared/whatsapp-cloud.ts";
 import { toJson } from "../_shared/db-typing.ts";
+import { type EmailTotals, runEmailCampaigns } from "./email-dispatch.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type ClaimedRecipient = Database["public"]["Functions"]["claim_campaign_recipients"]["Returns"][number];
@@ -340,20 +345,26 @@ serve(async (req) => {
     const startedAt = Date.now();
     const totals = { claimed: 0, sent: 0, failed: 0, skipped: 0, retry: 0, templatesRefreshed: 0, replies: 0, completed: 0 };
 
+    let email: EmailTotals | null = null;
     try {
         const caches = createCaches(supabase);
-        while (Date.now() - startedAt < RUN_BUDGET_MS) {
-            const { data: claimed, error } = await supabase.rpc("claim_campaign_recipients", { p_limit: CLAIM_BATCH });
-            if (error) throw new Error(`claim_campaign_recipients: ${error.message}`);
-            const recipients = claimed ?? [];
-            if (recipients.length === 0) break;
-            totals.claimed += recipients.length;
-            await runPool(recipients, async (recipient) => {
-                const status = await processRecipient(supabase, caches, recipient);
-                totals[status] += 1;
-            });
-            if (recipients.length < CLAIM_BATCH) break;
-        }
+        const whatsappLoop = async () => {
+            while (Date.now() - startedAt < RUN_BUDGET_MS) {
+                const { data: claimed, error } = await supabase.rpc("claim_campaign_recipients", { p_limit: CLAIM_BATCH });
+                if (error) throw new Error(`claim_campaign_recipients: ${error.message}`);
+                const recipients = claimed ?? [];
+                if (recipients.length === 0) break;
+                totals.claimed += recipients.length;
+                await runPool(recipients, async (recipient) => {
+                    const status = await processRecipient(supabase, caches, recipient);
+                    totals[status] += 1;
+                });
+                if (recipients.length < CLAIM_BATCH) break;
+            }
+        };
+        // Correo y WhatsApp en paralelo: un buzón lento no le quita tiempo a WhatsApp.
+        const [, emailTotals] = await Promise.all([whatsappLoop(), runEmailCampaigns(supabase, startedAt + RUN_BUDGET_MS)]);
+        email = emailTotals;
 
         totals.templatesRefreshed = await refreshPendingTemplates(supabase, caches);
 
@@ -365,11 +376,11 @@ serve(async (req) => {
         if (completeError) throw new Error(`complete_finished_campaigns: ${completeError.message}`);
         totals.completed = completed ?? 0;
 
-        await recordCronHeartbeat(supabase, JOB_NAME, EXPECTED_INTERVAL_MINUTES, true, null, totals);
-        return jsonResponse({ ok: true, ...totals, durationMs: Date.now() - startedAt });
+        await recordCronHeartbeat(supabase, JOB_NAME, EXPECTED_INTERVAL_MINUTES, true, null, { ...totals, email });
+        return jsonResponse({ ok: true, ...totals, email, durationMs: Date.now() - startedAt });
     } catch (error) {
         console.error(JOB_NAME, errorMessage(error));
-        await recordCronHeartbeat(supabase, JOB_NAME, EXPECTED_INTERVAL_MINUTES, false, errorMessage(error), totals);
-        return jsonResponse({ ok: false, error: errorMessage(error), ...totals }, 500);
+        await recordCronHeartbeat(supabase, JOB_NAME, EXPECTED_INTERVAL_MINUTES, false, errorMessage(error), { ...totals, email });
+        return jsonResponse({ ok: false, error: errorMessage(error), ...totals, email }, 500);
     }
 });

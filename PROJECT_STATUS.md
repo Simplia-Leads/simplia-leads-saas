@@ -79,7 +79,7 @@ React con Feature-Sliced Design y Clean Architecture: `domain` → `application`
 
 ### 3.3 Edge Functions
 
-36 funciones en `supabase/functions/`. **Varias corren con `verify_jwt = false`** y se redespliegan con `--no-verify-jwt`; la lista se lee del proyecto vivo, nunca de memoria.
+37 funciones en `supabase/functions/` (`campaign-email-unsubscribe` está en el repo y todavía no se despliega). **Varias corren con `verify_jwt = false`** y se redespliegan con `--no-verify-jwt`; la lista se lee del proyecto vivo, nunca de memoria.
 
 | Área | Funciones |
 |---|---|
@@ -88,7 +88,7 @@ React con Feature-Sliced Design y Clean Architecture: `domain` → `application`
 | Onboarding y negocio | `onboarding-bre-api`, `organization-integrations-api`, `invite-organization-member`, `google-calendar-oauth-callback`, `microsoft-oauth-callback` |
 | Cobro | `payments-onboarding-api`, `send-billing-reminders`, `billing-email-webhook`, `cleanup-expired-trials`, `lead-payments-api`, `partners-api` |
 | Meta | `meta-capi`, `meta-capi-bot`, `meta-capi-sweeper`, `meta-campaign-insights` |
-| Campañas | `campaigns-api` (cuenta de WhatsApp Cloud, plantillas, campañas e importación), `campaign-dispatch-worker` (envío por cron) |
+| Campañas | `campaigns-api` (cuenta de WhatsApp Cloud, plantillas de WhatsApp y de correo, campañas e importación), `campaign-dispatch-worker` (envío por cron de WhatsApp y de correo), `campaign-email-unsubscribe` (baja pública de las campañas por correo, `--no-verify-jwt`; sin desplegar) |
 | Reportes y correo | `generate-ai-report`, `send-scheduled-reports`, `auth-email-hook`, `marketing-api` |
 | Operación | `internal-admin-api`, `support-api`, `provider-status-api`, `archive-onboarding-live-data`, `cron-heartbeat-monitor`, `operational-reminders-sweep` |
 
@@ -363,6 +363,9 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Calendario del asesor | Pedido de PRODESEG (2026-11-12): ofrecer solo horas libres en el calendario real del asesor. Hoy los horarios salen de la agenda configurada y de las reservas en `scheduled_appointments`; no se lee Outlook ni Google (haría falta `getSchedule`/free-busy con la conexión que ya existe) | [`agenda-slots.ts`](supabase/functions/_shared/agenda-slots.ts) |
 | Dato que depende de otro dato | El motor no puede preguntar algo distinto según lo que el cliente respondió en otro dato (por ejemplo, si no tiene placa, pedir marca, modelo y año). Se resuelve con un solo dato que admite las dos respuestas | — |
 | Venta de productos | Tercer objetivo `ventas`. Bloqueado por inventario: validar la reserva con 3 clientes | SL-PMO-017 |
+| Campañas por correo: despliegue y QA | Construido en el repo (2026-11-20), sin desplegar. Falta: `db push` de `20261120120000` y regenerar tipos, que el dueño ponga `CAMPAIGN_UNSUBSCRIBE_SECRET`, desplegar `campaigns-api`, `campaign-dispatch-worker`, los dos callbacks de OAuth y `campaign-email-unsubscribe` (`--no-verify-jwt`), y la QA en vivo en Test 3 o Test 4, incluida la comprobación de que Graph conserva `List-Unsubscribe`. Después, sumar el aviso `CMP-EMAIL-PAUSED` al catálogo de correos con su evidencia (`scripts/docs_generation/build_email_catalog.mjs`) | [`CAMPANAS_POR_CORREO.md`](docs/campaigns/CAMPANAS_POR_CORREO.md) §10 |
+| Campañas por correo: consulta legal | Base para escribirles por correo a los leads del dashboard (interés legítimo con oposición, LOPDP art. 16) y alcance de la declaración de consentimiento del Excel | [`CAMPANAS_POR_CORREO.md`](docs/campaigns/CAMPANAS_POR_CORREO.md) §9 |
+| Campañas por correo: siguientes pasos | Varios remitentes (alias de Gmail o buzones compartidos de Microsoft; piden permisos más amplios), ver rebotes y respuestas en la app (permiso restringido de Gmail con auditoría CASA) y mover las imágenes de las plantillas a R2 si el egress crece | [`CAMPANAS_POR_CORREO.md`](docs/campaigns/CAMPANAS_POR_CORREO.md) §13 |
 | Recordatorios de pago | Pospuesto. Se retoma con plantillas utility; la carga de cartera vencida va aparte | SL-PMO-018 |
 | Campañas puntuales | Construidas por WhatsApp (ventana abierta, plantillas, Excel, tandas, insights). Desplegadas en producción el 2026-11-09. Falta la QA en vivo, que hará el dueño con Prodeseg Test en Chatwoot Cloud. Faltan también el canal Email, la baja automática por «BAJA», plantillas con multimedia y estados de entrega/lectura. Costos de WhatsApp: falta descontar los 1 000 mensajes de servicio gratis del mes y tomar el costo real de los webhooks de estado de Meta | [manual](docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §9 y §11, [costos](docs/campaigns/COSTOS_Y_TARIFAS_WHATSAPP.md) §7 |
 | Cobro recurrente con tarjeta | **Hace falta un VPS en Ecuador**, porque PayPhone bloquea llamadas de servidores de fuera y el cobro corre sin navegador. El proxy ya está escrito (`infra/payphone-proxy/`). Hoy el recurrente es manual | [checklist](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md) §6, SL-PMO-003, SL-PMO-006 |

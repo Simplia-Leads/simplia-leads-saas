@@ -69,7 +69,8 @@ export const CampaignCostsTab = ({ organizationId, campaigns, onOpenCampaign }: 
         ...EMPTY_COST_FILTERS,
         countryCodes: country && country !== ALL ? [country] : [],
         categories: category !== ALL ? [category as PricingCategory] : [],
-        kinds: kind !== ALL ? [kind as CampaignKind] : [],
+        // «Todas» = las de WhatsApp: las campañas por correo no tienen costo por mensaje.
+        kinds: kind !== ALL ? [kind as CampaignKind] : ['window', 'template'],
         campaignIds: campaignId !== ALL ? [campaignId] : [],
     }), [country, category, kind, campaignId]);
 

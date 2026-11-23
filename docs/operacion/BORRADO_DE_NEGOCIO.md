@@ -3,10 +3,15 @@
 | Campo | Valor |
 |---|---|
 | Estado | 🟢 Vivo |
-| Versión | 1.0 |
-| Fecha | 2026-08-12 |
+| Versión | 1.1 |
+| Fecha | 2026-11-20 |
 | Ámbito | `public.purge_organization_data`, `admin_delete_organization`, `cleanup-expired-trials` |
-| Fuentes de verdad | `supabase/migrations/20260812140000_purge_organization_data_root.sql`, `20260812150000_purge_legal_acceptances_by_reference.sql`, `supabase/functions/_shared/organization-purge.ts`, `tests/features/organizationPurgeCoverage.test.mjs` |
+| Fuentes de verdad | `supabase/migrations/20260812140000_purge_organization_data_root.sql`, `20260812150000_purge_legal_acceptances_by_reference.sql`, `20260813180000_purge_organization_data_catalog.sql` (la lógica completa), `20260820130000_chatwoot_tenant_safe_v2.sql` y `20261120120000_email_campaigns.sql` (el contenedor), `supabase/functions/_shared/organization-purge.ts`, `tests/features/organizationPurgeCoverage.test.mjs` |
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 1.0 | 2026-08-12 | Primera versión. |
+| 1.1 | 2026-11-20 | El contenedor también devuelve las imágenes de las plantillas de correo (bucket `campaign-email-assets`, Campañas por correo). Estructura contenedor + lógica completa documentada en §7. |
 
 ## 1. Qué es
 
@@ -27,7 +32,9 @@ Todo lo del negocio: tablas de `public` (tenencia, suscripción, facturación, s
 canales, campañas, notificaciones), el archivo histórico de `cw.*` (por `organization_id` y
 por `chatwoot_account_id`), las tablas en vivo del bot (`n8n_chat_histories`,
 `scheduled_appointments`, `n8n_followups_sent`, `n8n_error_logs`), todo `bre.*` por cascada,
-los secretos del Vault (`org:<uuid>:*`), los objetos de los **cuatro** buckets de Storage, y
+los secretos del Vault (`org:<uuid>:*`), los objetos de Storage (`bre-raw`, `bre-catalog`,
+`payment-proofs`, `tax-documents`, `support-attachments` y, desde 2026-11-20, las imágenes de
+las plantillas de correo en `campaign-email-assets`), y
 el usuario de `auth.users` **si ese negocio era su única organización** y no es
 `platform_admin`.
 
@@ -175,6 +182,12 @@ select coalesce((select string_agg(tabla||'='||huerfanos, ', ') from pg_temp.orp
 
 ## 7. Al tocar esta función
 
+- **Son dos funciones.** Desde `20260820130000`, la lógica completa (todos los `delete` y el
+  armado de rutas) vive en `purge_organization_data_legacy_20260820`, cuya última versión es
+  `20260813180000`. `public.purge_organization_data` es un contenedor que protege las cuentas
+  de Chatwoot compartidas y, desde `20261120120000`, lee las rutas de `campaign_email_assets`
+  **antes** de llamar a la lógica completa (la cascada borra esa tabla) y las suma al resultado.
+  `organizationPurgeCoverage` revisa las dos.
 - Es la **misma** para el borrado manual y para el cron de pruebas. Probar los dos.
 - Toda tabla nueva que referencie `organizations` con `set null` hay que resolverla en el
   purge o declararla en `DELIBERATELY_PRESERVED` del test, con su motivo.

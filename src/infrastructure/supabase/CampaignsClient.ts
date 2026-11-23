@@ -11,6 +11,8 @@ import type {
 } from '@/domain/campaigns/campaignModel';
 import type { CampaignChannelKind } from '@/domain/campaigns/channelWindows';
 import { isPricingCategory, type PricingCategory } from '@/domain/campaigns/campaignCosts';
+import { type EmailCampaignReadiness, parseEmailCampaignReadiness } from '@/domain/campaigns/emailCampaignQuota';
+import { type EmailTemplateDraft, normalizeEmailTemplateDraft } from '@/domain/campaigns/emailTemplate';
 import {
     normalizeTemplateStatus,
     type WhatsappTemplateButton,
@@ -104,6 +106,12 @@ export interface Campaign {
     status: CampaignStatus;
     messageText: string;
     templateId: string | null;
+    /** Solo campañas por correo. */
+    emailTemplateId: string | null;
+    senderName: string;
+    replyTo: string;
+    /** Por qué se pausó sola (email_auth_failed, email_blocked); null si la pausó una persona. */
+    pauseReason: string | null;
     variableMapping: CampaignVariableMapping;
     audienceFilters: CampaignAudienceFilters;
     batchSize: number;
@@ -132,6 +140,9 @@ export const EMPTY_CAMPAIGN_STATS: CampaignStats = { total: 0, pending: 0, sent:
 export interface CampaignRecipient {
     id: string;
     phoneE164: string | null;
+    /** Solo campañas por correo. */
+    email: string | null;
+    unsubscribedAt: string | null;
     displayName: string;
     channel: string;
     chatwootConversationId: number | null;
@@ -180,8 +191,10 @@ export interface WindowAudienceSnapshot {
     rows: WindowAudienceRow[];
 }
 
+/** «No contactar»: un celular (WhatsApp) o un correo (Campañas por correo). */
 export interface CampaignSuppression {
-    phoneE164: string;
+    phoneE164: string | null;
+    email: string | null;
     reason: string;
     createdAt: string;
 }
@@ -243,14 +256,21 @@ const mapFilters = (value: unknown): CampaignAudienceFilters => {
     };
 };
 
+const asCampaignKind = (value: unknown): CampaignKind =>
+    text(value) === 'template' ? 'template' : text(value) === 'email' ? 'email' : 'window';
+
 const mapCampaign = (row: Row): Campaign => ({
     id: text(row.id),
-    kind: text(row.kind) === 'template' ? 'template' : 'window',
+    kind: asCampaignKind(row.kind),
     audienceSource: text(row.audience_source) === 'import' ? 'import' : 'conversations',
     name: text(row.name),
     status: (text(row.status) || 'draft') as CampaignStatus,
     messageText: text(row.message_text),
     templateId: nullableText(row.template_id),
+    emailTemplateId: nullableText(row.email_template_id),
+    senderName: text(row.sender_name),
+    replyTo: text(row.reply_to),
+    pauseReason: nullableText(row.pause_reason),
     variableMapping: record(row.variable_mapping) as CampaignVariableMapping,
     audienceFilters: mapFilters(row.audience_filters),
     batchSize: num(row.batch_size),
@@ -267,6 +287,8 @@ const mapCampaign = (row: Row): Campaign => ({
 const mapRecipient = (row: Row): CampaignRecipient => ({
     id: text(row.id),
     phoneE164: nullableText(row.phone_e164),
+    email: nullableText(row.email),
+    unsubscribedAt: nullableText(row.unsubscribed_at),
     displayName: text(row.display_name),
     channel: text(row.channel),
     chatwootConversationId: nullableNum(row.chatwoot_conversation_id),
@@ -374,11 +396,12 @@ export const fetchCampaignImports = async (campaignId: string): Promise<Campaign
 };
 
 export const fetchCampaignSuppressions = async (organizationId: string): Promise<CampaignSuppression[]> => {
-    const { data, error } = await supabase.from('campaign_suppressions').select('phone_e164, reason, created_at')
+    const { data, error } = await supabase.from('campaign_suppressions').select('phone_e164, email, reason, created_at')
         .eq('organization_id', organizationId).order('created_at', { ascending: false });
     assertOk(error);
     return ((data ?? []) as Row[]).map((row) => ({
-        phoneE164: text(row.phone_e164),
+        phoneE164: nullableText(row.phone_e164),
+        email: nullableText(row.email),
         reason: text(row.reason),
         createdAt: text(row.created_at),
     }));
@@ -717,10 +740,11 @@ export const fetchCampaignCostSummary = async (input: {
             .filter((item) => isPricingCategory(item.category))
             .map((item) => ({ category: item.category as PricingCategory, usd: num(item.usd), messages: num(item.messages) })),
         byCountry: list(payload.byCountry).map(mapCostByCountry),
-        byCampaign: list(payload.byCampaign).map(record).map((item) => ({
+        // Las campañas por correo no tienen costo por mensaje: no van en la tabla de gasto.
+        byCampaign: list(payload.byCampaign).map(record).filter((item) => text(item.kind) !== 'email').map((item) => ({
             campaignId: text(item.campaignId),
             name: text(item.name),
-            kind: text(item.kind) === 'template' ? 'template' : 'window',
+            kind: asCampaignKind(item.kind),
             status: (text(item.status) || 'draft') as CampaignStatus,
             deletedAt: nullableText(item.deletedAt),
             category: isPricingCategory(item.category) ? item.category : null,
@@ -817,6 +841,10 @@ export interface CampaignInput {
     batchSize: number;
     batchIntervalMinutes: number;
     scheduledAt: string | null;
+    /** Solo campañas por correo. */
+    emailTemplateId?: string | null;
+    senderName?: string;
+    replyTo?: string;
 }
 
 const campaignPayload = (input: CampaignInput): Row => ({
@@ -854,6 +882,21 @@ export interface ImportChunkPayload {
     rows: Array<{ phone: string; name: string; data: Record<string, string> }>;
 }
 
+/** Lista de Excel de una campaña por correo: exige declarar el consentimiento en la primera tanda. */
+export interface EmailImportChunkPayload {
+    campaignId: string;
+    importId: string | null;
+    fileName: string;
+    columns: string[];
+    emailColumn: string;
+    nameColumn: string;
+    consentAttested: boolean;
+    rows: Array<{ email: string; name: string; data: Record<string, string> }>;
+}
+
+export const addEmailCampaignImportRows = (payload: EmailImportChunkPayload) =>
+    callApi<ApiResult & ImportChunkResult>('add_import_rows', { ...payload });
+
 export const addCampaignImportRows = (payload: ImportChunkPayload) =>
     callApi<ApiResult & ImportChunkResult>('add_import_rows', { ...payload });
 
@@ -867,3 +910,175 @@ export const runCampaignAction = (campaignId: string, action: CampaignLifecycleA
 export const addCampaignSuppression = (phone: string, reason: string) => callApi('add_suppression', { phone, reason });
 
 export const removeCampaignSuppression = (phone: string) => callApi('remove_suppression', { phone });
+
+export const addEmailSuppression = (email: string, reason: string) => callApi('add_suppression', { email, reason });
+
+export const removeEmailSuppression = (email: string) => callApi('remove_suppression', { email });
+
+// ---------------------------------------------------------------------------
+// Campañas por correo (docs/campaigns/CAMPANAS_POR_CORREO.md)
+// ---------------------------------------------------------------------------
+
+export interface EmailTemplate {
+    id: string;
+    name: string;
+    subject: string;
+    preheader: string;
+    draft: EmailTemplateDraft;
+    variables: string[];
+    createdAt: string;
+    updatedAt: string;
+    deletedAt: string | null;
+}
+
+const mapEmailTemplate = (row: Row): EmailTemplate => ({
+    id: text(row.id),
+    name: text(row.name),
+    subject: text(row.subject),
+    preheader: text(row.preheader),
+    draft: normalizeEmailTemplateDraft({
+        name: row.name,
+        subject: row.subject,
+        preheader: row.preheader,
+        design: row.design,
+        blocks: row.blocks,
+    }),
+    variables: Array.isArray(row.variables) ? row.variables.map(text) : [],
+    createdAt: text(row.created_at),
+    updatedAt: text(row.updated_at),
+    deletedAt: nullableText(row.deleted_at),
+});
+
+export const fetchEmailTemplates = async (organizationId: string): Promise<EmailTemplate[]> => {
+    const { data, error } = await supabase.from('email_templates').select('*')
+        .eq('organization_id', organizationId).is('deleted_at', null)
+        .order('updated_at', { ascending: false });
+    assertOk(error);
+    return ((data ?? []) as Row[]).map(mapEmailTemplate);
+};
+
+/** Requisitos y cupo del buzón (public.email_campaign_readiness, la misma fuente que usa el envío). */
+export const fetchEmailCampaignReadiness = async (organizationId: string): Promise<EmailCampaignReadiness> => {
+    const { data, error } = await supabase.rpc('email_campaign_readiness', { p_organization_id: organizationId });
+    assertOk(error);
+    return parseEmailCampaignReadiness(data);
+};
+
+export interface EmailAudienceStats {
+    matching: number;
+    withEmail: number;
+    distinctEmails: number;
+    suppressed: number;
+    eligible: number;
+}
+
+export const fetchEmailAudienceStats = async (organizationId: string, filters: CampaignAudienceFilters): Promise<EmailAudienceStats> => {
+    const { data, error } = await supabase.rpc('campaign_email_audience_stats', {
+        p_organization_id: organizationId,
+        p_filters: filtersPayload(filters),
+    });
+    assertOk(error);
+    const payload = record(data);
+    return {
+        matching: num(payload.matching),
+        withEmail: num(payload.withEmail),
+        distinctEmails: num(payload.distinctEmails),
+        suppressed: num(payload.suppressed),
+        eligible: num(payload.eligible),
+    };
+};
+
+export interface EmailAudienceCandidate {
+    conversationId: number;
+    channel: CampaignChannelKind;
+    name: string;
+    email: string;
+    labels: string[];
+    lastIncomingAt: string;
+}
+
+/** Candidatos con correo para revisar y quitar a mano (sin las exclusiones manuales, para poder volver a incluirlos). */
+export const fetchEmailAudienceCandidates = async (input: {
+    organizationId: string;
+    filters: CampaignAudienceFilters;
+    search: string;
+    page: number;
+}): Promise<{ rows: EmailAudienceCandidate[]; total: number }> => {
+    let query = supabase.rpc(
+        'campaign_email_candidates',
+        { p_organization_id: input.organizationId, p_filters: { ...filtersPayload(input.filters), excludeConversationIds: [] } },
+        { count: 'exact' },
+    );
+    // Solo letras, números, espacios, @ . y -: el texto va dentro de un filtro de PostgREST.
+    const search = input.search.replace(/[^\p{L}\p{N}\s@.\-_]/gu, '').trim();
+    if (search) query = query.or(`contact_name.ilike.*${search}*,email.ilike.*${search}*`);
+    const from = input.page * AUDIENCE_PAGE_SIZE;
+    const { data, error, count } = await query.range(from, from + AUDIENCE_PAGE_SIZE - 1);
+    assertOk(error);
+    return {
+        total: count ?? 0,
+        rows: ((data ?? []) as Row[]).map((row) => ({
+            conversationId: num(row.chatwoot_conversation_id),
+            channel: text(row.channel) as CampaignChannelKind,
+            name: text(row.contact_name),
+            email: text(row.email),
+            labels: Array.isArray(row.labels) ? row.labels.map(text) : [],
+            lastIncomingAt: text(row.last_incoming_at),
+        })),
+    };
+};
+
+/** ¿A cuántos les falta cada dato de la plantilla de correo? (public.campaign_email_variable_coverage) */
+export const fetchEmailVariableCoverage = async (input: {
+    organizationId: string;
+    campaignId: string | null;
+    filters: CampaignAudienceFilters;
+    mapping: CampaignVariableMapping;
+    keys: string[];
+}): Promise<VariableCoverage> => {
+    const { data, error } = await supabase.rpc('campaign_email_variable_coverage', {
+        p_organization_id: input.organizationId,
+        p_campaign_id: input.campaignId,
+        p_filters: filtersPayload(input.filters),
+        p_mapping: input.mapping,
+        p_keys: input.keys,
+    });
+    assertOk(error);
+    const payload = record(data);
+    return {
+        total: num(payload.total),
+        missing: Object.fromEntries(Object.entries(record(payload.keys)).map(([key, value]) => [key, num(value)])),
+    };
+};
+
+export const createEmailTemplate = async (template: EmailTemplateDraft): Promise<EmailTemplate> => {
+    const result = await callApi<ApiResult & { template: Row }>('create_email_template', { template });
+    return mapEmailTemplate(result.template);
+};
+
+export const updateEmailTemplate = async (templateId: string, template: EmailTemplateDraft): Promise<EmailTemplate> => {
+    const result = await callApi<ApiResult & { template: Row }>('update_email_template', { templateId, template });
+    return mapEmailTemplate(result.template);
+};
+
+export const duplicateEmailTemplate = (templateId: string) => callApi('duplicate_email_template', { templateId });
+
+export const archiveEmailTemplate = (templateId: string) => callApi('archive_email_template', { templateId });
+
+/** Sube una imagen ya comprimida en el navegador (máx. 1 MB) al bucket público de la campaña. */
+export const uploadEmailAsset = async (dataBase64: string): Promise<{ url: string }> => {
+    const result = await callApi<ApiResult & { url: string }>('upload_email_asset', { dataBase64 });
+    return { url: text(result.url) };
+};
+
+export interface EmailTestPayload {
+    templateId?: string | null;
+    template?: EmailTemplateDraft;
+    senderName?: string;
+    replyTo?: string;
+}
+
+export const sendEmailTest = async (payload: EmailTestPayload): Promise<{ to: string }> => {
+    const result = await callApi<ApiResult & { to: string }>('send_email_test', { ...payload });
+    return { to: text(result.to) };
+};

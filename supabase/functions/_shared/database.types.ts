@@ -5468,14 +5468,100 @@ export type Database = {
         }
         Relationships: []
       }
+      campaign_email_assets: {
+        Row: {
+          content_type: string
+          created_at: string
+          created_by: string | null
+          id: string
+          organization_id: string
+          public_url: string
+          size_bytes: number
+          storage_path: string
+        }
+        Insert: {
+          content_type: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id: string
+          public_url: string
+          size_bytes: number
+          storage_path: string
+        }
+        Update: {
+          content_type?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id?: string
+          public_url?: string
+          size_bytes?: number
+          storage_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_email_assets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_email_test_sends: {
+        Row: {
+          id: string
+          organization_id: string
+          sent_at: string
+          sent_by: string | null
+          template_id: string | null
+          to_email: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          sent_at?: string
+          sent_by?: string | null
+          template_id?: string | null
+          to_email: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          sent_at?: string
+          sent_by?: string | null
+          template_id?: string | null
+          to_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_email_test_sends_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_email_test_sends_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "email_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaign_imports: {
         Row: {
           campaign_id: string
           columns: Json
+          consent_attested_at: string | null
+          consent_attested_by: string | null
           created_at: string
           created_by: string | null
           default_calling_code: string
           duplicate_rows: number
+          email_column: string
           excluded_rows: number
           file_name: string
           id: string
@@ -5489,10 +5575,13 @@ export type Database = {
         Insert: {
           campaign_id: string
           columns?: Json
+          consent_attested_at?: string | null
+          consent_attested_by?: string | null
           created_at?: string
           created_by?: string | null
           default_calling_code?: string
           duplicate_rows?: number
+          email_column?: string
           excluded_rows?: number
           file_name?: string
           id?: string
@@ -5506,10 +5595,13 @@ export type Database = {
         Update: {
           campaign_id?: string
           columns?: Json
+          consent_attested_at?: string | null
+          consent_attested_by?: string | null
           created_at?: string
           created_by?: string | null
           default_calling_code?: string
           duplicate_rows?: number
+          email_column?: string
           excluded_rows?: number
           file_name?: string
           id?: string
@@ -5552,6 +5644,7 @@ export type Database = {
           cost_usd: number | null
           created_at: string
           display_name: string
+          email: string | null
           error_message: string | null
           first_reply_preview: string | null
           id: string
@@ -5567,6 +5660,7 @@ export type Database = {
           skip_reason: string | null
           source_data: Json
           status: string
+          unsubscribed_at: string | null
           updated_at: string
         }
         Insert: {
@@ -5583,6 +5677,7 @@ export type Database = {
           cost_usd?: number | null
           created_at?: string
           display_name?: string
+          email?: string | null
           error_message?: string | null
           first_reply_preview?: string | null
           id?: string
@@ -5598,6 +5693,7 @@ export type Database = {
           skip_reason?: string | null
           source_data?: Json
           status?: string
+          unsubscribed_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -5614,6 +5710,7 @@ export type Database = {
           cost_usd?: number | null
           created_at?: string
           display_name?: string
+          email?: string | null
           error_message?: string | null
           first_reply_preview?: string | null
           id?: string
@@ -5629,6 +5726,7 @@ export type Database = {
           skip_reason?: string | null
           source_data?: Json
           status?: string
+          unsubscribed_at?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -5666,26 +5764,32 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
+          email: string | null
           id: string
           organization_id: string
-          phone_e164: string
+          phone_e164: string | null
           reason: string
+          source_campaign_id: string | null
         }
         Insert: {
           created_at?: string
           created_by?: string | null
+          email?: string | null
           id?: string
           organization_id: string
-          phone_e164: string
+          phone_e164?: string | null
           reason?: string
+          source_campaign_id?: string | null
         }
         Update: {
           created_at?: string
           created_by?: string | null
+          email?: string | null
           id?: string
           organization_id?: string
-          phone_e164?: string
+          phone_e164?: string | null
           reason?: string
+          source_campaign_id?: string | null
         }
         Relationships: [
           {
@@ -5693,6 +5797,13 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_suppressions_source_campaign_id_fkey"
+            columns: ["source_campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
             referencedColumns: ["id"]
           },
         ]
@@ -5709,13 +5820,18 @@ export type Database = {
           created_by: string | null
           deleted_at: string | null
           deleted_by: string | null
+          email_snapshot: Json | null
+          email_template_id: string | null
           id: string
           kind: string
           message_text: string
           name: string
           organization_id: string
+          pause_reason: string | null
           paused_at: string | null
+          reply_to: string
           scheduled_at: string | null
+          sender_name: string
           started_at: string | null
           status: string
           template_id: string | null
@@ -5734,13 +5850,18 @@ export type Database = {
           created_by?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
+          email_snapshot?: Json | null
+          email_template_id?: string | null
           id?: string
           kind: string
           message_text?: string
           name: string
           organization_id: string
+          pause_reason?: string | null
           paused_at?: string | null
+          reply_to?: string
           scheduled_at?: string | null
+          sender_name?: string
           started_at?: string | null
           status?: string
           template_id?: string | null
@@ -5759,13 +5880,18 @@ export type Database = {
           created_by?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
+          email_snapshot?: Json | null
+          email_template_id?: string | null
           id?: string
           kind?: string
           message_text?: string
           name?: string
           organization_id?: string
+          pause_reason?: string | null
           paused_at?: string | null
+          reply_to?: string
           scheduled_at?: string | null
+          sender_name?: string
           started_at?: string | null
           status?: string
           template_id?: string | null
@@ -5786,6 +5912,13 @@ export type Database = {
             columns: ["template_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaigns_email_template_id_fkey"
+            columns: ["email_template_id"]
+            isOneToOne: false
+            referencedRelation: "email_templates"
             referencedColumns: ["id"]
           },
         ]
@@ -6092,6 +6225,62 @@ export type Database = {
             columns: ["incident_id"]
             isOneToOne: false
             referencedRelation: "provider_status_incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_templates: {
+        Row: {
+          blocks: Json
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          design: Json
+          id: string
+          name: string
+          organization_id: string
+          preheader: string
+          subject: string
+          updated_at: string
+          updated_by: string | null
+          variables: string[]
+        }
+        Insert: {
+          blocks?: Json
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          design?: Json
+          id?: string
+          name: string
+          organization_id: string
+          preheader?: string
+          subject?: string
+          updated_at?: string
+          updated_by?: string | null
+          variables?: string[]
+        }
+        Update: {
+          blocks?: Json
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          design?: Json
+          id?: string
+          name?: string
+          organization_id?: string
+          preheader?: string
+          subject?: string
+          updated_at?: string
+          updated_by?: string | null
+          variables?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_templates_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -8320,6 +8509,44 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "organization_chatwoot_accounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_email_sending_state: {
+        Row: {
+          block_reason: string | null
+          blocked_until: string | null
+          first_campaign_send_at: string | null
+          last_error: string | null
+          last_error_at: string | null
+          organization_id: string
+          updated_at: string
+        }
+        Insert: {
+          block_reason?: string | null
+          blocked_until?: string | null
+          first_campaign_send_at?: string | null
+          last_error?: string | null
+          last_error_at?: string | null
+          organization_id: string
+          updated_at?: string
+        }
+        Update: {
+          block_reason?: string | null
+          blocked_until?: string | null
+          first_campaign_send_at?: string | null
+          last_error?: string | null
+          last_error_at?: string | null
+          organization_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_email_sending_state_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: true
             referencedRelation: "organizations"
@@ -11725,11 +11952,53 @@ export type Database = {
         }
         Returns: Json
       }
+      campaign_email_audience: {
+        Args: { p_filters?: Json; p_organization_id: string }
+        Returns: {
+          channel: string
+          chatwoot_contact_id: number
+          chatwoot_conversation_id: number
+          contact_name: string
+          email: string
+          labels: string[]
+          last_incoming_at: string
+        }[]
+      }
+      campaign_email_audience_stats: {
+        Args: { p_filters?: Json; p_organization_id: string }
+        Returns: Json
+      }
+      campaign_email_candidates: {
+        Args: { p_filters?: Json; p_organization_id: string }
+        Returns: {
+          channel: string
+          chatwoot_contact_id: number
+          chatwoot_conversation_id: number
+          contact_name: string
+          email: string
+          labels: string[]
+          last_incoming_at: string
+        }[]
+      }
+      campaign_email_variable_coverage: {
+        Args: {
+          p_campaign_id?: string
+          p_filters?: Json
+          p_keys?: string[]
+          p_mapping?: Json
+          p_organization_id: string
+        }
+        Returns: Json
+      }
       campaign_lead_fields: {
         Args: { p_conversation_id: number; p_organization_id: string }
         Returns: Json
       }
       campaign_materialize_conversation_recipients: {
+        Args: { p_campaign_id: string; p_max: number }
+        Returns: number
+      }
+      campaign_materialize_email_recipients: {
         Args: { p_campaign_id: string; p_max: number }
         Returns: number
       }
@@ -11918,6 +12187,25 @@ export type Database = {
           url_chatwoot: string
         }[]
       }
+      claim_email_campaign_recipients: {
+        Args: { p_total?: number }
+        Returns: {
+          attempts: number
+          audience_source: string
+          campaign_id: string
+          chatwoot_conversation_id: number
+          display_name: string
+          email: string
+          email_snapshot: Json
+          organization_id: string
+          per_minute: number
+          recipient_id: string
+          reply_to: string
+          sender_name: string
+          source_data: Json
+          variable_mapping: Json
+        }[]
+      }
       claim_qualification_handoff_labels: {
         Args: { p_limit?: number; p_request_id?: string }
         Returns: {
@@ -12034,6 +12322,14 @@ export type Database = {
       delete_organization_secret: {
         Args: { p_organization_id: string; p_secret_key: string }
         Returns: undefined
+      }
+      email_campaign_cfg_int: {
+        Args: { p_config: Json; p_default: number; p_key: string }
+        Returns: number
+      }
+      email_campaign_readiness: {
+        Args: { p_organization_id: string }
+        Returns: Json
       }
       enforce_admin_session_max_duration: {
         Args: { p_max_hours?: number }
@@ -12225,6 +12521,15 @@ export type Database = {
           period_start: string
           referral_id: string
         }[]
+      }
+      pause_email_sending: {
+        Args: {
+          p_blocked_until: string
+          p_error?: string
+          p_organization_id: string
+          p_reason: string
+        }
+        Returns: number
       }
       preview_contact_purge: {
         Args: { p_chatwoot_contact_id: number; p_organization_id: string }

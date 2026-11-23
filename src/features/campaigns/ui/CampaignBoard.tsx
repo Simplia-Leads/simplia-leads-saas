@@ -31,17 +31,27 @@ import {
     matchesHistoryFilter,
 } from '@/domain/campaigns/campaignModel';
 import { CAMPAIGN_CHANNEL_RULES, isCampaignChannelKind } from '@/domain/campaigns/channelWindows';
+import { EMAIL_BLOCK_REASON_LABELS, type EmailBlockReason } from '@/domain/campaigns/emailCampaignQuota';
 import {
     type Campaign,
     type CampaignLifecycleAction,
     type CampaignRecipient,
     type CampaignStats,
+    type EmailTemplate,
     EMPTY_CAMPAIGN_STATS,
     EMPTY_COST_FILTERS,
     RECIPIENTS_PAGE_SIZE,
     type RecipientFilter,
     type WhatsappTemplate,
 } from '@/infrastructure/supabase/CampaignsClient';
+
+/** Canal del destinatario: los de Chatwoot por su nombre; las campañas por correo, «Correo». */
+const recipientChannelLabel = (channel: string) =>
+    channel === 'email' ? 'Correo' : isCampaignChannelKind(channel) ? CAMPAIGN_CHANNEL_RULES[channel].label : channel;
+
+/** Por qué una campaña de correo se pausó sola (pause_email_sending). */
+const pauseReasonText = (reason: string | null) =>
+    reason && reason in EMAIL_BLOCK_REASON_LABELS ? EMAIL_BLOCK_REASON_LABELS[reason as EmailBlockReason] : null;
 import { formatUnitUsd, formatUsd, PRICING_CATEGORY_LABELS } from '@/domain/campaigns/campaignCosts';
 import { type CampaignActions, useCampaignCostSummary, useCampaignRecipients } from '../hooks/useCampaigns';
 import { CampaignConversationDialog } from './CampaignConversationDialog';
@@ -93,13 +103,16 @@ interface CampaignCardProps {
     campaign: Campaign;
     stats: CampaignStats;
     template: WhatsappTemplate | null;
+    emailTemplate: EmailTemplate | null;
     locked: boolean;
     actions: CampaignActions;
     onOpen: (campaign: Campaign) => void;
     onEdit: (campaign: Campaign) => void;
 }
 
-const CampaignCard = ({ campaign, stats, template, locked, actions, onOpen, onEdit }: CampaignCardProps) => {
+const CampaignCard = ({ campaign, stats, template, emailTemplate, locked, actions, onOpen, onEdit }: CampaignCardProps) => {
+    const isEmail = campaign.kind === 'email';
+    const pausedBecause = campaign.status === 'paused' ? pauseReasonText(campaign.pauseReason) : null;
     const [confirm, setConfirm] = useState<CampaignLifecycleAction | null>(null);
     const processed = stats.sent + stats.failed + stats.skipped;
     const deleted = Boolean(campaign.deletedAt);
@@ -115,8 +128,11 @@ const CampaignCard = ({ campaign, stats, template, locked, actions, onOpen, onEd
                     <div className="min-w-0">
                         <p className="truncate font-semibold text-[#071D4F]">{campaign.name}</p>
                         <p className="text-xs text-muted-foreground">
-                            {CAMPAIGN_KIND_LABELS[campaign.kind]} · {CAMPAIGN_AUDIENCE_LABELS[campaign.audienceSource]}
+                            {CAMPAIGN_KIND_LABELS[campaign.kind]} · {isEmail && campaign.audienceSource === 'conversations'
+                                ? 'Leads del dashboard'
+                                : CAMPAIGN_AUDIENCE_LABELS[campaign.audienceSource]}
                             {template ? ` · ${template.name}` : ''}
+                            {isEmail && emailTemplate ? ` · ${emailTemplate.name}` : ''}
                         </p>
                     </div>
                     <StatusBadge tone={deleted ? 'neutral' : STATUS_TONE[campaign.status]}>
@@ -129,7 +145,9 @@ const CampaignCard = ({ campaign, stats, template, locked, actions, onOpen, onEd
                         <Progress value={percent(processed, stats.total)} />
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#5F6F8C]">
                             <span><strong className="text-[#071D4F]">{stats.sent}</strong> enviados</span>
-                            <span><strong className="text-emerald-700">{stats.replied}</strong> respondieron ({percent(stats.replied, stats.sent)}%)</span>
+                            <span>
+                                <strong className="text-emerald-700">{stats.replied}</strong> {isEmail ? 'volvieron a escribir' : 'respondieron'} ({percent(stats.replied, stats.sent)}%)
+                            </span>
                             {stats.pending > 0 && <span>{stats.pending} en cola</span>}
                             {stats.failed > 0 && <span className="text-destructive">{stats.failed} fallaron</span>}
                             {stats.skipped > 0 && <span>{stats.skipped} omitidos</span>}
@@ -139,11 +157,16 @@ const CampaignCard = ({ campaign, stats, template, locked, actions, onOpen, onEd
 
                 <p className="text-xs text-muted-foreground">
                     {campaign.status === 'scheduled' && campaign.scheduledAt && `Empieza ${formatDateTime(campaign.scheduledAt)} · `}
-                    {campaign.status === 'sending' && stats.nextBatchAt && `Próxima tanda ${formatDateTime(stats.nextBatchAt)} · `}
-                    Tandas de {campaign.batchSize} cada {campaign.batchIntervalMinutes} min · creada {formatDateTime(campaign.createdAt)}
+                    {!isEmail && campaign.status === 'sending' && stats.nextBatchAt && `Próxima tanda ${formatDateTime(stats.nextBatchAt)} · `}
+                    {isEmail
+                        ? 'Sale desde el correo de tu negocio, al ritmo y con el cupo diario de tu cuenta'
+                        : `Tandas de ${campaign.batchSize} cada ${campaign.batchIntervalMinutes} min`} · creada {formatDateTime(campaign.createdAt)}
                 </p>
                 {templateBlocked && (
                     <p className="text-xs text-destructive">La plantilla dejó de estar aprobada: la campaña está detenida hasta que Meta la apruebe.</p>
+                )}
+                {pausedBecause && (
+                    <p className="text-xs text-destructive">{pausedBecause} Después presiona «Reanudar».</p>
                 )}
 
                 <div className="flex flex-wrap gap-1.5">
@@ -213,6 +236,7 @@ interface CampaignListProps {
     campaigns: Campaign[];
     stats: Record<string, CampaignStats>;
     templates: WhatsappTemplate[];
+    emailTemplates?: EmailTemplate[];
     locked: boolean;
     actions: CampaignActions;
     emptyTitle: string;
@@ -221,18 +245,30 @@ interface CampaignListProps {
     onEdit: (campaign: Campaign) => void;
 }
 
-export const CampaignList = ({ campaigns, stats, templates, locked, actions, emptyTitle, emptyDescription, onOpen, onEdit }: CampaignListProps) => {
+export const CampaignList = ({
+    campaigns, stats, templates, emailTemplates = [], locked, actions, emptyTitle, emptyDescription, onOpen, onEdit,
+}: CampaignListProps) => {
     if (campaigns.length === 0) return <EmptyState icon={Megaphone} title={emptyTitle} description={emptyDescription} />;
     return (
         <div className="grid gap-3 lg:grid-cols-2">
             {campaigns.map((campaign) => (
                 <CampaignCard key={campaign.id} campaign={campaign} stats={stats[campaign.id] ?? EMPTY_CAMPAIGN_STATS}
                     template={templates.find((template) => template.id === campaign.templateId) ?? null}
+                    emailTemplate={emailTemplates.find((template) => template.id === campaign.emailTemplateId) ?? null}
                     locked={locked} actions={actions} onOpen={onOpen} onEdit={onEdit} />
             ))}
         </div>
     );
 };
+
+type HistoryChannel = 'all' | 'whatsapp' | 'email';
+const HISTORY_CHANNELS: Array<{ value: HistoryChannel; label: string }> = [
+    { value: 'all', label: 'Todos los canales' },
+    { value: 'whatsapp', label: 'WhatsApp y Chatwoot' },
+    { value: 'email', label: 'Correo' },
+];
+const matchesChannel = (campaign: Campaign, channel: HistoryChannel) =>
+    channel === 'all' || (channel === 'email' ? campaign.kind === 'email' : campaign.kind !== 'email');
 
 const HISTORY_FILTERS: Array<{ value: CampaignHistoryFilter; label: string }> = [
     { value: 'active', label: 'Activas' },
@@ -246,11 +282,21 @@ interface CampaignHistoryProps extends Omit<CampaignListProps, 'emptyTitle' | 'e
     initialFilter?: CampaignHistoryFilter;
 }
 
-export const CampaignHistory = ({ campaigns, initialFilter = 'active', ...rest }: CampaignHistoryProps) => {
+export const CampaignHistory = ({ campaigns: allCampaigns, initialFilter = 'active', ...rest }: CampaignHistoryProps) => {
     const [filter, setFilter] = useState<CampaignHistoryFilter>(initialFilter);
+    const [channel, setChannel] = useState<HistoryChannel>('all');
+    const campaigns = allCampaigns.filter((campaign) => matchesChannel(campaign, channel));
     const visible = campaigns.filter((campaign) => matchesHistoryFilter(campaign, filter));
     return (
         <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+                {HISTORY_CHANNELS.map((option) => (
+                    <Button key={option.value} type="button" size="sm" variant={channel === option.value ? 'secondary' : 'ghost'}
+                        className="rounded-full" onClick={() => setChannel(option.value)}>
+                        {option.label}
+                    </Button>
+                ))}
+            </div>
             <div className="flex flex-wrap gap-2">
                 {HISTORY_FILTERS.map((option) => {
                     const count = campaigns.filter((campaign) => matchesHistoryFilter(campaign, option.value)).length;
@@ -294,21 +340,28 @@ export const CampaignDetailDialog = ({ organizationId, campaign, stats, onOpenCh
     const [page, setPage] = useState(0);
     const [conversationFor, setConversationFor] = useState<CampaignRecipient | null>(null);
     const live = campaign?.status === 'sending' || campaign?.status === 'scheduled';
+    const isEmail = campaign?.kind === 'email';
     const recipients = useCampaignRecipients(organizationId, campaign?.id ?? '', filter, page, Boolean(live));
     const totalPages = Math.max(1, Math.ceil((recipients.data?.total ?? 0) / RECIPIENTS_PAGE_SIZE));
     const costFilters = { ...EMPTY_COST_FILTERS, campaignIds: campaign ? [campaign.id] : [] };
-    const cost = useCampaignCostSummary(organizationId, { from: null, to: null }, costFilters, Boolean(campaign));
+    // Una campaña por correo no tiene costo por envío: no se consulta la tabla de gasto de Meta.
+    const cost = useCampaignCostSummary(organizationId, { from: null, to: null }, costFilters, Boolean(campaign) && !isEmail);
     const costRow = cost.data?.byCampaign.find((row) => row.campaignId === campaign?.id);
+    const repliedLabel = isEmail ? 'Volvieron a escribir' : 'Respondieron';
 
     const tiles: Array<{ label: string; value: string | number; hint?: string }> = [
         { label: 'Destinatarios', value: stats.total },
         { label: 'Enviados', value: stats.sent },
-        { label: 'Respondieron', value: stats.replied, hint: `${percent(stats.replied, stats.sent)}% de los enviados` },
-        { label: 'No respondieron', value: Math.max(0, stats.sent - stats.replied) },
+        { label: repliedLabel, value: stats.replied, hint: `${percent(stats.replied, stats.sent)}% de los enviados` },
+        { label: isEmail ? 'No volvieron a escribir' : 'No respondieron', value: Math.max(0, stats.sent - stats.replied) },
         { label: 'Fallaron', value: stats.failed },
         { label: 'Omitidos', value: stats.skipped },
-        { label: 'Gastado (Meta)', value: formatUsd(costRow?.spentUsd ?? 0), hint: `${costRow?.billableMessages ?? 0} mensajes cobrables` },
-        { label: 'Por gastar', value: formatUsd(costRow?.pendingUsd ?? 0), hint: `${costRow?.pendingMessages ?? 0} en cola, tarifa de hoy` },
+        ...(isEmail
+            ? [{ label: 'Costo por envío', value: '$0', hint: 'Sale de tu Gmail o Microsoft 365' }]
+            : [
+                { label: 'Gastado (Meta)', value: formatUsd(costRow?.spentUsd ?? 0), hint: `${costRow?.billableMessages ?? 0} mensajes cobrables` },
+                { label: 'Por gastar', value: formatUsd(costRow?.pendingUsd ?? 0), hint: `${costRow?.pendingMessages ?? 0} en cola, tarifa de hoy` },
+            ]),
     ];
 
     return (
@@ -334,9 +387,9 @@ export const CampaignDetailDialog = ({ organizationId, campaign, stats, onOpenCh
                         ))}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        «Respondió» se calcula cruzando su celular o su conversación con los mensajes que llegan después del envío
-                        (revisión cada 5 min, durante 30 días). El gasto es una estimación con la tarifa de lista de Meta para el país
-                        de cada número; Meta te lo factura directamente.
+                        {isEmail
+                            ? 'Las respuestas a un correo llegan a la bandeja de tu negocio, no aquí. «Volvió a escribir» cuenta a los leads del dashboard que te escribieron otra vez por chat después del correo (revisión cada 5 min, durante 30 días). No medimos aperturas ni clics a propósito: rastrearlos desde tu propio buzón empeora la entrega.'
+                            : '«Respondió» se calcula cruzando su celular o su conversación con los mensajes que llegan después del envío (revisión cada 5 min, durante 30 días). El gasto es una estimación con la tarifa de lista de Meta para el país de cada número; Meta te lo factura directamente.'}
                     </p>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -380,11 +433,14 @@ export const CampaignDetailDialog = ({ organizationId, campaign, stats, onOpenCh
                                     <TableRow key={recipient.id}>
                                         <TableCell>
                                             <p className="font-medium">{recipient.displayName || 'Sin nombre'}</p>
-                                            <p className="text-xs text-muted-foreground">{recipient.phoneE164 ?? `Conversación #${recipient.chatwootConversationId}`}</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {recipient.email ?? recipient.phoneE164 ?? `Conversación #${recipient.chatwootConversationId}`}
+                                            </p>
+                                            {recipient.unsubscribedAt && (
+                                                <p className="text-xs text-amber-800">Se dio de baja {formatDateTime(recipient.unsubscribedAt)}</p>
+                                            )}
                                         </TableCell>
-                                        <TableCell className="text-sm">
-                                            {isCampaignChannelKind(recipient.channel) ? CAMPAIGN_CHANNEL_RULES[recipient.channel].label : recipient.channel}
-                                        </TableCell>
+                                        <TableCell className="text-sm">{recipientChannelLabel(recipient.channel)}</TableCell>
                                         <TableCell>
                                             <StatusBadge tone={RECIPIENT_TONE[recipient.status]}>{CAMPAIGN_RECIPIENT_STATUS_LABELS[recipient.status]}</StatusBadge>
                                             {recipient.skipReason && (
@@ -409,17 +465,17 @@ export const CampaignDetailDialog = ({ organizationId, campaign, stats, onOpenCh
                                                     </p>
                                                 </>
                                             ) : recipient.status === 'sent' ? (
-                                                <span className="text-xs text-muted-foreground">Sin costo de Meta</span>
+                                                <span className="text-xs text-muted-foreground">{isEmail ? 'Sin costo' : 'Sin costo de Meta'}</span>
                                             ) : '—'}
                                         </TableCell>
                                         <TableCell className="max-w-[260px] text-sm">
                                             {recipient.repliedAt ? (
                                                 <>
-                                                    <StatusBadge tone="success">Respondió</StatusBadge>
+                                                    <StatusBadge tone="success">{isEmail ? 'Volvió a escribir' : 'Respondió'}</StatusBadge>
                                                     <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{recipient.firstReplyPreview}</p>
                                                 </>
                                             ) : recipient.status === 'sent' ? (
-                                                <span className="text-xs text-muted-foreground">No respondió</span>
+                                                <span className="text-xs text-muted-foreground">{isEmail ? 'Sin mensajes nuevos por chat' : 'No respondió'}</span>
                                             ) : '—'}
                                         </TableCell>
                                         <TableCell>

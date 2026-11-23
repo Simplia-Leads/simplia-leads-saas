@@ -33,6 +33,10 @@ import { CampaignDetailDialog, CampaignHistory, CampaignList } from './CampaignB
 import { CampaignCostsTab } from './CampaignCostsTab';
 import { CampaignEditorDialog } from './CampaignEditorDialog';
 import { WhatsappTemplatesTab } from './WhatsappTemplatesTab';
+import { useEmailCampaignActions, useEmailCampaignReadiness, useEmailTemplates } from '../hooks/useEmailCampaigns';
+import { EmailCampaignEditorDialog } from './EmailCampaignEditorDialog';
+import { EmailCampaignsTab } from './EmailCampaignsTab';
+import { EmailTemplatesTab } from './EmailTemplateStudio';
 
 /**
  * /campanas — módulo Campañas. Pestañas en `?tab=`:
@@ -45,6 +49,10 @@ import { WhatsappTemplatesTab } from './WhatsappTemplatesTab';
  * - `plantilla` — campañas fuera de ventana (+24 h): plantilla aprobada de
  *   WhatsApp a leads que ya escribieron o a una lista de Excel.
  * - `plantillas` — cuenta de WhatsApp Cloud y plantillas de Meta.
+ * - `correo` — campañas por correo desde el Gmail o Microsoft 365 del negocio:
+ *   requisitos, límites del buzón, campañas y «No contactar» por correo
+ *   (docs/campaigns/CAMPANAS_POR_CORREO.md).
+ * - `plantillas-correo` — plantillas de correo por bloques, con vista previa.
  * - `historial` — todas las campañas: activas, pausadas, terminadas y eliminadas.
  * - `costos` — gasto estimado de WhatsApp: lo gastado y lo que falta por salir,
  *   con filtros de fechas, país, categoría, tipo y campaña
@@ -52,7 +60,7 @@ import { WhatsappTemplatesTab } from './WhatsappTemplatesTab';
  *
  * Doc: docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md
  */
-const TABS = ['seguimiento', 'ventana', 'plantilla', 'plantillas', 'historial', 'costos'] as const;
+const TABS = ['seguimiento', 'ventana', 'plantilla', 'plantillas', 'correo', 'plantillas-correo', 'historial', 'costos'] as const;
 type CampaignsTab = (typeof TABS)[number];
 const isTab = (value: string | null): value is CampaignsTab => TABS.includes(value as CampaignsTab);
 
@@ -92,9 +100,13 @@ const CampaignsPage = () => {
     const labels = useLabelCatalog(Boolean(organizationId));
     const limits = useCampaignLimits(Boolean(organizationId) && !locked);
     const actions = useCampaignActions(orgId);
+    const emailReadiness = useEmailCampaignReadiness(orgId);
+    const emailTemplates = useEmailTemplates(orgId, !locked);
+    const emailActions = useEmailCampaignActions(orgId);
 
     const [editor, setEditor] = useState<EditorState>({ open: false, kind: 'window', campaign: null, key: 0 });
     const [detail, setDetail] = useState<Campaign | null>(null);
+    // Las campañas por correo tienen su propio editor (plantilla de correo, remitente, cupo del buzón).
     const openEditor = (kind: CampaignKind, campaign: Campaign | null) =>
         setEditor((current) => ({ open: true, kind, campaign, key: current.key + 1 }));
 
@@ -135,9 +147,11 @@ const CampaignsPage = () => {
     const statsById = stats.data ?? {};
     const inProgress = (kind: CampaignKind) => allCampaigns.filter((campaign) => campaign.kind === kind && !campaign.deletedAt
         && campaign.status !== 'completed' && campaign.status !== 'cancelled');
+    const allEmailTemplates = emailTemplates.data ?? [];
     const listProps = {
         stats: statsById,
         templates: allTemplates,
+        emailTemplates: allEmailTemplates,
         locked,
         actions,
         onOpen: setDetail,
@@ -167,7 +181,7 @@ const CampaignsPage = () => {
             <PageHeader
                 eyebrow="Recuperación de oportunidades"
                 title="Campañas"
-                description="Recupera leads automáticamente, escríbeles a quienes tienen la conversación abierta y llega con plantillas de WhatsApp a quien ya no la tiene."
+                description="Recupera leads automáticamente, escríbeles a quienes tienen la conversación abierta, llega con plantillas de WhatsApp a quien ya no la tiene y envía campañas por correo desde tu propia cuenta."
             />
             <Tabs
                 value={tab}
@@ -177,7 +191,7 @@ const CampaignsPage = () => {
                 }, { replace: true })}
                 className="space-y-6"
             >
-                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 md:grid-cols-3 lg:w-auto lg:grid-cols-6">
+                <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-2 md:grid-cols-4 xl:w-auto xl:grid-cols-8">
                     <TabsTrigger value="seguimiento" className="gap-2">
                         <span aria-hidden className={`h-2 w-2 rounded-full ${settings.enabled ? 'bg-green-600' : 'bg-muted-foreground/40'}`} />
                         Seguimiento automático
@@ -185,6 +199,8 @@ const CampaignsPage = () => {
                     <TabsTrigger value="ventana">Ventana abierta (‑24 h)</TabsTrigger>
                     <TabsTrigger value="plantilla">Fuera de ventana (+24 h)</TabsTrigger>
                     <TabsTrigger value="plantillas">Plantillas de WhatsApp</TabsTrigger>
+                    <TabsTrigger value="correo">Campañas por correo</TabsTrigger>
+                    <TabsTrigger value="plantillas-correo">Plantillas de correo</TabsTrigger>
                     <TabsTrigger value="historial">Historial</TabsTrigger>
                     <TabsTrigger value="costos">Costos</TabsTrigger>
                 </TabsList>
@@ -257,21 +273,51 @@ const CampaignsPage = () => {
                     ))}
                 </TabsContent>
 
+                <TabsContent value="correo">
+                    {lockWrap('Campañas por correo', (
+                        <EmailCampaignsTab organizationId={orgId} readiness={emailReadiness.data} readinessLoading={emailReadiness.isLoading}
+                            locked={locked} hasTemplates={allEmailTemplates.length > 0} actions={emailActions}
+                            onNewCampaign={() => openEditor('email', null)}>
+                            <CampaignList campaigns={inProgress('email')} {...listProps}
+                                emptyTitle="Sin campañas por correo en curso"
+                                emptyDescription="Escríbeles a tus leads con correo o importa un Excel. Salen desde la cuenta de tu negocio." />
+                        </EmailCampaignsTab>
+                    ))}
+                </TabsContent>
+
+                <TabsContent value="plantillas-correo">
+                    {lockWrap('Plantillas de correo', (
+                        <EmailTemplatesTab templates={allEmailTemplates} readiness={emailReadiness.data} actions={emailActions} locked={locked} />
+                    ))}
+                </TabsContent>
+
                 <TabsContent value="historial">
                     <CampaignHistory campaigns={allCampaigns} {...listProps} />
                 </TabsContent>
 
                 <TabsContent value="costos">
                     {lockWrap('Costos de WhatsApp', (
-                        <CampaignCostsTab organizationId={orgId} campaigns={allCampaigns} onOpenCampaign={setDetail} />
+                        <div className="space-y-3">
+                            <p className="max-w-3xl text-xs text-muted-foreground">
+                                Las campañas por correo no aparecen aquí: salen de tu Gmail o Microsoft 365 y no tienen costo por envío.
+                            </p>
+                            <CampaignCostsTab organizationId={orgId} campaigns={allCampaigns.filter((campaign) => campaign.kind !== 'email')}
+                                onOpenCampaign={setDetail} />
+                        </div>
                     ))}
                 </TabsContent>
             </Tabs>
 
-            {editor.open && (
+            {editor.open && editor.kind !== 'email' && (
                 <CampaignEditorDialog key={editor.key} open={editor.open} kind={editor.kind} campaign={editor.campaign}
                     organizationId={orgId} account={account.data ?? null} templates={allTemplates} labels={labels.data ?? []}
                     limits={limits.data} actions={actions}
+                    onOpenChange={(open) => setEditor((current) => ({ ...current, open }))} />
+            )}
+            {editor.open && editor.kind === 'email' && (
+                <EmailCampaignEditorDialog key={editor.key} open={editor.open} campaign={editor.campaign} organizationId={orgId}
+                    templates={allEmailTemplates} readiness={emailReadiness.data} labels={labels.data ?? []} limits={limits.data}
+                    actions={actions} emailActions={emailActions}
                     onOpenChange={(open) => setEditor((current) => ({ ...current, open }))} />
             )}
             <CampaignDetailDialog organizationId={orgId} campaign={detail}

@@ -73,16 +73,45 @@ const DELIBERATELY_PRESERVED = {
         + "incluida la propia solicitud de aprobación de su borrado — rompía purge_organization_data.",
 };
 
-const readPurgeMigration = () => {
-    const declaring = readdirSync(migrationsDir)
-        .filter((file) => file.endsWith(".sql"))
-        .sort()
-        .map((file) => ({ file, sql: readFileSync(path.join(migrationsDir, file), "utf8") }))
-        .filter(({ sql }) => /create\s+or\s+replace\s+function\s+public\.purge_organization_data/i.test(sql));
+/**
+ * 20260820130000 renombró la función completa a
+ * `purge_organization_data_legacy_20260820` y dejó `public.purge_organization_data`
+ * como contenedor (protección de cuentas de Chatwoot compartidas; desde
+ * 20261120120000 además recoge las imágenes de Campañas por correo). El cuerpo
+ * con todos los deletes es la última versión ANTERIOR a ese rename.
+ */
+const LEGACY_RENAME_MIGRATION = "20260820130000_chatwoot_tenant_safe_v2.sql";
 
+const declaringMigrations = () => readdirSync(migrationsDir)
+    .filter((file) => file.endsWith(".sql"))
+    .sort()
+    .map((file) => ({ file, sql: readFileSync(path.join(migrationsDir, file), "utf8") }))
+    .filter(({ sql }) => /create\s+(or\s+replace\s+)?function\s+public\.purge_organization_data\s*\(/i.test(sql));
+
+const readPurgeMigration = () => {
+    const declaring = declaringMigrations().filter(({ file }) => file < LEGACY_RENAME_MIGRATION);
     assert.ok(declaring.length > 0, "Ninguna migración declara public.purge_organization_data.");
     return declaring[declaring.length - 1];
 };
+
+const readPurgeWrapper = () => {
+    const declaring = declaringMigrations().filter(({ file }) => file >= LEGACY_RENAME_MIGRATION);
+    assert.ok(declaring.length > 0, "Falta el contenedor public.purge_organization_data.");
+    const { file, sql } = declaring[declaring.length - 1];
+    const start = sql.search(/create\s+(or\s+replace\s+)?function\s+public\.purge_organization_data\s*\(/i);
+    return { file, body: sql.slice(start, sql.indexOf("$$;", sql.indexOf("as $$", start)) + 3) };
+};
+
+test("el contenedor sigue llamando a la lógica completa y recoge las imágenes de Campañas por correo", () => {
+    const { file, body } = readPurgeWrapper();
+    const legacyCall = body.indexOf("purge_organization_data_legacy_20260820(p_organization_id)");
+    assert.ok(legacyCall > 0, `${file}: el contenedor ya no llama a purge_organization_data_legacy_20260820.`);
+    // Hay que leer las rutas ANTES: la cascada del negocio borra campaign_email_assets.
+    const assetRead = body.search(/from\s+public\.campaign_email_assets/i);
+    assert.ok(assetRead > 0 && assetRead < legacyCall, `${file}: lee campaign_email_assets después de borrar el negocio.`);
+    assert.ok(body.includes("'campaign-email-assets'"), `${file}: no devuelve las rutas del bucket campaign-email-assets.`);
+    assert.match(body, /account_owner_count\s*>\s*1/, `${file}: perdió la protección de cuentas de Chatwoot compartidas.`);
+});
 
 test("el purge resuelve toda tabla que referencia organizations con set null", () => {
     const { file, sql } = readPurgeMigration();

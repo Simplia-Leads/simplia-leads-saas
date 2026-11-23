@@ -102,7 +102,7 @@ const guide: IntegrationGuide = {
         {
             "title": "Configura la pantalla de consentimiento",
             "body": [
-                "En \"Google Auth Platform\" configura la pantalla de consentimiento con el nombre de tu empresa y un correo de contacto."
+                "En \"Google Auth Platform\" configura la pantalla de consentimiento con el nombre de tu empresa y un correo de contacto. Si tu correo es de Google Workspace (con tu dominio), elige el público \"Interno\". Si es un Gmail (@gmail.com), elige \"Externo\" y, al terminar, en \"Público\" presiona \"Publicar app\": si la dejas \"En prueba\", Google corta la conexión a los 7 días y el asistente deja de enviar correos."
             ],
             "notes": [],
             "media": {

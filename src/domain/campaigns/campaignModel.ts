@@ -1,16 +1,19 @@
 /**
  * Campañas puntuales: estados, transiciones, variables, tandas y validación.
  *
- * Dos tipos, según la ventana del canal (`channelWindows.ts`):
- * - `window`   — ventana abierta (‑24 h): texto libre por Chatwoot.
+ * Tres tipos:
+ * - `window`   — ventana abierta (‑24 h): texto libre por Chatwoot (`channelWindows.ts`).
  * - `template` — fuera de ventana (+24 h): plantilla aprobada de WhatsApp por la Graph API.
+ * - `email`    — correo desde el Gmail o Microsoft 365 del propio negocio, con una
+ *                plantilla por bloques (`emailTemplate.ts`, docs/campaigns/CAMPANAS_POR_CORREO.md).
  *
  * Copia exacta en `supabase/functions/_shared/campaign-model.ts` (paridad:
  * `tests/features/campaignsParity.test.mjs`): la UI muestra qué botones
  * aplican y el servidor rechaza cualquier transición que no esté aquí.
+ * Sin imports a propósito: la copia Deno tiene que ser idéntica byte a byte.
  */
 
-export type CampaignKind = "window" | "template";
+export type CampaignKind = "window" | "template" | "email";
 export type CampaignAudienceSource = "conversations" | "import";
 export type CampaignStatus = "draft" | "scheduled" | "sending" | "paused" | "completed" | "cancelled";
 export type CampaignAction = "edit" | "launch" | "pause" | "resume" | "cancel" | "delete";
@@ -20,6 +23,7 @@ export type CampaignHistoryFilter = "active" | "paused" | "drafts" | "finished" 
 export const CAMPAIGN_KIND_LABELS: Record<CampaignKind, string> = {
     window: "Ventana abierta",
     template: "Plantilla de WhatsApp",
+    email: "Correo",
 };
 
 export const CAMPAIGN_AUDIENCE_LABELS: Record<CampaignAudienceSource, string> = {
@@ -55,6 +59,9 @@ export const CAMPAIGN_SKIP_REASON_LABELS: Record<string, string> = {
     channel_not_supported: "Su canal no permite este tipo de campaña",
     duplicate: "Número repetido en la lista",
     missing_variable: "Le faltaba un dato de la plantilla y la campaña pide no enviarle en ese caso",
+    no_email: "No tiene correo",
+    invalid_address: "Su correo no es válido o el proveedor lo rechazó",
+    unsubscribed: "Se dio de baja de tus correos",
 };
 
 const TRANSITIONS: Record<CampaignAction, CampaignStatus[]> = {
@@ -211,16 +218,19 @@ const SUGGESTED_LEAD_FIELDS: Record<string, CampaignLeadField> = {
 };
 
 const NAME_KEYS = new Set(["nombre", "name", "cliente", "primer_nombre", "first_name", "nombre_cliente"]);
+const BUSINESS_KEYS = new Set(["negocio", "empresa", "nombre_negocio", "nombre_empresa"]);
 
 /**
  * Fuente sugerida al elegir la plantilla, según el nombre de la variable:
  * «{{nombre}}» → nombre de la persona; «{{producto}}» → su producto (o la
- * columna del Excel que se llame igual). Sin sugerencia, queda por elegir.
+ * columna del Excel que se llame igual); «{{negocio}}» → el nombre del negocio
+ * como texto fijo, si se conoce. Sin sugerencia, queda por elegir.
  */
 export const suggestVariableSource = (
     key: string,
     audienceSource: CampaignAudienceSource,
     columns: string[],
+    context: { businessName?: string } = {},
 ): CampaignVariableSource | null => {
     const normalized = normalizeKey(key);
     if (audienceSource === "import") {
@@ -228,6 +238,7 @@ export const suggestVariableSource = (
         if (column) return { type: "column", column, fallback: "" };
     }
     if (NAME_KEYS.has(normalized)) return { type: "lead_name", fallback: "" };
+    if (BUSINESS_KEYS.has(normalized) && clean(context.businessName)) return { type: "fixed", value: clean(context.businessName) };
     const field = SUGGESTED_LEAD_FIELDS[normalized];
     if (field && audienceSource === "conversations") return { type: "lead_field", field, fallback: "" };
     return null;
@@ -304,12 +315,52 @@ export interface CampaignDraftInput {
     audienceSource: CampaignAudienceSource;
     messageText: string;
     templateId: string | null;
+    /** Variables de la plantilla elegida (de WhatsApp o de correo). */
     templateVariableKeys: string[];
     variableMapping: CampaignVariableMapping;
     batchSize: number;
     batchIntervalMinutes: number;
     scheduledAtMs: number | null;
+    /** Solo `email`: plantilla de correo, nombre visible del remitente y «Responder a». */
+    emailTemplateId?: string | null;
+    senderName?: string;
+    replyTo?: string;
 }
+
+export const EMAIL_SENDER_NAME_MAX = 80;
+
+/**
+ * Nombre visible del remitente («Clínica Buena Vida <cuenta@…>»). Sin saltos de
+ * línea, comillas ni < > : van en el encabezado From y abrirían una inyección.
+ */
+export const validateSenderName = (value: unknown): string | null => {
+    const name = clean(value);
+    if (!name) return "Escribe el nombre que verán como remitente.";
+    if (name.length > EMAIL_SENDER_NAME_MAX) return `El nombre del remitente admite hasta ${EMAIL_SENDER_NAME_MAX} caracteres.`;
+    if (/[\r\n"<>\\]/.test(name)) return "El nombre del remitente no puede tener comillas, < > ni saltos de línea.";
+    return null;
+};
+
+/** Comprobación simple de «Responder a»; el servidor normaliza con email-address.ts. */
+const looksLikeEmail = (value: string) => /^[^\s@<>"(),;:]{1,64}@[^\s@<>"(),;:]+\.[^\s@<>"(),;:]{2,}$/.test(value);
+
+const validateTemplateMapping = (draft: CampaignDraftInput, errors: string[]) => {
+    const missing = findUnmappedVariables(draft.templateVariableKeys || [], draft.variableMapping || {});
+    if (missing.length > 0) {
+        errors.push(`Indica de dónde sale ${missing.map((key) => `{{${key}}}`).join(", ")}.`);
+    }
+    const withoutPolicy = findVariablesWithoutMissingPolicy(draft.templateVariableKeys || [], draft.variableMapping || {});
+    if (withoutPolicy.length > 0) {
+        errors.push(
+            `Para ${withoutPolicy.map((key) => `{{${key}}}`).join(", ")}: escribe qué poner si una persona no tiene ese dato, o elige «No enviarle».`,
+        );
+    }
+    const leadFieldOnImport = Object.entries(draft.variableMapping || {})
+        .filter(([key, source]) => (draft.templateVariableKeys || []).includes(key) && source.type === "lead_field");
+    if (draft.audienceSource === "import" && leadFieldOnImport.length > 0) {
+        errors.push("Una lista de Excel no tiene datos del lead de Chatwoot: usa una columna del archivo o un texto fijo.");
+    }
+};
 
 export const validateCampaignDraft = (
     draft: CampaignDraftInput,
@@ -336,23 +387,16 @@ export const validateCampaignDraft = (
         if (unknownTokens.length > 0) {
             errors.push(`Este mensaje solo admite {{nombre}}; quita ${unknownTokens.map((token) => `{{${token}}}`).join(", ")}.`);
         }
+    } else if (draft.kind === "email") {
+        if (!clean(draft.emailTemplateId)) errors.push("Elige una plantilla de correo.");
+        const senderError = validateSenderName(draft.senderName);
+        if (senderError) errors.push(senderError);
+        const replyTo = clean(draft.replyTo);
+        if (replyTo && !looksLikeEmail(replyTo)) errors.push("«Responder a» debe ser un correo válido, o déjalo vacío.");
+        validateTemplateMapping(draft, errors);
     } else {
         if (!clean(draft.templateId)) errors.push("Elige una plantilla aprobada.");
-        const missing = findUnmappedVariables(draft.templateVariableKeys || [], draft.variableMapping || {});
-        if (missing.length > 0) {
-            errors.push(`Indica de dónde sale ${missing.map((key) => `{{${key}}}`).join(", ")}.`);
-        }
-        const withoutPolicy = findVariablesWithoutMissingPolicy(draft.templateVariableKeys || [], draft.variableMapping || {});
-        if (withoutPolicy.length > 0) {
-            errors.push(
-                `Para ${withoutPolicy.map((key) => `{{${key}}}`).join(", ")}: escribe qué poner si una persona no tiene ese dato, o elige «No enviarle».`,
-            );
-        }
-        const leadFieldOnImport = Object.entries(draft.variableMapping || {})
-            .filter(([key, source]) => (draft.templateVariableKeys || []).includes(key) && source.type === "lead_field");
-        if (draft.audienceSource === "import" && leadFieldOnImport.length > 0) {
-            errors.push("Una lista de Excel no tiene datos del lead de Chatwoot: usa una columna del archivo o un texto fijo.");
-        }
+        validateTemplateMapping(draft, errors);
     }
 
     const batchSize = Math.trunc(Number(draft.batchSize));

@@ -42,8 +42,14 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     resume_campaign: 'Reanudó una campaña',
     cancel_campaign: 'Canceló una campaña',
     delete_campaign: 'Eliminó una campaña',
-    add_campaign_suppression: 'Excluyó un número de las campañas',
-    remove_campaign_suppression: 'Quitó un número de la exclusión de campañas',
+    add_campaign_suppression: 'Excluyó un contacto de las campañas',
+    remove_campaign_suppression: 'Quitó un contacto de la exclusión de campañas',
+    create_email_template: 'Creó una plantilla de correo',
+    update_email_template: 'Editó una plantilla de correo',
+    duplicate_email_template: 'Duplicó una plantilla de correo',
+    archive_email_template: 'Eliminó una plantilla de correo',
+    upload_email_asset: 'Subió una imagen para los correos',
+    send_email_test: 'Se envió un correo de prueba',
 };
 
 /** Etiqueta legible por código de acción; si es una acción desconocida, devuelve el código tal cual. */

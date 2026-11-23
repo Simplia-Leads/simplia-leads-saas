@@ -15,6 +15,8 @@ const ActivatePlanPage = lazy(() => import("@/pages/CheckoutPage")
 const CheckoutLookupPage = lazy(() => import("@/pages/CheckoutLookupPage"));
 const CheckoutStatusPage = lazy(() => import("@/pages/CheckoutStatusPage"));
 const TermsPage = lazy(() => import("@/pages/TermsPage"));
+// Pública: la abre el enlace de baja de las Campañas por correo (docs/campaigns/CAMPANAS_POR_CORREO.md §7).
+const UnsubscribePage = lazy(() => import("@/pages/UnsubscribePage"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Team = lazy(() => import("@/pages/Team"));
@@ -58,6 +60,7 @@ export const AppRouter = () => (
                 <Route path="/checkout/status" element={<CheckoutLookupPage />} />
                 <Route path="/checkout/status/:token" element={<CheckoutStatusPage />} />
                 <Route path="/terminos" element={<TermsPage />} />
+                <Route path="/baja" element={<UnsubscribePage />} />
                 <Route path="/activar-plan" element={<PreservingRedirect to="/ajustes/elegir-plan" />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/register/:token" element={<Register />} />

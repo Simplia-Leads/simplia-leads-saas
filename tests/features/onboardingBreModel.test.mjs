@@ -356,6 +356,8 @@ test("buildGoogleCalendarAuthUrl requests gmail.send + calendar for meetings", (
     const scope = new URL(url).searchParams.get("scope");
     assert.ok(scope.includes("https://www.googleapis.com/auth/gmail.send"));
     assert.ok(scope.includes("https://www.googleapis.com/auth/calendar"));
+    // Campañas por correo: el callback lee la cuenta conectada con `openid email`.
+    assert.deepEqual(scope.split(" ").filter((item) => item === "openid" || item === "email"), ["openid", "email"]);
 });
 
 test("buildMicrosoftAuthUrl requests Graph mail calendar meetings and offline_access", () => {

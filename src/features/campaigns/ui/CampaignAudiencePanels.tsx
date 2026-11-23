@@ -144,6 +144,8 @@ interface SuppressionsCardProps {
 /** Números que nunca reciben campañas (pidieron no ser contactados, por ejemplo). */
 export const SuppressionsCard = ({ organizationId, actions, locked }: SuppressionsCardProps) => {
     const suppressions = useCampaignSuppressions(organizationId);
+    // Solo celulares: los correos tienen su propia lista en «Campañas por correo».
+    const phoneRows = (suppressions.data ?? []).filter((item): item is typeof item & { phoneE164: string } => Boolean(item.phoneE164));
     const [phone, setPhone] = useState('');
     const [reason, setReason] = useState('');
     const add = async () => {
@@ -168,9 +170,9 @@ export const SuppressionsCard = ({ organizationId, actions, locked }: Suppressio
                         Agregar
                     </Button>
                 </div>
-                {(suppressions.data ?? []).length > 0 && (
+                {phoneRows.length > 0 && (
                     <ul className="divide-y divide-border rounded-xl border border-border">
-                        {(suppressions.data ?? []).map((item) => (
+                        {phoneRows.map((item) => (
                             <li key={item.phoneE164} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                                 <span>
                                     <span className="font-medium">{item.phoneE164}</span>

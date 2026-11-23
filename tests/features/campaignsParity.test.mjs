@@ -24,6 +24,9 @@ const pairs = [
     ["src/domain/phone/phoneNormalization.ts", "supabase/functions/_shared/phone.ts"],
     ["src/domain/campaigns/whatsappTemplate.ts", "supabase/functions/_shared/whatsapp-template.ts"],
     ["src/domain/campaigns/campaignModel.ts", "supabase/functions/_shared/campaign-model.ts"],
+    // Campañas por correo: la vista previa del editor y el correo que envía el worker salen de la misma función.
+    ["src/domain/email/emailAddress.ts", "supabase/functions/_shared/email-address.ts"],
+    ["src/domain/campaigns/emailTemplate.ts", "supabase/functions/_shared/email-template.ts"],
 ];
 
 const test = (name, fn) => {
@@ -109,4 +112,43 @@ test("campaign_channel_supports_window coincide con supportsWindowCampaigns", ()
     const sql = latestDefinition("campaign_channel_supports_window");
     const list = sql.match(/in \(([^)]*)\)/)[1].split(",").map((item) => item.trim().replace(/'/g, "")).sort();
     assert.deepEqual(list, [...windows.WINDOW_CAMPAIGN_CHANNELS].sort());
+});
+
+// --- Campañas por correo -----------------------------------------------------
+
+const frontendEmail = jiti("../../src/domain/campaigns/emailTemplate.ts");
+const backendEmail = jiti("../../supabase/functions/_shared/email-template.ts");
+
+test("renderEmailTemplate da el mismo correo en la vista previa y en el worker", () => {
+    const draft = {
+        name: "Promo",
+        subject: "Hola {{nombre}}",
+        preheader: "Para {{nombre}}",
+        design: { accentColor: "#0F766E", logoUrl: "", footerText: "Av. Siempre Viva 123" },
+        blocks: [
+            { id: "b1", type: "heading", text: "Hola **{{nombre}}**" },
+            { id: "b2", type: "paragraph", text: "Mira [nuestro sitio](https://ejemplo.com) y {{producto}}." },
+            { id: "b3", type: "button", text: "Agendar", url: "https://ejemplo.com/agenda" },
+        ],
+    };
+    const values = { nombre: "<b>Ana</b>", producto: "el plan" };
+    const context = { businessName: "Clínica Demo", unsubscribeUrl: "https://simplialeads.com/baja?t=x", audienceSource: "conversations" };
+    assert.deepEqual(frontendEmail.renderEmailTemplate(draft, values, context), backendEmail.renderEmailTemplate(draft, values, context));
+    assert.deepEqual(frontendEmail.validateEmailTemplate(draft), backendEmail.validateEmailTemplate(draft));
+});
+
+test("el claim de WhatsApp nunca reclama un destinatario de una campaña por correo", () => {
+    // Las campañas `email` no tienen plantilla de WhatsApp: la condición del claim es falsa para ellas.
+    // Si alguien la relaja (por ejemplo «cp.kind <> 'template' or …»), el worker de WhatsApp
+    // empezaría a mandar correos por Chatwoot. Ver 20261120120000_email_campaigns.sql §6.
+    const sql = latestDefinition("claim_campaign_recipients");
+    assert.match(sql, /and \(cp\.kind = 'window' or \(t\.status = 'APPROVED' and t\.deleted_at is null\)\)/);
+});
+
+test("el claim de correo solo toma campañas `email`", () => {
+    const sql = latestDefinition("claim_email_campaign_recipients");
+    const due = sql.slice(sql.indexOf("with due as"), sql.indexOf("claimed as"));
+    assert.match(due, /cp\.kind = 'email'/);
+    assert.match(due, /r\.email is not null/);
+    assert.match(sql, /public\.email_campaign_readiness\(v_org\)/, "el cupo sale de la misma función que muestra la pantalla");
 });

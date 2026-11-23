@@ -1,6 +1,8 @@
 // API de campañas puntuales (/campanas): cuenta de WhatsApp Cloud, plantillas de
-// Meta, campañas con ventana abierta (‑24 h) y con plantilla (+24 h), e
-// importación de Excel. Doc: docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md
+// Meta, campañas con ventana abierta (‑24 h) y con plantilla (+24 h), campañas
+// por correo desde el buzón del negocio (email-campaigns.ts) e importación de
+// Excel. Docs: docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md y
+// docs/campaigns/CAMPANAS_POR_CORREO.md
 //
 // La UI LEE directo por PostgREST (RLS `can_access_organization_data`); todo lo
 // que escribe pasa por aquí, que valida rol, plan, transiciones y límites.
@@ -49,6 +51,21 @@ import {
     loadWhatsappCloudCredentials,
     WhatsappCloudError,
 } from "../_shared/whatsapp-cloud.ts";
+import { HttpError } from "./http-error.ts";
+import {
+    addEmailImportRows,
+    archiveEmailTemplate,
+    createEmailTemplate,
+    duplicateEmailTemplate,
+    emailTemplateVariableKeys,
+    normalizeReplyTo,
+    prepareEmailCampaignLaunch,
+    requireMailboxForResume,
+    sendEmailTest,
+    setEmailSuppression,
+    updateEmailTemplate,
+    uploadEmailAsset,
+} from "./email-campaigns.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, unknown>;
@@ -81,14 +98,6 @@ const errorMessage = (error: unknown) => {
     if (error instanceof Error) return error.message;
     return String(error);
 };
-
-class HttpError extends Error {
-    status: number;
-    constructor(status: number, message: string) {
-        super(message);
-        this.status = status;
-    }
-}
 
 const resolveRequestIp = (req: Request) =>
     cleanText(req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for")?.split(",")[0]) || null;
@@ -454,6 +463,9 @@ interface CampaignInput {
     batchSize: number;
     batchIntervalMinutes: number;
     scheduledAtMs: number | null;
+    emailTemplateId: string | null;
+    senderName: string;
+    replyTo: string;
 }
 
 const readCampaignInput = (body: UnknownRecord): CampaignInput => {
@@ -461,9 +473,13 @@ const readCampaignInput = (body: UnknownRecord): CampaignInput => {
     const parsed = scheduledRaw ? Date.parse(scheduledRaw) : null;
     const filters = asRecord(body.audienceFilters);
     const list = (value: unknown) => (Array.isArray(value) ? value.map(cleanText).filter(Boolean).slice(0, 50) : []);
+    const kind = cleanText(body.kind);
     return {
         name: cleanText(body.name),
-        kind: cleanText(body.kind) === "template" ? "template" : "window",
+        kind: kind === "template" || kind === "email" ? kind : "window",
+        emailTemplateId: cleanText(body.emailTemplateId) || null,
+        senderName: cleanText(body.senderName),
+        replyTo: cleanText(body.replyTo),
         audienceSource: cleanText(body.audienceSource) === "import" ? "import" : "conversations",
         messageText: String(body.messageText ?? ""),
         templateId: cleanText(body.templateId) || null,
@@ -500,6 +516,9 @@ const validateCampaignInput = async (
             templateKeys = [...extractTemplateVariableKeys(template.header_text), ...extractTemplateVariableKeys(template.body_text)];
         }
         await requireCredentials(supabase, organizationId);
+    } else if (input.kind === "email") {
+        templateKeys = await emailTemplateVariableKeys(supabase, organizationId, input.emailTemplateId);
+        input.replyTo = normalizeReplyTo(input.replyTo);
     }
     const errors = validateCampaignDraft({ ...input, templateVariableKeys: templateKeys }, limits, Date.now());
     if (errors.length > 0) throw new HttpError(400, errors.join(" "));
@@ -516,7 +535,8 @@ const createCampaign = async (supabase: SupabaseClient, organizationId: string, 
         name: input.name,
         message_text: input.kind === "window" ? input.messageText.trim() : "",
         template_id: input.kind === "template" ? input.templateId : null,
-        variable_mapping: toJson(input.kind === "template" ? input.variableMapping : {}),
+        variable_mapping: toJson(input.kind === "window" ? {} : input.variableMapping),
+        ...emailColumns(input),
         audience_filters: toJson(input.audienceFilters),
         batch_size: input.batchSize,
         batch_interval_minutes: input.batchIntervalMinutes,
@@ -527,6 +547,13 @@ const createCampaign = async (supabase: SupabaseClient, organizationId: string, 
     if (error) throw new Error(error.message);
     return data;
 };
+
+/** Columnas de una campaña por correo; vacías en las de WhatsApp. */
+const emailColumns = (input: CampaignInput) => ({
+    email_template_id: input.kind === "email" ? input.emailTemplateId : null,
+    sender_name: input.kind === "email" ? input.senderName : "",
+    reply_to: input.kind === "email" ? input.replyTo : "",
+});
 
 const rescheduleBatches = async (supabase: SupabaseClient, campaignId: string, startIso: string) => {
     const { error } = await supabase.rpc("campaign_schedule_batches", { p_campaign_id: campaignId, p_start: startIso });
@@ -550,7 +577,8 @@ const updateCampaign = async (supabase: SupabaseClient, organizationId: string, 
         name: input.name,
         message_text: input.kind === "window" ? input.messageText.trim() : "",
         template_id: input.kind === "template" ? input.templateId : null,
-        variable_mapping: toJson(input.kind === "template" ? input.variableMapping : {}),
+        variable_mapping: toJson(input.kind === "window" ? {} : input.variableMapping),
+        ...emailColumns(input),
         // La audiencia de conversaciones se toma al lanzar; después ya no cambia.
         audience_filters: campaign.status === "draft" ? toJson(input.audienceFilters) : campaign.audience_filters,
         batch_size: input.batchSize,
@@ -573,6 +601,9 @@ const addImportRows = async (supabase: SupabaseClient, organizationId: string, u
     const campaign = await loadCampaign(supabase, organizationId, cleanText(body.campaignId));
     if (campaign.audience_source !== "import") throw new HttpError(409, "Esta campaña no usa una lista importada.");
     if (campaign.status !== "draft" || campaign.deleted_at) throw new HttpError(409, "Solo se importa a una campaña en borrador.");
+    if (campaign.kind === "email") {
+        return await addEmailImportRows(supabase, organizationId, userId, campaign, body, await loadLimits(supabase));
+    }
     const rows = Array.isArray(body.rows) ? body.rows.map(asRecord) : [];
     if (rows.length === 0) throw new HttpError(400, "No llegaron filas.");
     if (rows.length > IMPORT_CHUNK_MAX) throw new HttpError(400, `Envía como máximo ${IMPORT_CHUNK_MAX} filas por vez.`);
@@ -709,6 +740,9 @@ const applyCampaignAction = async (
             batchSize: campaign.batch_size,
             batchIntervalMinutes: campaign.batch_interval_minutes,
             scheduledAtMs,
+            emailTemplateId: campaign.email_template_id,
+            senderName: campaign.sender_name,
+            replyTo: campaign.reply_to,
         }, limits);
         if (campaign.kind === "template" && campaign.template_id) {
             const template = await loadTemplate(supabase, organizationId, campaign.template_id);
@@ -722,7 +756,10 @@ const applyCampaignAction = async (
             throw new HttpError(409, `Ya tienes ${limits.maxActiveCampaigns} campañas activas. Espera a que termine una o pausa otra.`);
         }
 
-        if (campaign.audience_source === "conversations") {
+        if (campaign.kind === "email") {
+            // Buzón utilizable, plantilla congelada en email_snapshot y audiencia de correo.
+            await prepareEmailCampaignLaunch(supabase, organizationId, campaign, limits);
+        } else if (campaign.audience_source === "conversations") {
             const { error } = await supabase.rpc("campaign_materialize_conversation_recipients", {
                 p_campaign_id: campaign.id,
                 p_max: limits.maxRecipientsPerCampaign,
@@ -734,7 +771,9 @@ const applyCampaignAction = async (
         if (!pending) {
             throw new HttpError(409, campaign.audience_source === "import"
                 ? "La lista no tiene destinatarios válidos. Importa el Excel primero."
-                : "Ningún lead cumple los filtros en este momento.");
+                : campaign.kind === "email"
+                    ? "Ningún lead con correo cumple los filtros en este momento."
+                    : "Ningún lead cumple los filtros en este momento.");
         }
         const next = nextCampaignStatus(status, "launch", { scheduledAtMs, nowMs: Date.now() }) ?? "sending";
         const start = next === "scheduled" && campaign.scheduled_at ? campaign.scheduled_at : nowIso;
@@ -750,8 +789,9 @@ const applyCampaignAction = async (
     }
 
     if (action === "pause") {
+        // pause_reason queda en null: la pausó una persona, no el proveedor de correo.
         const { data, error } = await supabase.from("campaigns")
-            .update({ status: "paused", paused_at: nowIso, updated_by: userId }).eq("id", campaign.id).select("*").single();
+            .update({ status: "paused", paused_at: nowIso, pause_reason: null, updated_by: userId }).eq("id", campaign.id).select("*").single();
         if (error) throw new Error(error.message);
         return { campaign: data };
     }
@@ -761,9 +801,10 @@ const applyCampaignAction = async (
             const template = await loadTemplate(supabase, organizationId, campaign.template_id);
             if (template.status !== "APPROVED") throw new HttpError(409, "La plantilla no está aprobada; no se puede reanudar.");
         }
+        if (campaign.kind === "email") await requireMailboxForResume(supabase, organizationId);
         await rescheduleBatches(supabase, campaign.id, nowIso);
         const { data, error } = await supabase.from("campaigns")
-            .update({ status: "sending", paused_at: null, started_at: campaign.started_at ?? nowIso, updated_by: userId })
+            .update({ status: "sending", paused_at: null, pause_reason: null, started_at: campaign.started_at ?? nowIso, updated_by: userId })
             .eq("id", campaign.id).select("*").single();
         if (error) throw new Error(error.message);
         return { campaign: data };
@@ -803,7 +844,8 @@ const setSuppression = async (
     userId: string,
     body: UnknownRecord,
     add: boolean,
-) => {
+): Promise<{ phone?: string; email?: string }> => {
+    if (cleanText(body.email)) return await setEmailSuppression(supabase, organizationId, userId, body, add);
     const credentials = await loadWhatsappCloudCredentials(supabase, organizationId);
     const phone = normalizePhoneE164(body.phone, inferCallingCode(credentials?.displayPhoneNumber ?? ""));
     if (!phone.ok) throw new HttpError(400, "Escribe el número con código de país (por ejemplo +593…).");
@@ -848,6 +890,13 @@ const ACTIONS: Record<string, string> = {
     delete_campaign: "delete_campaign",
     add_suppression: "add_campaign_suppression",
     remove_suppression: "remove_campaign_suppression",
+    // Campañas por correo (email-campaigns.ts).
+    create_email_template: "create_email_template",
+    update_email_template: "update_email_template",
+    duplicate_email_template: "duplicate_email_template",
+    archive_email_template: "archive_email_template",
+    upload_email_asset: "upload_email_asset",
+    send_email_test: "send_email_test",
 };
 
 /** Acciones que la prueba gratuita puede usar: solo leer. */
@@ -1007,7 +1056,61 @@ serve(async (req) => {
                 case "add_suppression":
                 case "remove_suppression": {
                     const result = await setSuppression(supabase, organizationId, userId, body, action === "add_suppression");
-                    return { resourceType: "campaign_suppression", resourceId: result.phone, response: jsonResponse({ ok: true, ...result }) };
+                    return {
+                        resourceType: "campaign_suppression",
+                        resourceId: result.phone ?? result.email ?? null,
+                        response: jsonResponse({ ok: true, ...result }),
+                    };
+                }
+                case "create_email_template": {
+                    const template = await createEmailTemplate(supabase, organizationId, userId, body);
+                    return {
+                        resourceType: "email_template",
+                        resourceId: template.id,
+                        newValue: { name: template.name, subject: template.subject },
+                        response: jsonResponse({ ok: true, template }),
+                    };
+                }
+                case "update_email_template": {
+                    const result = await updateEmailTemplate(supabase, organizationId, userId, body);
+                    return {
+                        resourceType: "email_template",
+                        resourceId: result.template.id,
+                        previousValue: { name: result.previous.name, subject: result.previous.subject },
+                        newValue: { name: result.template.name, subject: result.template.subject },
+                        response: jsonResponse({ ok: true, template: result.template }),
+                    };
+                }
+                case "duplicate_email_template": {
+                    const template = await duplicateEmailTemplate(supabase, organizationId, userId, body);
+                    return {
+                        resourceType: "email_template",
+                        resourceId: template.id,
+                        newValue: { name: template.name, from: cleanText(body.templateId) },
+                        response: jsonResponse({ ok: true, template }),
+                    };
+                }
+                case "archive_email_template": {
+                    const template = await archiveEmailTemplate(supabase, organizationId, body);
+                    return {
+                        resourceType: "email_template",
+                        resourceId: template.id,
+                        previousValue: { name: template.name },
+                        response: jsonResponse({ ok: true, template }),
+                    };
+                }
+                case "upload_email_asset": {
+                    const result = await uploadEmailAsset(supabase, organizationId, userId, body);
+                    return { resourceType: "email_asset", resourceId: result.assetId, response: jsonResponse({ ok: true, ...result }) };
+                }
+                case "send_email_test": {
+                    const result = await sendEmailTest(supabase, organizationId, userId, body);
+                    return {
+                        resourceType: "email_template",
+                        resourceId: cleanText(body.templateId) || null,
+                        newValue: { to: result.to },
+                        response: jsonResponse({ ok: true, ...result }),
+                    };
                 }
             }
             return { response: fail("Acción desconocida.", 400) };

@@ -1065,7 +1065,10 @@ export const buildGoogleCalendarAuthUrl = (
     stateToken: string,
     _objective: BreOperationalObjective | null | undefined,
 ): string => {
-    const scopes = [GOOGLE_GMAIL_SEND_SCOPE, GOOGLE_CALENDAR_OAUTH_SCOPE];
+    // `openid email` (permisos no sensibles) le dice al callback qué cuenta se
+    // conectó: Campañas por correo la muestra como remitente y elige el cupo
+    // diario según sea Gmail gratuito o Google Workspace (CAMPANAS_POR_CORREO.md §2).
+    const scopes = ["openid", "email", GOOGLE_GMAIL_SEND_SCOPE, GOOGLE_CALENDAR_OAUTH_SCOPE];
     const params = new URLSearchParams({
         client_id: clientId,
         redirect_uri: redirectUri,

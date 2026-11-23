@@ -487,7 +487,7 @@ const CoverageLine = ({ source, missing, total }: { source: CampaignVariableSour
     );
 };
 
-const VariableMappingEditor = ({ keys, mapping, audienceSource, columns, coverage, onChange }: VariableMappingEditorProps) => {
+export const VariableMappingEditor = ({ keys, mapping, audienceSource, columns, coverage, onChange }: VariableMappingEditorProps) => {
     if (keys.length === 0) return <p className="text-sm text-muted-foreground">Esta plantilla no tiene datos personalizados.</p>;
     const set = (key: string, source: CampaignVariableSource) => onChange({ ...mapping, [key]: source });
     const changeSource = (key: string, value: string) => {

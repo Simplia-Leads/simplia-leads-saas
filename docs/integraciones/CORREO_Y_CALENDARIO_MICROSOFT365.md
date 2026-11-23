@@ -157,3 +157,10 @@ plantilla nunca menciona plataforma de reunión), y ningún correo de ninguno de
 - En la prueba gratuita queda bloqueado, con `PlanLockedOverlay` en la interfaz y un 403 en `save_google_calendar_credential` / `save_microsoft_credential`.
 - Al conectarlo desde `/integraciones?tab=correo`, el OAuth vuelve ahí (`_shared/oauth-return.ts`) si el negocio ya está activo.
 - Detalle: `docs/onboarding-cliente/CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md`.
+
+## La misma conexión envía las Campañas por correo (2026-11-20)
+
+- Las campañas por correo de `/campanas?tab=correo` salen de esta misma conexión, del proveedor activo (`email_provider`). No se pide ninguna credencial nueva. Manual: [`../campaigns/CAMPANAS_POR_CORREO.md`](../campaigns/CAMPANAS_POR_CORREO.md).
+- **Google pide además `openid email`** (permisos no sensibles). `google-calendar-oauth-callback` lee `userinfo` y guarda `connectedMailbox`, como ya hacía Microsoft con `/me`. Con eso, Campañas muestra la cuenta remitente y elige el cupo diario (Gmail gratuito o Workspace). Una conexión de Google anterior no tiene cuenta y se le aplica el cupo más bajo hasta que reconecte; el asistente sigue funcionando igual.
+- **Una app de Google en estado «Testing» pierde el token a los 7 días**, y eso corta las confirmaciones del asistente y las campañas. La guía de Gmail (paso 6) pide elegir el público «Interno» con Workspace, o «Externo» y luego «Publicar app» con un Gmail. En Campañas se ve como `email_auth_failed`: las campañas se pausan, llega `CMP-EMAIL-PAUSED` y, al reconectar, los dos callbacks limpian el bloqueo en `organization_email_sending_state`.
+- Campañas envía a Graph el MIME en base64 (`Content-Type: text/plain`) para poder llevar `List-Unsubscribe`. No contradice la regla de n8n («JSON plano a Microsoft»): esa regla prohíbe mandarle a Graph el JSON de Gmail con `{raw}`.

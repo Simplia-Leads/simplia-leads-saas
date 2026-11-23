@@ -180,6 +180,12 @@ serve(async (req) => {
             .eq("integration", "microsoft_graph_oauth");
         if (updateError) return await redirectToApp(breProjectId, "error", "mark_connected_failed", { message: updateError.message });
 
+        // Reconectar también reabre las Campañas por correo que se pausaron por la conexión.
+        await supabase.from("organization_email_sending_state")
+            .update({ blocked_until: null, block_reason: null })
+            .eq("organization_id", verified.organizationId)
+            .in("block_reason", ["email_auth_failed", "email_blocked"]);
+
         return await redirectToApp(breProjectId, "connected");
     } catch {
         return new Response("Unexpected error.", { status: 500 });
