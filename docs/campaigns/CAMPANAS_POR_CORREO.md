@@ -1,14 +1,15 @@
 # Campañas por correo (desde el buzón del negocio)
 
-**Versión:** 1.0
-**Fecha:** 2026-11-20
-**Estado:** Construido en el repo y probado con las pruebas locales (`npm run check`). **Sin desplegar**: falta aplicar la migración, desplegar las funciones, poner el secreto `CAMPAIGN_UNSUBSCRIBE_SECRET` y hacer la QA en vivo (§10). Prodeseg es cliente real: el despliegue espera la confirmación del dueño.
+**Versión:** 1.1
+**Fecha:** 2026-11-23
+**Estado:** **En producción desde el 2026-11-23** (migración, secreto, funciones y frontend; §10). **Falta la QA en vivo**, que hará el dueño en Prodeseg Test.
 
 ## Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-11-20 | Primera versión: campañas por correo desde el Gmail o Microsoft 365 del negocio, plantillas por bloques con vista previa, audiencia desde el dashboard o Excel, cupo diario con calentamiento, baja en un clic y pausa automática si la conexión falla. Migración `20261120120000`. |
+| 1.1 | 2026-11-23 | Desplegado: migración ensayada con `rollback` y aplicada, tipos regenerados (solo cambió el orden de una relación), secreto creado y las cinco funciones desplegadas (§10). Estado inicial de los negocios de prueba en §10. |
 
 ## 1. Qué es y quién envía
 
@@ -191,15 +192,34 @@ La RLS es igual que en el resto de Campañas: el negocio lee con `can_access_org
 - **Leads del dashboard:** son personas que escribieron al negocio. La base sería el interés legítimo con derecho de oposición (LOPDP de Ecuador, art. 16). **Está pendiente la consulta legal**, en `PROJECT_STATUS.md`. No hay reglas por país en el código.
 - **Excel:** el negocio declara el consentimiento y queda registrado quién y cuándo. La acción `add_campaign_import_rows` se audita en `organization_action_log`.
 
-## 10. Despliegue (pendiente) y QA (pendiente)
+## 10. Despliegue (hecho, 2026-11-23) y QA (pendiente)
 
-En orden, con la confirmación del dueño:
+Lo autorizó el dueño:
 
-1. `npx supabase db push` (migración `20261120120000`). Después, `node scripts/gen-database-types.mjs`: `database.types.ts` se parchó a mano para esta migración y la regeneración debe dar el mismo resultado.
-2. **Secreto nuevo, que pone el dueño:** `npx supabase secrets set CAMPAIGN_UNSUBSCRIBE_SECRET="<valor aleatorio largo>"`. `APP_BASE_URL` ya existe (lo usan los callbacks de OAuth).
-3. Desplegar `campaigns-api`, `campaign-dispatch-worker`, `google-calendar-oauth-callback` y `microsoft-oauth-callback` con el mismo `verify_jwt` que tienen hoy. Hay que leerlo del proyecto vivo, no de memoria (`CLAUDE.md`).
-4. Desplegar la función nueva: `npx supabase functions deploy campaign-email-unsubscribe --no-verify-jwt --yes`. Es pública.
-5. Publicar el frontend (pestañas nuevas y `/baja`).
+1. **Migración:** `20261120120000`, ensayada antes en producción dentro de una transacción con `rollback` (`supabase db query --remote -f …`, terminando en `rollback;`) y aplicada con `supabase db push`. Tipos regenerados con `node scripts/gen-database-types.mjs`: frente al parche manual solo cambió el orden de una relación.
+2. **Secreto:** `CAMPAIGN_UNSUBSCRIBE_SECRET` creado con un valor aleatorio de 32 bytes. Nadie conoce su valor y no hace falta: si se pierde, se crea otro, pero los enlaces de baja de los correos ya enviados dejan de servir. `APP_BASE_URL` ya existía.
+3. **Funciones**, con el `verify_jwt` leído del proyecto vivo:
+
+   | Función | `verify_jwt` | Versión |
+   |---|---|---|
+   | `campaigns-api` | sí | 6 |
+   | `campaign-dispatch-worker` | sí | 4 |
+   | `google-calendar-oauth-callback` | no (`--no-verify-jwt`) | 57 |
+   | `microsoft-oauth-callback` | no (`--no-verify-jwt`) | 12 |
+   | `campaign-email-unsubscribe` (nueva) | no (`--no-verify-jwt`) | 1 |
+
+   Comprobado en vivo: un GET sin token redirige (302) a `https://simplialeads.com/baja`, y un POST con un token inválido responde 400 «El enlace de baja no es válido o está incompleto», lo que confirma que el secreto está cargado.
+4. **Frontend:** `npm run deploy:prod`.
+
+**Estado inicial de los negocios de prueba** (`email_campaign_readiness`, 2026-11-23):
+
+| Negocio | Proveedor | Cuenta identificada | Tipo | Cupo hoy (día 1 de calentamiento) | Cupo completo |
+|---|---|---|---|---|---|
+| Prodeseg Test | Google | No (conectado antes de `openid email`) | Gmail gratuito, asumido | 50 | 300 |
+| Test 3 Leads SaaS | Google | No | Gmail gratuito, asumido | 50 | 300 |
+| Test 4 | Microsoft 365 | Sí (`…@simplia9182.onmicrosoft.com`) | Microsoft 365 | 50 | 3 000 |
+
+Prodeseg (el cliente real) usa Microsoft 365 con su dominio: 50 el primer día y 3 000 al terminar el calentamiento. Para que un negocio de Google muestre su cuenta y su cupo real (1 500 si es Workspace), tiene que reconectar el correo en Integraciones → Correo.
 
 **QA en vivo:** Test 3 o Test 4, que tienen correo conectado. Antes hay que comprobar en la base su proveedor y `scheduling_mode`. Solo se envía a direcciones internas de Simplia. No llama a ningún modelo, así que no tiene costo de OpenAI.
 
