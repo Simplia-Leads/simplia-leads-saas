@@ -114,6 +114,8 @@ export const metaCapiClient = {
                 channel: params.channel,
                 appointmentDate: params.appointmentDate,
                 appointmentTime: params.appointmentTime,
+                // Donde se cerro la venta: Meta lo usa como action_source del evento.
+                saleOrigin: params.saleOrigin,
             },
         });
 

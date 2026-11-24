@@ -116,6 +116,15 @@ const baseConfig = {
 // `business_messaging`. Sin el, Meta los rechaza (subcodigo 2804132) y se envian como `chat`.
 const messagingConfig = { ...baseConfig, messagingDatasetId: "9988776655" };
 
+// Cada canal de mensajeria tiene su propio dataset, colgado de un activo distinto. Un evento
+// solo sale como `business_messaging` si existen el dataset de SU canal y sus identificadores.
+const messengerConfig = { ...baseConfig, messengerDatasetId: "7766554433" };
+const instagramConfig = {
+    ...baseConfig,
+    instagramAccountId: "17841400000000000",
+    instagramDatasetId: "5544332211",
+};
+
 const NOW = new Date("2026-10-05T15:00:00-05:00");
 
 test("normalizeEventName corrige la capitalizacion de los eventos estandar", () => {
@@ -264,8 +273,11 @@ test("resolveActionSource usa mensajeria solo si hay dataset y clic real de What
         actionSource: "chat",
         messagingChannel: "",
     });
+    // Regla del 11-nov-2026: una conversacion nunca es un evento web, por mas que la config
+    // vieja diga `website`. El action_source dice donde actuo el cliente, y el cliente escribio
+    // por WhatsApp.
     assert.deepEqual(resolveActionSource({ channel: "whatsapp", configured: "website" }), {
-        actionSource: "website",
+        actionSource: "chat",
         messagingChannel: "",
     });
     assert.deepEqual(
@@ -549,3 +561,128 @@ try {
 } finally {
     globalThis.fetch = originalFetch;
 }
+
+// Documentacion oficial de Conversions API for Business Messaging (23-nov-2026): Messenger usa
+// page_id + page_scoped_user_id (el PSID) e Instagram usa instagram_business_account_id +
+// ig_sid (el IGSID). Ninguno de los dos exige que la conversacion venga de un anuncio, pero si
+// exige el dataset de su propio activo y el identificador de la persona.
+test("resolveActionSource enruta Messenger e Instagram con el dataset de su propio canal", () => {
+    assert.deepEqual(
+        resolveActionSource({ channel: "messenger", messengerEnabled: true, hasChannelUserId: true }),
+        { actionSource: "business_messaging", messagingChannel: "messenger" },
+    );
+    assert.deepEqual(
+        resolveActionSource({ channel: "facebook", messengerEnabled: true, hasChannelUserId: true }),
+        { actionSource: "business_messaging", messagingChannel: "messenger" },
+        "el canal 'facebook' de Chatwoot es Messenger",
+    );
+    assert.deepEqual(
+        resolveActionSource({ channel: "instagram", instagramEnabled: true, hasChannelUserId: true }),
+        { actionSource: "business_messaging", messagingChannel: "instagram" },
+    );
+
+    // Messenger e Instagram no necesitan identificador de clic.
+    assert.deepEqual(
+        resolveActionSource({ channel: "messenger", messengerEnabled: true, hasChannelUserId: true, hasAdClickId: false }),
+        { actionSource: "business_messaging", messagingChannel: "messenger" },
+    );
+
+    // Sin el PSID / IGSID no hay a quien atribuir: va como conversacion.
+    assert.deepEqual(
+        resolveActionSource({ channel: "messenger", messengerEnabled: true }),
+        { actionSource: "chat", messagingChannel: "" },
+    );
+    assert.deepEqual(
+        resolveActionSource({ channel: "instagram", instagramEnabled: true }),
+        { actionSource: "chat", messagingChannel: "" },
+    );
+    // Sin el dataset de su canal tampoco, aunque exista el de WhatsApp.
+    assert.deepEqual(
+        resolveActionSource({ channel: "messenger", messagingEnabled: true, hasChannelUserId: true }),
+        { actionSource: "chat", messagingChannel: "" },
+    );
+});
+
+test("buildCapiPayload manda Messenger al dataset de la pagina con page_id y PSID", async () => {
+    const built = await buildCapiPayload({
+        kind: "appointment",
+        config: messengerConfig,
+        lead: {
+            conversationId: "900",
+            fullName: "Ana Perez",
+            channel: "messenger",
+            channelUserId: "psid-123456",
+        },
+        appointment: { date: "2026-10-06", time: "10:00" },
+        now: NOW,
+    });
+
+    assert.equal(built.shouldSend, true);
+    assert.equal(built.datasetId, "7766554433", "va al dataset de la pagina, no al de WhatsApp");
+    const event = built.payload.data[0];
+    assert.equal(event.action_source, "business_messaging");
+    assert.equal(event.messaging_channel, "messenger");
+    assert.equal(event.event_name, "QualifiedLead", "Schedule no es valido en mensajeria");
+    assert.equal(event.user_data.page_id, "614789555053092");
+    assert.equal(event.user_data.page_scoped_user_id, "psid-123456");
+    assert.equal(event.user_data.ctwa_clid, undefined, "ctwa_clid es solo de WhatsApp");
+    assert.equal(event.user_data.whatsapp_business_account_id, undefined);
+});
+
+test("buildCapiPayload manda Instagram al dataset de la cuenta de IG con ig_sid", async () => {
+    const built = await buildCapiPayload({
+        kind: "sale",
+        config: instagramConfig,
+        lead: { conversationId: "901", channel: "instagram", channelUserId: "igsid-987" },
+        sale: { amountNumber: 250, date: "2026-10-05" },
+        now: NOW,
+    });
+
+    assert.equal(built.shouldSend, true);
+    assert.equal(built.datasetId, "5544332211");
+    const event = built.payload.data[0];
+    assert.equal(event.action_source, "business_messaging");
+    assert.equal(event.messaging_channel, "instagram");
+    assert.equal(event.event_name, "Purchase");
+    assert.equal(event.user_data.instagram_business_account_id, "17841400000000000");
+    assert.equal(event.user_data.ig_sid, "igsid-987");
+    assert.equal(event.user_data.page_id, undefined, "el page_id es de Messenger, no de Instagram");
+    assert.equal(event.custom_data.value, 250);
+});
+
+test("buildCapiPayload deja Messenger como chat si falta el dataset de la pagina", async () => {
+    const built = await buildCapiPayload({
+        kind: "appointment",
+        config: messagingConfig,
+        lead: {
+            conversationId: "902",
+            fullName: "Luis Mora",
+            channel: "messenger",
+            channelUserId: "psid-55",
+        },
+        appointment: { date: "2026-10-06", time: "10:00" },
+        now: NOW,
+    });
+
+    assert.equal(built.shouldSend, true);
+    assert.equal(built.datasetId, "", "sin dataset propio va al dataset principal");
+    const event = built.payload.data[0];
+    assert.equal(event.action_source, "chat");
+    assert.equal(event.messaging_channel, undefined);
+    assert.equal(event.event_name, "Schedule");
+    assert.equal(event.user_data.page_scoped_user_id, undefined);
+});
+
+test("buildCapiPayload acepta el PSID como unico dato de match", async () => {
+    const built = await buildCapiPayload({
+        kind: "appointment",
+        config: messengerConfig,
+        lead: { conversationId: "903", channel: "messenger", channelUserId: "psid-solo" },
+        appointment: { date: "2026-10-06", time: "10:00" },
+        now: NOW,
+    });
+
+    assert.equal(built.shouldSend, true, "el PSID identifica a la persona para Meta");
+    assert.equal(built.payload.data[0].user_data.page_scoped_user_id, "psid-solo");
+});
+

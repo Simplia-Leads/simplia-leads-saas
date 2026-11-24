@@ -2,7 +2,12 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
-import { ensureMessagingDataset, sendPayloadToMeta } from "../_shared/meta-capi-transport.ts";
+import {
+    assignDatasetToAdAccount,
+    discoverMessagingAssets,
+    ensureChannelDataset,
+    sendPayloadToMeta,
+} from "../_shared/meta-capi-transport.ts";
 import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
 import {
     buildCapiPayload as buildSharedCapiPayload,
@@ -108,6 +113,24 @@ const readMetaCapiConfig = async (supabase: SupabaseClient, organizationId: stri
     return data as UnknownRecord | null;
 };
 
+// La cuenta publicitaria del cliente ya esta guardada para Meta Ads Insights: se reusa para
+// asignarle los conjuntos de datos, sin pedirla otra vez.
+const readAdAccountId = async (supabase: SupabaseClient, organizationId: string) => {
+    try {
+        const { data, error } = await supabase
+            .schema("cw")
+            .from("meta_ads_configs")
+            .select("ad_account_id")
+            .eq("organization_id", organizationId)
+            .maybeSingle();
+        if (error || !data) return "";
+        return cleanText((data as UnknownRecord).ad_account_id);
+    } catch (error) {
+        console.error("No se pudo leer la cuenta publicitaria:", error);
+        return "";
+    }
+};
+
 const toPublicConfig = (config: UnknownRecord | null) => {
     const accessToken = normalizeAccessToken(config?.access_token);
     return {
@@ -128,6 +151,10 @@ const toPublicConfig = (config: UnknownRecord | null) => {
         whatsappBusinessAccountId: cleanText(config?.whatsapp_business_account_id),
         pageId: cleanText(config?.page_id),
         messagingDatasetId: cleanText(config?.messaging_dataset_id),
+        messengerDatasetId: cleanText(config?.messenger_dataset_id),
+        instagramAccountId: cleanText(config?.instagram_account_id),
+        instagramDatasetId: cleanText(config?.instagram_dataset_id),
+        datasetAssignment: config?.dataset_assignment || {},
         originSystem: ORIGIN_SYSTEM,
         enabled: config?.enabled !== false,
         configuredAt: cleanText(config?.configured_at),
@@ -156,6 +183,7 @@ const saveMetaCapiConfig = async (
         whatsappBusinessAccountId: unknown;
         pageId: unknown;
         messagingDatasetId: unknown;
+        instagramAccountId: unknown;
         enabled: unknown;
     },
 ) => {
@@ -199,10 +227,11 @@ const saveMetaCapiConfig = async (
     let messagingDatasetNotice = "";
 
     if (whatsappBusinessAccountId && !messagingDatasetId) {
-        const resolved = await ensureMessagingDataset({
+        const resolved = await ensureChannelDataset({
             graphVersion,
             accessToken,
-            whatsappBusinessAccountId,
+            channel: "whatsapp",
+            assetId: whatsappBusinessAccountId,
         });
         if (resolved.datasetId) {
             messagingDatasetId = resolved.datasetId;
@@ -215,6 +244,70 @@ const saveMetaCapiConfig = async (
             // No se bloquea el guardado: el negocio queda como estaba, enviando como `chat`.
             messagingDatasetNotice = resolved.error;
         }
+    }
+
+    // Messenger e Instagram funcionan igual, pero cada uno cuelga de su propio activo: la
+    // pagina de Facebook y la cuenta de Instagram. Se descubren con el mismo token para no
+    // pedirle al cliente dos identificadores mas, y sus datasets se crean solos.
+    const assets = await discoverMessagingAssets({ graphVersion, accessToken, knownPageId: pageId });
+    const resolvedPageId = pageId || assets.pageId;
+    const instagramAccountId = cleanText(params.instagramAccountId ?? existingConfig?.instagram_account_id)
+        || assets.instagramAccountId;
+
+    const channelNotices: string[] = [];
+    const resolveChannelDataset = async (
+        channel: "messenger" | "instagram",
+        assetId: string,
+        previousAssetId: string,
+        previousDatasetId: string,
+    ) => {
+        if (!assetId) return "";
+        if (previousDatasetId && assetId === previousAssetId) return previousDatasetId;
+        const resolved = await ensureChannelDataset({ graphVersion, accessToken, channel, assetId });
+        if (resolved.datasetId) return resolved.datasetId;
+        if (resolved.error) channelNotices.push(resolved.error);
+        return "";
+    };
+
+    const messengerDatasetId = await resolveChannelDataset(
+        "messenger",
+        resolvedPageId,
+        cleanText(existingConfig?.page_id),
+        cleanText(existingConfig?.messenger_dataset_id),
+    );
+    const instagramDatasetId = await resolveChannelDataset(
+        "instagram",
+        instagramAccountId,
+        cleanText(existingConfig?.instagram_account_id),
+        cleanText(existingConfig?.instagram_dataset_id),
+    );
+
+    // Crear un dataset no basta: si no esta asignado a la cuenta publicitaria del cliente, los
+    // eventos llegan pero no sirven para optimizar campanas ni salen en las columnas de Ads
+    // Manager. La cuenta ya esta guardada para Meta Ads Insights, asi que se reusa.
+    const adAccountId = await readAdAccountId(supabase, params.organizationId);
+    const datasetAssignment: UnknownRecord = asObject(existingConfig?.dataset_assignment);
+    for (const dataset of [datasetId, messagingDatasetId, messengerDatasetId, instagramDatasetId]) {
+        if (!dataset || !adAccountId) continue;
+        const previous = asObject(datasetAssignment[dataset]);
+        if (previous.assigned && previous.ad_account_id === adAccountId) continue;
+        const result = await assignDatasetToAdAccount({
+            graphVersion,
+            accessToken,
+            datasetId: dataset,
+            adAccountId,
+        });
+        datasetAssignment[dataset] = {
+            assigned: result.assigned,
+            ad_account_id: adAccountId,
+            at: new Date().toISOString(),
+            error: result.error,
+        };
+        if (result.error) channelNotices.push(result.error);
+    }
+
+    if (channelNotices.length) {
+        messagingDatasetNotice = [messagingDatasetNotice, ...channelNotices].filter(Boolean).join(" ");
     }
 
     const now = new Date().toISOString();
@@ -235,8 +328,12 @@ const saveMetaCapiConfig = async (
         client_user_agent: clientUserAgent,
         test_event_code: testEventCode,
         whatsapp_business_account_id: whatsappBusinessAccountId,
-        page_id: pageId,
+        page_id: resolvedPageId,
         messaging_dataset_id: messagingDatasetId,
+        messenger_dataset_id: messengerDatasetId,
+        instagram_account_id: instagramAccountId,
+        instagram_dataset_id: instagramDatasetId,
+        dataset_assignment: datasetAssignment,
         enabled: params.enabled === undefined ? true : params.enabled !== false,
         configured_by: params.userId,
         configured_at: now,
@@ -640,6 +737,7 @@ serve(async (req) => {
                 whatsappBusinessAccountId: body.whatsappBusinessAccountId ?? body.whatsapp_business_account_id,
                 pageId: body.pageId ?? body.page_id,
                 messagingDatasetId: body.messagingDatasetId ?? body.messaging_dataset_id,
+                instagramAccountId: body.instagramAccountId ?? body.instagram_account_id,
                 enabled: body.enabled,
             });
 

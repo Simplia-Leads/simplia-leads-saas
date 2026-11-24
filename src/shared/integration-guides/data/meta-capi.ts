@@ -51,7 +51,7 @@ const guide: IntegrationGuide = {
             ]
         },
         {
-            "text": "Un **token de Meta con acceso a Conversions API**. **Recomendado: usa el mismo token de larga duración que ya generaste para Meta Ads**, siempre que al crearlo hayas marcado `ads_management`, `whatsapp_business_management` y `whatsapp_business_messaging`, y le hayas asignado al usuario de sistema el dataset de conversiones y la cuenta de WhatsApp Business. Así no mantienes dos tokens. Solo genera uno nuevo si al de Meta Ads le falta algo de eso.",
+            "text": "Un **token de Meta con acceso a Conversions API**. **Recomendado: usa el mismo token de larga duración que ya generaste para Meta Ads**, siempre que al crearlo hayas marcado `ads_management`, `whatsapp_business_management`, `whatsapp_business_messaging` y `whatsapp_business_manage_events`, y le hayas asignado al usuario de sistema el dataset de conversiones y la cuenta de WhatsApp Business. Así no mantienes dos tokens. Solo genera uno nuevo si al de Meta Ads le falta algo de eso.\n\n**Si también anuncias con botón a Messenger o a Instagram**, marca además `page_events` (Messenger) e `instagram_manage_events` (Instagram), y asígnale al usuario de sistema tu página de Facebook y tu cuenta de Instagram. Meta pide esos dos permisos con acceso avanzado, que se solicita en la revisión de la app. Sin ellos no pasa nada grave: esas conversaciones se le siguen avisando a Meta como conversación, solo que sin saber de qué anuncio salieron.",
             "links": []
         },
         {
@@ -59,7 +59,7 @@ const guide: IntegrationGuide = {
             "links": []
         },
         {
-            "text": "**Si anuncias con botón a WhatsApp:** el ID de tu cuenta de WhatsApp Business (WABA). Con ese ID, SimpliaLeads crea por ti un **segundo dataset, el de WhatsApp**, adonde van las citas y ventas de los clientes que llegaron desde un anuncio de WhatsApp. No tienes que crearlo en Events Manager. Es distinto del ID del portafolio empresarial y del número telefónico.",
+            "text": "**Si anuncias con botón a WhatsApp:** el ID de tu cuenta de WhatsApp Business (WABA). Con ese ID, SimpliaLeads crea por ti un **segundo dataset, el de WhatsApp**, adonde van las citas y ventas de los clientes que llegaron desde un anuncio de WhatsApp. No tienes que crearlo en Events Manager; después solo hay que asignarlo a tu cuenta publicitaria, como se explica más adelante. Es distinto del ID del portafolio empresarial y del número telefónico.",
             "links": []
         }
     ],
@@ -196,8 +196,9 @@ const guide: IntegrationGuide = {
         "title": "Ya en SimpliaLeads",
         "items": [
             "Entra a [**Integraciones → Meta Ads y CAPI → Meta CAPI**](https://simplialeads.com/integraciones?tab=meta).",
-            "Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar. Si anuncias con botón a WhatsApp, pega también el **ID de tu cuenta de WhatsApp Business**: el dataset de WhatsApp se crea solo al guardar.\n\n**Sobre el token:** puedes pegar directamente el mismo **token permanente que generaste para Meta Ads**, con los permisos que ya le diste ahí — es lo recomendado, así no mantienes dos tokens distintos.",
+            "Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar. Si anuncias con botón a WhatsApp, pega también el **ID de tu cuenta de WhatsApp Business**: el dataset de WhatsApp se crea solo al guardar.\n\n**Messenger e Instagram no tienes que configurarlos.** Al guardar, buscamos tu página de Facebook y tu cuenta de Instagram con el mismo token, creamos el conjunto de datos de cada una y lo asignamos a tu cuenta publicitaria. Cada canal necesita el suyo: Meta no permite usar el de WhatsApp para los otros dos. Debajo de los campos verás el estado de los tres, y si a alguno le falta un permiso te lo decimos ahí mismo.\n\n**Sobre el token:** puedes pegar directamente el mismo **token permanente que generaste para Meta Ads**, con los permisos que ya le diste ahí — es lo recomendado, así no mantienes dos tokens distintos.",
             "Guarda y usa \"Enviar prueba\" con el código de Eventos de prueba del Administrador de eventos de Meta. Guardar la configuración no comprueba aún si Meta acepta el token.",
+            "**Si pegaste el ID de tu cuenta de WhatsApp:** entra a [Configuración del negocio → Orígenes de datos → Conjuntos de datos](https://business.facebook.com/settings/data-sets), busca el que se acaba de crear (Meta lo nombra con el nombre de tu cuenta de WhatsApp seguido de Event Data) y **asígnalo a tu cuenta publicitaria**.\n\nCrearlo y asignarlo son dos pasos distintos: crearlo define de qué cuenta de WhatsApp recibe eventos, y asignarlo define qué cuenta publicitaria puede usarlos. Sin la asignación los eventos llegan igual y no verás ningún error, pero tus campañas no podrán optimizar por ellos ni mostrarlos en sus columnas.",
             "Listo: desde ahora, cada cita y cada venta que registra tu asistente o tu equipo le avisa a Meta sola, indicando dónde ocurrió (chat, llamada, tienda o web)."
         ]
     },
@@ -210,6 +211,14 @@ const guide: IntegrationGuide = {
         {
             "q": "¿Cuántos datasets necesito?",
             "a": "Dos como máximo: el **principal**, que creas tú con esta guía y sirve para todo (web, chat, llamadas, tienda), y el de **WhatsApp**, que SimpliaLeads crea solo a partir del ID de tu cuenta de WhatsApp Business. Si no anuncias con botón a WhatsApp, con el principal basta."
+        },
+        {
+            "q": "¿Tengo que hacer algo con el dataset de WhatsApp después de que se crea?",
+            "a": "Sí, una sola cosa: **asignarlo a tu cuenta publicitaria**, desde Configuración del negocio → Orígenes de datos → Conjuntos de datos. Si no lo asignas no se rompe nada y los eventos siguen llegando, pero no podrás elegir ese evento como objetivo de tu campaña, no lo verás en las columnas del informe ni podrás crear públicos con él."
+        },
+        {
+            "q": "No encuentro el dataset de WhatsApp, ¿dónde quedó?",
+            "a": "Sí aparece en tu lista de conjuntos de datos, pero no se crea ni se vincula desde ahí, y la lista no indica a qué cuenta de WhatsApp pertenece cada uno. Meta lo nombra con el nombre de tu cuenta de WhatsApp seguido de Event Data, así que si ves varios parecidos, el bueno es el que SimpliaLeads te muestra en Integraciones después de guardar."
         },
         {
             "q": "¿Qué pasa si puse mal el dataset?",

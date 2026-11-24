@@ -15,6 +15,7 @@ import {
     UserPlus,
     DollarSign,
     Calendar,
+    MapPin,
     Building2,
     UserCircle,
     Phone,
@@ -30,6 +31,14 @@ import { useAuth } from "@/context/useAuth";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
 import type { ManualSaleFormValues } from "../domain/manualSaleTypes";
 import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
+import { META_CAPI_SALE_ORIGIN_OPTIONS } from "@/domain/meta/metaCapiConfig";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 import type { MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 
 interface ManualSaleDialogProps {
@@ -49,6 +58,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
         monto_operacion: "",
         agencia: "",
         responsable: "",
+        sale_origin: "",
     }));
 
     const handleChange = (field: keyof ManualSaleFormValues, val: string) => {
@@ -65,6 +75,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
             monto_operacion: "",
             agencia: "",
             responsable: "",
+            sale_origin: "",
         });
     };
 
@@ -86,6 +97,13 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
 
         if (amountParsed.number <= 0) {
             toast.error("El monto de la operación es obligatorio y debe ser un número mayor a 0.");
+            return;
+        }
+
+        // Meta quiere el lugar real del cierre como origen del evento. Sin este dato la venta
+        // saldría como `system_generated`, que no dice nada.
+        if (!values.sale_origin) {
+            toast.error("Indica dónde se concretó la venta (chat, llamada, local o página web).");
             return;
         }
 
@@ -129,6 +147,8 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                     channel: "Ingreso Manual",
                     appointmentDate: values.fecha_monto_operacion.trim(),
                     appointmentTime: getGuayaquilTimeString(),
+                    // Donde se cerró la venta: Meta lo usa como action_source del evento.
+                    saleOrigin: values.sale_origin || undefined,
                 }).then((result) => {
                     if (!result.skipped) {
                         toast.success(result.testMode ? "Meta CAPI enviado en modo test" : "Meta CAPI enviado correctamente");
@@ -252,6 +272,32 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                                     value={values.fecha_monto_operacion}
                                     onChange={(event) => handleChange("fecha_monto_operacion", event.target.value)}
                                 />
+                            </div>
+
+                            <div className="space-y-2 sm:col-span-2">
+                                <Label htmlFor="sale_origin" className="flex items-center gap-1 font-semibold">
+                                    <MapPin className="w-3.5 h-3.5 text-muted-foreground" />
+                                    ¿Dónde se concretó la venta? <span className="text-destructive">*</span>
+                                </Label>
+                                <Select
+                                    value={values.sale_origin}
+                                    onValueChange={(value) => handleChange("sale_origin", value)}
+                                >
+                                    <SelectTrigger id="sale_origin">
+                                        <SelectValue placeholder="Elige el lugar del cierre" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {META_CAPI_SALE_ORIGIN_OPTIONS.map((option) => (
+                                            <SelectItem key={option.value} value={option.value}>
+                                                {option.label}
+                                                <span className="ml-2 text-xs text-muted-foreground">{option.hint}</span>
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <p className="text-xs text-muted-foreground">
+                                    Meta recibe este dato como el origen de la venta. Elige dónde cerró el cliente, no dónde la registras.
+                                </p>
                             </div>
 
                             <div className="space-y-2">

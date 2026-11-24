@@ -84,6 +84,9 @@ const toPublicConfig = (config: UnknownRecord) => ({
     whatsappBusinessAccountId: cleanText(config.whatsapp_business_account_id),
     pageId: cleanText(config.page_id),
     messagingDatasetId: cleanText(config.messaging_dataset_id),
+    messengerDatasetId: cleanText(config.messenger_dataset_id),
+    instagramAccountId: cleanText(config.instagram_account_id),
+    instagramDatasetId: cleanText(config.instagram_dataset_id),
     originSystem: ORIGIN_SYSTEM,
 });
 
@@ -133,6 +136,8 @@ const CONVERSATION_COLUMNS = [
     "ciudad",
     "canal",
     "channel_type",
+    "contact_source_id",
+    "sale_origin",
     "labels",
     "monto_operacion",
     "fecha_monto_operacion",
@@ -363,8 +368,16 @@ const sweepKind = async (
                         row.canal || row.channel_type,
                         publicConfig.defaultChannel,
                     ),
+                    // PSID en Messenger, IGSID en Instagram.
+                    channelUserId: row.contact_source_id,
                 },
-                sale: { amountRaw: row.monto_operacion, date: row.fecha_monto_operacion },
+                sale: {
+                    amountRaw: row.monto_operacion,
+                    date: row.fecha_monto_operacion,
+                    // El lugar del cierre que eligio el asesor: sin el, un reintento degradaria
+                    // la venta a `system_generated`.
+                    origin: row.sale_origin,
+                },
                 appointment: { date: row.fecha_visita, time: row.hora_visita },
                 attribution: {
                     ctwaClid: referral.ctwa_clid,

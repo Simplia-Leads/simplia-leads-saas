@@ -1,3 +1,5 @@
+import type { MetaCapiSaleOrigin } from "@/domain/meta/metaCapiConfig";
+
 export interface ManualSaleFormValues {
     nombre_completo: string;
     cedula?: string;
@@ -6,6 +8,8 @@ export interface ManualSaleFormValues {
     monto_operacion: string;
     agencia?: string;
     responsable?: string;
+    // Donde se concreto la venta. Obligatorio: es lo que Meta recibe como origen del evento.
+    sale_origin: MetaCapiSaleOrigin | "";
 }
 
 export interface ManualSaleSavePayload {

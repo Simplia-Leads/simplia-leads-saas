@@ -145,6 +145,47 @@ export const MetaCapiConfigCard = () => {
         setTestForm((prev) => ({ ...prev, [key]: value }));
     };
 
+    // Cada canal de mensajería tiene su propio conjunto de datos, colgado de un activo
+    // distinto: la cuenta de WhatsApp, la página de Facebook y la cuenta de Instagram. Y
+    // crearlo no basta: si no está asignado a la cuenta publicitaria del negocio, los avisos
+    // llegan pero no sirven para optimizar campañas ni salen en las columnas de Ads Manager.
+    const channelStatuses = useMemo(() => {
+        const assignment = effectiveConfig.datasetAssignment || {};
+        const describe = (datasetId: string | undefined, missing: string) => {
+            if (!datasetId) return { ready: false, detail: missing };
+            const state = assignment[datasetId];
+            if (state?.assigned) return { ready: true, detail: `Listo y asignado a la cuenta publicitaria (${datasetId})` };
+            if (state?.error) return { ready: true, detail: `Creado (${datasetId}), pero falta asignarlo a la cuenta publicitaria` };
+            return { ready: true, detail: `Listo (${datasetId})` };
+        };
+        return [
+            {
+                key: "whatsapp",
+                label: "WhatsApp",
+                ...describe(
+                    effectiveConfig.messagingDatasetId,
+                    "Falta el ID de la cuenta de WhatsApp. Mientras tanto, esas conversaciones se avisan como chat.",
+                ),
+            },
+            {
+                key: "messenger",
+                label: "Messenger",
+                ...describe(
+                    effectiveConfig.messengerDatasetId,
+                    "Falta el permiso page_events en el token de Meta. Mientras tanto, se avisan como chat.",
+                ),
+            },
+            {
+                key: "instagram",
+                label: "Instagram",
+                ...describe(
+                    effectiveConfig.instagramDatasetId,
+                    "Falta vincular una cuenta de Instagram a la página y el permiso instagram_manage_events.",
+                ),
+            },
+        ];
+    }, [effectiveConfig]);
+
     const handleSave = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (!canSave || !normalizedSiteUrl || savingConfig) return;
@@ -361,6 +402,17 @@ export const MetaCapiConfigCard = () => {
                                         : "Guarda para vincular esta cuenta."}
                                 </p>
                             ) : null}
+                        </div>
+                        {/* Cada canal tiene su propio conjunto de datos y Meta no deja crearlos
+                            desde Events Manager: los armamos nosotros y aquí se ve cómo quedó
+                            cada uno. */}
+                        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                            {channelStatuses.map((channel) => (
+                                <div key={channel.key} className="rounded-md border bg-muted/20 p-3">
+                                    <p className="text-sm font-medium">{channel.label}</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">{channel.detail}</p>
+                                </div>
+                            ))}
                         </div>
                         {messagingDatasetNotice ? (
                             <Alert className="mt-3">

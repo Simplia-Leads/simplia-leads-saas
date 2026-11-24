@@ -66,7 +66,7 @@ serve(async (req) => {
         const numericId = Number(conversationId);
         const [conversationResult, referralResult] = await Promise.all([
             db.schema("cw").from("conversations_current_v2")
-                .select("external_lead_id,nombre_completo,celular,correo,ciudad,canal,channel_type")
+                .select("external_lead_id,nombre_completo,celular,correo,ciudad,canal,channel_type,contact_source_id")
                 .eq("organization_id", organizationId).eq("chatwoot_conversation_id", numericId).maybeSingle(),
             db.schema("cw").from("messages_v2").select("content_attributes")
                 .eq("organization_id", organizationId).eq("chatwoot_conversation_id", numericId)
@@ -107,7 +107,13 @@ serve(async (req) => {
             defaultChannel: cleanText(config.default_channel) || "whatsapp",
             eventSourceUrl: cleanText(config.event_source_url),
             whatsappBusinessAccountId: cleanText(config.whatsapp_business_account_id),
+            pageId: cleanText(config.page_id),
             messagingDatasetId: cleanText(config.messaging_dataset_id),
+            // Messenger e Instagram tienen su propio conjunto de datos, colgado de la pagina de
+            // Facebook y de la cuenta de Instagram.
+            messengerDatasetId: cleanText(config.messenger_dataset_id),
+            instagramAccountId: cleanText(config.instagram_account_id),
+            instagramDatasetId: cleanText(config.instagram_dataset_id),
             originSystem: "crm_saas",
         };
         const built = await buildCapiPayload({
@@ -121,6 +127,9 @@ serve(async (req) => {
                 phone: cleanText(lead.phone) || conversation.celular,
                 city: conversation.ciudad,
                 channel: normalizeChannel(body.channel || conversation.canal || conversation.channel_type, publicConfig.defaultChannel),
+                // PSID en Messenger, IGSID en Instagram: lo que Chatwoot guarda como
+                // contact_inbox.source_id y Meta pide para atribuir esos dos canales.
+                channelUserId: body.channelUserId ?? body.channel_user_id ?? conversation.contact_source_id,
             },
             appointment: { date: body.appointmentDate, time: body.appointmentTime },
             attribution: {
@@ -135,7 +144,7 @@ serve(async (req) => {
         // datos ficticios las dos rutas antes de una campaña real.
         if (body.dryRun === true) return response({
             ok: true, dryRun: true, shouldSend: built.shouldSend,
-            destination: built.datasetId ? "whatsapp" : "principal",
+            destination: built.datasetId || "principal",
             eventName: built.eventName,
             actionSource: asObject(Array.isArray(built.payload?.data) ? built.payload.data[0] : {}).action_source || "",
             reason: built.reason,

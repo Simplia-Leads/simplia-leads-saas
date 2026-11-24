@@ -825,6 +825,13 @@ const syncAccount = async (params: {
                     return {
                         chatwoot_conversation_id: conv.id,
                         chatwoot_contact_id: conv.meta?.sender?.id || conv.contact_id,
+                        // Identificador de la persona dentro del canal: el PSID en Messenger y
+                        // el IGSID en Instagram. Meta lo exige para atribuir una conversacion de
+                        // esos dos canales (user_data.page_scoped_user_id / user_data.ig_sid);
+                        // en WhatsApp no se usa, ahi manda el ctwa_clid.
+                        contact_source_id: conv.contact_inbox?.source_id
+                            ?? conv.meta?.sender?.identifier
+                            ?? null,
                         chatwoot_account_id: chatwootAccountId,
                         chatwoot_inbox_id: conv.inbox_id,
                         chatwoot_team_id: conv.team_id,

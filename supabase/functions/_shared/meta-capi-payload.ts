@@ -187,36 +187,108 @@ const MESSAGING_CHANNEL_BY_CHANNEL: Record<string, string> = {
     messenger: "messenger",
 };
 
-// La ruta de atribucion de WhatsApp exige el conjunto WABA y el identificador real del clic.
-// Un test con datos ficticios o una conversacion organica no tienen ctwa_clid.
+// Canales donde el cliente llego por la pagina web (un formulario o una agenda web). Son los
+// unicos que Meta debe ver como `website`.
+const WEB_CHANNELS = new Set(["web", "website", "sitio_web", "pagina_web", "formulario", "form", "web_widget"]);
+
+const isManualChannel = (channel: string) =>
+    channel.startsWith("ingreso_manual") || channel === "manual";
+
+// Donde se cerro una venta registrada a mano. El asesor lo elige en "Registrar Venta Manual" y
+// viaja tal cual como `action_source`, porque Meta quiere el lugar real del cierre, no el
+// sistema que lo registro.
+export const SALE_ORIGINS = ["chat", "phone_call", "physical_store", "website"] as const;
+export type SaleOrigin = typeof SALE_ORIGINS[number];
+
+const SALE_ORIGIN_ALIASES: Record<string, SaleOrigin> = {
+    chat: "chat",
+    whatsapp: "chat",
+    mensaje: "chat",
+    phone_call: "phone_call",
+    llamada: "phone_call",
+    telefono: "phone_call",
+    phone: "phone_call",
+    physical_store: "physical_store",
+    tienda: "physical_store",
+    tienda_fisica: "physical_store",
+    presencial: "physical_store",
+    local: "physical_store",
+    website: "website",
+    web: "website",
+    pagina_web: "website",
+};
+
+export const normalizeSaleOrigin = (value: unknown): SaleOrigin | "" => {
+    const key = normalizeNameText(value).replace(/\s+/g, "_");
+    return SALE_ORIGIN_ALIASES[key] || "";
+};
+
+// Regla acordada con Meta (11-nov-2026) y confirmada contra la documentacion oficial de
+// Conversions API for Business Messaging (23-nov-2026): el `action_source` dice DONDE el
+// cliente hizo la accion, no quien la registro. Que la mande un bot o un asesor desde el
+// dashboard no la convierte en evento web.
+//
+// Cada canal de mensajeria tiene su PROPIO dataset, colgado de un activo distinto, y su propio
+// par de identificadores. Un evento solo puede salir como `business_messaging` si existen las
+// dos cosas para ese canal; si falta cualquiera, Meta lo rechaza (subcodigos 2804132 / 2804066)
+// o no lo atribuye, asi que se manda como `chat` al dataset principal.
+//
+//   whatsapp  -> dataset de la cuenta de WhatsApp Business (POST /<waba>/dataset)
+//                `whatsapp_business_account_id` + `ctwa_clid` (solo conversaciones de anuncio)
+//   messenger -> dataset de la pagina de Facebook (POST /<page>/dataset)
+//                `page_id` + `page_scoped_user_id` (el PSID; no hay identificador de clic)
+//   instagram -> dataset de la cuenta de Instagram (POST /<ig-user>/dataset)
+//                `instagram_business_account_id` + `ig_sid` (el IGSID, que es el id del
+//                usuario en la conversacion, NO un identificador de clic)
+//
+// Messenger e Instagram no exigen que la conversacion venga de un anuncio: la documentacion
+// no pide ningun identificador de clic para esos dos canales.
+//
+// - Venta manual -> el lugar del cierre que eligio el asesor; sin ese dato, `system_generated`.
+// - Solo un canal web real -> `website`.
+// - TikTok y Telegram -> `chat`: no son canales de mensajeria de Meta.
 export const resolveActionSource = (params: {
     channel?: unknown;
+    // Se mantiene por compatibilidad: ya no decide el origen de una conversacion.
     configured?: unknown;
+    // Existe el dataset de la cuenta de WhatsApp Business.
     messagingEnabled?: boolean;
     hasAdClickId?: boolean;
+    // Existe el dataset de la pagina de Facebook.
+    messengerEnabled?: boolean;
+    // Existe el dataset de la cuenta de Instagram.
+    instagramEnabled?: boolean;
+    // Hay PSID (Messenger) o IGSID (Instagram) para identificar la conversacion.
+    hasChannelUserId?: boolean;
+    saleOrigin?: unknown;
 }) => {
     const channel = normalizeChannel(params.channel, "");
     const messagingChannel = MESSAGING_CHANNEL_BY_CHANNEL[channel];
-    const configured = cleanText(params.configured);
 
     if (messagingChannel) {
-        // El dataset de mensajeria cuelga de la cuenta de WhatsApp Business, asi que solo sirve
-        // para WhatsApp: mandar ahi un evento de Instagram o Messenger es pedirle a Meta que lo
-        // rechace por el mismo motivo del subcodigo 2804132, pero al reves. Esos dos canales se
-        // quedan como conversacion hasta que exista un dataset vinculado a la pagina.
-        if (params.messagingEnabled === true && params.hasAdClickId === true && messagingChannel === "whatsapp") {
+        const usable = messagingChannel === "whatsapp"
+            ? params.messagingEnabled === true && params.hasAdClickId === true
+            : messagingChannel === "messenger"
+            ? params.messengerEnabled === true && params.hasChannelUserId === true
+            : params.instagramEnabled === true && params.hasChannelUserId === true;
+        if (usable) {
             return { actionSource: "business_messaging", messagingChannel };
         }
-        const fallback = configured && configured !== "business_messaging" ? configured : "chat";
-        return { actionSource: fallback, messagingChannel: "" };
+        return { actionSource: "chat", messagingChannel: "" };
     }
 
-    if (channel.startsWith("ingreso_manual") || channel === "manual") {
-        return { actionSource: "system_generated", messagingChannel: "" };
+    if (isManualChannel(channel)) {
+        return {
+            actionSource: normalizeSaleOrigin(params.saleOrigin) || "system_generated",
+            messagingChannel: "",
+        };
     }
 
-    const fallback = configured && configured !== "business_messaging" ? configured : "website";
-    return { actionSource: fallback, messagingChannel: "" };
+    if (WEB_CHANNELS.has(channel)) {
+        return { actionSource: "website", messagingChannel: "" };
+    }
+
+    return { actionSource: "chat", messagingChannel: "" };
 };
 
 const ISO_DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -370,6 +442,11 @@ export interface MetaCapiConfigView {
     testEventCode?: unknown;
     whatsappBusinessAccountId?: unknown;
     pageId?: unknown;
+    // Dataset vinculado a la pagina de Facebook (POST /<page>/dataset). Habilita Messenger.
+    messengerDatasetId?: unknown;
+    // Cuenta de Instagram Business y su dataset (POST /<ig-user>/dataset). Habilita Instagram.
+    instagramAccountId?: unknown;
+    instagramDatasetId?: unknown;
     // Dataset vinculado a la cuenta de WhatsApp Business. Si esta vacio, los eventos de
     // mensajeria se envian como `chat` al dataset normal.
     messagingDatasetId?: unknown;
@@ -390,8 +467,17 @@ export interface MetaCapiBuildInput {
         phone?: unknown;
         city?: unknown;
         channel?: unknown;
+        // Identificador de la persona dentro del canal, como lo guarda Chatwoot en
+        // contact_inbox.source_id: el PSID en Messenger, el IGSID en Instagram.
+        channelUserId?: unknown;
     };
-    sale?: { amountRaw?: unknown; amountNumber?: unknown; date?: unknown };
+    sale?: {
+        amountRaw?: unknown;
+        amountNumber?: unknown;
+        date?: unknown;
+        // Donde se cerro la venta manual (chat, phone_call, physical_store, website).
+        origin?: unknown;
+    };
     appointment?: { date?: unknown; time?: unknown };
     attribution?: {
         ctwaClid?: unknown;
@@ -435,15 +521,30 @@ export const buildCapiPayload = async (
     const meetingId = cleanText(lead.meetingId) || conversationId;
     const channel = normalizeChannel(lead.channel, cleanText(config.defaultChannel) || "whatsapp");
     const messagingDatasetId = cleanText(config.messagingDatasetId);
+    const messengerDatasetId = cleanText(config.messengerDatasetId);
+    const instagramDatasetId = cleanText(config.instagramDatasetId);
     const ctwaClid = cleanText(attribution.ctwaClid);
+    const channelUserId = cleanText(lead.channelUserId);
+    const saleOrigin = normalizeSaleOrigin(input.sale?.origin);
     const { actionSource, messagingChannel } = resolveActionSource({
         channel,
         configured: config.actionSource,
         messagingEnabled: Boolean(messagingDatasetId),
         hasAdClickId: Boolean(ctwaClid),
+        messengerEnabled: Boolean(messengerDatasetId),
+        instagramEnabled: Boolean(instagramDatasetId),
+        hasChannelUserId: Boolean(channelUserId),
+        saleOrigin,
     });
     const messaging = actionSource === "business_messaging";
-    const datasetId = messaging ? messagingDatasetId : "";
+    // Cada canal de mensajeria tiene su propio dataset: el de la cuenta de WhatsApp, el de la
+    // pagina o el de la cuenta de Instagram. Mandarlo al que no es termina en rechazo.
+    const DATASET_BY_MESSAGING_CHANNEL: Record<string, string> = {
+        whatsapp: messagingDatasetId,
+        messenger: messengerDatasetId,
+        instagram: instagramDatasetId,
+    };
+    const datasetId = messaging ? (DATASET_BY_MESSAGING_CHANNEL[messagingChannel] || "") : "";
     const eventName = resolveEventName({
         kind: input.kind,
         explicit: input.explicitEventName,
@@ -509,36 +610,49 @@ export const buildCapiPayload = async (
     const externalId = cleanText(lead.identityKey) || conversationId;
     userData.external_id = [await sha256Hex(externalId)];
 
-    // `ctwa_clid` (el clic en el anuncio de Click-to-WhatsApp, sin hashear) y el identificador
-    // de la cuenta solo aplican en eventos de mensajeria. Fuera de ahi Meta no los espera.
+    // Identificadores de mensajeria. Van sin hashear: no son datos personales, son el id de la
+    // cuenta del negocio y el id de la persona dentro de esa conversacion. Cada canal lleva su
+    // propia pareja y Meta no espera ninguno fuera de un evento `business_messaging`.
     if (messaging) {
-        if (ctwaClid) userData.ctwa_clid = ctwaClid;
-
-        const wabaId = cleanText(config.whatsappBusinessAccountId);
-        const pageId = cleanText(config.pageId);
-        if (messagingChannel === "whatsapp" && wabaId) {
-            userData.whatsapp_business_account_id = wabaId;
-        } else if (pageId) {
-            userData.page_id = pageId;
+        if (messagingChannel === "whatsapp") {
+            if (ctwaClid) userData.ctwa_clid = ctwaClid;
+            const wabaId = cleanText(config.whatsappBusinessAccountId);
+            if (wabaId) userData.whatsapp_business_account_id = wabaId;
+        } else if (messagingChannel === "messenger") {
+            const pageId = cleanText(config.pageId);
+            if (pageId) userData.page_id = pageId;
+            if (channelUserId) userData.page_scoped_user_id = channelUserId;
+        } else if (messagingChannel === "instagram") {
+            const igId = cleanText(config.instagramAccountId);
+            if (igId) userData.instagram_business_account_id = igId;
+            if (channelUserId) userData.ig_sid = channelUserId;
         }
     }
 
-    const clientUserAgent = cleanText(attribution.clientUserAgent);
-    if (clientUserAgent) userData.client_user_agent = clientUserAgent;
-    const clientIpAddress = cleanText(attribution.clientIpAddress);
-    if (clientIpAddress) userData.client_ip_address = clientIpAddress;
+    // El navegador y la IP solo tienen sentido cuando el cliente actuo en la web. En una
+    // conversacion o en una venta manual no hay navegador del cliente: mandar el del asesor o
+    // uno inventado ("Mozilla/5.0") solo baja la calidad del evento.
+    if (actionSource === "website") {
+        const clientUserAgent = cleanText(attribution.clientUserAgent);
+        if (clientUserAgent) userData.client_user_agent = clientUserAgent;
+        const clientIpAddress = cleanText(attribution.clientIpAddress);
+        if (clientIpAddress) userData.client_ip_address = clientIpAddress;
+    }
     const fbp = cleanText(attribution.fbp);
     if (fbp) userData.fbp = fbp;
     const fbc = cleanText(attribution.fbc);
     if (fbc) userData.fbc = fbc;
 
+    // En Messenger e Instagram la persona se identifica con su id dentro de la conversacion
+    // (PSID / IGSID), que para Meta es un dato de match por si solo.
     const hasMatchData = Boolean(
-        userData.em || userData.ph || userData.fn || userData.ln || userData.ctwa_clid,
+        userData.em || userData.ph || userData.fn || userData.ln
+        || userData.ctwa_clid || userData.page_scoped_user_id || userData.ig_sid,
     );
     if (!hasMatchData) {
         return fail(
             "no_match_data",
-            "Sin datos de match para Meta: falta correo, telefono, nombre o ctwa_clid.",
+            "Sin datos de match para Meta: falta correo, telefono, nombre o un identificador de la conversacion.",
         );
     }
 
@@ -574,6 +688,11 @@ export const buildCapiPayload = async (
     if (eventName === "Purchase" && amount > 0) {
         customData.value = amount;
         customData.currency = "USD";
+    }
+
+    // Copia legible del lugar del cierre, para verlo en Events Manager junto al action_source.
+    if (saleOrigin && isManualChannel(channel)) {
+        customData.sale_origin = saleOrigin;
     }
 
     const adSourceId = cleanText(attribution.adSourceId);
