@@ -247,6 +247,17 @@ export const normalizeSaleOrigin = (value: unknown): SaleOrigin | "" => {
 // - Venta manual -> el lugar del cierre que eligio el asesor; sin ese dato, `system_generated`.
 // - Solo un canal web real -> `website`.
 // - TikTok y Telegram -> `chat`: no son canales de mensajeria de Meta.
+// ALCANCE (24-nov-2026): solo WhatsApp lee de que anuncio vino la conversacion.
+//
+// Messenger (Facebook), Instagram y TikTok Ads quedan FUERA DE ALCANCE por ahora. Sus
+// conversiones SI se le avisan a Meta, como `chat` al conjunto principal, pero el sistema no
+// intenta saber si la conversacion nacio de un anuncio de esos canales. Se hara cuando se
+// sepa mas del tema. El codigo de Messenger e Instagram ya esta escrito y probado: para
+// encenderlos basta con agregar el canal a este conjunto (ademas de tener los permisos
+// page_events / instagram_manage_events en el token). TikTok iria por la Events API de
+// TikTok, que es otra integracion.
+export const AD_ATTRIBUTION_CHANNELS: ReadonlySet<string> = new Set(["whatsapp"]);
+
 export const resolveActionSource = (params: {
     channel?: unknown;
     // Se mantiene por compatibilidad: ya no decide el origen de una conversacion.
@@ -266,11 +277,11 @@ export const resolveActionSource = (params: {
     const messagingChannel = MESSAGING_CHANNEL_BY_CHANNEL[channel];
 
     if (messagingChannel) {
-        const usable = messagingChannel === "whatsapp"
+        const usable = AD_ATTRIBUTION_CHANNELS.has(messagingChannel) && (messagingChannel === "whatsapp"
             ? params.messagingEnabled === true && params.hasAdClickId === true
             : messagingChannel === "messenger"
             ? params.messengerEnabled === true && params.hasChannelUserId === true
-            : params.instagramEnabled === true && params.hasChannelUserId === true;
+            : params.instagramEnabled === true && params.hasChannelUserId === true);
         if (usable) {
             return { actionSource: "business_messaging", messagingChannel };
         }

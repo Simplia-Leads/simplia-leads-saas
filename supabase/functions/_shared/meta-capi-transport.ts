@@ -4,7 +4,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { cleanText } from "./meta-capi-payload.ts";
+import { AD_ATTRIBUTION_CHANNELS, cleanText } from "./meta-capi-payload.ts";
 import { describeMetaCapiError } from "./meta-capi-errors.ts";
 
 type UnknownRecord = Record<string, any>;
@@ -129,6 +129,9 @@ export const ensureChannelDataset = async (params: {
 }): Promise<{ datasetId: string; created: boolean; error: string }> => {
     const assetId = cleanText(params.assetId);
     const token = normalizeAccessToken(params.accessToken);
+    // Un canal fuera de alcance no crea conjunto de datos ni llama a Meta (ver
+    // AD_ATTRIBUTION_CHANNELS): sus conversaciones se avisan como chat al principal.
+    if (!AD_ATTRIBUTION_CHANNELS.has(params.channel)) return { datasetId: "", created: false, error: "" };
     if (!assetId) return { datasetId: "", created: false, error: "" };
     if (!token) {
         return { datasetId: "", created: false, error: "Falta el token de acceso de Meta." };
@@ -261,6 +264,11 @@ export const discoverMessagingAssets = async (params: {
 }): Promise<{ pageId: string; pageName: string; instagramAccountId: string; error: string }> => {
     const token = normalizeAccessToken(params.accessToken);
     const empty = { pageId: "", pageName: "", instagramAccountId: "", error: "" };
+    // Messenger e Instagram estan fuera de alcance: no hace falta buscar la pagina ni la
+    // cuenta de Instagram, y asi el panel no muestra avisos de permisos que no aplican.
+    if (!AD_ATTRIBUTION_CHANNELS.has("messenger") && !AD_ATTRIBUTION_CHANNELS.has("instagram")) {
+        return empty;
+    }
     if (!token) return { ...empty, error: "Falta el token de acceso de Meta." };
 
     const version = normalizeVersion(params.graphVersion);

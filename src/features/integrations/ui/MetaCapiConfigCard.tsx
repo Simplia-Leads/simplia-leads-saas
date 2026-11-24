@@ -168,20 +168,12 @@ export const MetaCapiConfigCard = () => {
                 ),
             },
             {
-                key: "messenger",
-                label: "Messenger",
-                ...describe(
-                    effectiveConfig.messengerDatasetId,
-                    "Falta el permiso page_events en el token de Meta. Mientras tanto, se avisan como chat.",
-                ),
-            },
-            {
-                key: "instagram",
-                label: "Instagram",
-                ...describe(
-                    effectiveConfig.instagramDatasetId,
-                    "Falta vincular una cuenta de Instagram a la página y el permiso instagram_manage_events.",
-                ),
+                // Fuera de alcance por ahora (24-nov-2026): se avisan igual, como conversacion, pero sin
+                // intentar saber si vinieron de un anuncio. Se hara cuando se sepa mas del tema.
+                key: "otros",
+                label: "Messenger, Instagram y TikTok",
+                ready: false,
+                detail: "Sus citas y ventas se le avisan a Meta como conversación. Saber de qué anuncio vino el cliente en esos canales queda fuera de alcance por ahora.",
             },
         ];
     }, [effectiveConfig]);
