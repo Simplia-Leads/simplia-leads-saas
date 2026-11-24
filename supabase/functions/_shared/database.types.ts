@@ -3041,6 +3041,7 @@ export type Database = {
           ciudad: string | null
           contact_custom_attributes: Json
           contact_last_seen_at_chatwoot: string | null
+          contact_source_id: string | null
           conversation_custom_attributes: Json
           conversation_url: string | null
           correo: string | null
@@ -3085,6 +3086,7 @@ export type Database = {
           priority: string | null
           provider: string | null
           raw_payload: Json
+          sale_origin: string | null
           score_interes: number | null
           sla_events: Json
           snoozed_until: string | null
@@ -3120,6 +3122,7 @@ export type Database = {
           ciudad?: string | null
           contact_custom_attributes?: Json
           contact_last_seen_at_chatwoot?: string | null
+          contact_source_id?: string | null
           conversation_custom_attributes?: Json
           conversation_url?: string | null
           correo?: string | null
@@ -3164,6 +3167,7 @@ export type Database = {
           priority?: string | null
           provider?: string | null
           raw_payload?: Json
+          sale_origin?: string | null
           score_interes?: number | null
           sla_events?: Json
           snoozed_until?: string | null
@@ -3199,6 +3203,7 @@ export type Database = {
           ciudad?: string | null
           contact_custom_attributes?: Json
           contact_last_seen_at_chatwoot?: string | null
+          contact_source_id?: string | null
           conversation_custom_attributes?: Json
           conversation_url?: string | null
           correo?: string | null
@@ -3243,6 +3248,7 @@ export type Database = {
           priority?: string | null
           provider?: string | null
           raw_payload?: Json
+          sale_origin?: string | null
           score_interes?: number | null
           sla_events?: Json
           snoozed_until?: string | null
@@ -3871,6 +3877,7 @@ export type Database = {
           configured_at: string
           configured_by: string | null
           created_at: string
+          dataset_assignment: Json
           dataset_id: string
           default_channel: string
           enabled: boolean
@@ -3878,7 +3885,10 @@ export type Database = {
           event_source_url: string
           graph_version: string
           id: string
+          instagram_account_id: string | null
+          instagram_dataset_id: string | null
           messaging_dataset_id: string | null
+          messenger_dataset_id: string | null
           organization_id: string
           page_id: string | null
           source: string
@@ -3899,6 +3909,7 @@ export type Database = {
           configured_at?: string
           configured_by?: string | null
           created_at?: string
+          dataset_assignment?: Json
           dataset_id: string
           default_channel?: string
           enabled?: boolean
@@ -3906,7 +3917,10 @@ export type Database = {
           event_source_url: string
           graph_version?: string
           id?: string
+          instagram_account_id?: string | null
+          instagram_dataset_id?: string | null
           messaging_dataset_id?: string | null
+          messenger_dataset_id?: string | null
           organization_id: string
           page_id?: string | null
           source?: string
@@ -3927,6 +3941,7 @@ export type Database = {
           configured_at?: string
           configured_by?: string | null
           created_at?: string
+          dataset_assignment?: Json
           dataset_id?: string
           default_channel?: string
           enabled?: boolean
@@ -3934,7 +3949,10 @@ export type Database = {
           event_source_url?: string
           graph_version?: string
           id?: string
+          instagram_account_id?: string | null
+          instagram_dataset_id?: string | null
           messaging_dataset_id?: string | null
+          messenger_dataset_id?: string | null
           organization_id?: string
           page_id?: string | null
           source?: string
