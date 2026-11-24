@@ -629,7 +629,7 @@ export const EmailCampaignEditorDialog = ({
                         <p className="text-sm font-medium">3. Correo</p>
                         {templates.length === 0 ? (
                             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                                Todavía no tienes plantillas de correo. Créalas en la pestaña «Plantillas de correo».
+                                Todavía no tienes plantillas de correo. Créalas en Correo → Plantillas.
                             </p>
                         ) : (
                             <Select value={templateId ?? ''} onValueChange={chooseTemplate}>

@@ -144,7 +144,7 @@ interface SuppressionsCardProps {
 /** Números que nunca reciben campañas (pidieron no ser contactados, por ejemplo). */
 export const SuppressionsCard = ({ organizationId, actions, locked }: SuppressionsCardProps) => {
     const suppressions = useCampaignSuppressions(organizationId);
-    // Solo celulares: los correos tienen su propia lista en «Campañas por correo».
+    // Solo celulares: los correos tienen su propia lista en Correo → Campañas.
     const phoneRows = (suppressions.data ?? []).filter((item): item is typeof item & { phoneE164: string } => Boolean(item.phoneE164));
     const [phone, setPhone] = useState('');
     const [reason, setReason] = useState('');

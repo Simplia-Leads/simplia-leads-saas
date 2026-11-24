@@ -15,10 +15,10 @@ o audiencias cargadas por archivo. Antes vivía en la carpeta externa `extras` d
 ## Estado actual en el producto (2026-11-09)
 
 - **Campañas Activas de Seguimiento (Fase 2 del roadmap de abajo): CONSTRUIDA.** Vive en
-  `/campanas` → pestaña «Seguimiento automático». Manual:
+  `/campanas` → módulo «Seguimiento automático». Manual:
   [`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`](../campaigns/CAMPANAS_DE_SEGUIMIENTO.md).
 - **Campañas puntuales por WhatsApp (Fase 1, canal WhatsApp): EN PRODUCCIÓN desde el 2026-11-09, pendientes de QA en vivo.**
-  - Pestañas «Ventana abierta (‑24 h)», «Fuera de ventana (+24 h)», «Plantillas de WhatsApp» e «Historial».
+  - Módulo «WhatsApp y chats» (subpestañas «Ventana abierta (‑24 h)», «Fuera de ventana (+24 h)», «Plantillas de WhatsApp» y «Costos») e «Historial». El correo tiene su propio módulo, «Correo».
   - Incluyen audiencia desde conversaciones o desde Excel, plantillas de Meta con variables con nombre, envío por tandas e insights de respuesta.
   - Manual: [`docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](../campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md).
   - Diferencias con esta spec:

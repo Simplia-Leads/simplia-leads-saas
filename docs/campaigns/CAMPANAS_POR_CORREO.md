@@ -1,7 +1,7 @@
 # Campañas por correo (desde el buzón del negocio)
 
-**Versión:** 1.1
-**Fecha:** 2026-11-23
+**Versión:** 1.2
+**Fecha:** 2026-11-24
 **Estado:** **En producción desde el 2026-11-23** (migración, secreto, funciones y frontend; §10). **Falta la QA en vivo**, que hará el dueño en Prodeseg Test.
 
 ## Control del documento
@@ -10,17 +10,18 @@
 |---|---|---|
 | 1.0 | 2026-11-20 | Primera versión: campañas por correo desde el Gmail o Microsoft 365 del negocio, plantillas por bloques con vista previa, audiencia desde el dashboard o Excel, cupo diario con calentamiento, baja en un clic y pausa automática si la conexión falla. Migración `20261120120000`. |
 | 1.1 | 2026-11-23 | Desplegado: migración ensayada con `rollback` y aplicada, tipos regenerados (solo cambió el orden de una relación), secreto creado y las cinco funciones desplegadas (§10). Estado inicial de los negocios de prueba en §10. |
+| 1.2 | 2026-11-24 | El correo pasa a ser un módulo propio de `/campanas`, «Correo», con las subpestañas «Campañas» y «Plantillas». Las ocho pestañas en una sola fila se montaban unas sobre otras. Los valores de `?tab=` no cambiaron. |
 
 ## 1. Qué es y quién envía
 
-`/campanas` suma dos pestañas a las de WhatsApp ([`CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md)):
+`/campanas` tiene un módulo **«Correo»**, al lado de «WhatsApp y chats» ([`CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §1), con dos subpestañas:
 
-| Pestaña | `tab` | Qué hace |
+| Subpestaña | `tab` | Qué hace |
 |---|---|---|
-| Campañas por correo | `correo` | Requisitos («Para usar esto primero…»), «Límites de tu correo», campañas en curso y «No contactar por correo». |
-| Plantillas de correo | `plantillas-correo` | Plantillas por bloques con vista previa de escritorio y de celular, y «Enviarme una prueba». |
+| Campañas | `correo` | Requisitos («Para usar esto primero…»), «Límites de tu correo», campañas en curso y «No contactar por correo». |
+| Plantillas | `plantillas-correo` | Plantillas por bloques con vista previa de escritorio y de celular, y «Enviarme una prueba». |
 
-«Historial» muestra también las de correo, con un filtro por canal. «Costos» las deja fuera porque no cuestan por envío.
+«Historial» (módulo propio) muestra también las de correo, con un filtro por canal. «Costos» vive dentro de «WhatsApp y chats» y las deja fuera porque no cuestan por envío.
 
 **Decisión del dueño (2026-11-20): los correos salen SOLO del buzón del negocio**, es decir, del Gmail o Microsoft 365 que ya conectó en `/integraciones?tab=correo`. Es la misma conexión que usa el asistente para confirmar citas y reuniones. Si ya está conectada, no se pide ninguna credencial nueva. Por qué:
 

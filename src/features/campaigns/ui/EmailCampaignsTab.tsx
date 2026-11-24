@@ -18,13 +18,14 @@ import { useCampaignSuppressions } from '../hooks/useCampaigns';
 import type { EmailCampaignActions } from '../hooks/useEmailCampaigns';
 
 /**
- * Pestaña «Campañas por correo» (/campanas?tab=correo): qué hace falta para
- * usarla, cuánto se puede enviar hoy y por qué, y los correos que nunca reciben
+ * Correo → «Campañas» (/campanas?tab=correo): qué hace falta para usarlas,
+ * cuánto se puede enviar hoy y por qué, y los correos que nunca reciben
  * campañas. La lista de campañas la pone CampaignsPage (misma tarjeta que WhatsApp).
  * Doc: docs/campaigns/CAMPANAS_POR_CORREO.md §1 y §2.
  */
 
 const INTEGRATIONS_EMAIL_TAB = '/integraciones?tab=correo';
+const EMAIL_TEMPLATES_TAB = '/campanas?tab=plantillas-correo';
 
 const RequirementsCard = ({ readiness }: { readiness: EmailCampaignReadiness }) => {
     const requirements = emailCampaignRequirements(readiness);
@@ -232,7 +233,8 @@ export const EmailCampaignsTab = ({
             </div>
             {ready && !hasTemplates && (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                    Primero crea una plantilla en la pestaña «Plantillas de correo».
+                    Primero crea una plantilla de correo.{' '}
+                    <Link to={EMAIL_TEMPLATES_TAB} className="font-medium underline underline-offset-2">Ir a Plantillas</Link>
                 </p>
             )}
             {children}

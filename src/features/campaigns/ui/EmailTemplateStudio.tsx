@@ -500,7 +500,7 @@ export const EmailTemplateEditorDialog = ({ open, template, businessName, readin
 };
 
 // ---------------------------------------------------------------------------
-// Pestaña «Plantillas de correo»
+// Correo → «Plantillas»
 // ---------------------------------------------------------------------------
 
 interface EmailTemplatesTabProps {

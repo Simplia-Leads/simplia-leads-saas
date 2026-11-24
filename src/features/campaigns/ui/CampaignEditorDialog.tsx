@@ -782,7 +782,7 @@ export const CampaignEditorDialog = ({
                             <div className="space-y-3">
                                 {approvedTemplates.length === 0 ? (
                                     <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                                        No tienes plantillas aprobadas todavía. Créalas en la pestaña «Plantillas de WhatsApp».
+                                        No tienes plantillas aprobadas todavía. Créalas en WhatsApp y chats → Plantillas de WhatsApp.
                                     </p>
                                 ) : (
                                     <Select value={templateId ?? ''} onValueChange={(value) => {

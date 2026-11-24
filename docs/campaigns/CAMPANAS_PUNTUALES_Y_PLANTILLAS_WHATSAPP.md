@@ -1,7 +1,7 @@
 # Campañas puntuales y plantillas de WhatsApp
 
-**Versión:** 1.5
-**Fecha:** 2026-11-20
+**Versión:** 1.6
+**Fecha:** 2026-11-24
 **Estado:** En producción.
 - 2026-11-09: migración `20261109190000` y primer latido del worker a las 23:14 UTC, sin errores.
 - 2026-11-16: migraciones `20261116120000` (variables con datos del lead) y `20261116150000` (quitar leads a mano), `campaigns-api` v4 y `campaign-dispatch-worker` v2. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
@@ -16,19 +16,23 @@
 | 1.3 | 2026-11-16 | Variables de plantilla (§4.1): fuente «dato del lead» (producto, ciudad, cita, sede), decisión obligatoria si falta el dato (respaldo o no enviarle), cobertura antes de lanzar, y fin del «-» en mensajes con datos vacíos. Migración `20261116120000`. |
 | 1.4 | 2026-11-16 | Ver la audiencia de «Leads que ya escribieron» y quitar leads a mano (§4.2). Migración `20261116150000`. |
 | 1.5 | 2026-11-20 | Campañas por correo, en el mismo módulo y con las mismas tablas: manual aparte en [`CAMPANAS_POR_CORREO.md`](CAMPANAS_POR_CORREO.md). Arreglo de la importación de Excel: la restricción única `(campaign_id, phone_e164)` ya no es un índice parcial (§6). Migración `20261120120000`. |
+| 1.6 | 2026-11-24 | `/campanas` en dos niveles: cuatro módulos (Seguimiento automático, WhatsApp y chats, Correo, Historial) con subpestañas dentro de WhatsApp y de Correo; «Costos» pasa a «WhatsApp y chats». Las ocho pestañas en una fila se montaban unas sobre otras. `?tab=` no cambió (§1). |
 
 ## 1. Qué es
 
-`/campanas` tiene ocho pestañas (`?tab=`). Las dos de correo (`correo` y `plantillas-correo`) están en [`CAMPANAS_POR_CORREO.md`](CAMPANAS_POR_CORREO.md); aquí van las de WhatsApp, más «Historial» y «Costos», que son comunes:
+`/campanas` se navega en dos niveles. Arriba hay cuatro módulos; «WhatsApp y chats» y «Correo» tienen subpestañas debajo. Antes eran ocho pestañas en una sola fila, y en pantallas normales los textos se montaban unos sobre otros.
 
-| Pestaña | `tab` | Qué hace |
-|---|---|---|
-| Seguimiento automático | `seguimiento` | Recordatorios automáticos al lead que dejó de responder. Manual aparte: [`CAMPANAS_DE_SEGUIMIENTO.md`](CAMPANAS_DE_SEGUIMIENTO.md). No cambió. |
-| Ventana abierta (‑24 h) | `ventana` | Contador en vivo de quién tiene la ventana abierta y tandas de texto libre por Chatwoot. |
-| Fuera de ventana (+24 h) | `plantilla` | Campañas con plantilla aprobada de WhatsApp, a leads que ya escribieron o a una lista de Excel. Lista «No contactar». |
-| Plantillas de WhatsApp | `plantillas` | Cuenta de WhatsApp Cloud del negocio y plantillas de Meta: crear, editar, eliminar, ver estado y categoría. |
-| Historial | `historial` | Todas las campañas: activas, pausadas, borradores, terminadas y eliminadas, con su detalle. |
-| Costos | `costos` | Gasto estimado de WhatsApp: lo gastado y lo que falta, con filtros de fechas, país, categoría, tipo y campaña, más las tarifas vigentes. Manual aparte: [`COSTOS_Y_TARIFAS_WHATSAPP.md`](COSTOS_Y_TARIFAS_WHATSAPP.md). |
+`?tab=` guarda la subpestaña, no el módulo, así que los enlaces de siempre siguen abriendo lo mismo. `?tab=whatsapp` abre la primera subpestaña de su módulo, y un valor desconocido cae a «Seguimiento automático». Al volver a un módulo se abre la última subpestaña que se vio. Fuente única: `src/features/campaigns/model/campaignsTabs.ts`, probada en `tests/features/campaignsTabs.test.mjs`.
+
+| Módulo | Subpestaña | `tab` | Qué hace |
+|---|---|---|---|
+| Seguimiento automático | — | `seguimiento` | Recordatorios automáticos al lead que dejó de responder. Manual aparte: [`CAMPANAS_DE_SEGUIMIENTO.md`](CAMPANAS_DE_SEGUIMIENTO.md). |
+| WhatsApp y chats | Ventana abierta (‑24 h) | `ventana` | Contador en vivo de quién tiene la ventana abierta y tandas de texto libre por Chatwoot (WhatsApp, Instagram, Facebook, TikTok y Telegram). |
+| WhatsApp y chats | Fuera de ventana (+24 h) | `plantilla` | Campañas con plantilla aprobada de WhatsApp, a leads que ya escribieron o a una lista de Excel. Lista «No contactar». |
+| WhatsApp y chats | Plantillas de WhatsApp | `plantillas` | Cuenta de WhatsApp Cloud del negocio y plantillas de Meta: crear, editar, eliminar, ver estado y categoría. |
+| WhatsApp y chats | Costos | `costos` | Gasto estimado de WhatsApp: lo gastado y lo que falta, con filtros de fechas, país, categoría, tipo y campaña, más las tarifas vigentes. Manual aparte: [`COSTOS_Y_TARIFAS_WHATSAPP.md`](COSTOS_Y_TARIFAS_WHATSAPP.md). |
+| Correo | Campañas / Plantillas | `correo`, `plantillas-correo` | Manual aparte: [`CAMPANAS_POR_CORREO.md`](CAMPANAS_POR_CORREO.md). |
+| Historial | — | `historial` | Todas las campañas de los dos canales: activas, pausadas, borradores, terminadas y eliminadas, con su detalle y un filtro por canal. |
 
 ### Ventana por canal
 
@@ -218,7 +222,7 @@ Guarda `replied_at`, `reply_conversation_id` y los primeros 280 caracteres de la
 - **Costos** (detalle en [`COSTOS_Y_TARIFAS_WHATSAPP.md`](COSTOS_Y_TARIFAS_WHATSAPP.md)):
   - Los mensajes con ventana abierta salen por Chatwoot y cuentan en la cuota de WhatsApp del plan (`count_whatsapp_messages`), igual que el seguimiento automático. **Además**, desde el 2026-10-01 Meta los cobra como mensajes de servicio, con 1 000 gratis al mes por número. Instagram, Facebook, TikTok y Telegram no tienen costo de Meta.
   - Las plantillas las cobra **Meta directamente** a la cuenta de WhatsApp del negocio, según la categoría y el país del número que recibe. No consumen la cuota del plan.
-  - El editor muestra el costo estimado antes de lanzar (`campaign_cost_estimate`). Cada envío guarda su precio (`campaign_recipients.cost_*`), y la pestaña «Costos» suma lo gastado y lo que falta.
+  - El editor muestra el costo estimado antes de lanzar (`campaign_cost_estimate`). Cada envío guarda su precio (`campaign_recipients.cost_*`), y «WhatsApp y chats» → «Costos» suma lo gastado y lo que falta.
 - **Límites:** son datos, no código (`billing_settings.campaign_limits`, se cambian con un `UPDATE`):
 
   | Límite | Valor |
