@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { resolveRecurringDiscount } = jiti("../../supabase/functions/_shared/recurring-discount.ts");
+const { resolveRecurringDiscount, resolveIncludedLeads } = jiti("../../supabase/functions/_shared/recurring-discount.ts");
 
 const test = (name, fn) => {
     try {
@@ -50,4 +50,28 @@ test("no snapshot means no discount", () => {
     const result = resolveRecurringDiscount(null, "2026-11-01T00:00:00Z", 149, 0);
     assert.equal(result.discountAmountUsd, 0);
     assert.equal(result.netTotalUsd, 149);
+});
+
+test("FUNDADOR100: resolveIncludedLeads returns 100 for starter, plan default for others", () => {
+    const snapshot = { code: "FUNDADOR100", recurring_plan_discount_percent: 0, plan_leads_overrides: { starter: 100 } };
+    assert.equal(resolveIncludedLeads(snapshot, "starter", 30), 100);
+    assert.equal(resolveIncludedLeads(snapshot, "growth", 175), 175);
+    assert.equal(resolveIncludedLeads(snapshot, "scale", 450), 450);
+});
+
+test("FUNDADOR100: no price discount — plan at full price", () => {
+    const snapshot = { code: "FUNDADOR100", recurring_plan_discount_percent: 0, plan_leads_overrides: { starter: 100 } };
+    const result = resolveRecurringDiscount(snapshot, "2026-11-25T00:00:00Z", 149, 0);
+    assert.equal(result.discountAmountUsd, 0);
+    assert.equal(result.netTotalUsd, 149);
+    assert.equal(result.code, null);
+});
+
+test("resolveIncludedLeads: null snapshot returns plan default", () => {
+    assert.equal(resolveIncludedLeads(null, "starter", 30), 30);
+});
+
+test("resolveIncludedLeads: no matching plan in overrides returns plan default", () => {
+    const snapshot = { code: "FUNDADOR100", plan_leads_overrides: { starter: 100 } };
+    assert.equal(resolveIncludedLeads(snapshot, "growth", 175), 175);
 });

@@ -22,7 +22,7 @@ import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor 
 import { logAuditEvent } from "../_shared/audit-log.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
-import { resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
+import { resolveIncludedLeads, resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1036,6 +1036,7 @@ const getCheckoutCatalog = async (supabase: SupabaseClient, discountCode = "") =
                     : asNumber(discountRow.onboarding_price_usd),
                 onboardingFeeOptionCode: cleanText(discountRow.onboarding_fee_option_code) || null,
                 recurringPlanDiscountPercent: asNumber(discountRow.recurring_plan_discount_percent),
+                planLeadsOverrides: (discountRow.plan_leads_overrides ?? null) as Record<string, number> | null,
             }
             : null,
     };
@@ -2842,7 +2843,11 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         ]);
         const qualifiedLeads = leadsCount ?? 0;
         const whatsappMessages = asNumber(whatsappCount);
-        const includedQualifiedLeads = asNumber(plan.included_qualified_leads);
+        const includedQualifiedLeads = resolveIncludedLeads(
+            typedSubscription.discount_snapshot as never,
+            String(plan.code),
+            asNumber(plan.included_qualified_leads),
+        );
         const includedWhatsappMessages = asNumber(plan.included_whatsapp_messages);
         const extraLeads = Math.max(0, qualifiedLeads - includedQualifiedLeads);
         const extraWhatsappMessages = Math.max(0, whatsappMessages - includedWhatsappMessages);

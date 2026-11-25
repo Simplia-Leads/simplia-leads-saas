@@ -134,6 +134,8 @@ export interface CheckoutDiscountTerms {
     onboardingPriceUsd: number | null;
     onboardingFeeOptionCode: string | null;
     recurringPlanDiscountPercent: number;
+    /** Override de SQLs incluidos por plan-code en minúsculas. Ej: {"starter": 100}. */
+    planLeadsOverrides: Record<string, number> | null;
 }
 
 export interface PaymentProofSummary {

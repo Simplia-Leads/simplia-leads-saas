@@ -1,6 +1,6 @@
-# Códigos de descuento internos: SIMPLIA100 y PRODESEG4
+# Códigos de descuento internos: SIMPLIA100, PRODESEG4 y FUNDADOR100
 
-**Versión 1.1, 2026-10-26.** Migraciones `20261026150000_recurring_discounts_gross_net.sql` y `20261026170000_remove_organization_discount.sql`.
+**Versión 1.2, 2026-11-25.** Migraciones `20261026150000_recurring_discounts_gross_net.sql`, `20261026170000_remove_organization_discount.sql` y `20261125120000_fundador100_discount.sql`.
 
 ## Para qué existen
 
@@ -11,8 +11,11 @@ Todos los negocios que había el 2026-10-26 eran de prueba o test, salvo PRODESE
 | `SIMPLIA100` | 100 % del total del periodo (plan + extras de SQL y WhatsApp) | Sin fin | Todos los negocios salvo PRODESEG, incluidas las pruebas gratuitas cuando pasen a pago |
 | `PRODESEG4` | 100 % del total del periodo | Periodos que **empiezan** antes del 2027-02-26 | PRODESEG: su historial más los periodos del 17-nov, 17-dic, 17-ene y 17-feb. **Desde el 17-mar-2027 paga el precio real** |
 | `PAYPHONE1` (2026-10-27) | Primer pago: **cobro real de $1,00**. Mensualidades: 100 % del total | Sin fin y sin límite de usos | Probar PayPhone en producción con una tarjeta real |
+| `FUNDADOR100` (2026-11-25) | Onboarding USD 300 (single) + **15 % permanente en base del plan** + Starter cuenta 100 SQLs incluidos en lugar de 30 | Sin fin | Clientes fundadores en plan Starter |
 
 Los dos códigos dejan también en $0 el pago inicial (onboarding + primer mes), porque tienen `onboarding_price_usd = 0`.
+
+**FUNDADOR100** es idéntico a FUNDADOR15 en todo (onboarding $300, modalidad `single`, 15 % permanente en la base del plan) con un único diferenciador: en el plan Starter, `included_qualified_leads` pasa de 30 a 100 via `plan_leads_overrides`. El excedente sobre 100 SQLs se cobra al precio del plan ($2.50/SQL). En Growth y Scale no aplica el override (el JSONB solo tiene la clave `"starter"`).
 
 **Cómo da PAYPHONE1 exactamente $1,00** (migración `20261027120000_discount_payphone1.sql`):
 - el plan del primer periodo queda al 100 %;
@@ -26,6 +29,7 @@ El comprobante sale con el precio real, la línea de descuento y total $1,00. La
 - **`billing_discounts`**:
   - `recurring_discount_scope`: `base` descuenta solo el plan (es el caso de FUNDADOR15, que no cambia); `total` descuenta plan + extras.
   - `recurring_ends_at`: el descuento aplica a los periodos que empiezan antes de esa fecha. Sin fecha, aplica para siempre.
+  - `plan_leads_overrides` (desde 2026-11-25): JSONB `{plan-code: SQLs}`. Cuando está presente, `close_due_billing_periods()` usa ese valor como `included_leads` en lugar del catálogo del plan. Espejado en `_shared/recurring-discount.ts` → `resolveIncludedLeads()`. Hoy solo lo usa FUNDADOR100 con `{"starter": 100}`.
 - **`organization_assigned_discounts`** guarda el código de cada negocio. Se asigna con `public.apply_discount_to_organization(org, código, nota)`, que solo puede llamar `service_role`. La función copia el descuento a `organization_subscriptions.discount_snapshot`.
 - **Periodos.** `close_due_billing_periods()` guarda tres montos:
   - el bruto, en `list_total_usd`;

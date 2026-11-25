@@ -530,7 +530,17 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                             )}
                                             <p className="text-xs text-muted-foreground">mensual · IVA incluido</p>
                                             <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                                                <span>{numberFormatter.format(plan.includedQualifiedLeads)} SQLs</span>
+                                                {(() => {
+                                                    const leadsOverride = catalog.discount?.planLeadsOverrides?.[plan.code.toLowerCase()];
+                                                    return leadsOverride !== undefined ? (
+                                                        <span>
+                                                            <span className="line-through opacity-50">{numberFormatter.format(plan.includedQualifiedLeads)}</span>
+                                                            {" "}<span className="font-semibold text-emerald-700">{numberFormatter.format(leadsOverride)}</span> SQLs
+                                                        </span>
+                                                    ) : (
+                                                        <span>{numberFormatter.format(plan.includedQualifiedLeads)} SQLs</span>
+                                                    );
+                                                })()}
                                                 <span>{numberFormatter.format(plan.includedWhatsappMessages)} WhatsApp</span>
                                             </div>
                                             {plan.annualDiscountPercent > 0 && (

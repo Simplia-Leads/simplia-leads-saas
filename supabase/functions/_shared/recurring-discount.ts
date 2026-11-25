@@ -17,6 +17,8 @@ export type RecurringDiscountSnapshot = {
     recurring_plan_discount_percent?: number | string | null;
     recurring_discount_scope?: string | null;
     recurring_ends_at?: string | null;
+    /** Override de SQLs incluidos por plan-code en minúsculas. Ej: {"starter": 100}. */
+    plan_leads_overrides?: Record<string, number> | null;
 };
 
 export type RecurringDiscountResult = {
@@ -30,6 +32,23 @@ export type RecurringDiscountResult = {
 };
 
 const money = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * Devuelve el cupo de SQLs incluidos efectivo para un período.
+ * Espejo de la lógica v_leads_override en close_due_billing_periods().
+ */
+export const resolveIncludedLeads = (
+    snapshot: RecurringDiscountSnapshot | null | undefined,
+    planCode: string,
+    planIncludedLeads: number,
+): number => {
+    const overrides = snapshot?.plan_leads_overrides;
+    if (overrides && typeof overrides === "object") {
+        const v = overrides[planCode.toLowerCase()];
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0) return v;
+    }
+    return planIncludedLeads;
+};
 
 export const resolveRecurringDiscount = (
     snapshot: RecurringDiscountSnapshot | null | undefined,
