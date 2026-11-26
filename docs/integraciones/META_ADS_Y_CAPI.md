@@ -82,6 +82,22 @@ Un negocio ya configurado puede recibir un evento CAPI por **cuatro caminos**. T
 |---|---|---|
 | Marcar "Cita Agendada" / "Venta exitosa" desde la cola | `LeadActionQueue.tsx` y `ConversationsLayer.tsx` | ✅ En producción desde antes de esta sección |
 | **"Registrar Venta Manual"** | `src/features/manual-sale/components/ManualSaleDialog.tsx` | ✅ Conectado — antes **no disparaba Meta CAPI en absoluto** (gap conocido, ya cerrado). Envía `eventKind: "sale"` con `channel: "Ingreso Manual"` (así se distingue en Meta Events Manager de una venta nacida en la cola, que lleva el canal real de Chatwoot), respeta el gate de prueba gratuita (`if (planTier !== "trial")`) y es *best-effort*: si Meta falla, la venta queda guardada igual, solo cambia el toast. **Limitación**: el formulario no pide correo (solo cédula/celular), así que `user_data` llega sin `em`, solo `ph`/`fn` hasheados — el evento se marca `skipped` únicamente si faltan *todos* los campos de identificación |
+
+**Carga masiva de ventas manuales (2026-11-26).** El mismo diálogo tiene una pestaña "Carga masiva"
+(`ManualSaleBulkPanel.tsx`), presente en Conversaciones y Seguimiento porque ambas reusan el mismo
+`ManualSaleDialog`. Descarga una plantilla `.xlsx` (encabezados fijos, `manualSaleBulkTemplate.ts`),
+valida cada fila con la MISMA regla que la venta única (`validateManualSaleRow` en
+`manualSaleValidation.ts`, única fuente de verdad para ambos flujos) y guarda las filas válidas por
+tandas de 5 en el navegador (`useManualSaleBulkUpload.ts`), con barra de progreso — sin worker ni
+cron nuevo, mismo patrón que ya usaba la importación masiva de leads (`src/features/import/`).
+Límites: 500 filas y 5 MB por archivo (`MANUAL_SALE_BULK_MAX_ROWS`/`MANUAL_SALE_BULK_MAX_FILE_SIZE_BYTES`
+en `manualSaleBulkTypes.ts`); reintentar subiendo el mismo archivo no duplica nada (la RPC
+`cw.save_manual_sale_v2` ya es idempotente por `identity_key`).
+
+**A propósito, el lote NO llama `metaCapiClient.sendEvent()` por fila** (serían cientos de llamadas
+desde el navegador): la RPC deja `meta_capi_sale_status` en `NULL` igual que siempre, y
+`meta-capi-sweeper` (cron cada 15 min, ver más abajo) las recoge solas en el siguiente barrido. La
+venta única sigue enviando el evento al instante desde el navegador, sin cambios.
 | `meta-capi-sweeper` (cron, §8) | Edge Function, cada 15 min | ✅ En producción — es la red de seguridad para lo que los dos caminos de clic no alcanzan a cubrir (etiquetas puestas por el bot, n8n, un agente, o la sincronización nocturna) |
 | n8n (workflows Citas/Reuniones) | Ver §5 | ⏸️ Código listo, nodo de envío **desactivado a propósito** |
 

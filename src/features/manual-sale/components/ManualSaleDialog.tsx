@@ -29,6 +29,8 @@ import { getGuayaquilDateString, getGuayaquilTimeString } from "@/lib/guayaquilT
 import { parseAmountValue } from "@/features/import/model/importNormalizers";
 import { useAuth } from "@/context/useAuth";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
+import { validateManualSaleRow } from "../model/manualSaleValidation";
+import { ManualSaleBulkPanel } from "./ManualSaleBulkPanel";
 import type { ManualSaleFormValues } from "../domain/manualSaleTypes";
 import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
 import { META_CAPI_SALE_ORIGIN_OPTIONS } from "@/domain/meta/metaCapiConfig";
@@ -49,6 +51,7 @@ interface ManualSaleDialogProps {
 export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) {
     const { user, organizationId, planTier } = useAuth();
     const [open, setOpen] = useState(false);
+    const [mode, setMode] = useState<"single" | "bulk">("single");
     const [step, setStep] = useState<"form" | "confirm" | "saving">("form");
     const [values, setValues] = useState<ManualSaleFormValues>(() => ({
         nombre_completo: "",
@@ -66,6 +69,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
     };
 
     const handleReset = () => {
+        setMode("single");
         setStep("form");
         setValues({
             nombre_completo: "",
@@ -81,29 +85,9 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
 
     const handleContinueToConfirm = (event: React.FormEvent) => {
         event.preventDefault();
-        const cleanName = values.nombre_completo.trim();
-        const cleanDate = values.fecha_monto_operacion.trim();
-        const amountParsed = parseAmountValue(values.monto_operacion);
-
-        if (cleanName.length < 3) {
-            toast.error("El nombre completo es obligatorio y debe tener al menos 3 letras.");
-            return;
-        }
-
-        if (!cleanDate) {
-            toast.error("La fecha en que se registró el monto es obligatoria.");
-            return;
-        }
-
-        if (amountParsed.number <= 0) {
-            toast.error("El monto de la operación es obligatorio y debe ser un número mayor a 0.");
-            return;
-        }
-
-        // Meta quiere el lugar real del cierre como origen del evento. Sin este dato la venta
-        // saldría como `system_generated`, que no dice nada.
-        if (!values.sale_origin) {
-            toast.error("Indica dónde se concretó la venta (chat, llamada, local o página web).");
+        const errors = validateManualSaleRow(values);
+        if (errors.length > 0) {
+            toast.error(errors[0]);
             return;
         }
 
@@ -189,20 +173,47 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                 )}
             </DialogTrigger>
 
-            <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-xl">
                         <DollarSign className="h-6 w-6 text-emerald-600 p-1 bg-emerald-100 rounded-full dark:bg-emerald-950/50" />
                         Subir Prospecto con Venta Exitosa
                     </DialogTitle>
                     <DialogDescription>
-                        {step === "form"
-                            ? "Ingresa los datos del nuevo cliente para registrarlo directamente en la base de datos."
-                            : "Revisa cuidadosamente los datos antes de confirmar la inserción definitiva."}
+                        {mode === "bulk"
+                            ? "Carga varias ventas a la vez desde una plantilla."
+                            : step === "form"
+                                ? "Ingresa los datos del nuevo cliente para registrarlo directamente en la base de datos."
+                                : "Revisa cuidadosamente los datos antes de confirmar la inserción definitiva."}
                     </DialogDescription>
                 </DialogHeader>
 
                 {step === "form" && (
+                    <div className="flex gap-2 border-b pb-3">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={mode === "single" ? "default" : "outline"}
+                            onClick={() => setMode("single")}
+                        >
+                            Una venta
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={mode === "bulk" ? "default" : "outline"}
+                            onClick={() => setMode("bulk")}
+                        >
+                            Carga masiva
+                        </Button>
+                    </div>
+                )}
+
+                {mode === "bulk" && step === "form" && (
+                    <ManualSaleBulkPanel onSuccess={onSuccess} onClose={() => setOpen(false)} />
+                )}
+
+                {mode === "single" && step === "form" && (
                     <form onSubmit={handleContinueToConfirm} className="space-y-4 py-2">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2 sm:col-span-2">
