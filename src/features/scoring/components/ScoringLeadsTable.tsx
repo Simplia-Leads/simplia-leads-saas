@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Clock, ExternalLink, Search, Target } from "lucide-react";
+import { Clock, ExternalLink, MessageSquareText, Search, Target } from "lucide-react";
 import { formatDateTime, getLeadExternalUrl, getLeadName, getLeadPhone, getMessagePreview, getMessageTimestamp, getInitials } from "@/lib/leadDisplay";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { formatScoreValue, SCORE_BUCKET_COPY } from "@/lib/leadScoreClassification";
@@ -148,7 +148,10 @@ export const ScoringLeadsTable: React.FC<ScoringLeadsTableProps> = ({
                                                             <Clock className="h-3 w-3" />
                                                             {lastMessageDate}
                                                         </span>
-                                                        <span className="mt-1 text-[10px] text-primary">Ver historial</span>
+                                                        <span className="mt-1.5 inline-flex items-center gap-1 self-start rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
+                                                            <MessageSquareText className="h-3.5 w-3.5" />
+                                                            Ver historial de conversación
+                                                        </span>
                                                     </button>
                                                 </td>
                                                 <td className="px-4 py-3">

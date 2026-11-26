@@ -54,6 +54,7 @@ import {
     ExternalLink,
     Loader2,
     MessageSquare,
+    MessageSquareText,
     Search,
     UserCircle
 } from 'lucide-react';
@@ -529,15 +530,6 @@ const ConversationsLayer = () => {
     };
     // --- END WORKFLOW STATE & FUNCTIONS ---
 
-    const openInChatwoot = (lead: MinifiedConversation) => {
-        const url = getChatwootUrl(lead);
-        if (!url) {
-            toast.info('Este lead no tiene una conversación válida en el Chatwoot actual');
-            return;
-        }
-        window.open(url, '_blank');
-    };
-
     // El lead que se está viendo, pero leído SIEMPRE de la lista viva del
     // contexto: tras cambiar la etiqueta o el checkbox `agente`,
     // replaceConversation actualiza esa lista, y sin este lookup el panel
@@ -769,7 +761,10 @@ const ConversationsLayer = () => {
                                                                         <Clock className="w-3 h-3" />
                                                                         {lastMessageDate}
                                                                     </span>
-                                                                    <span className="text-[10px] text-primary mt-1">Ver historial</span>
+                                                                    <span className="mt-1.5 inline-flex items-center gap-1 self-start rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
+                                                                        <MessageSquareText className="h-3.5 w-3.5" />
+                                                                        Ver historial de conversación
+                                                                    </span>
                                                                 </button>
                                                             </td>
                                                             <td className="px-6 py-4">
@@ -815,7 +810,7 @@ const ConversationsLayer = () => {
                             <p className="text-xs text-muted-foreground">{getLeadNameHint(viewingConv)}</p>
                         )}
                         <DialogDescription className="text-xs sm:text-sm">
-                            Mensajes disponibles del lead. Puedes abrir la conversación original para revisar más contexto.
+                            Mensajes disponibles del lead. Responde, cambia la etiqueta o el estado del agente desde aquí mismo.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -853,19 +848,6 @@ const ConversationsLayer = () => {
 
                     <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
                         <Button variant="ghost" size="sm" onClick={() => setViewingConv(null)}>Cerrar</Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-2"
-                            onClick={() => viewingConv && openInChatwoot(viewingConv)}
-                            disabled={Boolean(viewingConv) && !getChatwootUrl(viewingConv)}
-                        >
-                            <ExternalLink className="h-4 w-4" />
-                            <span className="hidden sm:inline">
-                                {viewingConv && !getChatwootUrl(viewingConv) ? 'Sin conversación en Chatwoot' : 'Abrir conversación'}
-                            </span>
-                            <span className="sm:hidden">Abrir</span>
-                        </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

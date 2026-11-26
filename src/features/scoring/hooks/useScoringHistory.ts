@@ -41,16 +41,6 @@ export const useScoringHistory = () => {
 
     const closeHistory = () => setViewingLead(null);
 
-    const openInChatwoot = () => {
-        if (!viewingLead) return;
-        const chatwootUrl = getChatwootUrl(viewingLead);
-        if (!chatwootUrl) {
-            toast.info("Este lead no tiene una conversación válida en el Chatwoot actual");
-            return;
-        }
-        window.open(chatwootUrl, "_blank");
-    };
-
     return {
         viewingLead,
         historyMessages,
@@ -59,7 +49,5 @@ export const useScoringHistory = () => {
         openHistory,
         loadMessages,
         closeHistory,
-        openInChatwoot,
-        canOpenInChatwoot: Boolean(viewingLead && getChatwootUrl(viewingLead)),
     };
 };

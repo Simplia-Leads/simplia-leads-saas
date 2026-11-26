@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import {
     CheckCircle2,
@@ -6,6 +7,7 @@ import {
     ExternalLink,
     ListTodo,
     Loader2,
+    MessageSquareText,
     Phone,
     RefreshCw,
     Search,
@@ -225,7 +227,10 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                                                         <Clock className="h-3 w-3" />
                                                         {lastMessageDate}
                                                     </span>
-                                                    <span className="mt-1 text-[10px] text-primary">Ver historial</span>
+                                                    <span className="mt-1.5 inline-flex items-center gap-1 self-start rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
+                                                        <MessageSquareText className="h-3.5 w-3.5" />
+                                                        Ver historial de conversación
+                                                    </span>
                                                 </button>
                                             </td>
                                             <td className="px-6 py-4">
@@ -297,16 +302,16 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                                                         </>
                                                     )}
                                                     {chatwootUrl ? (
-                                                        <a href={chatwootUrl} target="_blank" rel="noreferrer">
+                                                        <Link to={`/?tab=chats&conversation=${lead.id}`}>
                                                             <Button size="sm" variant="ghost" className="h-8 gap-2 px-2 text-xs text-muted-foreground hover:text-primary">
-                                                                <ExternalLink className="h-4 w-4" />
+                                                                <MessageSquareText className="h-4 w-4" />
                                                                 {"Abrir conversaci\u00f3n"}
                                                             </Button>
-                                                        </a>
+                                                        </Link>
                                                     ) : (
                                                         <Button size="sm" variant="ghost" className="h-8 gap-2 px-2 text-xs text-muted-foreground" disabled>
-                                                            <ExternalLink className="h-4 w-4" />
-                                                            Sin Chatwoot
+                                                            <MessageSquareText className="h-4 w-4" />
+                                                            Sin conversaci\u00f3n
                                                         </Button>
                                                     )}
                                                 </div>

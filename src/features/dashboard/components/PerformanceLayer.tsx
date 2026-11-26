@@ -241,6 +241,11 @@ const PerformanceLayer = () => {
                                 <CardDescription>
                                     Analiza cuántos leads estaban en un estado y luego pasaron a otro. Elige abajo el estado inicial y el estado destino para este negocio.
                                 </CardDescription>
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    <span className="font-medium text-foreground">Recomendado para medir Rendimiento Humano:</span>{" "}
+                                    <span className="font-medium text-foreground">{formatBusinessLabel(defaultFromLabel)}</span> → <span className="font-medium text-foreground">{formatBusinessLabel(defaultToLabel)}</span>
+                                    {" "}— las etiquetas configuradas en «Configurar flujo humano» para este negocio: de ahí sale esta métrica. Puedes elegir otro par abajo para explorar otras transiciones, pero eso solo cambia lo que ve esta tarjeta; no cambia la configuración real del flujo humano.
+                                </p>
                             </div>
                             <Badge variant="outline" className="w-fit">{mode.label}</Badge>
                         </div>

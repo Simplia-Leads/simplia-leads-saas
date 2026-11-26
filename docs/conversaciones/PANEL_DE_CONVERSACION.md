@@ -29,9 +29,24 @@ Dentro del diálogo de historial de cualquier lead, en las **tres** pestañas qu
 
 | Pestaña | Cómo se abre | Componente |
 | --- | --- | --- |
-| Conversaciones | "Ver historial" en la tabla | `ConversationsLayer.tsx` |
-| Seguimiento | "Ver historial" en Cola de Trabajo Diaria y Citas Agendadas | `LeadMessageHistoryDialog.tsx` |
-| Calidad | "Ver historial" en la tabla de leads | `ScoringHistoryDialog.tsx` |
+| Conversaciones | botón "Ver historial de conversación" en la tabla | `ConversationsLayer.tsx` |
+| Seguimiento | botón "Ver historial de conversación" en Cola de Trabajo Diaria y Citas Agendadas | `LeadMessageHistoryDialog.tsx` |
+| Calidad | botón "Ver historial de conversación" en la tabla de leads | `ScoringHistoryDialog.tsx` |
+
+**Botón más visible (2026-11-26):** la celda de la tabla ya era clicable entera, pero el único
+indicio era un texto gris de 10px ("Ver historial"). Ahora es una píldora con icono y el texto
+completo "Ver historial de conversación", para que se note que ahí hay una acción.
+
+**"Abrir conversación" deja de llevar a Chatwoot (2026-11-26):** el pie de los tres diálogos tenía
+además un botón "Abrir conversación" que abría Chatwoot en una pestaña nueva — justo lo que este
+módulo existe para evitar. En Seguimiento (`LeadMessageHistoryDialog.tsx`) y Calidad
+(`ScoringHistoryDialog.tsx`), ese botón ahora navega dentro de la app a `/?tab=chats&conversation=<id>`
+(el mismo deep-link que ya usaba Campañas: `src/features/campaigns/ui/CampaignAudiencePicker.tsx`),
+que abre la pestaña **Conversaciones** con ese lead ya seleccionado — el `useEffect` que resuelve
+`?conversation=` en `ConversationsLayer.tsx` ya existía para los enlaces de Campañas. Dentro del
+propio panel de Conversaciones, el botón equivalente **se quitó** en vez de enlazar a sí mismo: no
+hay ningún lugar más adentro de la app al que mandar a alguien que ya está viendo ese historial
+completo.
 
 ---
 

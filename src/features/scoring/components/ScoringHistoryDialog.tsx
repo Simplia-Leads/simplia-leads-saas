@@ -1,9 +1,10 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ExternalLink, MessageSquare } from "lucide-react";
-import { getLeadName, getLeadNameHint, isWhatsappChannel } from "@/lib/leadDisplay";
+import { MessageSquare, MessageSquareText } from "lucide-react";
+import { getChatwootUrl, getLeadName, getLeadNameHint, isWhatsappChannel } from "@/lib/leadDisplay";
 import type { PlanTier } from "@/domain/billing/planTier";
 import { ConversationComposer } from "@/shared/ui/conversation/ConversationComposer";
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
@@ -18,8 +19,6 @@ interface ScoringHistoryDialogProps {
     historyMessages: any[];
     loadingHistory: boolean;
     closeHistory: () => void;
-    openInChatwoot: () => void;
-    canOpenInChatwoot?: boolean;
     planTier: PlanTier;
     canUseConversationPanel: boolean;
     channelName: string;
@@ -30,13 +29,14 @@ interface ScoringHistoryDialogProps {
 }
 
 export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
-    viewingLead, historyMessages, loadingHistory, closeHistory, openInChatwoot, canOpenInChatwoot = false,
+    viewingLead, historyMessages, loadingHistory, closeHistory,
     planTier, canUseConversationPanel, channelName, sending, savingHandoff, onSend, onToggleAgentHandoff,
 }) => {
     const { classifications, appointmentEvents, qualifyingAnswers, loading: loadingAuditTrail } = useLeadAuditTrail(
         viewingLead ? Number(viewingLead.id) : null,
     );
     const leadCard = useLeadCard(viewingLead ? Number(viewingLead.id) : null);
+    const chatwootUrl = viewingLead ? getChatwootUrl(viewingLead) : "";
 
     return (
         <Dialog open={!!viewingLead} onOpenChange={(open) => !open && closeHistory()}>
@@ -77,7 +77,7 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
                                 <ConversationComposer
                                     planTier={planTier}
                                     canUseConversationPanel={canUseConversationPanel}
-                                    hasChatwootConversation={canOpenInChatwoot}
+                                    hasChatwootConversation={Boolean(chatwootUrl)}
                                     isWhatsapp={isWhatsappChannel(viewingLead, channelName)}
                                     messages={historyMessages}
                                     labels={viewingLead.labels || []}
@@ -94,13 +94,21 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
 
                 <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
                     <Button variant="ghost" size="sm" onClick={() => closeHistory()}>Cerrar</Button>
-                    <Button variant="outline" size="sm" className="gap-2" onClick={openInChatwoot} disabled={!canOpenInChatwoot}>
-                        <ExternalLink className="h-4 w-4" />
-                        <span className="hidden sm:inline">
-                            {canOpenInChatwoot ? "Abrir conversación" : "Sin conversación en Chatwoot"}
-                        </span>
-                        <span className="sm:hidden">Abrir</span>
-                    </Button>
+                    {chatwootUrl && viewingLead ? (
+                        <Link to={`/?tab=chats&conversation=${viewingLead.id}`} onClick={() => closeHistory()}>
+                            <Button variant="outline" size="sm" className="gap-2">
+                                <MessageSquareText className="h-4 w-4" />
+                                <span className="hidden sm:inline">Ver historial de conversación</span>
+                                <span className="sm:hidden">Historial</span>
+                            </Button>
+                        </Link>
+                    ) : (
+                        <Button variant="outline" size="sm" className="gap-2" disabled>
+                            <MessageSquareText className="h-4 w-4" />
+                            <span className="hidden sm:inline">Sin conversación disponible</span>
+                            <span className="sm:hidden">Sin conversación</span>
+                        </Button>
+                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

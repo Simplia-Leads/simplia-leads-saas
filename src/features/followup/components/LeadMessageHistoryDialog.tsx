@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ExternalLink, Loader2, MessageSquare } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Loader2, MessageSquare, MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -136,18 +137,18 @@ export const LeadMessageHistoryDialog = ({
                         </Button>
                     )}
                     <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cerrar</Button>
-                    {chatwootUrl ? (
-                        <a href={chatwootUrl} target="_blank" rel="noreferrer">
+                    {chatwootUrl && lead ? (
+                        <Link to={`/?tab=chats&conversation=${lead.id}`} onClick={() => onOpenChange(false)}>
                             <Button variant="outline" size="sm" className="gap-2">
-                                <ExternalLink className="h-4 w-4" />
-                                <span className="hidden sm:inline">Abrir conversación</span>
-                                <span className="sm:hidden">Abrir</span>
+                                <MessageSquareText className="h-4 w-4" />
+                                <span className="hidden sm:inline">Ver historial de conversación</span>
+                                <span className="sm:hidden">Historial</span>
                             </Button>
-                        </a>
+                        </Link>
                     ) : (
                         <Button variant="outline" size="sm" className="gap-2" disabled>
-                            <ExternalLink className="h-4 w-4" />
-                            <span className="hidden sm:inline">Sin conversación en Chatwoot</span>
+                            <MessageSquareText className="h-4 w-4" />
+                            <span className="hidden sm:inline">Sin conversación disponible</span>
                             <span className="sm:hidden">Sin conversación</span>
                         </Button>
                     )}

@@ -127,8 +127,6 @@ const LeadScoringLayer: React.FC = () => {
                 historyMessages={scoringHistory.historyMessages}
                 loadingHistory={scoringHistory.loadingHistory}
                 closeHistory={scoringHistory.closeHistory}
-                openInChatwoot={scoringHistory.openInChatwoot}
-                canOpenInChatwoot={scoringHistory.canOpenInChatwoot}
                 planTier={planTier}
                 canUseConversationPanel={getVisibleTabs(role).includes('scoring')}
                 channelName={scoringHistory.viewingLead ? getLeadChannelName(scoringHistory.viewingLead) : ''}
