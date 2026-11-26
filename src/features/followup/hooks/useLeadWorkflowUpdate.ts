@@ -94,7 +94,17 @@ export const useLeadWorkflowUpdate = ({
             });
         }
 
-        await chatwootService.updateConversationLabels(lead.id, nextLabels);
+        // El toggle de `agente` (seguimiento manual) manda nextLabels = lead.labels: nada
+        // cambia. Antes esto igual llamaba al endpoint de etiquetas de Chatwoot en cada
+        // click — una llamada entera (ida y vuelta por chatwoot-proxy) que no hacía nada,
+        // y que sumada al refetch de abajo explicaba buena parte de la demora del toggle.
+        const previousLabels = lead.labels || [];
+        const labelsChanged = previousLabels.length !== nextLabels.length
+            || [...previousLabels].sort().some((label, index) => label !== [...nextLabels].sort()[index]);
+
+        if (labelsChanged) {
+            await chatwootService.updateConversationLabels(lead.id, nextLabels);
+        }
 
         try {
             if (!organizationId) throw new Error("No se pudo resolver la organización del lead.");
@@ -110,7 +120,20 @@ export const useLeadWorkflowUpdate = ({
             console.error("Local label event sync failed after successful Chatwoot update:", labelEventError);
         }
 
-        const [freshConversation] = await hybridConversationRepository.refreshConversationDetailsById([lead.id]);
+        // Releer la conversación completa desde Chatwoot es OTRA ida y vuelta por
+        // chatwoot-proxy, necesaria cuando cambió una etiqueta o un atributo de la
+        // CONVERSACIÓN (afecta el embudo/KPIs en todas partes). El toggle de `agente` solo
+        // toca un atributo del CONTACTO: no hay nada nuevo que traer de Chatwoot que `lead`
+        // no tenga ya, así que reusarlo ahorra la llamada más lenta de las tres.
+        // reconcileConversationSnapshot(lead.id), abajo, corrige en segundo plano cualquier
+        // otro cambio concurrente que se hubiera perdido.
+        const needsFreshRefresh = labelsChanged || hasConversationPatch;
+        const freshConversation = needsFreshRefresh
+            ? (await hybridConversationRepository.refreshConversationDetailsById([lead.id]))[0]
+            // `lead` es Partial<MinifiedConversation>: le faltan campos por tipo, pero
+            // replaceConversation() los MERGEA sobre el registro completo que ya existe en
+            // el estado local (nunca lo reemplaza entero), así que en runtime es seguro.
+            : (lead as unknown as MinifiedConversation);
         if (!freshConversation) {
             throw new Error("No se pudo obtener el estado final del lead.");
         }

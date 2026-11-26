@@ -77,6 +77,26 @@ global. Arreglado con un flag `skipGlobalRefetch` en `applyLeadWorkflowUpdate` (
 `agente`) más un `hasRenderedOnceRef` en `LeadScoringLayer` para que un futuro refetch en segundo plano
 nunca vuelva a tapar una pestaña que ya mostró contenido.
 
+**Dos problemas más del mismo toggle (2026-11-26, mismo día):**
+
+1. **Tardaba ~10 segundos.** `applyLeadWorkflowUpdate` encadenaba, siempre, 3 idas y vueltas a
+   Chatwoot por `chatwoot-proxy` (`updateContact`, `updateConversationLabels` y
+   `refreshConversationDetailsById` para releer la conversación completa) aunque el toggle de
+   `agente` solo cambia un atributo del CONTACTO — ninguna etiqueta, ningún atributo de la
+   conversación. Ahora `updateConversationLabels` solo se llama si `nextLabels` de verdad difiere
+   de `lead.labels`, y `refreshConversationDetailsById` solo se llama si cambió una etiqueta o un
+   atributo de conversación (`hasConversationPatch`); si no, `freshConversation` reusa `lead` tal
+   cual (ya tiene todo lo que hacía falta). El toggle de `agente` queda en **una sola** ida y vuelta
+   a Chatwoot. `reconcileConversationSnapshot(lead.id)`, que ya corría en segundo plano después,
+   sigue corrigiendo cualquier otro cambio concurrente que se hubiera perdido.
+2. **En Calidad, el toast decía éxito pero el checkbox y el panel no se movían.** `scoringHistory.viewingLead`
+   (como `historyLead` en Seguimiento) es un snapshot que `openHistory` capturó una sola vez:
+   `replaceConversation()` deja la conversación al día en `conversations` (el contexto global), pero
+   nada volvía a leer ese snapshot después del guardado. `ConversationsLayer.tsx` ya resolvía esto
+   con un `useMemo` que relee `conversations` por id en cada render; el mismo patrón se agregó ahora
+   en `LeadScoringLayer.tsx` (`liveViewingLead`) y `LeadActionQueue.tsx` (`liveHistoryLead`), y son
+   esos los que se pasan a los diálogos, no el snapshot crudo del hook.
+
 Lo único nuevo es que el negocio ahora puede marcarlo y desmarcarlo desde el producto. **Cero cambios
 en n8n.** Ver `N8N_WORKFLOW.md §18` para la condición exacta y por qué ese nodo no se debe borrar.
 

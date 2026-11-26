@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useMemo, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
 import { useDashboardContext } from "@/context/useDashboardContext";
@@ -17,7 +17,7 @@ import { ScoringLeadsTable } from "./ScoringLeadsTable";
 import { ScoringHistoryDialog } from "./ScoringHistoryDialog";
 
 const LeadScoringLayer: React.FC = () => {
-    const { loading, replaceConversation, refetch: refetchContext } = useDashboardContext();
+    const { loading, conversations, replaceConversation, refetch: refetchContext } = useDashboardContext();
     const { isAdminViewingAs, planTier, role } = useAuth();
     const { applyLeadWorkflowUpdate } = useLeadWorkflowUpdate({
         replaceConversation,
@@ -42,6 +42,17 @@ const LeadScoringLayer: React.FC = () => {
     });
 
     const scoringHistory = useScoringHistory();
+
+    // Leído SIEMPRE de la lista viva del contexto, no del snapshot que capturó
+    // openHistory: tras guardar el toggle de `agente`, replaceConversation() deja
+    // esa conversación al día en `conversations`, pero sin esta relectura el
+    // diálogo seguía mostrando el estado de ANTES del guardado — el toast decía
+    // éxito, pero el checkbox y el resto del panel no se movían. Mismo arreglo
+    // que ya usa ConversationsLayer.tsx para viewingLead.
+    const liveViewingLead = useMemo(() => {
+        if (!scoringHistory.viewingLead) return null;
+        return conversations.find((item) => Number(item.id) === Number(scoringHistory.viewingLead!.id)) || scoringHistory.viewingLead;
+    }, [conversations, scoringHistory.viewingLead]);
 
     const {
         sendingMessage,
@@ -131,17 +142,17 @@ const LeadScoringLayer: React.FC = () => {
             />
 
             <ScoringHistoryDialog
-                viewingLead={scoringHistory.viewingLead}
+                viewingLead={liveViewingLead}
                 historyMessages={scoringHistory.historyMessages}
                 loadingHistory={scoringHistory.loadingHistory}
                 closeHistory={scoringHistory.closeHistory}
                 planTier={planTier}
                 canUseConversationPanel={getVisibleTabs(role).includes('scoring')}
-                channelName={scoringHistory.viewingLead ? getLeadChannelName(scoringHistory.viewingLead) : ''}
+                channelName={liveViewingLead ? getLeadChannelName(liveViewingLead) : ''}
                 sending={sendingMessage}
                 savingHandoff={savingAgentHandoff}
-                onSend={(content) => sendMessage(scoringHistory.viewingLead, content)}
-                onToggleAgentHandoff={(enabled) => toggleAgentHandoff(scoringHistory.viewingLead, enabled)}
+                onSend={(content) => sendMessage(liveViewingLead, content)}
+                onToggleAgentHandoff={(enabled) => toggleAgentHandoff(liveViewingLead, enabled)}
             />
         </div>
     );

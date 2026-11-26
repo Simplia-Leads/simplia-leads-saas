@@ -179,6 +179,16 @@ const LeadActionQueue = () => {
         loadMessages,
     } = useLeadMessageHistory<QueueLead>();
 
+    // Leído SIEMPRE de la lista viva del contexto, no del snapshot que capturó
+    // openHistory: tras guardar el toggle de `agente` o un cambio de etiqueta,
+    // replaceConversation() deja esa conversación al día en `conversations`, pero
+    // sin esta relectura el diálogo seguía mostrando el estado de ANTES del
+    // guardado. Mismo arreglo que ya usa ConversationsLayer.tsx para viewingLead.
+    const liveHistoryLead = useMemo(() => {
+        if (!historyLead) return null;
+        return (conversations.find((item) => Number(item.id) === Number(historyLead.id)) as typeof historyLead) || historyLead;
+    }, [conversations, historyLead]);
+
     const {
         sendingMessage,
         savingAgentHandoff,
@@ -970,17 +980,17 @@ const LeadActionQueue = () => {
             <LeadMessageHistoryDialog
                 isOpen={isHistoryOpen}
                 onOpenChange={setIsHistoryOpen}
-                lead={historyLead}
+                lead={liveHistoryLead}
                 messages={historyMessages}
                 loading={loadingHistory}
                 planTier={planTier}
                 canUseConversationPanel={getVisibleTabs(role).includes('followup')}
-                channelName={historyLead ? getChannelName(historyLead) : ''}
+                channelName={liveHistoryLead ? getChannelName(liveHistoryLead) : ''}
                 sending={sendingMessage}
                 savingHandoff={savingAgentHandoff}
-                onSend={(content) => sendMessage(historyLead, content)}
-                onToggleAgentHandoff={(enabled) => toggleAgentHandoff(historyLead, enabled)}
-                onChangeLabel={historyLead ? () => handleOpenTagChange(historyLead) : undefined}
+                onSend={(content) => sendMessage(liveHistoryLead, content)}
+                onToggleAgentHandoff={(enabled) => toggleAgentHandoff(liveHistoryLead, enabled)}
+                onChangeLabel={liveHistoryLead ? () => handleOpenTagChange(liveHistoryLead) : undefined}
             />
 
             <Dialog open={isTagDialogOpen} onOpenChange={setIsTagDialogOpen}>
