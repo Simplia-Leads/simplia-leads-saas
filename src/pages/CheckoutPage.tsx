@@ -177,6 +177,19 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
 
     const currentPlan = catalog?.plans.find((plan) => plan.code === selectedPlanCode) ?? null;
     const currentFee = catalog?.onboardingFeeOptions.find((fee) => fee.code === selectedFeeCode) ?? null;
+    // Mismo cálculo que las <option> del select de onboarding: con override, el
+    // label mostrado en el Resumen debe decir el monto real de la cuota (p. ej.
+    // "$150"), no el de lista del catálogo (p. ej. "$450") que trae `fee.label`.
+    const currentFeeOverride = currentFee ? catalog?.discount?.onboardingFeeOverrides?.[currentFee.code] : undefined;
+    const currentFeeLabel = !currentFee
+        ? "—"
+        : currentFeeOverride !== undefined
+            ? currentFee.payments > 1
+                ? `${currentFee.payments} pagos de ${money.format(currentFeeOverride)} + IVA cada uno`
+                : `1 pago único de ${money.format(currentFeeOverride)} + IVA`
+            : currentFee.code === catalog?.discount?.onboardingFeeOptionCode && catalog.discount.onboardingPriceUsd !== null
+                ? `1 pago promocional de ${money.format(catalog.discount.onboardingPriceUsd)} + IVA`
+                : currentFee.label;
     // Espejo exacto de la math que el backend usa en createCheckoutIntent (computeCheckoutCharges,
     // src/domain/billing/checkoutPricing.ts), incluido el descuento resuelto server-side cuando el
     // checkout se abre con ?discount=CODIGO — así el preview coincide con lo que de verdad se cobra.
@@ -958,10 +971,8 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     </div>
 
                                     <div className="border-t pt-2">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-muted-foreground">Onboarding</span>
-                                            <strong>{currentFee?.label ?? "—"}</strong>
-                                        </div>
+                                        <p className="text-muted-foreground">Onboarding</p>
+                                        <p className="font-semibold">{currentFeeLabel}</p>
                                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                                             <span>Esta cuota, antes de IVA</span>
                                             <span>
