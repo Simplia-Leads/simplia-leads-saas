@@ -288,3 +288,100 @@ export interface QuestionDropoff {
 /** Parte de quienes llegaron que no siguieron. Sin volumen no dice nada, y entonces no se resalta. */
 export const dropoffShare = (row: QuestionDropoff): number => (row.reached ? (row.stuck + row.handedOff) / row.reached : 0);
 export const isSignificantDropoff = (row: QuestionDropoff): boolean => row.reached >= 5 && dropoffShare(row) >= 0.5;
+
+/** Las tres cubetas de cada pregunta. Mismos nombres que los de `qualification_question_dropoff_leads`. */
+export type QuestionDropoffBucket = "reached" | "stuck" | "handed_off";
+
+export const QUESTION_DROPOFF_BUCKET_LABEL: Record<QuestionDropoffBucket, string> = {
+    reached: "Llegaron a esta pregunta",
+    stuck: "Se quedaron sin responder",
+    handed_off: "Pasaron a una persona",
+};
+
+/** Qué significa cada cubeta, para que el número no se lea al revés. */
+export const QUESTION_DROPOFF_BUCKET_HINT: Record<QuestionDropoffBucket, string> = {
+    reached: "Vieron esta pregunta en algún momento de su conversación.",
+    stuck: "Siguen en esta pregunta y llevan más de un día sin contestar.",
+    handed_off: "Aquí mismo pasaron a una persona del equipo.",
+};
+
+export const questionDropoffCount = (row: QuestionDropoff, bucket: QuestionDropoffBucket): number => {
+    switch (bucket) {
+        case "reached": return row.reached;
+        case "stuck": return row.stuck;
+        case "handed_off": return row.handedOff;
+    }
+};
+
+/**
+ * La etapa del lead en palabras del negocio, para la lista del detalle. `leadStatus()` de arriba hace lo mismo
+ * pero necesita la ficha completa (`LeadCardRaw`), y aquí solo llega la columna `status`.
+ */
+export const qualificationStatusLabel = (status: string): string => {
+    switch (status) {
+        case "active": return "Respondiendo preguntas";
+        case "qualified":
+        case "bypass": return "Calificó, sin agendar";
+        case "handoff": return "Pasó a una persona";
+        case "reserved": return "Agendó";
+        case "disqualified": return "Descartado por su respuesta";
+        default: return status;
+    }
+};
+
+/** Un lead detrás de uno de esos números. */
+export interface QuestionDropoffLead {
+    conversationId: string;
+    leadName: string | null;
+    contact: string | null;
+    status: string;
+    lastActivityAt: string;
+}
+
+// --- Filtros de «Leads para atender» ---------------------------------------------------------------
+
+/**
+ * Por qué hace falta filtrar: la lista trae 30 días de leads y el mismo nombre aparece tantas veces como
+ * conversaciones haya tenido esa persona (en Prodeseg Test, «Ana Pérez» son once conversaciones distintas, no
+ * una fila repetida). Buscar por «ID 115» o por el motivo es lo que desambigua.
+ *
+ * `waitingAtLeastHours` filtra por antigüedad de la espera, no por fecha de calendario, porque esta tarjeta es
+ * una cola de trabajo: lo que importa es quién lleva más tiempo esperando.
+ */
+export interface LeadToAttendFilters {
+    reason: LeadAttendReason | "all";
+    search: string;
+    waitingAtLeastHours: number | null;
+}
+
+export const EMPTY_LEAD_ATTEND_FILTERS: LeadToAttendFilters = { reason: "all", search: "", waitingAtLeastHours: null };
+
+export const hasLeadAttendFilters = (filters: LeadToAttendFilters): boolean =>
+    filters.reason !== "all" || filters.search.trim().length > 0 || filters.waitingAtLeastHours !== null;
+
+const matchesLeadAttendSearch = (lead: LeadToAttend, needle: string, displayName: string): boolean => {
+    // «115» y «ID 115» tienen que encontrar la conversación 115, porque así se muestra en las tablas.
+    const haystack = [displayName, lead.leadName, lead.contact, lead.product, lead.conversationId, `id ${lead.conversationId}`]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+    return haystack.includes(needle);
+};
+
+export const filterLeadsToAttend = (
+    leads: LeadToAttend[],
+    filters: LeadToAttendFilters,
+    resolveName: (lead: LeadToAttend) => string = (lead) => lead.leadName || "",
+    now: number = Date.now(),
+): LeadToAttend[] => {
+    const needle = filters.search.trim().toLowerCase().replace(/^#/, "");
+    return leads.filter((lead) => {
+        if (filters.reason !== "all" && lead.reason !== filters.reason) return false;
+        if (filters.waitingAtLeastHours !== null) {
+            const hours = (now - new Date(lead.waitingSince).getTime()) / 3_600_000;
+            if (!(hours >= filters.waitingAtLeastHours)) return false;
+        }
+        if (needle && !matchesLeadAttendSearch(lead, needle, resolveName(lead))) return false;
+        return true;
+    });
+};

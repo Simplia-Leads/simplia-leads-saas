@@ -27,6 +27,8 @@ import { helpVideoPlayerKind, toEmbeddableHelpVideoUrl } from '@/domain/support/
 import { SupportAttachmentGallery } from '@/shared/ui/support/SupportAttachmentGallery';
 import { SupportFilePicker } from '@/shared/ui/support/SupportFilePicker';
 import { PageHeader } from '@/shared/ui/brand';
+import { buildWindowedListState } from '@/lib/windowedList';
+import { TablePaginationControls } from '@/shared/ui/dashboard/TablePaginationControls';
 
 const CATEGORY_ORDER: HelpCategory[] = ['start', 'onboarding', 'integrations', 'campaigns', 'dashboard', 'zero_data', 'sql', 'billing', 'team', 'settings', 'support'];
 const SUPPORT_MODULES = ['Acceso', 'Dashboard', 'Seguimiento', 'Conversaciones', 'Reportes', 'Facturación', 'Equipo', 'Integraciones', 'Onboarding', 'Otro'];
@@ -373,7 +375,10 @@ const TicketDetailDialog = ({ ticketId, onClose }: { ticketId: string; onClose: 
 
 const MyTicketsPanel = () => {
     const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+    const [page, setPage] = useState(1);
     const ticketsQuery = useQuery({ queryKey: ['my-tickets'], queryFn: () => supportClient.listMyTickets() });
+    // Las solicitudes se acumulan para siempre: se paginan como el resto de la app.
+    const windowed = buildWindowedListState(ticketsQuery.data ?? [], page);
 
     return (
         <div className="space-y-3">
@@ -384,7 +389,7 @@ const MyTicketsPanel = () => {
             )}
             {ticketsQuery.data && ticketsQuery.data.length > 0 && (
                 <div className="divide-y rounded-2xl border border-border bg-white shadow-card">
-                    {ticketsQuery.data.map((ticket) => (
+                    {windowed.visibleItems.map((ticket) => (
                         <button
                             key={ticket.id}
                             type="button"
@@ -401,6 +406,7 @@ const MyTicketsPanel = () => {
                             <Badge variant={ticketStatusVariant(ticket.status)} className="shrink-0">{MY_TICKET_STATUS_LABELS[ticket.status]}</Badge>
                         </button>
                     ))}
+                    <TablePaginationControls pageState={windowed} onPageChange={setPage} />
                 </div>
             )}
             {selectedTicketId && <TicketDetailDialog ticketId={selectedTicketId} onClose={() => setSelectedTicketId(null)} />}

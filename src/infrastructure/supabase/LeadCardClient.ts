@@ -1,5 +1,13 @@
 import { supabase } from "@/lib/supabase";
-import type { AssistantIncident, LeadAttendReason, LeadCardRaw, LeadToAttend, QuestionDropoff } from "@/domain/lead/leadCard";
+import type {
+    AssistantIncident,
+    LeadAttendReason,
+    LeadCardRaw,
+    LeadToAttend,
+    QuestionDropoff,
+    QuestionDropoffBucket,
+    QuestionDropoffLead,
+} from "@/domain/lead/leadCard";
 
 type LeadToAttendRow = {
     conversation_id: string;
@@ -19,6 +27,14 @@ type QuestionDropoffRow = {
     reached: number;
     stuck: number;
     handed_off: number;
+};
+
+type QuestionDropoffLeadRow = {
+    conversation_id: string;
+    lead_name: string | null;
+    contact: string | null;
+    status: string;
+    last_activity_at: string;
 };
 
 /**
@@ -62,6 +78,27 @@ export const leadCardClient = {
             .limit(100);
         if (error) throw error;
         return (data || []).map((row) => ({ kind: String(row.kind), detail: row.detail ? String(row.detail) : null, createdAt: String(row.created_at) }));
+    },
+
+    /** Los leads detrás de uno de los tres números de una pregunta. Solo lo puede leer quien ve todo el negocio. */
+    async listQuestionDropoffLeads(
+        organizationId: string,
+        nodeKey: string,
+        bucket: QuestionDropoffBucket,
+    ): Promise<QuestionDropoffLead[]> {
+        const { data, error } = await supabase.rpc("qualification_question_dropoff_leads", {
+            p_organization_id: organizationId,
+            p_node_key: nodeKey,
+            p_bucket: bucket,
+        });
+        if (error) throw error;
+        return ((data || []) as QuestionDropoffLeadRow[]).map((row) => ({
+            conversationId: row.conversation_id,
+            leadName: row.lead_name,
+            contact: row.contact,
+            status: row.status,
+            lastActivityAt: row.last_activity_at,
+        }));
     },
 
     async listQuestionDropoff(organizationId: string): Promise<QuestionDropoff[]> {

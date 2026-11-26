@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, ListChecks, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useQualifiedLeadsEvidence } from '@/features/billing/hooks/useQualifiedLeadsEvidence';
+import { buildWindowedListState } from '@/lib/windowedList';
+import { TablePaginationControls } from '@/shared/ui/dashboard/TablePaginationControls';
 import { fmtDateTime } from './billingFormat';
 
 /**
@@ -19,7 +21,12 @@ export const QualifiedLeadsEvidenceSection = ({ organizationId, periodStart, per
     periodEnd: string | null;
 }) => {
     const [open, setOpen] = useState(false);
+    const [page, setPage] = useState(1);
     const { rows, loading } = useQualifiedLeadsEvidence(organizationId, open ? periodStart : null, open ? periodEnd : null);
+    // Un plan Scale son 450 SQLs al mes: se pagina como el resto de la app en vez de pintarlos todos.
+    const windowed = buildWindowedListState(rows, page);
+
+    useEffect(() => { setPage(1); }, [periodStart, periodEnd]);
 
     if (!periodStart || !periodEnd) return null;
 
@@ -46,7 +53,8 @@ export const QualifiedLeadsEvidenceSection = ({ organizationId, periodStart, per
                         <p className="py-4 text-sm text-muted-foreground">Todavía no tienes SQLs calificados en este período.</p>
                     )}
                     {!loading && rows.length > 0 && (
-                        <div className="overflow-x-auto">
+                        <div className="-mx-6 -mb-6">
+                            <div className="overflow-x-auto px-6">
                             <table className="w-full text-left text-sm">
                                 <thead className="text-xs uppercase tracking-wide text-muted-foreground">
                                     <tr>
@@ -56,7 +64,7 @@ export const QualifiedLeadsEvidenceSection = ({ organizationId, periodStart, per
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
-                                    {rows.map((row) => (
+                                    {windowed.visibleItems.map((row) => (
                                         <tr key={row.conversationId}>
                                             <td className="py-2 pr-4 text-muted-foreground">{fmtDateTime(row.qualifiedAt)}</td>
                                             <td className="py-2 pr-4">#{row.conversationId}</td>
@@ -67,6 +75,8 @@ export const QualifiedLeadsEvidenceSection = ({ organizationId, periodStart, per
                                     ))}
                                 </tbody>
                             </table>
+                            </div>
+                            <TablePaginationControls pageState={windowed} onPageChange={setPage} />
                         </div>
                     )}
                 </CardContent>

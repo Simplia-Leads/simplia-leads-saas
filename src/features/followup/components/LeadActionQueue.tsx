@@ -221,10 +221,13 @@ const LeadActionQueue = () => {
         const known = knownLead(lead.conversationId);
         return lead.leadName || (known ? getLeadName(known) : `Conversación ${lead.conversationId}`);
     };
-    const openLeadToAttend = (lead: LeadToAttend) => {
-        const known = knownLead(lead.conversationId);
-        void openHistory((known ?? { id: Number(lead.conversationId), name: lead.leadName ?? undefined }) as QueueLead);
+    // Abrir la ficha solo necesita el id de la conversación: si el dashboard ya conoce ese lead se usa su fila
+    // completa, y si no, basta con el id para que el panel cargue la ficha desde la base.
+    const openConversationById = (conversationId: string, leadName: string | null) => {
+        const known = knownLead(conversationId);
+        void openHistory((known ?? { id: Number(conversationId), name: leadName ?? undefined }) as QueueLead);
     };
+    const openLeadToAttend = (lead: LeadToAttend) => openConversationById(lead.conversationId, lead.leadName);
     const [scheduledSearch, setScheduledSearch] = useState("");
 
     const [operationLead, setOperationLead] = useState<QueueLead | null>(null);
@@ -777,7 +780,7 @@ const LeadActionQueue = () => {
                 }}
             />
 
-            {seesEverything && <QuestionDropoffCard rows={leadsToAttend.dropoff} />}
+            {seesEverything && <QuestionDropoffCard rows={leadsToAttend.dropoff} onOpenLead={openConversationById} />}
 
             <SalesReportPanel
                 salesCount={salesRows.length}

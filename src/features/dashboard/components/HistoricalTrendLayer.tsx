@@ -35,6 +35,8 @@ import {
 } from "recharts";
 import { Button } from "@/components/ui/button";
 import { channelLabelFromType } from "@/lib/leadDisplay";
+import { buildWindowedListState } from "@/lib/windowedList";
+import { TablePaginationControls } from "@/shared/ui/dashboard/TablePaginationControls";
 
 type HistoricalConversationRow = {
     created_at_chatwoot?: string | null;
@@ -203,6 +205,12 @@ const HistoricalTrendLayer = () => {
                 conversionRate: r.leads > 0 ? Number(((r.appointments / r.leads) * 100).toFixed(1)) : 0,
             }));
     }, [filteredData, timeGrain]);
+
+    // La tabla del final puede traer una fila por día del rango (un año son 365), así que se pagina.
+    // Cambiar de grano o de filtro puede dejar sin existir la página en la que estaba el usuario.
+    const [trendTablePage, setTrendTablePage] = useState(1);
+    const windowedTrendRows = buildWindowedListState(aggregatedData, trendTablePage);
+    useEffect(() => { setTrendTablePage(1); }, [timeGrain, selectedYear, selectedChannel]);
 
     const summaryStats = useMemo(() => {
         const leads = filteredData.length;
@@ -487,7 +495,7 @@ const HistoricalTrendLayer = () => {
                                 </tr>
                             </thead>
                             <tbody>
-                                {aggregatedData.map(r => (
+                                {windowedTrendRows.visibleItems.map(r => (
                                     <tr key={r.date} className="border-b border-border transition-colors hover:bg-secondary/35">
                                         <td className="px-6 py-4 font-bold text-foreground">{r.date}</td>
                                         <td className="px-6 py-4">{r.leads}</td>
@@ -504,12 +512,15 @@ const HistoricalTrendLayer = () => {
                                 ))}
                                 {aggregatedData.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="px-6 py-12 text-center text-muted-foreground italic">Sin datos conciliados</td>
+                                        <td colSpan={7} className="px-6 py-12 text-center text-muted-foreground italic">Sin datos conciliados</td>
                                     </tr>
                                 )}
                             </tbody>
                         </table>
                     </div>
+                    {/* Solo la TABLA se pagina. Las gráficas de arriba y la exportación a CSV siguen
+                        recibiendo `aggregatedData` completo: una serie recortada mentiría. */}
+                    <TablePaginationControls pageState={windowedTrendRows} onPageChange={setTrendTablePage} />
                 </CardContent>
             </Card>
         </div>

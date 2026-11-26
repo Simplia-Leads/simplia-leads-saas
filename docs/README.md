@@ -252,6 +252,7 @@ humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `out
 | `Arquitectura_Dashboard.md` | Arquitectura del dashboard | 📄 |
 | `Arquitectura_Final_Dashboard_SimpliaLeads.docx` | Arquitectura final del dashboard | 📄 |
 | `Manual_Arquitectura_Contrato.md` / `.pdf` | Contrato de arquitectura (reglas de capas) | 🟢 |
+| `PAGINACION_DE_LISTAS.md` | Regla global: ninguna lista que crece se pinta completa — 20 filas por página con `buildWindowedListState` + `TablePaginationControls`. Qué NO se pagina (resúmenes «top N», gráficas, exportaciones), dónde está aplicada y el pendiente de paginar contra el servidor | 🟢 |
 | `Decision_Estrategica_Arquitectura_SaaS_SimpliaLeads.md` / `.docx` | Decisión estratégica de arquitectura SaaS | 📄 (implementado — ver `PROJECT_STATUS.md`) |
 | `Decision_Arquitectura_SaaS_Multiempresa_SimpliaLeads.md` | Decisión de multi-tenancy | 📄 (implementado) |
 | `Plan_Implementacion_SaaS_Multiempresa_SimpliaLeads.md` / `.docx` | Plan de implementación multi-empresa | 📄 (implementado) |
