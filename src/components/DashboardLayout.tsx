@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import {
@@ -57,6 +58,7 @@ const TabFallback = () => (
 
 const DashboardLayout = () => {
     const { role, isAdminViewingAs } = useAuth();
+    const location = useLocation();
     const [activeTab, setActiveTab] = useState<TabId>(() => {
         const requested = new URLSearchParams(window.location.search).get('tab') as TabId | null;
         return requested && getVisibleTabs(role).includes(requested) ? requested : getDefaultTab(role);
@@ -83,6 +85,14 @@ const DashboardLayout = () => {
         }
     }, [globalFilters.startDate, setGlobalFilters]);
 
+    // `location.key` cambia en CADA navegación del router (incluso al repetir el mismo
+    // enlace), y NO cambia cuando el usuario hace clic en una pestaña, porque ese
+    // camino escribe la URL con `window.history.replaceState` (ver `onValueChange`)
+    // sin pasar por el router. Esa asimetría es justo la que hace falta: un enlace
+    // como /?tab=chats&conversation=<id> disparado desde dentro del dashboard sí
+    // cambia de pestaña, y un clic manual nunca "rebota" a la pestaña de la URL.
+    // Antes el efecto solo dependía de [activeTab, role], así que esos enlaces
+    // actualizaban la URL y no hacían nada visible: parecían botones muertos.
     useEffect(() => {
         const visibleTabs = getVisibleTabs(role);
         const requested = new URLSearchParams(window.location.search).get('tab') as TabId | null;
@@ -93,7 +103,7 @@ const DashboardLayout = () => {
         if (role && !visibleTabs.includes(activeTab)) {
             setActiveTab(getDefaultTab(role));
         }
-    }, [activeTab, role]);
+    }, [activeTab, role, location.key, location.search]);
 
     const handleDateRangeChange = (range: DateRange | undefined) => {
         setGlobalFilters(prev => ({ ...prev, startDate: range?.from, endDate: range?.to }));

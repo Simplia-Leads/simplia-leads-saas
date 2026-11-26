@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Loader2, MessageSquare, MessageSquareText } from "lucide-react";
+import { Loader2, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -136,22 +135,11 @@ export const LeadMessageHistoryDialog = ({
                             Marcar SQL
                         </Button>
                     )}
+                    {/* Aquí NO va un botón "Ver historial de conversación": esta ventana
+                        ya ES el historial de esa persona. Hasta 2026-11-26 mandaba a
+                        /?tab=chats&conversation=<id> y no hacía nada visible, porque
+                        llevaba al mismo historial que ya estaba abierto. */}
                     <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cerrar</Button>
-                    {chatwootUrl && lead ? (
-                        <Link to={`/?tab=chats&conversation=${lead.id}`} onClick={() => onOpenChange(false)}>
-                            <Button variant="outline" size="sm" className="gap-2">
-                                <MessageSquareText className="h-4 w-4" />
-                                <span className="hidden sm:inline">Ver historial de conversación</span>
-                                <span className="sm:hidden">Historial</span>
-                            </Button>
-                        </Link>
-                    ) : (
-                        <Button variant="outline" size="sm" className="gap-2" disabled>
-                            <MessageSquareText className="h-4 w-4" />
-                            <span className="hidden sm:inline">Sin conversación disponible</span>
-                            <span className="sm:hidden">Sin conversación</span>
-                        </Button>
-                    )}
                 </DialogFooter>
             </DialogContent>
             <AlertDialog open={humanConfirmOpen} onOpenChange={setHumanConfirmOpen}>

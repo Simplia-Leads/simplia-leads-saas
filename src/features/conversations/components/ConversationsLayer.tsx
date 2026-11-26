@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { RefreshCw, DollarSign, CalendarDays, AlertTriangle } from 'lucide-react';
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
@@ -110,6 +111,7 @@ const dayEndUnix = (date?: Date) => {
 };
 
 const ConversationsLayer = () => {
+    const location = useLocation();
     const { planTier, role, organizationId } = useAuth();
     // Escribir se habilita exactamente para los roles a los que ya se les
     // despliega esta pestaña — así el permiso no se puede desincronizar de la
@@ -592,7 +594,11 @@ const ConversationsLayer = () => {
             return;
         }
         void handleOpenHistory(lead);
-    }, [conversations]);
+        // `location.key` hace que el enlace funcione también cuando la pestaña ya
+        // estaba montada (antes solo dependía de `conversations`, así que entrar desde
+        // Seguimiento sin recargar no abría nada). Un clic manual en otra pestaña no
+        // pasa por el router, así que no vuelve a disparar esto.
+    }, [conversations, location.key, location.search]);
 
     return (
         <div className="space-y-6">

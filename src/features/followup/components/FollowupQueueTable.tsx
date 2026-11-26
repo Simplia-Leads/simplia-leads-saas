@@ -311,7 +311,7 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                                                     ) : (
                                                         <Button size="sm" variant="ghost" className="h-8 gap-2 px-2 text-xs text-muted-foreground" disabled>
                                                             <MessageSquareText className="h-4 w-4" />
-                                                            Sin conversaci\u00f3n
+                                                            {"Sin conversaci\u00f3n"}
                                                         </Button>
                                                     )}
                                                 </div>

@@ -1,9 +1,8 @@
 import React from "react";
-import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { MessageSquare, MessageSquareText } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { getChatwootUrl, getLeadName, getLeadNameHint, isWhatsappChannel } from "@/lib/leadDisplay";
 import type { PlanTier } from "@/domain/billing/planTier";
 import { ConversationComposer } from "@/shared/ui/conversation/ConversationComposer";
@@ -93,22 +92,9 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
                 </div>
 
                 <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
+                    {/* Ver el comentario gemelo en LeadMessageHistoryDialog: esta ventana
+                        ya es el historial, así que no se ofrece un botón para abrirlo. */}
                     <Button variant="ghost" size="sm" onClick={() => closeHistory()}>Cerrar</Button>
-                    {chatwootUrl && viewingLead ? (
-                        <Link to={`/?tab=chats&conversation=${viewingLead.id}`} onClick={() => closeHistory()}>
-                            <Button variant="outline" size="sm" className="gap-2">
-                                <MessageSquareText className="h-4 w-4" />
-                                <span className="hidden sm:inline">Ver historial de conversación</span>
-                                <span className="sm:hidden">Historial</span>
-                            </Button>
-                        </Link>
-                    ) : (
-                        <Button variant="outline" size="sm" className="gap-2" disabled>
-                            <MessageSquareText className="h-4 w-4" />
-                            <span className="hidden sm:inline">Sin conversación disponible</span>
-                            <span className="sm:hidden">Sin conversación</span>
-                        </Button>
-                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>
