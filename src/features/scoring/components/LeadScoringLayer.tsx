@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
 import { useDashboardContext } from "@/context/useDashboardContext";
@@ -55,13 +55,21 @@ const LeadScoringLayer: React.FC = () => {
         applyLeadWorkflowUpdate,
     });
 
-    if (loading) {
+    // Solo la PRIMERA carga bloquea la pantalla. `loading` es del contexto
+    // global del dashboard: cualquier refetch en segundo plano (disparado desde
+    // cualquier pestaña) lo vuelve a poner en true, y mostrar aquí el spinner de
+    // pantalla completa desmontaba esta pestaña entera — con el diálogo de
+    // historial abierto encima — a medio click. Una vez que ya se vio contenido,
+    // un refetch posterior no debe volver a tapar la pantalla.
+    const hasRenderedOnceRef = useRef(false);
+    if (loading && !hasRenderedOnceRef.current) {
         return (
             <div className="flex h-96 items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
         );
     }
+    hasRenderedOnceRef.current = true;
 
     return (
         <div className="space-y-6">

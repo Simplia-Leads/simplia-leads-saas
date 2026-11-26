@@ -19,6 +19,18 @@ export type LeadWorkflowUpdateParams<TLead extends LeadWorkflowLead> = {
     conversationAttributePatch?: UnknownRecord;
     rawPayload: UnknownRecord;
     successMessage: string;
+    /**
+     * El refetch global (refetchContext/refetchDashboard) existe para que un cambio de
+     * ETIQUETA se refleje en KPIs/embudo en toda la app. El toggle de `agente` (seguimiento
+     * manual) no cambia ninguna etiqueta ni afecta el embudo: replaceConversation() ya deja
+     * esa conversación al día en el estado local. Sin este flag, Calidad dispara ese refetch
+     * global en cada click — pone `loading=true` en todo el dashboard y, como
+     * LeadScoringLayer muestra un spinner de pantalla completa mientras `loading` es true,
+     * el diálogo de historial (con el checkbox) se desmonta a medio toggle y queda
+     * "bugeado". Seguimiento no lo sufre porque su `loading` viene de un hook de datos
+     * propio, no del contexto global.
+     */
+    skipGlobalRefetch?: boolean;
 };
 
 export type UseLeadWorkflowUpdateParams = {
@@ -61,6 +73,7 @@ export const useLeadWorkflowUpdate = ({
         conversationAttributePatch,
         rawPayload,
         successMessage,
+        skipGlobalRefetch = false,
     }: LeadWorkflowUpdateParams<TLead>) => {
         const {
             contactId,
@@ -110,7 +123,9 @@ export const useLeadWorkflowUpdate = ({
         toast.success(successMessage);
 
         void reconcileConversationSnapshot(lead.id);
-        void Promise.allSettled([refetchContext(), refetchDashboard?.()]);
+        if (!skipGlobalRefetch) {
+            void Promise.allSettled([refetchContext(), refetchDashboard?.()]);
+        }
     }, [organizationId, replaceConversation, refetchContext, refetchDashboard]);
 
     return { applyLeadWorkflowUpdate };

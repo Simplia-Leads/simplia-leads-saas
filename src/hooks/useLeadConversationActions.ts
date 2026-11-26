@@ -16,6 +16,7 @@ type ApplyLeadWorkflowUpdate = (params: {
     contactAttributePatch?: UnknownRecord;
     rawPayload: UnknownRecord;
     successMessage: string;
+    skipGlobalRefetch?: boolean;
 }) => Promise<void>;
 
 export type UseLeadConversationActionsParams = {
@@ -77,6 +78,11 @@ export const useLeadConversationActions = ({
                 successMessage: enabled
                     ? "Seguimiento manual activado: el asistente ya no responde a este lead."
                     : "Seguimiento manual desactivado: el asistente vuelve a responder.",
+                // No cambia etiquetas ni afecta embudo/KPIs: replaceConversation() ya deja
+                // esta conversación al día. Sin esto, Calidad dispara un refetch global en
+                // cada click que desmonta el diálogo de historial a medio toggle (ver el
+                // comentario de skipGlobalRefetch en useLeadWorkflowUpdate.ts).
+                skipGlobalRefetch: true,
             });
         } catch (handoffError) {
             console.error("[LeadConversation] Agent handoff toggle failed:", handoffError);

@@ -64,6 +64,19 @@ Does it meet the schedule? --[out0]--> Agent? --[agente = FALSE]--> CHANNEL  (el
                                              \--[agente = TRUE ]--> No Operation, do nothing16
 ```
 
+**Bug: en Calidad se "recargaba la página" y el checkbox quedaba bugeado (2026-11-26).** `toggleAgentHandoff`
+(`useLeadConversationActions.ts`) llama a `applyLeadWorkflowUpdate` (`useLeadWorkflowUpdate.ts`), que al
+final hace `void Promise.allSettled([refetchContext(), refetchDashboard?.()])` — un refetch global pensado
+para que un cambio de ETIQUETA se refleje en KPIs/embudo en toda la app. El toggle de `agente` no cambia
+ninguna etiqueta (`replaceConversation()` ya deja esa conversación al día en el estado local), así que ese
+refetch global era puro desperdicio — pero en Calidad (`LeadScoringLayer.tsx`), `loading` viene directo de
+`useDashboardContext()`, y el componente mostraba un spinner de pantalla completa mientras `loading` fuera
+`true`: el refetch desmontaba la pestaña entera, diálogo de historial incluido, a medio click. Seguimiento
+no lo sufría porque su `loading` viene de un hook de datos propio (`useDashboardData`), ajeno al contexto
+global. Arreglado con un flag `skipGlobalRefetch` en `applyLeadWorkflowUpdate` (sólo lo usa el toggle de
+`agente`) más un `hasRenderedOnceRef` en `LeadScoringLayer` para que un futuro refetch en segundo plano
+nunca vuelva a tapar una pestaña que ya mostró contenido.
+
 Lo único nuevo es que el negocio ahora puede marcarlo y desmarcarlo desde el producto. **Cero cambios
 en n8n.** Ver `N8N_WORKFLOW.md §18` para la condición exacta y por qué ese nodo no se debe borrar.
 
