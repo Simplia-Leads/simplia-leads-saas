@@ -1,6 +1,6 @@
 # Códigos de descuento internos: SIMPLIA100, PRODESEG4 y FUNDADOR100
 
-**Versión 1.2, 2026-11-25.** Migraciones `20261026150000_recurring_discounts_gross_net.sql`, `20261026170000_remove_organization_discount.sql` y `20261125120000_fundador100_discount.sql`.
+**Versión 1.3, 2026-11-26.** Migraciones `20261026150000_recurring_discounts_gross_net.sql`, `20261026170000_remove_organization_discount.sql`, `20261125120000_fundador100_discount.sql`, `20261125130000_fundador100_match_fundador15.sql`, `20261126120000_terms_document_fundador100_v1_2.sql` y `20261126130000_onboarding_fee_overrides.sql`.
 
 ## Para qué existen
 
@@ -11,11 +11,27 @@ Todos los negocios que había el 2026-10-26 eran de prueba o test, salvo PRODESE
 | `SIMPLIA100` | 100 % del total del periodo (plan + extras de SQL y WhatsApp) | Sin fin | Todos los negocios salvo PRODESEG, incluidas las pruebas gratuitas cuando pasen a pago |
 | `PRODESEG4` | 100 % del total del periodo | Periodos que **empiezan** antes del 2027-02-26 | PRODESEG: su historial más los periodos del 17-nov, 17-dic, 17-ene y 17-feb. **Desde el 17-mar-2027 paga el precio real** |
 | `PAYPHONE1` (2026-10-27) | Primer pago: **cobro real de $1,00**. Mensualidades: 100 % del total | Sin fin y sin límite de usos | Probar PayPhone en producción con una tarjeta real |
-| `FUNDADOR100` (2026-11-25) | Onboarding USD 300 (single) + **15 % permanente en base del plan** + Starter cuenta 100 SQLs incluidos en lugar de 30 | Sin fin | Clientes fundadores en plan Starter |
+| `FUNDADOR100` (2026-11-25) | Onboarding USD 300 (single) o 2×$150 + **15 % permanente en base del plan** + Starter cuenta 100 SQLs incluidos en lugar de 30 + contrato propio sin permanencia mínima | Sin fin | Clientes fundadores en plan Starter |
 
-Los dos códigos dejan también en $0 el pago inicial (onboarding + primer mes), porque tienen `onboarding_price_usd = 0`.
+Los dos primeros códigos dejan también en $0 el pago inicial (onboarding + primer mes), porque tienen `onboarding_price_usd = 0`.
 
-**FUNDADOR100** es idéntico a FUNDADOR15 en todo (onboarding $300, modalidad `single`, 15 % permanente en la base del plan) con un único diferenciador: en el plan Starter, `included_qualified_leads` pasa de 30 a 100 via `plan_leads_overrides`. El excedente sobre 100 SQLs se cobra al precio del plan ($2.50/SQL). En Growth y Scale no aplica el override (el JSONB solo tiene la clave `"starter"`).
+**FUNDADOR100** es igual a FUNDADOR15 en los montos de onboarding y el 15 % permanente en la base del plan, con dos diferenciadores: en el plan Starter, `included_qualified_leads` pasa de 30 a 100 vía `plan_leads_overrides` (el excedente se cobra al precio del plan, $2.50/SQL; en Growth y Scale no aplica, el JSONB solo tiene la clave `"starter"`); y FUNDADOR100 tiene su **propio contrato** (`simplialeads-fundador100`, §«Dos modalidades de onboarding…» abajo) con una condición que **no** comparte con FUNDADOR15: sin permanencia mínima (cancela cuando quiera, mes a mes), frente a los 3 meses de SL-LEGAL-001 v1.1 que sí aplican a FUNDADOR15.
+
+### Dos modalidades de onboarding seleccionables, por código (2026-11-26)
+
+`billing_settings.onboarding_fee_options` sólo tiene **2 modalidades** para todos los negocios sin descuento (se quitó la de 12 cuotas): `single` (1 pago de $800 + IVA) y `two_payments` (2 pagos de $450 + IVA cada uno, inicio + entrega MVP). Cada pago de onboarding se cobra por separado de las mensualidades: la primera cuota se cobra junto al mes 1 en el checkout; si hay una segunda cuota, se cobra después, aparte (no hay automatización de ese segundo cobro — igual que siempre, es seguimiento manual).
+
+`billing_discounts.onboarding_fee_overrides` (jsonb, nueva columna): mapa `{fee_option_code: monto_por_cuota_antes_de_iva}`. Cuando un descuento lo trae y no está vacío, **sólo** esos códigos quedan seleccionables en el checkout y cada uno cobra ese monto por cuota en vez del de lista — a diferencia del viejo `onboarding_price_usd` (un solo valor, que sólo podía forzar UNA modalidad vía `onboarding_fee_option_code`). FUNDADOR15 y FUNDADOR100 quedan con `{"single": 300, "two_payments": 150}`: onboarding de $300 en un pago, o dos cuotas de $150 cada una. `onboarding_fee_option_code` se les dejó en `null` para que ambas modalidades queden elegibles (antes forzaba `single`). PAYPHONE1 no usa este mecanismo: su `onboarding_price_usd=0.87` ya converge a los mismos $1,00 totales con cualquier modalidad (el override es menor que el monto de lista de las dos que quedan), así que nunca dependió de forzar una sola.
+
+Espejo TS en `src/domain/billing/checkoutPricing.ts` (`CheckoutDiscount.onboardingFeeOverrides`, resuelto por `OnboardingFeeTerms.code`) y en `getCheckoutCatalog`/`createCheckoutIntent` de `payments-onboarding-api`. El Resumen del checkout (`CheckoutPage.tsx`) muestra el precio del plan, el de la cuota de onboarding (antes/con IVA) y cada descuento por separado (del plan, del onboarding, y el clásico % /monto fijo de SIMPLIA100/PRODESEG4/PAYPHONE1), no solo un total combinado.
+
+### Contrato propio de FUNDADOR100 (2026-11-26)
+
+FUNDADOR100 es el único código con su **propio documento de Términos y Condiciones**, independiente del contrato general: `public.terms_documents.code = 'simplialeads-fundador100'`, fuente controlada `docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.2.md`, generado (nunca a mano) con `node scripts/legal/build-terms-migration.mjs`, que ahora itera `TERMS_DOCUMENTS` (`scripts/legal/terms-source.mjs`) y regenera **ambos** documentos (el general y el de FUNDADOR100) en una sola corrida. `tests/features/termsDocumentParity.test.mjs` corre las mismas comprobaciones sobre los dos.
+
+`payments-onboarding-api` elige cuál mostrar/aceptar con `resolveCheckoutTermsCode(discountCode)`: si el código resuelto para ese checkout es exactamente `FUNDADOR100`, usa `simplialeads-fundador100`; cualquier otro caso (incluido FUNDADOR15) usa `simplialeads-mvp`. `getCheckoutCatalog` lo resuelve con el `?discount=` de la URL; `acceptTerms` lo vuelve a resolver con `checkout_intents.discount_snapshot.code` (el código que quedó fijado al crear ESE checkout), nunca con la URL actual, para que ambos siempre coincidan aunque el cliente recargue `/checkout` sin el parámetro.
+
+El contrato de FUNDADOR100 declara, entre otras cosas: mensualidad USD 126,65 IVA incluido (15 % permanente sobre $149), 100 SQLs incluidos por ciclo sin acumulación, SQL extra a USD 2,50, leads/usuarios/registro manual de ventas ilimitados, y **sin permanencia mínima** (mes a mes, cancela cuando quiera). El párrafo de pago inicial describe las dos modalidades de onboarding exactamente como las cobra el sistema (no como venía en el borrador original en .docx, que mezclaba la mensualidad con el onboarding en una sola cuota partida a la mitad): pago único → USD 471,65 con IVA de una sola vez (mes 1 + onboarding completo); dos cuotas → USD 299,15 con IVA ahora (mes 1 + 1ª cuota de onboarding) y USD 172,50 con IVA después, aparte (2ª cuota de onboarding).
 
 **Cómo da PAYPHONE1 exactamente $1,00** (migración `20261027120000_discount_payphone1.sql`):
 - el plan del primer periodo queda al 100 %;
@@ -30,6 +46,7 @@ El comprobante sale con el precio real, la línea de descuento y total $1,00. La
   - `recurring_discount_scope`: `base` descuenta solo el plan (es el caso de FUNDADOR15, que no cambia); `total` descuenta plan + extras.
   - `recurring_ends_at`: el descuento aplica a los periodos que empiezan antes de esa fecha. Sin fecha, aplica para siempre.
   - `plan_leads_overrides` (desde 2026-11-25): JSONB `{plan-code: SQLs}`. Cuando está presente, `close_due_billing_periods()` usa ese valor como `included_leads` en lugar del catálogo del plan. Espejado en `_shared/recurring-discount.ts` → `resolveIncludedLeads()`. Hoy solo lo usa FUNDADOR100 con `{"starter": 100}`.
+  - `onboarding_fee_overrides` (desde 2026-11-26): JSONB `{fee_option_code: monto_por_cuota}`, solo para el checkout inicial (no entra al snapshot recurrente). Ver §«Dos modalidades de onboarding seleccionables, por código» arriba.
 - **`organization_assigned_discounts`** guarda el código de cada negocio. Se asigna con `public.apply_discount_to_organization(org, código, nota)`, que solo puede llamar `service_role`. La función copia el descuento a `organization_subscriptions.discount_snapshot`.
 - **Periodos.** `close_due_billing_periods()` guarda tres montos:
   - el bruto, en `list_total_usd`;

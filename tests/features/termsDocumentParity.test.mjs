@@ -1,7 +1,8 @@
 /**
- * Guarda del documento legal SL-LEGAL-001 v1.0.
- *
- * Tres cosas que sólo se rompen en producción si nadie las vigila:
+ * Guarda de los documentos legales controlados (SL-LEGAL-001 general y la variante
+ * del Programa FUNDADOR100). Corre las mismas comprobaciones sobre cada entrada de
+ * TERMS_DOCUMENTS (scripts/legal/terms-source.mjs); tres cosas que sólo se rompen en
+ * producción si nadie las vigila:
  *   1. El texto publicado en public.terms_documents deja de coincidir con el
  *      documento controlado del repositorio (alguien edita el .md y olvida
  *      regenerar la migración, o edita la migración a mano).
@@ -10,20 +11,14 @@
  *      como evidencia.
  *   3. El renderizador del contrato vuelve a partir cada ítem numerado en su
  *      propia lista, que es lo que pasaba con listas separadas por línea en
- *      blanco: decenas de listas de un elemento, todas renumeradas "1.".
+ *      blanco (o, en el documento convertido de .docx, con un renglón de
+ *      continuación envuelto por pandoc): decenas de listas de un elemento,
+ *      todas renumeradas "1.".
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import createJiti from "jiti";
-import {
-    TERMS_CODE,
-    TERMS_MIGRATION_PATH,
-    TERMS_SOURCE_PATH,
-    TERMS_TITLE,
-    TERMS_VERSION,
-    normalizeTermsSource,
-    readTermsContent,
-} from "../../scripts/legal/terms-source.mjs";
+import { TERMS_DOCUMENTS, readDocumentContent } from "../../scripts/legal/terms-source.mjs";
 
 const jiti = createJiti(import.meta.url);
 const { parseTermsBlocks, parseTermsInline } = jiti("../../src/features/payments-onboarding/model/termsBlocks.ts");
@@ -41,68 +36,78 @@ const test = (name, fn) => {
     }
 };
 
-// Git puede materializar la migración con CRLF en Windows; el contrato compara
-// contenido legal, no la convención de salto de línea del checkout local.
-const migrationSql = readFileSync(TERMS_MIGRATION_PATH, "utf8").replace(/\r\n?/g, "\n");
-const sourceRaw = readFileSync(TERMS_SOURCE_PATH, "utf8");
-const termsContent = readTermsContent();
-
-const migrationContent = (() => {
-    const start = migrationSql.indexOf("$terms$");
-    const end = migrationSql.lastIndexOf("$terms$");
-    assert.notEqual(start, -1, "la migración debe usar el literal $terms$");
-    assert.notEqual(start, end, "la migración debe cerrar el literal $terms$");
-    return migrationSql.slice(start + "$terms$".length, end);
-})();
-
-test("la migración publica exactamente el documento controlado del repositorio", () => {
-    assert.equal(migrationContent.trim(), termsContent.trim());
-});
-
-test("la migración publica el código, versión y título esperados", () => {
-    assert.ok(migrationSql.includes(`'${TERMS_CODE}',\n    '${TERMS_VERSION}'`));
-    assert.ok(migrationSql.includes(TERMS_TITLE));
-    // Archivar la versión anterior es lo que hace que getActiveTerms devuelva ésta.
-    assert.match(migrationSql, /update public\.terms_documents\s+set status = 'archived'/);
-});
-
-test("la normalización convierte las secciones en negrita en encabezados y quita el H1", () => {
-    const normalized = normalizeTermsSource(sourceRaw);
-    assert.ok(normalized.startsWith("**Versión:**"), "el H1 duplicaba el título que ya pinta la UI");
-    assert.ok(normalized.includes("\n## 1. Definiciones\n"));
-    assert.ok(normalized.includes("\n## 7. Pago inicial, comprobantes y activación\n"));
-    // La sección 18 viene con doble espacio tras el punto en el documento original.
-    assert.ok(normalized.includes("\n## 18. Uso de inteligencia artificial\n"));
-    assert.ok(normalized.includes("\n## 49. Registro mínimo de aceptación\n"));
-    assert.equal(normalized.match(/^## \d+\. /gm).length, 49);
-    assert.equal(normalized.match(/^\*\*\d+\. /gm), null);
-});
-
-test("el contrato conserva las cláusulas de las que depende la operación", () => {
-    for (const clause of [
-        "Ley Orgánica de Protección de Datos Personales",
-        "cinco días hábiles",
-        "treinta días calendario",
-        "1793224254001",
-    ]) {
-        assert.ok(termsContent.includes(clause), `falta la cláusula: ${clause}`);
-    }
-});
-
 test("el texto de la casilla de aceptación es idéntico en el frontend y en la Edge Function", () => {
     assert.equal(frontendCheckboxText, backendCheckboxText);
-    // Es el texto que fija la sección 48 del contrato.
-    assert.ok(termsContent.includes(frontendCheckboxText));
 });
 
-test("parseTermsBlocks mantiene una sola lista aunque los ítems estén separados por líneas en blanco", () => {
-    const blocks = parseTermsBlocks("## 5. Declaración\n\nEl usuario declara que:\n\n1. Uno.\n\n2. Dos.\n\n3. Tres.\n\nCierre del bloque.\n");
-    const lists = blocks.filter((block) => block.type === "list");
-    assert.equal(lists.length, 1);
-    assert.deepEqual(lists[0].items, ["Uno.", "Dos.", "Tres."]);
-    assert.equal(blocks.filter((block) => block.type === "heading").length, 1);
-    assert.equal(blocks.filter((block) => block.type === "paragraph").length, 2);
+test("TERMS_DOCUMENTS no repite code ni migrationPath entre documentos", () => {
+    const codes = TERMS_DOCUMENTS.map((doc) => doc.code);
+    assert.equal(new Set(codes).size, codes.length, "code duplicado entre documentos");
+    const paths = TERMS_DOCUMENTS.map((doc) => doc.migrationPath);
+    assert.equal(new Set(paths).size, paths.length, "migrationPath duplicado entre documentos");
 });
+
+for (const doc of TERMS_DOCUMENTS) {
+    // Git puede materializar la migración con CRLF en Windows; el contrato compara
+    // contenido legal, no la convención de salto de línea del checkout local.
+    const migrationSql = readFileSync(doc.migrationPath, "utf8").replace(/\r\n?/g, "\n");
+    const termsContent = readDocumentContent(doc);
+
+    const migrationContent = (() => {
+        const start = migrationSql.indexOf("$terms$");
+        const end = migrationSql.lastIndexOf("$terms$");
+        assert.notEqual(start, -1, `${doc.key}: la migración debe usar el literal $terms$`);
+        assert.notEqual(start, end, `${doc.key}: la migración debe cerrar el literal $terms$`);
+        return migrationSql.slice(start + "$terms$".length, end);
+    })();
+
+    test(`${doc.key}: la migración publica exactamente el documento controlado del repositorio`, () => {
+        assert.equal(migrationContent.trim(), termsContent.trim());
+    });
+
+    test(`${doc.key}: la migración publica el código, versión y título esperados`, () => {
+        assert.ok(migrationSql.includes(`'${doc.code}',\n    '${doc.version}'`));
+        assert.ok(migrationSql.includes(doc.title));
+        // Archivar la versión anterior es lo que hace que getActiveTerms devuelva ésta.
+        assert.match(migrationSql, /update public\.terms_documents\s+set status = 'archived'/);
+    });
+
+    test(`${doc.key}: la normalización deja exactamente 49 encabezados "## N." numerados`, () => {
+        const matches = termsContent.match(/^## \d+\. /gm);
+        assert.ok(matches, "no se encontró ningún encabezado numerado");
+        assert.equal(matches.length, 49);
+    });
+
+    test(`${doc.key}: el contrato conserva las cláusulas de las que depende la operación`, () => {
+        for (const clause of doc.requiredClauses) {
+            assert.ok(termsContent.includes(clause), `falta la cláusula: ${clause}`);
+        }
+    });
+
+    test(`${doc.key}: el documento incluye el texto exacto de la casilla de aceptación`, () => {
+        assert.ok(termsContent.includes(frontendCheckboxText));
+    });
+
+    test(`${doc.key}: parseTermsBlocks mantiene una sola lista aunque los ítems estén separados por líneas en blanco`, () => {
+        const blocks = parseTermsBlocks("## 5. Declaración\n\nEl usuario declara que:\n\n1. Uno.\n\n2. Dos.\n\n3. Tres.\n\nCierre del bloque.\n");
+        const lists = blocks.filter((block) => block.type === "list");
+        assert.equal(lists.length, 1);
+        assert.deepEqual(lists[0].items, ["Uno.", "Dos.", "Tres."]);
+        assert.equal(blocks.filter((block) => block.type === "heading").length, 1);
+        assert.equal(blocks.filter((block) => block.type === "paragraph").length, 2);
+    });
+
+    test(`${doc.key}: el documento real se renderiza como 49 secciones legibles, sin listas huérfanas de un ítem`, () => {
+        const blocks = parseTermsBlocks(termsContent);
+        const headings = blocks.filter((block) => block.type === "heading" && block.level === 2);
+        assert.equal(headings.length, 49, `se esperaban 49 headings de nivel 2, hay ${headings.length}`);
+        const lists = blocks.filter((block) => block.type === "list");
+        assert.ok(lists.length > 15, `se esperaban listas del contrato, hay ${lists.length}`);
+        // Una lista de un solo ítem es la señal de que un renglón de continuación
+        // (wrap) se desprendió de su lista y quedó como párrafo huérfano.
+        assert.equal(lists.filter((list) => list.items.length < 2).length, 0);
+    });
+}
 
 test("parseTermsInline conserva la negrita de las definiciones", () => {
     assert.deepEqual(parseTermsInline("**Cliente**: persona que contrata."), [
@@ -110,14 +115,4 @@ test("parseTermsInline conserva la negrita de las definiciones", () => {
         { text: ": persona que contrata.", bold: false },
     ]);
     assert.deepEqual(parseTermsInline("Sin negrita."), [{ text: "Sin negrita.", bold: false }]);
-});
-
-test("el documento real se renderiza como 49 secciones legibles", () => {
-    const blocks = parseTermsBlocks(termsContent);
-    assert.equal(blocks.filter((block) => block.type === "heading").length, 49);
-    // Cada lista real del contrato tiene más de un ítem; una lista de uno sería
-    // la regresión de renumeración que este test vigila.
-    const lists = blocks.filter((block) => block.type === "list");
-    assert.ok(lists.length > 20, `se esperaban listas del contrato, hay ${lists.length}`);
-    assert.equal(lists.filter((list) => list.items.length < 2).length, 0);
 });

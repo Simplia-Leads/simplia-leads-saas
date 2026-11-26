@@ -187,7 +187,7 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
             monthlyPriceUsd: currentPlan.monthlyPriceUsd,
             annualPriceUsd: currentPlan.annualPriceUsd ?? undefined,
             annualDiscountPercent: currentPlan.annualDiscountPercent,
-            onboardingFee: { amountUsd: currentFee.amountUsd, plusIva: currentFee.plusIva },
+            onboardingFee: { code: currentFee.code, amountUsd: currentFee.amountUsd, plusIva: currentFee.plusIva },
             ivaRate: catalog?.ivaRate ?? 0.15,
             discount: catalog?.discount
                 ? {
@@ -196,11 +196,20 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                     appliesTo: catalog.discount.appliesTo,
                     onboardingPriceUsd: catalog.discount.onboardingPriceUsd,
                     recurringPlanDiscountPercent: catalog.discount.recurringPlanDiscountPercent,
+                    onboardingFeeOverrides: catalog.discount.onboardingFeeOverrides,
                 }
                 : null,
         });
     }, [currentPlan, currentFee, billingCycle, catalog?.ivaRate, catalog?.discount]);
     const totalEstimate = charges?.totalUsd ?? 0;
+    // El tercer componente de discountAmountUsd (además del descuento del plan y del
+    // onboarding, ya separados): el % o monto fijo "clásico" que usan SIMPLIA100,
+    // PRODESEG4 y PAYPHONE1 sobre subscriptionAmount+onboardingAmount+onboardingTax.
+    // Se deriva en vez de tocar computeCheckoutCharges porque el Resumen es el único
+    // lugar que necesita las tres líneas por separado.
+    const legacyDiscountAmountUsd = charges
+        ? Math.max(0, charges.discountAmountUsd - charges.recurringDiscountAmountUsd - charges.onboardingDiscountAmountUsd)
+        : 0;
     // Total $0 por un código (SIMPLIA100, PRODESEG4…): no se pide método ni comprobante.
     // El servidor vuelve a verificar el $0 en confirm_zero_total_checkout.
     const zeroTotal = Boolean(catalog?.discount) && Boolean(charges) && totalEstimate === 0;
@@ -573,13 +582,26 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     disabled={Boolean(catalog.discount?.onboardingFeeOptionCode)}
                                     className="h-11 w-full rounded-md border border-input bg-white px-3 text-sm"
                                 >
-                                    {catalog.onboardingFeeOptions.map((fee) => (
-                                        <option key={fee.code} value={fee.code}>
-                                            {fee.code === catalog.discount?.onboardingFeeOptionCode && catalog.discount.onboardingPriceUsd !== null
-                                                ? `1 pago promocional de ${money.format(catalog.discount.onboardingPriceUsd)} + IVA`
-                                                : fee.label}
-                                        </option>
-                                    ))}
+                                    {catalog.onboardingFeeOptions
+                                        .filter((fee) => {
+                                            const overrides = catalog.discount?.onboardingFeeOverrides;
+                                            return !overrides || Object.keys(overrides).length === 0 || Object.prototype.hasOwnProperty.call(overrides, fee.code);
+                                        })
+                                        .map((fee) => {
+                                            const override = catalog.discount?.onboardingFeeOverrides?.[fee.code];
+                                            const label = override !== undefined
+                                                ? fee.payments > 1
+                                                    ? `${fee.payments} pagos de ${money.format(override)} + IVA cada uno`
+                                                    : `1 pago único de ${money.format(override)} + IVA`
+                                                : fee.code === catalog.discount?.onboardingFeeOptionCode && catalog.discount.onboardingPriceUsd !== null
+                                                    ? `1 pago promocional de ${money.format(catalog.discount.onboardingPriceUsd)} + IVA`
+                                                    : fee.label;
+                                            return (
+                                                <option key={fee.code} value={fee.code}>
+                                                    {label}
+                                                </option>
+                                            );
+                                        })}
                                 </select>
                             </div>
                             <div className="space-y-2 rounded-xl border bg-muted/25 p-4">
@@ -606,9 +628,19 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                     <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
                                         <p className="font-semibold">Código {catalog.discount.code} aplicado</p>
                                         <p>
-                                            {catalog.discount.onboardingPriceUsd !== null
-                                                ? `Onboarding a ${money.format(catalog.discount.onboardingPriceUsd)} antes de IVA. `
-                                                : ""}
+                                            {catalog.discount.onboardingFeeOverrides && Object.keys(catalog.discount.onboardingFeeOverrides).length > 0
+                                                ? `Onboarding: ${catalog.onboardingFeeOptions
+                                                    .filter((fee) => Object.prototype.hasOwnProperty.call(catalog.discount!.onboardingFeeOverrides!, fee.code))
+                                                    .map((fee) => {
+                                                        const amount = catalog.discount!.onboardingFeeOverrides![fee.code];
+                                                        return fee.payments > 1
+                                                            ? `${fee.payments} pagos de ${money.format(amount)} + IVA`
+                                                            : `${money.format(amount)} + IVA en un pago`;
+                                                    })
+                                                    .join(" o ")}. `
+                                                : catalog.discount.onboardingPriceUsd !== null
+                                                    ? `Onboarding a ${money.format(catalog.discount.onboardingPriceUsd)} antes de IVA. `
+                                                    : ""}
                                             {catalog.discount.recurringPlanDiscountPercent > 0
                                                 ? `${catalog.discount.recurringPlanDiscountPercent}% de descuento permanente sobre la base del plan.`
                                                 : catalog.discount.label}
@@ -904,24 +936,87 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
                                 <CardTitle>Resumen</CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4 pt-6">
-                                <div className="space-y-2 text-sm">
-                                    <div className="flex items-center justify-between"><span>Plan</span><strong>{currentPlan?.name ?? "—"}</strong></div>
-                                    <div className="flex items-center justify-between"><span>Ciclo</span><strong>{billingCycle === "annual" ? "Anual" : "Mensual"}</strong></div>
-                                    <div className="flex items-center justify-between"><span>Onboarding</span><strong>{currentFee?.label ?? "—"}</strong></div>
-                                    {discountCode && catalog && (
-                                        catalog.discount ? (
-                                            <div className="flex items-center justify-between text-emerald-700">
-                                                <span>Promoción ({discountCode})</span>
-                                                <strong>-{money.format(charges?.discountAmountUsd ?? 0)}</strong>
+                                <div className="space-y-3 text-sm">
+                                    <div>
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-muted-foreground">Plan</span>
+                                            <strong>{currentPlan?.name ?? "—"} · {billingCycle === "annual" ? "Anual" : "Mensual"}</strong>
+                                        </div>
+                                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                            <span>Precio del plan (IVA incluido)</span>
+                                            <span>
+                                                {charges && charges.recurringDiscountAmountUsd > 0 ? (
+                                                    <>
+                                                        <span className="line-through opacity-60">{money.format(charges.listSubscriptionAmountUsd)}</span>{" "}
+                                                        <span className="font-semibold text-emerald-700">{money.format(charges.subscriptionAmountUsd)}</span>
+                                                    </>
+                                                ) : (
+                                                    money.format(charges?.subscriptionAmountUsd ?? 0)
+                                                )}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="border-t pt-2">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-muted-foreground">Onboarding</span>
+                                            <strong>{currentFee?.label ?? "—"}</strong>
+                                        </div>
+                                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                            <span>Esta cuota, antes de IVA</span>
+                                            <span>
+                                                {charges && charges.onboardingDiscountAmountUsd > 0 ? (
+                                                    <>
+                                                        <span className="line-through opacity-60">{money.format(charges.listOnboardingAmountUsd)}</span>{" "}
+                                                        <span className="font-semibold text-emerald-700">{money.format(charges.onboardingAmountUsd)}</span>
+                                                    </>
+                                                ) : (
+                                                    money.format(charges?.onboardingAmountUsd ?? 0)
+                                                )}
+                                            </span>
+                                        </div>
+                                        {Boolean(charges?.onboardingTaxUsd) && (
+                                            <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                                <span>+ IVA del onboarding</span>
+                                                <span>{money.format(charges?.onboardingTaxUsd ?? 0)}</span>
                                             </div>
-                                        ) : (
-                                            <p className="text-xs font-semibold text-red-600">
-                                                El código &quot;{discountCode}&quot; no existe, no está activo o agotó sus usos.
+                                        )}
+                                    </div>
+
+                                    {catalog.discount && charges && (charges.recurringDiscountAmountUsd > 0 || charges.onboardingDiscountAmountUsd > 0 || legacyDiscountAmountUsd > 0) && (
+                                        <div className="space-y-1 border-t pt-2">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                                Descuentos ({catalog.discount.code})
                                             </p>
-                                        )
+                                            {charges.recurringDiscountAmountUsd > 0 && (
+                                                <div className="flex items-center justify-between text-emerald-700">
+                                                    <span>Descuento del plan</span>
+                                                    <strong>-{money.format(charges.recurringDiscountAmountUsd)}</strong>
+                                                </div>
+                                            )}
+                                            {charges.onboardingDiscountAmountUsd > 0 && (
+                                                <div className="flex items-center justify-between text-emerald-700">
+                                                    <span>Descuento del onboarding</span>
+                                                    <strong>-{money.format(charges.onboardingDiscountAmountUsd)}</strong>
+                                                </div>
+                                            )}
+                                            {legacyDiscountAmountUsd > 0 && (
+                                                <div className="flex items-center justify-between text-emerald-700">
+                                                    <span>{catalog.discount.label}</span>
+                                                    <strong>-{money.format(legacyDiscountAmountUsd)}</strong>
+                                                </div>
+                                            )}
+                                        </div>
                                     )}
+
+                                    {discountCode && catalog && !catalog.discount && (
+                                        <p className="text-xs font-semibold text-red-600">
+                                            El código &quot;{discountCode}&quot; no existe, no está activo o agotó sus usos.
+                                        </p>
+                                    )}
+
                                     <div className="border-t pt-3">
-                                        <p className="text-xs uppercase tracking-wide text-muted-foreground">Total inicial estimado</p>
+                                        <p className="text-xs uppercase tracking-wide text-muted-foreground">Total inicial a pagar hoy</p>
                                         <p className="font-display text-3xl font-extrabold text-[#773AFB]">{money.format(totalEstimate)}</p>
                                     </div>
                                 </div>

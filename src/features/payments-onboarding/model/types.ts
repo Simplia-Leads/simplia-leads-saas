@@ -136,6 +136,8 @@ export interface CheckoutDiscountTerms {
     recurringPlanDiscountPercent: number;
     /** Override de SQLs incluidos por plan-code en minúsculas. Ej: {"starter": 100}. */
     planLeadsOverrides: Record<string, number> | null;
+    /** Override de monto por cuota de onboarding, por fee-option-code. Ej: {"single": 300, "two_payments": 150}. */
+    onboardingFeeOverrides: Record<string, number> | null;
 }
 
 export interface PaymentProofSummary {

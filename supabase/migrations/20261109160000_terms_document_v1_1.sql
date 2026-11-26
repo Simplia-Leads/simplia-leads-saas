@@ -9,7 +9,7 @@
 --
 -- El texto NO se escribe a mano en esta migración: se genera desde el documento
 -- controlado del repositorio con `node scripts/legal/build-terms-migration.mjs`.
--- Fuente: docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.0.md
+-- Fuente: docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.1.md
 --
 -- Las versiones anteriores NO se modifican: quedan archivadas para auditoría, porque
 -- hay clientes que ya las aceptaron y esa aceptación se conserva apuntando al

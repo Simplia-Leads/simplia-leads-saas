@@ -30,9 +30,14 @@ export interface CheckoutDiscount {
   onboardingPriceUsd?: number | null;
   /** Descuento permanente sobre la base del plan (no sobre excedentes). */
   recurringPlanDiscountPercent?: number;
+  /** Override de monto por cuota de onboarding, por fee-option-code (ej. {"single": 300, "two_payments": 150}).
+   * Cuando trae una entrada para `OnboardingFeeTerms.code`, gana sobre `onboardingPriceUsd`. */
+  onboardingFeeOverrides?: Record<string, number> | null;
 }
 
 export interface OnboardingFeeTerms {
+  /** fee_option_code (ej. "single", "two_payments"): clave de onboardingFeeOverrides. */
+  code: string;
   amountUsd: number;
   plusIva: boolean;
 }
@@ -85,7 +90,11 @@ export function computeCheckoutCharges(input: CheckoutPricingInput): CheckoutCha
   const subscriptionAmount = money(listSubscriptionAmount - recurringDiscountAmount);
 
   const listOnboardingAmount = asNumber(input.onboardingFee.amountUsd);
-  const onboardingOverride = input.discount?.onboardingPriceUsd;
+  const feeOverrides = input.discount?.onboardingFeeOverrides;
+  const feeOverrideForCode = feeOverrides && Object.prototype.hasOwnProperty.call(feeOverrides, input.onboardingFee.code)
+    ? feeOverrides[input.onboardingFee.code]
+    : undefined;
+  const onboardingOverride = feeOverrideForCode !== undefined ? feeOverrideForCode : input.discount?.onboardingPriceUsd;
   const onboardingAmount = typeof onboardingOverride === "number" && Number.isFinite(onboardingOverride)
     ? money(Math.max(0, Math.min(listOnboardingAmount, onboardingOverride)))
     : listOnboardingAmount;

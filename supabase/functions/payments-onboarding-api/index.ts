@@ -347,6 +347,16 @@ const getActiveTerms = async (supabase: SupabaseClient, code?: string) => {
     return data as UnknownRecord;
 };
 
+// FUNDADOR100 (docs/admin/CODIGOS_DESCUENTO_INTERNOS.md) tiene su propio contrato —
+// "sin permanencia mínima" contradice la regla general de 3 meses — así que el
+// checkout muestra y acepta ese documento en vez de "simplialeads-mvp" cuando el
+// descuento resuelto para ESTE checkout es exactamente FUNDADOR100. FUNDADOR15 y el
+// resto siguen bajo el contrato general. Usado en getCheckoutCatalog (con el código
+// de la URL) y acceptTerms (con discount_snapshot.code, ya fijado al crear el
+// checkout), para que ambos siempre resuelvan al mismo documento.
+const resolveCheckoutTermsCode = (discountCode?: string | null) =>
+    cleanText(discountCode).toUpperCase() === "FUNDADOR100" ? "simplialeads-fundador100" : "simplialeads-mvp";
+
 const checkoutAccessExpiresAt = () => new Date(Date.now() + CHECKOUT_ACCESS_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
 const createCheckoutAccessToken = async (
@@ -1002,15 +1012,18 @@ const resolveActiveDiscount = async (supabase: SupabaseClient, discountCode: str
 };
 
 const getCheckoutCatalog = async (supabase: SupabaseClient, discountCode = "") => {
-    const [{ data: plans, error: plansError }, terms, settings, bankAccounts, discountRow] = await Promise.all([
+    // El descuento se resuelve ANTES de pedir los términos: FUNDADOR100 cambia cuál
+    // documento se muestra (resolveCheckoutTermsCode), así que no puede ir en el
+    // mismo Promise.all que getActiveTerms.
+    const discountRow = await resolveActiveDiscount(supabase, discountCode);
+    const [{ data: plans, error: plansError }, terms, settings, bankAccounts] = await Promise.all([
         supabase.from("subscription_plans")
             .select("id, code, name, monthly_price_usd, iva_included, included_qualified_leads, extra_lead_price_usd, included_whatsapp_messages, extra_whatsapp_message_price_usd, support_level, features, is_popular, display_order, annual_discount_percent, annual_price_usd")
             .eq("is_active", true)
             .order("display_order", { ascending: true }),
-        getActiveTerms(supabase, "simplialeads-mvp"),
+        getActiveTerms(supabase, resolveCheckoutTermsCode(cleanText(discountRow?.code))),
         getSettings(supabase, ["onboarding_fee_options", "iva_rate", "annual_plan_settings", "active_payment_provider", "payment_bank_account_public"]),
         getActiveBankAccounts(supabase),
-        resolveActiveDiscount(supabase, discountCode),
     ]);
     if (plansError) throw new Error(plansError.message);
     const fallbackBankAccount = settings.get("payment_bank_account_public") ?? null;
@@ -1037,6 +1050,7 @@ const getCheckoutCatalog = async (supabase: SupabaseClient, discountCode = "") =
                 onboardingFeeOptionCode: cleanText(discountRow.onboarding_fee_option_code) || null,
                 recurringPlanDiscountPercent: asNumber(discountRow.recurring_plan_discount_percent),
                 planLeadsOverrides: (discountRow.plan_leads_overrides ?? null) as Record<string, number> | null,
+                onboardingFeeOverrides: (discountRow.onboarding_fee_overrides ?? null) as Record<string, number> | null,
             }
             : null,
     };
@@ -1115,19 +1129,37 @@ const createCheckoutIntent = async (
     const listOnboardingAmount = asNumber(fee.amount_usd);
 
     let discount: UnknownRecord | null = null;
+    // Mapa {fee_option_code: monto_por_cuota}: cuando está presente y no vacío, SOLO
+    // esos códigos son elegibles para este descuento (reemplaza, por código, al viejo
+    // onboarding_fee_option_code que sólo podía forzar UNA modalidad). FUNDADOR15 y
+    // FUNDADOR100 lo usan para ofrecer single Y two_payments con sus propios montos
+    // ($300 / $150 por cuota) en vez de forzar una sola a $300.
+    let feeOverrides: Record<string, number> | null = null;
     if (discountCode) {
         discount = await resolveActiveDiscount(supabase, discountCode);
         if (!discount) throw new Error("El descuento no existe, no está activo o agotó sus usos.");
-        const requiredFeeCode = cleanText(discount.onboarding_fee_option_code);
-        if (requiredFeeCode && cleanText(fee.code) !== requiredFeeCode) {
-            throw new Error("Este código promocional requiere la modalidad de onboarding indicada en la oferta.");
+        feeOverrides = discount.onboarding_fee_overrides && typeof discount.onboarding_fee_overrides === "object"
+            ? discount.onboarding_fee_overrides as Record<string, number>
+            : null;
+        if (feeOverrides && Object.keys(feeOverrides).length > 0) {
+            if (!Object.prototype.hasOwnProperty.call(feeOverrides, cleanText(fee.code))) {
+                throw new Error("Este código promocional solo admite las modalidades de onboarding de la oferta.");
+            }
+        } else {
+            const requiredFeeCode = cleanText(discount.onboarding_fee_option_code);
+            if (requiredFeeCode && cleanText(fee.code) !== requiredFeeCode) {
+                throw new Error("Este código promocional requiere la modalidad de onboarding indicada en la oferta.");
+            }
         }
     }
 
     const recurringPlanDiscountPercent = Math.min(100, Math.max(0, asNumber(discount?.recurring_plan_discount_percent)));
     const recurringDiscountAmount = money(listSubscriptionAmount * recurringPlanDiscountPercent / 100);
     const subscriptionAmount = money(listSubscriptionAmount - recurringDiscountAmount);
-    const onboardingPriceOverride = discount?.onboarding_price_usd;
+    const feeOverrideForCode = feeOverrides && Object.prototype.hasOwnProperty.call(feeOverrides, cleanText(fee.code))
+        ? asNumber(feeOverrides[cleanText(fee.code)])
+        : undefined;
+    const onboardingPriceOverride = feeOverrideForCode !== undefined ? feeOverrideForCode : discount?.onboarding_price_usd;
     const onboardingAmount = onboardingPriceOverride === null || onboardingPriceOverride === undefined
         ? listOnboardingAmount
         : money(Math.max(0, Math.min(listOnboardingAmount, asNumber(onboardingPriceOverride))));
@@ -1168,7 +1200,10 @@ const createCheckoutIntent = async (
             plan_name_snapshot: cleanText((plan as UnknownRecord).name),
             billing_cycle: billingCycle,
             onboarding_fee_option_code: cleanText(fee.code),
-            onboarding_fee_snapshot: toJson(fee),
+            // amount_usd del monto realmente cobrado (puede venir de feeOverrides), no
+            // del precio de lista: un admin que lea esta fila cruda debe ver $150/$300,
+            // no el $450/$800 de billing_settings, cuando hay un override aplicado.
+            onboarding_fee_snapshot: toJson({ ...fee, amount_usd: onboardingAmount }),
             discount_id: discount ? cleanText(discount.id) || null : null,
             discount_snapshot: toJson(discount ? {
                 code: discount.code,
@@ -1270,7 +1305,11 @@ const acceptTerms = async (supabase: SupabaseClient, req: Request, body: Unknown
     const termsDocumentId = cleanText(body.termsDocumentId);
     if (!token || !termsDocumentId) throw new Error("token y termsDocumentId son obligatorios.");
     const checkout = await findCheckoutByToken(supabase, token);
-    const activeTerms = await getActiveTerms(supabase, "simplialeads-mvp");
+    // El mismo código que fijó discount_snapshot al crear el checkout (no la URL
+    // actual): así acceptTerms valida siempre contra el documento que el catalog le
+    // mostró a ESTE checkout, aunque el cliente haya recargado /checkout sin ?discount.
+    const checkoutDiscountCode = cleanText((checkout.discount_snapshot as UnknownRecord | null)?.code);
+    const activeTerms = await getActiveTerms(supabase, resolveCheckoutTermsCode(checkoutDiscountCode));
     if (cleanText(activeTerms.id) !== termsDocumentId) {
         throw new Error("La versión legal aceptada ya no está vigente. Recarga el checkout.");
     }
