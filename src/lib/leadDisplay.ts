@@ -383,14 +383,29 @@ export const getLeadChannelName = (lead: LeadDisplayInput, inbox?: InboxDisplayI
 export const getLeadInboxName = (lead: LeadDisplayInput, inbox?: InboxDisplayInput | null) =>
     cleanText(inbox?.name || lead?.channel);
 
+// `normalize` solo baja a minúsculas y quita acentos: los separadores siguen ahí, así
+// que "source_url" no coincidiría con el token "source url". Se aplanan aparte para
+// que las listas de abajo se lean como lo que son.
+const normalizeAttributeKey = (key: string) => normalize(key).replace(/[^a-z0-9]+/g, " ").trim();
+
+// Solo claves que de verdad significan "el perfil de esta persona". Antes esta lista
+// incluía "url", "link", "source" y "refer", y por eso la columna URL terminaba
+// abriendo el `referer` del widget — la página donde el visitante tenía el chat
+// embebido (en producción: páginas de prueba de CodePen ya muertas, de ahí el
+// "no available server"). Esa página dice de dónde vino, no cómo contactarlo.
 const shouldInspectUrlKey = (key: string) => {
-    const normalized = normalize(key);
-    return ["url", "link", "profile", "perfil", "source", "refer", "redirect", "social", "instagram", "facebook", "messenger"].some(token => normalized.includes(token));
+    const normalized = normalizeAttributeKey(key);
+    return ["perfil", "profile", "social", "instagram", "facebook", "messenger", "tiktok", "telegram", "whatsapp"]
+        .some(token => normalized.includes(token));
 };
 
+// Procedencia de navegación y multimedia: nunca son la URL del lead.
 const shouldSkipUrlKey = (key: string) => {
-    const normalized = normalize(key);
-    return ["avatar", "thumbnail", "image", "photo", "picture"].some(token => normalized.includes(token));
+    const normalized = normalizeAttributeKey(key);
+    return [
+        "avatar", "thumbnail", "image", "photo", "picture",
+        "refer", "source url", "initiated", "browser", "current page", "landing",
+    ].some(token => normalized.includes(token));
 };
 
 const normalizeUrl = (value: unknown) => {
@@ -515,11 +530,10 @@ export const getLeadExternalUrl = (lead: LeadDisplayInput, channelOverride = "")
         raw_payload: asRecord(lead?.raw_payload)
     };
 
-    // 1. Try to find an explicit URL already in the data
-    const explicitUrl = findExternalUrl(searchable);
-    if (explicitUrl) return explicitUrl;
-
-    // 2. Constructed URLs based on channel
+    // El canal manda. Antes esto estaba al revés —primero "busca cualquier URL en el
+    // payload", después el enlace del canal— y cualquier URL suelta (típicamente el
+    // `referer` del widget) le ganaba al wa.me/t.me/perfil del lead. La columna significa
+    // "cómo abro a esta persona en su canal", así que se construye eso primero.
     if (channelHint.includes("telegram")) {
         const telegramHandle =
             normalizeTelegramHandle(sender.identifier) ||
@@ -552,5 +566,14 @@ export const getLeadExternalUrl = (lead: LeadDisplayInput, channelOverride = "")
         if (fbId) return constructSocialUrl("facebook", fbId);
     }
 
-    return "";
+    // El sitio web (widget) no tiene perfil que abrir: el visitante es anónimo y lo único
+    // parecido a una URL que trae su conversación es el `referer`, o sea la página donde
+    // estaba navegando. Se devuelve vacío a propósito y la tabla muestra "Sin URL".
+    if (["widget", "website", "web chat", "webchat", "sitio web", "pagina web"].some(token => channelHint.includes(token))) {
+        return "";
+    }
+
+    // Último recurso para los canales sin enlace propio: una URL de perfil que ya venga
+    // en los datos (p. ej. la columna "perfil" de una importación de Excel).
+    return findExternalUrl(searchable);
 };
