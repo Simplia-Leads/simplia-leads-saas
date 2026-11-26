@@ -4,7 +4,8 @@
 |---|---|---|
 | `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.1.md` | **Documento controlado**: los Términos y Condiciones de Uso y Contratación que el cliente acepta en el checkout. Es la fuente de la que se genera la migración que los publica. v1.1 agrega a la sección 16 la permanencia mínima de 3 meses de facturación pagados, aplicable a todos los planes | 🟢 vigente desde 2026-11-09 |
 | `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.0.md` | Versión anterior, **archivada** (`status='archived'` en `terms_documents`) — se conserva porque `legal_acceptances`/`terms_acceptances` de clientes que aceptaron antes del 2026-11-09 apuntan a esta versión exacta | 🔵 archivada desde 2026-11-09 |
-| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.2.md` | **Documento controlado independiente** (`code='simplialeads-fundador100'`, no archiva ni reemplaza al general): variante específica para quien contrata con el código de descuento FUNDADOR100 — sin permanencia mínima, 100 SQLs incluidos, dos modalidades de pago de onboarding. Ver `docs/admin/CODIGOS_DESCUENTO_INTERNOS.md` | 🟢 vigente desde 2026-11-26 |
+| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.3.md` | **Documento controlado independiente** (`code='simplialeads-fundador100'`, no archiva ni reemplaza al general): variante específica para quien contrata con el código de descuento FUNDADOR100 — sin permanencia mínima, 100 SQLs incluidos, onboarding en 2 cuotas de $150+IVA. Ver `docs/admin/CODIGOS_DESCUENTO_INTERNOS.md` | 🟢 vigente desde 2026-11-26 |
+| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.2.md` | Versión anterior del mismo `code`, **archivada**: describía el onboarding como dos modalidades a elección (pago único o 2 cuotas); v1.3 corrige ese párrafo para que diga siempre 2 cuotas | 🔵 archivada desde 2026-11-26 |
 
 ## Cómo llega cada `.md` a la aplicación
 
@@ -68,7 +69,7 @@ nunca archiva al otro: son contratos independientes que coexisten `active` a la 
 | Superficie | Documento | Código |
 |---|---|---|
 | `/checkout` paso 3 (casilla + modal "Leer términos"), checkout sin `?discount=FUNDADOR100` | SL-LEGAL-001 v1.1 | `simplialeads-mvp` |
-| `/checkout?discount=FUNDADOR100` paso 3 | SL-LEGAL-001 v1.2 (Programa FUNDADOR100) | `simplialeads-fundador100` |
+| `/checkout?discount=FUNDADOR100` paso 3 | SL-LEGAL-001 v1.3 (Programa FUNDADOR100) | `simplialeads-fundador100` |
 | `/terminos` (URL pública; la exige PayPhone para la tokenización) | SL-LEGAL-001 v1.1 | `simplialeads-mvp` |
 | `/register` (prueba gratuita) | Términos de la prueba v1.2, que **enlazan** a SL-LEGAL-001 | `SL-LEGAL-TRIAL` |
 | `/login` | enlace a `/terminos` | — |

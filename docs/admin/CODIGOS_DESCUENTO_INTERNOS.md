@@ -1,6 +1,6 @@
 # Códigos de descuento internos: SIMPLIA100, PRODESEG4 y FUNDADOR100
 
-**Versión 1.3, 2026-11-26.** Migraciones `20261026150000_recurring_discounts_gross_net.sql`, `20261026170000_remove_organization_discount.sql`, `20261125120000_fundador100_discount.sql`, `20261125130000_fundador100_match_fundador15.sql`, `20261126120000_terms_document_fundador100_v1_2.sql` y `20261126130000_onboarding_fee_overrides.sql`.
+**Versión 1.4, 2026-11-26.** Migraciones `20261026150000_recurring_discounts_gross_net.sql`, `20261026170000_remove_organization_discount.sql`, `20261125120000_fundador100_discount.sql`, `20261125130000_fundador100_match_fundador15.sql`, `20261126120000_terms_document_fundador100_v1_2.sql`, `20261126130000_onboarding_fee_overrides.sql` y `20261126140000_terms_document_fundador100_v1_3.sql`.
 
 ## Para qué existen
 
@@ -27,11 +27,15 @@ Espejo TS en `src/domain/billing/checkoutPricing.ts` (`CheckoutDiscount.onboardi
 
 ### Contrato propio de FUNDADOR100 (2026-11-26)
 
-FUNDADOR100 es el único código con su **propio documento de Términos y Condiciones**, independiente del contrato general: `public.terms_documents.code = 'simplialeads-fundador100'`, fuente controlada `docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.2.md`, generado (nunca a mano) con `node scripts/legal/build-terms-migration.mjs`, que ahora itera `TERMS_DOCUMENTS` (`scripts/legal/terms-source.mjs`) y regenera **ambos** documentos (el general y el de FUNDADOR100) en una sola corrida. `tests/features/termsDocumentParity.test.mjs` corre las mismas comprobaciones sobre los dos.
+FUNDADOR100 es el único código con su **propio documento de Términos y Condiciones**, independiente del contrato general: `public.terms_documents.code = 'simplialeads-fundador100'`, fuente controlada `docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.3.md` (v1.2 queda archivada en el repo, nunca se borra), generado (nunca a mano) con `node scripts/legal/build-terms-migration.mjs`, que ahora itera `TERMS_DOCUMENTS` (`scripts/legal/terms-source.mjs`) y regenera **ambos** documentos (el general y el de FUNDADOR100) en una sola corrida. `tests/features/termsDocumentParity.test.mjs` corre las mismas comprobaciones sobre los dos.
 
 `payments-onboarding-api` elige cuál mostrar/aceptar con `resolveCheckoutTermsCode(discountCode)`: si el código resuelto para ese checkout es exactamente `FUNDADOR100`, usa `simplialeads-fundador100`; cualquier otro caso (incluido FUNDADOR15) usa `simplialeads-mvp`. `getCheckoutCatalog` lo resuelve con el `?discount=` de la URL; `acceptTerms` lo vuelve a resolver con `checkout_intents.discount_snapshot.code` (el código que quedó fijado al crear ESE checkout), nunca con la URL actual, para que ambos siempre coincidan aunque el cliente recargue `/checkout` sin el parámetro.
 
-El contrato de FUNDADOR100 declara, entre otras cosas: mensualidad USD 126,65 IVA incluido (15 % permanente sobre $149), 100 SQLs incluidos por ciclo sin acumulación, SQL extra a USD 2,50, leads/usuarios/registro manual de ventas ilimitados, y **sin permanencia mínima** (mes a mes, cancela cuando quiera). El párrafo de pago inicial describe las dos modalidades de onboarding exactamente como las cobra el sistema (no como venía en el borrador original en .docx, que mezclaba la mensualidad con el onboarding en una sola cuota partida a la mitad): pago único → USD 471,65 con IVA de una sola vez (mes 1 + onboarding completo); dos cuotas → USD 299,15 con IVA ahora (mes 1 + 1ª cuota de onboarding) y USD 172,50 con IVA después, aparte (2ª cuota de onboarding).
+El contrato de FUNDADOR100 declara, entre otras cosas: mensualidad USD 126,65 IVA incluido (15 % permanente sobre $149), 100 SQLs incluidos por ciclo sin acumulación, SQL extra a USD 2,50, leads/usuarios/registro manual de ventas ilimitados, y **sin permanencia mínima** (mes a mes, cancela cuando quiera).
+
+**v1.3 (2026-11-26) corrigió el párrafo de pago de onboarding.** La v1.2 describía dos modalidades a elección del Cliente (pago único de $300+IVA o 2 cuotas de $150+IVA, igual que el checkout). El dueño del producto pidió que el contrato diga en cambio que el onboarding de FUNDADOR100 **siempre** se paga en 2 cuotas de $150+IVA cada una (sin mencionar la opción de un solo pago); la mensualidad se paga completa desde el primer ciclo. Es el único párrafo que cambió frente a v1.2.
+
+**⚠️ Inconsistencia conocida y aceptada a propósito:** el checkout **sigue ofreciendo ambas modalidades** de onboarding para FUNDADOR100 (`onboarding_fee_overrides = {"single": 300, "two_payments": 150}`, sin cambios — ver arriba). El contrato ya no menciona la opción de pago único, pero no se restringió el checkout porque así se decidió explícitamente (2026-11-26): solo se pidió corregir el texto legal, no el comportamiento. No lo "corrijas" sin que el dueño lo pida de nuevo.
 
 **Cómo da PAYPHONE1 exactamente $1,00** (migración `20261027120000_discount_payphone1.sql`):
 - el plan del primer periodo queda al 100 %;

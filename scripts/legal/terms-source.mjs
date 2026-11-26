@@ -129,10 +129,10 @@ export const TERMS_DOCUMENTS = [
     },
     {
         key: "fundador100",
-        sourcePath: repoPath("docs", "legal", "SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.2.md"),
-        migrationPath: repoPath("supabase", "migrations", "20261126120000_terms_document_fundador100_v1_2.sql"),
+        sourcePath: repoPath("docs", "legal", "SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.3.md"),
+        migrationPath: repoPath("supabase", "migrations", "20261126140000_terms_document_fundador100_v1_3.sql"),
         code: "simplialeads-fundador100",
-        version: "1.2",
+        version: "1.3",
         title: "Términos y Condiciones de Uso y Contratación de SimpliaLeads — Programa FUNDADOR100",
         normalize: normalizeFundador100TermsSource,
         requiredClauses: [
@@ -146,35 +146,36 @@ export const TERMS_DOCUMENTS = [
         metadata: {
             document_code: "SL-LEGAL-001",
             requires_legal_approval: true,
-            source_file: "docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.2.md",
-            change_reason: "Terminos especificos del Programa FUNDADOR100: mensualidad con 15% permanente, 100 SQLs incluidos, sin permanencia minima, dos modalidades de pago de onboarding.",
+            supersedes: "1.2",
+            source_file: "docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.3.md",
+            change_reason: "Correccion del parrafo de pago de onboarding: el Programa FUNDADOR100 paga el onboarding SIEMPRE en 2 cuotas (no a eleccion), la mensualidad se paga completa desde el primer ciclo.",
         },
-        migrationHeaderComment: `-- SL-LEGAL-001 v1.2 (Programa FUNDADOR100) — Términos y Condiciones de Uso y
+        migrationHeaderComment: `-- SL-LEGAL-001 v1.3 (Programa FUNDADOR100) — Términos y Condiciones de Uso y
 -- Contratación de SimpliaLeads, variante específica para el código de descuento
 -- FUNDADOR100 (docs/admin/CODIGOS_DESCUENTO_INTERNOS.md).
 --
--- Documento NUEVO (code = 'simplialeads-fundador100'), independiente de
--- 'simplialeads-mvp': no reemplaza ni archiva el contrato general, porque
--- FUNDADOR15 y el resto de clientes siguen bajo SL-LEGAL-001 v1.1 con su
--- permanencia mínima de 3 meses. payments-onboarding-api elige cuál mostrar y
--- cuál validar en getCheckoutCatalog/acceptTerms según el código de descuento
--- resuelto para ese checkout (resolveCheckoutTermsCode).
+-- Reemplaza (archiva) la v1.2 del MISMO code ('simplialeads-fundador100'): corrige
+-- el párrafo de pago de onboarding. La v1.2 describía dos modalidades a elección del
+-- Cliente (pago único de $300+IVA o 2 cuotas de $150+IVA); el dueño del producto pidió
+-- que el contrato diga que el onboarding de FUNDADOR100 SIEMPRE se paga en 2 cuotas,
+-- sin mencionar la opción de un solo pago. El resto del documento no cambió (ver el
+-- diff contra la v1.2, un solo párrafo).
 --
--- Carve-outs frente al contrato general: mensualidad USD 126,65 IVA incluido
--- (15% permanente), 100 SQLs incluidos por ciclo sin acumulación, SQL extra a
--- USD 2,50, leads/usuarios/registro manual de ventas ilimitados, sin
--- permanencia mínima (cancela cuando quiera, sección 16 reescrita para este
--- documento), y dos modalidades de pago de onboarding (USD 300 + IVA en un
--- solo pago, o dos cuotas de USD 150 + IVA cada una, cobradas por separado —
--- ver la sección "Condiciones específicas del Programa FUNDADOR100").
+-- ⚠️ Conocido y aceptado a propósito (decisión del dueño, 2026-11-26): el checkout
+-- SIGUE ofreciendo ambas modalidades de onboarding para FUNDADOR100 (billing_discounts
+-- .onboarding_fee_overrides = {"single": 300, "two_payments": 150}, sin cambios) — el
+-- contrato ya no menciona la de pago único, pero el checkout no se restringió a
+-- propósito. No "corrijas" esto sin que el dueño lo pida: ya se preguntó explícitamente
+-- y se eligió dejar el checkout como estaba.
+--
+-- Documento independiente de 'simplialeads-mvp': no reemplaza ni archiva el contrato
+-- general. FUNDADOR15 y el resto de clientes siguen bajo SL-LEGAL-001 v1.1 con su
+-- permanencia mínima de 3 meses. payments-onboarding-api elige cuál mostrar y cuál
+-- validar en getCheckoutCatalog/acceptTerms según el código de descuento resuelto para
+-- ese checkout (resolveCheckoutTermsCode).
 --
 -- El texto NO se escribe a mano en esta migración: se genera desde el documento
 -- controlado del repositorio con \`node scripts/legal/build-terms-migration.mjs\`.
--- Fuente original: Terminos_y_Condiciones_SimpliaLeads_FUNDADOR100.docx, convertido
--- con \`pandoc --wrap=none\` y editado solo en el párrafo de modalidades de pago de
--- onboarding, para que el contrato describa exactamente cómo cobra el checkout
--- (dos cuotas de SOLO el onboarding, cobradas aparte de las mensualidades — no el
--- modelo de "mes 1 + onboarding completo partido en 2" que traía el borrador).
 `,
     },
 ];
