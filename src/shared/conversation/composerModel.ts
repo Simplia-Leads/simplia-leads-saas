@@ -1,5 +1,5 @@
 import type { NormalizedMessageTiming } from "@/domain/conversation";
-import { getAttrs, getConversationMessageRole, toUnixSeconds } from "@/lib/leadDisplay";
+import { getAttrs, getContactAttrs, getConversationMessageRole, toUnixSeconds } from "@/lib/leadDisplay";
 
 // Puente entre las mil formas en que un mensaje llega (API viva de Chatwoot con
 // `created_at` en unix segundos, archivo histórico de Supabase con
@@ -24,8 +24,19 @@ export const AGENT_HANDOFF_ATTRIBUTE_KEY = "agente";
 
 // Chatwoot devuelve los checkbox como boolean, pero el snapshot histórico y
 // algunos payloads los traen como "true"/"1". Se normaliza sin confiar en el tipo.
+//
+// Manda SIEMPRE el valor del contacto, que es el que escribe el toggle y el único
+// que evalúa el IF "Agent?" de n8n. No se usa getAttrs() a secas porque mezcla las
+// tres fuentes dando precedencia a la conversación, y ahí `agente` significa otra
+// cosa: cw.save_manual_sale_v2 guarda en conversation_custom_attributes el NOMBRE
+// del responsable de la venta ("Carlos Asesor"), que taparía el booleano real.
+// El getAttrs() de respaldo cubre los snapshots viejos, aplanados en una sola
+// columna, donde el contacto no trae la clave.
 export const isAgentHandoffEnabled = (lead: unknown): boolean => {
-    const value = getAttrs(lead)?.[AGENT_HANDOFF_ATTRIBUTE_KEY];
+    const contactAttrs = getContactAttrs(lead as never) || {};
+    const value = AGENT_HANDOFF_ATTRIBUTE_KEY in contactAttrs
+        ? contactAttrs[AGENT_HANDOFF_ATTRIBUTE_KEY]
+        : getAttrs(lead)?.[AGENT_HANDOFF_ATTRIBUTE_KEY];
     if (typeof value === "boolean") return value;
     const text = String(value ?? "").trim().toLowerCase();
     return text === "true" || text === "1" || text === "si" || text === "sí";

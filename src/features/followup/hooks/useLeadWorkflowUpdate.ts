@@ -9,6 +9,7 @@ import type { UnknownRecord } from "@/domain/common/types";
 import { useAuth } from "@/context/useAuth";
 import {
     buildLeadWorkflowAttributeState,
+    buildPatchedConversationAttributes,
     type LeadWorkflowLead,
 } from "../model/leadWorkflowModel";
 
@@ -138,10 +139,20 @@ export const useLeadWorkflowUpdate = ({
             throw new Error("No se pudo obtener el estado final del lead.");
         }
 
+        // replaceConversation() MERGEA este objeto sobre el registro que ya está en el
+        // estado, así que qué fuentes de atributos hay que parchear se decide sobre la
+        // unión de los dos: el refetch vivo de Chatwoot no trae las columnas separadas
+        // del snapshot, y el snapshot no trae meta.sender. Si se mira solo uno, la copia
+        // vieja de la otra fuente sobrevive al merge y vuelve a ganar en la lectura.
+        const attributePatch = buildPatchedConversationAttributes(
+            { ...(lead as unknown as UnknownRecord), ...(freshConversation as unknown as UnknownRecord) } as unknown as LeadWorkflowLead,
+            { nextContactAttrs, nextConversationAttrs, nextResolvedAttrs },
+        );
+
         await replaceConversation({
             ...freshConversation,
-            custom_attributes: nextResolvedAttrs,
-        });
+            ...attributePatch,
+        } as MinifiedConversation);
 
         toast.success(successMessage);
 

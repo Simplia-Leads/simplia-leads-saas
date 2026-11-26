@@ -1,7 +1,7 @@
 import { config } from "@/config";
 import type { ConversationMessage, Inbox, LeadLike } from "@/domain/lead";
 import { asRecord } from "@/domain/common/types";
-import { resolveLeadAttributes } from "@/domain/lead";
+import { getContactCustomAttributes, resolveLeadAttributes } from "@/domain/lead";
 import {
     getChatwootAccountId as getCurrentOrgChatwootAccountId,
     getChatwootBaseUrl,
@@ -50,6 +50,15 @@ export const money = (value: number) =>
     new Intl.NumberFormat("es-US", { style: "currency", currency: "USD" }).format(value);
 
 export const getAttrs = resolveLeadAttributes;
+
+// Atributos del CONTACTO sin mezclarlos con los de la conversación. Hace falta
+// porque hay claves que significan cosas distintas en cada nivel: `agente` es el
+// checkbox del traspaso humano cuando vive en el contacto (es el que evalúa el IF
+// "Agent?" de n8n), pero en la conversación guarda el NOMBRE del responsable
+// cuando la venta se registró a mano (cw.save_manual_sale_v2). getAttrs() mezcla
+// las tres fuentes dando precedencia a la conversación, así que para esa clave
+// devuelve el dato equivocado.
+export const getContactAttrs = getContactCustomAttributes;
 
 export const getLeadName = (lead: LeadDisplayInput) => {
     const attrs = getAttrs(lead);

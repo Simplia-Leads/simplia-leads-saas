@@ -1,5 +1,5 @@
 import type { MinifiedConversation } from "../../../services/StorageService";
-import type { UnknownRecord } from "../../../domain/common/types";
+import { type UnknownRecord, isRecord } from "../../../domain/common/types";
 import { getContactCustomAttributes, getConversationCustomAttributes } from "../../../domain/lead";
 
 export type LeadWorkflowLead = Partial<MinifiedConversation> & {
@@ -64,4 +64,57 @@ export const buildLeadWorkflowAttributeState = (
         nextConversationAttrs,
         nextResolvedAttrs,
     };
+};
+
+export type PatchedConversationAttributes = {
+    custom_attributes: UnknownRecord;
+    resolved_custom_attributes?: UnknownRecord;
+    contact_custom_attributes?: UnknownRecord;
+    conversation_custom_attributes?: UnknownRecord;
+    meta?: UnknownRecord;
+};
+
+/**
+ * resolveLeadAttributes() lee TRES fuentes con precedencia
+ * snapshot < contacto < conversación. Escribir de vuelta solo `custom_attributes`
+ * —la de MENOR precedencia— dejaba que la copia vieja de
+ * `contact_custom_attributes` (o de `meta.sender.custom_attributes`, en los leads
+ * que vienen vivos de Chatwoot) ganara en la lectura: el guardado en Chatwoot era
+ * correcto, pero el panel seguía pintando el valor de ANTES del click. Era la causa
+ * real de que el checkbox de seguimiento manual mostrara lo contrario del toast.
+ *
+ * Se parchea cada fuente que el lead YA traía, y ninguna que no traía: inventar una
+ * columna separada donde no la había cambiaría de rama dentro del propio resolver.
+ */
+export const buildPatchedConversationAttributes = (
+    lead: LeadWorkflowLead,
+    state: Pick<LeadWorkflowAttributeState, "nextContactAttrs" | "nextConversationAttrs" | "nextResolvedAttrs">,
+): PatchedConversationAttributes => {
+    const patch: PatchedConversationAttributes = {
+        custom_attributes: state.nextResolvedAttrs,
+    };
+
+    if (isRecord(lead?.resolved_custom_attributes)) {
+        patch.resolved_custom_attributes = state.nextResolvedAttrs;
+    }
+
+    if (isRecord(lead?.contact_custom_attributes)) {
+        patch.contact_custom_attributes = state.nextContactAttrs;
+    }
+
+    if (isRecord(lead?.conversation_custom_attributes)) {
+        patch.conversation_custom_attributes = state.nextConversationAttrs;
+    }
+
+    if (isRecord(lead?.meta?.sender)) {
+        patch.meta = {
+            ...(lead.meta as UnknownRecord),
+            sender: {
+                ...(lead.meta?.sender as UnknownRecord),
+                custom_attributes: state.nextContactAttrs,
+            },
+        };
+    }
+
+    return patch;
 };

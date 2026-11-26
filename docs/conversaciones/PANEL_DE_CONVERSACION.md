@@ -97,6 +97,39 @@ nunca vuelva a tapar una pestaña que ya mostró contenido.
    en `LeadScoringLayer.tsx` (`liveViewingLead`) y `LeadActionQueue.tsx` (`liveHistoryLead`), y son
    esos los que se pasan a los diálogos, no el snapshot crudo del hook.
 
+**La causa de fondo: el write-back escribía en la fuente de MENOR precedencia (2026-11-26).** Los dos
+arreglos de arriba eran reales, pero no eran la causa del síntoma principal: el toast decía "activado"
+y el checkbox seguía apagado (y al revés). `resolveLeadAttributes()`
+(`src/domain/lead/leadAttributes.ts`) resuelve los atributos de un lead mezclando **tres** fuentes con
+precedencia `snapshot < contacto < conversación`:
+
+| Fuente | De dónde sale |
+| --- | --- |
+| snapshot | `resolved_custom_attributes` ?? `custom_attributes` |
+| contacto | `contact_custom_attributes` ?? `meta.sender.custom_attributes` |
+| conversación | `conversation_custom_attributes` ?? (en leads vivos) `custom_attributes` |
+
+`applyLeadWorkflowUpdate` guardaba el resultado con `replaceConversation({ ...fresh, custom_attributes:
+nextResolvedAttrs })`: **solo la fuente de menor precedencia**. La copia vieja del contacto seguía ahí
+y volvía a ganar en la siguiente lectura, así que el panel pintaba el valor de ANTES del click — pasara
+lo que pasara con el refetch o con el snapshot del hook. Arreglado con
+`buildPatchedConversationAttributes()` (`leadWorkflowModel.ts`), que parchea **cada fuente que el lead
+ya traía** (y ninguna que no traía, para no cambiar de rama dentro del resolver).
+
+**Y una trampa más, de la misma familia:** `agente` significa cosas distintas según el nivel. En el
+**contacto** es el checkbox del traspaso humano (el que evalúa el IF `Agent?` de n8n); en la
+**conversación** es el **nombre del responsable** cuando la venta se registró a mano — `cw.save_manual_sale_v2`
+guarda ahí `'agente', responsable` (p. ej. `"Carlos Asesor"`). Como la conversación tiene MÁS
+precedencia que el contacto, ese nombre tapaba el booleano real. Por eso `isAgentHandoffEnabled()`
+(`composerModel.ts`) ya no usa `getAttrs()` a secas: lee primero el valor del **contacto**
+(`getContactAttrs()`, expuesto en `lib/leadDisplay.ts`) y solo cae a la mezcla cuando el contacto no
+trae la clave, que es el caso de los snapshots viejos aplanados en una sola columna.
+
+Regresión cubierta en `tests/features/agentHandoffState.test.mjs`: recorre las tres formas reales de
+lead (vivo de Chatwoot, snapshot `_v2` con columnas separadas, snapshot viejo aplanado), comprueba el
+round-trip activar/desactivar en cada una y fija el caso de la venta manual. **Se verificó que el test
+falla contra el código anterior** antes de darlo por bueno.
+
 Lo único nuevo es que el negocio ahora puede marcarlo y desmarcarlo desde el producto. **Cero cambios
 en n8n.** Ver `N8N_WORKFLOW.md §18` para la condición exacta y por qué ese nodo no se debe borrar.
 
