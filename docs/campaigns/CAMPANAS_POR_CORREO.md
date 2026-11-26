@@ -1,7 +1,7 @@
 # Campañas por correo (desde el buzón del negocio)
 
-**Versión:** 1.2
-**Fecha:** 2026-11-24
+**Versión:** 1.3
+**Fecha:** 2026-11-25
 **Estado:** **En producción desde el 2026-11-23** (migración, secreto, funciones y frontend; §10). **Falta la QA en vivo**, que hará el dueño en Prodeseg Test.
 
 ## Control del documento
@@ -11,6 +11,7 @@
 | 1.0 | 2026-11-20 | Primera versión: campañas por correo desde el Gmail o Microsoft 365 del negocio, plantillas por bloques con vista previa, audiencia desde el dashboard o Excel, cupo diario con calentamiento, baja en un clic y pausa automática si la conexión falla. Migración `20261120120000`. |
 | 1.1 | 2026-11-23 | Desplegado: migración ensayada con `rollback` y aplicada, tipos regenerados (solo cambió el orden de una relación), secreto creado y las cinco funciones desplegadas (§10). Estado inicial de los negocios de prueba en §10. |
 | 1.2 | 2026-11-24 | El correo pasa a ser un módulo propio de `/campanas`, «Correo», con las subpestañas «Campañas» y «Plantillas». Las ocho pestañas en una sola fila se montaban unas sobre otras. Los valores de `?tab=` no cambiaron. |
+| 1.3 | 2026-11-25 | Nota en §2: por qué este módulo no puede migrar a los servidores MCP de Google (el toolset de Gmail MCP no tiene herramienta de envío y no admite encabezados, así que no hay forma de poner `List-Unsubscribe`), y que el techo real del módulo es el cupo del buzón, no la cuota de la API. Ver [`MANDATO_MCP_GOOGLE_WORKSPACE_2027.md`](../integraciones/MANDATO_MCP_GOOGLE_WORKSPACE_2027.md). |
 
 ## 1. Qué es y quién envía
 
@@ -39,6 +40,8 @@
 Un negocio que necesite más volumen sube de plan con Google o Microsoft.
 
 ## 2. Límites y costo
+
+> **Por qué esto no puede ir por los servidores MCP de Google** (mandato del 1-feb-2027, [análisis](../integraciones/MANDATO_MCP_GOOGLE_WORKSPACE_2027.md)): el toolset de Gmail MCP **no tiene herramienta de envío** — solo `create_draft` — y acepta únicamente campos estructurados, sin MIME crudo ni encabezados personalizados, así que no hay forma de poner `List-Unsubscribe` ni `List-Unsubscribe-Post`. Sin ellos no sale ningún correo, por diseño (§7). Además su cupo Standard es de 5.000 solicitudes/día, por debajo de lo que permite REST. **El techo real de este módulo nunca fue la cuota de la API sino el buzón** (los cupos de abajo): la cuota REST de Gmail son 80 millones de unidades/día por proyecto, unos 800.000 envíos, que el límite del buzón agota unas 400 veces antes.
 
 Investigado el 2026-11-20. El cupo de SimpliaLeads queda **por debajo** del tope del proveedor porque **ese mismo buzón envía las confirmaciones del asistente**: si el proveedor lo bloquea, también se caen las citas. Todos los números viven en `billing_settings.campaign_limits.email` (datos, no código) y se editan sin desplegar.
 

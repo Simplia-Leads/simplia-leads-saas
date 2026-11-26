@@ -2,6 +2,8 @@
 
 > Versión simple para el cliente: `docs/onboarding-cliente/guias-simples-integraciones/GUIA_GMAIL.html` y `GUIA_OUTLOOK.html`.
 
+> **Mandato MCP de Google (1-feb-2027):** no afecta a este módulo y no hay que migrar nada. Google exige que los agentes usen sus servidores MCP, pero su servidor de Gmail **no tiene herramienta de envío** (solo crea borradores) y ambos servidores siguen en Developer Preview. La sanción declarada es quedar en las cuotas del Standard Tier, donde ya estamos y muy por debajo. **Microsoft 365 no tiene mandato equivalente**, así que es la cobertura si Google endurece. Análisis completo y revisión fijada para enero de 2027: [`MANDATO_MCP_GOOGLE_WORKSPACE_2027.md`](MANDATO_MCP_GOOGLE_WORKSPACE_2027.md).
+
 ## Alcance
 
 SimpliaLeads permite que cada negocio conecte Google y/o Microsoft 365 para las superficies que usa el bot:
