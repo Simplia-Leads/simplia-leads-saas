@@ -37,6 +37,9 @@ const Team = () => {
     const [success, setSuccess] = useState('');
 
     const [inviteEmail, setInviteEmail] = useState('');
+    // El nombre lo escribe quien invita: es el unico que sabe como se llama la persona, y sin el las
+    // pastillas de asesor de Seguimiento y Conversaciones muestran el correo entero.
+    const [inviteName, setInviteName] = useState('');
     const [inviteRole, setInviteRole] = useState('operator');
     const [inviting, setInviting] = useState(false);
 
@@ -74,9 +77,10 @@ const Team = () => {
         setSuccess('');
         setInviting(true);
         try {
-            await inviteTeamMember(inviteEmail.trim().toLowerCase(), inviteRole);
+            await inviteTeamMember(inviteEmail.trim().toLowerCase(), inviteRole, inviteName.trim());
             setSuccess(`Invitación enviada a ${inviteEmail}.`);
             setInviteEmail('');
+            setInviteName('');
             await load();
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo enviar la invitación.');
@@ -196,6 +200,18 @@ const Team = () => {
                         )}
                         <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-3">
                             <div className="flex-1 space-y-1">
+                                <Label htmlFor="inviteName" className="sr-only">Nombre</Label>
+                                <Input
+                                    id="inviteName"
+                                    placeholder="Nombre (ej. Lukas)"
+                                    value={inviteName}
+                                    onChange={(e) => setInviteName(e.target.value)}
+                                    disabled={inviting}
+                                    maxLength={120}
+                                    required
+                                />
+                            </div>
+                            <div className="flex-1 space-y-1">
                                 <Label htmlFor="inviteEmail" className="sr-only">Correo</Label>
                                 <Input
                                     id="inviteEmail"
@@ -274,7 +290,15 @@ const Team = () => {
                                         const editable = !isOwner && !isSelf && member.status === 'active';
                                         return (
                                             <TableRow key={member.user_id}>
-                                                <TableCell>{member.email}</TableCell>
+                                                <TableCell>
+                                                    {/* El nombre ya viajaba en OrganizationMember y no se
+                                                        pintaba. Es el que ven los demas en el selector de
+                                                        asesor, asi que aqui es donde se nota si falta. */}
+                                                    {member.displayName
+                                                        ? <span className="font-medium">{member.displayName}</span>
+                                                        : <span className="text-xs italic text-muted-foreground">Sin nombre</span>}
+                                                    <div className="text-xs text-muted-foreground">{member.email}</div>
+                                                </TableCell>
                                                 <TableCell>
                                                     {editable ? (
                                                         <Select

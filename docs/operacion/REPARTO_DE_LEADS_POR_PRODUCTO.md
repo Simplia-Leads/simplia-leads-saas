@@ -158,8 +158,9 @@ antes es lo que garantiza que el reparto no le devuelva sus propios leads.
   solo una deja permisos distintos según por dónde entre el usuario. Es un bug
   que ya existe para el fundador (`company_admin` vs `company_owner`) y que no
   conviene multiplicar.
-- **El filtro por asignación se aplica ANTES que el buscador.** Si se aplicara
-  después, un asesor podría llegar a un lead ajeno escribiendo su nombre.
+- **El filtro por asignación se aplica ANTES que el buscador.** No es una protección —desde
+  2026-11-27 un asesor puede cambiar de pastilla y ver los leads de otro a propósito— sino para que
+  nadie llegue a un lead ajeno *sin querer*, por escribir un nombre en el buscador.
 - **El `fold` de comparación está en TRES sitios** (dominio, espejo Deno, y el
   `jsCode` de n8n) y tiene que ser idéntico. Si divergen, el lead queda asignado
   a un producto que la cola no sabe filtrar, sin ningún error de por medio. Lo
@@ -171,11 +172,14 @@ antes es lo que garantiza que el reparto no le devuelva sus propios leads.
 - **Una respuesta «2» a secas no se detecta.** Sin saber qué pregunta del árbol
   estaba activa, un número no se mapea. Se recupera al confirmar la cita.
 - **Rendimiento Humano y Reportes siguen mostrando el total del negocio.** Se
-  decidió filtrar solo la Cola de Trabajo.
-- **La RLS de `cw.*` es ciega al rol.** El filtrado de la cola es de UI y de
-  `lead_assignments`; un operador con conocimientos técnicos podría leer las
-  conversaciones del resto desde el navegador. Cerrarlo es un cambio de RLS
-  aparte, deliberadamente fuera de alcance.
+  decidió filtrar solo la Cola de Trabajo. Calidad tampoco lleva el selector de asesor todavía (su
+  «Responsable» es texto libre, no enlazable con `auth.users`).
+- **La RLS de `cw.*` es ciega al rol, y eso ya es la política, no un agujero.** Cualquier miembro
+  activo puede leer las conversaciones del negocio; el selector de asesor lo hace explícito en vez de
+  aparentar lo contrario con un filtro de pantalla. Lo que da cuentas es el registro: toda acción
+  sobre un lead queda con su actor y con el dueño del lead en `organization_action_log`
+  (`PERFILES_DE_ASESOR_EN_LA_APP.md`). Lo que sigue pendiente de cerrar es la ESCRITURA de
+  `cw.conversation_label_events_v2`, que el cliente puede insertar y permitiría fabricar historial.
 - **Si el negocio renombra una ficha del catálogo**, la adscripción del asesor
   queda apuntando al nombre viejo. No se pierde en silencio: sale marcada como
   huérfana, en ámbar, en el diálogo de productos.

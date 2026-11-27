@@ -1,12 +1,14 @@
 import { supabase } from '@/lib/supabase';
 
 /**
- * Asignaciones de leads a asesores.
+ * Asignaciones de leads a asesores: de quién es cada lead.
  *
- * No hace falta filtrar por rol aquí: la RLS de `lead_assignments` ya devuelve a
- * cada uno su porción — un asesor solo ve las suyas, y owner/admin/project_admin
- * ven todas las del negocio. El filtro de la UI es para refinar, no para
- * proteger.
+ * Desde 2026-11-27 la RLS devuelve a cualquier miembro del negocio TODAS las asignaciones, no solo
+ * las suyas: el selector de asesor necesita saber de quién es cada lead, y un asesor puede atender el
+ * de otro quedando registrado. Las escrituras siguen siendo exclusivas de `service_role`.
+ *
+ * Antes este comentario decía que la RLS «devuelve a cada uno su porción»; de aquello solo sigue
+ * siendo cierto que el filtro de la UI es para refinar, no para proteger.
  */
 export interface LeadAssignment {
     conversationId: string;
@@ -14,18 +16,33 @@ export interface LeadAssignment {
     productValue: string | null;
 }
 
+/** PostgREST devuelve 1000 filas como máximo por petición y NO avisa de que recortó. */
+const PAGE_SIZE = 1000;
+
 export const listOpenLeadAssignments = async (organizationId: string): Promise<LeadAssignment[]> => {
-    const { data, error } = await supabase
-        .from('lead_assignments')
-        .select('conversation_id, assigned_user_id, product_value')
-        .eq('organization_id', organizationId)
-        .eq('status', 'open');
+    const rows: LeadAssignment[] = [];
 
-    if (error) throw new Error(error.message);
+    // Se pagina porque este mapa pasó de alimentar solo la cola de Seguimiento (unas decenas de
+    // leads) a decidir de quién es cada conversación del negocio. Sin esto, a partir de mil
+    // asignaciones el mapa quedaría incompleto en silencio y habría leads sin asesor en pantalla.
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+        const { data, error } = await supabase
+            .from('lead_assignments')
+            .select('conversation_id, assigned_user_id, product_value')
+            .eq('organization_id', organizationId)
+            .eq('status', 'open')
+            .order('conversation_id', { ascending: true })
+            .range(offset, offset + PAGE_SIZE - 1);
 
-    return (data || []).map((row) => ({
-        conversationId: String(row.conversation_id),
-        advisorUserId: row.assigned_user_id ? String(row.assigned_user_id) : null,
-        productValue: row.product_value ? String(row.product_value) : null,
-    }));
+        if (error) throw new Error(error.message);
+        const page = data || [];
+        rows.push(...page.map((row) => ({
+            conversationId: String(row.conversation_id),
+            advisorUserId: row.assigned_user_id ? String(row.assigned_user_id) : null,
+            productValue: row.product_value ? String(row.product_value) : null,
+        })));
+        if (page.length < PAGE_SIZE) break;
+    }
+
+    return rows;
 };

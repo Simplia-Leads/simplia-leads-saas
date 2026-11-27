@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useQueueAssignments } from '@/hooks/useQueueAssignments';
+import { AdvisorSwitcher } from '@/shared/ui/dashboard/AdvisorSwitcher';
+import { ADVISOR_SCOPE_ALL, ADVISOR_SCOPE_UNASSIGNED, isLeadInAdvisorScope } from '@/domain/followup/advisorScope';
 import { RefreshCw, DollarSign, CalendarDays, AlertTriangle } from 'lucide-react';
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
@@ -79,7 +82,7 @@ import {
     normalize
 } from '@/lib/leadDisplay';
 import { formatBusinessLabel } from '@/lib/displayCopy';
-import { getVisibleTabs } from '@/domain/auth/permissions';
+import { getVisibleTabs, isAdmin } from '@/domain/auth/permissions';
 import { ConversationComposer } from '@/shared/ui/conversation/ConversationComposer';
 import { LeadCardPanel } from '@/shared/ui/lead-card/LeadCardPanel';
 import { useLeadCard } from '@/hooks/useLeadCard';
@@ -112,11 +115,21 @@ const dayEndUnix = (date?: Date) => {
 
 const ConversationsLayer = () => {
     const location = useLocation();
-    const { planTier, role, organizationId } = useAuth();
+    const { planTier, role, organizationId, isAdminViewingAs } = useAuth();
+    // De quién son los leads que se están viendo. Un asesor entra en los suyos y puede cambiar; lo
+    // que haga sobre un lead ajeno queda registrado a su nombre.
+    const { assignmentByConversation, advisorOptions, defaultAdvisorFilter, currentUserId } = useQueueAssignments();
+    const [advisorFilter, setAdvisorFilter] = useState(ADVISOR_SCOPE_ALL);
+    useEffect(() => {
+        setAdvisorFilter(defaultAdvisorFilter);
+    }, [defaultAdvisorFilter]);
     // Escribir se habilita exactamente para los roles a los que ya se les
     // despliega esta pestaña — así el permiso no se puede desincronizar de la
     // navegación (hoy: platform_admin, company_owner, company_admin, project_admin).
     const canUseConversationPanel = getVisibleTabs(role).includes('chats');
+    // Registrar una venta manual escribe `monto_operacion` y alimenta Meta CAPI: es del negocio, no
+    // de quien atiende. Antes no tenía candado porque solo entraban administradores a esta pantalla.
+    const canManageLeadSales = isAdmin(role) || role === 'project_admin' || isAdminViewingAs;
     const {
         conversations,
         inboxes,
@@ -206,6 +219,10 @@ const ConversationsLayer = () => {
                 if (selectedInboxes.length > 0 && !selectedInboxes.includes(Number(lead.inbox_id))) return false;
                 return true;
             })
+            // De quién es el lead. Va ANTES de la búsqueda, igual que en la cola de Seguimiento: así
+            // nadie llega a un lead de otro asesor solo por escribir su nombre en el buscador sin
+            // haber cambiado de pastilla a propósito.
+            .filter((lead) => isLeadInAdvisorScope(assignmentByConversation.get(String(lead.id)), advisorFilter))
             .filter((lead) => {
                 if (!query) return true;
 
@@ -229,7 +246,8 @@ const ConversationsLayer = () => {
                 return haystack.includes(query);
             })
             .sort((a, b) => (b.timestamp || b.created_at || 0) - (a.timestamp || a.created_at || 0));
-    }, [conversations, globalFilters.startDate, globalFilters.endDate, selectedInboxes, search, getChannelName, getInbox]);
+    }, [conversations, globalFilters.startDate, globalFilters.endDate, selectedInboxes, search, getChannelName, getInbox,
+        assignmentByConversation, advisorFilter]);
 
     const windowedConversations = useMemo(
         () => buildWindowedListState(filteredConversations, page),
@@ -238,7 +256,7 @@ const ConversationsLayer = () => {
 
     useEffect(() => {
         setPage(1);
-    }, [search, globalFilters.startDate, globalFilters.endDate, selectedInboxKey]);
+    }, [search, globalFilters.startDate, globalFilters.endDate, selectedInboxKey, advisorFilter]);
 
     useEffect(() => {
         if (page !== windowedConversations.page) setPage(windowedConversations.page);
@@ -625,7 +643,10 @@ const ConversationsLayer = () => {
                         </div>
 
                         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                            <ManualSaleDialog onSuccess={() => refetchContext()} />
+                            {/* Registrar una venta manual mueve dinero y no tenía ningún candado de
+                                rol: con el asesor entrando aquí desde 2026-11-27, se restringe a
+                                quien administra el negocio. */}
+                            {canManageLeadSales && <ManualSaleDialog onSuccess={() => refetchContext()} />}
                             <Badge variant="outline" className="h-9 justify-center px-3">
                                 {dataSource === 'HYBRID' ? 'Datos en vivo + historial' : dataSource === 'API_ONLY' ? 'Datos en vivo' : 'Historial disponible'}
                             </Badge>
@@ -643,6 +664,14 @@ const ConversationsLayer = () => {
                             </div>
                         </div>
                     </div>
+
+                    <AdvisorSwitcher
+                        advisors={advisorOptions}
+                        value={advisorFilter}
+                        onChange={setAdvisorFilter}
+                        currentUserId={currentUserId}
+                        unassignedValue={ADVISOR_SCOPE_UNASSIGNED}
+                    />
                 </CardHeader>
 
                 <CardContent className="pt-6">

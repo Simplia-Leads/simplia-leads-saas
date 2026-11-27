@@ -248,6 +248,7 @@ serve(async (req) => {
         if (action === "invite") {
             const email = cleanText(body.email).toLowerCase();
             const role = cleanText(body.role) || "operator";
+            const displayName = cleanText(body.displayName).slice(0, 120);
 
             if (!email || !email.includes("@")) {
                 return jsonResponse({ ok: false, error: "Ingresa un correo válido." }, { status: 400 });
@@ -281,6 +282,10 @@ serve(async (req) => {
                         role,
                         status: "pending",
                         invited_by: profile.userId,
+                        // El nombre lo escribe quien invita, porque es el único que lo sabe. Sin esto
+                        // ningún miembro tenía nombre (los 14 de producción lo tenían vacío) y las
+                        // pastillas de asesor mostraban el correo entero en vez de «Lukas».
+                        metadata: displayName ? { display_name: displayName } : {},
                     },
                     { onConflict: "organization_id,email,status" },
                 );
@@ -292,6 +297,9 @@ serve(async (req) => {
                     invited_role: role,
                     invited_by: profile.userId,
                     business_name: businessName,
+                    // `handle_new_user()` ya lee `raw_user_meta_data->>'full_name'` al aceptar la
+                    // invitación: esta clave que faltaba es TODA la razón de que nadie tuviera nombre.
+                    ...(displayName ? { full_name: displayName } : {}),
                 },
                 redirectTo: cleanText(body.redirectTo) || undefined,
             });
@@ -333,6 +341,38 @@ serve(async (req) => {
         // actualizar solo una deja al usuario con permisos distintos según por
         // dónde entre, que es un bug ya existente para el fundador y que no
         // conviene multiplicar.
+        // Poner o corregir el nombre de alguien del equipo.
+        //
+        // Hace falta pasar por aquí porque `user_profiles` tiene RLS de «solo yo»: nadie puede
+        // escribir el nombre de otra persona desde el navegador. Es lo que hace que las pastillas de
+        // asesor digan «Lukas» en vez de su correo.
+        if (action === "set_member_display_name") {
+            const targetUserId = cleanText(body.userId);
+            const displayName = cleanText(body.displayName).slice(0, 120);
+            if (!targetUserId) {
+                return jsonResponse({ ok: false, error: "Falta el usuario." }, { status: 400 });
+            }
+            // Sin esta comprobación, un administrador podría renombrar a cualquier usuario de la
+            // plataforma: `supabase` aquí es `service_role` y se salta la RLS de `user_profiles`.
+            const { data: member, error: memberError } = await supabase
+                .from("organization_members")
+                .select("user_id")
+                .eq("organization_id", profile.organizationId)
+                .eq("user_id", targetUserId)
+                .maybeSingle();
+            if (memberError) throw new Error(memberError.message);
+            if (!member) {
+                return jsonResponse({ ok: false, error: "Esa persona no es parte de tu equipo." }, { status: 404 });
+            }
+
+            const { error: nameError } = await supabase
+                .from("user_profiles")
+                .update({ display_name: displayName || null })
+                .eq("id", targetUserId);
+            if (nameError) throw new Error(nameError.message);
+            return jsonResponse({ ok: true });
+        }
+
         if (action === "update_member_role") {
             const userId = cleanText(body.userId);
             const role = cleanText(body.role);

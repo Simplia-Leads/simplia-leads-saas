@@ -1,6 +1,7 @@
 import { resolveLeadAttributes } from "../../../domain/lead";
 import { formatFieldLabel } from "../../../lib/displayCopy";
 import { parseAmount } from "../../../domain/lead";
+import { ADVISOR_SCOPE_UNASSIGNED, isLeadInAdvisorScope } from "../../../domain/followup/advisorScope";
 
 export type AppointmentFormValue = string | boolean;
 
@@ -74,13 +75,11 @@ export const filterQueueBySearch = <TLead>(
  * justamente ese hueco de cobertura, que es lo que le dice a quién le falta
  * asignar productos.
  */
-export const UNASSIGNED_ADVISOR_FILTER = "__sin_asignar__";
+export const UNASSIGNED_ADVISOR_FILTER = ADVISOR_SCOPE_UNASSIGNED;
 
 export interface QueueAssignmentFilters {
     /** Conversaciones asignadas a cada asesor, por id de usuario. */
     assignmentByConversation: Map<string, { advisorUserId: string | null; productValue: string | null }>;
-    /** `null` = ve todo (admin). Un id = solo lo suyo (asesor). */
-    restrictToUserId: string | null;
     productFilter: string;
     advisorFilter: string;
 }
@@ -88,34 +87,31 @@ export interface QueueAssignmentFilters {
 /**
  * Filtra la cola por asignación, producto y asesor.
  *
- * Un asesor (`restrictToUserId`) ve EXCLUSIVAMENTE lo asignado a él: un lead sin
- * asignación no le aparece aunque nadie lo esté atendiendo, porque repartirlo es
- * decisión del admin, no una carrera entre asesores.
+ * **Ya no existe un candado por rol.** Hasta 2026-11-26 un asesor tenía un `restrictToUserId` que
+ * cortocircuitaba todo y lo encerraba en sus leads. Ahora el acote es el **valor inicial** del
+ * selector de asesor (`defaultAdvisorFilter`, su propio id), y puede cambiarlo para ver la cartera
+ * de otro: un equipo comercial se cubre entre sí, y lo que haga sobre un lead ajeno queda registrado
+ * a su nombre (`organization_action_log`, estampado en `chatwoot-proxy`).
  *
- * El admin (`restrictToUserId` nulo) lo ve todo y filtra a mano. Un lead sin
- * fila de asignación se trata como "Sin asignar", no se oculta: puede ser una
- * conversación que entró a la cola antes de que esto existiera, y esconderla
- * sería perderla.
+ * Ese candado tampoco era una protección real: `cw.conversations_current_v2` tiene una sola política
+ * por organización, así que cualquier miembro activo ya podía leer todas las conversaciones por
+ * PostgREST. Era un filtro de pantalla que aparentaba ser un permiso.
+ *
+ * Un lead sin fila de asignación se trata como "Sin asignar", no se oculta: puede ser una
+ * conversación que entró a la cola antes de que esto existiera, y esconderla sería perderla.
  */
 export const filterQueueByAssignment = <TLead extends { id: unknown }>(
     queue: TLead[],
     filters: QueueAssignmentFilters,
 ): TLead[] => {
-    const { assignmentByConversation, restrictToUserId, productFilter, advisorFilter } = filters;
+    const { assignmentByConversation, productFilter, advisorFilter } = filters;
 
     return queue.filter((lead) => {
         const assignment = assignmentByConversation.get(String(lead.id));
         const advisorUserId = assignment?.advisorUserId ?? null;
         const productValue = assignment?.productValue ?? null;
 
-        if (restrictToUserId) return advisorUserId === restrictToUserId;
-
-        if (advisorFilter === UNASSIGNED_ADVISOR_FILTER) {
-            if (advisorUserId) return false;
-        } else if (advisorFilter !== "all" && advisorUserId !== advisorFilter) {
-            return false;
-        }
-
+        if (!isLeadInAdvisorScope({ advisorUserId, productValue }, advisorFilter)) return false;
         if (productFilter !== "all" && (productValue || "") !== productFilter) return false;
         return true;
     });

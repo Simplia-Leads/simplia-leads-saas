@@ -3,6 +3,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
+import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
+import { describeLeadAction } from "./leadActions.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -99,6 +101,64 @@ const recordHumanReply = async (
         } as never);
     } catch (error) {
         console.error("No se pudo registrar la respuesta humana (no bloqueante):", errorMessage(error));
+    }
+};
+
+/**
+ * Registra en `organization_action_log` qué persona actuó sobre qué lead, y de quién era ese lead.
+ *
+ * Hasta hoy ninguna acción sobre un lead quedaba registrada: las 20 acciones que hay en producción
+ * son todas de configuración, integraciones y campañas. Cambiar la etapa de un lead —la acción más
+ * frecuente del producto— era anónima.
+ *
+ * No se registra desde el navegador porque el cliente elegiría el actor. Aquí la identidad sale del
+ * JWT ya verificado y la pertenencia del lead, de `lead_assignments`.
+ *
+ * `logOrgActionEvent` nunca lanza, y aun así se envuelve: perder el registro es preferible a tumbar
+ * una acción que el cliente ya vio aplicada en Chatwoot.
+ */
+const auditLeadAction = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    authContext: { userId: string; isPlatformAdmin: boolean },
+    method: string,
+    path: string,
+    data: unknown,
+) => {
+    try {
+        const descriptor = describeLeadAction(method, path, data);
+        if (!descriptor) return;
+
+        // De quién era el lead en este momento: la otra mitad de «aunque era de Paolo».
+        let assignedUserId: string | null = null;
+        if (descriptor.conversationId) {
+            const { data: assignment } = await supabase
+                .from("lead_assignments")
+                .select("assigned_user_id")
+                .eq("organization_id", organizationId)
+                .eq("conversation_id", descriptor.conversationId)
+                .maybeSingle();
+            assignedUserId = (assignment as UnknownRecord | null)?.assigned_user_id as string | null ?? null;
+        }
+
+        await logOrgActionEvent(supabase, {
+            organizationId,
+            actorUserId: authContext.userId,
+            actorRole: authContext.isPlatformAdmin ? "platform_admin" : null,
+            source: "chatwoot-proxy",
+            action: descriptor.action,
+            resourceType: "lead",
+            resourceId: descriptor.conversationId,
+            newValue: {
+                ...descriptor.summary,
+                // Se guarda aunque coincida con el actor: así el registro dice por sí solo si alguien
+                // atendió un lead ajeno, sin tener que cruzarlo con el estado de hoy.
+                lead_asignado_a: assignedUserId,
+                atendio_lead_ajeno: Boolean(assignedUserId) && assignedUserId !== authContext.userId,
+            },
+        });
+    } catch (error) {
+        console.error("No se pudo auditar la acción sobre el lead (no bloqueante):", errorMessage(error));
     }
 };
 
@@ -226,6 +286,15 @@ serve(async (req) => {
             && !(body.data as UnknownRecord | undefined)?.private
         ) {
             await recordHumanReply(supabase, organizationId, path, authContext.userId, responseData);
+        }
+
+        // Quién tocó este lead, y de quién era.
+        //
+        // Este es el único punto que sabe las dos cosas: la identidad sale del JWT y la pertenencia
+        // de `lead_assignments`. Un asesor puede atender el lead de otro (decisión del dueño,
+        // 2026-11-27), así que el control es este registro, no un impedimento.
+        if (chatwootResponse.ok) {
+            await auditLeadAction(supabase, organizationId, authContext, method, path, body.data);
         }
 
         return jsonResponse({ data: responseData }, { status: chatwootResponse.status });

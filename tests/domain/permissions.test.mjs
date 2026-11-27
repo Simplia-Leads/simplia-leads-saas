@@ -87,7 +87,14 @@ test("company and platform admins can configure Meta CAPI", () => {
 });
 
 test("operator sees reporting tab but only daily operations profile", () => {
-    assert.deepEqual(getVisibleTabs("operator"), ["followup", "performance", "reporting"]);
+    // Conversaciones entró el 2026-11-27: el asesor necesitaba un sitio donde atender al lead con el
+    // historial delante. Entra en SUS leads y puede cambiar de asesor, quedando registrado quién
+    // hizo qué. `marketing` NO lo tiene: si algún día alguien "unifica" los predicados de
+    // `canUseConversationPanel`, esta línea es la que debe romperse antes que producción.
+    assert.deepEqual(getVisibleTabs("operator"), ["followup", "chats", "performance", "reporting"]);
+    assert.equal(getVisibleTabs("marketing").includes("chats"), false);
+    // Sigue aterrizando en Seguimiento, que es su cola de trabajo.
+    assert.equal(getDefaultTab("operator"), "followup");
     assert.equal(canAccessCriticalReportProfile("operator", "daily_operations"), true);
     assert.equal(canAccessCriticalReportProfile("operator", "management"), false);
     assert.equal(canAccessCriticalReportProfile("operator", "team_performance"), false);

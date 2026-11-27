@@ -94,7 +94,7 @@ UI components render view models and dispatch intents; they do not own integrati
 - `company_admin` — client admins with full visibility into their company's dashboard, billing and team.
 - `project_admin` — configures the assistant and sees the whole dashboard, without billing/team access.
 - `marketing` — funnel/trends/scoring/reporting, focused on lead quality.
-- `operator` — restricted end-users (e.g. sales agents), limited to specific tabs (e.g. "Seguimiento", "Rendimiento Humano").
+- `operator` — asesores comerciales. Ven `followup`, **`chats`**, `performance` y `reporting` (Conversaciones entró el 2026-11-27). **No están encerrados en sus leads:** las listas arrancan en los suyos y el selector de asesor les deja ver y atender los de otro, quedando registrado quién hizo qué (`docs/operacion/PERFILES_DE_ASESOR_EN_LA_APP.md`). Registrar una venta manual sí les está vedado.
 - `viewer` — read-only across strategy/funnel/operation/performance/trends.
 
 `INVITABLE_ROLES` (`roleLabels.ts`, mirrored server-side in `invite-organization-member/index.ts`) = `company_admin | project_admin | marketing | operator | viewer`. Roles live in `public.user_profiles`, linked to `auth.users`. Use the centralized `isAdmin(role)` helper for gating — never hardcode `role === 'admin'` checks. Unauthenticated users / missing profiles default to `operator` for safety.

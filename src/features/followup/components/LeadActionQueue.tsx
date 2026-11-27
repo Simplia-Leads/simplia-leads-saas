@@ -80,10 +80,13 @@ import {
 } from "@/features/followup/model/leadActionQueueModel";
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useAppointmentStatusEvent } from "@/features/followup/hooks/useAppointmentStatusEvent";
-import { useQueueAssignments } from "@/features/followup/hooks/useQueueAssignments";
+// Vive en `src/hooks/` y no en la feature porque Conversaciones también lo consume, y una feature no
+// puede importar de otra (regla de capas de la FSD).
+import { useQueueAssignments } from "@/hooks/useQueueAssignments";
 import { useLeadsToAttend } from "@/features/followup/hooks/useLeadsToAttend";
 import { LeadsToAttendCard, QuestionDropoffCard } from "@/features/followup/components/LeadsToAttendCard";
 import { ResponseTimeCard, UnansweredLeadsCard } from "@/features/followup/components/ResponseTimeCards";
+import { AdvisorSwitcher } from "@/shared/ui/dashboard/AdvisorSwitcher";
 import { useFollowupResponseMetrics } from "@/features/followup/hooks/useFollowupResponseMetrics";
 import type { LeadToAttend } from "@/domain/lead/leadCard";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
@@ -213,10 +216,18 @@ const LeadActionQueue = () => {
     const {
         assignmentByConversation,
         productOptions,
-        restrictToUserId,
+        defaultAdvisorFilter,
+        currentUserId,
         seesEverything,
         advisorOptions,
     } = useQueueAssignments();
+    // Mismo criterio que en Conversaciones: registrar ventas es del negocio, no de quien atiende.
+    const canManageLeadSales = isAdmin(role) || role === "project_admin" || isAdminViewingAs;
+    // El acote del asesor ya no es un candado: es con quién arranca la vista. Se aplica en cuanto se
+    // sabe quién es el usuario, y a partir de ahí manda el selector.
+    useEffect(() => {
+        setAdvisorFilter(defaultAdvisorFilter);
+    }, [defaultAdvisorFilter]);
     const leadsToAttend = useLeadsToAttend(seesEverything);
     // Los tiempos SÍ respetan el rango de fechas de arriba del módulo: son una medición, no una cola
     // de trabajo (por eso «Leads para atender» lo ignora y estas dos tarjetas no).
@@ -329,20 +340,30 @@ const LeadActionQueue = () => {
         const queue = (data.operationalMetrics?.followUpQueue || []) as QueueLead[];
         const assigned = filterQueueByAssignment(queue, {
             assignmentByConversation,
-            restrictToUserId,
             productFilter,
             advisorFilter,
         });
         return filterQueueBySearch(assigned, followUpSearch, getQueueSearchValues);
     }, [
         data, followUpSearch, getQueueSearchValues,
-        assignmentByConversation, restrictToUserId, productFilter, advisorFilter,
+        assignmentByConversation, productFilter, advisorFilter,
     ]);
 
+    // Citas Agendadas se filtra igual que la cola diaria. Hasta 2026-11-27 recibía SOLO el buscador,
+    // así que un asesor veía —y podía marcar «Venta exitosa» en— las citas de todo el negocio sin
+    // quererlo. Ahora arranca en las suyas y puede cambiar de asesor como en el resto.
     const scheduledAppointmentsQueue = useMemo(() => {
         const queue = (data.operationalMetrics?.scheduledAppointmentsQueue || []) as QueueLead[];
-        return filterQueueBySearch(queue, scheduledSearch, getQueueSearchValues);
-    }, [data, scheduledSearch, getQueueSearchValues]);
+        const assigned = filterQueueByAssignment(queue, {
+            assignmentByConversation,
+            productFilter,
+            advisorFilter,
+        });
+        return filterQueueBySearch(assigned, scheduledSearch, getQueueSearchValues);
+    }, [
+        data, scheduledSearch, getQueueSearchValues,
+        assignmentByConversation, productFilter, advisorFilter,
+    ]);
 
     // Si el producto seleccionado deja de estar en la cola (se resolvieron todos
     // sus leads, o el negocio lo borro del catalogo), el filtro se queda
@@ -688,9 +709,19 @@ const LeadActionQueue = () => {
                         value={{ from: globalFilters.startDate, to: globalFilters.endDate }}
                         onChange={handleQueueDateRangeChange}
                     />
-                    {/* Solo el administrador filtra por producto y asesor: el
-                        asesor ya ve exclusivamente lo suyo, y ofrecerle un
-                        desplegable con un unico valor posible solo estorba. */}
+                    {/* De quién son los leads que estoy viendo. Es un filtro de vista: cambiar de
+                        asesor no esconde nada ni suplanta a nadie, y lo que se haga sobre un lead
+                        ajeno queda registrado a nombre propio. */}
+                    <AdvisorSwitcher
+                        advisors={advisorOptions}
+                        value={advisorFilter}
+                        onChange={setAdvisorFilter}
+                        currentUserId={currentUserId}
+                        unassignedValue={UNASSIGNED_ADVISOR_FILTER}
+                    />
+                    {/* El filtro por producto sigue siendo del administrador: un asesor cubre los
+                        suyos y un desplegable con un único valor posible solo estorba. El de asesor
+                        ya no es un `Select` sino las pastillas de abajo, que ve todo el mundo. */}
                     {seesEverything ? (
                         <>
                             <Select value={productFilter} onValueChange={setProductFilter}>
@@ -704,30 +735,15 @@ const LeadActionQueue = () => {
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <Select value={advisorFilter} onValueChange={setAdvisorFilter}>
-                                <SelectTrigger className="w-52">
-                                    <SelectValue placeholder="Asesor" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">Todos los asesores</SelectItem>
-                                    <SelectItem value={UNASSIGNED_ADVISOR_FILTER}>Sin asignar</SelectItem>
-                                    {/* Hasta 2026-11-26 aquí no había nadie: el desplegable ofrecía
-                                        solo las dos opciones de arriba, así que no se podía filtrar
-                                        por una persona. Los nombres vienen de una función, porque la
-                                        RLS de `user_profiles` es «solo yo». */}
-                                    {advisorOptions.map((advisor) => (
-                                        <SelectItem key={advisor.userId} value={advisor.userId}>
-                                            {advisor.displayName}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
                         </>
                     ) : null}
                 </div>
 
                 <div className="flex items-center gap-2 w-full lg:w-auto lg:ml-auto justify-end">
-                    <ManualSaleDialog onSuccess={() => refetch()} />
+                    {/* Registrar una venta manual escribe `monto_operacion` y alimenta Meta CAPI: es
+                        del negocio, no de quien atiende. No tenía candado de rol, y con el asesor
+                        entrando a Conversaciones desde 2026-11-27 eran dos puertas abiertas. */}
+                    {canManageLeadSales && <ManualSaleDialog onSuccess={() => refetch()} />}
                     <TabExportMenu tabId="followup" compact />
                     <Button variant="outline" size="icon" onClick={refetch} title="Actualizar datos">
                         <RefreshCw className="h-4 w-4" />

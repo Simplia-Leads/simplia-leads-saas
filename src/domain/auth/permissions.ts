@@ -9,7 +9,20 @@ const ALL_TABS: TabId[] = [
   'performance', 'trends', 'scoring', 'chats', 'reporting',
 ];
 
-const OPERATOR_TABS: TabId[] = ['followup', 'performance', 'reporting'];
+/**
+ * El asesor tiene Conversaciones desde 2026-11-27.
+ *
+ * Antes solo veía Seguimiento, Rendimiento Humano y Reportes, así que no tenía dónde atender a un
+ * lead con el historial delante. Ahora entra, cae por defecto en SUS leads y con el selector de
+ * asesor puede ver los de otro —un equipo comercial se cubre entre sí— quedando registrado quién
+ * hizo cada cosa (`organization_action_log`, vía `chatwoot-proxy`).
+ *
+ * Darle esta pestaña le habilita también responder, cambiar la etapa y el checkbox de seguimiento
+ * manual, porque `canUseConversationPanel` se deriva de esta misma lista a propósito: así el permiso
+ * no se puede desincronizar de la navegación. El candado de la prueba gratuita sigue intacto y es de
+ * servidor (`chatwoot-proxy` → 403).
+ */
+const OPERATOR_TABS: TabId[] = ['followup', 'chats', 'performance', 'reporting'];
 const MARKETING_TABS: TabId[] = ['funnel', 'trends', 'scoring', 'reporting'];
 
 /** Returns the tabs visible for a given role */

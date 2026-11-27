@@ -20,7 +20,13 @@ export const useQueueAssignments = () => {
     const [loading, setLoading] = useState(false);
 
     const seesEverything = isAdmin(role) || isAdminViewingAs || role === "project_admin";
-    const restrictToUserId = seesEverything ? null : (user?.id ?? null);
+    /**
+     * Con qué asesor arranca la vista. **No es un candado**: un asesor puede cambiar de pastilla y
+     * ver la cartera de otro (decisión del dueño, 2026-11-27), y lo que haga queda registrado a su
+     * nombre. Antes era `restrictToUserId` y lo encerraba en sus leads, aparentando un permiso que la
+     * base nunca tuvo: cualquier miembro activo ya podía leer todas las conversaciones.
+     */
+    const defaultAdvisorFilter = seesEverything ? "all" : (user?.id ?? "all");
 
     const load = useCallback(async () => {
         if (!organizationId) {
@@ -76,7 +82,9 @@ export const useQueueAssignments = () => {
     const [advisorOptions, setAdvisorOptions] = useState<AssignmentAdvisor[]>([]);
 
     const loadAdvisors = useCallback(async () => {
-        if (!organizationId || !seesEverything) {
+        // Sin el `seesEverything` de antes: un ASESOR es justo quien necesita el selector, y la
+        // función ya autoriza a cualquier miembro del negocio.
+        if (!organizationId) {
             setAdvisorOptions([]);
             return;
         }
@@ -97,7 +105,8 @@ export const useQueueAssignments = () => {
         assignmentByConversation,
         productOptions,
         advisorOptions,
-        restrictToUserId,
+        defaultAdvisorFilter,
+        currentUserId: user?.id ?? null,
         seesEverything,
         loading,
         reload: load,

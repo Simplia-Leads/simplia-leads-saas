@@ -1,0 +1,112 @@
+/**
+ * Qué acción sobre un lead representa una petición que pasa por este proxy.
+ *
+ * Por qué aquí: `chatwoot-proxy` es un passthrough genérico, y es **el único punto del sistema que
+ * sabe qué persona hizo clic** — aguas abajo todo sale con el token de Chatwoot del negocio. Hasta
+ * hoy ninguna acción sobre un lead quedaba registrada: de las 20 acciones que hay en
+ * `organization_action_log` en producción, todas son de configuración, integraciones y campañas.
+ *
+ * No se intentó registrar desde el navegador a propósito: el cliente elegiría el valor del actor y
+ * sería falsificable. (Y de hecho no podría: `authenticated` solo tiene SELECT sobre
+ * `cw.conversation_label_events_v2`, que es por lo que `LabelEventClient` lleva fallando en silencio.)
+ *
+ * Puro y sin dependencias, para poder probarlo sin SES, sin Supabase y sin Chatwoot.
+ */
+
+export type LeadActionName =
+    | "reply_to_lead"
+    | "change_lead_stage"
+    | "toggle_agent_handoff"
+    | "update_lead_attributes"
+    | "update_lead_contact";
+
+export interface LeadActionDescriptor {
+    action: LeadActionName;
+    /** Id de la conversación cuando la ruta lo lleva; null en las rutas de contacto. */
+    conversationId: string | null;
+    /** Resumen seguro para `new_value`. Nunca el cuerpo completo: la regla del log prohíbe secretos. */
+    summary: Record<string, unknown>;
+}
+
+type UnknownRecord = Record<string, unknown>;
+
+const asRecord = (value: unknown): UnknownRecord =>
+    value && typeof value === "object" && !Array.isArray(value) ? value as UnknownRecord : {};
+
+const asStringArray = (value: unknown): string[] =>
+    Array.isArray(value) ? value.map((item) => String(item ?? "").trim()).filter(Boolean) : [];
+
+/**
+ * Traduce método + ruta + cuerpo a una acción auditable, o `null` si la petición no toca a un lead
+ * (lecturas, búsquedas, etc.: la inmensa mayoría del tráfico de este proxy).
+ */
+export const describeLeadAction = (
+    method: string,
+    path: string,
+    data: unknown,
+): LeadActionDescriptor | null => {
+    const verb = String(method || "").toUpperCase();
+    const body = asRecord(data);
+
+    const messages = path.match(/^\/conversations\/(\d+)\/messages\/?$/);
+    if (verb === "POST" && messages) {
+        // Una nota privada no es una respuesta al cliente: no cuenta como atención.
+        if (body.private === true) return null;
+        return {
+            action: "reply_to_lead",
+            conversationId: messages[1],
+            summary: { caracteres: String(body.content ?? "").length },
+        };
+    }
+
+    const labels = path.match(/^\/conversations\/(\d+)\/labels\/?$/);
+    if (verb === "POST" && labels) {
+        return {
+            action: "change_lead_stage",
+            conversationId: labels[1],
+            summary: { etiquetas: asStringArray(body.labels) },
+        };
+    }
+
+    const conversationAttrs = path.match(/^\/conversations\/(\d+)\/custom_attributes\/?$/);
+    if (verb === "POST" && conversationAttrs) {
+        const attrs = asRecord(body.custom_attributes);
+        return {
+            action: "update_lead_attributes",
+            conversationId: conversationAttrs[1],
+            // Solo los NOMBRES de los campos tocados: los valores pueden ser datos del cliente.
+            summary: { campos: Object.keys(attrs) },
+        };
+    }
+
+    const contact = path.match(/^\/contacts\/(\d+)\/?$/);
+    if (verb === "PUT" && contact) {
+        const attrs = asRecord(body.custom_attributes);
+        // **`agente` significa dos cosas distintas** (ver CLAUDE.md): en el CONTACTO es el checkbox
+        // de «Seguimiento manual» que silencia al asistente, y en la CONVERSACIÓN es el nombre del
+        // responsable de una venta manual. Esta rama es la del contacto, así que es el checkbox.
+        if ("agente" in attrs) {
+            return {
+                action: "toggle_agent_handoff",
+                conversationId: null,
+                summary: { contacto: contact[1], seguimiento_manual: attrs.agente === true },
+            };
+        }
+        return {
+            action: "update_lead_contact",
+            conversationId: null,
+            summary: { contacto: contact[1], campos: Object.keys(attrs) },
+        };
+    }
+
+    return null;
+};
+
+/** Lo que se muestra en Ajustes → Actividad. Sin esto la columna diría el nombre interno. */
+export const LEAD_ACTION_LABEL: Record<LeadActionName, string> = {
+    reply_to_lead: "Respondió a un lead",
+    change_lead_stage: "Cambió la etapa de un lead",
+    toggle_agent_handoff: "Cambió el seguimiento manual",
+    update_lead_attributes: "Editó los datos de un lead",
+    update_lead_contact: "Editó el contacto de un lead",
+};

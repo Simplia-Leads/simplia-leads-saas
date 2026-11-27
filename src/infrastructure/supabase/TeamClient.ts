@@ -62,7 +62,7 @@ export const listTeam = async (): Promise<
     };
 };
 
-export const inviteTeamMember = async (email: string, role: string): Promise<void> => {
+export const inviteTeamMember = async (email: string, role: string, displayName?: string): Promise<void> => {
     // Sin `redirectTo`, Supabase manda al invitado al Site URL (la raíz de la
     // app). Ahí `detectSessionInUrl` canjea el token, lo deja DENTRO con sesión
     // iniciada... y nunca le pide una contraseña. La siguiente vez que intente
@@ -74,9 +74,23 @@ export const inviteTeamMember = async (email: string, role: string): Promise<voi
         : undefined;
 
     const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
-        action: "invite", email, role, redirectTo,
+        action: "invite", email, role, redirectTo, displayName,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo enviar la invitación.");
+};
+
+/**
+ * Pone o corrige el nombre de alguien del equipo.
+ *
+ * Pasa por la Edge Function porque `user_profiles` tiene RLS de «solo yo»: desde el navegador nadie
+ * puede escribir el nombre de otra persona. Es lo que hace que el selector de asesor diga «Lukas» y
+ * no su correo.
+ */
+export const updateTeamMemberDisplayName = async (userId: string, displayName: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
+        action: "set_member_display_name", userId, displayName,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo guardar el nombre.");
 };
 
 export const revokeInvitation = async (invitationId: string): Promise<void> => {
