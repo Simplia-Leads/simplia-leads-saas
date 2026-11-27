@@ -124,12 +124,19 @@ Nunca con un 0 que parezca real:
 
 ## 8. Pendiente
 
-- **El camino legado de n8n sigue mandando su propio correo de derivación** (`Send a message2`, desde
-  el buzón del negocio, a `doubts_email`). Un negocio con correo conectado recibe **dos** avisos por
-  derivación, y ese nodo **ignora `notify_doubts`**: su única puerta es `scheduling_mode !== 'real'`.
-  No se tocó aquí a propósito —mover dos envíos a la vez sobre un cliente real es arriesgado, y
-  `toRecipients` de Microsoft no acepta una cadena con comas—, pero hay que decidir si se retira o se
-  le enseña a respetar el interruptor, con su propia regla en `verify:n8n`.
+- **El correo de derivación de n8n NO duplica al del despachador. No lo "arregles".** Existe un
+  segundo emisor en los flujos (`have doubts?` → `link id2` → `Send a message2 Fields` →
+  `Send a message2`, que sale del buzón del propio negocio), pero **no se dispara**: la condición del
+  IF es
+  `runtime_override === true ? 'runtime_handoff' : pipeline_stage` comparado contra `'tiene_dudas'`,
+  así que con el motor en `enforce` el lado izquierdo vale `'runtime_handoff'` y **nunca** coincide.
+  Y el motor está en `enforce` para todos (sin fila en `qualification_runtime_rollouts` queda ahí);
+  comprobado el 2026-11-26 en los seis negocios de producción. Ese candado es deliberado y la regla
+  §58 de `verify:n8n` lo dice: «'have doubts?' no duplica el correo del despachador».
+  - **Riesgo latente, no activo:** si algún negocio se pusiera en `off`, ese nodo sí enviaría y
+    **ignoraría `notify_doubts`** (su única puerta es `scheduling_mode !== 'real'`). Pero en `off` el
+    motor no registra derivación, así que el despachador tampoco enviaría: sería el único aviso, no
+    un duplicado. Solo valdría la pena tocarlo si se decide volver a usar `off` en producción.
 - **Registrar también las respuestas escritas en Chatwoot**, si alguna vez hay webhook que las
   distinga. Hoy caen en «respondió el asistente».
 - **Poner `seguimiento_humano` automáticamente al derivar** encendería la cola, el reparto y el reloj
