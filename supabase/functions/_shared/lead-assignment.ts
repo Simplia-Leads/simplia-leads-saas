@@ -125,6 +125,28 @@ export const syncLeadAssignment = async (
         return { action: Number(data) > 0 ? "closed" : "noop" };
     }
 
+    return assignLeadOnHandoff(input);
+};
+
+/**
+ * Asigna un asesor a un lead que necesita una persona, sin mirar etiquetas.
+ *
+ * Es el mismo cuerpo que usaba `syncLeadAssignment` cuando el lead entra a la cola; se extrajo para
+ * que haya DOS entradas y una sola implementación:
+ *  1. Una persona mueve el lead a `seguimiento_humano` (el camino de siempre, por el webhook).
+ *  2. El asistente deriva el lead (`qualification-handoff-dispatcher`).
+ *
+ * Hacía falta la segunda porque la primera depende de que alguien aplique esa etiqueta a mano, y en
+ * producción eso no había pasado desde el 2026-08-25: el reparto por producto estaba, en la
+ * práctica, apagado.
+ *
+ * Es idempotente sin esfuerzo: `assign_lead_to_advisor` retorna antes si ya hay una fila `open`, así
+ * que llamarla por las dos vías sobre el mismo lead no reasigna ni mueve `assigned_at`.
+ */
+export const assignLeadOnHandoff = async (
+    input: Omit<SyncLeadAssignmentInput, "nextLabels">,
+): Promise<SyncLeadAssignmentResult> => {
+    const { supabase, organizationId, conversationId } = input;
     const bre = supabase.schema("bre");
     const { data: project } = await bre.from("projects")
         .select("id").eq("organization_id", organizationId)

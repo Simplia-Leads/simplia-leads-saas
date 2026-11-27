@@ -176,7 +176,7 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 
 Lo que el asistente recopila llega a la app. **No hay correos nuevos:** con muchos leads, un correo por cada uno sería ruido. Los dos que ya existen (derivación y reserva) ganan un botón «Ver datos del lead», que abre esa conversación con la ficha a la derecha.
 
-**A quién le llegan los correos:** a los que el negocio configuró en Ajustes → Notificaciones y, si no lo hizo, a su dueño. Solo salen si tiene un buzón conectado.
+**A quién le llegan los correos:** a los que el negocio configuró en Ajustes → Notificaciones y, si no lo hizo, a su dueño. Solo salen si tiene un buzón conectado. **El de derivación va además al asesor asignado**, cuando el lead tiene uno (`resolveHandoffRecipients`); sin asesor, es idéntico a antes.
 
 | Dónde | Qué muestra | Quién lo ve |
 |---|---|---|

@@ -312,8 +312,12 @@ su zona horaria.
   por aquí» solo si es cierto. Detalle en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 - **Una opción que descarta tampoco es el final:** puede elegir otra. Si ninguna lleva a agendar,
   responde sin prometer que alguien coordinará, porque nadie fue avisado.
-- **El aviso siempre llega a alguien:** correo de dudas → correo de eventos → dueño del negocio.
-  `notify_doubts = false` lo apaga a propósito.
+- **El aviso siempre llega a alguien:** al **asesor asignado** y, además, a los correos configurados
+  (correo de dudas → correo de eventos → dueño del negocio). Si el lead no tiene asesor, llega solo a
+  esos correos, exactamente como antes. `notify_doubts = false` lo apaga a propósito, también para el
+  asesor: el negocio apagó el aviso y eso no admite excepciones. Si el correo del asesor rebota, el
+  aviso se reenvía sin él y queda el motivo en `last_error`, para que el negocio nunca deje de
+  recibirlo (`resolveHandoffRecipients`, `_shared/handoff-email.ts`).
 - **Los demás avisos también le llegan al negocio:** «un lead solicita ayuda», «una cita fue
   cancelada», «necesita revisión manual» y el de reserva van a los correos que configuró en Ajustes →
   Notificaciones y, si no lo hizo, a su dueño (`public.organization_owner_email`). Solo salen si tiene

@@ -43,7 +43,7 @@ const getAuthOrganizationId = async (
     supabase: SupabaseClient,
     authHeader: string | null,
     adminViewOrganizationId: string | null,
-): Promise<{ organizationId: string; isPlatformAdmin: boolean } | null> => {
+): Promise<{ organizationId: string; isPlatformAdmin: boolean; userId: string } | null> => {
     const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
     if (!jwt) return null;
 
@@ -58,12 +58,48 @@ const getAuthOrganizationId = async (
 
     const record = profile as UnknownRecord | null;
     const isPlatformAdmin = cleanText(record?.role) === "platform_admin";
+    // `userId` se usa para registrar QUIÉN respondió: este es el único punto del sistema que lo
+    // sabe, porque Chatwoot recibe el token del negocio, no la identidad de quien pulsó enviar.
+    const userId = userData.user.id;
     if (adminViewOrganizationId && isPlatformAdmin) {
-        return { organizationId: adminViewOrganizationId, isPlatformAdmin: true };
+        return { organizationId: adminViewOrganizationId, isPlatformAdmin: true, userId };
     }
 
     const organizationId = cleanText(record?.current_organization_id);
-    return organizationId ? { organizationId, isPlatformAdmin } : null;
+    return organizationId ? { organizationId, isPlatformAdmin, userId } : null;
+};
+
+/**
+ * Deja constancia de que una PERSONA respondió a este lead, y quién.
+ *
+ * Es la única oportunidad de saberlo: aguas abajo el mensaje sale con el token de Chatwoot del
+ * negocio y queda indistinguible del asistente y de las campañas (ver el comentario de la migración
+ * 20261126160000). Sin esto no hay tiempo de respuesta por asesor.
+ *
+ * Nunca interrumpe el envío: el mensaje ya salió hacia el cliente, y perder la métrica es
+ * preferible a devolver un error por algo que ya ocurrió.
+ */
+const recordHumanReply = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    path: string,
+    userId: string,
+    responseData: unknown,
+) => {
+    try {
+        const conversationId = path.match(/^\/conversations\/(\d+)\/messages\/?$/)?.[1];
+        if (!conversationId) return;
+        const sentMessage = responseData as UnknownRecord | null;
+        const messageId = Number(sentMessage?.id);
+        await supabase.from("lead_human_replies").insert({
+            organization_id: organizationId,
+            conversation_id: conversationId,
+            user_id: userId,
+            chatwoot_message_id: Number.isFinite(messageId) && messageId > 0 ? messageId : null,
+        } as never);
+    } catch (error) {
+        console.error("No se pudo registrar la respuesta humana (no bloqueante):", errorMessage(error));
+    }
 };
 
 const buildQueryString = (params?: UnknownRecord) => {
@@ -180,6 +216,17 @@ serve(async (req) => {
 
         const responseText = await chatwootResponse.text();
         const responseData = responseText ? JSON.parse(responseText) : null;
+
+        // Solo una respuesta pública que de verdad salió: una nota privada (`private: true`) no es
+        // una respuesta al cliente y no debe contar como tiempo de atención.
+        if (
+            method === "POST"
+            && SEND_MESSAGE_PATH.test(path)
+            && chatwootResponse.ok
+            && !(body.data as UnknownRecord | undefined)?.private
+        ) {
+            await recordHumanReply(supabase, organizationId, path, authContext.userId, responseData);
+        }
 
         return jsonResponse({ data: responseData }, { status: chatwootResponse.status });
     } catch (error) {

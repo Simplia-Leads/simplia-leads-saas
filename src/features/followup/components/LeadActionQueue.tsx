@@ -83,6 +83,8 @@ import { useAppointmentStatusEvent } from "@/features/followup/hooks/useAppointm
 import { useQueueAssignments } from "@/features/followup/hooks/useQueueAssignments";
 import { useLeadsToAttend } from "@/features/followup/hooks/useLeadsToAttend";
 import { LeadsToAttendCard, QuestionDropoffCard } from "@/features/followup/components/LeadsToAttendCard";
+import { ResponseTimeCard, UnansweredLeadsCard } from "@/features/followup/components/ResponseTimeCards";
+import { useFollowupResponseMetrics } from "@/features/followup/hooks/useFollowupResponseMetrics";
 import type { LeadToAttend } from "@/domain/lead/leadCard";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
 import { useLeadMessageHistory } from "@/features/followup/hooks/useLeadMessageHistory";
@@ -213,8 +215,17 @@ const LeadActionQueue = () => {
         productOptions,
         restrictToUserId,
         seesEverything,
+        advisorOptions,
     } = useQueueAssignments();
     const leadsToAttend = useLeadsToAttend(seesEverything);
+    // Los tiempos SÍ respetan el rango de fechas de arriba del módulo: son una medición, no una cola
+    // de trabajo (por eso «Leads para atender» lo ignora y estas dos tarjetas no).
+    const responseMetrics = useFollowupResponseMetrics(
+        seesEverything,
+        globalFilters.startDate ?? null,
+        globalFilters.endDate ?? null,
+        humanFollowupQueueTags,
+    );
     // El lead puede estar fuera de las fechas filtradas: la ficha y el historial no dependen de ese filtro.
     const knownLead = (conversationId: string) => conversations.find((item) => String(item.id) === conversationId);
     const resolveAttendName = (lead: LeadToAttend) => {
@@ -700,6 +711,15 @@ const LeadActionQueue = () => {
                                 <SelectContent>
                                     <SelectItem value="all">Todos los asesores</SelectItem>
                                     <SelectItem value={UNASSIGNED_ADVISOR_FILTER}>Sin asignar</SelectItem>
+                                    {/* Hasta 2026-11-26 aquí no había nadie: el desplegable ofrecía
+                                        solo las dos opciones de arriba, así que no se podía filtrar
+                                        por una persona. Los nombres vienen de una función, porque la
+                                        RLS de `user_profiles` es «solo yo». */}
+                                    {advisorOptions.map((advisor) => (
+                                        <SelectItem key={advisor.userId} value={advisor.userId}>
+                                            {advisor.displayName}
+                                        </SelectItem>
+                                    ))}
                                 </SelectContent>
                             </Select>
                         </>
@@ -742,6 +762,23 @@ const LeadActionQueue = () => {
                 onOpen={openLeadToAttend}
                 onRefresh={() => void leadsToAttend.reload()}
             />
+
+            {seesEverything && (
+                <div className="grid gap-6 xl:grid-cols-2">
+                    <ResponseTimeCard
+                        rows={responseMetrics.rows}
+                        loading={responseMetrics.loading}
+                        error={responseMetrics.error}
+                        onRefresh={() => void responseMetrics.reload()}
+                    />
+                    <UnansweredLeadsCard
+                        rows={responseMetrics.rows}
+                        loading={responseMetrics.loading}
+                        error={responseMetrics.error}
+                        onRefresh={() => void responseMetrics.reload()}
+                    />
+                </div>
+            )}
 
             <FollowupQueueTable<QueueLead>
                 title="Cola de Trabajo Diaria"

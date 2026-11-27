@@ -4,7 +4,8 @@ import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
-import { buildHandoffEmail, handoffAskedForPerson, handoffLabels, resolveHandoffRecipient } from "../_shared/handoff-email.ts";
+import { buildHandoffEmail, handoffAskedForPerson, handoffLabels, resolveHandoffRecipients } from "../_shared/handoff-email.ts";
+import { assignLeadOnHandoff } from "../_shared/lead-assignment.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -50,6 +51,45 @@ serve(async (req) => {
           .eq("id", job.request_id).single(),
       ]);
       if (settingsError || requestError || !request) throw new Error("No se pudo leer la configuración del aviso.");
+
+      // El reparto va ANTES de decidir el destinatario, por dos razones: el asesor que salga de aquí
+      // es el que tiene que recibir el aviso, y un negocio que silenció el correo
+      // (`notify_doubts = false`) igual necesita que su lead tenga dueño.
+      //
+      // Hasta hoy el reparto solo se disparaba cuando una persona aplicaba `seguimiento_humano`, y
+      // eso no había pasado en producción desde el 2026-08-25: estaba apagado de hecho.
+      //
+      // No bloqueante, igual que en `chatwoot-label-webhook`: este barrido alimenta los avisos de
+      // todos los negocios y no puede caerse por el reparto de uno.
+      const handoffCaptures = (request.state?.captures || {}) as Record<string, unknown>;
+      try {
+        await assignLeadOnHandoff({
+          supabase: db,
+          organizationId: job.organization_id,
+          conversationId: String(job.conversation_id),
+          // La captura del propio motor es más fiable que el atributo de Chatwoot.
+          contactAttributes: {
+            producto: handoffCaptures.producto_interes || handoffCaptures.product || handoffCaptures.producto,
+          },
+          // Sin Chatwoot: por esta vía no se refleja `responsable`/`asesor_id` en el contacto.
+          // `lead_assignments` es la fuente de verdad, y leer el token aquí pondría una llamada
+          // externa en el camino del correo.
+          chatwoot: null,
+        });
+      } catch (assignmentError) {
+        console.error("Reparto en derivación falló (no bloqueante):", assignmentError);
+      }
+
+      // A quien le toca el lead también se le avisa. Sin asesor, la lista queda igual que antes.
+      const { data: assignment } = await db.from("lead_assignments")
+        .select("assigned_user_id")
+        .eq("organization_id", job.organization_id)
+        .eq("conversation_id", String(job.conversation_id))
+        .eq("status", "open").maybeSingle();
+      const advisorUserId = assignment?.assigned_user_id ?? null;
+      const { data: advisor } = advisorUserId
+        ? await db.from("user_profiles").select("email,display_name").eq("id", advisorUserId).maybeSingle()
+        : { data: null };
       // A business that never configured its notification emails still has an owner: telling the
       // customer «ya avisé al equipo» with nobody notified is the worst outcome (PRODESEG, 2026-11-04).
       const { data: owner } = settings?.doubts_email || settings?.bot_events_email ? { data: null } : await db
@@ -57,8 +97,10 @@ serve(async (req) => {
         .eq("organization_id", job.organization_id).eq("role", "company_owner").eq("status", "active")
         .limit(1).maybeSingle();
       const ownerEmail = owner?.user_id ? (await db.auth.admin.getUserById(owner.user_id)).data?.user?.email : null;
-      const to = safe(resolveHandoffRecipient(settings, ownerEmail), 254);
-      if (settings?.notify_doubts === false || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      const recipients = resolveHandoffRecipients(settings, ownerEmail, advisor?.email);
+      // `notify_doubts = false` sigue silenciándolo TODO: el negocio apagó el aviso y el asesor no es
+      // una excepción a esa decisión.
+      if (settings?.notify_doubts === false || recipients.length === 0) {
         await db.from("qualification_handoff_notifications").update({
           status: "no_recipient", lease_until: null,
           last_error: "Configura un correo para avisos de dudas y atención humana.",
@@ -111,11 +153,25 @@ serve(async (req) => {
           : "Llegó a un punto de las preguntas filtro que su negocio configuró para atención de una persona (eligió esa opción o no se pudo interpretar su respuesta).",
         answers,
       });
-      const sent = await sendSimpliaEmail({ role: "operations", to: [to], subject: email.subject,
-        html: email.html, text: email.text });
+      // Si el correo del asesor rebota (dirección suprimida, buzón lleno), el envío entero falla y
+      // el negocio dejaría de recibir un aviso que antes SÍ recibía. Se reintenta sin el asesor y se
+      // deja el motivo en `last_error`: una regresión silenciosa sobre un cliente que paga es peor
+      // que perder la copia del asesor.
+      let sent: { id?: string | null };
+      let advisorSendError: string | null = null;
+      try {
+        sent = await sendSimpliaEmail({ role: "operations", to: recipients, subject: email.subject,
+          html: email.html, text: email.text });
+      } catch (sendError) {
+        if (recipients.length === 1) throw sendError;
+        advisorSendError = safe(sendError instanceof Error ? sendError.message : sendError, 300);
+        sent = await sendSimpliaEmail({ role: "operations", to: recipients.slice(1), subject: email.subject,
+          html: email.html, text: email.text });
+      }
       const { error: markError } = await db.from("qualification_handoff_notifications").update({
         status: "sent", sent_at: new Date().toISOString(), lease_until: null,
-        provider_message_id: sent.id, last_error: null,
+        provider_message_id: sent.id,
+        last_error: advisorSendError ? `Enviado sin el asesor: ${advisorSendError}` : null,
       }).eq("request_id", job.request_id).eq("status", "processing");
       if (markError) throw markError;
       results.push({ requestId: job.request_id, status: "sent" });

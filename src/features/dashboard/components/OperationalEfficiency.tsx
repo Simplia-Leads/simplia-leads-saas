@@ -26,16 +26,11 @@ import {
     TooltipTrigger
 } from "@/components/ui/tooltip";
 import { parseISO, getDay } from "date-fns";
+import { formatDuration } from "@/domain/dashboard/durations";
 
-const formatDuration = (seconds: number) => {
-    if (!seconds) return "0 s";
-    if (seconds < 60) return `${Math.round(seconds)} s`;
-
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = Math.round(seconds % 60);
-    if (remainingSeconds === 0) return `${minutes} min`;
-    return `${minutes} min ${remainingSeconds} s`;
-};
+// `formatDuration` vive en `domain/dashboard/durations.ts`: lo comparten estas tarjetas y las de
+// tiempo de respuesta de Seguimiento, y dos copias es como empiezan a discrepar sobre los mismos
+// segundos. A partir de una hora ahora dice «1 h 30 min» en vez de «90 min».
 
 const formatDateFilter = (date?: Date) => date ? getGuayaquilDateString(date) : "Sin fecha";
 

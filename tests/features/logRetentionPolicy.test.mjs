@@ -32,6 +32,10 @@ const NEVER_PURGED_BY_AGE = [
     "public.lead_sql_classifications",
     "public.lead_appointment_status_events",
     "public.lead_qualifying_answers",
+    // Es la fuente del tiempo de respuesta por asesor: purgarla por antigüedad vaciaría las
+    // tarjetas de Seguimiento en silencio, y no hay forma de reconstruirla (los mensajes de
+    // Chatwoot no dicen quién respondió).
+    "public.lead_human_replies",
     "cw.conversation_label_events_v2",
     "public.billing_notification_deliveries",
     "public.provider_webhook_events",

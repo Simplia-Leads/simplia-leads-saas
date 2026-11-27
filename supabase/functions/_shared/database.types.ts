@@ -4964,7 +4964,9 @@ export type Database = {
           max_redemptions: number | null
           metadata: Json
           onboarding_fee_option_code: string | null
+          onboarding_fee_overrides: Json | null
           onboarding_price_usd: number | null
+          plan_leads_overrides: Json | null
           recurring_discount_scope: string
           recurring_ends_at: string | null
           recurring_plan_discount_percent: number
@@ -4985,7 +4987,9 @@ export type Database = {
           max_redemptions?: number | null
           metadata?: Json
           onboarding_fee_option_code?: string | null
+          onboarding_fee_overrides?: Json | null
           onboarding_price_usd?: number | null
+          plan_leads_overrides?: Json | null
           recurring_discount_scope?: string
           recurring_ends_at?: string | null
           recurring_plan_discount_percent?: number
@@ -5006,7 +5010,9 @@ export type Database = {
           max_redemptions?: number | null
           metadata?: Json
           onboarding_fee_option_code?: string | null
+          onboarding_fee_overrides?: Json | null
           onboarding_price_usd?: number | null
+          plan_leads_overrides?: Json | null
           recurring_discount_scope?: string
           recurring_ends_at?: string | null
           recurring_plan_discount_percent?: number
@@ -6710,6 +6716,44 @@ export type Database = {
           storage_path?: string
         }
         Relationships: []
+      }
+      lead_human_replies: {
+        Row: {
+          chatwoot_message_id: number | null
+          conversation_id: string
+          created_at: string
+          id: number
+          organization_id: string
+          replied_at: string
+          user_id: string | null
+        }
+        Insert: {
+          chatwoot_message_id?: number | null
+          conversation_id: string
+          created_at?: string
+          id?: never
+          organization_id: string
+          replied_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          chatwoot_message_id?: number | null
+          conversation_id?: string
+          created_at?: string
+          id?: never
+          organization_id?: string
+          replied_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_human_replies_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       lead_payment_events: {
         Row: {
@@ -12376,6 +12420,31 @@ export type Database = {
         Args: { p_organization_id: string; p_reason?: string }
         Returns: string
       }
+      followup_response_metrics: {
+        Args: {
+          p_from?: string
+          p_organization_id: string
+          p_queue_labels?: string[]
+          p_to?: string
+        }
+        Returns: {
+          advisor_name: string
+          advisor_time_avg_seconds: number
+          advisor_time_median_seconds: number
+          advisor_time_samples: number
+          advisor_user_id: string
+          answered: number
+          assistant_only: number
+          customer_wait_avg_seconds: number
+          customer_wait_median_seconds: number
+          customer_wait_samples: number
+          leads: number
+          never_queued: number
+          scope: string
+          waiting: number
+          with_advisor: number
+        }[]
+      }
       get_contact_purge_profile: {
         Args: { p_chatwoot_contact_id: number; p_organization_id: string }
         Returns: Json
@@ -12429,6 +12498,14 @@ export type Database = {
       is_valid_tax_id: {
         Args: { p_country?: string; p_tax_id: string }
         Returns: boolean
+      }
+      lead_assignment_advisors: {
+        Args: { p_organization_id: string }
+        Returns: {
+          display_name: string
+          open_leads: number
+          user_id: string
+        }[]
       }
       lead_card: {
         Args: { p_conversation_id: string; p_organization_id: string }
@@ -12585,6 +12662,22 @@ export type Database = {
           question: string
           reached: number
           stuck: number
+        }[]
+      }
+      qualification_question_dropoff_leads: {
+        Args: {
+          p_bucket: string
+          p_days?: number
+          p_limit?: number
+          p_node_key: string
+          p_organization_id: string
+        }
+        Returns: {
+          contact: string
+          conversation_id: string
+          last_activity_at: string
+          lead_name: string
+          status: string
         }[]
       }
       qualified_leads_rule_breakdown: {

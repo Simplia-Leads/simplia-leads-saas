@@ -80,6 +80,33 @@ export const resolveHandoffRecipient = (
     ownerEmail: string | null | undefined,
 ): string => String(settings?.doubts_email || settings?.bot_events_email || ownerEmail || "").trim();
 
+const VALID_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Quién se entera de una derivación: el ASESOR asignado —la persona que tiene que actuar— y, además,
+ * los correos que configuró el negocio, o su dueño si no configuró ninguno.
+ *
+ * Hasta 2026-11-26 el asesor no se consultaba en ningún punto del envío: el aviso iba solo a
+ * `doubts_email → bot_events_email → dueño`, así que a quien le tocaba el lead no le llegaba nada.
+ *
+ * Decisión del dueño: los dos, no solo el asesor, para que nadie pierda visibilidad de lo que entra.
+ *
+ * El asesor va PRIMERO porque es quien debe actuar, y la lista se deduplica: un asesor que además es
+ * el dueño recibe un solo correo. **Sin asesor asignado devuelve exactamente la lista de antes**, así
+ * que un negocio sin reparto no cambia de comportamiento.
+ */
+export const resolveHandoffRecipients = (
+    settings: { doubts_email?: string | null; bot_events_email?: string | null } | null | undefined,
+    ownerEmail: string | null | undefined,
+    advisorEmail: string | null | undefined,
+): string[] => {
+    const seen = new Set<string>();
+    return [advisorEmail, resolveHandoffRecipient(settings, ownerEmail)]
+        .map((value) => String(value ?? "").trim().toLowerCase())
+        .filter((value) => value.length <= 254 && VALID_EMAIL.test(value))
+        .filter((value) => (seen.has(value) ? false : (seen.add(value), true)));
+};
+
 /** Requests handed off before 2026-11-04 have no recorded reason: the queue's text tells. */
 export const handoffAskedForPerson = (handoffReason: unknown, queueReason: unknown): boolean =>
     handoffReason ? handoffReason === "human_request" : !/filtro/i.test(String(queueReason ?? ""));

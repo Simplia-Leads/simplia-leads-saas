@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/useAuth";
 import { isAdmin } from "@/domain/auth/permissions";
 import { listOpenLeadAssignments, type LeadAssignment } from "@/infrastructure/supabase/LeadAssignmentsClient";
+import { followupResponseClient, type AssignmentAdvisor } from "@/infrastructure/supabase/FollowupResponseClient";
 
 /**
  * Asignaciones abiertas de la Cola de Trabajo Diaria.
@@ -61,18 +62,41 @@ export const useQueueAssignments = () => {
         return [...values].sort((a, b) => a.localeCompare(b, "es"));
     }, [assignments]);
 
-    const advisorIds = useMemo(() => {
-        const values = new Set<string>();
-        for (const assignment of assignments) {
-            if (assignment.advisorUserId) values.add(assignment.advisorUserId);
+    /**
+     * Los asesores del desplegable, CON nombre.
+     *
+     * No se pueden sacar de `assignments`: esa lista solo trae uuids, y `public.user_profiles` tiene
+     * RLS de «solo yo», así que el navegador no puede resolver el nombre de otra persona. Por eso va
+     * por una función (`lead_assignment_advisors`). Hasta hoy el desplegable solo ofrecía «Todos» y
+     * «Sin asignar», es decir, no servía para filtrar por nadie.
+     *
+     * Incluye asesores con asignaciones ya cerradas a propósito: si solo se ofrecieran los que tienen
+     * algo abierto, el filtro perdería opciones justo cuando el equipo va al día.
+     */
+    const [advisorOptions, setAdvisorOptions] = useState<AssignmentAdvisor[]>([]);
+
+    const loadAdvisors = useCallback(async () => {
+        if (!organizationId || !seesEverything) {
+            setAdvisorOptions([]);
+            return;
         }
-        return [...values];
-    }, [assignments]);
+        try {
+            setAdvisorOptions(await followupResponseClient.listAdvisors(organizationId));
+        } catch (error) {
+            // Sin nombres el desplegable queda como estaba (Todos / Sin asignar), que es usable.
+            console.error("No se pudo cargar la lista de asesores:", error);
+            setAdvisorOptions([]);
+        }
+    }, [organizationId, seesEverything]);
+
+    useEffect(() => {
+        void loadAdvisors();
+    }, [loadAdvisors]);
 
     return {
         assignmentByConversation,
         productOptions,
-        advisorIds,
+        advisorOptions,
         restrictToUserId,
         seesEverything,
         loading,

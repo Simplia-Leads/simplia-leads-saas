@@ -59,15 +59,51 @@ El asesor entra a Seguimiento
   → solo ve los leads asignados a él
 ```
 
-## 4. Por qué el reparto se dispara en el webhook de etiquetas
+## 4. Los dos disparadores del reparto
 
-Verificado sobre los JSON vivos: **citas y reuniones NO aplican
-`seguimiento_humano`** (solo aparece en una nota adhesiva). El único escritor
-automático es el workflow de Campañas. Pero además hay vías manuales (cambio de
-estado desde el dashboard) e importación.
+**Desde el 2026-11-26 hay dos, no uno.**
 
-`chatwoot-label-webhook` es el punto **único** por el que pasan las cuatro. Un
-solo enganche las cubre todas, y el workflow más frágil no se toca.
+**(a) El webhook de etiquetas.** Verificado sobre los JSON vivos: **citas y reuniones NO aplican
+`seguimiento_humano`** (solo aparece en una nota adhesiva). El único escritor automático es el
+workflow de Campañas. Pero además hay vías manuales (cambio de estado desde el dashboard) e
+importación. `chatwoot-label-webhook` es el punto único por el que pasan esas cuatro.
+
+**(b) La derivación del asistente** (`qualification-handoff-dispatcher` → `assignLeadOnHandoff`).
+Hizo falta porque (a) depende de que **una persona** aplique `seguimiento_humano`, y eso en
+producción no había pasado desde el 2026-08-25: comprobado en `cw.conversation_label_events_v2`, esa
+etiqueta **no se ha aplicado nunca**, y `lead_assignments` tenía 3 filas en total, todas de la QA de
+ese día. El reparto por producto estaba, de hecho, apagado. El asistente etiqueta `tiene_dudas`, no
+`seguimiento_humano`.
+
+El reparto va **antes** de resolver el destinatario del aviso, para que un negocio que silenció el
+correo (`notify_doubts = false`) igual tenga sus leads repartidos.
+
+**No se duplica:** `assign_lead_to_advisor` retorna antes si ya hay una fila `open`, así que la vía
+(a) después de la (b) sobre el mismo lead no reasigna ni mueve `assigned_at` — justamente lo que
+necesita el reloj del asesor en «Tiempo de respuesta»
+(`docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`).
+
+Por la vía (b) **no se refleja** `responsable`/`asesor_id` en el contacto de Chatwoot (`chatwoot:
+null`): `lead_assignments` es la fuente de verdad, y leer el token de Chatwoot ahí pondría una
+llamada externa en el camino del correo. Si el lead entra luego a la cola, (a) lo refleja.
+
+### El aviso llega al asesor
+
+Hasta el 2026-11-26 el correo de «un lead necesita una persona» **nunca llegaba al asesor**:
+`resolveHandoffRecipient` solo miraba `doubts_email → bot_events_email → dueño`, y `lead_assignments`
+no se consultaba en ningún punto del envío. Ahora va al **asesor asignado y además** a esos correos
+(`resolveHandoffRecipients`). Sin asesor, el destinatario es idéntico al de antes; si el correo del
+asesor rebota, se reenvía sin él y el motivo queda en `last_error`.
+
+**Nada de esto arranca sin productos cubiertos.** Un negocio sin filas en
+`organization_member_products` recibe la fila con `assigned_user_id` nulo (bandeja «Sin asignar») y
+el aviso sale como siempre. Es la primera cosa que revisar cuando alguien diga «no me llegó al
+asesor»: el 2026-11-26, Prodeseg tenía 0 productos cubiertos.
+
+Todo ese camino es **best-effort**: ese webhook alimenta el dashboard entero. Un
+lead sin asesor cae a la bandeja del admin y se recupera; un webhook que revienta
+pierde el evento. Y solo corre cuando el cambio de etiquetas **toca** la cola, no
+en cada mensaje entrante.
 
 Todo ese camino es **best-effort**: ese webhook alimenta el dashboard entero. Un
 lead sin asesor cae a la bandeja del admin y se recupera; un webhook que revienta
