@@ -87,6 +87,33 @@ Por la vía (b) **no se refleja** `responsable`/`asesor_id` en el contacto de Ch
 null`): `lead_assignments` es la fuente de verdad, y leer el token de Chatwoot ahí pondría una
 llamada externa en el camino del correo. Si el lead entra luego a la cola, (a) lo refleja.
 
+### Límite de la vía (b): sin producto en las capturas del motor, no hay asesor
+
+**Comprobado el 2026-11-30.** La vía (b) resuelve el producto **solo** desde `state.captures` del
+motor (`qualification-handoff-dispatcher/index.ts`, `producto_interes || product || producto`), y esas
+capturas se escriben **únicamente** desde las preguntas filtro: el `capture_variable` de una pregunta
+o de una opción (`_shared/qualifying-runtime.ts`). Consecuencia:
+
+| Caso | ¿Hay asesor? | ¿A quién llega el correo? |
+|---|---|---|
+| **Sin preguntas filtro**, aunque haya asesores con producto | **No** | solo al negocio |
+| Con árbol, pero la derivación ocurre **antes** de capturar `producto_interes` | **No** | solo al negocio |
+| Con árbol y `producto_interes` ya capturado | Sí | asesor **+** negocio |
+
+Sin producto, `assign_lead_to_advisor` se salta entero el bloque `if v_product is not null`, devuelve
+NULL y la fila nace en «Sin asignar». El correo entonces no tiene asesor que añadir.
+
+Evidencia en producción (20 derivaciones): Test 3 Leads SaaS —0 preguntas filtro, 5 fichas de catálogo
+y 2 asesores con producto— derivó dos veces con `captures: {}`. De las 18 derivaciones de negocios
+**con** árbol, solo 4 llevaban `producto_interes`.
+
+**El dato sí existe, pero en otro sitio:** `EXTRAER_DATOS_TEMPRANO` de n8n empareja cada mensaje
+contra `producto_valores` —que se deriva del catálogo, con árbol o sin él— y escribe `producto` en los
+atributos del contacto de Chatwoot. La vía (a) lo usa; la vía (b) lo ignora a propósito («la captura
+del propio motor es más fiable que el atributo de Chatwoot»), y ese comentario solo se sostiene cuando
+el motor capturó algo. **Pendiente, no implementado**: que (b) caiga al atributo de Chatwoot cuando
+las capturas no traigan producto.
+
 ### El aviso llega al asesor
 
 Hasta el 2026-11-26 el correo de «un lead necesita una persona» **nunca llegaba al asesor**:
