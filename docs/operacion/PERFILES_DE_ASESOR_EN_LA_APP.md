@@ -125,10 +125,16 @@ feature no puede importar de otra.
   concedido a `authenticated` es `SELECT`, y en Postgres hacen falta los dos. Es exactamente por eso
   que `LabelEventClient` falla con «permission denied» (§3). Nadie puede fabricar historial de embudo
   ni de ventas desde el navegador, así que **no hay nada que cerrar aquí**.
-- **`/ajustes/actividad` no tiene candado de rol** y ahora se vuelve interesante para un asesor: verá
-  las acciones de configuración y de pagos del dueño. Conviene acotar la lectura por `resource_type`.
-- **Mostrar el nombre del actor en esa pantalla**: ya se consulta `actor_user_id` y se descarta; la
-  función `public.organization_member_names` (mig. `20261127100000`) existe justamente para eso.
+- ~~`/ajustes/actividad` no tiene candado de rol~~ — **hecho el 2026-11-30** (mig.
+  `20261130100000`). Un asesor recibe las acciones sobre leads **y las suyas propias**; el dueño,
+  `company_admin`, `project_admin` y `platform_admin` siguen viendo todo. Se acota en la RLS y no en
+  la consulta del cliente, que sería una sugerencia. Probado contra la política viva: de las 23 filas
+  de Test 3 la base le entrega 0 al asesor y 23 al dueño.
+- ~~Mostrar el nombre del actor en esa pantalla~~ — **hecho el 2026-11-30.** Columna «Quién», con
+  `public.organization_member_names` para resolver nombres (la RLS de `user_profiles` es «solo yo»).
+  Sin nombre guardado muestra lo que va antes de la @, nunca el correo entero. `platform_admin` sale
+  como «Simplia» y una fila sin actor, como «Sistema» (los procesos automáticos no tienen uno). Y
+  cuando la acción cayó sobre un lead ajeno, debajo aparece «sobre un lead de Paolo».
 - **Calidad no lleva pastillas todavía**: su «Responsable» sale de un texto libre
   (`resolvedAttrs.responsable`) que no se puede enlazar con `auth.users`. Mezclar las dos nociones en
   una misma fila de filtros daría un filtro en el que nadie confía.

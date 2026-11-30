@@ -3,9 +3,9 @@ import { supabase } from '@/lib/supabase';
 /**
  * Cliente de "Mis acciones" (/ajustes/actividad) — auditoría de negocio,
  * docs/admin/AUDITORIA_ACCIONES_NEGOCIO.md. Lectura directa contra
- * public.organization_action_log: la RLS (is_organization_member) ya acota
- * al negocio del usuario autenticado, así que no hace falta una Edge
- * Function para esta vista de solo lectura.
+ * public.organization_action_log: la RLS acota al negocio del usuario y, desde el 2026-11-30,
+ * también por rol — un asesor recibe las acciones sobre leads y las suyas, no las del dueño.
+ * Por eso sigue sin hacer falta una Edge Function para esta vista de solo lectura.
  */
 export interface OrganizationActionLogRow {
     id: string;
@@ -37,4 +37,33 @@ export async function listMyOrganizationActions(
         .range(offset, offset + limit - 1);
     if (error) throw new Error(error.message);
     return { events: (data ?? []) as OrganizationActionLogRow[], total: count ?? 0 };
+}
+
+export interface OrganizationMemberName {
+    userId: string;
+    displayName: string | null;
+    email: string | null;
+    role: string;
+}
+
+/**
+ * Los nombres del equipo, para poder poner una persona al lado de cada acción.
+ *
+ * Va por una función `security definer` porque `public.user_profiles` tiene RLS de «solo yo»: desde
+ * el navegador no se puede resolver el nombre de un compañero. Hasta hoy esta pantalla pedía
+ * `actor_user_id` y lo descartaba justamente por eso, pese a que su propio texto promete «quién
+ * configuró qué».
+ */
+export async function listOrganizationMemberNames(organizationId: string): Promise<OrganizationMemberName[]> {
+    const { data, error } = await supabase.rpc('organization_member_names', {
+        p_organization_id: organizationId,
+    });
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Array<{ user_id: string; display_name: string | null; email: string | null; role: string }>)
+        .map((row) => ({
+            userId: row.user_id,
+            displayName: row.display_name,
+            email: row.email,
+            role: row.role,
+        }));
 }

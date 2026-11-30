@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -6,10 +6,49 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/context/useAuth';
-import { listMyOrganizationActions } from '@/infrastructure/supabase/OrganizationActionLogClient';
+import {
+    listMyOrganizationActions,
+    listOrganizationMemberNames,
+    type OrganizationMemberName,
+} from '@/infrastructure/supabase/OrganizationActionLogClient';
 import { actionLabel } from '@/domain/audit/organizationActionLabels';
 
 const PAGE_SIZE = 50;
+
+/**
+ * Cómo se nombra a quien hizo la acción.
+ *
+ * Sin nombre guardado se muestra lo que va antes de la @ y nunca el correo entero: el dueño puede
+ * poner el nombre en Ajustes → Equipo, y mientras no lo haga esto sigue siendo legible.
+ */
+const actorName = (
+    actorUserId: string | null,
+    actorRole: string | null,
+    names: Map<string, OrganizationMemberName>,
+): string => {
+    if (actorRole === 'platform_admin') return 'Simplia';
+    // `logOrgActionEvent` escribe la fila sin actor cuando el llamador no lo pasa, y los procesos
+    // automáticos (crones, webhooks) tampoco tienen uno.
+    if (!actorUserId) return 'Sistema';
+    const member = names.get(actorUserId);
+    if (!member) return 'Alguien que ya no está en el equipo';
+    if (member.displayName) return member.displayName;
+    return member.email ? member.email.split('@')[0] : 'Miembro del equipo';
+};
+
+/** «sobre un lead de Paolo»: la mitad del registro que explica que se atendió un lead ajeno. */
+const leadOwnerNote = (
+    newValue: unknown,
+    actorUserId: string | null,
+    names: Map<string, OrganizationMemberName>,
+): string | null => {
+    const payload = newValue && typeof newValue === 'object' ? newValue as Record<string, unknown> : null;
+    const ownerId = typeof payload?.lead_asignado_a === 'string' ? payload.lead_asignado_a : null;
+    if (!ownerId || ownerId === actorUserId) return null;
+    const owner = names.get(ownerId);
+    const label = owner?.displayName || owner?.email?.split('@')[0] || 'otro asesor';
+    return `sobre un lead de ${label}`;
+};
 
 const RESULT_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
     success: 'secondary',
@@ -34,16 +73,30 @@ export const ActivityLogSection = () => {
         enabled: Boolean(organizationId),
     });
 
+    // Los nombres se piden una sola vez por negocio, no por pagina: son pocos y no cambian al pasar
+    // de pagina. Si fallan, la tabla sigue mostrandose con el respaldo de `actorName`.
+    const membersQuery = useQuery({
+        queryKey: ['settings', 'activity-log', 'members', organizationId],
+        queryFn: () => listOrganizationMemberNames(organizationId as string),
+        enabled: Boolean(organizationId),
+        staleTime: 5 * 60 * 1000,
+    });
+
     const events = query.data?.events ?? [];
     const total = query.data?.total ?? 0;
+    const namesById = useMemo(
+        () => new Map((membersQuery.data ?? []).map((member) => [member.userId, member])),
+        [membersQuery.data],
+    );
 
     return (
         <Card>
             <CardHeader>
                 <CardTitle>Actividad de tu negocio</CardTitle>
                 <CardDescription>
-                    Registro de las acciones ejecutadas dentro de tu organización: quién configuró qué, cuándo y con
-                    qué resultado. Solo se muestran las acciones ya instrumentadas — más se irán sumando con el tiempo.
+                    Quién hizo qué dentro de tu negocio, cuándo y con qué resultado. Incluye las acciones sobre leads:
+                    si alguien responde o cambia la etapa de un lead asignado a otra persona, se indica aquí.
+                    Solo se muestran las acciones ya instrumentadas — más se irán sumando con el tiempo.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -64,6 +117,7 @@ export const ActivityLogSection = () => {
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Fecha</TableHead>
+                                        <TableHead>Quién</TableHead>
                                         <TableHead>Acción</TableHead>
                                         <TableHead>Recurso</TableHead>
                                         <TableHead>Resultado</TableHead>
@@ -72,7 +126,7 @@ export const ActivityLogSection = () => {
                                 <TableBody>
                                     {events.length === 0 && (
                                         <TableRow>
-                                            <TableCell colSpan={4} className="text-center text-sm text-muted-foreground">
+                                            <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
                                                 Todavía no hay actividad registrada.
                                             </TableCell>
                                         </TableRow>
@@ -82,7 +136,18 @@ export const ActivityLogSection = () => {
                                             <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                                                 {new Date(event.created_at).toLocaleString('es-EC')}
                                             </TableCell>
-                                            <TableCell className="text-sm">{actionLabel(event.action)}</TableCell>
+                                            <TableCell className="text-sm">
+                                                {actorName(event.actor_user_id, event.actor_role, namesById)}
+                                            </TableCell>
+                                            <TableCell className="text-sm">
+                                                {actionLabel(event.action)}
+                                                {(() => {
+                                                    const nota = leadOwnerNote(event.new_value, event.actor_user_id, namesById);
+                                                    return nota
+                                                        ? <span className="block text-xs text-amber-700">{nota}</span>
+                                                        : null;
+                                                })()}
+                                            </TableCell>
                                             <TableCell className="text-xs text-muted-foreground">
                                                 {event.resource_type
                                                     ? `${event.resource_type}${event.resource_id ? ` · ${event.resource_id}` : ''}`

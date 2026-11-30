@@ -80,3 +80,28 @@ Al verificar, se confirmó que **`listAuditEvents` (el panel "Staff" de Auditor�
 - Exportar/CSV desde el portal.
 - Cruce con `OrgFilter` (click-through desde Suscripciones a la auditoría de esa organización, mismo patrón que Facturas/Activaciones).
 - Retención/purga de `organization_action_log` (hoy crece sin límite, igual que `audit_events`).
+
+## Acciones sobre leads (2026-11-27) y quien las ve
+
+Hasta esa fecha el registro cubria configuracion, integraciones, pagos y campanas: **ninguna accion
+sobre un lead**. Cambiar la etapa de un lead -la accion mas frecuente del producto- era anonima, y el
+checkbox de seguimiento manual no escribia nada en ninguna parte.
+
+Ahora las registra `chatwoot-proxy` (`supabase/functions/chatwoot-proxy/leadActions.ts`), con
+`resource_type = 'lead'`: responder, cambiar la etapa, el checkbox de seguimiento manual, editar los
+datos del lead y editar el contacto. En `new_value` van `lead_asignado_a` y `atendio_lead_ajeno`, que
+es la fila que dice «Lukas hizo esto en un lead de Paolo».
+
+**Por que en el proxy y no en el navegador.** Dos razones, y la segunda es la decisiva: el cliente
+elegiria el valor del actor, y sobre todo **es a prueba de omision** — la fila se escribe pase lo que
+pase, no porque el front se acuerde de pedirlo. Nunca se guarda el contenido de un mensaje ni los
+valores de los campos del cliente, solo su longitud y los nombres de los campos.
+
+**Quien lo ve** (mig. `20261130100000`): el dueno, `company_admin`, `project_admin` y
+`platform_admin`, todo. Cualquier otro miembro, las acciones sobre leads mas las suyas propias — sin
+eso un asesor se encontraria los movimientos de pagos y credenciales del dueno al entrar a ver quien
+atendio que.
+
+La pantalla `/ajustes/actividad` muestra la columna «Quien» desde el 2026-11-30; antes pedia
+`actor_user_id` y lo descartaba, porque `user_profiles` tiene RLS de «solo yo» y hacia falta
+`public.organization_member_names` para resolver el nombre de un companero.
