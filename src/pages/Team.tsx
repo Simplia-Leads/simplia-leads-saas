@@ -17,14 +17,18 @@ import {
     reactivateTeamMember,
     removeTeamMember,
     revokeInvitation,
+    setTeamMemberLeadSettings,
     setTeamMemberProducts,
     updateTeamMemberRole,
     type AssignableProductOption,
+    type MemberLeadSettings,
     type OrganizationMember,
     type PendingInvitation,
 } from '@/infrastructure/supabase/TeamClient';
+import { isRoutingAdvisor, weightLabel } from '@/domain/assignment/leadRouting';
 import { PageHeader } from '@/shared/ui/brand';
 import { MemberProductsDialog } from '@/features/team/components/MemberProductsDialog';
+import { MemberLeadSettingsDialog } from '@/features/team/components/MemberLeadSettingsDialog';
 import { RemoveMemberDialog } from '@/features/team/components/RemoveMemberDialog';
 
 const Team = () => {
@@ -46,6 +50,8 @@ const Team = () => {
     const [assignableProducts, setAssignableProducts] = useState<AssignableProductOption[]>([]);
     const [unassignedLeads, setUnassignedLeads] = useState(0);
     const [productsDialogMember, setProductsDialogMember] = useState<OrganizationMember | null>(null);
+    const [leadSettingsMember, setLeadSettingsMember] = useState<OrganizationMember | null>(null);
+    const [timezone, setTimezone] = useState('America/Guayaquil');
     const [removeDialogMember, setRemoveDialogMember] = useState<OrganizationMember | null>(null);
     const [changingRoleFor, setChangingRoleFor] = useState<string | null>(null);
 
@@ -60,6 +66,7 @@ const Team = () => {
             setPendingInvitations(data.pendingInvitations);
             setAssignableProducts(data.assignableProducts);
             setUnassignedLeads(data.unassignedLeads);
+            setTimezone(data.timezone);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo cargar el equipo.');
         } finally {
@@ -152,6 +159,19 @@ const Team = () => {
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudieron guardar los productos.');
         }
+    };
+
+    // El error se relanza: el diálogo lo muestra y queda abierto, sin perder lo que el dueño editó.
+    const handleSaveLeadSettings = async (
+        targetUserId: string,
+        settings: Pick<MemberLeadSettings, 'weight' | 'available' | 'schedule'>,
+    ) => {
+        setError('');
+        setSuccess('');
+        await setTeamMemberLeadSettings(targetUserId, settings);
+        setLeadSettingsMember(null);
+        setSuccess('Reparto actualizado.');
+        await load();
     };
 
     if (!canManageTeam) {
@@ -251,8 +271,9 @@ const Team = () => {
                     <CardHeader>
                         <CardTitle className="text-lg">Miembros activos</CardTitle>
                         <CardDescription>
-                            Cada asesor solo ve en su Cola de Trabajo los leads de los productos que atiende.
-                            Si dos atienden el mismo producto, los leads se reparten entre ellos por turnos.
+                            Cuando un lead pide una persona, se asigna a un solo asesor y le llega el aviso. Quien tiene
+                            productos recibe solo esos; quien no tiene ninguno recibe los leads sin producto. En «Reparto»
+                            decides si está disponible, cuántos recibe frente a los demás y su turno.
                         </CardDescription>
                         {/* Hueco de cobertura: leads que entraron a la cola y que
                             ningún asesor cubre. Es lo que el admin necesita ver
@@ -277,6 +298,7 @@ const Team = () => {
                                         <TableHead>Correo</TableHead>
                                         <TableHead>Rol</TableHead>
                                         <TableHead>Productos que atiende</TableHead>
+                                        <TableHead>Reparto</TableHead>
                                         <TableHead>Estado</TableHead>
                                         <TableHead className="text-right">Acciones</TableHead>
                                     </TableRow>
@@ -325,7 +347,9 @@ const Team = () => {
                                                 <TableCell>
                                                     {member.products.length === 0 ? (
                                                         <span className="text-xs text-muted-foreground">
-                                                            Sin productos asignados
+                                                            {isRoutingAdvisor(member)
+                                                                ? 'Generalista: recibe los leads sin producto'
+                                                                : 'Sin productos asignados'}
                                                         </span>
                                                     ) : (
                                                         <div className="flex flex-wrap gap-1">
@@ -348,6 +372,29 @@ const Team = () => {
                                                     ) : null}
                                                 </TableCell>
                                                 <TableCell>
+                                                    {isRoutingAdvisor(member) ? (
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {member.leadSettings.available ? (
+                                                                <Badge variant="outline" className="font-normal">Disponible</Badge>
+                                                            ) : (
+                                                                <Badge className="border-amber-300 bg-amber-50 font-normal text-amber-900 hover:bg-amber-50">
+                                                                    Ausente
+                                                                </Badge>
+                                                            )}
+                                                            {member.leadSettings.weight !== 1 ? (
+                                                                <Badge variant="secondary" className="font-normal">
+                                                                    {weightLabel(member.leadSettings.weight)}
+                                                                </Badge>
+                                                            ) : null}
+                                                            {member.leadSettings.schedule ? (
+                                                                <Badge variant="secondary" className="font-normal">Con turno</Badge>
+                                                            ) : null}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-xs text-muted-foreground">No recibe leads</span>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>
                                                     <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
                                                         {member.status === 'active' ? 'Activo' : 'Deshabilitado'}
                                                     </Badge>
@@ -360,6 +407,15 @@ const Team = () => {
                                                             onClick={() => setProductsDialogMember(member)}
                                                         >
                                                             Productos
+                                                        </Button>
+                                                    ) : null}
+                                                    {isRoutingAdvisor(member) ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setLeadSettingsMember(member)}
+                                                        >
+                                                            Reparto
                                                         </Button>
                                                     ) : null}
                                                     {editable ? (
@@ -454,6 +510,14 @@ const Team = () => {
                     availableProducts={assignableProducts}
                     onClose={() => setProductsDialogMember(null)}
                     onSave={handleSaveProducts}
+                />
+
+                <MemberLeadSettingsDialog
+                    member={leadSettingsMember}
+                    members={members}
+                    timezone={timezone}
+                    onClose={() => setLeadSettingsMember(null)}
+                    onSave={handleSaveLeadSettings}
                 />
 
                 <RemoveMemberDialog

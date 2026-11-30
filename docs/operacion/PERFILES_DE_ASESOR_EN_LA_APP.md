@@ -94,6 +94,15 @@ invite de Auth — esa clave que faltaba era toda la causa. Se corrige después 
 un administrador podría renombrar a cualquier usuario de la plataforma, porque la función corre con
 `service_role`).
 
+## 4 bis. Disponible / Ausente, desde Seguimiento (2026-11-30)
+
+Junto a las pastillas, quien recibe leads ve **«Disponible para recibir leads»**. Apagado («Ausente»), el
+reparto no le da ningún lead nuevo —vacaciones, enfermedad— y los que ya tiene siguen siendo suyos. Es la
+única parte de su configuración que el asesor cambia él mismo: peso, turno y productos los decide el dueño en
+Ajustes → Equipo → «Reparto». Escribe por la RPC `set_my_lead_availability`, que solo toca `available` y solo la
+fila de quien llama, y deja su fila en Actividad. Reglas completas del reparto:
+[`REPARTO_DE_LEADS_POR_PRODUCTO.md`](./REPARTO_DE_LEADS_POR_PRODUCTO.md).
+
 ## 5. Lo que sigue bloqueado
 
 - **Registrar una venta manual** pasó a exigir dueño/admin/`project_admin`. No tenía candado de rol y

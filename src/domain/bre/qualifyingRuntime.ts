@@ -50,7 +50,12 @@ export interface QualifyingRuntimeState {
     routeChanges?: number;
 }
 
-export type QualifyingHandoffReason = "human_request" | "configured_option" | "no_match";
+/**
+ * `model_promised` (2026-11-30): the assistant told the visitor a person would contact them without any
+ * engine rule handing off. It is recorded as a real handoff so the team hears about it, and it is NOT
+ * «asked for a person», so it never bills as SQL (handoffAskedForPerson, HANDOFF_SQL_2026_10_19).
+ */
+export type QualifyingHandoffReason = "human_request" | "configured_option" | "no_match" | "model_promised";
 /** Who decided a step: the deterministic matcher, a carried mention, or the model. */
 export type QualifyingStepSource = "code" | "mention" | "model";
 
@@ -478,6 +483,16 @@ const noMatch = (
     return transition(tree, recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }),
         destination, question.fallbackQuestionKey);
 };
+
+/**
+ * The assistant already promised the visitor that a person will contact them (the model wrote
+ * PLANTILLA_CLIENTE_TIENE_DUDAS on its own). The engine turns that promise into a real handoff, through
+ * the same `terminal()` as any other, so the notice goes out exactly as for a requested person.
+ */
+export const promisedHandoff = (tree: QualifyingTree, current: QualifyingRuntimeState | null): QualifyingDecision =>
+    terminal(current ?? {
+        status: "active", nodeKey: null, attempts: 0, pendingOptionKeys: [], captures: {},
+    }, tree, "handoff", "model_promised");
 
 const ASKS_FOR_AMOUNT = /\b(?:cuant[oa]s?|edad|anos|valor|presupuesto|monto|precio|numero|cantidad|capacidad)\b/;
 

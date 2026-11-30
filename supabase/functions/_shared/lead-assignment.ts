@@ -83,6 +83,45 @@ const reflectAdvisorInChatwoot = async (
     }
 };
 
+/**
+ * El producto de un lead que pasa a una persona, de la fuente más fiable a la menos.
+ *
+ * Hasta el 2026-11-30 la derivación solo miraba las capturas del motor, y esas solo las escriben las
+ * preguntas filtro: un negocio SIN preguntas filtro nunca tenía producto, así que el lead caía en
+ * «Sin asignar» y al asesor no le llegaba nada. Comprobado: de 18 derivaciones con árbol, 4 traían
+ * producto; Test 3 (sin árbol) derivó dos veces con `captures: {}`.
+ *
+ *   1. Capturas del motor: lo que el cliente eligió en una pregunta filtro.
+ *   2. El atributo `producto` de la conversación sincronizada (`cw.conversations_current_v2`). Lo
+ *      escribe `EXTRAER_DATOS_TEMPRANO` de n8n emparejando el mensaje contra el catálogo, con árbol
+ *      o sin él. Primero el del contacto, que es donde n8n lo guarda.
+ *   3. El que n8n detectó en ESTE mismo turno (`productHint`): la sincronización puede ir un mensaje
+ *      atrás de lo que el cliente acaba de escribir.
+ *
+ * Devuelve el texto crudo; `assignLeadOnHandoff` lo canoniza contra la lista de productos asignables.
+ */
+export const resolveHandoffProduct = (sources: {
+    captures?: UnknownRecord | null;
+    contactAttributes?: UnknownRecord | null;
+    conversationAttributes?: UnknownRecord | null;
+    hint?: unknown;
+}): string | null => {
+    const captures = sources.captures ?? {};
+    const candidates = [
+        captures.producto_interes,
+        captures.product,
+        captures.producto,
+        sources.contactAttributes?.producto,
+        sources.conversationAttributes?.producto,
+        sources.hint,
+    ];
+    for (const candidate of candidates) {
+        const value = cleanText(candidate);
+        if (value) return value.slice(0, 200);
+    }
+    return null;
+};
+
 export interface SyncLeadAssignmentInput {
     supabase: Client;
     organizationId: string;
@@ -144,14 +183,20 @@ export const syncLeadAssignment = async (
  * que llamarla por las dos vías sobre el mismo lead no reasigna ni mueve `assigned_at`.
  */
 export const assignLeadOnHandoff = async (
-    input: Omit<SyncLeadAssignmentInput, "nextLabels">,
+    input: Omit<SyncLeadAssignmentInput, "nextLabels"> & {
+        /** El proyecto de la solicitud. Sin él se usa el más antiguo del negocio, como Resolve Business. */
+        projectId?: string | null;
+    },
 ): Promise<SyncLeadAssignmentResult> => {
     const { supabase, organizationId, conversationId } = input;
     const bre = supabase.schema("bre");
-    const { data: project } = await bre.from("projects")
-        .select("id").eq("organization_id", organizationId)
-        .order("created_at", { ascending: true }).limit(1).maybeSingle();
-    const projectId = cleanText(project?.id) || null;
+    let projectId = cleanText(input.projectId) || null;
+    if (!projectId) {
+        const { data: project } = await bre.from("projects")
+            .select("id").eq("organization_id", organizationId)
+            .order("created_at", { ascending: true }).limit(1).maybeSingle();
+        projectId = cleanText(project?.id) || null;
+    }
 
     // Sin proyecto no hay catálogo ni árbol, así que no hay producto que
     // resolver: el lead entra igual, a la bandeja del admin.

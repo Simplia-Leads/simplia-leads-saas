@@ -50,6 +50,16 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     archive_email_template: 'Eliminó una plantilla de correo',
     upload_email_asset: 'Subió una imagen para los correos',
     send_email_test: 'Se envió un correo de prueba',
+    // Acciones sobre un lead (chatwoot-proxy/leadActions.ts, desde 2026-11-27).
+    reply_to_lead: 'Respondió a un lead',
+    change_lead_stage: 'Cambió la etapa de un lead',
+    update_lead_attributes: 'Editó los datos de un lead',
+    toggle_agent_handoff: 'Cambió el seguimiento manual de un lead',
+    update_lead_contact: 'Editó el contacto de un lead',
+    // Reparto por asesor (2026-11-30).
+    set_member_products: 'Cambió los productos de un asesor',
+    set_member_lead_settings: 'Cambió cómo recibe leads un asesor',
+    set_my_lead_availability: 'Cambió su disponibilidad para recibir leads',
 };
 
 /** Etiqueta legible por código de acción; si es una acción desconocida, devuelve el código tal cual. */

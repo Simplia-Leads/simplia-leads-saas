@@ -312,16 +312,33 @@ su zona horaria.
   por aquí» solo si es cierto. Detalle en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 - **Una opción que descarta tampoco es el final:** puede elegir otra. Si ninguna lleva a agendar,
   responde sin prometer que alguien coordinará, porque nadie fue avisado.
-- **El aviso siempre llega a alguien:** al **asesor asignado** y, además, a los correos configurados
-  (correo de dudas → correo de eventos → dueño del negocio). Si el lead no tiene asesor, llega solo a
-  esos correos, exactamente como antes. `notify_doubts = false` lo apaga a propósito, también para el
-  asesor: el negocio apagó el aviso y eso no admite excepciones. Si el correo del asesor rebota, el
-  aviso se reenvía sin él y queda el motivo en `last_error`, para que el negocio nunca deje de
-  recibirlo (`resolveHandoffRecipients`, `_shared/handoff-email.ts`).
-- **Los demás avisos también le llegan al negocio:** «un lead solicita ayuda», «una cita fue
-  cancelada», «necesita revisión manual» y el de reserva van a los correos que configuró en Ajustes →
-  Notificaciones y, si no lo hizo, a su dueño (`public.organization_owner_email`). Solo salen si tiene
-  un buzón conectado.
+- **«Tengo dudas», «necesito ayuda» o una queja suelta** no derivan solos: el asistente responde y ofrece
+  «¿desea que le avise a una persona del equipo?». Lo acepta el **mensaje siguiente** si dice que sí como
+  habla la gente: «sí», «claro», «sí claro», «sí, avísele», «sí por favor avísenme», «ok, que me contacten»
+  (`acceptsHumanHandoff`, lista cerrada de palabras desde el 2026-11-30; antes solo valía un «sí» pelado y
+  «sí claro» dejaba al cliente creyendo que lo habían pasado con alguien). No aceptan: «sí, ¿cuánto
+  cuesta?», «sí pero mañana», «sí, el vehicular». «No entiendo» frente a una pregunta filtro explica la
+  pregunta, no ofrece una persona.
+- **Si el modelo promete una persona por su cuenta** (escribe `PLANTILLA_CLIENTE_TIENE_DUDAS` sin que el
+  motor haya derivado), n8n lo registra como derivación real con motivo `model_promised` para que el aviso
+  salga (`N8N_WORKFLOW.md` §82). No se cobra como SQL: no pidió una persona.
+- **El aviso siempre llega a alguien, y solo a quien corresponde:** al **asesor asignado** —uno solo, nunca
+  a los demás asesores— y al negocio (correo de dudas → correo de eventos → dueño). Hay asesor aunque el
+  negocio no tenga preguntas filtro, porque el producto sale también de lo que n8n detectó del catálogo; sin
+  producto, el lead va a un asesor sin productos. Con «Enviar copia al negocio» apagada (Ajustes →
+  Notificaciones) le llega solo al asesor, **salvo** que no haya asesor: entonces al negocio, siempre. Si el
+  correo del asesor rebota, se reenvía al negocio y queda el motivo en `last_error`. `notify_doubts = false`
+  lo apaga a propósito, también para el asesor. Si el cliente retoma y vuelve a pedir una persona, se avisa
+  otra vez (hasta tres por solicitud). Reglas del reparto:
+  [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](../operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md).
+- **También avisan al asesor y al negocio, sin ser una derivación** (bandeja `lead_team_notices`, sin
+  etiquetas ni cobro): el asistente sin versión publicada que promete una persona, la reserva que no se pudo
+  guardar («Un asesor revisará tu solicitud») y el fallo del modelo («le responderemos por este mismo
+  chat»). No avisan, por decisión del dueño: «Un asesor le compartirá el enlace de la reunión» y «Le
+  responderemos a partir de…», que son informativos.
+- **Los demás avisos del negocio** —«una cita fue cancelada», «necesita revisión manual» y el de reserva—
+  van a los correos de Ajustes → Notificaciones o, si no hay, al dueño (`public.organization_owner_email`).
+  Esos sí salen desde el buzón del negocio, así que solo con uno conectado.
 - Mientras está derivado, el asistente no inventa requisitos, documentos ni plazos.
 - Tras responder una duda sin paso pendiente, el asistente invita una vez a agendar.
   El asistente es vendedor: nunca deja morir la conversación.

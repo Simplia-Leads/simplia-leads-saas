@@ -36,6 +36,9 @@ const NEVER_PURGED_BY_AGE = [
     // tarjetas de Seguimiento en silencio, y no hay forma de reconstruirla (los mensajes de
     // Chatwoot no dicen quién respondió).
     "public.lead_human_replies",
+    // Bandeja de avisos al equipo (2026-11-30). `enqueue_lead_team_notice` lee sus filas recientes para no
+    // repetir un aviso: purgarla por antigüedad reabriría ese límite y llenaría la bandeja del asesor.
+    "public.lead_team_notices",
     "cw.conversation_label_events_v2",
     "public.billing_notification_deliveries",
     "public.provider_webhook_events",

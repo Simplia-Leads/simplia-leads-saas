@@ -74,7 +74,9 @@ const patchSetNode = (workflow, nodeName, subject, html) => {
 
 export const applyEmailBrandV2 = (workflow) => {
   const next = clone(workflow);
-  for (const required of ["Send a message Fields", "Send a message1 Fields", "Send a message2 Fields"]) {
+  // `Send a message2 Fields` ya no existe desde el 2026-11-30: el aviso de «tiene dudas» lo manda el despachador
+  // por SES (TEAM_HANDOFF_GUARD, scripts/n8n_team_handoff_guard_2026-11-30.mjs). Se parchea solo si sigue ahí.
+  for (const required of ["Send a message Fields", "Send a message1 Fields"]) {
     if (!next.nodes.some((node) => node.name === required)) throw new Error(`Workflow ${workflow.id}: falta ${required}.`);
   }
   patchSetNode(next, "Send a message Fields",
@@ -83,7 +85,7 @@ export const applyEmailBrandV2 = (workflow) => {
   patchSetNode(next, "Send a message1 Fields",
     `=[SimpliaLeads][Citas][Cancelada] Conversación ${EXPRESSIONS.conversation}`,
     emailShell({ brand: "SimpliaLeads", eyebrow: "CITAS · CANCELACIÓN", title: "Una cita fue cancelada", intro: "El cliente canceló su cita. Revisa el caso si deseas proponer una nueva fecha.", rows: [["Negocio", EXPRESSIONS.org], ["Conversación", EXPRESSIONS.conversation], ["Contacto / sede", "{{ $('delete quote').first().json.full_name || $('delete quote').first().json.agency || 'No registrado' }}"], ["Fecha", "{{ $('delete quote').first().json.appointment_date }}"], ["Hora", "{{ $('delete quote').first().json.appointment_time }}"]], cta: { label: "Abrir conversación", url: "{{ $json.link }}" } }));
-  patchSetNode(next, "Send a message2 Fields",
+  if (next.nodes.some((node) => node.name === "Send a message2 Fields")) patchSetNode(next, "Send a message2 Fields",
     `=[SimpliaLeads][Asistente][Revisión] Conversación ${EXPRESSIONS.conversation}`,
     emailShell({ brand: "SimpliaLeads", eyebrow: "ASISTENTE · REVISIÓN", title: "Un lead solicita ayuda del equipo", intro: `La conversación <strong>${EXPRESSIONS.conversation}</strong> requiere una respuesta humana.`, rows: [["Negocio", EXPRESSIONS.org], ["Conversación", EXPRESSIONS.conversation]], cta: { label: "Abrir conversación", url: "{{ $json.link }}" }, note: "Responde lo antes posible para mantener activa la oportunidad." }));
 

@@ -7,6 +7,7 @@ import { FLOWS, createConversation, loadFixture, models } from './simulator.mjs'
 
 const prodeseg = loadFixture('real/prodeseg');
 const test100 = loadFixture('real/test-100');
+const test3 = loadFixture('real/test-3-leads-saas');
 
 const extract = (text) => {
     const workflow = JSON.parse(readFileSync(new URL('../../n8n/workflows/reuniones.json', import.meta.url), 'utf8'));
@@ -752,6 +753,22 @@ for (const flow of FLOWS) {
         await later.send('Seguro Médico');
         await later.send('sí');
         assert.notEqual(later.request.status, 'handoff', 'un «sí» después ya contesta otra cosa');
+    });
+
+    // 2026-11-30: el cliente contesta la oferta como habla. Con «sí claro, avísenme» no se derivaba,
+    // el cliente creía que lo habían pasado con alguien y nadie recibía el aviso. Se comprueba con y
+    // sin preguntas filtro, porque el dueño preguntó justamente por el negocio que no tiene ninguna.
+    test(`${flow}: «sí claro, avísenme» acepta la oferta de una persona, con o sin preguntas filtro`, async () => {
+        for (const [name, fixture] of [['PRODESEG', prodeseg], ['Test 3 (sin preguntas filtro)', test3]]) {
+            const conversation = createConversation({ fixture, flow, model: models.none });
+            await conversation.send('Quiero una cotización');
+            const offer = await conversation.send('tengo dudas');
+            assert.equal(offer.action, 'offer_handoff', name);
+            const after = await conversation.send('sí claro, avísenme');
+            assert.equal(after.action, 'handoff', name);
+            assert.equal(conversation.request.status, 'handoff', name);
+            assert.equal(after.handoffReason, 'human_request', `${name}: pidió una persona, cuenta como tal`);
+        }
     });
 
     test(`${flow}: repetir lo que ya eligió o insistir en agendar no gasta intentos`, async () => {

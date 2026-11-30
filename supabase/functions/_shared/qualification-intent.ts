@@ -128,8 +128,36 @@ export const wantsAnotherBooking = (message: string): boolean => {
             && /\b(?:otra|tambien|ademas|adicional)\b/.test(value));
 };
 
-export const acceptsHumanHandoff = (message: string) =>
-    /^(?:si|sip|sipi|claro|dale|por favor|de acuerdo|me parece|ok|vale)(?:\s+(?:gracias|por favor))?$/.test(fold(message));
+// The reply has to START by accepting…
+const HANDOFF_ACCEPT_HEAD =
+    /^(?:si|sip|sipi|claro|dale|ok|okay|vale|de acuerdo|por favor|por supuesto|perfecto|listo|esta bien|me parece)\b/;
+// …and every other word must be part of saying yes or of asking to be contacted. A closed list on
+// purpose: «sí, el vehicular» answers something else, and a model would happily call it acceptance.
+const HANDOFF_ACCEPT_WORDS = new Set([
+    "si", "sip", "sipi", "claro", "dale", "ok", "okay", "vale", "de", "acuerdo", "por", "favor", "porfa",
+    "porfavor", "supuesto", "perfecto", "listo", "esta", "bien", "me", "parece", "gracias", "que", "le",
+    "nos", "lo", "hagalo", "adelante", "quiero", "avise", "avisen", "aviseme", "avisenme", "avisele",
+    "avisenle", "contacte", "contacten", "contacteme", "contactenme", "llame", "llamen", "llameme",
+    "llamenme", "escriba", "escriban", "escribame", "escribanme",
+]);
+// A «sí» that postpones or hedges is not accepting now.
+const HANDOFF_ACCEPT_BLOCKERS = /\b(?:no|nada|luego|despues|mas tarde|todavia|aun|pero|manana)\b/;
+
+/**
+ * The visitor's answer to «¿desea que le avise a una persona del equipo?» (the offer after a doubt or a
+ * complaint, qualification-runtime-api). It only counts for the message right after the offer.
+ *
+ * Until 2026-11-30 only a bare «sí» counted: «sí claro» or «sí, avísele» did not hand off, the visitor
+ * believed someone had been told, and no notice went out.
+ */
+export const acceptsHumanHandoff = (message: string): boolean => {
+    if (/[?¿]/.test(message)) return false;
+    const value = fold(message);
+    if (!value || HANDOFF_ACCEPT_BLOCKERS.test(value)) return false;
+    const words = value.split(" ");
+    if (words.length > 8 || !HANDOFF_ACCEPT_HEAD.test(value)) return false;
+    return words.every((word) => HANDOFF_ACCEPT_WORDS.has(word));
+};
 
 /** A short confirmation after the assistant explicitly offered to advance. */
 export const acceptsAdvanceOffer = (message: string): boolean =>

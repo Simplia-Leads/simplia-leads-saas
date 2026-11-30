@@ -56,7 +56,9 @@ export const buildHandoffEmail = (input: HandoffEmailInput) => {
             ].join("<br>"),
         ],
         cta: { label: "Ver datos del lead", url: link },
-        footnote: "Este aviso se envía una sola vez por cada solicitud de atención. Puede cambiar el correo que lo recibe en Ajustes → Notificaciones.",
+        // Ya no es «una sola vez»: si el cliente retoma la conversación y vuelve a pedir una persona, se
+        // avisa de nuevo (hasta 3 veces por solicitud, `queue_qualification_handoff_on_status`).
+        footnote: "Este aviso se envía cada vez que el cliente pide atención de una persona. Puede cambiar quién lo recibe en Ajustes → Notificaciones.",
         businessName: business,
         brandMode: "cobrand",
     });
@@ -66,6 +68,73 @@ export const buildHandoffEmail = (input: HandoffEmailInput) => {
         text: rendered.text,
         link,
     };
+};
+
+export type TeamNoticeKind = "handoff_no_engine" | "booking_failed" | "model_failed";
+
+export interface TeamNoticeEmailInput {
+    kind: TeamNoticeKind;
+    businessName: string;
+    conversationId: string;
+    dashboardUrl: string;
+    leadName?: string | null;
+    contact?: string | null;
+    product?: string | null;
+}
+
+const TEAM_NOTICE_COPY: Record<TeamNoticeKind, { title: (who: string) => string; lead: string; action: string }> = {
+    handoff_no_engine: {
+        title: (who) => `${who} espera que una persona de su equipo lo contacte`,
+        lead: "El asistente le dijo al cliente que una persona del equipo se pondrá en contacto.",
+        action: "Escríbale lo antes posible: ya le prometimos que alguien lo atendería.",
+    },
+    booking_failed: {
+        title: (who) => `No se pudo guardar la reserva de ${who}`,
+        lead: "El cliente pidió una reserva y no se pudo guardar. El asistente le dijo que un asesor revisaría su solicitud.",
+        action: "Revise la conversación, confirme la fecha con el cliente y regístrela a mano.",
+    },
+    model_failed: {
+        title: (who) => `${who} escribió y el asistente no pudo responder`,
+        lead: "El asistente falló al responder y le dijo al cliente que le responderían por este mismo chat.",
+        action: "Respóndale desde la conversación: el cliente está esperando.",
+    },
+};
+
+/**
+ * Avisos al equipo que no son una derivación del motor (`public.lead_team_notices`). Mismo formato y
+ * mismos pasos que el de derivación, porque lo recibe la misma persona; cambia el porqué.
+ */
+export const buildTeamNoticeEmail = (input: TeamNoticeEmailInput) => {
+    const business = input.businessName.trim() || "su negocio";
+    const who = input.leadName?.trim() || "Un cliente";
+    const copy = TEAM_NOTICE_COPY[input.kind];
+    const link = `${input.dashboardUrl.replace(/\/$/, "")}/?tab=chats&conversation=${encodeURIComponent(input.conversationId)}`;
+    const details = [
+        `<strong>Cliente:</strong> ${esc(input.leadName?.trim() || "Aún no nos dio su nombre")}`,
+        `<strong>Contacto:</strong> ${esc(input.contact?.trim() || "Disponible dentro de la conversación")}`,
+        input.product?.trim() ? `<strong>Le interesa:</strong> ${esc(input.product.trim())}` : "",
+        `<strong>ID de la conversación:</strong> ${esc(input.conversationId)}`,
+    ].filter(Boolean).join("<br>");
+    const title = copy.title(who);
+    const rendered = renderSimpliaEmailV2({
+        templateId: "BOT-TEAM-NOTICE",
+        audience: "customer",
+        senderRole: "operations",
+        eyebrow: business.toUpperCase(),
+        preheader: `${title}. Conversación ${input.conversationId}.`,
+        title,
+        paragraphsHtml: [
+            `Hola, equipo de ${esc(business)}. ${esc(copy.lead)}`,
+            details,
+            `<strong>Qué hacer:</strong> ${esc(copy.action)}`,
+            "Haga clic en <strong>Abrir la conversación</strong>: SimpliaLeads se abre en ese cliente, con su ficha a la derecha.",
+        ],
+        cta: { label: "Abrir la conversación", url: link },
+        footnote: "Solo le avisamos de lo que necesita que alguien actúe. Puede cambiar quién lo recibe en Ajustes → Notificaciones.",
+        businessName: business,
+        brandMode: "cobrand",
+    });
+    return { subject: `${title} – ${business} (conversación ${input.conversationId})`, html: rendered.html, text: rendered.text, link };
 };
 
 /** Labels a human sets from the dashboard; the bot never removes them. */
@@ -95,16 +164,60 @@ const VALID_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * el dueño recibe un solo correo. **Sin asesor asignado devuelve exactamente la lista de antes**, así
  * que un negocio sin reparto no cambia de comportamiento.
  */
+const normalizeEmail = (value: unknown): string => String(value ?? "").trim().toLowerCase();
+const isDeliverable = (value: string): boolean => value.length <= 254 && VALID_EMAIL.test(value);
+
+export interface HandoffRecipientOptions {
+    /**
+     * «Enviar copia al negocio» (`organization_notification_settings.copy_business_on_handoff`).
+     * Apagada, quita al negocio SOLO cuando hay un asesor con correo válido: sin asesor, el negocio
+     * lo recibe siempre, porque un «ya avisé al equipo» sin nadie avisado es lo peor que puede pasar.
+     */
+    copyBusiness?: boolean;
+}
+
 export const resolveHandoffRecipients = (
     settings: { doubts_email?: string | null; bot_events_email?: string | null } | null | undefined,
     ownerEmail: string | null | undefined,
     advisorEmail: string | null | undefined,
+    options: HandoffRecipientOptions = {},
 ): string[] => {
+    const advisor = normalizeEmail(advisorEmail);
+    const hasAdvisor = isDeliverable(advisor);
+    const business = options.copyBusiness === false && hasAdvisor ? null : resolveHandoffRecipient(settings, ownerEmail);
     const seen = new Set<string>();
-    return [advisorEmail, resolveHandoffRecipient(settings, ownerEmail)]
-        .map((value) => String(value ?? "").trim().toLowerCase())
-        .filter((value) => value.length <= 254 && VALID_EMAIL.test(value))
+    return [advisor, business]
+        .map(normalizeEmail)
+        .filter(isDeliverable)
         .filter((value) => (seen.has(value) ? false : (seen.add(value), true)));
+};
+
+export interface HandoffSendPlan {
+    /** A quién se envía primero. */
+    primary: string[];
+    /**
+     * Si ese envío falla y el asesor estaba en la lista, a quién se reenvía SIN él: siempre el negocio,
+     * aunque la copia esté apagada. Vacío = no hay a quién reenviar (el error se propaga y se reintenta).
+     */
+    fallback: string[];
+}
+
+/**
+ * Si el correo del asesor rebota (dirección suprimida, buzón lleno), SES rechaza el envío entero y el
+ * negocio dejaría de recibir un aviso que antes sí recibía. Una regresión silenciosa sobre un cliente
+ * que paga es peor que perder la copia del asesor, así que se reenvía al negocio.
+ */
+export const handoffSendPlan = (
+    settings: { doubts_email?: string | null; bot_events_email?: string | null } | null | undefined,
+    ownerEmail: string | null | undefined,
+    advisorEmail: string | null | undefined,
+    options: HandoffRecipientOptions = {},
+): HandoffSendPlan => {
+    const primary = resolveHandoffRecipients(settings, ownerEmail, advisorEmail, options);
+    const advisor = normalizeEmail(advisorEmail);
+    if (!isDeliverable(advisor) || !primary.includes(advisor)) return { primary, fallback: [] };
+    const fallback = resolveHandoffRecipients(settings, ownerEmail, null).filter((email) => email !== advisor);
+    return { primary, fallback };
 };
 
 /** Requests handed off before 2026-11-04 have no recorded reason: the queue's text tells. */

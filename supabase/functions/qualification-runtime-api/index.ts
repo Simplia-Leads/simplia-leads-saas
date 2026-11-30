@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { advanceQualifyingTurn, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
+import { advanceQualifyingTurn, promisedHandoff, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
 import { afterBookingRouteChange, asksForPerson, canResumeBooking, fieldFillerKind, interpretQualifyingMessage, planAfterBooking, planHandoffReentry, planRouteChange, planVisitorTurn, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
 import { classifyVisitorMessage, extractHeldValues, withoutHeldValues } from "../_shared/visitor-message.ts";
 import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
@@ -373,7 +373,33 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const { error: pruneError } = await db.from("assistant_incidents").delete()
                 .eq("organization_id", organizationId).lt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
             if (pruneError) console.warn("assistant_incidents prune", pruneError.message);
+            // «Le responderemos por este mismo chat» (2026-11-30): el cliente quedó esperando y alguien tiene que
+            // contestarle, así que también se avisa al asesor y al negocio. Lo envía el cron del despachador en
+            // menos de 2 minutos, con límite (uno por conversación cada 12 h, 10 por negocio y hora). Si encolar
+            // falla, el incidente igual queda registrado: el aviso en la app no depende del correo.
+            if (kind === "model_failed") {
+                const { error: noticeError } = await db.rpc("enqueue_lead_team_notice", {
+                    p_organization_id: organizationId, p_conversation_id: conversationId, p_kind: "model_failed",
+                    p_project_id: projectId, p_product_hint: text(body?.productHint, 200) || null,
+                });
+                if (noticeError) console.warn("lead_team_notices enqueue", noticeError.message);
+            }
             return json({ ok: true, notify: true });
+        }
+        // Avisos al equipo que no son una derivación del motor (2026-11-30): el asistente prometió una persona
+        // sin motor (`handoff_no_engine`) o no pudo guardar una reserva (`booking_failed`). Antes de la etapa
+        // del motor a propósito: el primero existe justamente cuando el motor está apagado.
+        if (action === "notify_team") {
+            const kind = text(body?.kind, 30);
+            if (!["handoff_no_engine", "booking_failed"].includes(kind)) return json({ error: "Tipo inválido." }, 400);
+            const { data: queued, error: queueError } = await db.rpc("enqueue_lead_team_notice", {
+                p_organization_id: organizationId, p_conversation_id: conversationId, p_kind: kind,
+                p_project_id: projectId, p_product_hint: text(body?.productHint, 200) || null,
+                p_detail: text(body?.detail, 300).replace(/sk-[A-Za-z0-9_*.-]+/g, "[clave]") || null,
+            });
+            if (queueError) throw queueError;
+            const result = (queued ?? {}) as { queued?: boolean; id?: string; reason?: string };
+            return json({ ok: true, queued: result.queued === true, teamNoticeId: result.id ?? null, reason: result.reason ?? null });
         }
         const { data: rollout, error: rolloutError } = await db.from("qualification_runtime_rollouts")
             .select("stage,handoff_team_id,bot_model").eq("organization_id", organizationId).maybeSingle();
@@ -391,6 +417,58 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
         const handoffTeamId = Number.isSafeInteger(Number(rollout?.handoff_team_id))
             && Number(rollout?.handoff_team_id) > 0 ? Number(rollout?.handoff_team_id) : null;
         if (stage === "off") return json({ stage, action: "disabled", bookingAllowed: null });
+
+        // El modelo escribió «una persona se pondrá en contacto» (PLANTILLA_CLIENTE_TIENE_DUDAS) sin que ninguna
+        // regla del motor derivara (2026-11-30). Al cliente ya se le prometió: se registra como derivación real
+        // para que el aviso llegue al asesor y al negocio. Motivo `model_promised`, que NO es «pidió una persona»
+        // y por tanto no cobra (handoffAskedForPerson, HANDOFF_SQL_2026_10_19). Sin modelo, sin costo.
+        if (action === "record_promised_handoff") {
+            if (stage !== "enforce") return json({ stage, action: "disabled", notifyHuman: false });
+            const promiseId = `${text(body?.messageId, 200) || "sin-id"}#model_promised`;
+            for (let retry = 0; retry < 3; retry += 1) {
+                const { data: open, error: openError } = await db.from("qualification_requests").select("*")
+                    .eq("organization_id", organizationId).eq("project_id", projectId)
+                    .eq("conversation_id", conversationId).is("closed_at", null).maybeSingle();
+                if (openError) throw openError;
+                if (!open) {
+                    // Sin solicitud abierta (después de reservar, por ejemplo) no hay derivación que registrar, pero
+                    // la promesa sigue en pie: se avisa por la bandeja de avisos al equipo.
+                    const { data: queued, error: queueError } = await db.rpc("enqueue_lead_team_notice", {
+                        p_organization_id: organizationId, p_conversation_id: conversationId,
+                        p_kind: "handoff_no_engine", p_project_id: projectId,
+                        p_product_hint: text(body?.productHint, 200) || null,
+                    });
+                    if (queueError) throw queueError;
+                    const result = (queued ?? {}) as { queued?: boolean; id?: string };
+                    return json({ stage, action: "team_notice", notifyHuman: false,
+                        teamNoticeId: result.queued ? result.id ?? null : null });
+                }
+                const request = open as RequestRow;
+                // Ya derivada, reservada o descartada: el aviso que corresponde ya salió, o no aplica.
+                if (["handoff", "reserved", "disqualified"].includes(request.status)) {
+                    return json({ stage, action: "already", status: request.status, requestId: request.id, notifyHuman: false });
+                }
+                const decision = promisedHandoff(request.tree_snapshot, request.state);
+                const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
+                    p_request_id: request.id,
+                    p_message_id: promiseId,
+                    p_expected_revision: request.revision,
+                    p_state: decision.state,
+                    p_action: decision.action,
+                    p_selected_option_keys: [],
+                    p_response_value: null,
+                });
+                if (commitError) throw commitError;
+                if (committed?.status === "conflict") continue;
+                if (committed?.status === "duplicate") {
+                    return json({ stage, action: "duplicate", requestId: request.id, notifyHuman: false });
+                }
+                if (committed?.status !== "ok") return json({ stage, action: committed?.status ?? "error", notifyHuman: false });
+                return json({ stage, action: "handoff", status: "handoff", requestId: request.id,
+                    handoffReason: "model_promised", notifyHuman: true, bookingAllowed: false });
+            }
+            return json({ stage, action: "conflict", notifyHuman: false }, 409);
+        }
 
         const getRequest = async (requestId: string): Promise<RequestRow | null> => {
             const { data, error } = await db.from("qualification_requests").select("*")

@@ -696,7 +696,7 @@ Cuatro puntos deben coincidir: la plantilla (`{{ … calendar_provider === 'micr
 - **`BOT_PARSE_RESPONSE`:** saneador de identidad (no toca «agente de seguros»), retira la oferta final del modelo y las copias de `PLANTILLA_BIENVENIDA_FALTAN_DATOS`.
 - **`PIPELINE_STAGE_MATCHER`:** con `enforce`, la etapa sale del estado del motor y emite `labels_override`. Nunca retrocede y conserva las etiquetas humanas. **Nunca confía en el `cita_agendada` del matcher por frases:** «¿coordinamos una reunión?» lo activaría.
 - **`Is there a stored poduct?`:** exige además `cita_agendada` en las etiquetas, porque `producto` se detecta temprano (§40).
-- **`have doubts?`:** falso con `runtime_override`, porque el despachador ya avisa.
+- **`have doubts?`:** falso con `runtime_override`, porque el despachador ya avisa. Desde el 2026-11-30 sus **dos** salidas van a `TEAM_HANDOFF_GUARD` (§82), que decide si hay una promesa sin aviso; el nodo y su condición se quedan igual porque los vigilan `verify:n8n` y `conversationIdentityLabels`.
 
 **Reforzar el prompt no evitó que cerrara con «¿Desea avanzar…?»: lo resolvió el recorte en `BOT_PARSE_RESPONSE`.**
 
@@ -1139,3 +1139,26 @@ Se exportó lo vivo con `n8n_export_workflows.mjs`, que no encontró secretos, y
 Pruebas: `tests/features/handoffAfterData.test.mjs` (motor, etiquetas, texto e idempotencia del parche) y la rama de asesoría de PRODESEG en `goldens.test.mjs`.
 
 **Desde el 2026-11-19** la casilla está en cada salida que pasa al equipo, también «Si no responde ninguna opción clara» y la respuesta libre, y cada una elige sus datos (`state.handoffFieldKeys`). n8n no cambió: la salida «sin respuesta clara» que pide datos llega con `handoffAfterData: true` y `handoffReason: no_match`, así que `PIPELINE_STAGE_MATCHER` la etiqueta `tiene_dudas` y el texto de transición es el mismo («Para que un asesor de nuestro equipo le contacte…»).
+
+---
+
+## §82 — Toda promesa de una persona avisa al asesor y al negocio · 2026-11-30
+
+**Por qué.** De 14 situaciones en que el asistente le promete al cliente que una persona actuará, solo 4 generaban el aviso. Dos de las que fallaban eran de n8n: con el asistente **sin versión publicada** (o después de reservar) el aviso salía por el Gmail del negocio, solo a `doubts_email`, solo con correo conectado y en modo real (nunca en prueba) y sin mirar `notify_doubts`; y con el motor encendido, si el **modelo** escribía `PLANTILLA_CLIENTE_TIENE_DUDAS` por su cuenta, `have doubts?` lo descartaba (`runtime_override`) y nadie se enteraba. Tabla completa y decisión del dueño: [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md) §6.
+
+**Qué cambió** (`scripts/n8n_team_handoff_guard_2026-11-30.mjs`, marca `TEAM_HANDOFF_GUARD_2026_11_30`, citas y reuniones):
+
+| Nodo | Cambio |
+|---|---|
+| `TEAM_HANDOFF_GUARD` (nuevo, Code) | Recibe las dos salidas de `have doubts?`. Motor apagado y `pipeline_stage = tiene_dudas` → runtime `notify_team` (`handoff_no_engine`). Motor encendido, `matcher_stage = tiene_dudas` y el runtime **no** derivó (`action` distinta de `handoff`, `handoff_pending`, `offer_handoff`, `handoff_configuration` y `status` distinto de `handoff`) → runtime `record_promised_handoff`. Después llama al despachador con el id que le devolvieron; si falla, el cron lo manda en menos de 2 minutos. **Nunca lanza:** corre después de responderle al cliente. |
+| `link id2`, `Send a message2 Fields`, `Send a message2`, `No Operation, do nothing2` | **Borrados.** El aviso de «tiene dudas» lo manda el despachador por SES, al asesor y al negocio. `scripts/n8n_email_brand_v2.mjs` y `scripts/n8n_scheduling_mode.mjs` ya no los exigen. |
+| `QUALIFICATION_HANDOFF_EMAIL` | Manda `productHint`: el producto que `EXTRAER_DATOS_TEMPRANO` detectó en este turno (o el del contacto en el webhook). Sin preguntas filtro es lo único que dice a qué asesor le toca. |
+| `QUALIFICATION_BOOKING_INSERT_FAILURE` (solo reuniones) | Antes del `throw`, runtime `notify_team` (`booking_failed`): «Un asesor revisará tu solicitud» le llega a alguien. |
+
+**Runtime** (`qualification-runtime-api`): `notify_team` encola en `public.lead_team_notices` sin pasar por la etapa del motor; `record_promised_handoff` (solo en `enforce`) confirma una derivación con motivo `model_promised` por el mismo `commit_qualification_turn` que cualquier otra, con id `<mensaje>#model_promised`; sin solicitud abierta, encola `handoff_no_engine`. `record_assistant_incident` con `model_failed` también encola un aviso (el nodo `ASSISTANT_FAILURE_NOTICE` no cambió).
+
+**Cobro.** `model_promised` no es «pidió una persona»: `HANDOFF_SQL_2026_10_19` y `handoffLabels` solo agregan `interesado` con `human_request` o si ya había calificado. Los avisos de `lead_team_notices` no tocan etiquetas.
+
+**Detector.** El guardia no lee el texto: confía en que el matcher solo devuelve `tiene_dudas` cuando la respuesta coincidió con la plantilla. Una promesa con otras palabras no se detecta (límite conocido).
+
+Pruebas: `tests/features/teamHandoffGuard.test.mjs` (el código real del nodo compilado con `AsyncFunction`: motor apagado, promesa del modelo, ya derivado, respuesta normal, nunca lanza, e inventario versionado sin la cadena vieja) y `tests/features/handoffRecipients.test.mjs`.

@@ -1,4 +1,26 @@
 import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
+import type { WeeklySchedule } from "@/domain/assignment/weeklyShift";
+
+/**
+ * Cómo recibe leads un asesor (`organization_member_lead_settings`, 2026-11-30). Lo lee
+ * `assign_lead_to_advisor`; la regla está en src/domain/assignment/leadRouting.ts.
+ */
+export interface MemberLeadSettings {
+    /** 0.5 / 1 / 2 / 3: la mitad, normal, el doble, el triple. */
+    weight: number;
+    /** Ausente = no recibe ningún lead nuevo. */
+    available: boolean;
+    availabilityChangedAt: string | null;
+    /** Null = sin horario cargado = siempre en turno. */
+    schedule: WeeklySchedule | null;
+}
+
+export const DEFAULT_LEAD_SETTINGS: MemberLeadSettings = {
+    weight: 1,
+    available: true,
+    availabilityChangedAt: null,
+    schedule: null,
+};
 
 export interface OrganizationMember {
     user_id: string;
@@ -7,10 +29,14 @@ export interface OrganizationMember {
     created_at: string;
     email: string | null;
     displayName: string | null;
-    /** Productos que atiende. Vacío = no recibe leads del reparto automático. */
+    /**
+     * Productos que atiende, en exclusiva: solo recibe leads de esos. Vacío = generalista: recibe los leads sin
+     * producto o de un producto que nadie cubre.
+     */
     products: string[];
     /** Leads en seguimiento humano que tiene abiertos ahora mismo. */
     openLeads: number;
+    leadSettings: MemberLeadSettings;
 }
 
 export interface PendingInvitation {
@@ -40,6 +66,8 @@ interface ListTeamResponse {
     assignableProducts: AssignableProductOption[];
     /** Leads en la cola que no cubre ningún asesor. Solo lo ve el admin. */
     unassignedLeads: number;
+    /** Huso en que se leen los turnos: el de la agenda del negocio. */
+    timezone: string;
 }
 
 interface ActionResponse {
@@ -50,16 +78,31 @@ interface ActionResponse {
 const FUNCTION_NAME = "invite-organization-member";
 
 export const listTeam = async (): Promise<
-    Pick<ListTeamResponse, "members" | "pendingInvitations" | "assignableProducts" | "unassignedLeads">
+    Pick<ListTeamResponse, "members" | "pendingInvitations" | "assignableProducts" | "unassignedLeads" | "timezone">
 > => {
     const result = await invokeAuthenticatedFunction<ListTeamResponse>(FUNCTION_NAME, { action: "list" });
     if (!result.ok) throw new Error(result.error || "No se pudo cargar el equipo.");
     return {
-        members: result.members,
+        // Una función desplegada antes que este cliente no manda `leadSettings`: los valores por defecto son
+        // exactamente lo que hace el reparto sin fila.
+        members: result.members.map((member) => ({ ...member, leadSettings: member.leadSettings ?? DEFAULT_LEAD_SETTINGS })),
         pendingInvitations: result.pendingInvitations,
         assignableProducts: result.assignableProducts ?? [],
         unassignedLeads: result.unassignedLeads ?? 0,
+        timezone: result.timezone || "America/Guayaquil",
     };
+};
+
+/** Peso, disponibilidad y turno de un asesor. Solo el dueño o un administrador. */
+export const setTeamMemberLeadSettings = async (
+    userId: string,
+    settings: Pick<MemberLeadSettings, "weight" | "available" | "schedule">,
+): Promise<MemberLeadSettings> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse & { leadSettings?: MemberLeadSettings }>(FUNCTION_NAME, {
+        action: "set_member_lead_settings", userId, ...settings,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo guardar cómo recibe leads.");
+    return result.leadSettings ?? { ...DEFAULT_LEAD_SETTINGS, ...settings };
 };
 
 export const inviteTeamMember = async (email: string, role: string, displayName?: string): Promise<void> => {

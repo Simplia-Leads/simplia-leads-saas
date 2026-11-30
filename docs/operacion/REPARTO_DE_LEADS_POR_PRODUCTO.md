@@ -1,237 +1,194 @@
-# Reparto de leads por producto y asesor
+# Reparto de leads por asesor: producto, turno, peso y disponibilidad
 
 | | |
 |---|---|
-| **Versión** | 1.0 |
-| **Fecha** | 2026-08-25 |
-| **Estado** | Desplegado. Falta la prueba end-to-end en vivo con dos asesores reales. |
-| **Alcance** | Cola de Trabajo Diaria, Ajustes → Equipo, `chatwoot-label-webhook`, workflows de citas y reuniones |
+| **Versión** | 2.0 |
+| **Fecha** | 2026-11-30 |
+| **Estado** | Código y pruebas listos. Falta la prueba de punta a punta en vivo con asesores reales. |
+| **Alcance** | Ajustes → Equipo, Ajustes → Notificaciones, Seguimiento, `assign_lead_to_advisor`, `qualification-handoff-dispatcher`, `qualification-runtime-api`, workflows de citas y reuniones |
+| **Decisión del dueño** | 2026-11-30: configuración por asesor; productos exclusivos; el producto gana al turno; sin nadie en turno se reparte igual; el asesor se marca ausente él mismo; casilla «Enviar copia al negocio»; avisar solo lo crítico que hay que gestionar |
 
-## 1. Qué problema resuelve
+## 1. Qué resuelve
 
-La "Cola de Trabajo Diaria" mostraba **todos** los leads con `seguimiento_humano`
-a cualquiera que viera la pestaña. Los negocios reales tienen asesores
-especializados por producto y necesitan que cada uno vea solo lo suyo, con
-reparto equitativo cuando dos cubren el mismo producto.
+Cuando un lead necesita una persona, el sistema elige **un solo asesor** y le avisa por correo, junto con
+el negocio. Antes del 2026-11-30 eso tenía tres huecos:
 
-## 2. Qué es "un producto"
+1. **Sin preguntas filtro no había asesor.** El reparto pedía producto y la derivación solo lo leía de las
+   preguntas filtro. Un negocio que solo usa el chat —el caso más común al empezar— nunca le avisaba a un
+   asesor: el lead caía en «Sin asignar». Comprobado: de 18 derivaciones con árbol, 4 traían producto; Test 3
+   (sin árbol, con asesores) derivó dos veces con `captures: {}`.
+2. **El reparto solo sabía de producto y carga.** No había forma de que un asesor recibiera más que otro, de
+   respetar su horario ni de sacarlo durante unas vacaciones.
+3. **De 14 situaciones en que el asistente promete que una persona actuará, solo 4 avisaban.** Ver §6.
 
-El **valor canónico exacto**: el nombre de una ficha del catálogo o el valor que
-captura el árbol de preguntas filtro. Es lo único que el bot sabe detectar.
+## 2. Cómo recibe leads cada asesor
 
-La lista se **deriva en cada lectura**, no se guarda
-(`src/domain/products/assignableProducts.ts` y su espejo Deno). Añadir una ficha
-al catálogo crea el producto asignable de inmediato, sin sincronizar nada.
-Guardarla como tabla habría que mantenerla al día desde tres sitios, y el modo de
-fallo sería un asesor adscrito a un producto que ya no existe.
+Se configura **por asesor**, no por negocio, en Ajustes → Equipo → «Reparto»
+(`MemberLeadSettingsDialog`). Tabla `public.organization_member_lead_settings` (migración `20261130110000`).
+Sin fila = peso normal, disponible y sin turno: un negocio que nunca abre la pantalla reparte como siempre.
 
-Los cuatro escenarios de configuración funcionan sin ramas especiales:
+| Ajuste | Qué hace |
+|---|---|
+| **Productos** | **Exclusivos.** Quien tiene productos recibe solo esos. Sin productos = **generalista**: recibe los leads sin producto o de un producto que nadie cubre. |
+| **Disponible / Ausente** | Ausente no recibe **nada** nuevo, ni como último recurso. Lo que ya tiene sigue siendo suyo. Lo cambia el dueño **o el propio asesor** desde Seguimiento (`set_my_lead_availability`). |
+| **Peso** | «La mitad / Normal / El doble / El triple» (0.5 / 1 / 2 / 3). Solo cuenta entre asesores que reciben los mismos leads. La pantalla muestra «de cada 5 leads → Lukas 2 · Paolo 1 · Ana 2», calculado con el mismo espejo que el reparto, y dice que es una proporción **a la larga**. |
+| **Turno** | Semanal, por día, en el huso de la **agenda** del negocio (`bre.agenda_configs.timezone`), no el de `bre.service_hours` (en Test 3 son distintos). Sin turno = disponible a cualquier hora. Un turno de inicio mayor que su fin cruza la medianoche. |
+
+**Quién es asesor:** miembro activo con rol `operator` **o** con algún producto
+(`isRoutingAdvisor`, `src/domain/assignment/leadRouting.ts`). El mismo criterio usa la RPC del asesor.
+
+**Por qué no en `user_profiles`:** su política `update_self_profile` deja a cada usuario escribir su
+propia fila sin mirar la columna, y un asesor podría subirse el peso. La escritura es solo de
+`service_role` (Edge Function auditada) y de la RPC, que solo toca `available` y solo la fila propia.
+
+## 3. La escalera (`assign_lead_to_advisor`)
+
+1. Una asignación abierta **con** asesor se respeta: reasignar un lead que alguien ya trabaja es peor que
+   nada, y `assigned_at` es el reloj del tiempo de respuesta. Una abierta **sin** asesor sí se reevalúa.
+2. **Candidatos:** asesores activos y no ausentes.
+3. **Grupo:** si alguien cubre el producto, solo ellos; si no, los generalistas; si no hay generalistas,
+   todos. Así ningún lead se queda sin dueño.
+4. **Turno:** dentro del grupo se prefiere a quien está en turno. Si nadie lo está, el grupo entero. Por
+   eso **el producto gana al turno**: un especialista fuera de turno sigue recibiendo su producto si es el
+   único que lo cubre.
+5. **Carga relativa al peso:** gana el menor `(abiertos + 1) / peso`. `random()` solo desempata.
+
+`pg_advisory_xact_lock` por negocio serializa dos derivaciones simultáneas, que si no leerían la misma carga.
+`lead_assignments.routing_pool` (`product` / `generalist` / `all`) y `routing_off_shift` dicen por qué le tocó.
+
+**Espejo puro:** `selectAdvisor` en `src/domain/assignment/leadRouting.ts`, con la decisión escrita como
+casos en `tests/domain/leadRouting.test.mjs`. El turno es literalmente la misma función que el horario del
+asistente (`src/domain/assignment/weeklyShift.ts`, que ahora usa también `computeServiceHoursLiveStatus`).
+
+## 4. De dónde sale el producto
+
+`resolveHandoffProduct` (`_shared/lead-assignment.ts`), de la fuente más fiable a la menos:
+
+1. Las capturas del motor: lo que eligió en una pregunta filtro.
+2. El atributo `producto` de la conversación sincronizada (`cw.conversations_current_v2`,
+   `contact_custom_attributes` y luego los de conversación). Lo escribe `EXTRAER_DATOS_TEMPRANO` de n8n
+   emparejando el mensaje con el catálogo, **con árbol o sin él**. Esto es lo que faltaba.
+3. El `productHint` que n8n manda desde ese mismo turno, porque la sincronización puede ir un mensaje atrás.
+
+Después se canoniza contra la lista de productos asignables, que se **deriva en cada lectura** del catálogo y
+del árbol (`src/domain/products/assignableProducts.ts` y su espejo). Añadir una ficha al catálogo crea el
+producto asignable al instante. Guardarlo como tabla habría que mantenerlo desde tres sitios.
 
 | Configuración | Productos asignables |
 |---|---|
 | catálogo + árbol | unión de los dos, deduplicada |
 | solo catálogo | los nombres de las fichas |
 | solo árbol | los `capture_value` |
-| ninguno | ninguno; **todo** cae en "Sin producto" |
+| ninguno | ninguno; el lead va a los generalistas |
 
-En la UI se agrupan por **categoría del catálogo**, con "marcar toda la
-categoría" de un clic. Es lo que hace usable un catálogo de 60 fichas, y lo que
-evitó inventar un nivel de "áreas comerciales" aparte — otra pantalla de
-configuración que se desincronizaría del catálogo.
+## 5. A quién le llega el aviso
 
-## 3. El camino completo de un lead
+`handoffSendPlan` / `resolveHandoffRecipients` (`_shared/handoff-email.ts`):
 
-```
-El cliente escribe "quiero el seguro de vehiculo"
-  → EXTRAER_DATOS_TEMPRANO empareja contra producto_valores (cada turno)
-  → escribe `producto` = "Seguro de Vehículo Todo Riesgo" en Chatwoot
-       (solo si estaba vacío; nunca pisa)
+- Al **asesor asignado**, primero, y **a ningún otro asesor**.
+- Al **negocio**: correo de dudas → correo de eventos → dueño.
+- **«Enviar copia al negocio»** (Ajustes → Notificaciones, `copy_business_on_handoff`, encendida por defecto).
+  Apagada quita al negocio **solo si hay un asesor**. Sin asesor, el negocio lo recibe siempre: un «ya avisé
+  al equipo» sin nadie avisado es lo peor que puede pasar (PRODESEG, 2026-11-04).
+- Si el correo del asesor **rebota**, se reenvía al negocio aunque la copia esté apagada, y el motivo queda en
+  `last_error`.
+- `notify_doubts = false` silencia las derivaciones, también para el asesor.
+- **Una segunda derivación avisa otra vez.** El aviso se dispara por la **transición** de la solicitud a
+  `handoff` (`queue_qualification_handoff_on_status`, migración `20261130120000`), con un tope de tres por
+  solicitud. Antes era `on conflict do nothing`, y en producción 3 solicitudes hicieron
+  handoff → retoma → handoff tres veces con un solo aviso.
 
-El lead deja de responder
-  → el workflow de Campañas aplica `seguimiento_humano`
-  → Chatwoot dispara el webhook de etiquetas
-  → chatwoot-label-webhook llama a assign_lead_to_advisor()
-       → resuelve el producto contra la lista canónica
-       → elige al asesor de ese producto con MENOS leads abiertos
-       → escribe lead_assignments + refleja `responsable`/`asesor_id` en Chatwoot
+## 6. Qué promesas avisan al equipo
 
-El asesor entra a Seguimiento
-  → solo ve los leads asignados a él
-```
+Decisión del dueño: solo lo crítico que alguien tiene que gestionar.
 
-## 4. Los dos disparadores del reparto
-
-**Desde el 2026-11-26 hay dos, no uno.**
-
-**(a) El webhook de etiquetas.** Verificado sobre los JSON vivos: **citas y reuniones NO aplican
-`seguimiento_humano`** (solo aparece en una nota adhesiva). El único escritor automático es el
-workflow de Campañas. Pero además hay vías manuales (cambio de estado desde el dashboard) e
-importación. `chatwoot-label-webhook` es el punto único por el que pasan esas cuatro.
-
-**(b) La derivación del asistente** (`qualification-handoff-dispatcher` → `assignLeadOnHandoff`).
-Hizo falta porque (a) depende de que **una persona** aplique `seguimiento_humano`, y eso en
-producción no había pasado desde el 2026-08-25: comprobado en `cw.conversation_label_events_v2`, esa
-etiqueta **no se ha aplicado nunca**, y `lead_assignments` tenía 3 filas en total, todas de la QA de
-ese día. El reparto por producto estaba, de hecho, apagado. El asistente etiqueta `tiene_dudas`, no
-`seguimiento_humano`.
-
-El reparto va **antes** de resolver el destinatario del aviso, para que un negocio que silenció el
-correo (`notify_doubts = false`) igual tenga sus leads repartidos.
-
-**No se duplica:** `assign_lead_to_advisor` retorna antes si ya hay una fila `open`, así que la vía
-(a) después de la (b) sobre el mismo lead no reasigna ni mueve `assigned_at` — justamente lo que
-necesita el reloj del asesor en «Tiempo de respuesta»
-(`docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`).
-
-Por la vía (b) **no se refleja** `responsable`/`asesor_id` en el contacto de Chatwoot (`chatwoot:
-null`): `lead_assignments` es la fuente de verdad, y leer el token de Chatwoot ahí pondría una
-llamada externa en el camino del correo. Si el lead entra luego a la cola, (a) lo refleja.
-
-### Límite de la vía (b): sin producto en las capturas del motor, no hay asesor
-
-**Comprobado el 2026-11-30.** La vía (b) resuelve el producto **solo** desde `state.captures` del
-motor (`qualification-handoff-dispatcher/index.ts`, `producto_interes || product || producto`), y esas
-capturas se escriben **únicamente** desde las preguntas filtro: el `capture_variable` de una pregunta
-o de una opción (`_shared/qualifying-runtime.ts`). Consecuencia:
-
-| Caso | ¿Hay asesor? | ¿A quién llega el correo? |
+| El asistente dice | Avisa | Cómo |
 |---|---|---|
-| **Sin preguntas filtro**, aunque haya asesores con producto | **No** | solo al negocio |
-| Con árbol, pero la derivación ocurre **antes** de capturar `producto_interes` | **No** | solo al negocio |
-| Con árbol y `producto_interes` ya capturado | Sí | asesor **+** negocio |
+| Pidió una persona, eligió una opción que pasa al equipo, o no respondió nada claro | Sí | derivación del motor |
+| «¿desea que le avise?» → **«sí», «sí claro», «sí, avísele», «sí por favor avísenme»** | Sí | `acceptsHumanHandoff` (lista cerrada; «sí, ¿cuánto cuesta?» o «sí pero mañana» no) |
+| «solo envíeme la cotización» / «que me contacten», con la opción del negocio encendida | Sí | `human_request` |
+| El **modelo** escribió «una persona se pondrá en contacto» sin que el motor derivara | Sí | `record_promised_handoff` → derivación `model_promised`, **sin cobro de SQL** |
+| Lo mismo, con el asistente **sin versión publicada** (o después de reservar) | Sí | aviso `handoff_no_engine` |
+| «No pude confirmar la reserva… Un asesor revisará tu solicitud» | Sí | aviso `booking_failed` |
+| «Su mensaje quedó registrado y le responderemos por este mismo chat» (falló el modelo) | Sí | aviso `model_failed` |
+| «Un asesor le compartirá el enlace de la reunión antes de la hora» | **No** | informativo (decisión del dueño) |
+| «Le responderemos a partir de…» (fuera de horario) | **No** | informativo; queda en «Leads para atender» |
 
-Sin producto, `assign_lead_to_advisor` se salta entero el bloque `if v_product is not null`, devuelve
-NULL y la fila nace en «Sin asignar». El correo entonces no tiene asesor que añadir.
+Los tres últimos «Sí» son **avisos al equipo**, no derivaciones: bandeja `public.lead_team_notices`, que
+asigna asesor y manda por SES **sin tocar etiquetas ni cobro**. Límite: uno por conversación y tipo cada 12 h, y
+los fallos de un negocio, 10 por hora (si cae OpenAI, caen todas las conversaciones a la vez). Un fallo va
+primero al correo de errores y no lo silencia `notify_doubts`. Los envía el mismo cron del despachador.
 
-Evidencia en producción (20 derivaciones): Test 3 Leads SaaS —0 preguntas filtro, 5 fichas de catálogo
-y 2 asesores con producto— derivó dos veces con `captures: {}`. De las 18 derivaciones de negocios
-**con** árbol, solo 4 llevaban `producto_interes`.
+**Antes**, el aviso con el asistente sin publicar salía por el Gmail del negocio, solo a `doubts_email`, solo
+con correo conectado y en modo real, y sin mirar `notify_doubts`: en prueba no llegaba nunca. Ahora sale por
+SES, al asesor y al negocio. Detalle de n8n: `N8N_WORKFLOW.md` §82.
 
-**El dato sí existe, pero en otro sitio:** `EXTRAER_DATOS_TEMPRANO` de n8n empareja cada mensaje
-contra `producto_valores` —que se deriva del catálogo, con árbol o sin él— y escribe `producto` en los
-atributos del contacto de Chatwoot. La vía (a) lo usa; la vía (b) lo ignora a propósito («la captura
-del propio motor es más fiable que el atributo de Chatwoot»), y ese comentario solo se sostiene cuando
-el motor capturó algo. **Pendiente, no implementado**: que (b) caiga al atributo de Chatwoot cuando
-las capturas no traigan producto.
+## 7. Los dos disparadores del reparto
 
-### El aviso llega al asesor
+**(a) El webhook de etiquetas** (`chatwoot-label-webhook` → `syncLeadAssignment`): una persona, Campañas o la
+importación aplican `seguimiento_humano`. Cierra la asignación cuando el lead sale de la cola, que es lo que
+mantiene sano el contador de carga.
 
-Hasta el 2026-11-26 el correo de «un lead necesita una persona» **nunca llegaba al asesor**:
-`resolveHandoffRecipient` solo miraba `doubts_email → bot_events_email → dueño`, y `lead_assignments`
-no se consultaba en ningún punto del envío. Ahora va al **asesor asignado y además** a esos correos
-(`resolveHandoffRecipients`). Sin asesor, el destinatario es idéntico al de antes; si el correo del
-asesor rebota, se reenvía sin él y el motivo queda en `last_error`.
+**(b) El aviso al equipo** (`qualification-handoff-dispatcher` → `assignLeadOnHandoff`): la derivación del motor
+y los avisos de §6. Va **antes** de resolver el destinatario, para que el asesor elegido reciba el correo y para
+que un negocio que silenció el aviso igual tenga sus leads repartidos. Por esta vía no se refleja
+`responsable`/`asesor_id` en Chatwoot: `lead_assignments` es la fuente de verdad, y leer el token ahí pondría
+una llamada externa en el camino del correo.
 
-**Nada de esto arranca sin productos cubiertos.** Un negocio sin filas en
-`organization_member_products` recibe la fila con `assigned_user_id` nulo (bandeja «Sin asignar») y
-el aviso sale como siempre. Es la primera cosa que revisar cuando alguien diga «no me llegó al
-asesor»: el 2026-11-26, Prodeseg tenía 0 productos cubiertos.
+No se duplican: `assign_lead_to_advisor` respeta la asignación abierta con asesor.
 
-Todo ese camino es **best-effort**: ese webhook alimenta el dashboard entero. Un
-lead sin asesor cae a la bandeja del admin y se recupera; un webhook que revienta
-pierde el evento. Y solo corre cuando el cambio de etiquetas **toca** la cola, no
-en cada mensaje entrante.
+## 8. Al eliminar un asesor
 
-Todo ese camino es **best-effort**: ese webhook alimenta el dashboard entero. Un
-lead sin asesor cae a la bandeja del admin y se recupera; un webhook que revienta
-pierde el evento. Y solo corre cuando el cambio de etiquetas **toca** la cola, no
-en cada mensaje entrante.
+El diálogo **obliga** a elegir destino si tiene leads abiertos: pasarlos a otro asesor concreto o devolverlos
+al reparto. **Orden crítico:** primero se desactiva la membresía, luego se traspasa, porque el reparto solo
+considera miembros activos.
 
-## 5. El reparto no lleva contador
+## 9. Decisiones que conviene no revertir
 
-`assign_lead_to_advisor` elige al asesor elegible con **menos asignaciones
-abiertas**. Se autoequilibra solo: con dos asesores a cero, el primer lead va a
-uno al azar y el segundo va forzosamente al otro. Un contador explícito habría
-que mantenerlo al cerrar, traspasar y eliminar asesores; esto no puede
-desincronizarse.
+- **La configuración del asesor no vive en `user_profiles`** (§2).
+- **`update_member_role` escribe las dos tablas** (`organization_members` y `user_profiles`): el frontend lee
+  una y las Edge Functions la otra.
+- **El filtro por asesor se aplica antes que el buscador** en las listas, para que nadie llegue a un lead ajeno
+  sin querer (desde el 2026-11-27 se puede mirar el de otro a propósito: `PERFILES_DE_ASESOR_EN_LA_APP.md`).
+- **El `fold` de comparación de productos está en tres sitios** (dominio, Deno y el `jsCode` de n8n) y tiene
+  que ser idéntico: `tests/features/assignableProductsParity.test.mjs`.
+- **`set_member_products` y `set_member_lead_settings` comprueban que la persona sea del equipo.** Corren con
+  `service_role` y sin esa comprobación se podía escribir para cualquier usuario de la plataforma (el mismo
+  agujero que tuvo `set_member_display_name`). Las dos quedan en Ajustes → Actividad.
+- **Un aviso del equipo nunca etiqueta ni cobra.** Una promesa del modelo (`model_promised`) etiqueta
+  `tiene_dudas` y no `interesado`: `handoffAskedForPerson` y `HANDOFF_SQL_2026_10_19` solo cuentan
+  `human_request`.
 
-`random()` solo desempata, cuando dos están exactamente igual de cargados.
+## 10. Límites conocidos
 
-**Medido contra la base real** (en transacción revertida): 10 leads del mismo
-producto con 2 asesores → **5 y 5 exactos**.
+- **El peso es una proporción a la larga.** Turnos, ausencias y la carga abierta lo mueven de un día a otro.
+- **Una respuesta «2» a secas no se detecta como producto.** Sin saber qué pregunta estaba activa, un número no
+  se mapea. Se recupera al confirmar la cita.
+- **Rendimiento Humano y Reportes muestran el total del negocio.** Calidad no lleva selector de asesor (su
+  «Responsable» es texto libre).
+- **La RLS de `cw.*` es ciega al rol, y eso es la política.** Cualquier miembro activo lee las conversaciones del
+  negocio; lo que da cuentas es el registro en `organization_action_log`.
+- **Si el negocio renombra una ficha**, la adscripción queda con el nombre viejo. Sale marcada como huérfana, en
+  ámbar, en el diálogo de productos.
+- **El guardia del modelo exige la plantilla literal.** Si el modelo promete una persona con otras palabras, no
+  se detecta; vigilar `model_promised` y las conversaciones con «se pondrá en contacto» sin aviso.
 
-`close_lead_assignment` es lo que mantiene sano ese contador. Sin cerrar al salir
-de la cola, un asesor que ya resolvió 50 leads seguiría contando 50 abiertos y
-dejaría de recibir.
-
-## 6. Los huecos, que existen y se ven
-
-Un lead cuyo producto **no cubre nadie** —o que no tiene producto— se guarda
-igualmente con `assigned_user_id` nulo. Aparece en la bandeja **"Sin asignar"**,
-que solo ve el admin, y Ajustes → Equipo avisa de cuántos hay.
-
-Si esa fila no se creara, el lead sería invisible para todo el mundo. Es un hueco
-de cobertura, no un fallo.
-
-## 7. Al eliminar un asesor
-
-El diálogo **obliga** a elegir destino si tiene leads abiertos: pasarlos a otro
-asesor concreto, o devolverlos al reparto automático. Son conversaciones vivas
-con clientes esperando; dejarlas caer en silencio a una bandeja que nadie mira es
-la peor opción.
-
-**Orden crítico**: primero se desactiva la membresía, luego se traspasa.
-`assign_lead_to_advisor` solo considera miembros `active`, así que desactivar
-antes es lo que garantiza que el reparto no le devuelva sus propios leads.
-
-## 8. Decisiones que conviene no revertir
-
-- **El sub-rol NO vive en `user_profiles`.** Su policy `update_self_profile` deja
-  a cualquier usuario escribir su propia fila sin mirar qué columna toca: un
-  operador podría auto-asignarse los productos del resto. Va en
-  `organization_member_products`, que hereda la RLS de owner/admin.
-- **`update_member_role` escribe LAS DOS tablas** (`organization_members` y
-  `user_profiles`). El frontend lee una y las Edge Functions la otra; actualizar
-  solo una deja permisos distintos según por dónde entre el usuario. Es un bug
-  que ya existe para el fundador (`company_admin` vs `company_owner`) y que no
-  conviene multiplicar.
-- **El filtro por asignación se aplica ANTES que el buscador.** No es una protección —desde
-  2026-11-27 un asesor puede cambiar de pastilla y ver los leads de otro a propósito— sino para que
-  nadie llegue a un lead ajeno *sin querer*, por escribir un nombre en el buscador.
-- **El `fold` de comparación está en TRES sitios** (dominio, espejo Deno, y el
-  `jsCode` de n8n) y tiene que ser idéntico. Si divergen, el lead queda asignado
-  a un producto que la cola no sabe filtrar, sin ningún error de por medio. Lo
-  comprueba `tests/features/assignableProductsParity.test.mjs` contra el fuente
-  del canonicalizador.
-
-## 9. Límites conocidos
-
-- **Una respuesta «2» a secas no se detecta.** Sin saber qué pregunta del árbol
-  estaba activa, un número no se mapea. Se recupera al confirmar la cita.
-- **Rendimiento Humano y Reportes siguen mostrando el total del negocio.** Se
-  decidió filtrar solo la Cola de Trabajo. Calidad tampoco lleva el selector de asesor todavía (su
-  «Responsable» es texto libre, no enlazable con `auth.users`).
-- **La RLS de `cw.*` es ciega al rol, y eso ya es la política, no un agujero.** Cualquier miembro
-  activo puede leer las conversaciones del negocio; el selector de asesor lo hace explícito en vez de
-  aparentar lo contrario con un filtro de pantalla. Lo que da cuentas es el registro: toda acción
-  sobre un lead queda con su actor y con el dueño del lead en `organization_action_log`
-  (`PERFILES_DE_ASESOR_EN_LA_APP.md`). La ESCRITURA de `cw.conversation_label_events_v2` ya está
-  cerrada: `authenticated` solo tiene `SELECT` (comprobado el 2026-11-30), aunque su política diga
-  `ALL` — en Postgres hacen falta los dos.
-- **Si el negocio renombra una ficha del catálogo**, la adscripción del asesor
-  queda apuntando al nombre viejo. No se pierde en silencio: sale marcada como
-  huérfana, en ámbar, en el diálogo de productos.
-
-## 10. Verificación
+## 11. Verificación
 
 ```sh
-npm run check        # typecheck, deno lint, ratchet 19/19, tests, build
-npm run verify:n8n   # reglas §40 incluidas
+npm run check        # typecheck, deno, tests (leadRouting, handoffRecipients, teamHandoffGuard, goldens), build
+npm run verify:n8n   # reglas sobre los flujos vivos
 ```
 
-En vivo, sobre Test 3 (Coriesgos): invitar dos operadores con productos
-distintos, conversar por Telegram hasta `seguimiento_humano`, y comprobar
-`lead_assignments`, los atributos `responsable`/`asesor_id` en Chatwoot y que
-cada operador solo ve lo suyo.
+- **SQL:** simulación en `begin … rollback` sobre Test 3 (4 asesores: 2 con producto y 2 generalistas):
+  producto cubierto → `product`; sin producto y producto que nadie cubre → `generalist`; los dos generalistas
+  ausentes → `all`; peso 2 → el doble en 30 asignaciones; handoff → retoma → handoff → `notify_count = 2`.
+- **En vivo, con la plantilla de costo aprobada:** una derivación sin preguntas filtro en Test 3 llega a un
+  generalista y al negocio, y a ningún otro asesor.
 
-**Verificado en vivo 2026-08-25** — dos asesores, dos productos, tres leads
-reales (incluida la bandeja "Sin asignar"), con capturas de pantalla del
-admin y de cada asesor: `docs/operacion/EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md`.
-Esa misma sesión encontró y corrigió un bug de producción sin relación directa
-con este reparto pero descubierto probándolo: 5 nodos Postgres nuevos de
-auditoría SQL (`log sql classification`, `log qualifying answers`, etc., en
-`citas` y `reuniones`) llevaban desde su creación sin escribir una sola fila
-en `lead_sql_classifications`/`lead_qualifying_answers`/`lead_appointment_status_events`
-por un `queryReplacement` mal formado — corregido con
-`scripts/n8n_fix_lead_logging_queryreplacement.mjs`, ver el documento de
-evidencia para el detalle.
+**Verificado en vivo el 2026-08-25** (versión 1, reparto solo por producto): dos asesores, dos productos, tres
+leads reales con la bandeja «Sin asignar», con capturas del administrador y de cada asesor
+(`docs/operacion/EVIDENCIA_QA_REPARTO_PRODUCTO_TEST3_2026-08-25.md`). Esa sesión encontró además que 5 nodos
+Postgres de auditoría SQL (`log sql classification`, `log qualifying answers`…) llevaban desde su creación sin
+escribir ninguna fila por un `queryReplacement` mal formado; se corrigió con
+`scripts/n8n_fix_lead_logging_queryreplacement.mjs`.

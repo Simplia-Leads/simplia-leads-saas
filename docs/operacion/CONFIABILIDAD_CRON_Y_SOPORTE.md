@@ -28,7 +28,7 @@ Pregunta original: "¿qué pasa si algo queda inactivo, se quedó en espera infi
 
 Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al terminar. Un cron nuevo, `cron-heartbeat-monitor` (cada 15 min), revisa cuáles llevan más de `expected_interval_minutes × 3` sin un heartbeat exitoso, o 3+ fallos consecutivos, y avisa por correo a los destinatarios técnicos de Simplia — reusando `n8n_alert_targets()`/`n8n_alert_recipients` (la lista ya existente de a quién avisar cuando algo de la plataforma se rompe).
 
-**26 de 27 `cron.job` reportan aquí.** Un job que también se llama de forma puntual (`deliveryId` en `bot-delivery-worker`, `requestId` en `qualification-handoff-dispatcher`, `organizationId` o `dryRun` en `meta-capi-sweeper`) solo deja latido en el barrido del cron. `qualification-handoff-notifications` registra fallo si ningún aviso salió y alguno falló.
+**26 de 27 `cron.job` reportan aquí.** Un job que también se llama de forma puntual (`deliveryId` en `bot-delivery-worker`, `requestId` en `qualification-handoff-dispatcher`, `organizationId` o `dryRun` en `meta-capi-sweeper`) solo deja latido en el barrido del cron. `qualification-handoff-notifications` registra fallo si ningún aviso salió y alguno falló. Desde el 2026-11-30 ese mismo job vacía también `public.lead_team_notices` (avisos al equipo sin derivación: asistente sin publicar, reserva no guardada, fallo del modelo), sin cron nuevo; el latido cuenta las dos bandejas, y una llamada puntual con `teamNoticeId` tampoco deja latido.
 
 | Job | Patrón | Intervalo esperado |
 |---|---|---|

@@ -2,6 +2,30 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { deriveAssignableProducts } from "../_shared/assignable-products.ts";
+import { auditedAction } from "../_shared/organization-action-log.ts";
+
+const WEEK_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+type WeekDay = (typeof WEEK_DAYS)[number];
+// Mismos cuatro valores que el CHECK de `organization_member_lead_settings.weight`.
+const ADVISOR_WEIGHTS = [0.5, 1, 2, 3];
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** `time` llega de Postgres como «09:00:00»; la pantalla trabaja con «09:00». */
+const hhmm = (value: unknown): string => cleanText(value).slice(0, 5);
+
+/** Fila de `organization_member_lead_settings` → lo que ve la pantalla de Equipo. Sin fila = valores por defecto. */
+const toLeadSettings = (row: UnknownRecord | null | undefined) => ({
+    weight: row ? Number(row.weight) : 1,
+    available: row ? row.available !== false : true,
+    availabilityChangedAt: row?.availability_changed_at ?? null,
+    schedule: row?.has_schedule
+        ? Object.fromEntries(WEEK_DAYS.map((day) => [day, {
+            enabled: row[`${day}_enabled`] === true,
+            start: hhmm(row[`${day}_start`]),
+            end: hhmm(row[`${day}_end`]),
+        }]))
+        : null,
+});
 
 const serve = Deno.serve;
 
@@ -167,6 +191,15 @@ serve(async (req) => {
                 .eq("organization_id", profile.organizationId)
                 .eq("status", "open");
 
+            // Cómo recibe leads cada asesor: peso, disponibilidad y turno (migración 20261130110000).
+            const { data: leadSettingsRows } = await supabase
+                .from("organization_member_lead_settings")
+                .select("*")
+                .eq("organization_id", profile.organizationId);
+            const leadSettingsByUser = new Map(
+                ((leadSettingsRows as UnknownRecord[] | null) || []).map((row) => [String(row.user_id), row]),
+            );
+
             const productsByUser = new Map<string, string[]>();
             for (const row of (memberProducts as UnknownRecord[] | null) || []) {
                 const userId = String(row.user_id);
@@ -188,6 +221,7 @@ serve(async (req) => {
                 displayName: profilesById.get(m.user_id)?.display_name ?? null,
                 products: (productsByUser.get(String(m.user_id)) || []).sort((a, b) => a.localeCompare(b, "es")),
                 openLeads: openLeadsByUser.get(String(m.user_id)) || 0,
+                leadSettings: toLeadSettings(leadSettingsByUser.get(String(m.user_id))),
             }));
 
             // Los productos asignables se derivan AQUÍ, con el mismo módulo que
@@ -195,6 +229,9 @@ serve(async (req) => {
             // Si los derivaran por separado podrían discrepar, y el admin
             // asignaría un producto que el reparto luego no reconoce.
             let assignableProducts: Array<{ value: string; category: string | null }> = [];
+            // El huso en el que se leen los turnos: el de la agenda del negocio, el mismo que usa
+            // `assign_lead_to_advisor`. No el de bre.service_hours (en Test 3 son distintos).
+            let timezone = "America/Guayaquil";
             try {
                 const bre = supabase.schema("bre");
                 const { data: project } = await bre.from("projects")
@@ -202,6 +239,9 @@ serve(async (req) => {
                     .order("created_at", { ascending: true }).limit(1).maybeSingle();
                 const projectId = cleanText((project as UnknownRecord | null)?.id);
                 if (projectId) {
+                    const { data: agenda } = await bre.from("agenda_configs")
+                        .select("timezone").eq("project_id", projectId).maybeSingle();
+                    timezone = cleanText((agenda as UnknownRecord | null)?.timezone) || timezone;
                     const [items, options] = await Promise.all([
                         bre.from("catalog_items").select("name, category, is_active").eq("project_id", projectId),
                         bre.from("qualifying_options").select("capture_value")
@@ -240,6 +280,7 @@ serve(async (req) => {
                 members: enrichedMembers,
                 pendingInvitations: invitations,
                 assignableProducts,
+                timezone,
                 unassignedLeads: (openAssignments as UnknownRecord[] | null || [])
                     .filter((row) => !cleanText(row.assigned_user_id)).length,
             });
@@ -423,38 +464,158 @@ serve(async (req) => {
         // Qué productos atiende un asesor. Reemplazo completo (borrar + insertar),
         // igual que el guardado del árbol de preguntas filtro: el payload es la
         // lista entera, así que no hay que razonar sobre diffs parciales.
+        //
+        // Auditado desde el 2026-11-30: con productos EXCLUSIVOS, quitarle uno a un asesor cambia a quién le
+        // llegan esos leads, y el dueño tiene que poder ver quién lo cambió.
         if (action === "set_member_products") {
             const userId = cleanText(body.userId);
             if (!userId) return jsonResponse({ ok: false, error: "userId es obligatorio." }, { status: 400 });
 
-            const products = Array.isArray(body.products) ? body.products : [];
-            const normalized = [...new Set(
-                products.map((value: unknown) => cleanText(value)).filter(Boolean),
-            )] as string[];
-            if (normalized.some((value) => value.length > 200)) {
-                return jsonResponse({ ok: false, error: "Un producto no puede pasar de 200 caracteres." }, { status: 400 });
-            }
+            return await auditedAction({
+                supabase,
+                source: "invite-organization-member",
+                action: "set_member_products",
+                organizationId: profile.organizationId,
+                actorUserId: profile.userId,
+                actorRole: profile.role,
+            }, async () => {
+                // Misma comprobación que `set_member_display_name`, y el mismo agujero: esto corre como
+                // `service_role`, así que sin ella se podían escribir productos para cualquier usuario.
+                const { data: member, error: memberError } = await supabase
+                    .from("organization_members").select("user_id")
+                    .eq("organization_id", profile.organizationId).eq("user_id", userId).maybeSingle();
+                if (memberError) throw new Error(memberError.message);
+                if (!member) {
+                    return { response: jsonResponse({ ok: false, error: "Esa persona no es parte de tu equipo." }, { status: 404 }) };
+                }
 
-            const { error: deleteError } = await supabase
-                .from("organization_member_products")
-                .delete()
-                .eq("organization_id", profile.organizationId)
-                .eq("user_id", userId);
-            if (deleteError) throw new Error(deleteError.message);
+                const products = Array.isArray(body.products) ? body.products : [];
+                const normalized = [...new Set(
+                    products.map((value: unknown) => cleanText(value)).filter(Boolean),
+                )] as string[];
+                if (normalized.some((value) => value.length > 200)) {
+                    return { response: jsonResponse({ ok: false, error: "Un producto no puede pasar de 200 caracteres." }, { status: 400 }) };
+                }
 
-            if (normalized.length) {
-                const { error: insertError } = await supabase
+                const { data: previousRows } = await supabase
+                    .from("organization_member_products").select("product_value")
+                    .eq("organization_id", profile.organizationId).eq("user_id", userId);
+                const previous = ((previousRows as UnknownRecord[] | null) || []).map((row) => String(row.product_value)).sort();
+
+                const { error: deleteError } = await supabase
                     .from("organization_member_products")
-                    .insert(normalized.map((product_value) => ({
+                    .delete()
+                    .eq("organization_id", profile.organizationId)
+                    .eq("user_id", userId);
+                if (deleteError) throw new Error(deleteError.message);
+
+                if (normalized.length) {
+                    const { error: insertError } = await supabase
+                        .from("organization_member_products")
+                        .insert(normalized.map((product_value) => ({
+                            organization_id: profile.organizationId,
+                            user_id: userId,
+                            product_value,
+                            created_by: profile.userId,
+                        })));
+                    if (insertError) throw new Error(insertError.message);
+                }
+
+                return {
+                    response: jsonResponse({ ok: true, products: normalized }),
+                    resourceType: "member",
+                    resourceId: userId,
+                    previousValue: { products: previous },
+                    newValue: { products: [...normalized].sort() },
+                };
+            });
+        }
+
+        // Cómo recibe leads un asesor (2026-11-30): peso, disponible/ausente y turno semanal. Lo lee
+        // `assign_lead_to_advisor`. Solo el dueño o un administrador; el asesor solo puede marcarse
+        // disponible/ausente él mismo, por la RPC `set_my_lead_availability`.
+        if (action === "set_member_lead_settings") {
+            const userId = cleanText(body.userId);
+            if (!userId) return jsonResponse({ ok: false, error: "userId es obligatorio." }, { status: 400 });
+
+            return await auditedAction({
+                supabase,
+                source: "invite-organization-member",
+                action: "set_member_lead_settings",
+                organizationId: profile.organizationId,
+                actorUserId: profile.userId,
+                actorRole: profile.role,
+            }, async () => {
+                const reject = (error: string, status = 400) => ({ response: jsonResponse({ ok: false, error }, { status }) });
+
+                const { data: member, error: memberError } = await supabase
+                    .from("organization_members").select("user_id")
+                    .eq("organization_id", profile.organizationId).eq("user_id", userId).maybeSingle();
+                if (memberError) throw new Error(memberError.message);
+                if (!member) return reject("Esa persona no es parte de tu equipo.", 404);
+
+                const weight = Number(body.weight);
+                if (!ADVISOR_WEIGHTS.includes(weight)) return reject("El peso debe ser la mitad, normal, el doble o el triple.");
+                if (typeof body.available !== "boolean") return reject("Falta indicar si está disponible.");
+
+                // Sin horario = siempre en turno. Con horario: los siete días, horas válidas y al menos un día;
+                // un asesor que no trabaja ningún día se marca como Ausente, no con un horario vacío.
+                const rawSchedule = body.schedule;
+                const dayColumns: Record<string, unknown> = {};
+                if (rawSchedule !== null && rawSchedule !== undefined) {
+                    if (typeof rawSchedule !== "object") return reject("Horario inválido.");
+                    let enabledDays = 0;
+                    for (const day of WEEK_DAYS as readonly WeekDay[]) {
+                        const window = (rawSchedule as UnknownRecord)[day] as UnknownRecord | undefined;
+                        const enabled = window?.enabled === true;
+                        const start = cleanText(window?.start);
+                        const end = cleanText(window?.end);
+                        if (enabled) {
+                            if (!HHMM.test(start) || !HHMM.test(end)) return reject(`Revisa las horas del ${day}.`);
+                            if (start === end) return reject(`El turno del ${day} empieza y termina a la misma hora.`);
+                            enabledDays += 1;
+                        }
+                        dayColumns[`${day}_enabled`] = enabled;
+                        dayColumns[`${day}_start`] = HHMM.test(start) ? start : null;
+                        dayColumns[`${day}_end`] = HHMM.test(end) ? end : null;
+                    }
+                    if (!enabledDays) return reject("Elige al menos un día de turno, o márcalo como Ausente.");
+                }
+
+                const { data: previousRow } = await supabase
+                    .from("organization_member_lead_settings").select("*")
+                    .eq("organization_id", profile.organizationId).eq("user_id", userId).maybeSingle();
+                const previous = toLeadSettings(previousRow as UnknownRecord | null);
+                const availabilityChanged = previous.available !== body.available;
+
+                const { error: upsertError } = await supabase
+                    .from("organization_member_lead_settings")
+                    .upsert({
                         organization_id: profile.organizationId,
                         user_id: userId,
-                        product_value,
-                        created_by: profile.userId,
-                    })));
-                if (insertError) throw new Error(insertError.message);
-            }
+                        weight,
+                        available: body.available,
+                        has_schedule: Object.keys(dayColumns).length > 0,
+                        ...dayColumns,
+                        ...(availabilityChanged
+                            ? { availability_changed_at: new Date().toISOString(), availability_changed_by: profile.userId }
+                            : {}),
+                        updated_by: profile.userId,
+                    }, { onConflict: "organization_id,user_id" });
+                if (upsertError) throw new Error(upsertError.message);
 
-            return jsonResponse({ ok: true, products: normalized });
+                const { data: savedRow } = await supabase
+                    .from("organization_member_lead_settings").select("*")
+                    .eq("organization_id", profile.organizationId).eq("user_id", userId).maybeSingle();
+                const saved = toLeadSettings(savedRow as UnknownRecord | null);
+                return {
+                    response: jsonResponse({ ok: true, leadSettings: saved }),
+                    resourceType: "member",
+                    resourceId: userId,
+                    previousValue: previous,
+                    newValue: saved,
+                };
+            });
         }
 
         // Volver a activar a alguien que se desactivó.

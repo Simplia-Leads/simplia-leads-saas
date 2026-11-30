@@ -36,6 +36,23 @@ test('una duda ofrece seguimiento; la aceptación requiere una oferta vigente', 
     assert.equal(acceptsHumanHandoff('no gracias'), false);
 });
 
+test('2026-11-30: «sí claro» o «sí, avísele» aceptan la oferta de una persona; un «sí» con otra cosa no', () => {
+    // El asistente pregunta «¿desea que le avise?» y el cliente contesta como habla. Hasta hoy solo
+    // valía un «sí» pelado: «sí claro» no derivaba, el cliente creía que lo habían pasado con alguien y
+    // nadie recibía el aviso.
+    for (const text of ['sí claro', 'sí, avísele', 'sí por favor avísenme', 'claro que sí', 'ok, que me contacten',
+        'sí, por favor', 'dale, gracias', 'por supuesto', 'si, avisele por favor', 'sí, que me llamen', 'listo, avísele']) {
+        assert.equal(acceptsHumanHandoff(text), true, text);
+    }
+    // Un «sí» que responde OTRA cosa o que pospone no es aceptar: derivar ahí sacaría a un asesor de su
+    // trabajo por nada.
+    for (const text of ['sí, ¿cuánto cuesta?', 'sí pero mañana', 'no gracias', 'sí, el vehicular', 'sí luego',
+        'no', 'todavía no', 'sí, más tarde', 'claro que no', 'sí, quiero agendar para el viernes a las 10',
+        'sí, mi nombre es Ana Pérez']) {
+        assert.equal(acceptsHumanHandoff(text), false, text);
+    }
+});
+
 const { extractPersonName, looksLikeInformationRequest } = createJiti(import.meta.url)(
     '../../supabase/functions/_shared/qualification-intent.ts');
 

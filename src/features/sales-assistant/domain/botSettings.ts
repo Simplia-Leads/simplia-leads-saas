@@ -8,6 +8,9 @@ import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
  */
 
 import type { InternalBusinessData } from '@/domain/business/internalBusinessData';
+// Relative on purpose: tests/domain/serviceHoursParity.test.mjs loads this file through jiti WITHOUT
+// the `@/` alias, and a value import (unlike the type-only ones above) is not erased.
+import { localMoment, windowCoversMinute } from '../../../domain/assignment/weeklyShift';
 
 export type BotSettingsModuleKey =
     | 'internal_data'
@@ -231,17 +234,6 @@ export const serviceHoursWindowIsValid = (window: ServiceHoursWindow): boolean =
 export const serviceHoursHasAtLeastOneWindow = (hours: BotServiceHoursDays): boolean =>
     SERVICE_HOURS_DAYS.some((day) => hours[day].enabled);
 
-const WEEKDAY_TO_DAY: Record<string, ServiceHoursDay> = {
-    Sunday: 'sunday', Monday: 'monday', Tuesday: 'tuesday', Wednesday: 'wednesday',
-    Thursday: 'thursday', Friday: 'friday', Saturday: 'saturday',
-};
-
-const toMinutesOfDay = (hhmm: string): number | null => {
-    if (!HHMM_PATTERN.test(hhmm)) return null;
-    const [h, m] = hhmm.split(':').map(Number);
-    return h * 60 + m;
-};
-
 export interface ServiceHoursLiveStatus {
     day: ServiceHoursDay;
     /** "15:42" in the configured timezone, right now. */
@@ -255,36 +247,20 @@ export interface ServiceHoursLiveStatus {
  * incoming message (same day-of-week lookup + midnight-crossing range check, same
  * deterministic Intl.DateTimeFormat approach) — so this UI never claims a status that
  * disagrees with what the bot will actually do. See N8N_WORKFLOW.md §9.1.
+ *
+ * The day/minute math lives in `src/domain/assignment/weeklyShift.ts` since 2026-11-30, shared with
+ * each advisor's shift: the assistant's hours and an advisor's shift are the same rule, and two
+ * copies would drift.
  */
 export const computeServiceHoursLiveStatus = (
     hours: BotServiceHoursDays & { timezone: string },
     now: Date = new Date(),
 ): ServiceHoursLiveStatus => {
-    const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: hours.timezone,
-        weekday: 'long',
-        hour: 'numeric',
-        minute: 'numeric',
-        hourCycle: 'h23',
-    }).formatToParts(now);
-    const partMap = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-    const day = WEEKDAY_TO_DAY[partMap.weekday] ?? 'monday';
-    const hour = Number(partMap.hour) % 24;
-    const minute = Number(partMap.minute);
-    const minutesNow = hour * 60 + minute;
-
-    const window = hours[day];
-    const start = toMinutesOfDay(window.start);
-    const end = toMinutesOfDay(window.end);
-    const withinWindow = Boolean(
-        window.enabled && start !== null && end !== null
-            && (start <= end ? (minutesNow >= start && minutesNow < end) : (minutesNow >= start || minutesNow < end)),
-    );
-
+    const moment = localMoment(hours.timezone, now);
     return {
-        day,
-        timeLabel: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
-        withinWindow,
+        day: moment.day,
+        timeLabel: `${String(moment.hour).padStart(2, '0')}:${String(moment.minute).padStart(2, '0')}`,
+        withinWindow: windowCoversMinute(hours[moment.day], moment.minutesOfDay),
     };
 };
 

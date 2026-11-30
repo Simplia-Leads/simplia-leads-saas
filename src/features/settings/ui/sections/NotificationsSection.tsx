@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/context/useAuth';
 import {
     fetchNotificationSettings,
@@ -16,6 +17,7 @@ export const NotificationsSection = () => {
     const [errorEmail, setErrorEmail] = useState('');
     const [doubtsEmail, setDoubtsEmail] = useState('');
     const [cancellationEmail, setCancellationEmail] = useState('');
+    const [copyBusinessOnHandoff, setCopyBusinessOnHandoff] = useState(true);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -30,6 +32,7 @@ export const NotificationsSection = () => {
                 setErrorEmail(saved.errorEmail ?? '');
                 setDoubtsEmail(saved.doubtsEmail ?? '');
                 setCancellationEmail(saved.cancellationEmail ?? '');
+                setCopyBusinessOnHandoff(saved.copyBusinessOnHandoff !== false);
             }
         } catch (err) {
             setMessage({
@@ -55,6 +58,7 @@ export const NotificationsSection = () => {
                 errorEmail: errorEmail.trim() || null,
                 doubtsEmail: doubtsEmail.trim() || null,
                 cancellationEmail: cancellationEmail.trim() || null,
+                copyBusinessOnHandoff,
             });
             setMessage({ type: 'success', text: 'Notificaciones guardadas.' });
         } catch (err) {
@@ -74,7 +78,8 @@ export const NotificationsSection = () => {
                     <CardTitle>Avisos del asistente</CardTitle>
                     <CardDescription>
                         Define a qué correo del negocio llega cada aviso del asistente. Puedes usar el mismo
-                        correo para los tres. Los avisos se envían desde el Gmail de tu negocio.
+                        correo para los tres. Si el lead tiene un asesor asignado, el aviso le llega también a él,
+                        y a ningún otro asesor del equipo.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -96,6 +101,21 @@ export const NotificationsSection = () => {
                                 />
                                 <p className="text-xs text-muted-foreground">Cuando un lead necesita atención humana o pide un asesor.</p>
                             </div>
+                            <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+                                <div className="space-y-1">
+                                    <Label htmlFor="notif-copy-business">Enviar copia al negocio</Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Apagado, el aviso de un lead que pide una persona le llega solo a su asesor. Si el
+                                        lead todavía no tiene asesor, le llega igual al negocio: nunca se queda sin avisar
+                                        a nadie.
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="notif-copy-business"
+                                    checked={copyBusinessOnHandoff}
+                                    onCheckedChange={setCopyBusinessOnHandoff}
+                                />
+                            </div>
                             <div className="space-y-1">
                                 <Label htmlFor="notif-error">Errores del asistente</Label>
                                 <Input
@@ -105,7 +125,10 @@ export const NotificationsSection = () => {
                                     value={errorEmail}
                                     onChange={(e) => setErrorEmail(e.target.value)}
                                 />
-                                <p className="text-xs text-muted-foreground">Cuando el asistente no pudo procesar un mensaje entrante.</p>
+                                <p className="text-xs text-muted-foreground">
+                                    Cuando el asistente no pudo responder a un cliente, o no pudo guardar una reserva. Le
+                                    llega también al asesor del lead, porque alguien tiene que contestarle.
+                                </p>
                             </div>
                             <div className="space-y-1">
                                 <Label htmlFor="notif-cancellation">Cancelaciones de cita/reunión</Label>

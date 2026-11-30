@@ -21,6 +21,14 @@ export interface OrganizationNotificationSettings {
     errorEmail: string | null;
     /** Aviso cuando el cliente cancela una cita/reunión. */
     cancellationEmail: string | null;
+    /**
+     * «Enviar copia al negocio» (2026-11-30). Apagada, el aviso de un lead que necesita una persona va solo al
+     * asesor asignado. Sin asesor, el negocio lo recibe siempre: el servidor no deja a nadie sin avisar.
+     *
+     * Opcional al guardar a propósito: el paso de correos del onboarding (ConnectStep) también guarda esta
+     * fila y no conoce la casilla. Sin el campo, el upsert no toca la columna y no pisa lo que eligió el dueño.
+     */
+    copyBusinessOnHandoff?: boolean;
 }
 
 interface NotificationSettingsRow {
@@ -28,6 +36,7 @@ interface NotificationSettingsRow {
     doubts_email: string | null;
     error_email: string | null;
     cancellation_email: string | null;
+    copy_business_on_handoff: boolean | null;
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -60,7 +69,7 @@ export async function fetchNotificationSettings(
 ): Promise<OrganizationNotificationSettings | null> {
     const { data, error } = await supabase
         .from('organization_notification_settings')
-        .select('organization_id, doubts_email, error_email, cancellation_email')
+        .select('organization_id, doubts_email, error_email, cancellation_email, copy_business_on_handoff')
         .eq('organization_id', organizationId)
         .maybeSingle();
     if (error) throw new Error(error.message);
@@ -70,6 +79,7 @@ export async function fetchNotificationSettings(
         doubtsEmail: row.doubts_email,
         errorEmail: row.error_email,
         cancellationEmail: row.cancellation_email,
+        copyBusinessOnHandoff: row.copy_business_on_handoff !== false,
     };
 }
 
@@ -93,6 +103,9 @@ export async function saveNotificationSettings(
                 doubts_email: doubts,
                 error_email: err,
                 cancellation_email: cancellation,
+                ...(settings.copyBusinessOnHandoff === undefined
+                    ? {}
+                    : { copy_business_on_handoff: settings.copyBusinessOnHandoff }),
                 // Fallback legacy para el coalesce de "Resolve Business" en n8n.
                 bot_events_email: err || doubts || cancellation,
             },

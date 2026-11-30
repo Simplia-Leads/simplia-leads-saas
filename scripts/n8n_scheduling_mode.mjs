@@ -126,6 +126,9 @@ const patch = (label, nodes) => {
         ? ["Send a message", "Send a message1", "Send a message2", "Send meeting link", "Send business notification"]
         : ["Send a message", "Send a message1", "Send a message2", "Send appointment confirmation", "Send business appointment notification"];
     for (const name of emailNodes) {
+        // `Send a message2` se borró el 2026-11-30 (TEAM_HANDOFF_GUARD): el aviso de «tiene dudas» lo manda el
+        // despachador por SES, también en prueba y sin correo conectado. No hay nada que proteger ahí.
+        if (name === "Send a message2" && !nodes.some((item) => item.name === name)) continue;
         const code = node(nodes, name);
         if (!code.parameters.jsCode.includes(MARK)) {
             code.parameters.jsCode = emailGuard + code.parameters.jsCode;

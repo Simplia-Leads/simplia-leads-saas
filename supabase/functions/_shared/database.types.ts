@@ -2935,6 +2935,7 @@ export type Database = {
       conversation_label_events_v2: {
         Row: {
           added_labels: string[]
+          assigned_user_id_at_event: string | null
           chatwoot_conversation_id: number
           created_at: string
           detected_at: string
@@ -2950,6 +2951,7 @@ export type Database = {
         }
         Insert: {
           added_labels?: string[]
+          assigned_user_id_at_event?: string | null
           chatwoot_conversation_id: number
           created_at?: string
           detected_at?: string
@@ -2965,6 +2967,7 @@ export type Database = {
         }
         Update: {
           added_labels?: string[]
+          assigned_user_id_at_event?: string | null
           chatwoot_conversation_id?: number
           created_at?: string
           detected_at?: string
@@ -6658,6 +6661,8 @@ export type Database = {
           id: string
           organization_id: string
           product_value: string | null
+          routing_off_shift: boolean | null
+          routing_pool: string | null
           status: string
           updated_at: string
         }
@@ -6672,6 +6677,8 @@ export type Database = {
           id?: string
           organization_id: string
           product_value?: string | null
+          routing_off_shift?: boolean | null
+          routing_pool?: string | null
           status?: string
           updated_at?: string
         }
@@ -6686,6 +6693,8 @@ export type Database = {
           id?: string
           organization_id?: string
           product_value?: string | null
+          routing_off_shift?: boolean | null
+          routing_pool?: string | null
           status?: string
           updated_at?: string
         }
@@ -7313,6 +7322,74 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "lead_sql_classifications_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_team_notices: {
+        Row: {
+          advisor_user_id: string | null
+          attempts: number
+          conversation_id: string
+          created_at: string
+          detail: string | null
+          id: string
+          kind: string
+          last_error: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          organization_id: string
+          product_hint: string | null
+          project_id: string | null
+          provider_message_id: string | null
+          reason: string
+          sent_at: string | null
+          status: string
+        }
+        Insert: {
+          advisor_user_id?: string | null
+          attempts?: number
+          conversation_id: string
+          created_at?: string
+          detail?: string | null
+          id?: string
+          kind: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          organization_id: string
+          product_hint?: string | null
+          project_id?: string | null
+          provider_message_id?: string | null
+          reason: string
+          sent_at?: string | null
+          status?: string
+        }
+        Update: {
+          advisor_user_id?: string | null
+          attempts?: number
+          conversation_id?: string
+          created_at?: string
+          detail?: string | null
+          id?: string
+          kind?: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          organization_id?: string
+          product_hint?: string | null
+          project_id?: string | null
+          provider_message_id?: string | null
+          reason?: string
+          sent_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_team_notices_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -8739,6 +8816,116 @@ export type Database = {
           },
         ]
       }
+      organization_member_lead_settings: {
+        Row: {
+          availability_changed_at: string | null
+          availability_changed_by: string | null
+          available: boolean
+          created_at: string
+          friday_enabled: boolean
+          friday_end: string | null
+          friday_start: string | null
+          has_schedule: boolean
+          monday_enabled: boolean
+          monday_end: string | null
+          monday_start: string | null
+          organization_id: string
+          saturday_enabled: boolean
+          saturday_end: string | null
+          saturday_start: string | null
+          sunday_enabled: boolean
+          sunday_end: string | null
+          sunday_start: string | null
+          thursday_enabled: boolean
+          thursday_end: string | null
+          thursday_start: string | null
+          tuesday_enabled: boolean
+          tuesday_end: string | null
+          tuesday_start: string | null
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+          wednesday_enabled: boolean
+          wednesday_end: string | null
+          wednesday_start: string | null
+          weight: number
+        }
+        Insert: {
+          availability_changed_at?: string | null
+          availability_changed_by?: string | null
+          available?: boolean
+          created_at?: string
+          friday_enabled?: boolean
+          friday_end?: string | null
+          friday_start?: string | null
+          has_schedule?: boolean
+          monday_enabled?: boolean
+          monday_end?: string | null
+          monday_start?: string | null
+          organization_id: string
+          saturday_enabled?: boolean
+          saturday_end?: string | null
+          saturday_start?: string | null
+          sunday_enabled?: boolean
+          sunday_end?: string | null
+          sunday_start?: string | null
+          thursday_enabled?: boolean
+          thursday_end?: string | null
+          thursday_start?: string | null
+          tuesday_enabled?: boolean
+          tuesday_end?: string | null
+          tuesday_start?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+          wednesday_enabled?: boolean
+          wednesday_end?: string | null
+          wednesday_start?: string | null
+          weight?: number
+        }
+        Update: {
+          availability_changed_at?: string | null
+          availability_changed_by?: string | null
+          available?: boolean
+          created_at?: string
+          friday_enabled?: boolean
+          friday_end?: string | null
+          friday_start?: string | null
+          has_schedule?: boolean
+          monday_enabled?: boolean
+          monday_end?: string | null
+          monday_start?: string | null
+          organization_id?: string
+          saturday_enabled?: boolean
+          saturday_end?: string | null
+          saturday_start?: string | null
+          sunday_enabled?: boolean
+          sunday_end?: string | null
+          sunday_start?: string | null
+          thursday_enabled?: boolean
+          thursday_end?: string | null
+          thursday_start?: string | null
+          tuesday_enabled?: boolean
+          tuesday_end?: string | null
+          tuesday_start?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+          wednesday_enabled?: boolean
+          wednesday_end?: string | null
+          wednesday_start?: string | null
+          weight?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_member_lead_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_member_products: {
         Row: {
           created_at: string
@@ -8813,6 +9000,7 @@ export type Database = {
         Row: {
           bot_events_email: string | null
           cancellation_email: string | null
+          copy_business_on_handoff: boolean
           created_at: string
           doubts_email: string | null
           error_email: string | null
@@ -8825,6 +9013,7 @@ export type Database = {
         Insert: {
           bot_events_email?: string | null
           cancellation_email?: string | null
+          copy_business_on_handoff?: boolean
           created_at?: string
           doubts_email?: string | null
           error_email?: string | null
@@ -8837,6 +9026,7 @@ export type Database = {
         Update: {
           bot_events_email?: string | null
           cancellation_email?: string | null
+          copy_business_on_handoff?: boolean
           created_at?: string
           doubts_email?: string | null
           error_email?: string | null
@@ -10328,10 +10518,12 @@ export type Database = {
           chatwoot_label_status: string
           conversation_id: string
           created_at: string
+          first_sent_at: string | null
           last_error: string | null
           lease_until: string | null
           next_attempt_at: string
           next_label_attempt_at: string
+          notify_count: number
           organization_id: string
           provider_message_id: string | null
           reason: string
@@ -10346,10 +10538,12 @@ export type Database = {
           chatwoot_label_status?: string
           conversation_id: string
           created_at?: string
+          first_sent_at?: string | null
           last_error?: string | null
           lease_until?: string | null
           next_attempt_at?: string
           next_label_attempt_at?: string
+          notify_count?: number
           organization_id: string
           provider_message_id?: string | null
           reason: string
@@ -10364,10 +10558,12 @@ export type Database = {
           chatwoot_label_status?: string
           conversation_id?: string
           created_at?: string
+          first_sent_at?: string | null
           last_error?: string | null
           lease_until?: string | null
           next_attempt_at?: string
           next_label_attempt_at?: string
+          notify_count?: number
           organization_id?: string
           provider_message_id?: string | null
           reason?: string
@@ -11877,6 +12073,14 @@ export type Database = {
         }
         Returns: number
       }
+      advisor_on_shift_at: {
+        Args: {
+          p_at?: string
+          p_settings: Database["public"]["Tables"]["organization_member_lead_settings"]["Row"]
+          p_timezone: string
+        }
+        Returns: boolean
+      }
       apply_discount_to_organization: {
         Args: { p_code: string; p_note?: string; p_organization_id: string }
         Returns: Json
@@ -12268,6 +12472,34 @@ export type Database = {
           variable_mapping: Json
         }[]
       }
+      claim_lead_team_notices: {
+        Args: { p_id?: string; p_limit?: number }
+        Returns: {
+          advisor_user_id: string | null
+          attempts: number
+          conversation_id: string
+          created_at: string
+          detail: string | null
+          id: string
+          kind: string
+          last_error: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          organization_id: string
+          product_hint: string | null
+          project_id: string | null
+          provider_message_id: string | null
+          reason: string
+          sent_at: string | null
+          status: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "lead_team_notices"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       claim_qualification_handoff_labels: {
         Args: { p_limit?: number; p_request_id?: string }
         Returns: {
@@ -12277,10 +12509,12 @@ export type Database = {
           chatwoot_label_status: string
           conversation_id: string
           created_at: string
+          first_sent_at: string | null
           last_error: string | null
           lease_until: string | null
           next_attempt_at: string
           next_label_attempt_at: string
+          notify_count: number
           organization_id: string
           provider_message_id: string | null
           reason: string
@@ -12304,10 +12538,12 @@ export type Database = {
           chatwoot_label_status: string
           conversation_id: string
           created_at: string
+          first_sent_at: string | null
           last_error: string | null
           lease_until: string | null
           next_attempt_at: string
           next_label_attempt_at: string
+          notify_count: number
           organization_id: string
           provider_message_id: string | null
           reason: string
@@ -12403,6 +12639,17 @@ export type Database = {
       }
       enqueue_billing_dunning_events: {
         Args: { p_dry_run?: boolean; p_now?: string }
+        Returns: Json
+      }
+      enqueue_lead_team_notice: {
+        Args: {
+          p_conversation_id: string
+          p_detail?: string
+          p_kind: string
+          p_organization_id: string
+          p_product_hint?: string
+          p_project_id?: string
+        }
         Returns: Json
       }
       enqueue_usage_alerts: {
@@ -12590,6 +12837,15 @@ export type Database = {
       organization_id_for_chatwoot_account: {
         Args: { p_chatwoot_account_id: number }
         Returns: string
+      }
+      organization_member_names: {
+        Args: { p_organization_id: string }
+        Returns: {
+          display_name: string
+          email: string
+          role: string
+          user_id: string
+        }[]
       }
       organization_owner_email: {
         Args: { p_organization_id: string }
@@ -12809,6 +13065,10 @@ export type Database = {
       service_hours_open_at: {
         Args: { p_at?: string; p_project_id: string }
         Returns: boolean
+      }
+      set_my_lead_availability: {
+        Args: { p_available: boolean; p_organization_id: string }
+        Returns: Json
       }
       set_organization_secret: {
         Args: {

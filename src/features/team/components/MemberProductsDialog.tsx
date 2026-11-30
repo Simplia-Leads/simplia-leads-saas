@@ -81,8 +81,9 @@ export const MemberProductsDialog = ({ member, availableProducts, onClose, onSav
                 <DialogHeader>
                     <DialogTitle>Productos de {member?.displayName || member?.email}</DialogTitle>
                     <DialogDescription>
-                        Solo recibirá leads de los productos que marques. Si no marcas ninguno, no entra en
-                        el reparto automático y sus leads quedan en la bandeja del administrador.
+                        Solo recibirá leads de los productos que marques, en exclusiva. Si no marcas ninguno es
+                        generalista: recibe los leads cuyo producto no se conoce o que nadie cubre (por ejemplo, en un
+                        negocio sin preguntas filtro).
                     </DialogDescription>
                 </DialogHeader>
 

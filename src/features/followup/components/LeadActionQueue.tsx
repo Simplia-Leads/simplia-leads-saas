@@ -87,6 +87,7 @@ import { useLeadsToAttend } from "@/features/followup/hooks/useLeadsToAttend";
 import { LeadsToAttendCard, QuestionDropoffCard } from "@/features/followup/components/LeadsToAttendCard";
 import { ResponseTimeCard, UnansweredLeadsCard } from "@/features/followup/components/ResponseTimeCards";
 import { AdvisorSwitcher } from "@/shared/ui/dashboard/AdvisorSwitcher";
+import { MyAvailabilityToggle } from "@/features/followup/components/MyAvailabilityToggle";
 import { useFollowupResponseMetrics } from "@/features/followup/hooks/useFollowupResponseMetrics";
 import type { LeadToAttend } from "@/domain/lead/leadCard";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
@@ -718,6 +719,10 @@ const LeadActionQueue = () => {
                         onChange={setAdvisorFilter}
                         currentUserId={currentUserId}
                         unassignedValue={UNASSIGNED_ADVISOR_FILTER}
+                    />
+                    {/* Disponible / Ausente del propio asesor: solo para quien entra en el reparto. */}
+                    <MyAvailabilityToggle
+                        isAdvisor={Boolean(currentUserId) && advisorOptions.some((advisor) => advisor.userId === currentUserId)}
                     />
                     {/* El filtro por producto sigue siendo del administrador: un asesor cubre los
                         suyos y un desplegable con un único valor posible solo estorba. El de asesor
