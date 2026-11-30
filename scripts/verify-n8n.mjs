@@ -73,7 +73,9 @@ const REGLAS = [
             const emailNodes = w.nodes.filter((node) =>
                 typeof node.parameters?.jsCode === "string"
                 && node.parameters.jsCode.includes("gmail.googleapis.com/gmail/v1/users/me/messages/send"));
-            return emailNodes.length === 5 && emailNodes.every((node) => {
+            // 4 desde el 2026-11-30: `Send a message2` (aviso de «tiene dudas» por el Gmail del negocio) se borró;
+            // ese aviso lo manda el despachador por SES (TEAM_HANDOFF_GUARD, N8N_WORKFLOW.md §82).
+            return emailNodes.length === 4 && emailNodes.every((node) => {
                 const code = node.parameters.jsCode;
                 const graphIndex = code.indexOf("https://graph.microsoft.com/v1.0/me/sendMail");
                 const graphResult = graphIndex >= 0 ? code.slice(graphIndex, code.indexOf("return [{ json: { sent: true, to, microsoft: true } }]", graphIndex)) : "";

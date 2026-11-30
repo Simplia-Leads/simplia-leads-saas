@@ -1161,4 +1161,6 @@ Pruebas: `tests/features/handoffAfterData.test.mjs` (motor, etiquetas, texto e i
 
 **Detector.** El guardia no lee el texto: confía en que el matcher solo devuelve `tiene_dudas` cuando la respuesta coincidió con la plantilla. Una promesa con otras palabras no se detecta (límite conocido).
 
-Pruebas: `tests/features/teamHandoffGuard.test.mjs` (el código real del nodo compilado con `AsyncFunction`: motor apagado, promesa del modelo, ya derivado, respuesta normal, nunca lanza, e inventario versionado sin la cadena vieja) y `tests/features/handoffRecipients.test.mjs`.
+Pruebas: `tests/features/teamHandoffGuard.test.mjs` (el código real del nodo compilado con `AsyncFunction`: motor apagado, promesa del modelo, ya derivado, respuesta normal, nunca lanza, e inventario versionado sin la cadena vieja) y `tests/features/handoffRecipients.test.mjs`. `verify:n8n` cuenta ahora **4** nodos de correo Gmail/Graph (antes 5, con `Send a message2`).
+
+**Al desplegar (2026-11-30) el despliegue protegido se detuvo, y estaba bien que se detuviera.** Lo vivo tenía, desde el 2026-11-24, un cambio en `payload Meta CAPI` (manda el PSID/IGSID de Messenger e Instagram, tomado del `source_id` del contact_inbox) y en `STICKY META CAPI` que **nunca se exportó al repo**. Se resolvió sin pisarlo: `n8n_export_workflows.mjs` para traer lo vivo, el parche otra vez con `--write-local` encima, y recién entonces `--apply`. Si un parche choca con lo vivo, ese es el camino; forzarlo habría borrado el cambio de Meta en todos los negocios.

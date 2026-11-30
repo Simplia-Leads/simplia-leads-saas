@@ -1438,17 +1438,6 @@
           ]
         ]
       },
-      "Send a message2 Fields": {
-        "main": [
-          [
-            {
-              "index": 0,
-              "node": "Send a message2",
-              "type": "main"
-            }
-          ]
-        ]
-      },
       "Send appointment confirmation": {
         "main": [
           [
@@ -1853,14 +1842,14 @@
           [
             {
               "index": 0,
-              "node": "link id2",
+              "node": "TEAM_HANDOFF_GUARD",
               "type": "main"
             }
           ],
           [
             {
               "index": 0,
-              "node": "No Operation, do nothing2",
+              "node": "TEAM_HANDOFF_GUARD",
               "type": "main"
             }
           ]
@@ -1910,17 +1899,6 @@
             {
               "index": 0,
               "node": "Send a message1 Fields",
-              "type": "main"
-            }
-          ]
-        ]
-      },
-      "link id2": {
-        "main": [
-          [
-            {
-              "index": 0,
-              "node": "Send a message2 Fields",
               "type": "main"
             }
           ]
@@ -4908,7 +4886,7 @@
         "id": "99381c88-c9f9-49b9-ae30-561d095a4018",
         "name": "payload Meta CAPI",
         "parameters": {
-          "jsCode": "const v = $('Variables').first().json;\nconst booking = $('create new appointment').first().json;\nconst webhook = $('Webhook').first().json;\nlet conversation = {};\ntry { conversation = $('retrieve values ​​from custom attributes').first().json; } catch (_) {}\nconst referralCandidates = [\n  webhook?.body?.content_attributes?.referral,\n  webhook?.body?.message?.content_attributes?.referral,\n  webhook?.body?.conversation?.messages?.[0]?.content_attributes?.referral,\n  conversation?.content_attributes?.referral,\n  conversation?.meta?.sender?.custom_attributes?.referral,\n];\nconst referral = referralCandidates.find((value) => value && typeof value === 'object' && value.ctwa_clid) || {};\nconst channel = conversation?.meta?.sender?.custom_attributes?.canal || webhook?.body?.conversation?.meta?.sender?.custom_attributes?.canal || '';\nreturn [{ json: {\n  organizationId: String(v.organization_id || ''),\n  conversationId: String(booking.conversation_id || v.conversation_id || ''),\n  meetingId: String(booking.meeting_id || booking.id || v.conversation_id || ''),\n  lead: { fullName: booking.full_name || '', email: booking.email || '', phone: booking.phone || '' },\n  appointmentDate: booking.appointment_date || '',\n  appointmentTime: booking.appointment_time || '',\n  occurredAt: booking.created_at || new Date().toISOString(),\n  channel: String(channel),\n  referral,\n} }];"
+          "jsCode": "const v = $('Variables').first().json;\nconst booking = $('create new appointment').first().json;\nconst webhook = $('Webhook').first().json;\nlet conversation = {};\ntry { conversation = $('retrieve values ​​from custom attributes').first().json; } catch (_) {}\nconst referralCandidates = [\n  webhook?.body?.content_attributes?.referral,\n  webhook?.body?.message?.content_attributes?.referral,\n  webhook?.body?.conversation?.messages?.[0]?.content_attributes?.referral,\n  conversation?.content_attributes?.referral,\n  conversation?.meta?.sender?.custom_attributes?.referral,\n];\nconst referral = referralCandidates.find((value) => value && typeof value === 'object' && value.ctwa_clid) || {};\nconst channel = conversation?.meta?.sender?.custom_attributes?.canal || webhook?.body?.conversation?.meta?.sender?.custom_attributes?.canal || '';\n\n// El PSID (Messenger) o IGSID (Instagram) de la persona: Chatwoot lo guarda como source_id del\n// contact_inbox. Meta lo exige para atribuir esos dos canales; en WhatsApp no se usa.\n// meta-capi-bot tambien lo busca en la base, esto solo ayuda cuando el sync aun no corrio.\nconst channelUserId = webhook?.body?.conversation?.contact_inbox?.source_id\n  || conversation?.meta?.sender?.id\n  || \"\";\n\nreturn [{ json: {\n  organizationId: String(v.organization_id || ''),\n  conversationId: String(booking.conversation_id || v.conversation_id || ''),\n  meetingId: String(booking.meeting_id || booking.id || v.conversation_id || ''),\n  lead: { fullName: booking.full_name || '', email: booking.email || '', phone: booking.phone || '' },\n  appointmentDate: booking.appointment_date || '',\n  appointmentTime: booking.appointment_time || '',\n  occurredAt: booking.created_at || new Date().toISOString(),\n  channel: String(channel),\n  channelUserId: String(channelUserId),\n  referral,\n} }];"
         },
         "position": [
           13824,
@@ -4961,54 +4939,6 @@
         ],
         "type": "n8n-nodes-base.stickyNote",
         "typeVersion": 1
-      },
-      {
-        "id": "bad81bb5-fc22-4c0b-a6c1-fd297da08964",
-        "name": "No Operation, do nothing2",
-        "parameters": {},
-        "position": [
-          11264,
-          3312
-        ],
-        "type": "n8n-nodes-base.noOp",
-        "typeVersion": 1
-      },
-      {
-        "id": "1f73dbd6-759d-46e1-aabf-5008a21070e5",
-        "name": "Send a message2",
-        "parameters": {
-          "jsCode": "// SCHEDULING_MODE_2026_10_26: sin correo conectado (o en prueba) no se envía nada.\nif ((String($('Variables').first().json.scheduling_mode || 'real')) !== 'real') {\n  return [{ json: { sent: false, reason: 'agendamiento sin correo conectado' } }];\n}\n// Envía un correo DESDE el Gmail del negocio (API Gmail, MIME base64url).\n// - to/subject/html vienen del nodo Set inmediatamente anterior ($input).\n// - Las credenciales OAuth del negocio (client_id/secret/refresh_token) de Variables.\n// Reemplaza a los nodos nativos Gmail (que quedaban atados a una credencial fija).\n// Degradación elegante: si el negocio no conectó Google o no hay destinatario,\n// NO lanza error (para no cortar la conversación) — solo no envía.\nconst v = $('Variables').first().json;\nconst clientId = (v.google_client_id || '').toString().trim();\nconst clientSecret = (v.google_client_secret || '').toString().trim();\nconst refreshToken = (v.google_refresh_token || '').toString().trim();\nconst emailProvider = (v.email_provider || 'google').toString().trim();\nconst msTenantId = (v.microsoft_tenant_id || '').toString().trim();\nconst msClientId = (v.microsoft_client_id || '').toString().trim();\nconst msClientSecret = (v.microsoft_client_secret || '').toString().trim();\nconst msRefreshToken = (v.microsoft_refresh_token || '').toString().trim();\nconst m = $input.first().json;\nconst to = (m.to || '').toString().trim();\nif (!to) return [{ json: { sent: false, reason: 'sin destinatario configurado' } }];\nif (emailProvider === 'microsoft') {\n  if (!msTenantId || !msClientId || !msClientSecret || !msRefreshToken) return [{ json: { sent: false, reason: 'microsoft del negocio no conectado' } }];\n  try {\n    const tokenRaw = await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'https://login.microsoftonline.com/' + encodeURIComponent(msTenantId) + '/oauth2/v2.0/token',\n      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n      body: 'client_id=' + encodeURIComponent(msClientId) + '&client_secret=' + encodeURIComponent(msClientSecret) + '&refresh_token=' + encodeURIComponent(msRefreshToken) + '&grant_type=refresh_token' + '&scope=' + encodeURIComponent('offline_access https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/OnlineMeetings.ReadWrite https://graph.microsoft.com/User.Read'),\n    });\n    const token = typeof tokenRaw === 'string' ? JSON.parse(tokenRaw) : tokenRaw;\n    const accessToken = token.access_token;\n    if (!accessToken) return [{ json: { sent: false, reason: 'microsoft no access_token', to } }];\n    await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'https://graph.microsoft.com/v1.0/me/sendMail',\n      headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },\n      body: JSON.stringify({\n        message: {\n          subject: (m.subject || '').toString(),\n          body: { contentType: 'HTML', content: (m.html || '').toString() },\n          toRecipients: [{ emailAddress: { address: to } }],\n        },\n        saveToSentItems: true,\n      }),\n    });\n    return [{ json: { sent: true, to, microsoft: true } }];\n  } catch (e) {\n    return [{ json: { sent: false, provider: 'microsoft', to, reason: (e && e.message) ? e.message : String(e) } }];\n  }\n}\nif (!clientId || !clientSecret || !refreshToken) return [{ json: { sent: false, reason: 'google del negocio no conectado' } }];\n\nconst tokenRaw = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://oauth2.googleapis.com/token',\n  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n  body: 'client_id=' + encodeURIComponent(clientId) + '&client_secret=' + encodeURIComponent(clientSecret) + '&refresh_token=' + encodeURIComponent(refreshToken) + '&grant_type=refresh_token',\n});\nconst token = typeof tokenRaw === 'string' ? JSON.parse(tokenRaw) : tokenRaw;\nconst accessToken = token.access_token;\nif (!accessToken) return [{ json: { sent: false, reason: 'no access_token', to } }];\n\nconst subject = (m.subject || '').toString();\nconst html = (m.html || '').toString();\nconst mime = [\n  'To: ' + to,\n  'Subject: =?UTF-8?B?' + Buffer.from(subject, 'utf8').toString('base64') + '?=',\n  'MIME-Version: 1.0',\n  'Content-Type: text/html; charset=\"UTF-8\"',\n  'Content-Transfer-Encoding: base64',\n  '',\n  Buffer.from(html, 'utf8').toString('base64'),\n].join('\\r\\n');\nconst raw = Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\nconst resp = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',\n  headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ raw }),\n});\nreturn [{ json: { sent: true, to, gmail: typeof resp === 'string' ? JSON.parse(resp) : resp } }];\n"
-        },
-        "position": [
-          11760,
-          3088
-        ],
-        "type": "n8n-nodes-base.code",
-        "typeVersion": 2,
-        "webhookId": "8d064b93-0461-4ccf-9601-d92b7dae485d"
-      },
-      {
-        "id": "aed49523-ec0b-489d-a295-8fb888878048",
-        "name": "link id2",
-        "parameters": {
-          "assignments": {
-            "assignments": [
-              {
-                "id": "33096ea7-d098-40a1-870e-79f792c5f55e",
-                "name": "link",
-                "type": "string",
-                "value": "={{ \n  $('Variables').first().json.url_chatwoot\n    .replace('/api/v1', 'app')\n}}conversations/{{ $('Variables').first().json.conversation_id }}"
-              }
-            ]
-          },
-          "options": {}
-        },
-        "position": [
-          11280,
-          3088
-        ],
-        "type": "n8n-nodes-base.set",
-        "typeVersion": 3.4
       },
       {
         "id": "adb757e4-d782-4b27-bb03-ad6bc039f14f",
@@ -5662,41 +5592,6 @@
         "position": [
           9040,
           2656
-        ],
-        "type": "n8n-nodes-base.set",
-        "typeVersion": 3.4
-      },
-      {
-        "id": "4710ae3f-3f1f-410b-b2f8-492bd04dbdfb",
-        "name": "Send a message2 Fields",
-        "parameters": {
-          "assignments": {
-            "assignments": [
-              {
-                "id": "9cd564f7-cf86-4afc-bafa-3373f360f512",
-                "name": "to",
-                "type": "string",
-                "value": "={{ $('Variables').first().json.doubts_email }}"
-              },
-              {
-                "id": "95a7dc98-0349-43f1-8a24-67e6cc411374",
-                "name": "subject",
-                "type": "string",
-                "value": "=[SimpliaLeads][Asistente][Revisión] Conversación {{ $('Variables').first().json.conversation_id }}"
-              },
-              {
-                "id": "e705d6e9-da39-413a-ac1b-4a34c5c6bc68",
-                "name": "html",
-                "type": "string",
-                "value": "=<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>@media(max-width:620px){.sl-p{padding:24px 20px!important}.sl-s{padding:16px 10px!important}}</style></head><body style=\"margin:0;background:#F5F5F8;font-family:Arial,Helvetica,sans-serif;\"><div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">La conversación <strong>{{ $('Variables').first().json.conversation_id }}</strong> requiere una respuesta humana.</div><table class=\"sl-s\" role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#F5F5F8;padding:30px 16px;\"><tr><td align=\"center\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:600px;background:#FFFFFF;border:1px solid #DFDDED;border-radius:18px;overflow:hidden;\"><tr><td class=\"sl-p\" style=\"padding:24px 34px;border-bottom:1px solid #DFDDED;\"><img src=\"https://leads.simpliaconsulting.com/brand/simplia-email-wordmark.png\" width=\"156\" height=\"50\" alt=\"Simplia\" style=\"display:block;width:156px;height:auto;border:0;color:#071D4F;font-size:20px;font-weight:800;\"></td></tr><tr><td class=\"sl-p\" style=\"padding:34px;\"><p style=\"margin:0 0 10px;color:#773AFB;font-size:12px;line-height:1.4;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;\">ASISTENTE · REVISIÓN</p><h1 style=\"margin:0 0 18px;color:#071D4F;font-size:27px;line-height:1.2;\">Un lead solicita ayuda del equipo</h1><p style=\"margin:0 0 16px;color:#5F6F8C;font-size:15px;line-height:1.65;\">La conversación <strong>{{ $('Variables').first().json.conversation_id }}</strong> requiere una respuesta humana.</p><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:20px 0;border:1px solid #DFDDED;border-radius:12px;background:#FBFAFF;\"><tr><td style=\"padding:9px 14px;color:#5F6F8C;font-size:13px;vertical-align:top;\">Negocio</td><td style=\"padding:9px 14px;color:#071D4F;font-size:14px;font-weight:600;text-align:right;\">{{ $('Variables').first().json.organization_name || 'Tu empresa' }}</td></tr><tr><td style=\"padding:9px 14px;color:#5F6F8C;font-size:13px;vertical-align:top;\">Conversación</td><td style=\"padding:9px 14px;color:#071D4F;font-size:14px;font-weight:600;text-align:right;\">{{ $('Variables').first().json.conversation_id }}</td></tr></table><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:24px 0 8px;\"><tr><td style=\"border-radius:12px;background:#773AFB;background-image:linear-gradient(135deg,#773AFB,#8F64F4);\"><a href=\"{{ $json.link }}\" style=\"display:inline-block;min-height:44px;box-sizing:border-box;padding:14px 24px;color:#FFFFFF;text-decoration:none;font-weight:700;border-radius:12px;\">Abrir conversación</a></td></tr></table><p style=\"margin:22px 0 0;padding:13px 15px;background:#FBFAFF;border:1px solid #DFDDED;border-radius:10px;color:#5F6F8C;font-size:13px;line-height:1.55;\">Responde lo antes posible para mantener activa la oportunidad.</p></td></tr><tr><td class=\"sl-p\" style=\"padding:18px 34px;background:#FBFAFF;border-top:1px solid #DFDDED;text-align:center;color:#5F6F8C;font-size:12px;\">SimpliaLeads · Agentes IA para empresas</td></tr></table></td></tr></table></body></html>"
-              }
-            ]
-          },
-          "options": {}
-        },
-        "position": [
-          11520,
-          3088
         ],
         "type": "n8n-nodes-base.set",
         "typeVersion": 3.4
@@ -7147,7 +7042,7 @@
         "name": "QUALIFICATION_HANDOFF_EMAIL",
         "onError": "continueErrorOutput",
         "parameters": {
-          "jsCode": "const reply = $input.first().json;\nif (reply.notifyHuman !== true || !reply.qualification_request_id) return [{ json: reply }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) { console.error('Qualification handoff: runtime secret missing; scheduled retry will deliver'); return [{ json: reply }]; }\ntry {\n  const raw = await this.helpers.httpRequest({ method: 'POST',\n    url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-handoff-dispatcher',\n    headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n    body: JSON.stringify({ requestId: reply.qualification_request_id }) });\n  const result = typeof raw === 'string' ? JSON.parse(raw) : raw;\n  if (result?.results?.[0]?.status !== 'sent') console.error('Qualification handoff: notification queued for retry');\n} catch (error) { console.error('Qualification handoff: notification queued for retry'); }\nreturn [{ json: reply }];"
+          "jsCode": "const reply = $input.first().json;\nif (reply.notifyHuman !== true || !reply.qualification_request_id) return [{ json: reply }];\nlet secret = '';\ntry { secret = String($('Variables').first().json.bot_runtime_secret || '').trim(); } catch (_) {}\nif (!secret) { console.error('Qualification handoff: runtime secret missing; scheduled retry will deliver'); return [{ json: reply }]; }\ntry {\n  const raw = await this.helpers.httpRequest({ method: 'POST',\n    url: 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-handoff-dispatcher',\n    headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret },\n    body: JSON.stringify({ requestId: reply.qualification_request_id,\n      // TEAM_HANDOFF_GUARD_2026_11_30: el producto que n8n detectó en este turno, para repartir el lead cuando no hay preguntas filtro.\n      productHint: (() => { try {\n        const early = $('EXTRAER_DATOS_TEMPRANO').first().json || {};\n        const hook = $('Webhook').first().json || {};\n        return String(early.custom_attributes?.producto || hook.body?.conversation?.meta?.sender?.custom_attributes?.producto\n          || hook.body?.sender?.custom_attributes?.producto || '').trim().slice(0, 200);\n      } catch (_) { return ''; } })() }) });\n  const result = typeof raw === 'string' ? JSON.parse(raw) : raw;\n  if (result?.results?.[0]?.status !== 'sent') console.error('Qualification handoff: notification queued for retry');\n} catch (error) { console.error('Qualification handoff: notification queued for retry'); }\nreturn [{ json: reply }];"
         },
         "position": [
           9972,
@@ -7400,8 +7295,8 @@
         "name": "STICKY META CAPI",
         "parameters": {
           "color": 5,
-          "content": "## META CAPI · SaaS Citas (multitenant)\n\nFLUJO MULTITENANT: cada negocio usa su propia configuracion.\nNODOS: Resolve Business (Postgres) -> META_CAPI_GATE (If: exige dataset + enabled) -> \"payload Meta CAPI\" (Code) -> \"CAPI meta\" (HTTP POST a la Edge Function meta-capi-bot de Supabase SaaS, NO directo a Meta).\n\"payload Meta CAPI\" solo arma el PEDIDO: organizationId, conversationId, meetingId, lead{fullName,email,phone}, appointmentDate/Time, occurredAt, channel, referral(ctwa_clid).\nEL PAYLOAD REAL A META lo arma la Edge Function (meta-capi-bot + _shared/meta-capi-payload.ts): SHA-256, origin_system=\"crm_saas\", dataset y token del negocio (cw.meta_capi_configs).\nPROBAR SIN ENVIAR: en \"CAPI meta\" > JSON Body cambia  const DRY_RUN = false;  a true. PRODUCCION: false.\nPrueba con Test events: test_event_code en Integraciones > Meta Ads y CAPI + boton \"Enviar prueba\".\n\nDoc completo: claude.ai/artifact/EYMHeBjfUfaeo8RYm2ELYA",
-          "height": 600,
+          "content": "## META CAPI · SaaS Citas (multitenant)\n\nFLUJO MULTITENANT: cada negocio usa su propia configuracion.\nNODOS: Resolve Business (Postgres) -> META_CAPI_GATE (If: exige dataset + enabled) -> \"payload Meta CAPI\" (Code) -> \"CAPI meta\" (HTTP POST a la Edge Function meta-capi-bot de Supabase SaaS, NO directo a Meta).\n\"payload Meta CAPI\" solo arma el PEDIDO: organizationId, conversationId, meetingId, lead{fullName,email,phone}, appointmentDate/Time, occurredAt, channel, referral(ctwa_clid).\nEL PAYLOAD REAL A META lo arma la Edge Function (meta-capi-bot + _shared/meta-capi-payload.ts): SHA-256, origin_system=\"crm_saas\", dataset y token del negocio (cw.meta_capi_configs).\nPROBAR SIN ENVIAR: en \"CAPI meta\" > JSON Body cambia  const DRY_RUN = false;  a true. PRODUCCION: false.\nPrueba con Test events: test_event_code en Integraciones > Meta Ads y CAPI + boton \"Enviar prueba\".\n\nA DONDE VA CADA CONVERSACION (lo decide meta-capi-bot, no el flujo):\n- WhatsApp que llego de un ANUNCIO (hay ctwa_clid) -> QualifiedLead + business_messaging al conjunto de WhatsApp del negocio.\n- Todo lo demas (WhatsApp sin anuncio, Messenger, Instagram, TikTok, Telegram) -> Schedule + chat al conjunto principal del negocio.\n\nFUERA DE ALCANCE POR AHORA: Messenger (Facebook), Instagram y TikTok Ads. Sus citas SI se le avisan a Meta, como chat, pero no se lee si la conversacion vino de un anuncio de esos canales. Se hara cuando se sepa mas del tema.\n\nMeta NO deduplica eventos de mensajeria: meta-capi-bot revisa el historial y no repite una conversion ya enviada.\n\nDoc completo: claude.ai/artifact/EYMHeBjfUfaeo8RYm2ELYA",
+          "height": 640,
           "width": 680
         },
         "position": [
@@ -7410,19 +7305,32 @@
         ],
         "type": "n8n-nodes-base.stickyNote",
         "typeVersion": 1
+      },
+      {
+        "id": "5d2b8f0e-6a4c-4b7e-9f31-2026113000a1",
+        "name": "TEAM_HANDOFF_GUARD",
+        "parameters": {
+          "jsCode": "// TEAM_HANDOFF_GUARD_2026_11_30: el asistente prometió que una persona contactará al cliente. El aviso tiene que llegar al asesor y al\n// negocio aunque esa promesa no la haya decidido el motor (docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md).\n//  - Motor apagado (sin versión publicada, o después de reservar) y tiene_dudas: aviso handoff_no_engine.\n//  - Motor encendido y el modelo escribió PLANTILLA_CLIENTE_TIENE_DUDAS sin que el motor derivara: derivación\n//    real model_promised, que no cobra como SQL.\n// Nunca lanza: corre después de responderle al cliente, y un fallo aquí no puede cortar nada. Si el envío\n// inmediato falla, el cron del despachador lo manda en menos de 2 minutos.\nconst RUNTIME_URL = 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api';\nconst DISPATCHER_URL = 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-handoff-dispatcher';\nconst pass = (guard) => [{ json: { ...($input.first()?.json || {}), team_handoff_guard: guard } }];\nconst read = (name) => { try { return $(name).first().json || {}; } catch (_) { return {}; } };\ntry {\n  const v = read('Variables');\n  const secret = String(v.bot_runtime_secret || '').trim();\n  if (!secret) return pass('no_secret');\n  const matcher = read('PIPELINE_STAGE_MATCHER');\n  const runtime = read('QUALIFICATION_RUNTIME_ADVANCE');\n  const engineOn = matcher.runtime_override === true;\n  const action = String(runtime.action || '');\n  // Lo mismo que evalúa have doubts? en su salida verdadera.\n  const promisedWithoutEngine = !engineOn && matcher.pipeline_stage === 'tiene_dudas';\n  // matcher_stage = lo que escribió el modelo; con el motor encendido no decide la etapa, pero dice qué prometió.\n  const promisedByModel = engineOn && matcher.matcher_stage === 'tiene_dudas'\n    && String(runtime.status || '') !== 'handoff'\n    && !['handoff', 'handoff_pending', 'offer_handoff', 'handoff_configuration'].includes(action);\n  if (!promisedWithoutEngine && !promisedByModel) return pass('nada');\n\n  const webhook = read('Webhook');\n  const messageId = String(webhook.body?.conversation?.messages?.[0]?.id || webhook.body?.id || '').trim();\n  const early = read('EXTRAER_DATOS_TEMPRANO');\n  const productHint = String(early.custom_attributes?.producto\n    || webhook.body?.conversation?.meta?.sender?.custom_attributes?.producto\n    || webhook.body?.sender?.custom_attributes?.producto || '').trim().slice(0, 200);\n  const identity = { organizationId: v.organization_id, projectId: v.project_id, conversationId: String(v.conversation_id) };\n  const post = async (url, body) => {\n    const raw = await this.helpers.httpRequest({ method: 'POST', url,\n      headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret }, body: JSON.stringify(body) });\n    return typeof raw === 'string' ? JSON.parse(raw) : raw;\n  };\n  const registered = await post(RUNTIME_URL, promisedByModel\n    ? { action: 'record_promised_handoff', ...identity, messageId, productHint }\n    : { action: 'notify_team', kind: 'handoff_no_engine', ...identity, productHint });\n  const dispatch = registered?.notifyHuman === true && registered.requestId\n    ? { requestId: registered.requestId, productHint }\n    : registered?.teamNoticeId ? { teamNoticeId: registered.teamNoticeId, productHint } : null;\n  if (dispatch) {\n    try { await post(DISPATCHER_URL, dispatch); } catch (_) { console.error('Team handoff: notification queued for retry'); }\n  }\n  return pass(promisedByModel ? 'model_promised' : 'handoff_no_engine');\n} catch (error) {\n  console.error('Team handoff guard failed:', error?.message || error);\n  return pass('error');\n}"
+        },
+        "position": [
+          11280,
+          3088
+        ],
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2
       }
     ],
     "workflowId": "AxLLw9gXslVlv4Mn",
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 1850,
+        "id": 1866,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "AxLLw9gXslVlv4Mn"
       }
     ]
   },
-  "activeVersionId": "2a00a3db-9f88-43d7-abd0-631ce4b75300",
+  "activeVersionId": "b4cb2398-5476-4dad-b516-c98846351032",
   "connections": {
     "Agent?": {
       "main": [
@@ -9261,16 +9169,16 @@
       "main": [
         [
           {
+            "index": 0,
             "node": "TEAM_HANDOFF_GUARD",
-            "type": "main",
-            "index": 0
+            "type": "main"
           }
         ],
         [
           {
+            "index": 0,
             "node": "TEAM_HANDOFF_GUARD",
-            "type": "main",
-            "index": 0
+            "type": "main"
           }
         ]
       ]
@@ -12311,7 +12219,7 @@
       "id": "99381c88-c9f9-49b9-ae30-561d095a4018",
       "name": "payload Meta CAPI",
       "parameters": {
-        "jsCode": "const v = $('Variables').first().json;\nconst booking = $('create new appointment').first().json;\nconst webhook = $('Webhook').first().json;\nlet conversation = {};\ntry { conversation = $('retrieve values ​​from custom attributes').first().json; } catch (_) {}\nconst referralCandidates = [\n  webhook?.body?.content_attributes?.referral,\n  webhook?.body?.message?.content_attributes?.referral,\n  webhook?.body?.conversation?.messages?.[0]?.content_attributes?.referral,\n  conversation?.content_attributes?.referral,\n  conversation?.meta?.sender?.custom_attributes?.referral,\n];\nconst referral = referralCandidates.find((value) => value && typeof value === 'object' && value.ctwa_clid) || {};\nconst channel = conversation?.meta?.sender?.custom_attributes?.canal || webhook?.body?.conversation?.meta?.sender?.custom_attributes?.canal || '';\nreturn [{ json: {\n  organizationId: String(v.organization_id || ''),\n  conversationId: String(booking.conversation_id || v.conversation_id || ''),\n  meetingId: String(booking.meeting_id || booking.id || v.conversation_id || ''),\n  lead: { fullName: booking.full_name || '', email: booking.email || '', phone: booking.phone || '' },\n  appointmentDate: booking.appointment_date || '',\n  appointmentTime: booking.appointment_time || '',\n  occurredAt: booking.created_at || new Date().toISOString(),\n  channel: String(channel),\n  referral,\n} }];"
+        "jsCode": "const v = $('Variables').first().json;\nconst booking = $('create new appointment').first().json;\nconst webhook = $('Webhook').first().json;\nlet conversation = {};\ntry { conversation = $('retrieve values ​​from custom attributes').first().json; } catch (_) {}\nconst referralCandidates = [\n  webhook?.body?.content_attributes?.referral,\n  webhook?.body?.message?.content_attributes?.referral,\n  webhook?.body?.conversation?.messages?.[0]?.content_attributes?.referral,\n  conversation?.content_attributes?.referral,\n  conversation?.meta?.sender?.custom_attributes?.referral,\n];\nconst referral = referralCandidates.find((value) => value && typeof value === 'object' && value.ctwa_clid) || {};\nconst channel = conversation?.meta?.sender?.custom_attributes?.canal || webhook?.body?.conversation?.meta?.sender?.custom_attributes?.canal || '';\n\n// El PSID (Messenger) o IGSID (Instagram) de la persona: Chatwoot lo guarda como source_id del\n// contact_inbox. Meta lo exige para atribuir esos dos canales; en WhatsApp no se usa.\n// meta-capi-bot tambien lo busca en la base, esto solo ayuda cuando el sync aun no corrio.\nconst channelUserId = webhook?.body?.conversation?.contact_inbox?.source_id\n  || conversation?.meta?.sender?.id\n  || \"\";\n\nreturn [{ json: {\n  organizationId: String(v.organization_id || ''),\n  conversationId: String(booking.conversation_id || v.conversation_id || ''),\n  meetingId: String(booking.meeting_id || booking.id || v.conversation_id || ''),\n  lead: { fullName: booking.full_name || '', email: booking.email || '', phone: booking.phone || '' },\n  appointmentDate: booking.appointment_date || '',\n  appointmentTime: booking.appointment_time || '',\n  occurredAt: booking.created_at || new Date().toISOString(),\n  channel: String(channel),\n  channelUserId: String(channelUserId),\n  referral,\n} }];"
       },
       "position": [
         13824,
@@ -14720,8 +14628,8 @@
       "name": "STICKY META CAPI",
       "parameters": {
         "color": 5,
-        "content": "## META CAPI · SaaS Citas (multitenant)\n\nFLUJO MULTITENANT: cada negocio usa su propia configuracion.\nNODOS: Resolve Business (Postgres) -> META_CAPI_GATE (If: exige dataset + enabled) -> \"payload Meta CAPI\" (Code) -> \"CAPI meta\" (HTTP POST a la Edge Function meta-capi-bot de Supabase SaaS, NO directo a Meta).\n\"payload Meta CAPI\" solo arma el PEDIDO: organizationId, conversationId, meetingId, lead{fullName,email,phone}, appointmentDate/Time, occurredAt, channel, referral(ctwa_clid).\nEL PAYLOAD REAL A META lo arma la Edge Function (meta-capi-bot + _shared/meta-capi-payload.ts): SHA-256, origin_system=\"crm_saas\", dataset y token del negocio (cw.meta_capi_configs).\nPROBAR SIN ENVIAR: en \"CAPI meta\" > JSON Body cambia  const DRY_RUN = false;  a true. PRODUCCION: false.\nPrueba con Test events: test_event_code en Integraciones > Meta Ads y CAPI + boton \"Enviar prueba\".\n\nDoc completo: claude.ai/artifact/EYMHeBjfUfaeo8RYm2ELYA",
-        "height": 600,
+        "content": "## META CAPI · SaaS Citas (multitenant)\n\nFLUJO MULTITENANT: cada negocio usa su propia configuracion.\nNODOS: Resolve Business (Postgres) -> META_CAPI_GATE (If: exige dataset + enabled) -> \"payload Meta CAPI\" (Code) -> \"CAPI meta\" (HTTP POST a la Edge Function meta-capi-bot de Supabase SaaS, NO directo a Meta).\n\"payload Meta CAPI\" solo arma el PEDIDO: organizationId, conversationId, meetingId, lead{fullName,email,phone}, appointmentDate/Time, occurredAt, channel, referral(ctwa_clid).\nEL PAYLOAD REAL A META lo arma la Edge Function (meta-capi-bot + _shared/meta-capi-payload.ts): SHA-256, origin_system=\"crm_saas\", dataset y token del negocio (cw.meta_capi_configs).\nPROBAR SIN ENVIAR: en \"CAPI meta\" > JSON Body cambia  const DRY_RUN = false;  a true. PRODUCCION: false.\nPrueba con Test events: test_event_code en Integraciones > Meta Ads y CAPI + boton \"Enviar prueba\".\n\nA DONDE VA CADA CONVERSACION (lo decide meta-capi-bot, no el flujo):\n- WhatsApp que llego de un ANUNCIO (hay ctwa_clid) -> QualifiedLead + business_messaging al conjunto de WhatsApp del negocio.\n- Todo lo demas (WhatsApp sin anuncio, Messenger, Instagram, TikTok, Telegram) -> Schedule + chat al conjunto principal del negocio.\n\nFUERA DE ALCANCE POR AHORA: Messenger (Facebook), Instagram y TikTok Ads. Sus citas SI se le avisan a Meta, como chat, pero no se lee si la conversacion vino de un anuncio de esos canales. Se hara cuando se sepa mas del tema.\n\nMeta NO deduplica eventos de mensajeria: meta-capi-bot revisa el historial y no repite una conversion ya enviada.\n\nDoc completo: claude.ai/artifact/EYMHeBjfUfaeo8RYm2ELYA",
+        "height": 640,
         "width": 680
       },
       "position": [
@@ -14732,17 +14640,17 @@
       "typeVersion": 1
     },
     {
+      "id": "5d2b8f0e-6a4c-4b7e-9f31-2026113000a1",
+      "name": "TEAM_HANDOFF_GUARD",
       "parameters": {
         "jsCode": "// TEAM_HANDOFF_GUARD_2026_11_30: el asistente prometió que una persona contactará al cliente. El aviso tiene que llegar al asesor y al\n// negocio aunque esa promesa no la haya decidido el motor (docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md).\n//  - Motor apagado (sin versión publicada, o después de reservar) y tiene_dudas: aviso handoff_no_engine.\n//  - Motor encendido y el modelo escribió PLANTILLA_CLIENTE_TIENE_DUDAS sin que el motor derivara: derivación\n//    real model_promised, que no cobra como SQL.\n// Nunca lanza: corre después de responderle al cliente, y un fallo aquí no puede cortar nada. Si el envío\n// inmediato falla, el cron del despachador lo manda en menos de 2 minutos.\nconst RUNTIME_URL = 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api';\nconst DISPATCHER_URL = 'https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-handoff-dispatcher';\nconst pass = (guard) => [{ json: { ...($input.first()?.json || {}), team_handoff_guard: guard } }];\nconst read = (name) => { try { return $(name).first().json || {}; } catch (_) { return {}; } };\ntry {\n  const v = read('Variables');\n  const secret = String(v.bot_runtime_secret || '').trim();\n  if (!secret) return pass('no_secret');\n  const matcher = read('PIPELINE_STAGE_MATCHER');\n  const runtime = read('QUALIFICATION_RUNTIME_ADVANCE');\n  const engineOn = matcher.runtime_override === true;\n  const action = String(runtime.action || '');\n  // Lo mismo que evalúa have doubts? en su salida verdadera.\n  const promisedWithoutEngine = !engineOn && matcher.pipeline_stage === 'tiene_dudas';\n  // matcher_stage = lo que escribió el modelo; con el motor encendido no decide la etapa, pero dice qué prometió.\n  const promisedByModel = engineOn && matcher.matcher_stage === 'tiene_dudas'\n    && String(runtime.status || '') !== 'handoff'\n    && !['handoff', 'handoff_pending', 'offer_handoff', 'handoff_configuration'].includes(action);\n  if (!promisedWithoutEngine && !promisedByModel) return pass('nada');\n\n  const webhook = read('Webhook');\n  const messageId = String(webhook.body?.conversation?.messages?.[0]?.id || webhook.body?.id || '').trim();\n  const early = read('EXTRAER_DATOS_TEMPRANO');\n  const productHint = String(early.custom_attributes?.producto\n    || webhook.body?.conversation?.meta?.sender?.custom_attributes?.producto\n    || webhook.body?.sender?.custom_attributes?.producto || '').trim().slice(0, 200);\n  const identity = { organizationId: v.organization_id, projectId: v.project_id, conversationId: String(v.conversation_id) };\n  const post = async (url, body) => {\n    const raw = await this.helpers.httpRequest({ method: 'POST', url,\n      headers: { 'Content-Type': 'application/json', 'x-bot-runtime-secret': secret }, body: JSON.stringify(body) });\n    return typeof raw === 'string' ? JSON.parse(raw) : raw;\n  };\n  const registered = await post(RUNTIME_URL, promisedByModel\n    ? { action: 'record_promised_handoff', ...identity, messageId, productHint }\n    : { action: 'notify_team', kind: 'handoff_no_engine', ...identity, productHint });\n  const dispatch = registered?.notifyHuman === true && registered.requestId\n    ? { requestId: registered.requestId, productHint }\n    : registered?.teamNoticeId ? { teamNoticeId: registered.teamNoticeId, productHint } : null;\n  if (dispatch) {\n    try { await post(DISPATCHER_URL, dispatch); } catch (_) { console.error('Team handoff: notification queued for retry'); }\n  }\n  return pass(promisedByModel ? 'model_promised' : 'handoff_no_engine');\n} catch (error) {\n  console.error('Team handoff guard failed:', error?.message || error);\n  return pass('error');\n}"
       },
-      "id": "5d2b8f0e-6a4c-4b7e-9f31-2026113000a1",
-      "name": "TEAM_HANDOFF_GUARD",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
       "position": [
         11280,
         3088
-      ]
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
     }
   ],
   "pinData": {
@@ -14955,5 +14863,5 @@
   "sourceWorkflowId": null,
   "staticData": null,
   "tags": [],
-  "versionCounter": 278
+  "versionCounter": 281
 }
