@@ -21,6 +21,8 @@ const { normalizeMetaEventSourceUrl: normalizeBackendUrl } = jiti("../../supabas
 const { resolveMetaToken } = jiti("../../supabase/functions/_shared/meta-token-resolution.ts");
 const { describeMetaCapiError } = jiti("../../supabase/functions/_shared/meta-capi-errors.ts");
 const { resolveMetaDatasetId, sendPayloadToMeta } = jiti("../../supabase/functions/_shared/meta-capi-transport.ts");
+const { resolveTestScenario, normalizeTestScenario } = jiti("../../supabase/functions/_shared/meta-capi-test-scenario.ts");
+const { META_CAPI_TEST_SCENARIOS, META_CAPI_NO_AD_CHANNELS } = jiti("../../src/domain/meta/metaCapiConfig.ts");
 
 const pending = [];
 
@@ -535,6 +537,85 @@ test("la prueba ficticia de WhatsApp usa el conjunto principal aunque exista ví
     assert.equal(prueba.payload.data[0].action_source, "chat");
     assert.equal(prueba.payload.data[0].messaging_channel, undefined);
     assert.equal(prueba.payload.data[0].user_data.whatsapp_business_account_id, undefined);
+});
+
+// "Enviar evento de prueba" ofrece dos pruebas: WhatsApp con anuncio y otra red sin anuncio.
+test("las dos pruebas de la pantalla coinciden con las que entiende la función", () => {
+    assert.deepEqual(META_CAPI_TEST_SCENARIOS.map((option) => option.value), ["whatsapp_ad", "no_ad"]);
+    assert.equal(normalizeTestScenario("whatsapp_ad"), "whatsapp_ad");
+    assert.equal(normalizeTestScenario("cualquier-cosa"), "no_ad");
+    assert.equal(normalizeTestScenario(undefined), "no_ad");
+    assert.ok(META_CAPI_NO_AD_CHANNELS.some((channel) => channel.value === "instagram"));
+});
+
+test("la prueba sin anuncio nunca lleva clic aunque el formulario traiga uno", () => {
+    const result = resolveTestScenario({ scenario: "no_ad", channel: "messenger", ctwaClid: "ARAkLiAZ-falso" });
+    assert.deepEqual(result, { ok: true, scenario: "no_ad", channel: "messenger", ctwaClid: "", adClick: null });
+    assert.equal(resolveTestScenario({ scenario: "no_ad" }).channel, "instagram");
+});
+
+test("la prueba de WhatsApp con anuncio exige el conjunto de WhatsApp y un clic real", () => {
+    const sinConjunto = resolveTestScenario({ scenario: "whatsapp_ad", ctwaClid: "ARAkLiAZ" });
+    assert.equal(sinConjunto.ok, false);
+    assert.match(sinConjunto.error, /cuenta de WhatsApp/);
+
+    const sinClic = resolveTestScenario({ scenario: "whatsapp_ad", messagingDatasetId: "9988776655", latestClick: null });
+    assert.equal(sinClic.ok, false);
+    assert.match(sinClic.error, /ctwa_clid/);
+
+    const pegado = resolveTestScenario({
+        scenario: "whatsapp_ad",
+        messagingDatasetId: "9988776655",
+        ctwaClid: " ARAkLiAZ-pegado ",
+        latestClick: { ctwaClid: "ARAkLiAZ-conversacion", conversationId: 318 },
+    });
+    assert.deepEqual(pegado, { ok: true, scenario: "whatsapp_ad", channel: "whatsapp", ctwaClid: "ARAkLiAZ-pegado", adClick: { source: "manual" } });
+
+    const ultimo = resolveTestScenario({
+        scenario: "whatsapp_ad",
+        messagingDatasetId: "9988776655",
+        latestClick: { ctwaClid: "ARAkLiAZ-conversacion", conversationId: 318, date: "2026-11-21T14:03:00Z" },
+    });
+    assert.equal(ultimo.ctwaClid, "ARAkLiAZ-conversacion");
+    assert.deepEqual(ultimo.adClick, { source: "conversation", conversationId: "318", date: "2026-11-21" });
+});
+
+test("la prueba de WhatsApp con anuncio sale como business_messaging al conjunto de WhatsApp", async () => {
+    const prueba = await buildCapiPayload({
+        kind: "test",
+        config: messagingConfig,
+        lead: { conversationId: "test-capi-conversation", fullName: "Prueba Meta", phone: "0991112225", channel: "whatsapp" },
+        attribution: { ctwaClid: "ARAkLiAZ-real" },
+        testEventCode: "TEST_WA",
+        now: NOW,
+    });
+
+    assert.equal(prueba.shouldSend, true);
+    assert.equal(prueba.datasetId, "9988776655");
+    assert.equal(prueba.payload.test_event_code, "TEST_WA");
+    const evento = prueba.payload.data[0];
+    assert.equal(evento.event_name, "QualifiedLead");
+    assert.equal(evento.action_source, "business_messaging");
+    assert.equal(evento.messaging_channel, "whatsapp");
+    assert.equal(evento.user_data.ctwa_clid, "ARAkLiAZ-real");
+    assert.equal(evento.user_data.whatsapp_business_account_id, "1534181464370181");
+});
+
+test("la prueba sin anuncio por Instagram sale como chat al conjunto principal", async () => {
+    const prueba = await buildCapiPayload({
+        kind: "test",
+        // Los negocios del SaaS guardan "Schedule" como evento de la cita.
+        config: { ...messagingConfig, eventName: "Schedule" },
+        lead: { conversationId: "test-capi-conversation", fullName: "Prueba Meta", phone: "0991112225", channel: "instagram" },
+        now: NOW,
+    });
+
+    assert.equal(prueba.shouldSend, true);
+    assert.equal(prueba.datasetId, "");
+    assert.equal(prueba.payload.test_event_code, "TEST123");
+    assert.equal(prueba.payload.data[0].event_name, "Schedule");
+    assert.equal(prueba.payload.data[0].action_source, "chat");
+    assert.equal(prueba.payload.data[0].user_data.ctwa_clid, undefined);
 });
 
 await Promise.all(pending);

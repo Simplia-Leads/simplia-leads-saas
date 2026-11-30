@@ -133,6 +133,9 @@ export const metaCapiClient = {
                 appointmentDate: params.appointmentDate,
                 appointmentTime: params.appointmentTime,
                 testEventCode: params.testEventCode,
+                scenario: params.scenario,
+                ctwaClid: params.ctwaClid,
+                preview: params.preview,
             },
         });
 

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Database, KeyRound, MessageCircle, Save, Send, ShieldCheck, TestTube2 } from "lucide-react";
+import { Database, Eye, KeyRound, MessageCircle, Save, Send, ShieldCheck, TestTube2 } from "lucide-react";
 import { toast } from "sonner";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { getGuayaquilDateString } from "@/lib/guayaquilTime";
@@ -18,6 +19,10 @@ import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttri
 import {
     META_CAPI_DEFAULT_CONFIG,
     META_CAPI_DEFAULT_TEST_EVENT,
+    META_CAPI_NO_AD_CHANNELS,
+    META_CAPI_TEST_SCENARIOS,
+    type MetaCapiEventResponse,
+    type MetaCapiTestScenario,
     type SaveMetaCapiConfigParams,
     type TestMetaCapiEventParams,
 } from "@/domain/meta/metaCapiConfig";
@@ -85,6 +90,14 @@ export const MetaCapiConfigCard = () => {
         appointmentDate: getGuayaquilDateString(),
     });
     const [lastTestResult, setLastTestResult] = useState("");
+    // La prueba que se manda: "WhatsApp con anuncio" o "Otra red social, sin anuncio".
+    const [testScenario, setTestScenario] = useState<MetaCapiTestScenario>("no_ad");
+    const [testChannel, setTestChannel] = useState("instagram");
+    const [testCtwaClid, setTestCtwaClid] = useState("");
+    // El codigo de Probar eventos es distinto en cada conjunto de datos: uno por prueba.
+    const [testCodes, setTestCodes] = useState<Record<MetaCapiTestScenario, string>>({ whatsapp_ad: "", no_ad: "" });
+    const [testOutcome, setTestOutcome] = useState<MetaCapiEventResponse | null>(null);
+    const [testAction, setTestAction] = useState<"preview" | "send" | null>(null);
     // Resultado de resolver el conjunto de datos de WhatsApp al guardar: se creo, ya existia,
     // o no se pudo. Solo lo sabe la respuesta del guardado.
     const [messagingDatasetNotice, setMessagingDatasetNotice] = useState("");
@@ -118,7 +131,18 @@ export const MetaCapiConfigCard = () => {
         && form.systemName.trim()
         && (form.accessToken.trim() || hasStoredToken)
     );
-    const canRunTest = Boolean(effectiveConfig.configured && (form.testEventCode || effectiveConfig.testEventCode));
+    const savedTestCode = (form.testEventCode || effectiveConfig.testEventCode || "").trim();
+    // Sin anuncio puede usar el codigo guardado arriba; con anuncio el codigo es obligatorio,
+    // porque esa prueba usa un clic real y sin sesion activa contaria como conversion real.
+    const activeTestCode = testScenario === "whatsapp_ad"
+        ? testCodes.whatsapp_ad.trim()
+        : (testCodes.no_ad.trim() || savedTestCode);
+    const testDatasetId = testScenario === "whatsapp_ad"
+        ? effectiveConfig.messagingDatasetId
+        : effectiveConfig.datasetId;
+    const canPreviewTest = Boolean(effectiveConfig.configured)
+        && (testScenario === "no_ad" || Boolean(effectiveConfig.messagingDatasetId));
+    const canRunTest = canPreviewTest && Boolean(activeTestCode);
     const errorMessage = getErrorMessage(saveConfigError || configError);
     const testErrorMessage = getErrorMessage(testEventError);
 
@@ -207,23 +231,54 @@ export const MetaCapiConfigCard = () => {
         }
     };
 
-    const handleTest = async () => {
-        if (!canRunTest || testingEvent) return;
-
-        const result = await testEvent({
-            ...testForm,
-            testEventCode: form.testEventCode?.trim(),
-        });
-        if (result.skipped) {
-            setLastTestResult(`Meta CAPI omitido: ${result.reason || "No se envio el evento de prueba."}`);
-            return;
-        }
-        const received = Number((result.response as { events_received?: unknown } | undefined)?.events_received);
-        const confirmation = Number.isFinite(received) && received > 0
-            ? `Meta confirmó ${received} evento${received === 1 ? "" : "s"} recibido${received === 1 ? "" : "s"}.`
-            : "Meta aceptó el evento de prueba.";
-        setLastTestResult(result.eventId ? `${confirmation} ID: ${result.eventId}` : confirmation);
+    const resetTestOutcome = () => {
+        resetTestEvent();
+        setLastTestResult("");
+        setTestOutcome(null);
     };
+
+    const runTest = async (preview: boolean) => {
+        if (testingEvent || (preview ? !canPreviewTest : !canRunTest)) return;
+        setTestAction(preview ? "preview" : "send");
+        setLastTestResult("");
+        setTestOutcome(null);
+        try {
+            const result = await testEvent({
+                ...testForm,
+                scenario: testScenario,
+                channel: testScenario === "whatsapp_ad" ? "whatsapp" : testChannel,
+                ctwaClid: testScenario === "whatsapp_ad" ? testCtwaClid.trim() || undefined : undefined,
+                testEventCode: activeTestCode || undefined,
+                preview,
+            });
+            setTestOutcome(result);
+            if (result.skipped) {
+                setLastTestResult(`${preview ? "Producción no mandaría este aviso" : "Meta CAPI omitido"}: ${result.reason || "sin datos suficientes."}`);
+                return;
+            }
+            if (preview) {
+                setLastTestResult("Estos son los parámetros exactos que se mandarían. Todavía no se envió nada a Meta.");
+                return;
+            }
+            const received = Number((result.response as { events_received?: unknown } | undefined)?.events_received);
+            const confirmation = Number.isFinite(received) && received > 0
+                ? `Meta confirmó ${received} evento${received === 1 ? "" : "s"} recibido${received === 1 ? "" : "s"}.`
+                : "Meta aceptó el evento de prueba.";
+            setLastTestResult(result.eventId ? `${confirmation} ID: ${result.eventId}` : confirmation);
+        } catch {
+            // El error ya se muestra via testEventError.
+        } finally {
+            setTestAction(null);
+        }
+    };
+
+    // Meta acepta el evento aunque el codigo no sea de una sesion activa de Probar eventos, y
+    // en ese caso lo cuenta como real. Lo dice en `messages`: se muestra tal cual.
+    const metaMessages = useMemo(() => {
+        const messages = (testOutcome?.response as { messages?: unknown } | undefined)?.messages;
+        return Array.isArray(messages) ? messages.map((message) => String(message)) : [];
+    }, [testOutcome]);
+    const testCodeNotActive = metaMessages.some((message) => /does not match an active Test Events session/i.test(message));
 
     const handleRevoke = async () => {
         if (revokingToken) return;
@@ -535,53 +590,113 @@ export const MetaCapiConfigCard = () => {
                             </span>
                         </AccordionTrigger>
                         <AccordionContent className="space-y-4 pt-2">
-                            <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                                <p className="text-sm text-muted-foreground">
-                                    Envía un evento ficticio para comprobar la conexión con Meta.
-                                </p>
-                                <div className="flex flex-col items-start gap-1 md:items-end">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={handleTest}
-                                        disabled={!canRunTest || testingEvent}
-                                        className="gap-2"
-                                    >
-                                        <Send className="h-4 w-4" />
-                                        {testingEvent ? "Enviando..." : "Enviar prueba"}
-                                    </Button>
-                                    {!canRunTest && !testingEvent ? (
-                                        <p className="text-xs text-muted-foreground md:text-right">
-                                            {effectiveConfig.configured
-                                                ? "Pega arriba tu código de evento de prueba (Meta Events Manager → Test Events)."
-                                                : "Guarda primero la configuración para habilitar esta prueba."}
-                                        </p>
-                                    ) : null}
-                                </div>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                Esta prueba va al conjunto principal {effectiveConfig.datasetId || "configurado arriba"}.
-                                Abre ese conjunto en Eventos de prueba de Meta y copia su código.
-                                {effectiveConfig.actionSource === "website"
-                                    ? " Para verla, selecciona Sitio web y activa el filtro Eventos estándar: el evento Schedule no aparecerá en Mensajería → WhatsApp."
-                                    : null}
-                                {effectiveConfig.messagingDatasetId
-                                    ? " Para atribuir una cita a un anuncio de WhatsApp hace falta una conversación real iniciada desde ese anuncio; esta prueba ficticia no tiene ese clic."
-                                    : null}
+                            <p className="text-sm text-muted-foreground">
+                                Elige qué prueba mandar. Con «Ver parámetros» ves exactamente lo que recibiría Meta,
+                                sin enviar nada; con «Enviar prueba» lo mandas y ves su respuesta.
                             </p>
 
-                            {testErrorMessage ? (
-                                <Alert variant="destructive">
-                                    <AlertDescription>{testErrorMessage}</AlertDescription>
-                                </Alert>
-                            ) : null}
-                            {lastTestResult ? (
-                                <Alert>
-                                    <AlertDescription>{lastTestResult}</AlertDescription>
-                                </Alert>
-                            ) : null}
+                            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Tipo de prueba">
+                                {META_CAPI_TEST_SCENARIOS.map((option) => {
+                                    const selected = testScenario === option.value;
+                                    return (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={selected}
+                                            onClick={() => {
+                                                setTestScenario(option.value);
+                                                resetTestOutcome();
+                                            }}
+                                            disabled={testingEvent}
+                                            className={`rounded-md border p-3 text-left transition-colors ${selected
+                                                ? "border-[#773AFB] bg-[#773AFB]/5"
+                                                : "hover:bg-muted/40"}`}
+                                        >
+                                            <p className="text-sm font-medium">{option.label}</p>
+                                            <p className="mt-1 text-xs text-muted-foreground">{option.hint}</p>
+                                        </button>
+                                    );
+                                })}
+                            </div>
 
-                            <div className="grid gap-4 lg:grid-cols-4">
+                            <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
+                                {testScenario === "whatsapp_ad" ? (
+                                    effectiveConfig.messagingDatasetId ? (
+                                        <>Se manda <strong>QualifiedLead</strong> con <strong>business_messaging</strong> al conjunto de WhatsApp <strong>{effectiveConfig.messagingDatasetId}</strong>, con el clic del anuncio (<code>ctwa_clid</code>) y tu cuenta de WhatsApp. Meta comprueba que el clic sea real y de tu cuenta.</>
+                                    ) : (
+                                        <>Para esta prueba falta guardar arriba el ID de tu cuenta de WhatsApp Business: así se crea el conjunto de WhatsApp, que es adonde va este aviso.</>
+                                    )
+                                ) : (
+                                    <>Se manda <strong>{effectiveConfig.eventName || "Schedule"}</strong> con <strong>chat</strong> al conjunto principal <strong>{effectiveConfig.datasetId || "configurado arriba"}</strong>. Instagram, Messenger y TikTok se avisan así: saber de qué anuncio vino el cliente en esos canales está fuera de alcance por ahora.</>
+                                )}
+                            </div>
+
+                            <div className="grid gap-4 lg:grid-cols-2">
+                                {testScenario === "no_ad" ? (
+                                    <div className={fieldClassName}>
+                                        <Label htmlFor="meta-capi-test-channel">Red social</Label>
+                                        <Select
+                                            value={testChannel}
+                                            onValueChange={(value) => {
+                                                setTestChannel(value);
+                                                resetTestOutcome();
+                                            }}
+                                            disabled={testingEvent}
+                                        >
+                                            <SelectTrigger id="meta-capi-test-channel">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {META_CAPI_NO_AD_CHANNELS.map((channel) => (
+                                                    <SelectItem key={channel.value} value={channel.value}>{channel.label}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                ) : (
+                                    <div className={fieldClassName}>
+                                        <Label htmlFor="meta-capi-test-ctwa">Clic del anuncio (ctwa_clid)</Label>
+                                        <Input
+                                            id="meta-capi-test-ctwa"
+                                            value={testCtwaClid}
+                                            onChange={(event) => {
+                                                setTestCtwaClid(event.target.value);
+                                                resetTestOutcome();
+                                            }}
+                                            placeholder="Vacío = el clic real más reciente de tus conversaciones"
+                                            disabled={testingEvent}
+                                        />
+                                        <p className="text-xs text-muted-foreground">
+                                            Meta rechaza los clics inventados. Si lo dejas vacío usamos el último que llegó a tus
+                                            conversaciones desde un anuncio; si todavía no llegó ninguno, pega uno real.
+                                        </p>
+                                    </div>
+                                )}
+                                <div className={fieldClassName}>
+                                    <Label htmlFor="meta-capi-test-code">Código de prueba de Meta</Label>
+                                    <Input
+                                        id="meta-capi-test-code"
+                                        value={testCodes[testScenario]}
+                                        onChange={(event) => {
+                                            const value = event.target.value;
+                                            setTestCodes((prev) => ({ ...prev, [testScenario]: value }));
+                                            resetTestOutcome();
+                                        }}
+                                        placeholder={testScenario === "no_ad" && savedTestCode ? `Guardado arriba: ${savedTestCode}` : "TEST12345"}
+                                        disabled={testingEvent}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Events Manager → conjunto <strong>{testDatasetId || "—"}</strong> → Probar eventos → copia el código.
+                                        Cada conjunto tiene el suyo.
+                                        {testScenario === "whatsapp_ad"
+                                            ? " Es obligatorio: esta prueba usa un clic real y, sin un código activo de ese conjunto, Meta la contaría como una conversión verdadera del anuncio."
+                                            : null}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="grid gap-4 lg:grid-cols-5">
                                 <div className={fieldClassName}>
                                     <Label htmlFor="meta-capi-test-name">Nombre</Label>
                                     <Input
@@ -610,18 +725,6 @@ export const MetaCapiConfigCard = () => {
                                     />
                                 </div>
                                 <div className={fieldClassName}>
-                                    <Label htmlFor="meta-capi-test-channel">Canal</Label>
-                                    <Input
-                                        id="meta-capi-test-channel"
-                                        value={testForm.channel}
-                                        onChange={(event) => updateTestForm("channel", event.target.value)}
-                                        disabled={testingEvent}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid gap-4 lg:grid-cols-4">
-                                <div className={fieldClassName}>
                                     <Label htmlFor="meta-capi-test-date">Fecha de la cita</Label>
                                     <Input
                                         id="meta-capi-test-date"
@@ -642,25 +745,89 @@ export const MetaCapiConfigCard = () => {
                                         disabled={testingEvent}
                                     />
                                 </div>
-                                <div className={fieldClassName}>
-                                    <Label htmlFor="meta-capi-test-conversation-id">conversation_id</Label>
-                                    <Input
-                                        id="meta-capi-test-conversation-id"
-                                        value={testForm.lead.conversationId || ""}
-                                        onChange={(event) => updateTestLead("conversationId", event.target.value)}
-                                        disabled={testingEvent}
-                                    />
-                                </div>
-                                <div className={fieldClassName}>
-                                    <Label htmlFor="meta-capi-test-meeting-id">meeting_id</Label>
-                                    <Input
-                                        id="meta-capi-test-meeting-id"
-                                        value={testForm.lead.meetingId || ""}
-                                        onChange={(event) => updateTestLead("meetingId", event.target.value)}
-                                        disabled={testingEvent}
-                                    />
-                                </div>
                             </div>
+
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                                {!canRunTest && !testingEvent ? (
+                                    <p className="text-xs text-muted-foreground sm:mr-auto">
+                                        {!effectiveConfig.configured
+                                            ? "Guarda primero la configuración para habilitar las pruebas."
+                                            : !canPreviewTest
+                                                ? "Falta guardar la cuenta de WhatsApp para esta prueba."
+                                                : "Pega el código de prueba para poder enviarla. Ver los parámetros no lo necesita."}
+                                    </p>
+                                ) : null}
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => void runTest(true)}
+                                    disabled={!canPreviewTest || testingEvent}
+                                    className="gap-2"
+                                >
+                                    <Eye className="h-4 w-4" />
+                                    {testingEvent && testAction === "preview" ? "Armando..." : "Ver parámetros"}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    onClick={() => void runTest(false)}
+                                    disabled={!canRunTest || testingEvent}
+                                    className="gap-2"
+                                >
+                                    <Send className="h-4 w-4" />
+                                    {testingEvent && testAction === "send" ? "Enviando..." : "Enviar prueba"}
+                                </Button>
+                            </div>
+
+                            {testErrorMessage ? (
+                                <Alert variant="destructive">
+                                    <AlertDescription>{testErrorMessage}</AlertDescription>
+                                </Alert>
+                            ) : null}
+                            {lastTestResult ? (
+                                <Alert>
+                                    <AlertDescription>{lastTestResult}</AlertDescription>
+                                </Alert>
+                            ) : null}
+                            {testCodeNotActive ? (
+                                <Alert variant="destructive">
+                                    <AlertDescription>
+                                        Meta recibió el evento, pero el código no corresponde a una sesión activa de Probar eventos
+                                        del conjunto {testOutcome?.datasetId}: lo contó como un evento real y no aparecerá en Probar eventos.
+                                        Abre Probar eventos de ese conjunto, copia el código vigente y vuelve a intentar.
+                                    </AlertDescription>
+                                </Alert>
+                            ) : null}
+
+                            {testOutcome?.payload ? (
+                                <div className="space-y-2">
+                                    <div className="grid gap-1 text-xs sm:grid-cols-3">
+                                        <p><span className="text-muted-foreground">Conjunto de datos:</span> <strong>{testOutcome.datasetId || "—"}</strong></p>
+                                        <p className="break-all"><span className="text-muted-foreground">event_id:</span> <strong>{testOutcome.eventId || "—"}</strong></p>
+                                        <p>
+                                            <span className="text-muted-foreground">Clic del anuncio:</span>{" "}
+                                            <strong>
+                                                {!testOutcome.adClick
+                                                    ? "no lleva"
+                                                    : testOutcome.adClick.source === "manual"
+                                                        ? "el que pegaste"
+                                                        : `de la conversación ${testOutcome.adClick.conversationId || ""}${testOutcome.adClick.date ? ` (${testOutcome.adClick.date})` : ""}`}
+                                            </strong>
+                                        </p>
+                                    </div>
+                                    <Label className="text-xs">Parámetros {testOutcome.preview ? "que se mandarían" : "enviados"} a Meta</Label>
+                                    <pre className="max-h-96 overflow-auto rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
+                                        {`POST https://graph.facebook.com/${effectiveConfig.graphVersion || "v20.0"}/${testOutcome.datasetId || ""}/events\n\n${JSON.stringify(testOutcome.payload, null, 2)}`}
+                                    </pre>
+                                    {!testOutcome.preview && testOutcome.response ? (
+                                        <>
+                                            <Label className="text-xs">Respuesta de Meta</Label>
+                                            <pre className="max-h-48 overflow-auto rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
+                                                {JSON.stringify(testOutcome.response, null, 2)}
+                                            </pre>
+                                        </>
+                                    ) : null}
+                                </div>
+                            ) : null}
                         </AccordionContent>
                     </AccordionItem>
                 </Accordion>

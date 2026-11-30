@@ -12,7 +12,9 @@ import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts
 import {
     buildCapiPayload as buildSharedCapiPayload,
     type MetaEventKind,
+    normalizeSaleOrigin,
 } from "../_shared/meta-capi-payload.ts";
+import { normalizeTestScenario, resolveTestScenario } from "../_shared/meta-capi-test-scenario.ts";
 import type { Database } from "../_shared/database.types.ts";
 import {
     deleteMetaAccessToken,
@@ -377,6 +379,7 @@ const CONVERSATION_COLUMNS = [
     "ciudad",
     "canal",
     "channel_type",
+    "contact_source_id",
     "monto_operacion",
     "fecha_monto_operacion",
     "fecha_visita",
@@ -445,6 +448,33 @@ const readAdReferral = async (
     return asObject(asObject(asObject(data).content_attributes).referral);
 };
 
+// El clic de anuncio mas reciente de las conversaciones del negocio. Lo usa la prueba
+// "WhatsApp con anuncio" cuando el negocio no pega uno: Meta rechaza los ctwa_clid
+// inventados, asi que la prueba necesita uno real de esa cuenta de WhatsApp.
+const readLatestAdClick = async (supabase: SupabaseClient, organizationId: string) => {
+    if (!cleanText(organizationId)) return null;
+    const { data, error } = await supabase
+        .schema("cw")
+        .from("messages_v2")
+        .select("chatwoot_conversation_id,created_at_chatwoot,content_attributes")
+        .eq("organization_id", organizationId)
+        .not("content_attributes->referral->>ctwa_clid", "is", null)
+        .order("created_at_chatwoot", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    if (error) {
+        console.error("No se pudo buscar el ultimo clic de anuncio:", error);
+        return null;
+    }
+    if (!data) return null;
+    const row = asObject(data);
+    return {
+        ctwaClid: cleanText(asObject(asObject(row.content_attributes).referral).ctwa_clid),
+        conversationId: cleanText(row.chatwoot_conversation_id),
+        date: cleanText(row.created_at_chatwoot),
+    };
+};
+
 const buildCapiPayload = async (
     supabase: SupabaseClient,
     organizationId: string,
@@ -455,8 +485,10 @@ const buildCapiPayload = async (
     const publicConfig = toPublicConfig(config);
     const lead = extractLead(body);
     const conversation = await readConversationContext(supabase, organizationId, lead.conversationId);
+    // Una prueba no lee la base: solo lleva clic de anuncio si la prueba "WhatsApp con
+    // anuncio" ya resolvio uno (pegado por el negocio o el ultimo real de sus conversaciones).
     const referral = eventKind === "test"
-        ? {} as UnknownRecord
+        ? (cleanText(body.ctwaClid) ? { ctwa_clid: cleanText(body.ctwaClid) } : {}) as UnknownRecord
         : await readAdReferral(supabase, organizationId, lead.conversationId);
 
     return await buildSharedCapiPayload({
@@ -474,6 +506,9 @@ const buildCapiPayload = async (
                 body.channel || body.canal || body.sourceChannel || conversation.canal || conversation.channel_type,
                 publicConfig.defaultChannel,
             ),
+            // PSID / IGSID de la persona en Messenger o Instagram. Hoy esos canales estan fuera
+            // de alcance y salen como chat, pero el dato ya viaja para cuando entren.
+            channelUserId: body.channelUserId ?? body.channel_user_id ?? conversation.contact_source_id,
         },
         sale: {
             amountRaw: body.amountRaw ?? body.monto_operacion ?? conversation.monto_operacion,
@@ -482,6 +517,8 @@ const buildCapiPayload = async (
                 ?? body.fecha_monto_operacion
                 ?? conversation.fecha_monto_operacion
                 ?? body.appointmentDate,
+            // "Registrar Venta Manual" manda donde se cerro la venta: es el action_source.
+            origin: body.saleOrigin ?? body.sale_origin,
         },
         appointment: {
             date: body.appointmentDate ?? body.appointment_date ?? body.fecha_visita ?? conversation.fecha_visita,
@@ -591,6 +628,15 @@ const handleSendEvent = async (
         });
     }
 
+    // Lo que se le muestra al negocio en la prueba: el payload exacto y a que conjunto va.
+    const testDetails = eventKind === "test"
+        ? {
+            payload: built.payload,
+            datasetId: cleanText(built.datasetId) || cleanText(config.dataset_id),
+            adClick: body.adClick ?? null,
+        }
+        : {};
+
     try {
         const resolvedToken = await getMetaAccessToken(supabase, organizationId, "meta_capi_access_token", config.access_token);
         // El ID de built solo existe cuando WhatsApp usa su conjunto de mensajería.
@@ -610,6 +656,20 @@ const handleSendEvent = async (
             responsePayload,
         });
 
+        // El lugar del cierre de una venta manual queda guardado en la conversacion, para que un
+        // reintento del barrido lo mande igual en vez de degradarlo a system_generated.
+        const saleOrigin = normalizeSaleOrigin(body.saleOrigin ?? body.sale_origin);
+        const numericConversation = asConversationId(built.conversationId);
+        if (eventKind === "sale" && saleOrigin && numericConversation !== null) {
+            const { error: originError } = await supabase
+                .schema("cw")
+                .from("conversations_current_v2")
+                .update({ sale_origin: saleOrigin } as never)
+                .eq("organization_id", organizationId)
+                .eq("chatwoot_conversation_id", numericConversation);
+            if (originError) console.error("No se pudo guardar el lugar del cierre:", originError);
+        }
+
         return jsonResponse({
             ok: true,
             sent: true,
@@ -617,6 +677,7 @@ const handleSendEvent = async (
             testMode: built.testMode,
             eventId: built.eventId,
             response: responsePayload,
+            ...testDetails,
         });
     } catch (error) {
         const message = errorMessage(error);
@@ -641,6 +702,7 @@ const handleSendEvent = async (
             testMode: built.testMode,
             eventId: built.eventId,
             error: message,
+            ...testDetails,
         }, { status: 502 });
     }
 };
@@ -749,11 +811,69 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "No tienes permisos para probar Meta CAPI." }, { status: 403 });
             }
             const config = await readMetaCapiConfig(supabase, organizationId);
-            const testEventCode = cleanText(body.testEventCode || body.test_event_code || config?.test_event_code);
+            // Dos pruebas: "WhatsApp con anuncio" (QualifiedLead al conjunto de WhatsApp, con un
+            // clic real) u "Otra red social, sin anuncio" (Schedule + chat al principal).
+            const scenario = normalizeTestScenario(body.scenario);
+            const manualClick = cleanText(body.ctwaClid ?? body.ctwa_clid);
+            const latestClick = scenario === "whatsapp_ad" && !manualClick
+                ? await readLatestAdClick(supabase, organizationId)
+                : null;
+            const resolved = resolveTestScenario({
+                scenario,
+                channel: body.channel,
+                ctwaClid: manualClick,
+                messagingDatasetId: config?.messaging_dataset_id,
+                latestClick,
+            });
+            if (!resolved.ok) {
+                return jsonResponse({ ok: false, error: resolved.error }, { status: 400 });
+            }
+            const testBody = {
+                ...body,
+                channel: resolved.channel,
+                ctwaClid: resolved.ctwaClid,
+                adClick: resolved.adClick,
+            };
+
+            // "Ver parametros": arma el payload exacto y lo devuelve sin mandarlo a Meta ni
+            // registrar nada.
+            if (body.preview === true) {
+                if (!config || !cleanText(config.dataset_id)) {
+                    return jsonResponse({ ok: false, error: "Guarda primero la configuración de Meta CAPI." }, { status: 400 });
+                }
+                const previewCode = cleanText(body.testEventCode || body.test_event_code) || "TU_CODIGO_DE_PRUEBA";
+                const built = await buildCapiPayload(supabase, organizationId, config, { ...testBody, testEventCode: previewCode }, "test");
+                return jsonResponse({
+                    ok: true,
+                    preview: true,
+                    sent: false,
+                    skipped: !built.shouldSend,
+                    reason: built.reason,
+                    testMode: true,
+                    eventId: built.eventId,
+                    payload: built.payload,
+                    datasetId: cleanText(built.datasetId) || cleanText(config.dataset_id),
+                    adClick: resolved.adClick,
+                });
+            }
+
+            // La prueba con anuncio usa un clic REAL: si el codigo no es el de una sesion activa
+            // del conjunto de WhatsApp, Meta la cuenta como una conversion verdadera de ese
+            // anuncio. Por eso aqui el codigo es obligatorio y no se toma el guardado en la
+            // config, que es el del conjunto principal.
+            const typedCode = cleanText(body.testEventCode || body.test_event_code);
+            if (scenario === "whatsapp_ad" && !typedCode) {
+                return jsonResponse({
+                    ok: false,
+                    error: "Pega el código de prueba del conjunto de WhatsApp (Events Manager → ese conjunto → "
+                        + "Probar eventos). Sin él, Meta contaría esta prueba como una conversión real del anuncio.",
+                }, { status: 400 });
+            }
+            const testEventCode = typedCode || cleanText(config?.test_event_code);
             if (!testEventCode) {
                 return jsonResponse({ ok: false, error: "Configura un test_event_code antes de probar CAPI." }, { status: 400 });
             }
-            return await handleSendEvent(supabase, accountId, organizationId, { ...body, testEventCode }, "test");
+            return await handleSendEvent(supabase, accountId, organizationId, { ...testBody, testEventCode }, "test");
         }
 
         if (!canSendMetaCapi(authProfile.role)) {

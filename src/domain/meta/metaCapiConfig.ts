@@ -89,12 +89,49 @@ export interface SendMetaCapiEventParams {
     saleOrigin?: MetaCapiSaleOrigin;
 }
 
+// Las dos pruebas que el negocio puede mandar. "WhatsApp con anuncio" sale como
+// QualifiedLead al conjunto de WhatsApp y necesita un clic real (ctwa_clid); "Otra red
+// social, sin anuncio" sale como Schedule + chat al conjunto principal.
+export type MetaCapiTestScenario = "whatsapp_ad" | "no_ad";
+
+export const META_CAPI_TEST_SCENARIOS: Array<{ value: MetaCapiTestScenario; label: string; hint: string }> = [
+    {
+        value: "whatsapp_ad",
+        label: "WhatsApp con anuncio",
+        hint: "Alguien llegó desde un anuncio de clic a WhatsApp y agendó. Va al conjunto de WhatsApp.",
+    },
+    {
+        value: "no_ad",
+        label: "Otra red social, sin anuncio",
+        hint: "Alguien escribió por Instagram, Messenger, TikTok o WhatsApp sin anuncio y agendó. Va al conjunto principal.",
+    },
+];
+
+export const META_CAPI_NO_AD_CHANNELS: Array<{ value: string; label: string }> = [
+    { value: "instagram", label: "Instagram" },
+    { value: "messenger", label: "Messenger (Facebook)" },
+    { value: "tiktok", label: "TikTok" },
+    { value: "whatsapp", label: "WhatsApp, sin anuncio" },
+    { value: "telegram", label: "Telegram" },
+];
+
 export interface TestMetaCapiEventParams {
     lead: Required<Pick<MetaCapiLeadPayload, "fullName">> & MetaCapiLeadPayload;
     channel: string;
     appointmentDate: string;
     appointmentTime: string;
     testEventCode?: string;
+    scenario?: MetaCapiTestScenario;
+    // Solo para "WhatsApp con anuncio". Vacio = el clic real mas reciente del negocio.
+    ctwaClid?: string;
+    // true = solo arma el payload y lo devuelve, sin mandarlo a Meta.
+    preview?: boolean;
+}
+
+export interface MetaCapiTestAdClick {
+    source: "manual" | "conversation";
+    conversationId?: string;
+    date?: string;
 }
 
 export interface MetaCapiEventResponse {
@@ -106,6 +143,11 @@ export interface MetaCapiEventResponse {
     eventId?: string;
     response?: unknown;
     error?: string;
+    // Solo en las pruebas: el payload exacto, el conjunto al que va y de donde salio el clic.
+    preview?: boolean;
+    payload?: unknown;
+    datasetId?: string;
+    adClick?: MetaCapiTestAdClick | null;
 }
 
 export const META_CAPI_DEFAULT_CONFIG: MetaCapiConfig = {
