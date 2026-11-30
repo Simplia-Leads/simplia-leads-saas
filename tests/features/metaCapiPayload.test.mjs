@@ -23,6 +23,12 @@ const { describeMetaCapiError } = jiti("../../supabase/functions/_shared/meta-ca
 const { resolveMetaDatasetId, sendPayloadToMeta } = jiti("../../supabase/functions/_shared/meta-capi-transport.ts");
 const { resolveTestScenario, normalizeTestScenario } = jiti("../../supabase/functions/_shared/meta-capi-test-scenario.ts");
 const { META_CAPI_TEST_SCENARIOS, META_CAPI_NO_AD_CHANNELS } = jiti("../../src/domain/meta/metaCapiConfig.ts");
+const {
+    evaluateMetaToken,
+    readMetaTokenFacts,
+    describeTokenProblems,
+    MetaTokenCheckError,
+} = jiti("../../supabase/functions/_shared/meta-token-check.ts");
 
 const pending = [];
 
@@ -616,6 +622,136 @@ test("la prueba sin anuncio por Instagram sale como chat al conjunto principal",
     assert.equal(prueba.payload.data[0].event_name, "Schedule");
     assert.equal(prueba.payload.data[0].action_source, "chat");
     assert.equal(prueba.payload.data[0].user_data.ctwa_clid, undefined);
+});
+
+// Antes de guardar encendido se comprueba el token con Meta. Los casos salen de los tokens
+// reales auditados el 30-nov-2026 (solo lectura).
+const FULL_SCOPES = [
+    "read_insights", "ads_management", "ads_read", "business_management",
+    "whatsapp_business_management", "whatsapp_business_messaging", "whatsapp_business_manage_events",
+];
+const tokenFacts = (overrides = {}) => ({
+    tokenValid: true,
+    tokenError: "",
+    expiresAt: 0,
+    scopes: FULL_SCOPES,
+    scopeTargets: Object.fromEntries(FULL_SCOPES.map((scope) => [scope, []])),
+    datasetReadable: true,
+    wabaReadable: true,
+    ...overrides,
+});
+
+test("el token de Events Manager sirve para el conjunto al que está atado aunque no pueda leerlo", () => {
+    const result = evaluateMetaToken({
+        facts: tokenFacts({
+            scopes: ["read_ads_dataset_quality"],
+            scopeTargets: { read_ads_dataset_quality: ["1284299760404128"] },
+            datasetReadable: false,
+            wabaReadable: null,
+        }),
+        datasetId: "1284299760404128",
+    });
+    assert.equal(result.ok, true);
+    assert.ok(result.passed.some((line) => line.includes("1284299760404128")));
+});
+
+test("un token sin acceso al conjunto no se guarda", () => {
+    const result = evaluateMetaToken({
+        facts: tokenFacts({
+            scopes: ["read_ads_dataset_quality"],
+            scopeTargets: { read_ads_dataset_quality: ["999"] },
+            datasetReadable: false,
+            wabaReadable: null,
+        }),
+        datasetId: "1284299760404128",
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems.map((item) => item.code), ["dataset_access"]);
+    assert.match(describeTokenProblems(result), /No se guardó[\s\S]*Events Manager/);
+});
+
+test("con cuenta de WhatsApp, el token de Events Manager no alcanza y dice qué permisos faltan", () => {
+    const result = evaluateMetaToken({
+        facts: tokenFacts({
+            scopes: ["read_ads_dataset_quality"],
+            scopeTargets: { read_ads_dataset_quality: ["1284299760404128"] },
+            datasetReadable: false,
+            wabaReadable: false,
+        }),
+        datasetId: "1284299760404128",
+        wabaId: "24405609695725761",
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.problems.map((item) => item.code), ["whatsapp_scopes", "ad_account_scopes"]);
+    assert.match(result.problems[0].problem, /whatsapp_business_management y whatsapp_business_manage_events/);
+    assert.match(result.problems[1].problem, /ads_management y business_management/);
+});
+
+test("un token completo de usuario de sistema pasa con cuenta de WhatsApp", () => {
+    const result = evaluateMetaToken({ facts: tokenFacts(), datasetId: "1284299760404128", wabaId: "24405609695725761" });
+    assert.equal(result.ok, true);
+    assert.equal(result.passed.length, 4);
+});
+
+test("con los permisos pero sin ver la cuenta de WhatsApp, pide asignarla", () => {
+    const result = evaluateMetaToken({ facts: tokenFacts({ wabaReadable: false }), datasetId: "1", wabaId: "1373881631540826" });
+    assert.deepEqual(result.problems.map((item) => item.code), ["waba_access"]);
+});
+
+test("un token que vence, inválido o sin respuesta de Meta no se guarda", () => {
+    const vence = evaluateMetaToken({ facts: tokenFacts({ expiresAt: 1798761600 }), datasetId: "1" });
+    assert.deepEqual(vence.problems.map((item) => item.code), ["token_expires"]);
+    assert.match(vence.problems[0].problem, /2027-01-01/);
+    const invalido = evaluateMetaToken({ facts: tokenFacts({ tokenValid: false, tokenError: "Session has expired" }), datasetId: "1" });
+    assert.deepEqual(invalido.problems.map((item) => item.code), ["token_invalid"]);
+    const caido = evaluateMetaToken({ facts: tokenFacts({ tokenValid: null }), datasetId: "1" });
+    assert.deepEqual(caido.problems.map((item) => item.code), ["check_failed"]);
+    const error = new MetaTokenCheckError(invalido);
+    assert.match(error.message, /no es válido/);
+    assert.equal(error.evaluation, invalido);
+});
+
+test("readMetaTokenFacts solo lee de Meta y entiende sus respuestas", async () => {
+    const calls = [];
+    const fakeFetch = async (url, init) => {
+        calls.push({ path: new URL(url).pathname, method: init?.method || "GET", auth: init?.headers?.Authorization });
+        const path = new URL(url).pathname;
+        const body = path.endsWith("/debug_token")
+            ? { data: { is_valid: true, expires_at: 0, scopes: ["read_ads_dataset_quality"], granular_scopes: [{ scope: "read_ads_dataset_quality", target_ids: ["1284299760404128"] }] } }
+            : path.endsWith("/1284299760404128")
+                ? { error: { code: 100, message: "(#100) Missing Permission" } }
+                : { id: "24405609695725761" };
+        return new Response(JSON.stringify(body), { status: 200 });
+    };
+    const facts = await readMetaTokenFacts({
+        graphVersion: "v23.0",
+        accessToken: "token-ficticio",
+        datasetId: "1284299760404128",
+        wabaId: "24405609695725761",
+        fetchImpl: fakeFetch,
+    });
+    assert.ok(calls.every((call) => call.method === "GET" && call.auth === "Bearer token-ficticio"));
+    assert.equal(facts.tokenValid, true);
+    assert.equal(facts.datasetReadable, false);
+    assert.equal(facts.wabaReadable, true);
+    assert.deepEqual(facts.scopeTargets, { read_ads_dataset_quality: ["1284299760404128"] });
+
+    const invalid = await readMetaTokenFacts({
+        graphVersion: "v23.0",
+        accessToken: "mal-copiado",
+        datasetId: "1",
+        fetchImpl: async () => new Response(JSON.stringify({ error: { code: 190, message: "Invalid OAuth access token" } }), { status: 400 }),
+    });
+    assert.equal(invalid.tokenValid, false);
+    assert.equal(invalid.wabaReadable, null);
+
+    const down = await readMetaTokenFacts({
+        graphVersion: "v23.0",
+        accessToken: "x",
+        datasetId: "1",
+        fetchImpl: async () => { throw new Error("network down"); },
+    });
+    assert.equal(down.tokenValid, null);
 });
 
 await Promise.all(pending);

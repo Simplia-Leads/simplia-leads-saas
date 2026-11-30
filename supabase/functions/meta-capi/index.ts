@@ -15,6 +15,12 @@ import {
     normalizeSaleOrigin,
 } from "../_shared/meta-capi-payload.ts";
 import { normalizeTestScenario, resolveTestScenario } from "../_shared/meta-capi-test-scenario.ts";
+import {
+    describeTokenPassed,
+    evaluateMetaToken,
+    MetaTokenCheckError,
+    readMetaTokenFacts,
+} from "../_shared/meta-token-check.ts";
 import type { Database } from "../_shared/database.types.ts";
 import {
     deleteMetaAccessToken,
@@ -217,6 +223,23 @@ const saveMetaCapiConfig = async (
         params.whatsappBusinessAccountId ?? existingConfig?.whatsapp_business_account_id,
     );
     const pageId = cleanText(params.pageId ?? existingConfig?.page_id);
+
+    // Encendido solo se guarda si Meta confirma que el token sirve para lo configurado: el
+    // conjunto principal siempre y, si hay cuenta de WhatsApp, verla con sus permisos y los de
+    // la cuenta publicitaria. Va antes de crear conjuntos o escribir nada, asi un token que no
+    // alcanza no deja nada a medias. Apagar nunca se bloquea.
+    const enabled = params.enabled === undefined ? true : params.enabled !== false;
+    let tokenCheckNotice = "";
+    if (enabled) {
+        const evaluation = evaluateMetaToken({
+            facts: await readMetaTokenFacts({ graphVersion, accessToken, datasetId, wabaId: whatsappBusinessAccountId }),
+            datasetId,
+            wabaId: whatsappBusinessAccountId,
+        });
+        if (!evaluation.ok) throw new MetaTokenCheckError(evaluation);
+        tokenCheckNotice = describeTokenPassed(evaluation);
+    }
+
     // El conjunto de datos de mensajeria no se puede crear desde Events Manager: cuelga de la
     // cuenta de WhatsApp Business. Por eso el panel pide solo el id de la cuenta y aqui se
     // resuelve el dataset. Si la cuenta cambia, el dataset anterior ya no sirve (pertenece a
@@ -336,7 +359,7 @@ const saveMetaCapiConfig = async (
         instagram_account_id: instagramAccountId,
         instagram_dataset_id: instagramDatasetId,
         dataset_assignment: datasetAssignment,
-        enabled: params.enabled === undefined ? true : params.enabled !== false,
+        enabled,
         configured_by: params.userId,
         configured_at: now,
         updated_at: now,
@@ -355,7 +378,7 @@ const saveMetaCapiConfig = async (
     await setMetaAccessToken(supabase, params.organizationId, "meta_capi_access_token", accessToken)
         .catch((vaultError) => console.error("No se pudo espejar el token de Meta CAPI al Vault:", vaultError));
 
-    return { ...toPublicConfig(row), messagingDatasetNotice };
+    return { ...toPublicConfig(row), messagingDatasetNotice, tokenCheckNotice };
 };
 
 const extractLead = (body: UnknownRecord) => {
@@ -780,28 +803,40 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta CAPI." }, { status: 403 });
             }
 
-            const config = await saveMetaCapiConfig(supabase, {
-                accountId,
-                organizationId,
-                userId: authProfile.userId,
-                graphVersion: body.graphVersion ?? body.graph_version,
-                datasetId: body.datasetId ?? body.dataset_id,
-                accessToken: body.accessToken ?? body.access_token ?? body.bearerToken ?? body.token,
-                eventSourceUrl: body.eventSourceUrl ?? body.event_source_url,
-                eventName: body.eventName ?? body.event_name,
-                source: body.source,
-                systemName: body.systemName ?? body.system_name,
-                appointmentStatus: body.appointmentStatus ?? body.appointment_status,
-                actionSource: body.actionSource ?? body.action_source,
-                defaultChannel: body.defaultChannel ?? body.default_channel,
-                clientUserAgent: body.clientUserAgent ?? body.client_user_agent,
-                testEventCode: body.testEventCode ?? body.test_event_code,
-                whatsappBusinessAccountId: body.whatsappBusinessAccountId ?? body.whatsapp_business_account_id,
-                pageId: body.pageId ?? body.page_id,
-                messagingDatasetId: body.messagingDatasetId ?? body.messaging_dataset_id,
-                instagramAccountId: body.instagramAccountId ?? body.instagram_account_id,
-                enabled: body.enabled,
-            });
+            let config: Awaited<ReturnType<typeof saveMetaCapiConfig>>;
+            try {
+                config = await saveMetaCapiConfig(supabase, {
+                    accountId,
+                    organizationId,
+                    userId: authProfile.userId,
+                    graphVersion: body.graphVersion ?? body.graph_version,
+                    datasetId: body.datasetId ?? body.dataset_id,
+                    accessToken: body.accessToken ?? body.access_token ?? body.bearerToken ?? body.token,
+                    eventSourceUrl: body.eventSourceUrl ?? body.event_source_url,
+                    eventName: body.eventName ?? body.event_name,
+                    source: body.source,
+                    systemName: body.systemName ?? body.system_name,
+                    appointmentStatus: body.appointmentStatus ?? body.appointment_status,
+                    actionSource: body.actionSource ?? body.action_source,
+                    defaultChannel: body.defaultChannel ?? body.default_channel,
+                    clientUserAgent: body.clientUserAgent ?? body.client_user_agent,
+                    testEventCode: body.testEventCode ?? body.test_event_code,
+                    whatsappBusinessAccountId: body.whatsappBusinessAccountId ?? body.whatsapp_business_account_id,
+                    pageId: body.pageId ?? body.page_id,
+                    messagingDatasetId: body.messagingDatasetId ?? body.messaging_dataset_id,
+                    instagramAccountId: body.instagramAccountId ?? body.instagram_account_id,
+                    enabled: body.enabled,
+                });
+            } catch (error) {
+                if (error instanceof MetaTokenCheckError) {
+                    return jsonResponse({
+                        ok: false,
+                        error: error.message,
+                        tokenProblems: error.evaluation.problems,
+                    }, { status: 400 });
+                }
+                throw error;
+            }
 
             return jsonResponse({ ok: true, config });
         }

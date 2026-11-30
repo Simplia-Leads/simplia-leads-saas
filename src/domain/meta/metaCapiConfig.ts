@@ -35,7 +35,8 @@ export interface MetaCapiConfigResponse {
     ok: boolean;
     // `messagingDatasetNotice` solo viene al guardar: dice si el conjunto de datos de WhatsApp
     // se creo, ya existia, o no se pudo (por ejemplo, token sin el permiso necesario).
-    config: MetaCapiConfig & { messagingDatasetNotice?: string };
+    // `tokenCheckNotice` tambien viene solo al guardar encendido: lo que Meta confirmo del token.
+    config: MetaCapiConfig & { messagingDatasetNotice?: string; tokenCheckNotice?: string };
 }
 
 export interface SaveMetaCapiConfigParams {

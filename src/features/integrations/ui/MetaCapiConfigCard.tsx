@@ -225,7 +225,10 @@ export const MetaCapiConfigCard = () => {
                 enabled: form.enabled,
             });
             setMessagingDatasetNotice(saved?.messagingDatasetId ? "" : saved?.messagingDatasetNotice || "");
-            toast.success("Configuración de Meta CAPI guardada");
+            // El guardado encendido solo pasa si Meta confirmo el token: se cuenta que se comprobo.
+            toast.success("Configuración de Meta CAPI guardada", saved?.tokenCheckNotice
+                ? { description: saved.tokenCheckNotice }
+                : undefined);
         } catch {
             // El error ya se muestra vía saveConfigError/errorMessage debajo del form.
         }
@@ -331,7 +334,8 @@ export const MetaCapiConfigCard = () => {
 
                     {errorMessage ? (
                         <Alert variant="destructive">
-                            <AlertDescription>{errorMessage}</AlertDescription>
+                            {/* Si el token no alcanza, el error trae un problema por linea. */}
+                            <AlertDescription className="whitespace-pre-line">{errorMessage}</AlertDescription>
                         </Alert>
                     ) : null}
 
@@ -367,6 +371,11 @@ export const MetaCapiConfigCard = () => {
                                 autoComplete="new-password"
                                 disabled={configLoading || savingConfig}
                             />
+                            <p className="text-xs text-muted-foreground">
+                                Al guardar con el envío activado comprobamos con Meta que el token sirva: que pueda enviar
+                                a tu conjunto y, si pusiste tu cuenta de WhatsApp, que la vea y tenga sus permisos. Si falta
+                                algo te decimos qué y no se guarda.
+                            </p>
                         </div>
                         <div className={fieldClassName}>
                             <Label htmlFor="meta-capi-event-source-url">Sitio web del negocio</Label>
