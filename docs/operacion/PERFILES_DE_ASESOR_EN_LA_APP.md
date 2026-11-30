@@ -120,10 +120,11 @@ feature no puede importar de otra.
 
 ## 7. Pendiente
 
-- **`cw.conversation_label_events_v2` es escribible por el cliente** (`for all to authenticated`), así
-  que un miembro podría fabricar historial de embudo y de ventas. No es una regresión de este cambio
-  —viene de antes— pero es el agujero de integridad más grande que queda al lado de esto. Arreglo:
-  una función `security definer` que estampe el evento, y revocar la escritura a `authenticated`.
+- ~~`cw.conversation_label_events_v2` es escribible por el cliente~~ — **comprobado el 2026-11-30: NO
+  lo es, y aquí se afirmó por error.** Su política `tenant_isolation` es `ALL`, pero el único permiso
+  concedido a `authenticated` es `SELECT`, y en Postgres hacen falta los dos. Es exactamente por eso
+  que `LabelEventClient` falla con «permission denied» (§3). Nadie puede fabricar historial de embudo
+  ni de ventas desde el navegador, así que **no hay nada que cerrar aquí**.
 - **`/ajustes/actividad` no tiene candado de rol** y ahora se vuelve interesante para un asesor: verá
   las acciones de configuración y de pagos del dueño. Conviene acotar la lectura por `resource_type`.
 - **Mostrar el nombre del actor en esa pantalla**: ya se consulta `actor_user_id` y se descarta; la

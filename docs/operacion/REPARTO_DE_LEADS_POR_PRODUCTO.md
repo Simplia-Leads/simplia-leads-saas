@@ -178,8 +178,9 @@ antes es lo que garantiza que el reparto no le devuelva sus propios leads.
   activo puede leer las conversaciones del negocio; el selector de asesor lo hace explícito en vez de
   aparentar lo contrario con un filtro de pantalla. Lo que da cuentas es el registro: toda acción
   sobre un lead queda con su actor y con el dueño del lead en `organization_action_log`
-  (`PERFILES_DE_ASESOR_EN_LA_APP.md`). Lo que sigue pendiente de cerrar es la ESCRITURA de
-  `cw.conversation_label_events_v2`, que el cliente puede insertar y permitiría fabricar historial.
+  (`PERFILES_DE_ASESOR_EN_LA_APP.md`). La ESCRITURA de `cw.conversation_label_events_v2` ya está
+  cerrada: `authenticated` solo tiene `SELECT` (comprobado el 2026-11-30), aunque su política diga
+  `ALL` — en Postgres hacen falta los dos.
 - **Si el negocio renombra una ficha del catálogo**, la adscripción del asesor
   queda apuntando al nombre viejo. No se pierde en silencio: sale marcada como
   huérfana, en ámbar, en el diálogo de productos.
