@@ -1,5 +1,4 @@
 import { useMemo, useState, useCallback } from "react";
-import { Link } from "react-router-dom";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import {
     Loader2,
@@ -80,7 +79,6 @@ import {
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useAppointmentStatusEvent } from "@/features/followup/hooks/useAppointmentStatusEvent";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
-import { leadsToAttendHref } from "@/shared/conversation/conversationsView";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
 import { useLeadMessageHistory } from "@/features/followup/hooks/useLeadMessageHistory";
 import { useHumanFlowConfig } from "@/features/followup/hooks/useHumanFlowConfig";
@@ -660,26 +658,6 @@ const LeadActionQueue = () => {
                     saveHumanConfig={saveHumanConfig}
                 />
             )}
-
-
-
-            {/* Seguimiento es el trabajo de TODO el equipo; lo que el asistente le deja a cada asesor está en
-                Conversaciones → Leads para atender (decisión del dueño, 2026-12-01). */}
-            <div className="rounded-2xl border border-[#DFDDED] bg-card px-4 py-3 text-sm text-muted-foreground shadow-card">
-                <p>
-                    <span className="font-semibold text-foreground">La Cola de Trabajo Diaria y las Citas Agendadas son de todo el equipo.</span>{" "}
-                    Aquí llegan los leads que <span className="font-medium text-foreground">Campañas → Seguimiento automático</span> pasa
-                    a una persona y los que se importan desde Excel. Cualquiera del equipo puede tomarlos, y lo que haga queda registrado a
-                    su nombre.
-                </p>
-                <p className="mt-1">
-                    Los leads que el asistente le pasa a un asesor (pidió una persona, se derivó, el asistente falló…) están en{" "}
-                    {/* Link del router, no <a href>: una recarga perdería «Entrar como administrador». */}
-                    <Link to={leadsToAttendHref()} className="font-medium text-primary hover:underline">
-                        Conversaciones → Leads para atender
-                    </Link>.
-                </p>
-            </div>
 
             <FollowupQueueTable<QueueLead>
                 title="Cola de Trabajo Diaria"
