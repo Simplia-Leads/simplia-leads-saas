@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Users } from "lucide-react";
-import type { AssignmentAdvisor } from "@/infrastructure/supabase/FollowupResponseClient";
+import type { AssignmentAdvisor } from "@/infrastructure/supabase/LeadAssignmentsClient";
 
 /**
  * «Mis leads | Lukas | Paolo | Sin asignar | Todas» — de quién son los leads que estoy viendo.

@@ -27,10 +27,14 @@ import {
 } from "@/components/ui/tooltip";
 import { parseISO, getDay } from "date-fns";
 import { formatDuration } from "@/domain/dashboard/durations";
+import { buildAssistantPerformance } from "@/domain/dashboard/teamPerformance";
+import { useTeamPerformance } from "@/features/dashboard/hooks/useTeamPerformance";
+import { AdvisorResponseTimeCard } from "@/features/dashboard/components/AdvisorResponseTimeCard";
+import { TeamPerformanceTable } from "@/features/dashboard/components/TeamPerformanceTable";
 
-// `formatDuration` vive en `domain/dashboard/durations.ts`: lo comparten estas tarjetas y las de
-// tiempo de respuesta de Seguimiento, y dos copias es como empiezan a discrepar sobre los mismos
-// segundos. A partir de una hora ahora dice «1 h 30 min» en vez de «90 min».
+// `formatDuration` vive en `domain/dashboard/durations.ts`: lo comparten estas tarjetas y la del tiempo de
+// respuesta del asesor, y dos copias es como empiezan a discrepar sobre los mismos segundos. A partir de una
+// hora dice «1 h 30 min» en vez de «90 min».
 
 const formatDateFilter = (date?: Date) => date ? getGuayaquilDateString(date) : "Sin fecha";
 
@@ -65,6 +69,8 @@ const OperationalEfficiency = () => {
         ...globalFilters,
         ...tagSettings
     });
+    // Tiempo de respuesta del asesor y desempeño por persona, desde la base (fase 3 del rediseño, 2026-12-01).
+    const team = useTeamPerformance(globalFilters.startDate, globalFilters.endDate);
 
     const [trafficEvents, setTrafficEvents] = useState<IncomingMessageTrafficEvent[]>([]);
     const [trafficLoading, setTrafficLoading] = useState(false);
@@ -154,7 +160,6 @@ const OperationalEfficiency = () => {
     ]);
 
     const operational = data.operationalMetrics;
-    const ownerRows = data.ownerPerformance || [];
 
 
     const heatmapData = useMemo(() => {
@@ -224,16 +229,10 @@ const OperationalEfficiency = () => {
     const responseSamples = operational.firstResponseCount || 0;
     const leadsWithoutResponse = operational.leadsSinRespuesta || 0;
     const leadsWithOwner = operational.leadsWithOwnerCount || 0;
-    const unassignedLeads = operational.unassignedLeadsCount || ownerRows.find((owner) => owner.source === "sin_asignar")?.leads || 0;
     const leadsWithOwnerPercentage = operational.leadsWithOwnerPercentage || 0;
     const startLabel = formatDateFilter(globalFilters.startDate);
     const endLabel = formatDateFilter(globalFilters.endDate || globalFilters.startDate);
 
-    const ownerSourceLabel = (source?: string) => {
-        if (source === "responsable") return "Responsable configurado";
-        if (source === "sin_asignar") return "Sin asignar";
-        return "Agente asignado";
-    };
 
 
 
@@ -279,60 +278,30 @@ const OperationalEfficiency = () => {
                     </Card>
                 </div>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2 text-base">
-                            <Users className="h-5 w-5 text-primary" />
-                            Desempeno por Responsable
-                        </CardTitle>
-                        <CardDescription>
-                            El responsable configurado tiene prioridad sobre el agente asignado.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="overflow-x-auto border rounded-xl">
-                            <table className="w-full text-sm">
-                                <thead className="bg-muted/40 text-[10px] uppercase text-muted-foreground">
-                                    <tr>
-                                        <th className="px-4 py-3 text-left">Responsable</th>
-                                        <th className="px-4 py-3 text-left">Fuente</th>
-                                        <th className="px-4 py-3 text-right">Leads</th>
-                                        <th className="px-4 py-3 text-right">Sin respuesta</th>
-                                        <th className="px-4 py-3 text-right">Citas</th>
-                                        <th className="px-4 py-3 text-right">Conversion</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y">
-                                    {ownerRows.map((owner) => (
-                                        <tr key={owner.name} className="hover:bg-muted/20">
-                                            <td className="px-4 py-3 font-medium">{owner.name}</td>
-                                            <td className="px-4 py-3">
-                                                <Badge variant={owner.source === "responsable" ? "default" : owner.source === "sin_asignar" ? "outline" : "secondary"}>
-                                                    {ownerSourceLabel(owner.source)}
-                                                </Badge>
-                                            </td>
-                                            <td className="px-4 py-3 text-right font-semibold">{owner.leads}</td>
-                                            <td className="px-4 py-3 text-right">{owner.unanswered || 0}</td>
-                                            <td className="px-4 py-3 text-right">{owner.appointments}</td>
-                                            <td className="px-4 py-3 text-right font-semibold">{owner.winRate}%</td>
-                                        </tr>
-                                    ))}
-                                    {ownerRows.length === 0 && (
-                                        <tr>
-                                            <td colSpan={6} className="px-4 py-12 text-center text-sm text-muted-foreground">
-                                                No hay leads en este periodo.
-                                            </td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                            <span className="font-semibold">{unassignedLeads} leads sin responsable.</span>{" "}
-                            Son leads sin agente asignado y sin responsable configurado.
-                        </div>
-                    </CardContent>
-                </Card>
+                {/* Después de las 3 tarjetas y antes del desempeño por persona (decisión del dueño, 2026-12-01). */}
+                <AdvisorResponseTimeCard
+                    total={team.total}
+                    members={team.members}
+                    unassigned={team.unassigned}
+                    cases={team.cases}
+                    loading={team.loading}
+                    casesLoading={team.casesLoading}
+                    error={team.error}
+                    onRefresh={team.reload}
+                />
+
+                <TeamPerformanceTable
+                    assistant={buildAssistantPerformance({
+                        businessName: team.businessName,
+                        leads: totalLeads,
+                        unanswered: leadsWithoutResponse,
+                        appointments: operational.assistantAppointmentsCount || 0,
+                    })}
+                    members={team.members}
+                    unassigned={team.unassigned}
+                    loading={team.loading}
+                    error={team.error}
+                />
 
                 <Card>
                     <CardHeader>

@@ -1,147 +1,158 @@
-# Tiempo de respuesta y leads sin respuesta, por asesor
+# Tiempo de respuesta del asesor y desempeño por responsable (Operación)
 
 | Campo | Valor |
 |---|---|
-| Documento | Métrica de tiempos de respuesta de Seguimiento |
-| Versión | 1.1 |
+| Documento | Cómo mide Operación al asistente y a cada persona del equipo |
+| Versión | 2.0 |
 | Fecha | 2026-12-01 |
-| Estado | 🟡 Fuera de pantalla desde el 2026-12-01; su reemplazo en Operación es la fase 3 del plan (`PROJECT_STATUS.md`). La serie de datos (`lead_human_replies`) sigue grabándose desde el 2026-11-26 |
-| Decisión del dueño | 2026-11-26: los **dos** relojes, diferenciados y con porcentajes («así super completo robusto y que se entienda estas diferencias»); el aviso de derivación va al asesor **y además** a los configurados; el reparto también se dispara al derivar. 2026-12-01: las dos tarjetas salen de Seguimiento (que queda para el trabajo de todo el equipo) y se rehacen en **Operación**: General y Por asesor (respondidos, sin responder —incluye los que solo respondió el asistente— y tiempo promedio desde la asignación), con la lista de casos que llegan a un asesor en cada negocio y sin mencionar la herramienta de mensajería |
+| Estado | 🟢 Vigente. Las respuestas de personas se registran desde el 2026-11-26 (`lead_human_replies`); las acciones con nombre, desde el 2026-12-01 |
+| Decisión del dueño | 2026-12-01 (texto y audio tras la reunión con Metrovalores): el tiempo de respuesta sale de Seguimiento y va a **Operación**, después de las 3 tarjetas de arriba y antes de «Desempeño por responsable». Vista **General** (promedio de todos) y **Por asesor**: respondidos, sin responder (incluye lo que solo respondió el asistente) y tiempo promedio desde que se le asigna o se le envía el aviso por correo. Una lista desplegable con los casos que llegan a un asesor **en ese negocio**, armada sola. **Nunca mencionar Chatwoot** en esa tarjeta. «Desempeño por responsable»: primero el asistente, con el nombre del negocio, y después cada miembro invitado |
 
-## 1. Qué muestra
+### Control del documento
 
-**Hoy no se pintan en ninguna pantalla.** Se quitaron de Seguimiento el 2026-12-01 y su reemplazo es una
-tarjeta en Operación (fase 3). Los componentes (`ResponseTimeCards.tsx`), el hook y la RPC
-`followup_response_metrics` siguen en el código hasta que la fase 3 los reemplace. Lo que mostraban, en
-**Seguimiento**, eran dos tarjetas, cada una con vista **General** y **Por asesor** (solo para quien ve todo el
-negocio: dueño, `company_admin`, `project_admin`, `platform_admin`):
-
-- **Tiempo de respuesta** — dos relojes y los tres porcentajes.
-- **Leads sin respuesta** — cuántos no recibieron nada y cuántos recibieron solo al asistente.
-
-Respetan el selector de fechas de arriba del módulo, porque son una medición. «Leads para atender»
-lo ignora a propósito, porque es una cola de trabajo.
-
-## 2. Los dos relojes
-
-| Reloj | Arranca | Para qué sirve |
+| Versión | Fecha | Cambio |
 |---|---|---|
-| **Espera del cliente** | Cuando el lead necesitó una persona: el motor lo derivó (`qualification_turns.action = 'handoff'`) o el asistente no pudo atenderlo (`assistant_incidents`). El mismo instante que lo pone en «Leads para atender» | Es lo que sufre el cliente, incluida la espera antes de que alguien lo tomara |
-| **Tiempo del asesor** | Cuando quedó en manos de alguien: lo primero entre la etiqueta de cola configurada (`cw.conversation_label_events_v2`) y `lead_assignments.assigned_at` | Mide al equipo sin cargarle la espera previa |
+| 1.0 | 2026-11-26 | Dos tarjetas en Seguimiento: dos relojes (espera del cliente / tiempo del asesor) y tres cubetas |
+| 1.1 | 2026-12-01 | Las tarjetas salen de Seguimiento |
+| 2.0 | 2026-12-01 | Rehecho en Operación: un reloj desde la asignación, respondidos / sin responder, casos del negocio y desempeño por persona desde la base |
 
-Los dos **terminan** en la primera respuesta humana registrada (§4). Cada uno reporta promedio,
-mediana y número de muestras.
+## 1. Qué muestra Operación
 
-`assigned_at` sirve como inicio porque `assign_lead_to_advisor` **retorna antes** cuando la fila ya
-está `open` (migración `20260824140000`, líneas 128-137): no se sobreescribe mientras la asignación
-sigue abierta. Un traspaso sí lo reinicia, y eso es correcto — el reloj del asesor nuevo empieza
-cuando lo recibe.
+En este orden, debajo de las 3 tarjetas de arriba (tiempo promedio de la conversación, leads sin respuesta, leads
+con responsable):
 
-## 3. Los tres resultados, y por qué son tres
+1. **Tiempo de respuesta del asesor** (`AdvisorResponseTimeCard.tsx`).
+   - **General:** tiempo promedio de respuesta de todo el equipo, respondidos «X de Y» con su % y sin responder.
+   - **Por asesor:** Asesor · Asignados · Respondidos · Sin responder · Tiempo promedio desde la asignación. La
+     fila «Sin asignar» va al final.
+   - **«Ver los casos que llegan a un asesor en tu negocio»**: lista desplegable armada sola (§4).
+2. **Desempeño por responsable** (`TeamPerformanceTable.tsx`):
+   - **Primero, el asistente**, como «Asistente · {negocio}»: leads del período, sin respuesta, citas que agendó
+     él (`cita_agendada`) y conversión.
+   - **Después, cada miembro del equipo**, de cualquier rol: leads asignados, sin responder, acciones sobre
+     leads, citas (`schedule_human_appointment`), ventas (`register_sale` + `record_manual_sale`) y conversión
+     (citas ÷ asignados).
+   - Si hay leads sin asesor, un aviso ámbar remite a Ajustes → Equipo.
 
-| Cubeta | Qué significa | Certeza |
-|---|---|---|
-| **Respondió una persona** | Hay una fila en `public.lead_human_replies` | Sí |
-| **Respondió el asistente** | Salió un mensaje al cliente, pero ninguna persona respondió desde la app | No se sabe quién: casi siempre el asistente, posiblemente alguien escribiendo directo en Chatwoot |
-| **Sigue sin respuesta** | No salió nada después | Sí |
+Las dos respetan el selector de fechas del dashboard: son una medición, no una cola de trabajo. Las ve quien ve
+Operación (dueño, `company_admin`, `project_admin`, `viewer`, Simplia). Un asesor no las ve, porque son el
+desempeño de sus compañeros.
 
-Los porcentajes suman **exactamente 100** (método del resto mayor, `responseMixShares`): tres
-tercios redondeados por separado darían 99 %, y quien ve eso deja de confiar en el resto.
+## 2. Cuándo un lead cuenta para un asesor
 
-La cubeta del medio es la que explica la diferencia entre lo que se puede afirmar y lo que no. Sin
-ella habría que mentir en una de las otras dos.
+- **Es suyo cuando se le asigna** (`lead_assignments`):
+  - por el **reparto** al derivar, o al pasar a `seguimiento_humano` (`REPARTO_DE_LEADS_POR_PRODUCTO.md`);
+  - o porque lo **tomó**: era «Sin asignar» y fue el primero en atenderlo (`assigned_by = 'claim'`,
+    `PERFILES_DE_ASESOR_EN_LA_APP.md` §3 bis).
+- **Atender el lead de otro no se lo quita:** queda en Actividad como `atendio_lead_ajeno`.
+- **Citas, ventas y acciones cuentan para quien las registra.** Si fue Simplia a nombre de un miembro, cuentan
+  para el miembro (`on_behalf_of_user_id`).
 
-## 4. De dónde sale «quién respondió»
+## 3. Cómo se mide
 
-`public.lead_human_replies` (migración `20261126160000`), escrita por **`chatwoot-proxy`** tras un
-envío exitoso: es el único punto del sistema que sabe qué persona pulsó enviar. El insert no bloquea
-el envío — el mensaje ya salió hacia el cliente, y perder la métrica es preferible a devolver un
-error por algo que ya ocurrió. Las notas privadas no cuentan.
+| Dato | Regla |
+|---|---|
+| Asignados | Filas de `lead_assignments` con `assigned_at` en el rango |
+| Respondidos | Hay una fila en `lead_human_replies` (una persona respondió desde la app) **después** de la asignación. Cuenta la de cualquier persona del equipo: lo que importa al cliente es que alguien le contestó |
+| Sin responder | El resto. **Incluye los que solo respondió el asistente** (decisión del dueño) |
+| Tiempo promedio | Desde `assigned_at` (≈ el aviso por correo) hasta esa primera respuesta. **Excluye los *claims***: el lead pasó a ser suyo al responder, y medirían ~0 s a su favor |
+| General | La fila `total` de la base: promedio sobre **todas** las muestras, nunca el promedio de los promedios por asesor |
+| Sin muestras | «Sin datos», nunca «0 s» |
 
-**Límites, que la tarjeta dice en pantalla:**
-- Una respuesta escrita **directamente en Chatwoot** no queda registrada. Es coherente con la
-  dirección del producto («nunca a Chatwoot, siempre a la app»), pero es un punto ciego real.
-- **No hay historial anterior al 2026-11-26.** La serie empieza con esta migración.
+`assigned_at` no se sobreescribe mientras la asignación siga abierta (`assign_lead_to_advisor` retorna antes). Un
+traspaso sí lo reinicia, y eso es correcto: el reloj del asesor nuevo empieza cuando lo recibe.
 
-## 5. Hallazgos negativos (lo que NO funcionó, con la evidencia)
+**Lo que se dejó de medir, y por qué.** La versión 1.0 tenía dos relojes:
+- la espera del cliente, desde que el motor derivó;
+- el tiempo del asesor, desde la etiqueta de cola o la asignación.
 
-Esto es lo más valioso del documento: ahorra repetir los callejones sin salida.
+Además separaba lo que respondió el asistente en una tercera cubeta. El dueño pidió una sola medida que se
+entienda: la del asesor desde que se le asigna, con el asistente dentro de «sin responder». La espera del cliente
+antes de que alguien tome el lead se ve hoy en la columna «Espera» de Conversaciones → Leads para atender.
+
+## 4. Los casos que llegan a un asesor
+
+`buildHandoffCases` (`src/domain/bre/handoffCases.ts`) lee el árbol publicado (`public.handoff_cases` →
+`bre.prompt_versions.qualifying_tree_snapshot`) y arma, sin modelo:
+
+- **Cada ruta del árbol que termina en «pasar al equipo»** (`enumerateQualifyingRoutes`), escrita como «Pregunta →
+  «respuesta» · …», e indicando si antes pide los datos.
+- **La oferta de contacto**, si el negocio la encendió (`offerContactEnabled`).
+- **Los casos del motor, en todo negocio:**
+  - pide hablar con una persona;
+  - acepta «¿desea que le avise?»;
+  - el asistente le prometió que una persona lo contactaría (`model_promised`);
+  - el asistente falló (`model_failed`);
+  - no se guardó su reserva (`booking_failed`);
+  - sin versión publicada, toda petición de una persona (`handoff_no_engine`).
+
+Cada caso coincide con un correo real del despachador al asesor y al negocio. «Fuera de horario» no está: no
+avisa por correo, solo aparece en Leads para atender. La prueba `tests/domain/handoffCases.test.mjs` recorre los
+árboles reales de todos los negocios y falla si la lista menciona Chatwoot.
+
+## 5. De dónde sale «quién respondió»
+
+`public.lead_human_replies` (migración `20261126160000`), escrita por **`chatwoot-proxy`** tras un envío exitoso:
+es el único punto del sistema que sabe qué persona pulsó enviar. Desde la fase 2 guarda a quien se acredita
+(`user_id`, el miembro aunque haya escrito Simplia a su nombre) y a quien envió de verdad (`recorded_by_user_id`).
+El insert no bloquea el envío, y las notas privadas no cuentan.
+
+Límites (documentados aquí, no en la tarjeta, que no nombra la herramienta de mensajería):
+- Una respuesta escrita fuera de la app no queda registrada, y cae en «sin responder».
+- No hay datos anteriores al 2026-11-26. La tarjeta dice «Datos desde el 26 de noviembre de 2026».
+
+## 6. Hallazgos negativos (lo que NO funcionó, con la evidencia)
 
 1. **«El primer mensaje saliente después de derivar» NO mide a una persona.** Medido en producción el
-   2026-11-26 sobre Prodeseg Test: 22 leads derivados, 5 con saliente posterior, mediana **1,5 min**.
-   Ese mensaje es el del propio asistente («Ya le avisé a nuestro equipo…»), que no se calla al
-   derivar. Esa métrica habría puesto «1 min 30 s de tiempo promedio de respuesta» en la tarjeta de
-   un negocio donde nadie respondió nunca.
-2. **Los mensajes no dicen quién respondió.** Todas las respuestas salen con el único token de
-   Chatwoot del negocio (`chatwoot-proxy` resuelve `chatwoot_api_token` y nunca reenvía la identidad
-   del usuario). En `cw.messages_v2`, los salientes públicos traen `sender_type` **NULL** y hay **un
-   solo `sender_id` distinto por negocio** (Prodeseg: 60 salientes, un remitente). Asistente,
-   campañas y cada asesor son indistinguibles.
-3. **Descontar los mensajes del asistente cruzando con `public.n8n_chat_histories` no sirve.** De 27
-   salientes posteriores a una derivación en Prodeseg Test, ese cruce identifica **5**. Los otros 22
-   son líneas de plantilla que n8n pega directamente y que nunca entran al historial del modelo. (Y
-   el texto va en `message->'data'->>'content'`, no en la columna `content`, que está vacía.)
-4. **`cw.conversations_current_v2.last_incoming_message_at` y `last_outgoing_message_at` están
-   declaradas pero nadie las escribe**: son siempre NULL. No usarlas.
-5. **`getFirstResponseSeconds`** (`src/application/dashboard/metrics/responseMetrics.ts`) mide
-   `first_reply_created_at - created_at`, o sea la **primera respuesta de la conversación**, que en un
-   lead atendido por el asistente es la del asistente. Sirve para la tarjeta de Operación, no para
-   medir a una persona.
-6. **`buildOwnerPerformance`** da «sin respuesta» por responsable, pero agrupa por un **nombre de
-   texto libre** (`resolvedAttrs.responsable` ‖ `meta.assignee.name`) que no se puede enlazar con
-   `lead_assignments.assigned_user_id`. No se puede extender para esto.
-7. **`slaPercentage` es un `0` fijo** en `operationalMetrics.ts`, sin ningún consumidor en la UI. No
-   rellenarlo de pasada: haría que un campo muerto empiece a afirmar cosas.
-8. **El desplegable «Asesor» de Seguimiento no listaba a nadie** hasta hoy (solo «Todos» y «Sin
-   asignar»), porque `public.user_profiles` tiene RLS de «solo yo» y el navegador no puede resolver
-   el nombre de otra persona. Ahora los nombres salen de `public.lead_assignment_advisors`.
+   2026-11-26 sobre Prodeseg Test: 22 leads derivados, 5 con saliente posterior, mediana **1,5 min**. Ese mensaje
+   es el del propio asistente («Ya le avisé a nuestro equipo…»), que no se calla al derivar.
+2. **Los mensajes no dicen quién respondió.** Todas las respuestas salen con el único token de Chatwoot del
+   negocio. En `cw.messages_v2` los salientes públicos traen `sender_type` **NULL** y hay **un solo `sender_id`**
+   por negocio (Prodeseg: 60 salientes, un remitente). Asistente, campañas y cada asesor son indistinguibles.
+3. **Descontar los mensajes del asistente cruzando con `public.n8n_chat_histories` no sirve.** De 27 salientes
+   posteriores a una derivación en Prodeseg Test, ese cruce identifica **5**. Los otros 22 son líneas de
+   plantilla que n8n pega directamente. (Y el texto va en `message->'data'->>'content'`, no en `content`.)
+4. **`cw.conversations_current_v2.last_incoming_message_at` y `last_outgoing_message_at` están declaradas pero
+   nadie las escribe**: son siempre NULL.
+5. **`getFirstResponseSeconds`** mide `first_reply_created_at - created_at`, la primera respuesta de la
+   conversación, que en un lead atendido por el asistente es la del asistente. Sirve para la tarjeta de arriba
+   («Tiempo promedio de respuesta» de la conversación), no para medir a una persona.
+6. **`buildOwnerPerformance`** agrupa por un **nombre de texto libre** (`responsable` ‖ `meta.assignee.name`) que
+   no se puede enlazar con un usuario. Por eso «Desempeño por responsable» sale ahora de la base. La función se
+   conserva porque la usan las exportaciones.
+7. **`slaPercentage` es un `0` fijo** en `operationalMetrics.ts`, sin consumidor. No rellenarlo de pasada.
+8. **La primera migración de esta fase no borró `followup_response_metrics`**: usó la firma de su primera
+   versión, `(uuid, text[], integer)`, y la viva tenía rango de fechas. El `drop … if exists` no falla y no hace
+   nada. Lo corrigió `20261201131000`. **Antes de borrar una función, lee su firma viva**
+   (`pg_get_function_identity_arguments`).
+9. **El generador de tipos cambió de formato** (CLI de Supabase 3.4.0, 2026-12-01): emite `NonNullable<Json>` y
+   `ComputedFields`, y con eso 12 funciones fallan `deno check`. Para esta fase se conservó el formato anterior y
+   se agregaron a mano solo las firmas nuevas. Pendiente en `PROJECT_STATUS.md`.
 
-## 6. Dónde vive
+## 7. Dónde vive
 
 | Pieza | Qué hace |
 |---|---|
-| `public.lead_human_replies` (mig. `20261126160000`) | Quién respondió y cuándo. Nunca se purga por antigüedad |
-| `public.followup_response_metrics(uuid, timestamptz, timestamptz, text[])` (mig. `20261126170000`, corregida en `20261126180000`) | Los dos relojes, las tres cubetas y los conteos, en una fila `total` más una por asesor |
-| `public.lead_assignment_advisors(uuid)` (mig. `20261126180000`) | Los nombres del filtro «Asesor» |
-| `src/domain/followup/responseMetrics.ts` | Porcentajes, orden y textos de estado vacío. Puro |
-| `src/domain/dashboard/durations.ts` | `formatDuration`, compartido con Operación |
-| `src/infrastructure/supabase/FollowupResponseClient.ts` | Las dos RPC |
-| `src/features/followup/hooks/useFollowupResponseMetrics.ts` | Carga, con degradación si falla |
-| `src/features/followup/components/ResponseTimeCards.tsx` | Las dos tarjetas |
-| `tests/features/followupResponseMetrics.test.mjs` | Guarda: sin muestras es «Sin datos», nunca «0 s» |
-
-Las etiquetas de la cola **las pasa el cliente** (`p_queue_labels`), no las lee el SQL:
-`useHumanFlowConfig` ya las normalizó, y leerlas en SQL obligaría a duplicar la trampa de
-`cw.dashboard_tag_settings` (arreglos guardados como `[]` que caen al estándar). La función
-igualmente hace `coalesce(nullif(p_queue_labels,'{}'), array['seguimiento_humano'])` como defensa.
-
-## 7. Cómo se degrada
-
-Nunca con un 0 que parezca real:
-
-- Sin leads en el período → «Ningún lead necesitó a una persona en este período.»
-- Con leads y sin respuestas humanas → el conteo se muestra, el promedio dice «Sin datos» y un aviso
-  ámbar explica cuántos leads son.
-- Sin asesores asignados → la vista Por asesor explica que el reparto se activa al derivar o al pasar
-  el lead a seguimiento humano, y remite a Ajustes → Equipo para cubrir productos.
+| `public.lead_human_replies` (mig. `20261126160000`, `recorded_by_user_id` en `20261201120000`) | Quién respondió y cuándo. Nunca se purga por antigüedad |
+| `public.team_lead_performance(uuid, timestamptz, timestamptz)` (mig. `20261201130000`) | Una fila por miembro, más `total` y `unassigned` |
+| `public.handoff_cases(uuid)` (mig. `20261201130000`) | Árbol publicado, nombre del negocio y si el asistente está encendido |
+| `src/domain/dashboard/teamPerformance.ts` | Separar, ordenar y nombrar las filas; la fila del asistente. Puro |
+| `src/domain/bre/handoffCases.ts` | Los casos del negocio. Puro |
+| `src/infrastructure/supabase/TeamPerformanceClient.ts` | Las dos RPC |
+| `src/features/dashboard/hooks/useTeamPerformance.ts` | Carga, con el rango del dashboard |
+| `src/features/dashboard/components/AdvisorResponseTimeCard.tsx` y `TeamPerformanceTable.tsx` | Las dos tarjetas |
+| `assistantAppointmentsCount` (`operationalMetrics.ts`) | Citas del asistente (`cita_agendada`, también en el historial) |
+| `tests/domain/teamPerformance.test.mjs`, `tests/domain/handoffCases.test.mjs` | Guardas |
 
 ## 8. Pendiente
 
-- **El correo de derivación de n8n NO duplica al del despachador. No lo "arregles".** Existe un
-  segundo emisor en los flujos (`have doubts?` → `link id2` → `Send a message2 Fields` →
-  `Send a message2`, que sale del buzón del propio negocio), pero **no se dispara**: la condición del
-  IF es
-  `runtime_override === true ? 'runtime_handoff' : pipeline_stage` comparado contra `'tiene_dudas'`,
-  así que con el motor en `enforce` el lado izquierdo vale `'runtime_handoff'` y **nunca** coincide.
-  Y el motor está en `enforce` para todos (sin fila en `qualification_runtime_rollouts` queda ahí);
-  comprobado el 2026-11-26 en los seis negocios de producción. Ese candado es deliberado y la regla
-  §58 de `verify:n8n` lo dice: «'have doubts?' no duplica el correo del despachador».
-  - **Riesgo latente, no activo:** si algún negocio se pusiera en `off`, ese nodo sí enviaría y
-    **ignoraría `notify_doubts`** (su única puerta es `scheduling_mode !== 'real'`). Pero en `off` el
-    motor no registra derivación, así que el despachador tampoco enviaría: sería el único aviso, no
-    un duplicado. Solo valdría la pena tocarlo si se decide volver a usar `off` en producción.
-- **Registrar también las respuestas escritas en Chatwoot**, si alguna vez hay webhook que las
-  distinga. Hoy caen en «respondió el asistente».
-- **Poner `seguimiento_humano` automáticamente al derivar** encendería la cola, el reparto y el reloj
-  del asesor de golpe, pero `leads_to_attend` **excluye** las conversaciones con esa etiqueta, así que
-  los leads desaparecerían de «Leads para atender». Es una decisión de producto con su propia QA.
+- **El correo de derivación de n8n NO duplica al del despachador. No lo "arregles".** Existe un segundo emisor en
+  los flujos (`have doubts?` → `link id2` → `Send a message2 Fields` → `Send a message2`), pero **no se
+  dispara**: la condición compara `runtime_override === true ? 'runtime_handoff' : pipeline_stage` contra
+  `'tiene_dudas'`, y con el motor en `enforce` el lado izquierdo vale `'runtime_handoff'`. La regla §58 de
+  `verify:n8n` lo vigila. **Riesgo latente, no activo:** con un negocio en `off`, ese nodo enviaría ignorando
+  `notify_doubts`, pero sería el único aviso, no un duplicado.
+- **Registrar también las respuestas escritas fuera de la app**, si alguna vez hay webhook que las distinga.
+- **Poner `seguimiento_humano` automáticamente al derivar** encendería la cola, el reparto y el reloj de golpe,
+  pero `leads_to_attend` **excluye** esas conversaciones, así que los leads desaparecerían de «Leads para
+  atender». Es una decisión de producto con su propia QA.

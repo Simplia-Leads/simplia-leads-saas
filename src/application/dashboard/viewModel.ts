@@ -121,6 +121,8 @@ export interface DashboardOperationalMetrics {
     trafficMeta?: unknown;
     leadsWithOwnerCount: number;
     unassignedLeadsCount?: number;
+    /** Citas que agendó el asistente (`cita_agendada`): la fila «Asistente · {negocio}» de Operación. */
+    assistantAppointmentsCount?: number;
     totalLeads: number;
     leadsWithOwnerPercentage: number;
     leadsSinRespuesta: number;

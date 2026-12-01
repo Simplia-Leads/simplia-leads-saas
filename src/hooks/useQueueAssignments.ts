@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/useAuth";
 import { isAdmin } from "@/domain/auth/permissions";
-import { listOpenLeadAssignments, type LeadAssignment } from "@/infrastructure/supabase/LeadAssignmentsClient";
-import { followupResponseClient, type AssignmentAdvisor } from "@/infrastructure/supabase/FollowupResponseClient";
+import {
+    listAssignmentAdvisors,
+    listOpenLeadAssignments,
+    type AssignmentAdvisor,
+    type LeadAssignment,
+} from "@/infrastructure/supabase/LeadAssignmentsClient";
 
 /**
  * Asignaciones abiertas (`lead_assignments`) y los asesores con nombre, para las pastillas «Viendo los leads
@@ -90,7 +94,7 @@ export const useQueueAssignments = () => {
             return;
         }
         try {
-            setAdvisorOptions(await followupResponseClient.listAdvisors(organizationId));
+            setAdvisorOptions(await listAssignmentAdvisors(organizationId));
         } catch (error) {
             // Sin nombres el desplegable queda como estaba (Todos / Sin asignar), que es usable.
             console.error("No se pudo cargar la lista de asesores:", error);

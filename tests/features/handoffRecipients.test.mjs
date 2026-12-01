@@ -15,6 +15,7 @@ import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
 const {
+    resolveHandoffRecipient,
     resolveHandoffRecipients,
     handoffSendPlan,
     handoffLabels,
@@ -51,6 +52,37 @@ test("plan de envío: si el asesor rebota, se reenvía al negocio, aunque la cop
         { primary: ["dudas@negocio.com"], fallback: [] }, "sin asesor no hay a quién quitar: el error se reintenta");
     assert.deepEqual(handoffSendPlan({ doubts_email: "lukas@negocio.com" }, null, "lukas@negocio.com"),
         { primary: ["lukas@negocio.com"], fallback: [] }, "si el asesor ES el correo del negocio, un solo correo");
+});
+
+// Venían de followupResponseMetrics.test.mjs, que se borró con su tarjeta el 2026-12-01.
+test("el asesor asignado recibe el aviso, y además los correos configurados", () => {
+    const configured = { doubts_email: "dudas@negocio.com", bot_events_email: null };
+    assert.deepEqual(
+        resolveHandoffRecipients(configured, "dueno@negocio.com", "asesor@negocio.com"),
+        ["asesor@negocio.com", "dudas@negocio.com"],
+    );
+});
+
+test("sin asesor asignado el destinatario es EXACTAMENTE el de antes", () => {
+    const configured = { doubts_email: "dudas@negocio.com", bot_events_email: null };
+    assert.deepEqual(resolveHandoffRecipients(configured, "dueno@negocio.com", null), ["dudas@negocio.com"]);
+    assert.deepEqual(resolveHandoffRecipients(null, "dueno@negocio.com", null), ["dueno@negocio.com"]);
+    assert.equal(resolveHandoffRecipient(configured, "dueno@negocio.com"), "dudas@negocio.com");
+});
+
+test("un asesor que además es el dueño recibe un solo correo", () => {
+    assert.deepEqual(resolveHandoffRecipients(null, "Dueno@Negocio.com", "dueno@negocio.com"), ["dueno@negocio.com"]);
+});
+
+test("un asesor sin correo o con un correo inválido no rompe el aviso", () => {
+    const configured = { doubts_email: "dudas@negocio.com", bot_events_email: null };
+    assert.deepEqual(resolveHandoffRecipients(configured, null, ""), ["dudas@negocio.com"]);
+    assert.deepEqual(resolveHandoffRecipients(configured, null, "no-es-un-correo"), ["dudas@negocio.com"]);
+});
+
+test("sin ninguna dirección válida la lista queda vacía, para que el llamador registre no_recipient", () => {
+    assert.deepEqual(resolveHandoffRecipients(null, null, null), []);
+    assert.deepEqual(resolveHandoffRecipients({ doubts_email: "  ", bot_events_email: null }, null, null), []);
 });
 
 test("una promesa del modelo no cobra como SQL: tiene_dudas sin interesado", () => {

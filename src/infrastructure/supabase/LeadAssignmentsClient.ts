@@ -46,3 +46,29 @@ export const listOpenLeadAssignments = async (organizationId: string): Promise<L
 
     return rows;
 };
+
+/** Un asesor del equipo para las pastillas «Viendo los leads de…». */
+export interface AssignmentAdvisor {
+    userId: string;
+    displayName: string;
+    openLeads: number;
+}
+
+type AdvisorDbRow = { user_id: string; display_name: string | null; open_leads: number | string | null };
+
+/**
+ * Los asesores del equipo, con nombre, aunque todavía no tengan un lead (`public.lead_assignment_advisors`,
+ * security definer: la RLS de `user_profiles` es «solo yo» y el navegador no puede resolver el nombre de otro).
+ * Vivía en `FollowupResponseClient`, que se borró con las tarjetas de tiempo de respuesta (2026-12-01).
+ */
+export const listAssignmentAdvisors = async (organizationId: string): Promise<AssignmentAdvisor[]> => {
+    const { data, error } = await supabase.rpc('lead_assignment_advisors', {
+        p_organization_id: organizationId,
+    });
+    if (error) throw error;
+    return ((data || []) as AdvisorDbRow[]).map((row) => ({
+        userId: row.user_id,
+        displayName: row.display_name?.trim() || 'Asesor',
+        openLeads: Number(row.open_leads),
+    }));
+};

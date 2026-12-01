@@ -18,6 +18,7 @@ interface OperationalConversation {
     resolvedStage?: LeadStage;
     resolvedLabels?: string[];
     labels?: string[];
+    historical_labels?: string[];
     timestamp?: number;
     created_at?: number;
     first_reply_created_at?: number;
@@ -192,6 +193,11 @@ export const buildOperationalMetrics = ({
             firstResponseCount: firstResponseMetrics.firstResponseCount,
             leadsWithOwnerCount,
             unassignedLeadsCount,
+            // `cita_agendada` la ponen SOLO los nodos de reserva del asistente; una persona usa
+            // `cita_agendada_humano`. Se mira también el historial: una cita que después pasó a venta sigue
+            // siendo una cita que agendó el asistente.
+            assistantAppointmentsCount: conversations.filter((conversation) =>
+                [...(conversation.labels || []), ...(conversation.historical_labels || [])].includes("cita_agendada")).length,
             totalLeads,
             leadsWithOwnerPercentage: totalLeads > 0 ? Math.round((leadsWithOwnerCount / totalLeads) * 100) : 0,
             leadsSinRespuesta: conversations.filter(hasUnansweredMessage).length,

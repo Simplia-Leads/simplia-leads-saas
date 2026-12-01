@@ -12684,31 +12684,6 @@ export type Database = {
         Args: { p_organization_id: string; p_reason?: string }
         Returns: string
       }
-      followup_response_metrics: {
-        Args: {
-          p_from?: string
-          p_organization_id: string
-          p_queue_labels?: string[]
-          p_to?: string
-        }
-        Returns: {
-          advisor_name: string
-          advisor_time_avg_seconds: number
-          advisor_time_median_seconds: number
-          advisor_time_samples: number
-          advisor_user_id: string
-          answered: number
-          assistant_only: number
-          customer_wait_avg_seconds: number
-          customer_wait_median_seconds: number
-          customer_wait_samples: number
-          leads: number
-          never_queued: number
-          scope: string
-          waiting: number
-          with_advisor: number
-        }[]
-      }
       get_contact_purge_profile: {
         Args: { p_chatwoot_contact_id: number; p_organization_id: string }
         Returns: Json
@@ -12730,6 +12705,7 @@ export type Database = {
       }
       get_partner_network_secret: { Args: { p_key: string }; Returns: string }
       get_qualification_runtime_secret: { Args: never; Returns: string }
+      handoff_cases: { Args: { p_organization_id: string }; Returns: Json }
       has_approved_initial_payment: {
         Args: { target_organization_id: string }
         Returns: boolean
@@ -13133,6 +13109,24 @@ export type Database = {
       suspend_overdue_subscriptions_with_heartbeat: {
         Args: never
         Returns: number
+      }
+      team_lead_performance: {
+        Args: { p_from: string; p_organization_id: string; p_to: string }
+        Returns: {
+          actions: number
+          answered: number
+          appointments: number
+          assigned: number
+          avg_response_seconds: number
+          member_name: string
+          member_role: string
+          member_status: string
+          response_samples: number
+          sales: number
+          scope: string
+          unanswered: number
+          user_id: string
+        }[]
       }
       transfer_lead_assignments: {
         Args: {

@@ -175,9 +175,10 @@ fila de quien llama, y deja su fila en Actividad. Reglas completas del reparto:
   escribe `monto_operacion` y alimenta Meta CAPI; con el asesor entrando a Conversaciones eran dos
   puertas abiertas en vez de una.
 - **Prueba gratuita:** responder sigue devolviendo 403 desde el servidor (`chatwoot-proxy`).
-- **Tiempo de respuesta por asesor:** salió de Seguimiento el 2026-12-01 y su lugar es Operación (fase 3 del
-  plan, `PROJECT_STATUS.md`). Mide el desempeño de cada persona, así que sigue siendo solo de administración:
-  las pastillas son sobre *de quién es el lead*, no sobre *quién es más lento*.
+- **Tiempo de respuesta y desempeño por persona:** están en Operación desde el 2026-12-01
+  ([`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`](./TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md)). Miden a
+  cada persona, así que un asesor no los ve: las pastillas son sobre *de quién es el lead*, no sobre *quién es
+  más lento*.
 - **«Dónde se quedan los leads»** está oculta por decisión del dueño. El componente (`QuestionDropoffCard.tsx`)
   y sus RPC siguen ahí para mostrarla donde se decida.
 
