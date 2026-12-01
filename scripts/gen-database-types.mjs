@@ -13,6 +13,11 @@
  * pasó dos veces al regenerar el archivo a mano. Este script hace que regenerar
  * sea seguro.
  *
+ * Además normaliza el FORMATO (scripts/database-types-normalize.mjs): con `--linked` los tipos los genera la
+ * API de Supabase, y el 2026-12-01 empezó a emitir `NonNullable<Json>`, `ComputedFields` y
+ * `Args: Record<PropertyKey, never>`, con lo que 12 funciones dejaron de pasar `deno check`. Fijar la versión de
+ * la CLI no lo evita, porque el formato lo decide el servidor.
+ *
  *   node scripts/gen-database-types.mjs
  *
  * Necesita SUPABASE_ACCESS_TOKEN y el proyecto enlazado (`supabase link`).
@@ -21,6 +26,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { findForeignFormat, normalizeGeneratedTypes } from "./database-types-normalize.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const target = path.join(root, "supabase", "functions", "_shared", "database.types.ts");
@@ -56,7 +62,7 @@ const PATCH_NOTE = `        // PARCHE A MANO — CONSERVAR AL REGENERAR ESTE ARC
 
 console.log("Regenerando tipos desde el proyecto enlazado…");
 // `shell: true` en Windows: sin él, spawn de un `.cmd` falla con EINVAL.
-const generated = execFileSync(
+const rawGenerated = execFileSync(
     "npx",
     ["supabase", "gen", "types", "typescript", "--linked", "--schema", "public", "--schema", "bre", "--schema", "cw"],
     {
@@ -66,6 +72,22 @@ const generated = execFileSync(
         stdio: ["ignore", "pipe", "inherit"],
         shell: process.platform === "win32",
     },
+);
+
+// El formato lo decide el servidor de Supabase, no la CLI: se lleva al formato versionado antes de parchear
+// (ver scripts/database-types-normalize.mjs). Una construcción que no sepamos normalizar aborta aquí.
+const { text: generated, counts: normalized } = normalizeGeneratedTypes(rawGenerated);
+const foreign = findForeignFormat(generated);
+if (foreign.length > 0) {
+    console.error(
+        `El generador emitió construcciones que el formato versionado no tiene: ${foreign.join(", ")}.\n`
+        + "Revisa scripts/database-types-normalize.mjs antes de escribir el archivo.",
+    );
+    process.exit(1);
+}
+console.log(
+    `Formato normalizado: ${normalized.nonNullableJson} NonNullable<Json>, ${normalized.computedFields} ComputedFields, `
+    + `${normalized.omitComputed} Omit<Row, ComputedFields>, ${normalized.emptyArgs} Args vacíos.`,
 );
 
 if (!generated.includes("register_payment_proof")) {

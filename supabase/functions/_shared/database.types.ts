@@ -3503,7 +3503,7 @@ export type Database = {
           first_seen_at?: string
           id?: number
           last_seen_at?: string
-          normalized_title?: string | null
+          normalized_title?: never
           organization_id: string
           raw_payload?: Json
           show_on_sidebar?: boolean | null
@@ -3520,7 +3520,7 @@ export type Database = {
           first_seen_at?: string
           id?: number
           last_seen_at?: string
-          normalized_title?: string | null
+          normalized_title?: never
           organization_id?: string
           raw_payload?: Json
           show_on_sidebar?: boolean | null

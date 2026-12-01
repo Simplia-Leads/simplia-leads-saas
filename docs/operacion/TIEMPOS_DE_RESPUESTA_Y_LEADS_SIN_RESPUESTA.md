@@ -125,9 +125,11 @@ Límites (documentados aquí, no en la tarjeta, que no nombra la herramienta de 
    versión, `(uuid, text[], integer)`, y la viva tenía rango de fechas. El `drop … if exists` no falla y no hace
    nada. Lo corrigió `20261201131000`. **Antes de borrar una función, lee su firma viva**
    (`pg_get_function_identity_arguments`).
-9. **El generador de tipos cambió de formato** (CLI de Supabase 3.4.0, 2026-12-01): emite `NonNullable<Json>` y
-   `ComputedFields`, y con eso 12 funciones fallan `deno check`. Para esta fase se conservó el formato anterior y
-   se agregaron a mano solo las firmas nuevas. Pendiente en `PROJECT_STATUS.md`.
+9. **El generador de tipos cambió de formato a mitad de esta fase** (2026-12-01): la API de Supabase empezó a
+   emitir `NonNullable<Json>`, `ComputedFields` y `Args: Record<PropertyKey, never>`, y con eso 12 funciones
+   fallaban `deno check`. Fijar la versión de la CLI no sirve: con `--linked` el formato lo decide el servidor.
+   `scripts/gen-database-types.mjs` lo normaliza al formato versionado (`scripts/database-types-normalize.mjs`,
+   guarda `tests/features/databaseTypesFormat.test.mjs`) y aborta si aparece algo que no sabe normalizar.
 
 ## 7. Dónde vive
 
