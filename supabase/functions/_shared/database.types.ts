@@ -6755,6 +6755,59 @@ export type Database = {
           },
         ]
       }
+      lead_availability_requests: {
+        Row: {
+          admin_initiated: boolean
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          distribution: Json | null
+          id: string
+          moved_count: number | null
+          note: string | null
+          organization_id: string
+          requested_at: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          admin_initiated?: boolean
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          distribution?: Json | null
+          id?: string
+          moved_count?: number | null
+          note?: string | null
+          organization_id: string
+          requested_at?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          admin_initiated?: boolean
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          distribution?: Json | null
+          id?: string
+          moved_count?: number | null
+          note?: string | null
+          organization_id?: string
+          requested_at?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_availability_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_file_deletion_queue: {
         Row: {
           deleted_at: string | null
@@ -12138,6 +12191,15 @@ export type Database = {
         Args: { p_code: string; p_note?: string; p_organization_id: string }
         Returns: Json
       }
+      approve_lead_availability_request: {
+        Args: {
+          p_decided_by: string
+          p_note?: string
+          p_plan: Json
+          p_request_id: string
+        }
+        Returns: Json
+      }
       approve_recurring_billing_payment: {
         Args: {
           p_internal_comment?: string
@@ -12806,6 +12868,14 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: string
       }
+      lead_advisor_attend_conversations: {
+        Args: { p_organization_id: string; p_user_id: string }
+        Returns: {
+          assigned_at: string
+          conversation_id: string
+          product_value: string
+        }[]
+      }
       lead_assignment_advisors: {
         Args: { p_organization_id: string }
         Returns: {
@@ -12839,6 +12909,10 @@ export type Database = {
           outcome_at: string
           product: string
         }[]
+      }
+      lead_redistribution_preview: {
+        Args: { p_organization_id: string; p_user_id: string }
+        Returns: Json
       }
       leads_to_attend: {
         Args: { p_days?: number; p_limit?: number; p_organization_id: string }

@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.3 |
+| Versión | 1.4 |
 | Fecha | 2026-12-01 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-01 (revierte la del 2026-11-27): el asesor **solo ve lo suyo** en Conversaciones —su bandeja «Leads por atender» y su «Historial de leads»—, sin el Listado ni los leads de otros asesores. El administrador ve todo y puede mandar un lead a un asesor. Un lead sale de la bandeja con Cita agendada, Venta exitosa o Enviar al historial. Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
@@ -16,6 +16,7 @@
 | 1.1 | 2026-12-01 | Pastillas solo en Conversaciones; «Leads para atender» en Conversaciones; «Responsable» automático; etiquetas del sistema fuera de «Cambiar estado» |
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
+| 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
 
 ## 1. Qué ve cada quien en Conversaciones
 
@@ -151,12 +152,15 @@ un administrador podría renombrar a cualquier usuario de la plataforma, porque 
 
 ## 4 bis. Disponible / Ausente, desde Conversaciones
 
-Junto a las pastillas de Conversaciones, quien recibe leads ve **«Disponible para recibir leads»**. Apagado («Ausente»), el
-reparto no le da ningún lead nuevo —vacaciones, enfermedad— y los que ya tiene siguen siendo suyos. Es la
-única parte de su configuración que el asesor cambia él mismo: peso, turno y productos los decide el dueño en
-Ajustes → Equipo → «Reparto». Escribe por la RPC `set_my_lead_availability`, que solo toca `available` y solo la
-fila de quien llama, y deja su fila en Actividad. Reglas completas del reparto:
-[`REPARTO_DE_LEADS_POR_PRODUCTO.md`](./REPARTO_DE_LEADS_POR_PRODUCTO.md).
+En Conversaciones, quien recibe leads ve **«Disponible para recibir leads»**. Ausente, el reparto no le da ningún
+lead nuevo (vacaciones, enfermedad).
+
+**Apagarlo no es directo** (decisión del dueño, 2026-12-01): abre «Pedir dejar de recibir leads» y la solicitud
+llega a los administradores por correo y en Conversaciones. Mientras nadie la apruebe sigue disponible, y la puede
+cancelar. Al aprobar, el administrador reparte sus «Leads por atender» entre otros asesores y él queda Ausente; si
+no la aprueba, lo ve junto a su interruptor. **Prenderse sí es directo** (RPC `set_my_lead_availability`, que solo
+toca `available` y solo la fila de quien llama). Peso, turno y productos los decide el dueño en Ajustes → Equipo →
+«Reparto». Reglas completas: [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](./REPARTO_DE_LEADS_POR_PRODUCTO.md) §2 bis.
 
 ## 4 ter. «Responsable» de una cita o una venta, y lo que se puede marcar a mano (2026-12-01)
 

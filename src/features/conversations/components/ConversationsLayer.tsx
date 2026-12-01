@@ -10,6 +10,7 @@ import { LeadsToAttendTable } from '@/features/conversations/components/LeadsToA
 import { LeadHistoryTable } from '@/features/conversations/components/LeadHistoryTable';
 import { LeadAttendActionsPanel } from '@/features/conversations/components/LeadAttendActionsPanel';
 import { MyAvailabilityToggle } from '@/features/conversations/components/MyAvailabilityToggle';
+import { AvailabilityRequestsBanner } from '@/features/conversations/components/AvailabilityRequestsBanner';
 import { ConversationListFilterBar } from '@/features/conversations/components/ConversationListFilterBar';
 import {
     CONVERSATIONS_VIEW_LABEL,
@@ -819,6 +820,8 @@ const ConversationsLayer = () => {
 
     return (
         <div className="space-y-6">
+            {/* Asesores que pidieron dejar de recibir leads: solo lo ve quien administra el negocio (2026-12-01). */}
+            <AvailabilityRequestsBanner enabled={seesEverything} onChanged={refreshLeadViews} />
             <Card className="border-border bg-card">
                 <CardHeader className="pb-4 border-b space-y-4">
                     {/* Las vistas de cada quien (2026-12-01): el administrador tiene las tres; el asesor solo su

@@ -38,6 +38,8 @@ const ADMIN_VIEW_EDGE_FUNCTIONS = [
   "meta-capi",
   "meta-campaign-insights",
   "campaigns-api",
+  // Solicitudes para dejar de recibir leads y su reparto (2026-12-01).
+  "lead-availability-api",
 ];
 const ADMIN_VIEW_HEADER_PATH_PATTERNS = [
   /\/rest\/v1\//,

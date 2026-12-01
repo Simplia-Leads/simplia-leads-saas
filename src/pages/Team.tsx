@@ -30,6 +30,8 @@ import { PageHeader } from '@/shared/ui/brand';
 import { MemberProductsDialog } from '@/features/team/components/MemberProductsDialog';
 import { MemberLeadSettingsDialog } from '@/features/team/components/MemberLeadSettingsDialog';
 import { RemoveMemberDialog } from '@/features/team/components/RemoveMemberDialog';
+import { RedistributeLeadsDialog } from '@/shared/ui/lead-redistribution/RedistributeLeadsDialog';
+import { useLeadRedistribution } from '@/hooks/useLeadAvailabilityRequests';
 
 const Team = () => {
     const { role, user } = useAuth();
@@ -161,6 +163,16 @@ const Team = () => {
         }
     };
 
+    // Pasar a alguien a Ausente reparte antes sus «Leads por atender» (decisión del dueño, 2026-12-01): la misma
+    // ventana que al aprobar la solicitud de un asesor. Es la aprobación la que lo deja Ausente.
+    const redistribution = useLeadRedistribution(({ moved, approved }) => {
+        if (!approved) return;
+        setSuccess(moved > 0
+            ? `Quedó como Ausente y ${moved} ${moved === 1 ? 'lead pasó' : 'leads pasaron'} a otros asesores.`
+            : 'Quedó como Ausente.');
+        void load();
+    });
+
     // El error se relanza: el diálogo lo muestra y queda abierto, sin perder lo que el dueño editó.
     const handleSaveLeadSettings = async (
         targetUserId: string,
@@ -168,8 +180,17 @@ const Team = () => {
     ) => {
         setError('');
         setSuccess('');
-        await setTeamMemberLeadSettings(targetUserId, settings);
+        const member = members.find((item) => item.user_id === targetUserId);
+        const turningOff = Boolean(member?.leadSettings.available) && !settings.available;
+        // Al apagar se guarda el resto (peso, turno) y la disponibilidad la cambia el reparto, en el mismo paso que
+        // mueve sus leads. Si el dueño cancela el reparto, sigue disponible.
+        await setTeamMemberLeadSettings(targetUserId, turningOff ? { ...settings, available: true } : settings);
         setLeadSettingsMember(null);
+        if (turningOff) {
+            void redistribution.openFor({ userId: targetUserId });
+            await load();
+            return;
+        }
         setSuccess('Reparto actualizado.');
         await load();
     };
@@ -519,6 +540,8 @@ const Team = () => {
                     onClose={() => setLeadSettingsMember(null)}
                     onSave={handleSaveLeadSettings}
                 />
+
+                <RedistributeLeadsDialog {...redistribution.dialogProps} approveLabel="Dejar como Ausente y repartir" />
 
                 <RemoveMemberDialog
                     member={removeDialogMember}

@@ -68,6 +68,11 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     set_member_products: "Cambió los productos de un asesor",
     set_member_lead_settings: "Cambió cómo recibe leads un asesor",
     set_my_lead_availability: "Cambió su disponibilidad para recibir leads",
+    // Apagarse con aprobación (2026-12-01, fase B).
+    request_lead_unavailability: "Pidió dejar de recibir leads",
+    cancel_lead_unavailability_request: "Canceló su solicitud para dejar de recibir leads",
+    approve_lead_unavailability: "Aprobó que un asesor deje de recibir leads y repartió sus leads",
+    reject_lead_unavailability: "No aprobó que un asesor deje de recibir leads",
 };
 
 export const actionLabel = (action: string): string => ORGANIZATION_ACTION_LABELS[action] ?? action;

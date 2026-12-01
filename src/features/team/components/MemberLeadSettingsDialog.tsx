@@ -141,9 +141,9 @@ export const MemberLeadSettingsDialog = ({ member, members, timezone, onClose, o
                             <Label htmlFor="lead-available">Disponible para recibir leads</Label>
                             <p className="text-xs text-muted-foreground">
                                 {available
-                                    ? 'Recibe leads nuevos según sus productos, su turno y su peso.'
-                                    : 'Ausente: no recibe ningún lead nuevo (vacaciones, enfermedad). Los que ya tiene siguen siendo suyos.'}
-                                {' '}El propio asesor también puede cambiarlo desde Seguimiento.
+                                    ? 'Recibe leads nuevos según sus productos, su turno y su peso. Si lo apagas, al guardar eliges a quién pasan sus leads por atender.'
+                                    : 'Ausente: no recibe ningún lead nuevo (vacaciones, enfermedad).'}
+                                {' '}El propio asesor puede volver a prenderse desde Conversaciones; para apagarse te pide permiso.
                             </p>
                         </div>
                         <Switch id="lead-available" checked={available} onCheckedChange={setAvailable} />
