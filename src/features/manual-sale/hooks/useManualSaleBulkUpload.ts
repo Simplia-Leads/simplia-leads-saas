@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
+import { ensureActingForMember } from "@/hooks/useActingForMember";
 import { parseAmountValue } from "@/features/import/model/importNormalizers";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
 import { ManualSaleBulkFileError, readManualSaleBulkFile } from "../model/manualSaleBulkParser";
@@ -22,7 +23,7 @@ const chunk = <T,>(items: T[], size: number): T[][] => {
 };
 
 export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
-    const { user, organizationId } = useAuth();
+    const { user, organizationId, isAdminViewingAs } = useAuth();
     const [step, setStep] = useState<ManualSaleBulkStep>("upload");
     const [loadingFile, setLoadingFile] = useState(false);
     const [parsed, setParsed] = useState<ManualSaleBulkParseResult | null>(null);
@@ -64,6 +65,12 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
     };
 
     const handleProcess = async () => {
+        // Simplia mirando el negocio carga a nombre de un miembro; la RPC también lo exige (fase 2, 2026-12-01).
+        try {
+            ensureActingForMember(isAdminViewingAs);
+        } catch {
+            return;
+        }
         if (validRows.length === 0) {
             toast.error("No hay filas válidas para guardar.");
             return;

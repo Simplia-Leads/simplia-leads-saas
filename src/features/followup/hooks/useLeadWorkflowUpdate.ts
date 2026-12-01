@@ -3,8 +3,8 @@ import { toast } from "sonner";
 import { chatwootService } from "@/services/ChatwootService";
 import type { MinifiedConversation } from "@/services/StorageService";
 import { hybridConversationRepository } from "@/infrastructure/conversation/HybridConversationRepository";
-import { labelEventClient } from "@/infrastructure/supabase/LabelEventClient";
 import { supabase } from "@/lib/supabase";
+import { ensureActingForMember } from "@/hooks/useActingForMember";
 import type { UnknownRecord } from "@/domain/common/types";
 import { useAuth } from "@/context/useAuth";
 import {
@@ -66,16 +66,17 @@ export const useLeadWorkflowUpdate = ({
     refetchContext,
     refetchDashboard,
 }: UseLeadWorkflowUpdateParams) => {
-    const { organizationId } = useAuth();
+    const { isAdminViewingAs } = useAuth();
     const applyLeadWorkflowUpdate = useCallback(async <TLead extends LeadWorkflowLead>({
         lead,
         nextLabels,
         contactAttributePatch,
         conversationAttributePatch,
-        rawPayload,
         successMessage,
         skipGlobalRefetch = false,
     }: LeadWorkflowUpdateParams<TLead>) => {
+        // Simplia mirando el negocio: a nombre de qué miembro (fase 2, 2026-12-01). Antes de tocar nada.
+        ensureActingForMember(isAdminViewingAs);
         const {
             contactId,
             hasContactPatch,
@@ -92,7 +93,7 @@ export const useLeadWorkflowUpdate = ({
         if (hasContactPatch) {
             await chatwootService.updateContact(contactId, {
                 custom_attributes: nextContactAttrs,
-            });
+            }, { leadConversationId: lead.id });
         }
 
         // El toggle de `agente` (seguimiento manual) manda nextLabels = lead.labels: nada
@@ -107,19 +108,11 @@ export const useLeadWorkflowUpdate = ({
             await chatwootService.updateConversationLabels(lead.id, nextLabels);
         }
 
-        try {
-            if (!organizationId) throw new Error("No se pudo resolver la organización del lead.");
-            await labelEventClient.recordConversationLabelChange({
-                organizationId,
-                conversationId: lead.id,
-                previousLabels: lead.labels || [],
-                nextLabels,
-                eventSource: "dashboard",
-                rawPayload,
-            });
-        } catch (labelEventError) {
-            console.error("Local label event sync failed after successful Chatwoot update:", labelEventError);
-        }
+        // Aquí había una escritura desde el navegador a `cw.conversation_label_events_v2` que fallaba SIEMPRE
+        // («permission denied»: `authenticated` solo tiene SELECT; comprobado, 0 de 665 filas con
+        // event_source = 'dashboard'). Se quitó el 2026-12-01. El evento lo escribe el webhook de Chatwoot, y quién
+        // lo hizo queda en `organization_action_log` desde chatwoot-proxy (schedule_human_appointment,
+        // register_sale, change_lead_stage), con nombre y sin poder falsificarse.
 
         // Releer la conversación completa desde Chatwoot es OTRA ida y vuelta por
         // chatwoot-proxy, necesaria cuando cambió una etiqueta o un atributo de la
@@ -160,7 +153,7 @@ export const useLeadWorkflowUpdate = ({
         if (!skipGlobalRefetch) {
             void Promise.allSettled([refetchContext(), refetchDashboard?.()]);
         }
-    }, [organizationId, replaceConversation, refetchContext, refetchDashboard]);
+    }, [isAdminViewingAs, replaceConversation, refetchContext, refetchDashboard]);
 
     return { applyLeadWorkflowUpdate };
 };

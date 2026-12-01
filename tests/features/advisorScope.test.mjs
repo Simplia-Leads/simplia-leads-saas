@@ -128,9 +128,28 @@ test("las lecturas y lo que no toca a un lead no se registran", () => {
     assert.equal(describeLeadAction("PUT", "/conversations/115", { status: "open" }), null);
 });
 
+// Fase 2 del rediseño (2026-12-01): registrar una cita o una venta es la acción que cuenta en Operación, no un
+// «cambió la etapa» más. Antes «Agendó cita» no quedaba en ninguna parte (LabelEventClient fallaba siempre).
+test("la etiqueta de cita o de venta de una persona se registra como esa acción", () => {
+    assert.equal(describeLeadAction("POST", "/conversations/115/labels", { labels: ["cita_agendada_humano"] }).action,
+        "schedule_human_appointment");
+    assert.equal(describeLeadAction("POST", "/conversations/115/labels", { labels: ["venta_exitosa"] }).action, "register_sale");
+    assert.equal(describeLeadAction("POST", "/conversations/115/labels", { labels: ["cita_agendada_humano", "venta_exitosa"] }).action,
+        "register_sale", "la venta es el resultado final");
+    assert.equal(describeLeadAction("POST", "/conversations/115/labels", { labels: ["interesado"] }).action, "change_lead_stage");
+});
+
+test("una escritura de contacto lleva la conversación desde la que se hizo, y nada más", () => {
+    const withContext = describeLeadAction("PUT", "/contacts/9", { custom_attributes: { agente: true } }, "115");
+    assert.equal(withContext.conversationId, "115");
+    assert.equal(describeLeadAction("PUT", "/contacts/9", { custom_attributes: { agente: true } }).conversationId, null);
+    assert.equal(describeLeadAction("PUT", "/contacts/9", { custom_attributes: {} }, "115; drop table").conversationId, null,
+        "un id que no es número se descarta");
+});
+
 test("toda acción reconocida tiene su texto para Actividad", () => {
-    const acciones = ["reply_to_lead", "change_lead_stage", "toggle_agent_handoff",
-        "update_lead_attributes", "update_lead_contact"];
+    const acciones = ["reply_to_lead", "change_lead_stage", "schedule_human_appointment", "register_sale",
+        "toggle_agent_handoff", "update_lead_attributes", "update_lead_contact"];
     for (const accion of acciones) {
         assert.equal(typeof LEAD_ACTION_LABEL[accion], "string", accion);
         assert.ok(LEAD_ACTION_LABEL[accion].length > 8, accion);

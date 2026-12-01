@@ -21,19 +21,27 @@ const PAGE_SIZE = 50;
  * Sin nombre guardado se muestra lo que va antes de la @ y nunca el correo entero: el dueño puede
  * poner el nombre en Ajustes → Equipo, y mientras no lo haga esto sigue siendo legible.
  */
+const memberLabel = (userId: string, names: Map<string, OrganizationMemberName>): string => {
+    const member = names.get(userId);
+    if (!member) return 'Alguien que ya no está en el equipo';
+    if (member.displayName) return member.displayName;
+    return member.email ? member.email.split('@')[0] : 'Miembro del equipo';
+};
+
 const actorName = (
     actorUserId: string | null,
     actorRole: string | null,
     names: Map<string, OrganizationMemberName>,
+    onBehalfOfUserId: string | null = null,
 ): string => {
+    // Simplia con «Entrar como administrador» registra a nombre de un miembro (fase 2, 2026-12-01): se dicen los
+    // dos, para que nadie crea que lo hizo el miembro en persona.
+    if (onBehalfOfUserId) return `Simplia, en nombre de ${memberLabel(onBehalfOfUserId, names)}`;
     if (actorRole === 'platform_admin') return 'Simplia';
     // `logOrgActionEvent` escribe la fila sin actor cuando el llamador no lo pasa, y los procesos
     // automáticos (crones, webhooks) tampoco tienen uno.
     if (!actorUserId) return 'Sistema';
-    const member = names.get(actorUserId);
-    if (!member) return 'Alguien que ya no está en el equipo';
-    if (member.displayName) return member.displayName;
-    return member.email ? member.email.split('@')[0] : 'Miembro del equipo';
+    return memberLabel(actorUserId, names);
 };
 
 /** «sobre un lead de Paolo»: la mitad del registro que explica que se atendió un lead ajeno. */
@@ -137,12 +145,13 @@ export const ActivityLogSection = () => {
                                                 {new Date(event.created_at).toLocaleString('es-EC')}
                                             </TableCell>
                                             <TableCell className="text-sm">
-                                                {actorName(event.actor_user_id, event.actor_role, namesById)}
+                                                {actorName(event.actor_user_id, event.actor_role, namesById, event.on_behalf_of_user_id)}
                                             </TableCell>
                                             <TableCell className="text-sm">
                                                 {actionLabel(event.action)}
                                                 {(() => {
-                                                    const nota = leadOwnerNote(event.new_value, event.actor_user_id, namesById);
+                                                    // Se compara con quien cuenta: el miembro, si Simplia actuó a su nombre.
+                                                    const nota = leadOwnerNote(event.new_value, event.on_behalf_of_user_id ?? event.actor_user_id, namesById);
                                                     return nota
                                                         ? <span className="block text-xs text-amber-700">{nota}</span>
                                                         : null;

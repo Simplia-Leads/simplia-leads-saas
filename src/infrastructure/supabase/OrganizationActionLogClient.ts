@@ -11,6 +11,8 @@ export interface OrganizationActionLogRow {
     id: string;
     actor_user_id: string | null;
     actor_role: string | null;
+    /** El miembro a cuyo nombre actuó Simplia (fase 2, 2026-12-01); null si actuó la persona misma. */
+    on_behalf_of_user_id: string | null;
     source: string;
     action: string;
     resource_type: string | null;
@@ -31,7 +33,7 @@ export async function listMyOrganizationActions(
     const offset = params?.offset ?? 0;
     const { data, error, count } = await supabase
         .from('organization_action_log')
-        .select('id, actor_user_id, actor_role, source, action, resource_type, resource_id, previous_value, new_value, result, created_at', { count: 'exact' })
+        .select('id, actor_user_id, actor_role, on_behalf_of_user_id, source, action, resource_type, resource_id, previous_value, new_value, result, created_at', { count: 'exact' })
         .eq('organization_id', organizationId)
         .order('created_at', { ascending: false })
         .range(offset, offset + limit - 1);
@@ -44,6 +46,8 @@ export interface OrganizationMemberName {
     displayName: string | null;
     email: string | null;
     role: string;
+    /** `organization_members.status` ('active', …). Nulo en una base sin la migración 20261201120000. */
+    status: string | null;
 }
 
 /**
@@ -59,11 +63,12 @@ export async function listOrganizationMemberNames(organizationId: string): Promi
         p_organization_id: organizationId,
     });
     if (error) throw new Error(error.message);
-    return ((data ?? []) as Array<{ user_id: string; display_name: string | null; email: string | null; role: string }>)
+    return ((data ?? []) as Array<{ user_id: string; display_name: string | null; email: string | null; role: string; status?: string | null }>)
         .map((row) => ({
             userId: row.user_id,
             displayName: row.display_name,
             email: row.email,
             role: row.role,
+            status: row.status ?? null,
         }));
 }

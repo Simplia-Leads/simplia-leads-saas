@@ -27,6 +27,7 @@ import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/Custo
 import { UsageAlertsBanner } from '@/features/billing/ui/UsageAlertsBanner';
 import { SchedulingModeBanner } from '@/features/integrations/ui/SchedulingModeBanner';
 import { AssistantIncidentBanner } from '@/features/followup/components/AssistantIncidentBanner';
+import { ActingForMemberSelect } from '@/components/ActingForMemberSelect';
 import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
 import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
 import { BrandMonogram, BrandWordmark } from '@/shared/ui/brand';
@@ -180,6 +181,8 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                             <ShieldAlert className="h-4 w-4 shrink-0" />
                             Viendo la app de <strong>{viewedOrganizationName}</strong> como administrador de Simplia
                         </span>
+                        {/* Lo que Simplia haga sobre un lead cuenta para un miembro del negocio (2026-12-01). */}
+                        <ActingForMemberSelect />
                         <Button size="sm" variant="outline" onClick={handleExitAdminView}>
                             Volver al portal
                         </Button>

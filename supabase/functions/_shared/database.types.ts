@@ -6620,6 +6620,7 @@ export type Database = {
           created_by: string | null
           id: string
           organization_id: string | null
+          recorded_by_user_id: string | null
         }
         Insert: {
           appointment_status: string
@@ -6629,6 +6630,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           organization_id?: string | null
+          recorded_by_user_id?: string | null
         }
         Update: {
           appointment_status?: string
@@ -6638,6 +6640,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           organization_id?: string | null
+          recorded_by_user_id?: string | null
         }
         Relationships: [
           {
@@ -6733,6 +6736,7 @@ export type Database = {
           created_at: string
           id: number
           organization_id: string
+          recorded_by_user_id: string | null
           replied_at: string
           user_id: string | null
         }
@@ -6742,6 +6746,7 @@ export type Database = {
           created_at?: string
           id?: never
           organization_id: string
+          recorded_by_user_id?: string | null
           replied_at?: string
           user_id?: string | null
         }
@@ -6751,6 +6756,7 @@ export type Database = {
           created_at?: string
           id?: never
           organization_id?: string
+          recorded_by_user_id?: string | null
           replied_at?: string
           user_id?: string | null
         }
@@ -8227,6 +8233,7 @@ export type Database = {
           id: string
           ip: unknown
           new_value: Json | null
+          on_behalf_of_user_id: string | null
           organization_id: string
           previous_value: Json | null
           resource_id: string | null
@@ -8246,6 +8253,7 @@ export type Database = {
           id?: string
           ip?: unknown
           new_value?: Json | null
+          on_behalf_of_user_id?: string | null
           organization_id: string
           previous_value?: Json | null
           resource_id?: string | null
@@ -8265,6 +8273,7 @@ export type Database = {
           id?: string
           ip?: unknown
           new_value?: Json | null
+          on_behalf_of_user_id?: string | null
           organization_id?: string
           previous_value?: Json | null
           resource_id?: string | null
@@ -12472,6 +12481,14 @@ export type Database = {
           variable_mapping: Json
         }[]
       }
+      claim_lead_on_action: {
+        Args: {
+          p_conversation_id: string
+          p_organization_id: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       claim_lead_team_notices: {
         Args: { p_id?: string; p_limit?: number }
         Returns: {
@@ -12746,6 +12763,10 @@ export type Database = {
         Args: { p_country?: string; p_tax_id: string }
         Returns: boolean
       }
+      lead_acting_for_member: {
+        Args: { p_organization_id: string }
+        Returns: string
+      }
       lead_assignment_advisors: {
         Args: { p_organization_id: string }
         Returns: {
@@ -12848,6 +12869,7 @@ export type Database = {
           display_name: string
           email: string
           role: string
+          status: string
           user_id: string
         }[]
       }

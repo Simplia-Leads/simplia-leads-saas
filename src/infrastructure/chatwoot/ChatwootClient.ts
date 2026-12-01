@@ -24,13 +24,16 @@ interface ChatwootProxyResponse {
 const chatwootRequest = async (
     method: ChatwootHttpMethod,
     path: string,
-    options: { params?: UnknownRecord; data?: UnknownRecord } = {},
+    options: { params?: UnknownRecord; data?: UnknownRecord; leadConversationId?: number | string } = {},
 ): Promise<{ data: unknown }> => {
     const result = await invokeAuthenticatedFunction<ChatwootProxyResponse>("chatwoot-proxy", {
         method,
         path,
         params: options.params,
         data: options.data,
+        // Las rutas de contacto no llevan la conversación: sin esto el proxy no sabe de qué lead era el cambio
+        // ni a quién pasárselo (`describeLeadAction`, 2026-12-01).
+        ...(options.leadConversationId !== undefined ? { leadConversationId: String(options.leadConversationId) } : {}),
     });
     return { data: result.data };
 };
@@ -369,9 +372,13 @@ export const chatwootClient = {
         }
     },
 
-    async updateContact(contactId: number, data: UnknownRecord): Promise<unknown> {
+    async updateContact(
+        contactId: number,
+        data: UnknownRecord,
+        context: { leadConversationId?: number | string } = {},
+    ): Promise<unknown> {
         try {
-            const response = await chatwootRequest("PUT", `/contacts/${contactId}`, { data });
+            const response = await chatwootRequest("PUT", `/contacts/${contactId}`, { data, leadConversationId: context.leadConversationId });
             return response.data;
         } catch (error) {
             console.error(`Error updating contact ${contactId}:`, error);

@@ -16,9 +16,20 @@
 export type LeadActionName =
     | "reply_to_lead"
     | "change_lead_stage"
+    | "schedule_human_appointment"
+    | "register_sale"
     | "toggle_agent_handoff"
     | "update_lead_attributes"
     | "update_lead_contact";
+
+/**
+ * Las etiquetas con las que una persona registra una cita o una venta (`DEFAULT_TAG_CONFIG`:
+ * `humanAppointmentTargetLabel` / `humanSaleTargetLabel`). Con ellas, «cambió la etapa» pasa a ser la acción que
+ * cuenta en Operación (fase 2 del rediseño, 2026-12-01). Hasta entonces «Agendó cita» no quedaba en ninguna
+ * parte: el registro desde el navegador (`LabelEventClient`) fallaba siempre.
+ */
+export const HUMAN_APPOINTMENT_LABEL = "cita_agendada_humano";
+export const HUMAN_SALE_LABEL = "venta_exitosa";
 
 export interface LeadActionDescriptor {
     action: LeadActionName;
@@ -44,7 +55,13 @@ export const describeLeadAction = (
     method: string,
     path: string,
     data: unknown,
+    /**
+     * La conversación desde la que se tocó un contacto (el navegador la manda como `leadConversationId`). Las rutas
+     * de contacto no la llevan, y sin ella no se puede saber de qué lead era ni pasárselo a quien lo tocó.
+     */
+    contextConversationId: string | null = null,
 ): LeadActionDescriptor | null => {
+    const contextConversation = /^\d+$/.test(String(contextConversationId ?? "")) ? String(contextConversationId) : null;
     const verb = String(method || "").toUpperCase();
     const body = asRecord(data);
 
@@ -61,10 +78,17 @@ export const describeLeadAction = (
 
     const labels = path.match(/^\/conversations\/(\d+)\/labels\/?$/);
     if (verb === "POST" && labels) {
+        const nextLabels = asStringArray(body.labels);
+        // La venta gana sobre la cita si vinieran juntas: es el resultado final.
+        const action: LeadActionName = nextLabels.includes(HUMAN_SALE_LABEL)
+            ? "register_sale"
+            : nextLabels.includes(HUMAN_APPOINTMENT_LABEL)
+                ? "schedule_human_appointment"
+                : "change_lead_stage";
         return {
-            action: "change_lead_stage",
+            action,
             conversationId: labels[1],
-            summary: { etiquetas: asStringArray(body.labels) },
+            summary: { etiquetas: nextLabels },
         };
     }
 
@@ -88,13 +112,13 @@ export const describeLeadAction = (
         if ("agente" in attrs) {
             return {
                 action: "toggle_agent_handoff",
-                conversationId: null,
+                conversationId: contextConversation,
                 summary: { contacto: contact[1], seguimiento_manual: attrs.agente === true },
             };
         }
         return {
             action: "update_lead_contact",
-            conversationId: null,
+            conversationId: contextConversation,
             summary: { contacto: contact[1], campos: Object.keys(attrs) },
         };
     }
@@ -106,6 +130,8 @@ export const describeLeadAction = (
 export const LEAD_ACTION_LABEL: Record<LeadActionName, string> = {
     reply_to_lead: "Respondió a un lead",
     change_lead_stage: "Cambió la etapa de un lead",
+    schedule_human_appointment: "Registró una cita",
+    register_sale: "Registró una venta",
     toggle_agent_handoff: "Cambió el seguimiento manual",
     update_lead_attributes: "Editó los datos de un lead",
     update_lead_contact: "Editó el contacto de un lead",

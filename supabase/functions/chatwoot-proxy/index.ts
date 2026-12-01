@@ -4,11 +4,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
-import { describeLeadAction } from "./leadActions.ts";
+import { describeLeadAction, type LeadActionDescriptor } from "./leadActions.ts";
+import { ACTING_FOR_HEADER, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
+    // x-acting-for-user: Simplia en «Entrar como administrador» registra a nombre de un miembro (2026-12-01). Si
+    // falta aquí, el preflight lo rechaza y TODA llamada desde view-as falla (`actingForHeaderScope.test.mjs`).
+    "Access-Control-Allow-Headers": `authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization, ${ACTING_FOR_HEADER}`,
 };
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -85,7 +88,7 @@ const recordHumanReply = async (
     supabase: SupabaseClient,
     organizationId: string,
     path: string,
-    userId: string,
+    actor: { creditedUserId: string; actorUserId: string; onBehalfOfUserId: string | null },
     responseData: unknown,
 ) => {
     try {
@@ -96,7 +99,9 @@ const recordHumanReply = async (
         await supabase.from("lead_human_replies").insert({
             organization_id: organizationId,
             conversation_id: conversationId,
-            user_id: userId,
+            // La respuesta cuenta para el miembro; si la escribió Simplia a su nombre, queda quién la envió.
+            user_id: actor.creditedUserId,
+            recorded_by_user_id: actor.onBehalfOfUserId ? actor.actorUserId : null,
             chatwoot_message_id: Number.isFinite(messageId) && messageId > 0 ? messageId : null,
         } as never);
     } catch (error) {
@@ -120,17 +125,14 @@ const recordHumanReply = async (
 const auditLeadAction = async (
     supabase: SupabaseClient,
     organizationId: string,
-    authContext: { userId: string; isPlatformAdmin: boolean },
-    method: string,
-    path: string,
-    data: unknown,
+    authContext: { isPlatformAdmin: boolean },
+    actor: { actorUserId: string; creditedUserId: string; onBehalfOfUserId: string | null },
+    descriptor: LeadActionDescriptor,
 ) => {
     try {
-        const descriptor = describeLeadAction(method, path, data);
-        if (!descriptor) return;
-
         // De quién era el lead en este momento: la otra mitad de «aunque era de Paolo».
         let assignedUserId: string | null = null;
+        let claimed = false;
         if (descriptor.conversationId) {
             const { data: assignment } = await supabase
                 .from("lead_assignments")
@@ -139,22 +141,36 @@ const auditLeadAction = async (
                 .eq("conversation_id", descriptor.conversationId)
                 .maybeSingle();
             assignedUserId = (assignment as UnknownRecord | null)?.assigned_user_id as string | null ?? null;
+
+            // Un lead sin asesor pasa a ser de quien lo toca (decisión del dueño, 2026-12-01). La función nunca le
+            // quita el lead a otro asesor y solo cuenta a miembros activos.
+            if (!assignedUserId) {
+                const { data: claimResult, error: claimError } = await supabase.rpc("claim_lead_on_action", {
+                    p_organization_id: organizationId,
+                    p_conversation_id: descriptor.conversationId,
+                    p_user_id: actor.creditedUserId,
+                });
+                if (claimError) console.error("No se pudo asignar el lead a quien lo tocó (no bloqueante):", claimError.message);
+                claimed = claimResult === "claimed";
+            }
         }
 
         await logOrgActionEvent(supabase, {
             organizationId,
-            actorUserId: authContext.userId,
+            actorUserId: actor.actorUserId,
             actorRole: authContext.isPlatformAdmin ? "platform_admin" : null,
             source: "chatwoot-proxy",
             action: descriptor.action,
             resourceType: "lead",
             resourceId: descriptor.conversationId,
+            onBehalfOfUserId: actor.onBehalfOfUserId,
             newValue: {
                 ...descriptor.summary,
                 // Se guarda aunque coincida con el actor: así el registro dice por sí solo si alguien
                 // atendió un lead ajeno, sin tener que cruzarlo con el estado de hoy.
                 lead_asignado_a: assignedUserId,
-                atendio_lead_ajeno: Boolean(assignedUserId) && assignedUserId !== authContext.userId,
+                atendio_lead_ajeno: Boolean(assignedUserId) && assignedUserId !== actor.creditedUserId,
+                paso_a_ser_suyo: claimed,
             },
         });
     } catch (error) {
@@ -216,6 +232,36 @@ serve(async (req) => {
         }
         if (!path.startsWith("/")) {
             return jsonResponse({ error: "path debe empezar con /." }, { status: 400 });
+        }
+
+        // Qué acción sobre un lead es esta petición (null = lectura o algo que no toca a un lead), y a nombre de
+        // quién cuenta. Se decide ANTES de reenviar: Simplia mirando el negocio sin haber elegido miembro no debe
+        // dejar en Chatwoot un cambio que después no se pueda atribuir a nadie del equipo.
+        const descriptor = describeLeadAction(method, path, body.data, cleanText(body.leadConversationId) || null);
+        const actingForHeader = req.headers.get(ACTING_FOR_HEADER);
+        const actingFor = parseActingForHeader(actingForHeader);
+        let actingForIsActiveMember = false;
+        if (actingFor) {
+            const { data: member, error: memberError } = await supabase
+                .from("organization_members")
+                .select("user_id")
+                .eq("organization_id", organizationId)
+                .eq("user_id", actingFor)
+                .eq("status", "active")
+                .maybeSingle();
+            if (memberError) throw new Error(memberError.message);
+            actingForIsActiveMember = Boolean(member);
+        }
+        const actor = decideLeadActor({
+            realUserId: authContext.userId,
+            isPlatformAdmin: authContext.isPlatformAdmin,
+            viewingAs: Boolean(adminViewOrganizationId) && authContext.isPlatformAdmin,
+            actingForHeader,
+            actingForIsActiveMember,
+            isLeadWrite: Boolean(descriptor),
+        });
+        if (!actor.ok) {
+            return jsonResponse({ error: actor.error, code: actor.status === 409 ? "acting_for_required" : "acting_for_invalid" }, { status: actor.status });
         }
 
         // Responder a un lead es una superficie de PAGO (SL-PMO-011): una
@@ -285,7 +331,7 @@ serve(async (req) => {
             && chatwootResponse.ok
             && !(body.data as UnknownRecord | undefined)?.private
         ) {
-            await recordHumanReply(supabase, organizationId, path, authContext.userId, responseData);
+            await recordHumanReply(supabase, organizationId, path, actor, responseData);
         }
 
         // Quién tocó este lead, y de quién era.
@@ -293,8 +339,8 @@ serve(async (req) => {
         // Este es el único punto que sabe las dos cosas: la identidad sale del JWT y la pertenencia
         // de `lead_assignments`. Un asesor puede atender el lead de otro (decisión del dueño,
         // 2026-11-27), así que el control es este registro, no un impedimento.
-        if (chatwootResponse.ok) {
-            await auditLeadAction(supabase, organizationId, authContext, method, path, body.data);
+        if (chatwootResponse.ok && descriptor) {
+            await auditLeadAction(supabase, organizationId, authContext, actor, descriptor);
         }
 
         return jsonResponse({ data: responseData }, { status: chatwootResponse.status });

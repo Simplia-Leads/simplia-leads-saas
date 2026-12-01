@@ -1,9 +1,15 @@
-import type { ConversationLabelEvent, LabelEventSource } from "../../domain/conversation";
-import type { UnknownRecord } from "../../domain/common/types";
-import { getLabelDelta } from "../../domain/lead";
+import type { ConversationLabelEvent } from "../../domain/conversation";
 import { supabase } from "../../lib/supabase";
 import { CW_DATA_PLANE } from "./cwDataPlane";
 
+/**
+ * Lectura del historial de etiquetas (`cw.conversation_label_events_v2`).
+ *
+ * Solo lectura a propósito. Tenía además `recordConversationLabelChange`, que escribía desde el navegador y fallaba
+ * SIEMPRE: `authenticated` solo tiene SELECT sobre esa tabla (0 de 665 filas con event_source = 'dashboard',
+ * comprobado). Se quitó el 2026-12-01: el evento lo escribe el webhook de Chatwoot, y quién hizo el cambio queda en
+ * `organization_action_log`, escrito por chatwoot-proxy con la identidad del JWT.
+ */
 export const labelEventClient = {
     async fetchLabelEvents(): Promise<ConversationLabelEvent[]> {
         const { data, error } = await supabase
@@ -14,54 +20,6 @@ export const labelEventClient = {
 
         if (error) throw error;
         return (data || []) as ConversationLabelEvent[];
-    },
-
-    async recordConversationLabelChange(params: {
-        organizationId: string;
-        conversationId: number;
-        previousLabels: unknown;
-        nextLabels: unknown;
-        eventSource?: LabelEventSource;
-        occurredAt?: string;
-        rawPayload?: UnknownRecord;
-    }) {
-        const delta = getLabelDelta(params.previousLabels, params.nextLabels);
-        if (delta.added.length === 0 && delta.removed.length === 0) return null;
-
-        const occurredAt = params.occurredAt || new Date().toISOString();
-        const eventSource = params.eventSource || "dashboard";
-        const eventKey = [
-            eventSource,
-            params.organizationId,
-            params.conversationId,
-            occurredAt,
-            delta.previous.join("|"),
-            delta.next.join("|"),
-        ].join(":");
-
-        const row = {
-            organization_id: params.organizationId,
-            chatwoot_conversation_id: params.conversationId,
-            previous_labels: delta.previous,
-            next_labels: delta.next,
-            added_labels: delta.added,
-            removed_labels: delta.removed,
-            event_source: eventSource,
-            occurred_at: occurredAt,
-            detected_at: new Date().toISOString(),
-            raw_payload: params.rawPayload || {},
-            event_key: eventKey,
-        };
-
-        const { data, error } = await supabase
-            .schema("cw")
-            .from(CW_DATA_PLANE.labelEvents)
-            .upsert(row as never, { onConflict: "organization_id,event_key", ignoreDuplicates: true })
-            .select()
-            .maybeSingle();
-
-        if (error) throw error;
-        return data;
     },
 };
 

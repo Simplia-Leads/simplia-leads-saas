@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { config } from '../config';
-import { getAdminViewHeaders } from './adminViewContext';
+import { getActingForHeaders, getAdminViewHeaders } from './adminViewContext';
 
 // RECONNECTED - Supabase for the new project
 
@@ -85,7 +85,13 @@ const getTabId = (): string => {
 // every existing header (Authorization included). Always go through the
 // `Headers` constructor, which accepts any valid HeadersInit shape.
 const fetchWithAdminViewHeaders: typeof fetch = (input, init) => {
-  const adminHeaders = shouldAttachAdminViewHeaders(input) ? getAdminViewHeaders() : {};
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  // `x-acting-for-user` (a nombre de qué miembro registra Simplia) va SOLO a los destinos que lo esperan y lo
+  // admiten en su CORS (`ACTING_FOR_EDGE_FUNCTIONS`); a cualquier otra función le rompería el preflight.
+  const adminHeaders = {
+    ...(shouldAttachAdminViewHeaders(input) ? getAdminViewHeaders() : {}),
+    ...getActingForHeaders(url),
+  };
   if (Object.keys(adminHeaders).length === 0) return fetch(input, init);
 
   const mergedHeaders = new Headers(init?.headers);

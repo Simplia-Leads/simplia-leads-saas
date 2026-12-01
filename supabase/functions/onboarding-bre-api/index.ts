@@ -49,6 +49,8 @@ import {
     type LeadPaymentPromptSettings,
 } from "../_shared/lead-payments-prompt-block.ts";
 import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
+import { ACTING_FOR_HEADER, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
+import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 
 /**
@@ -79,7 +81,8 @@ const buildQualifyingConfirmationLines = (
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-bre-worker-secret, x-admin-view-account, x-admin-view-organization",
+    // x-acting-for-user: Simplia en «Entrar como administrador» registra a nombre de un miembro (2026-12-01).
+    "Access-Control-Allow-Headers": `authorization, x-client-info, apikey, content-type, x-bre-worker-secret, x-admin-view-account, x-admin-view-organization, ${ACTING_FOR_HEADER}`,
 };
 
 const dynamicFieldKeys = new Set([
@@ -6859,13 +6862,62 @@ serve(async (req) => {
                 .maybeSingle();
             if (mappingError) throw mappingError;
             assert(mapping?.bre_project_id, "No se encontró el proyecto del asistente para esta organización.", 404);
+
+            // A nombre de quién queda (fase 2 del rediseño, 2026-12-01): Simplia mirando el negocio registra a
+            // nombre de un miembro activo; sin elegirlo, 409. Mismo criterio que chatwoot-proxy (_shared/lead-actor.ts).
+            const actingForHeader = req.headers.get(ACTING_FOR_HEADER);
+            const actingFor = parseActingForHeader(actingForHeader);
+            let actingForIsActiveMember = false;
+            if (actingFor) {
+                const { data: member, error: memberError } = await admin.from("organization_members")
+                    .select("user_id")
+                    .eq("organization_id", activeOrganizationId)
+                    .eq("user_id", actingFor)
+                    .eq("status", "active")
+                    .maybeSingle();
+                if (memberError) throw memberError;
+                actingForIsActiveMember = Boolean(member);
+            }
+            const actor = decideLeadActor({
+                realUserId: user.id,
+                isPlatformAdmin: role === "platform_admin",
+                viewingAs: isAdminViewingAs,
+                actingForHeader,
+                actingForIsActiveMember,
+                isLeadWrite: true,
+            });
+            if (!actor.ok) {
+                return json({ error: actor.error, code: actor.status === 409 ? "acting_for_required" : "acting_for_invalid" }, actor.status);
+            }
+
             assertDb(await admin.from("lead_appointment_status_events").insert({
                 organization_id: activeOrganizationId,
                 bre_project_id: mapping.bre_project_id,
                 conversation_id: conversationId,
                 appointment_status: appointmentStatus,
-                created_by: user.id,
+                created_by: actor.creditedUserId,
+                recorded_by_user_id: actor.onBehalfOfUserId ? actor.actorUserId : null,
             }));
+
+            // Un lead sin asesor pasa a ser de quien lo marcó; nunca se le quita a otro asesor. No bloqueante.
+            const { error: claimError } = await admin.rpc("claim_lead_on_action", {
+                p_organization_id: activeOrganizationId,
+                p_conversation_id: conversationId,
+                p_user_id: actor.creditedUserId,
+            });
+            if (claimError) console.error("No se pudo asignar el lead a quien lo marcó (no bloqueante):", claimError.message);
+
+            await logOrgActionEvent(admin, {
+                organizationId: activeOrganizationId,
+                actorUserId: actor.actorUserId,
+                actorRole: role === "platform_admin" ? "platform_admin" : null,
+                source: "onboarding-bre-api",
+                action: appointmentStatus === "completed" ? "mark_appointment_completed" : "mark_appointment_no_show",
+                resourceType: "lead",
+                resourceId: conversationId,
+                onBehalfOfUserId: actor.onBehalfOfUserId,
+                newValue: { estado: appointmentStatus },
+            });
             return json({ success: true });
         }
 

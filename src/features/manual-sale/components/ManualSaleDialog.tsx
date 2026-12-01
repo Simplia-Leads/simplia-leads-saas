@@ -29,6 +29,7 @@ import { getGuayaquilDateString, getGuayaquilTimeString } from "@/lib/guayaquilT
 import { parseAmountValue } from "@/features/import/model/importNormalizers";
 import { useAuth } from "@/context/useAuth";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
+import { ensureActingForMember } from "@/hooks/useActingForMember";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
 import { validateManualSaleRow } from "../model/manualSaleValidation";
 import { ManualSaleBulkPanel } from "./ManualSaleBulkPanel";
@@ -50,7 +51,7 @@ interface ManualSaleDialogProps {
 }
 
 export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) {
-    const { user, organizationId, planTier } = useAuth();
+    const { user, organizationId, planTier, isAdminViewingAs } = useAuth();
     // «Responsable» vacío = quien la registra (decisión del dueño, 2026-12-01). Nulo si Simplia mira el negocio.
     const { currentMemberName } = useOrganizationMembers();
     const [open, setOpen] = useState(false);
@@ -100,6 +101,12 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
     };
 
     const handleExecuteSave = async () => {
+        // Simplia mirando el negocio registra a nombre de un miembro; la RPC también lo exige (fase 2, 2026-12-01).
+        try {
+            ensureActingForMember(isAdminViewingAs);
+        } catch {
+            return;
+        }
         setStep("saving");
         try {
             const amountParsed = parseAmountValue(values.monto_operacion);

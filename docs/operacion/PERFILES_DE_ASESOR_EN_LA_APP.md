@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.1 |
+| Versión | 1.2 |
 | Fecha | 2026-12-01 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-11-27: todos pueden cambiar de asesor y atender el lead de otro; el control es el registro, no el impedimento. El dueño escribe el nombre al invitar. El asesor gana Conversaciones. Toda acción sobre un lead queda registrada. 2026-12-01: Seguimiento es de todo el equipo (sin pastillas); «Leads para atender» pasa a Conversaciones; «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» ya no ofrece `cita_agendada` ni `seguimiento_humano` |
@@ -14,6 +14,7 @@
 |---|---|---|
 | 1.0 | 2026-11-27 | Pastillas de asesor, registro de quién hizo qué, nombres al invitar |
 | 1.1 | 2026-12-01 | Pastillas solo en Conversaciones; «Leads para atender» en Conversaciones; «Responsable» automático; etiquetas del sistema fuera de «Cambiar estado» |
+| 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 
 ## 1. Qué hace
 
@@ -61,10 +62,43 @@ Acciones que registra (`supabase/functions/chatwoot-proxy/leadActions.ts`):
 | Acción | Ruta de Chatwoot |
 |---|---|
 | Respondió a un lead | `POST /conversations/{id}/messages` |
-| Cambió la etapa | `POST /conversations/{id}/labels` |
+| Registró una cita (`schedule_human_appointment`) | `POST /conversations/{id}/labels` con `cita_agendada_humano` |
+| Registró una venta (`register_sale`) | `POST /conversations/{id}/labels` con `venta_exitosa` |
+| Cambió la etapa | `POST /conversations/{id}/labels` con cualquier otra |
 | Cambió el seguimiento manual | `PUT /contacts/{id}` con `custom_attributes.agente` |
 | Editó los datos del lead | `POST /conversations/{id}/custom_attributes` |
 | Editó el contacto | `PUT /contacts/{id}` |
+
+Fuera del proxy, con el mismo nombre en Actividad: **«Registró una venta manual»** (`record_manual_sale`, lo
+escribe la propia RPC `cw.save_manual_sale_v2`) y **«Marcó la cita como completada / que el cliente no se
+presentó»** (`mark_appointment_*`, `onboarding-bre-api`). Las escrituras de contacto llevan desde el navegador la
+conversación desde la que se hicieron (`leadConversationId`), así que también caen sobre un lead.
+
+## 3 bis. Dueño del lead y «a nombre de» (fase 2, 2026-12-01)
+
+- **El lead es del asesor asignado; si no tenía, pasa a ser de quien lo toca** (decisión del dueño). Cada
+  acción de arriba llama a `public.claim_lead_on_action`, que solo actúa si nadie lo tenía: crea la fila abierta
+  o le pone asesor a una abierta sin asesor (`assigned_by = 'claim'`). **Nunca le quita el lead a otro
+  asesor**: eso queda como `atendio_lead_ajeno`. En Actividad la fila dice `paso_a_ser_suyo`. Un *claim* cuenta
+  como carga abierta en el reparto hasta que el lead sale de la cola, igual que una asignación por derivación.
+- **Simplia con «Entrar como administrador» no es del equipo.** Arriba, en la banda, elige «Registrar mis
+  cambios sobre leads a nombre de: [miembro]» (`ActingForMemberSelect`, guardado en memoria en
+  `adminViewContext`).
+  - **Cómo viaja:** el navegador manda `x-acting-for-user` **solo** a `chatwoot-proxy`, `onboarding-bre-api` y
+    `rpc/save_manual_sale_v2`. Otra función rechazaría el preflight de CORS; lo comprueba
+    `tests/features/actingForHeaderScope.test.mjs`.
+  - **Qué hace el servidor:** decide con `_shared/lead-actor.ts`. Sin miembro, una escritura sobre un lead da
+    **409**; un miembro inactivo o un encabezado enviado por quien no es Simplia, **403**. Las lecturas nunca se
+    bloquean. La RPC de venta manual hace lo mismo con `public.lead_acting_for_member`.
+  - **Qué se guarda:** a los dos. Quien pulsó va en `actor_user_id`, y el miembro en `on_behalf_of_user_id`, en
+    `lead_human_replies.user_id` (con quien pulsó en `recorded_by_user_id`) y en
+    `lead_appointment_status_events.created_by`. Actividad muestra «Simplia, en nombre de Paolo», y las métricas
+    cuentan al miembro.
+  - **En la pantalla:** el «Responsable» automático también usa ese nombre. Sin elegir, la app avisa antes de
+    intentar nada (`ensureActingForMember`).
+  - **Qué no lo pide:** campañas y configuración.
+- **La venta manual ya no confía en el navegador:** `cw.save_manual_sale_v2` usa `auth.uid()` (o el miembro
+  elegido), no el `p_user_id` que manda el cliente, y deja su fila en Actividad.
 
 **Nunca se guarda el contenido**: de una respuesta solo su longitud, y de una edición solo los
 NOMBRES de los campos. Es la regla de `organization_action_log` (nada crudo del cliente).
@@ -87,7 +121,8 @@ evento un instante después. Es la trampa que avisa `CLAUDE.md`: una política R
 letra muerta.
 
 **No se arregló dándole INSERT al navegador** —sería abrir un camino falsificable— sino registrando en
-el servidor. Lo que sí se añadió a esa tabla es `assigned_user_id_at_event`, que un trigger congela
+el servidor. El 2026-12-01 se borró esa escritura del navegador (`recordConversationLabelChange`): no aportaba
+nada y escondía un error en cada cambio de etapa. Lo que sí se añadió a esa tabla es `assigned_user_id_at_event`, que un trigger congela
 desde `lead_assignments`: el webhook no sabe quién actuó, pero la base sí sabe de quién era el lead.
 
 ## 4. Los nombres
@@ -122,8 +157,8 @@ fila de quien llama, y deja su fila en Actividad. Reglas completas del reparto:
     Vacío = quien registra.
   - El estándar (`DEFAULT_TAG_CONFIG`) **no** lo pide, y aun así se pone (`buildWorkflowFieldPayload`).
   - Un «Responsable» vacío nunca se envía como `""`, porque borraría el que el lead ya tenía.
-  - **Simplia en «Entrar como administrador» no es miembro**, así que no se pone ningún nombre. A nombre de qué
-    miembro registra Simplia es la fase 2 del plan (`PROJECT_STATUS.md`).
+  - **Simplia en «Entrar como administrador» no es miembro**: se pone el nombre del miembro que eligió en la
+    banda (§3 bis), nunca el de Simplia.
 - **«Cambiar estado» ya no ofrece `cita_agendada` ni `seguimiento_humano`** (`manualStageLabels`,
   `leadActionQueueModel.ts`). Las pone solo el sistema:
   - `cita_agendada`, los nodos de reserva del asistente; una persona usa `cita_agendada_humano`, que pide

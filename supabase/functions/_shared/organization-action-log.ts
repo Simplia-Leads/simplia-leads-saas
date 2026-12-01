@@ -34,6 +34,11 @@ export interface OrgActionLogInput {
     userAgent?: string | null;
     correlationId?: string | null;
     durationMs?: number;
+    /**
+     * El miembro a cuyo nombre actuó Simplia («Entrar como administrador»). `actorUserId` sigue siendo quien
+     * pulsó; Actividad lo muestra como «Simplia, en nombre de X» y las métricas acreditan a este (2026-12-01).
+     */
+    onBehalfOfUserId?: string | null;
 }
 
 export async function logOrgActionEvent(supabase: SupabaseClient, input: OrgActionLogInput): Promise<void> {
@@ -55,6 +60,7 @@ export async function logOrgActionEvent(supabase: SupabaseClient, input: OrgActi
             user_agent: input.userAgent ?? null,
             correlation_id: input.correlationId ?? null,
             duration_ms: input.durationMs ?? null,
+            on_behalf_of_user_id: input.onBehalfOfUserId ?? null,
         }));
         if (error) console.error("logOrgActionEvent: no se pudo insertar organization_action_log", error.message);
     } catch (error) {

@@ -56,6 +56,12 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     update_lead_attributes: 'Editó los datos de un lead',
     toggle_agent_handoff: 'Cambió el seguimiento manual de un lead',
     update_lead_contact: 'Editó el contacto de un lead',
+    // Acciones con nombre propio (fase 2 del rediseño, 2026-12-01): las que cuentan en Operación.
+    schedule_human_appointment: 'Registró una cita',
+    register_sale: 'Registró una venta',
+    record_manual_sale: 'Registró una venta manual',
+    mark_appointment_completed: 'Marcó la cita como completada',
+    mark_appointment_no_show: 'Marcó que el cliente no se presentó',
     // Reparto por asesor (2026-11-30).
     set_member_products: 'Cambió los productos de un asesor',
     set_member_lead_settings: 'Cambió cómo recibe leads un asesor',

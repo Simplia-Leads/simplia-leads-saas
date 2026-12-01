@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { chatwootService } from "@/services/ChatwootService";
+import { useAuth } from "@/context/useAuth";
+import { ensureActingForMember } from "@/hooks/useActingForMember";
 import type { ConversationMessage } from "@/domain/lead";
 import type { UnknownRecord } from "@/domain/common/types";
 import {
@@ -38,11 +40,14 @@ export const useLeadConversationActions = ({
     replaceMessages,
     applyLeadWorkflowUpdate,
 }: UseLeadConversationActionsParams) => {
+    const { isAdminViewingAs } = useAuth();
     const [sendingMessage, setSendingMessage] = useState(false);
     const [savingAgentHandoff, setSavingAgentHandoff] = useState(false);
 
     const sendMessage = async (lead: LeadLike | null, content: string) => {
         if (!lead) return;
+        // Simplia mirando el negocio responde a nombre de un miembro (fase 2, 2026-12-01).
+        ensureActingForMember(isAdminViewingAs);
 
         setSendingMessage(true);
         // Burbuja optimista: el vendedor ve su mensaje al instante en vez de

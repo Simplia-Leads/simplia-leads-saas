@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/useAuth';
+import { useActingForMember } from '@/hooks/useActingForMember';
 import {
     listOrganizationMemberNames,
     type OrganizationMemberName,
@@ -13,13 +14,15 @@ export const memberDisplayName = (member: OrganizationMemberName | null | undefi
  * Los nombres del equipo del negocio, y el de quien tiene la sesión abierta.
  *
  * `currentMemberName` es el «Responsable» por defecto de una cita o venta manual (decisión del dueño,
- * 2026-12-01: lo que uno registra cuenta para uno). Es `null` cuando Simplia mira un negocio con «Entrar como
- * administrador»: no es miembro, y poner su nombre atribuiría el trabajo a quien no lo hizo.
+ * 2026-12-01: lo que uno registra cuenta para uno). Con «Entrar como administrador» es el miembro que Simplia
+ * eligió en la banda (`useActingForMember`), nunca Simplia: no es del equipo. Sin elegir, `null`.
  *
  * Va por `organization_member_names` (security definer) porque la RLS de `user_profiles` es «solo yo».
  */
 export const useOrganizationMembers = () => {
     const { organizationId, user, isAdminViewingAs } = useAuth();
+    // Simplia mirando el negocio registra a nombre del miembro que eligió en la banda (fase 2, 2026-12-01).
+    const actingFor = useActingForMember();
     const query = useQuery({
         queryKey: ['organization-member-names', organizationId],
         queryFn: () => listOrganizationMemberNames(organizationId as string),
@@ -27,10 +30,13 @@ export const useOrganizationMembers = () => {
         staleTime: 5 * 60 * 1000,
     });
     const members = query.data ?? [];
+    // Sin `status` (base vieja) se asume activo: esconder a todo el equipo sería peor.
+    const activeMembers = members.filter((member) => !member.status || member.status === 'active');
     const me = isAdminViewingAs ? null : members.find((member) => member.userId === user?.id) ?? null;
     return {
         members,
-        currentMemberName: memberDisplayName(me),
+        activeMembers,
+        currentMemberName: isAdminViewingAs ? actingFor?.name ?? null : memberDisplayName(me),
         loading: query.isLoading,
     };
 };
