@@ -171,7 +171,7 @@ const DashboardLayout = () => {
                     onValueChange={(value) => {
                         const params = new URLSearchParams(window.location.search);
                         params.set('tab', value);
-                        // `view` (Leads para atender) es de Conversaciones: fuera de ahí no significa nada.
+                        // `view` (Leads por atender) es de Conversaciones: fuera de ahí no significa nada.
                         if (value !== 'chats') {
                             params.delete('conversation');
                             params.delete('view');

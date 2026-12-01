@@ -8,7 +8,7 @@
  * Reglas que no son obvias:
  * - **«Sin respuesta»** es una conversación cuyo último mensaje visible lo escribió el cliente. Una respuesta
  *   del asistente cuenta como respuesta: es lo que el cliente ve. Para «nadie del equipo le respondió» existe
- *   «Leads para atender».
+ *   «Leads por atender».
  * - **Etiquetas**, tres modos: «tiene alguna» (OR), «tiene todas» (AND) y «solo estas» (las etiquetas de la
  *   conversación son exactamente las elegidas, ni una más). Con ninguna etiqueta elegida, el filtro no aplica.
  * - **Campaña** sale de `campana`, después `utm_campaign` y después `origen`: el mismo orden que los reportes

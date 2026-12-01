@@ -170,7 +170,7 @@ export const AdvisorResponseTimeCard = ({
                         )}
                         <p className="mt-2 text-xs text-muted-foreground">
                             En cada caso le llega un correo al asesor asignado y al negocio, y el lead aparece en Conversaciones →
-                            Leads para atender. La lista sale de las preguntas que tienes publicadas en Asistente de Ventas.
+                            Leads por atender. La lista sale de las preguntas que tienes publicadas en Asistente de Ventas.
                         </p>
                     </CollapsibleContent>
                 </Collapsible>

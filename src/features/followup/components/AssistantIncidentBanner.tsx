@@ -34,7 +34,7 @@ export const AssistantIncidentBanner = () => {
                 {summary.message}
             </span>
             <Button asChild variant="outline" size="sm" className="shrink-0 bg-background">
-                {/* Esos clientes están en Conversaciones → Leads para atender desde el 2026-12-01. */}
+                {/* Esos clientes están en Conversaciones → Leads por atender desde el 2026-12-01. */}
                 <Link to={leadsToAttendHref()}>Ver esos clientes</Link>
             </Button>
         </div>

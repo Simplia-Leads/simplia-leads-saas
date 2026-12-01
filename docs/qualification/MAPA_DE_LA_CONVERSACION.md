@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Versión** | 1.4 |
-| **Fecha** | 2026-12-01 (1.4: «Leads para atender» pasa a Conversaciones, con asesor, prioridad y «Sin responder»; «Dónde se quedan» se oculta) |
+| **Fecha** | 2026-12-01 (1.4: «Leads por atender» pasa a Conversaciones, con asesor, prioridad y «Sin responder»; «Dónde se quedan» se oculta) |
 | **Alcance** | Todos los negocios, citas y reuniones. Motor de calificación y nodos directos de n8n |
 | **Dónde se comprueba** | `tests/conversation/matrix.test.mjs`, dentro de `npm run check`. Sin modelo y sin costo |
 | **Relacionado** | [Manual del asistente](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) · [Contrato conversacional](../qa/CONTRATO_CONVERSACIONAL.md) · `N8N_WORKFLOW.md` §79 |
@@ -150,11 +150,11 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 
 | Qué pasa | Qué recibe el cliente | Qué queda |
 |---|---|---|
-| OpenAI rechaza la petición (sin saldo, clave inválida) o responde vacío | «Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.» | Incidente `model_failed`, aviso en la app y motivo en «Leads para atender». Simplia recibe su alerta de siempre |
+| OpenAI rechaza la petición (sin saldo, clave inválida) o responde vacío | «Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.» | Incidente `model_failed`, aviso en la app y motivo en «Leads por atender». Simplia recibe su alerta de siempre |
 | La llamada a OpenAI ni siquiera responde | Lo mismo | Igual |
 | Falla el motor, la base de datos o un nodo de código, en cualquier paso antes de la primera respuesta | Lo mismo | Igual, y el incidente y la alerta dicen qué nodo falló |
 | No se puede descargar o transcribir un audio | «Disculpe, no pude escuchar su audio. ¿Me lo puede escribir, por favor?» | Incidente `audio_failed`, y lo demás igual |
-| Escribe fuera del horario configurado | «Gracias por escribirnos. En este momento estamos fuera de horario. Le responderemos a partir de mañana a las 09:00.» Una vez cada 12 horas por conversación | Incidente `out_of_hours` y motivo en «Leads para atender». Sin alerta: no es un fallo |
+| Escribe fuera del horario configurado | «Gracias por escribirnos. En este momento estamos fuera de horario. Le responderemos a partir de mañana a las 09:00.» Una vez cada 12 horas por conversación | Incidente `out_of_hours` y motivo en «Leads por atender». Sin alerta: no es un fallo |
 
 **Sin aviso de horario** con el asistente apagado (`bot_disabled`) o con una persona atendiendo (`agente`). Un negocio sin horario configurado nunca llega a esa rama. Si ningún día abre, dice «en cuanto estemos disponibles» en vez de inventar una hora.
 
@@ -182,13 +182,13 @@ Lo que el asistente recopila llega a la app. **No hay correos nuevos:** con much
 |---|---|---|
 | **Ficha del lead**, en la ventana de conversación de Conversaciones (las dos vistas), Seguimiento y Calidad | Qué le interesa, qué respondió, sus datos, qué falta y un botón para copiar todo. Si el negocio no usa el motor, no aparece | Quien ve esa pestaña |
 | **Recorrido**, en la misma ficha | Qué pasó y cuándo, desde el primer mensaje hasta la reserva o la cancelación | Igual |
-| **Leads para atender**, en Conversaciones (`/?tab=chats&view=atender`) | Quién necesita a una persona, por qué, desde cuándo, qué hacer, su prioridad, su asesor y si alguien del equipo ya le respondió | Todo el equipo. Arranca en «Mis leads» para el asesor y en «Todas» para quien administra; las pastillas cambian de asesor |
+| **Leads por atender**, en Conversaciones (`/?tab=chats&view=atender`) | Quién necesita a una persona, por qué, desde cuándo, qué hacer, su prioridad, su asesor y si alguien del equipo ya le respondió | Todo el equipo. Arranca en «Mis leads» para el asesor y en «Todas» para quien administra; las pastillas cambian de asesor |
 | **Dónde se quedan los leads** | Por pregunta, en 30 días: cuántos llegaron, cuántos no respondieron y cuántos pasaron a una persona. **Oculta desde el 2026-12-01** por decisión del dueño; el componente y sus RPC se conservan | Nadie, por ahora |
 | **Avisos en el editor de preguntas** | Una opción que pasa a una persona sin pedir datos, o una opción sin datos propios cuando las demás los tienen. No impiden guardar | Quien edita |
 | **Aviso en la app** | El asistente no pudo responder en las últimas 24 horas, y qué hacer | Administrador, salvo en prueba gratuita |
 | **Monitor diario** | Una pregunta donde 60 % o más se queda o deriva, con al menos 10 leads en 7 días | Simplia |
 
-**Qué aparece en «Leads para atender»:**
+**Qué aparece en «Leads por atender»:**
 
 | Motivo | Cuándo |
 |---|---|

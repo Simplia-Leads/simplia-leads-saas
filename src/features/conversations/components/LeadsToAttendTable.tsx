@@ -16,6 +16,7 @@ import {
     formatWaitingTime,
     hasLeadAttendFilters,
     leadAttendPriorityLevel,
+    leadAttendStatus,
     type LeadAttendPriorityLevel,
     type LeadAttendReason,
     type LeadToAttend,
@@ -31,6 +32,7 @@ const REASON_CLASS: Record<LeadAttendReason, string> = {
     data_missing: "border-amber-300 text-amber-700",
     postponed: "border-sky-300 text-sky-700",
     booked: "border-violet-300 text-violet-700",
+    assigned: "border-[#8F64F4] text-[#773AFB]",
 };
 
 const PRIORITY_CLASS: Record<LeadAttendPriorityLevel, string> = {
@@ -50,8 +52,10 @@ const WAITING_OPTIONS: Array<{ value: string; label: string; hours: number | nul
 
 type LeadsToAttendTableProps = {
     leads: LeadToAttend[];
-    /** La pastilla «Viendo los leads de…», compartida con el Listado. */
+    /** La pastilla «Viendo los leads de…» (solo administradores). Un asesor ya recibe solo lo suyo del servidor. */
     advisorFilter: string;
+    /** Administradores y Simplia: ven la columna de asesor y la bandeja de todos. */
+    seesEverything: boolean;
     loading: boolean;
     /** El nombre que ya conoce el dashboard, por si el lead todavía no lo dio al asistente. */
     resolveName: (lead: LeadToAttend) => string;
@@ -60,11 +64,14 @@ type LeadsToAttendTableProps = {
 };
 
 /**
- * Conversaciones → «Leads para atender» (2026-12-01): lo que el asistente le dejó al equipo, una fila por
- * CONVERSACIÓN (no por persona: «Ana Pérez» puede tener varias, por eso cada fila lleva su ID). Primero lo más
- * urgente. Cubre los últimos 30 días y no depende del rango de fechas del Listado, porque es una cola de trabajo.
+ * Conversaciones → «Leads por atender» (2026-12-01): la bandeja de cada asesor, una fila por CONVERSACIÓN (no por
+ * persona: «Ana Pérez» puede tener varias, por eso cada fila lleva su ID). Primero lo más urgente. Lo que dejó el
+ * asistente cubre los últimos 30 días; lo que le mandaron a un asesor se queda hasta que lo gestiona.
+ *
+ * Estado: «Sin responder» hasta que una persona le responde desde la app, y entonces «Activo». Sale de aquí al
+ * Historial de leads con una cita, una venta o «Enviar al historial» (los tres botones del diálogo).
  */
-export const LeadsToAttendTable = ({ leads, advisorFilter, loading, resolveName, onOpen, onRefresh }: LeadsToAttendTableProps) => {
+export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loading, resolveName, onOpen, onRefresh }: LeadsToAttendTableProps) => {
     const [filters, setFilters] = useState<LeadToAttendFilters>(EMPTY_LEAD_ATTEND_FILTERS);
     const [page, setPage] = useState(1);
 
@@ -81,6 +88,7 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, loading, resolveName,
     );
     const windowed = buildWindowedListState(filtered, page);
     const filtersActive = hasLeadAttendFilters(filters);
+    const columnCount = seesEverything ? 10 : 9;
 
     // Al cambiar un filtro o de asesor, la página 4 puede dejar de existir.
     useEffect(() => { setPage(1); }, [filters, advisorFilter]);
@@ -94,10 +102,10 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, loading, resolveName,
                 <ol className="mt-1 grid gap-1 sm:grid-cols-2 xl:grid-cols-4">
                     <li><span className="font-semibold text-[#773AFB]">1.</span> Abre <span className="font-medium text-[#071D4F]">Ver historial de conversación</span> y revisa qué pidió y sus datos.</li>
                     <li><span className="font-semibold text-[#773AFB]">2.</span> Activa <span className="font-medium text-[#071D4F]">Seguimiento manual</span>: el asistente deja de responder.</li>
-                    <li><span className="font-semibold text-[#773AFB]">3.</span> Respóndele y resuelve sus dudas ahí mismo.</li>
-                    <li><span className="font-semibold text-[#773AFB]">4.</span> Cambia el estado con <span className="font-medium text-[#071D4F]">Cambiar estado</span> (cita agendada, venta…).</li>
+                    <li><span className="font-semibold text-[#773AFB]">3.</span> Respóndele y resuelve sus dudas: el lead pasa a <span className="font-medium text-[#071D4F]">Activo</span>.</li>
+                    <li><span className="font-semibold text-[#773AFB]">4.</span> Al terminar: <span className="font-medium text-[#071D4F]">Cita agendada</span>, <span className="font-medium text-[#071D4F]">Venta exitosa</span> o <span className="font-medium text-[#071D4F]">Enviar al historial</span>.</li>
                 </ol>
-                <p className="mt-1 text-xs">Sale de esta lista cuando lo pasas a cita agendada o a venta. Lo que hagas queda registrado a tu nombre.</p>
+                <p className="mt-1 text-xs">Con cualquiera de esos tres sale de esta lista y pasa al Historial de leads. Lo que hagas queda registrado a tu nombre.</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -107,7 +115,7 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, loading, resolveName,
                         value={filters.search}
                         onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
                         placeholder="Buscar por nombre, contacto, producto o ID"
-                        aria-label="Buscar en los leads para atender"
+                        aria-label="Buscar en los leads por atender"
                         className="h-9 pl-9"
                     />
                 </div>
@@ -167,16 +175,16 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, loading, resolveName,
                     className={windowed.hasVerticalScroll ? "overflow-auto overscroll-contain" : "overflow-x-auto"}
                     style={windowed.hasVerticalScroll ? { maxHeight: `${WINDOWED_TABLE_MAX_HEIGHT_PX}px` } : undefined}
                 >
-                    <table className="w-full min-w-[1480px] border-collapse text-left text-sm">
+                    <table className="w-full min-w-[1400px] border-collapse text-left text-sm">
                         <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/80">
                             <tr className="border-b text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                                 <th className="px-6 py-4">Prioridad</th>
                                 <th className="px-6 py-4">Nombre del lead</th>
+                                <th className="px-6 py-4">Estado</th>
                                 <th className="px-6 py-4">Motivo</th>
                                 <th className="px-6 py-4">Qué hacer</th>
                                 <th className="px-6 py-4">Espera</th>
-                                <th className="px-6 py-4">Respuesta del equipo</th>
-                                <th className="px-6 py-4">Asesor</th>
+                                {seesEverything && <th className="px-6 py-4">Asesor</th>}
                                 <th className="px-6 py-4">Producto</th>
                                 <th className="px-6 py-4">Contacto</th>
                                 <th className="px-6 py-4">Historial de mensajes</th>
@@ -185,18 +193,21 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, loading, resolveName,
                         <tbody className="divide-y divide-border">
                             {windowed.visibleItems.length === 0 ? (
                                 <tr>
-                                    <td colSpan={10} className="px-6 py-16 text-center text-sm text-muted-foreground">
+                                    <td colSpan={columnCount} className="px-6 py-16 text-center text-sm text-muted-foreground">
                                         {loading
                                             ? "Cargando..."
                                             : filtersActive
                                                 ? "Ningún lead coincide con estos filtros."
-                                                : leads.length > 0
-                                                    ? "Este asesor no tiene leads esperando. Cambia de asesor arriba para ver los de otro."
-                                                    : "Ningún lead está esperando a una persona."}
+                                                : !seesEverything
+                                                    ? "No tienes leads por atender."
+                                                    : leads.length > 0
+                                                        ? "Este asesor no tiene leads por atender. Cambia de asesor arriba para ver los de otro."
+                                                        : "Ningún lead está esperando a una persona."}
                                     </td>
                                 </tr>
                             ) : windowed.visibleItems.map((lead) => {
                                 const level = leadAttendPriorityLevel(lead.priority);
+                                const status = leadAttendStatus(lead);
                                 return (
                                     <tr key={lead.conversationId} className="transition-colors hover:bg-muted/20">
                                         <td className="px-6 py-4">
@@ -207,6 +218,20 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, loading, resolveName,
                                             {/* Mismo formato que el Listado: así se distinguen dos conversaciones de la misma persona. */}
                                             <div className="font-mono text-[10px] text-muted-foreground">ID {lead.conversationId}</div>
                                         </td>
+                                        <td className="whitespace-nowrap px-6 py-4 text-xs">
+                                            {status === "Activo" ? (
+                                                <div>
+                                                    <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-[10px] font-bold text-emerald-700">Activo</Badge>
+                                                    {lead.lastHumanReplyAt && (
+                                                        <div className="mt-1 text-[10px] text-muted-foreground">
+                                                            Respondido {formatWaitingTime(lead.lastHumanReplyAt).toLowerCase()}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <Badge variant="outline" className="border-rose-300 bg-rose-50 text-[10px] font-bold text-rose-700">Sin responder</Badge>
+                                            )}
+                                        </td>
                                         <td className="px-6 py-4">
                                             <Badge variant="outline" className={`whitespace-nowrap text-[10px] font-bold ${REASON_CLASS[lead.reason]}`}>
                                                 {LEAD_ATTEND_REASON_LABEL[lead.reason]}
@@ -214,16 +239,11 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, loading, resolveName,
                                         </td>
                                         <td className="max-w-[280px] px-6 py-4 text-xs text-foreground">{describeLeadToAttend(lead)}</td>
                                         <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatWaitingTime(lead.waitingSince)}</td>
-                                        <td className="whitespace-nowrap px-6 py-4 text-xs">
-                                            {lead.lastHumanReplyAt ? (
-                                                <span className="text-emerald-700">Respondido {formatWaitingTime(lead.lastHumanReplyAt).toLowerCase()}</span>
-                                            ) : (
-                                                <span className="font-medium text-rose-700">Sin responder</span>
-                                            )}
-                                        </td>
-                                        <td className="px-6 py-4 text-xs">
-                                            {lead.assignedUserName || <span className="text-muted-foreground">Sin asignar</span>}
-                                        </td>
+                                        {seesEverything && (
+                                            <td className="px-6 py-4 text-xs">
+                                                {lead.assignedUserName || <span className="text-muted-foreground">Sin asignar</span>}
+                                            </td>
+                                        )}
                                         <td className="px-6 py-4 text-xs font-medium text-foreground">{lead.product || "-"}</td>
                                         <td className="break-words px-6 py-4 text-xs text-muted-foreground">{lead.contact || "-"}</td>
                                         <td className="px-6 py-4">

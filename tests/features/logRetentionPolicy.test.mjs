@@ -39,6 +39,9 @@ const NEVER_PURGED_BY_AGE = [
     // Bandeja de avisos al equipo (2026-11-30). `enqueue_lead_team_notice` lee sus filas recientes para no
     // repetir un aviso: purgarla por antigüedad reabriría ese límite y llenaría la bandeja del asesor.
     "public.lead_team_notices",
+    // Historial de leads (2026-12-01): cómo salió cada lead de «Leads por atender» y quién lo gestionó. Es lo único
+    // que alimenta esa vista; purgarla vaciaría el historial de cada asesor sin que nadie lo notara.
+    "public.lead_attend_outcomes",
     "cw.conversation_label_events_v2",
     "public.billing_notification_deliveries",
     "public.provider_webhook_events",

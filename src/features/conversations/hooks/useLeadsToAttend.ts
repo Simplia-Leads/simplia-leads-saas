@@ -4,14 +4,18 @@ import type { LeadToAttend } from "@/domain/lead/leadCard";
 import { leadCardClient } from "@/infrastructure/supabase/LeadCardClient";
 
 /**
- * «Leads para atender» (Conversaciones → Leads para atender): los leads que el asistente le dejó al equipo, con
- * su asesor. Desde el 2026-12-01 la base devuelve los de todo el negocio (`leads_to_attend`, migración
- * 20261201100000) y las pastillas de asesor filtran en la pantalla: es una vista, no un permiso.
+ * «Leads por atender» (Conversaciones → Leads por atender): la bandeja de cada asesor. Un administrador recibe la de
+ * todo el negocio y las pastillas filtran en la pantalla; un asesor recibe solo la suya, porque la recorta el
+ * servidor (`leads_to_attend`, migración 20261201150000).
+ *
+ * `loaded` dice si ya hubo al menos una carga: un enlace a una conversación espera a saber si el lead está en la
+ * bandeja del asesor antes de abrirlo.
  */
 export const useLeadsToAttend = () => {
     const { organizationId } = useAuth();
     const [leads, setLeads] = useState<LeadToAttend[]>([]);
     const [loading, setLoading] = useState(false);
+    const [loaded, setLoaded] = useState(false);
 
     const load = useCallback(async () => {
         if (!organizationId) {
@@ -26,6 +30,7 @@ export const useLeadsToAttend = () => {
             console.error("[useLeadsToAttend] No se pudo cargar la lista:", error);
         } finally {
             setLoading(false);
+            setLoaded(true);
         }
     }, [organizationId]);
 
@@ -33,5 +38,5 @@ export const useLeadsToAttend = () => {
         void load();
     }, [load]);
 
-    return { leads, loading, reload: load };
+    return { leads, loading, loaded, reload: load };
 };

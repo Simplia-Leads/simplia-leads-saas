@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 2.0 |
-| **Fecha** | 2026-11-30 |
+| **Versión** | 2.1 |
+| **Fecha** | 2026-12-01 |
 | **Estado** | Código y pruebas listos. Falta la prueba de punta a punta en vivo con asesores reales. |
 | **Alcance** | Ajustes → Equipo, Ajustes → Notificaciones, Seguimiento, `assign_lead_to_advisor`, `qualification-handoff-dispatcher`, `qualification-runtime-api`, workflows de citas y reuniones |
 | **Decisión del dueño** | 2026-11-30: configuración por asesor; productos exclusivos; el producto gana al turno; sin nadie en turno se reparte igual; el asesor se marca ausente él mismo; casilla «Enviar copia al negocio»; avisar solo lo crítico que hay que gestionar |
@@ -30,7 +30,7 @@ Sin fila = peso normal, disponible y sin turno: un negocio que nunca abre la pan
 | Ajuste | Qué hace |
 |---|---|
 | **Productos** | **Exclusivos.** Quien tiene productos recibe solo esos. Sin productos = **generalista**: recibe los leads sin producto o de un producto que nadie cubre. |
-| **Disponible / Ausente** | Ausente no recibe **nada** nuevo, ni como último recurso. Lo que ya tiene sigue siendo suyo. Lo cambia el dueño **o el propio asesor** desde Seguimiento (`set_my_lead_availability`). |
+| **Disponible / Ausente** | Ausente no recibe **nada** nuevo, ni como último recurso. Lo que ya tiene sigue siendo suyo. Lo cambia el dueño en Ajustes → Equipo **o el propio asesor** desde Conversaciones (`set_my_lead_availability`). |
 | **Peso** | «La mitad / Normal / El doble / El triple» (0.5 / 1 / 2 / 3). Solo cuenta entre asesores que reciben los mismos leads. La pantalla muestra «de cada 5 leads → Lukas 2 · Paolo 1 · Ana 2», calculado con el mismo espejo que el reparto, y dice que es una proporción **a la larga**. |
 | **Turno** | Semanal, por día, en el huso de la **agenda** del negocio (`bre.agenda_configs.timezone`), no el de `bre.service_hours` (en Test 3 son distintos). Sin turno = disponible a cualquier hora. Un turno de inicio mayor que su fin cruza la medianoche. |
 
@@ -112,7 +112,7 @@ Decisión del dueño: solo lo crítico que alguien tiene que gestionar.
 | «No pude confirmar la reserva… Un asesor revisará tu solicitud» | Sí | aviso `booking_failed` |
 | «Su mensaje quedó registrado y le responderemos por este mismo chat» (falló el modelo) | Sí | aviso `model_failed` |
 | «Un asesor le compartirá el enlace de la reunión antes de la hora» | **No** | informativo (decisión del dueño) |
-| «Le responderemos a partir de…» (fuera de horario) | **No** | informativo; queda en «Leads para atender» |
+| «Le responderemos a partir de…» (fuera de horario) | **No** | informativo; queda en «Leads por atender» |
 
 Los tres últimos «Sí» son **avisos al equipo**, no derivaciones: bandeja `public.lead_team_notices`, que
 asigna asesor y manda por SES **sin tocar etiquetas ni cobro**. Límite: uno por conversación y tipo cada 12 h, y
@@ -136,6 +136,16 @@ que un negocio que silenció el aviso igual tenga sus leads repartidos. Por esta
 una llamada externa en el camino del correo.
 
 No se duplican: `assign_lead_to_advisor` respeta la asignación abierta con asesor.
+
+**(c) A mano, desde el Listado de conversaciones** (2026-12-01): un administrador abre una conversación y la
+manda a un asesor con **«Enviar a un asesor»** (`public.assign_lead_to_member`, solo quien ve todo el negocio).
+Reabre la fila con `assigned_by = 'admin'` y `assigned_at = now()`, y el lead le aparece en «Leads por atender».
+
+**Cuándo se cierra la asignación.** Además de (a), se cierra cuando el lead **sale de «Leads por atender»**: Cita
+agendada, Venta exitosa o Enviar al historial (`public.close_lead_to_history`, que deja la salida en
+`lead_attend_outcomes`). Antes del 2026-12-01 una derivación **nunca** se cerraba: el asesor seguía contando como
+abiertos leads ya resueltos y el reparto le mandaba menos. Detalle en
+[`PERFILES_DE_ASESOR_EN_LA_APP.md`](./PERFILES_DE_ASESOR_EN_LA_APP.md) §1.
 
 ## 8. Al eliminar un asesor
 

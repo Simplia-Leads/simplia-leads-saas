@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
-import { describeLeadAction, type LeadActionDescriptor } from "./leadActions.ts";
+import { describeLeadAction, leadAttendOutcome, type LeadActionDescriptor } from "./leadActions.ts";
 import { ACTING_FOR_HEADER, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
 
 const corsHeaders = {
@@ -173,6 +173,21 @@ const auditLeadAction = async (
                 paso_a_ser_suyo: claimed,
             },
         });
+
+        // Una cita o una venta registrada por una persona saca al lead de «Leads por atender»: queda en el
+        // Historial de leads a nombre de quien lo registró, y su asignación se cierra (libera al asesor en el reparto).
+        const outcome = leadAttendOutcome(descriptor.action);
+        if (outcome && descriptor.conversationId) {
+            const { error: outcomeError } = await supabase.rpc("close_lead_to_history", {
+                p_organization_id: organizationId,
+                p_conversation_id: descriptor.conversationId,
+                p_outcome: outcome,
+                p_credited_user_id: actor.creditedUserId,
+                p_actor_user_id: actor.actorUserId,
+                ...(actor.onBehalfOfUserId ? { p_on_behalf_of_user_id: actor.onBehalfOfUserId } : {}),
+            });
+            if (outcomeError) console.error("No se pudo pasar el lead al historial (no bloqueante):", outcomeError.message);
+        }
     } catch (error) {
         console.error("No se pudo auditar la acción sobre el lead (no bloqueante):", errorMessage(error));
     }

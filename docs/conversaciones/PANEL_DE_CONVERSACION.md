@@ -29,7 +29,7 @@ Dentro del diálogo de historial de cualquier lead, en las **tres** pestañas qu
 
 | Pestaña | Cómo se abre | Componente |
 | --- | --- | --- |
-| Conversaciones | botón "Ver historial de conversación" en el Listado y en «Leads para atender» | `ConversationsLayer.tsx` |
+| Conversaciones | botón "Ver historial de conversación" en el Listado y en «Leads por atender» | `ConversationsLayer.tsx` |
 | Seguimiento | botón "Ver historial de conversación" en Cola de Trabajo Diaria y Citas Agendadas | `LeadMessageHistoryDialog.tsx` |
 | Calidad | botón "Ver historial de conversación" en la tabla de leads | `ScoringHistoryDialog.tsx` |
 
@@ -50,12 +50,12 @@ completo.
 
 ### Las dos vistas de Conversaciones y sus filtros (2026-12-01)
 
-Arriba de la tarjeta hay un segmento **«Listado de conversaciones | Leads para atender (N)»**. La vista vive
+Arriba de la tarjeta hay un segmento **«Listado de conversaciones | Leads por atender (N)»**. La vista vive
 en la URL (`?view=atender`, `src/shared/conversation/conversationsView.ts`) porque la abren el correo de
 derivación y el aviso de «el asistente falló». Se relee en cada navegación del router (`location.key`) y el
 segmento escribe con `replaceState`, igual que las pestañas del dashboard. `DashboardLayout` borra `view` al
 salir de Conversaciones. Las pastillas de asesor y «Disponible para recibir leads» se comparten entre las dos
-vistas. «Leads para atender» está documentada en
+vistas. «Leads por atender» está documentada en
 [`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md).
 
 **Un enlace con `view=atender` y una conversación fuera del rango de fechas** se abre igual, solo con el id, y
@@ -66,7 +66,7 @@ Sin `view=atender` se mantiene el aviso «todavía no está sincronizada».
 `src/domain/conversation/conversationListFilters.ts`; guarda `tests/domain/conversationListFilters.test.mjs`):
 
 - **Sin respuesta:** el último mensaje visible lo escribió el cliente. Una respuesta del asistente cuenta
-  como respuesta, porque es lo que ve el cliente; «nadie del equipo le respondió» está en «Leads para atender».
+  como respuesta, porque es lo que ve el cliente; «nadie del equipo le respondió» está en «Leads por atender».
 - **Etiquetas**, en tres modos:
   - «Tiene alguna» (O);
   - «Tiene todas» (Y; admite otras más);

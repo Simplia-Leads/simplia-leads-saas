@@ -3,10 +3,10 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.2 |
+| Versión | 1.3 |
 | Fecha | 2026-12-01 |
 | Estado | 🟢 Vigente |
-| Decisión del dueño | 2026-11-27: todos pueden cambiar de asesor y atender el lead de otro; el control es el registro, no el impedimento. El dueño escribe el nombre al invitar. El asesor gana Conversaciones. Toda acción sobre un lead queda registrada. 2026-12-01: Seguimiento es de todo el equipo (sin pastillas); «Leads para atender» pasa a Conversaciones; «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» ya no ofrece `cita_agendada` ni `seguimiento_humano` |
+| Decisión del dueño | 2026-12-01 (revierte la del 2026-11-27): el asesor **solo ve lo suyo** en Conversaciones —su bandeja «Leads por atender» y su «Historial de leads»—, sin el Listado ni los leads de otros asesores. El administrador ve todo y puede mandar un lead a un asesor. Un lead sale de la bandeja con Cita agendada, Venta exitosa o Enviar al historial. Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
 ### Control del documento
 
@@ -15,40 +15,51 @@
 | 1.0 | 2026-11-27 | Pastillas de asesor, registro de quién hizo qué, nombres al invitar |
 | 1.1 | 2026-12-01 | Pastillas solo en Conversaciones; «Leads para atender» en Conversaciones; «Responsable» automático; etiquetas del sistema fuera de «Cambiar estado» |
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
+| 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 
-## 1. Qué hace
+## 1. Qué ve cada quien en Conversaciones
 
-En **Conversaciones** hay una fila de pastillas: **«Mis leads | Lukas | Paolo | Sin asignar | Todas»**. Se
-arma con los asesores que de verdad existen en el equipo, no con una lista fija, y la comparten sus dos vistas:
-el **Listado de conversaciones** y **Leads para atender** (lo que el asistente le pasó al equipo, con su
-asesor; manual en [`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md)).
+| | Administrador (dueño, administrador del negocio, administrador del asistente, Simplia) | Asesor (`operator`) |
+|---|---|---|
+| **Listado de conversaciones** | Todas las del negocio. Al abrir una: **«Enviar a un asesor»** | No lo ve |
+| **Leads por atender** | La bandeja de todos o la de un asesor (pastillas **«Mis leads \| Lukas \| Paolo \| Sin asignar \| Todas»**) | Solo la suya, sin pastillas |
+| **Historial de leads** | Lo de todos o lo de un asesor, en las fechas del dashboard | Solo lo que gestionó él |
 
-- Un **asesor** entra y cae en **sus** leads. Puede cambiar de pastilla y ver los de otro.
-- Un **dueño/administrador** entra en «Todas» y filtra a mano.
-- Con **0 asesores** las pastillas **no se pintan** y nada cambia.
+- **Leads por atender** es la bandeja de cada asesor: lo que el asistente le pasó (pidió una persona, se derivó,
+  faltan datos, no pudo responder; manual en [`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md))
+  y lo que un administrador le mandó con «Enviar a un asesor».
+- **Estado del lead:** **Sin responder** hasta que alguien le responde desde la app, y entonces **Activo**.
+- **Tres salidas, en el panel del diálogo** (`LeadAttendActionsPanel`):
+  - **Cita agendada** y **Venta exitosa**: los flujos de siempre, con sus datos;
+  - **Enviar al historial**: ya lo gestionó, sin cita ni venta.
+
+  Cualquiera de las tres lo saca de la bandeja, lo deja en el **Historial de leads** a nombre de quien lo registró
+  y **cierra su asignación**, lo que libera al asesor en el reparto. Si después vuelve a necesitar a alguien
+  (otra derivación, o un administrador se lo manda a alguien), reaparece en la bandeja.
+- **Asesores en el equipo:** las pastillas se arman con los que de verdad existen. Con 0 asesores no se pintan.
+- **Enlace de un lead ajeno:** a un asesor no se le abre (`?conversation=`); se le avisa que lo atiende otro.
 
 **Seguimiento no lleva pastillas** (decisión del dueño, 2026-12-01): la Cola de Trabajo Diaria y las Citas
-Agendadas no se le asignan a nadie, cualquiera del equipo puede tomar un lead de ahí. Mezclar en esa pantalla
-el trabajo de todos con el de cada asesor hacía que un filtro escondiera filas que no debía esconder.
+Agendadas no se le asignan a nadie, cualquiera del equipo puede tomar un lead de ahí.
 
-## 2. Es un filtro, no un muro — y hay que decirlo
+## 2. Dónde se impone, y su límite
 
-**Cambiar de asesor no esconde nada y no suplanta a nadie.** Lo que se haga sobre un lead ajeno se
-registra a nombre de quien lo hizo. Si el dueño cree que los asesores están aislados entre sí, se
-equivoca, y conviene que lo sepa.
+**«Leads por atender» e «Historial de leads» se recortan en el servidor**, no en la pantalla:
+- `public.leads_to_attend` y `public.lead_history` (migración `20261201150000`) devuelven todo el negocio solo a
+  quien `public.lead_attend_sees_everything()` reconoce: `service_role`, `platform_admin`, `company_owner`,
+  `company_admin` y `project_admin`. A cualquier otro le devuelven solo lo asignado a él (o lo que él gestionó).
+- Es la misma lista que `useQueueAssignments().seesEverything` en el frontend, y `leadHistoryScope.test.mjs` falla
+  si divergen.
+- `send_lead_to_history` deja a un asesor sacar solo sus propios leads, y `assign_lead_to_member` es solo de
+  administradores.
 
-Tampoco era un muro antes: `cw.conversations_current_v2` tiene **una sola política por organización**
-(`can_access_organization_data` → `is_organization_member`, ciega al rol), así que cualquier miembro
-activo ya podía leer todas las conversaciones del negocio por la API. Lo que había era un filtro de
-pantalla (`restrictToUserId`) que aparentaba un permiso.
+**El límite:** `cw.conversations_current_v2` tiene **una sola política por organización**
+(`can_access_organization_data` → `is_organization_member`, ciega al rol). Al asesor el Listado se le **oculta
+en la interfaz**, pero la base todavía le dejaría leer las conversaciones del negocio por la API. Cerrarlo es
+otra función: hacer que la RLS de `cw.*` conozca el rol y la asignación.
 
-**Lo que sí cambió de verdad en la base:** la lectura de `public.lead_assignments` pasó de «solo las
-mías» a «las de mi negocio» (migración `20261127100000`). Las **escrituras** siguen siendo exclusivas
-de `service_role`: un asesor no puede asignarse un lead.
-
-**Consecuencia que el dueño debe valorar:** lo que ahora es fácil es que un asesor mire las **ventas**
-de un compañero (`monto_operacion`, `responsable`, el panel de ventas). Si eso debe ser privado, es
-enmascarar columnas, otra función.
+**Escrituras de `lead_assignments`:** siguen siendo de `service_role` y de las funciones `security definer`
+(`claim_lead_on_action`, `assign_lead_to_member`, `close_lead_to_history`). Un asesor no puede asignarse un lead.
 
 ## 3. Quién hizo qué, y sobre el lead de quién
 
@@ -190,12 +201,16 @@ fila de quien llama, y deja su fila en Actividad. Reglas completas del reparto:
 | `src/shared/ui/dashboard/AdvisorSwitcher.tsx` | Las pastillas |
 | `src/hooks/useQueueAssignments.ts` | El mapa de asignaciones, los asesores y con quién arranca la vista |
 | `public.lead_assignment_advisors(uuid)` (mig. `20261127130000`) | Los asesores del equipo, no solo quien ya tiene un lead |
-| `public.leads_to_attend(uuid)` (mig. `20261201100000`) | «Leads para atender» de todo el negocio, con asesor, prioridad y última respuesta de una persona |
-| `src/features/conversations/components/LeadsToAttendTable.tsx` | La tabla de «Leads para atender» |
+| `src/shared/conversation/conversationsView.ts` | Las vistas de cada quien (`allowedConversationsViews`, `resolveConversationsView`) |
+| `public.leads_to_attend(uuid)` (mig. `20261201150000`) | «Leads por atender»: lo del motor más las asignaciones abiertas, sin lo que ya salió; al asesor solo lo suyo |
+| `public.lead_history(uuid, …)` y `public.lead_attend_outcomes` (mig. `20261201150000`) | «Historial de leads»: cómo salió cada lead y quién lo gestionó |
+| `public.send_lead_to_history`, `public.assign_lead_to_member`, `public.close_lead_to_history` | Enviar al historial, Enviar a un asesor, y la salida que deja `chatwoot-proxy` al registrar una cita o una venta |
+| `src/features/conversations/components/LeadsToAttendTable.tsx`, `LeadHistoryTable.tsx`, `LeadAttendActionsPanel.tsx` | La bandeja, el historial y el panel de estado del diálogo |
+| `tests/features/leadHistoryScope.test.mjs` | Guarda: el recorte por rol vive en el servidor, las salidas cierran la asignación, «a nombre de» se lee en cada RPC |
 | `src/hooks/useOrganizationMembers.ts` | Los nombres del equipo y el de quien registra («Responsable») |
 | `supabase/functions/chatwoot-proxy/leadActions.ts` | Qué acción sobre un lead es cada petición |
 | `tests/features/advisorScope.test.mjs` | Guarda: «Todas» nunca esconde un lead sin asignar, y el resumen no lleva datos del cliente |
-| `tests/features/leadsToAttendFilters.test.mjs` | Guarda: las pastillas filtran «Leads para atender» por el asesor asignado |
+| `tests/features/leadsToAttendFilters.test.mjs` | Guarda: las pastillas del administrador filtran «Leads por atender» por el asesor asignado |
 | `tests/features/followupModel.test.mjs` | Guarda: «Cambiar estado» sin etiquetas del sistema; «Responsable» opcional y automático |
 
 Los hooks viven en `src/hooks/` y no en una feature porque los consumen varias, y una feature no puede

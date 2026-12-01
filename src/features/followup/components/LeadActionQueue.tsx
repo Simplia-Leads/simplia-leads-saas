@@ -291,7 +291,7 @@ const LeadActionQueue = () => {
 
     // La Cola de Trabajo Diaria y Citas Agendadas son de TODO el equipo (decisión del dueño, 2026-12-01):
     // no se asignan a una persona, cualquiera puede tomar un lead de aquí. Por eso ya no hay pastillas de
-    // asesor ni filtro de producto; el reparto por asesor vive en Conversaciones → Leads para atender. Lo que
+    // asesor ni filtro de producto; el reparto por asesor vive en Conversaciones → Leads por atender. Lo que
     // cada uno haga queda registrado a su nombre.
     const followUpQueue = useMemo(() => {
         const queue = (data.operationalMetrics?.followUpQueue || []) as QueueLead[];

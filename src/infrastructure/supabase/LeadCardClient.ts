@@ -1,8 +1,11 @@
 import { supabase } from "@/lib/supabase";
+import { parseLeadHistoryOutcome } from "@/domain/lead/leadCard";
 import type {
     AssistantIncident,
+    LeadAssignedBy,
     LeadAttendReason,
     LeadCardRaw,
+    LeadHistoryEntry,
     LeadToAttend,
     QuestionDropoff,
     QuestionDropoffBucket,
@@ -23,7 +26,23 @@ type LeadToAttendRow = {
     assigned_user_id: string | null;
     assigned_user_name: string | null;
     last_human_reply_at: string | null;
+    assigned_by: string | null;
 };
+
+type LeadHistoryRow = {
+    conversation_id: string;
+    outcome: string;
+    outcome_at: string;
+    credited_user_id: string | null;
+    credited_user_name: string | null;
+    lead_name: string | null;
+    contact: string | null;
+    product: string | null;
+};
+
+const ASSIGNED_BY_VALUES: readonly LeadAssignedBy[] = ["auto", "admin", "transfer", "claim"];
+const parseAssignedBy = (value: string | null | undefined): LeadAssignedBy | null =>
+    ASSIGNED_BY_VALUES.find((item) => item === value) ?? null;
 
 type QuestionDropoffRow = {
     node_key: string;
@@ -74,6 +93,30 @@ export const leadCardClient = {
             assignedUserId: row.assigned_user_id ?? null,
             assignedUserName: row.assigned_user_name ?? null,
             lastHumanReplyAt: row.last_human_reply_at ?? null,
+            assignedBy: parseAssignedBy(row.assigned_by),
+        }));
+    },
+
+    /**
+     * El Historial de leads: lo que salió de «Leads por atender» (cita, venta o enviado al historial), la última
+     * salida de cada conversación. El servidor ya recorta a lo propio para un asesor (migración 20261201150000).
+     */
+    async listHistory(organizationId: string, range: { from?: Date | null; to?: Date | null } = {}): Promise<LeadHistoryEntry[]> {
+        const { data, error } = await supabase.rpc("lead_history", {
+            p_organization_id: organizationId,
+            ...(range.from ? { p_from: range.from.toISOString() } : {}),
+            ...(range.to ? { p_to: range.to.toISOString() } : {}),
+        });
+        if (error) throw error;
+        return ((data || []) as LeadHistoryRow[]).map((row) => ({
+            conversationId: row.conversation_id,
+            outcome: parseLeadHistoryOutcome(row.outcome),
+            outcomeAt: row.outcome_at,
+            creditedUserId: row.credited_user_id ?? null,
+            creditedUserName: row.credited_user_name ?? null,
+            leadName: row.lead_name ?? null,
+            contact: row.contact ?? null,
+            product: row.product ?? null,
         }));
     },
 

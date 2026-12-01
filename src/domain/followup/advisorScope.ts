@@ -2,11 +2,11 @@
  * De quién son los leads que estoy viendo. Puro: lo comparten la cola de Seguimiento y el listado de
  * Conversaciones, y una feature no puede importar de otra.
  *
- * **No es un permiso, es una vista.** Cualquier miembro del negocio puede cambiar de asesor y
- * atender un lead ajeno (decisión del dueño, 2026-11-27); lo que haga queda registrado a su nombre en
- * `organization_action_log`, estampado del lado del servidor en `chatwoot-proxy`. El acote por asesor
- * nunca fue una protección real: `cw.conversations_current_v2` tiene una sola política por
- * organización, así que cualquier miembro activo ya podía leer todas las conversaciones.
+ * **Esto es solo el filtro de pantalla de quien ve todo el negocio.** Las pastillas «Viendo los leads de…» las
+ * tienen los administradores y Simplia. Un asesor ve únicamente lo suyo (decisión del dueño, 2026-12-01, que
+ * revirtió la del 2026-11-27), y eso no lo decide esta función: lo recortan en el servidor `leads_to_attend` y
+ * `lead_history` (migración 20261201150000). Límite conocido: `cw.conversations_current_v2` tiene una sola política
+ * por organización, así que el Listado se le oculta al asesor en la interfaz, no en la base.
  */
 
 export const ADVISOR_SCOPE_ALL = "all";

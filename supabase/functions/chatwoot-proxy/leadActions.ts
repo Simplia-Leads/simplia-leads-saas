@@ -126,6 +126,16 @@ export const describeLeadAction = (
     return null;
 };
 
+/**
+ * Una cita o una venta registrada por una persona saca al lead de «Leads por atender» y lo pasa al «Historial de
+ * leads» (`public.close_lead_to_history`, 2026-12-01). También cierra su asignación: hasta entonces una derivación
+ * nunca se cerraba y el asesor seguía «cargado» en el reparto con leads ya resueltos.
+ */
+export type LeadAttendOutcome = "appointment" | "sale";
+
+export const leadAttendOutcome = (action: LeadActionName): LeadAttendOutcome | null =>
+    action === "schedule_human_appointment" ? "appointment" : action === "register_sale" ? "sale" : null;
+
 /** Lo que se muestra en Ajustes → Actividad. Sin esto la columna diría el nombre interno. */
 export const LEAD_ACTION_LABEL: Record<LeadActionName, string> = {
     reply_to_lead: "Respondió a un lead",

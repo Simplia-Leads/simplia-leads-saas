@@ -47,6 +47,32 @@ export const listOpenLeadAssignments = async (organizationId: string): Promise<L
     return rows;
 };
 
+/**
+ * «Enviar al historial»: el asesor ya gestionó el lead sin cita ni venta. Sale de «Leads por atender», queda en el
+ * Historial de leads a su nombre y su asignación se cierra (`public.send_lead_to_history`, que también lo registra
+ * en Actividad). Simplia en «Entrar como administrador» lo hace a nombre del miembro elegido (x-acting-for-user).
+ */
+export const sendLeadToHistory = async (organizationId: string, conversationId: string): Promise<void> => {
+    const { error } = await supabase.rpc('send_lead_to_history', {
+        p_organization_id: organizationId,
+        p_conversation_id: conversationId,
+    });
+    if (error) throw new Error(error.message);
+};
+
+/**
+ * Un administrador le manda un lead a un asesor desde el Listado de conversaciones: queda como responsable y el
+ * lead le aparece en «Leads por atender» (`public.assign_lead_to_member`, que reabre la asignación y la registra).
+ */
+export const assignLeadToMember = async (organizationId: string, conversationId: string, userId: string): Promise<void> => {
+    const { error } = await supabase.rpc('assign_lead_to_member', {
+        p_organization_id: organizationId,
+        p_conversation_id: conversationId,
+        p_user_id: userId,
+    });
+    if (error) throw new Error(error.message);
+};
+
 /** Un asesor del equipo para las pastillas «Viendo los leads de…». */
 export interface AssignmentAdvisor {
     userId: string;

@@ -49,7 +49,9 @@ export const ACTING_FOR_HEADER = 'x-acting-for-user';
  * `tests/features/actingForHeaderScope.test.mjs` lo comprueba. La REST de Supabase devuelve cualquier encabezado.
  */
 export const ACTING_FOR_EDGE_FUNCTIONS = ['chatwoot-proxy', 'onboarding-bre-api'] as const;
-export const ACTING_FOR_RPCS = ['save_manual_sale_v2'] as const;
+// Cada RPC de esta lista lee el encabezado con `public.lead_acting_for_member()` (lo comprueba
+// actingForHeaderScope.test.mjs). PostgREST admite cualquier encabezado en su CORS.
+export const ACTING_FOR_RPCS = ['save_manual_sale_v2', 'send_lead_to_history', 'assign_lead_to_member'] as const;
 
 const ACTING_FOR_URL_PATTERNS = [
     new RegExp(`/functions/v1/(${ACTING_FOR_EDGE_FUNCTIONS.join('|')})(/|$|\\?)`),

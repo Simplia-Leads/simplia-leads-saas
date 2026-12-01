@@ -6711,6 +6711,50 @@ export type Database = {
           },
         ]
       }
+      lead_attend_outcomes: {
+        Row: {
+          actor_user_id: string | null
+          assigned_user_id: string | null
+          conversation_id: string
+          created_at: string
+          credited_user_id: string | null
+          id: string
+          on_behalf_of_user_id: string | null
+          organization_id: string
+          outcome: string
+        }
+        Insert: {
+          actor_user_id?: string | null
+          assigned_user_id?: string | null
+          conversation_id: string
+          created_at?: string
+          credited_user_id?: string | null
+          id?: string
+          on_behalf_of_user_id?: string | null
+          organization_id: string
+          outcome: string
+        }
+        Update: {
+          actor_user_id?: string | null
+          assigned_user_id?: string | null
+          conversation_id?: string
+          created_at?: string
+          credited_user_id?: string | null
+          id?: string
+          on_behalf_of_user_id?: string | null
+          organization_id?: string
+          outcome?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_attend_outcomes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_file_deletion_queue: {
         Row: {
           deleted_at: string | null
@@ -12123,6 +12167,14 @@ export type Database = {
         }
         Returns: string
       }
+      assign_lead_to_member: {
+        Args: {
+          p_conversation_id: string
+          p_organization_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       authorize_qualification_booking: {
         Args: { p_request_id: string }
         Returns: Json
@@ -12582,6 +12634,17 @@ export type Database = {
         Args: { p_conversation_id: string; p_organization_id: string }
         Returns: number
       }
+      close_lead_to_history: {
+        Args: {
+          p_actor_user_id?: string
+          p_conversation_id: string
+          p_credited_user_id: string
+          p_on_behalf_of_user_id?: string
+          p_organization_id: string
+          p_outcome: string
+        }
+        Returns: string
+      }
       commit_qualification_turn: {
         Args: {
           p_action: string
@@ -12751,15 +12814,38 @@ export type Database = {
           user_id: string
         }[]
       }
+      lead_attend_sees_everything: {
+        Args: { p_organization_id: string }
+        Returns: boolean
+      }
       lead_card: {
         Args: { p_conversation_id: string; p_organization_id: string }
         Returns: Json
+      }
+      lead_history: {
+        Args: {
+          p_from?: string
+          p_limit?: number
+          p_organization_id: string
+          p_to?: string
+        }
+        Returns: {
+          contact: string
+          conversation_id: string
+          credited_user_id: string
+          credited_user_name: string
+          lead_name: string
+          outcome: string
+          outcome_at: string
+          product: string
+        }[]
       }
       leads_to_attend: {
         Args: { p_days?: number; p_limit?: number; p_organization_id: string }
         Returns: {
           appointment_date: string
           appointment_time: string
+          assigned_by: string
           assigned_user_id: string
           assigned_user_name: string
           contact: string
@@ -13064,6 +13150,10 @@ export type Database = {
         Returns: number
       }
       schedule_provider_status_cron: { Args: never; Returns: number }
+      send_lead_to_history: {
+        Args: { p_conversation_id: string; p_organization_id: string }
+        Returns: Json
+      }
       service_hours_open_at: {
         Args: { p_at?: string; p_project_id: string }
         Returns: boolean

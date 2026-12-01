@@ -51,7 +51,7 @@ se queda en una página que ya no existe y ve una lista vacía sobre datos que s
 |---|---|---|
 | Conversaciones | Listado de conversaciones | Todas las conversaciones del negocio |
 | Seguimiento | Cola de Trabajo Diaria, Citas Agendadas | Todos los leads en seguimiento humano |
-| Seguimiento | **Leads para atender** | 30 días de leads esperando a una persona |
+| Seguimiento | **Leads por atender** | 30 días de leads esperando a una persona |
 | Seguimiento | **Dónde se quedan los leads** y el detalle de cada número | Una fila por pregunta del árbol; el detalle, una por lead |
 | Calidad | Tabla de leads con score | Todos los leads del rango |
 | Tendencias | Detalle de series históricas | Una fila por día del rango (un año son 365) |

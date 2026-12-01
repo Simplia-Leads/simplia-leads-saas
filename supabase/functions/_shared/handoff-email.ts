@@ -22,7 +22,7 @@ const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
 /**
- * Los dos correos abren «Conversaciones → Leads para atender» con la conversación ya abierta: ahí vive el
+ * Los dos correos abren «Conversaciones → Leads por atender» con la conversación ya abierta: ahí vive el
  * trabajo del asesor desde el 2026-12-01. Es el mismo enlace que arma `leadsToAttendHref`
  * (`src/shared/conversation/conversationsView.ts`); `tests/features/conversationsView.test.mjs` los compara.
  */
@@ -56,10 +56,10 @@ export const buildHandoffEmail = (input: HandoffEmailInput) => {
             "Mientras nadie tome la conversación, el asistente le sigue respondiendo dudas generales, pero no agenda nada. Le recomendamos escribirle lo antes posible.",
             "<strong>Cómo continuar la conversación:</strong>",
             [
-                "1. Haga clic en el botón <strong>Ver datos del lead</strong>. Se abrirá SimpliaLeads en <strong>Conversaciones → Leads para atender</strong>, con la conversación abierta y su ficha a la derecha: lo que respondió, sus datos y lo que pasó.",
-                `2. Si no se abre sola, entre al Dashboard, vaya a la pestaña <strong>Conversaciones</strong> y elija <strong>Leads para atender</strong>. En el buscador escriba <strong>${esc(input.conversationId)}</strong> y haga clic en <strong>Ver historial de conversación</strong>.`,
+                "1. Haga clic en el botón <strong>Ver datos del lead</strong>. Se abrirá SimpliaLeads en <strong>Conversaciones → Leads por atender</strong>, con la conversación abierta y su ficha a la derecha: lo que respondió, sus datos y lo que pasó.",
+                `2. Si no se abre sola, entre al Dashboard, vaya a la pestaña <strong>Conversaciones</strong> y elija <strong>Leads por atender</strong>. En el buscador escriba <strong>${esc(input.conversationId)}</strong> y haga clic en <strong>Ver historial de conversación</strong>.`,
                 "3. Revise lo que pidió el cliente. En el panel de la derecha active la casilla <strong>Seguimiento manual</strong>: desde ese momento el asistente deja de responder y usted continúa la conversación escribiendo ahí mismo.",
-                "4. Resuelva sus dudas. Cuando termine, use <strong>Cambiar estado</strong> para dejarlo en la etapa que corresponda (por ejemplo, una cita agendada o una venta).",
+                "4. Resuelva sus dudas. Cuando termine, marque cómo salió: <strong>Cita agendada</strong>, <strong>Venta exitosa</strong> o <strong>Enviar al historial</strong>. Con cualquiera de los tres sale de su bandeja y queda en el Historial de leads.",
                 "5. Si quiere que el asistente vuelva a responder, desactive <strong>Seguimiento manual</strong>.",
             ].join("<br>"),
         ],
@@ -135,7 +135,7 @@ export const buildTeamNoticeEmail = (input: TeamNoticeEmailInput) => {
             `Hola, equipo de ${esc(business)}. ${esc(copy.lead)}`,
             details,
             `<strong>Qué hacer:</strong> ${esc(copy.action)}`,
-            "Haga clic en <strong>Abrir la conversación</strong>: SimpliaLeads se abre en <strong>Conversaciones → Leads para atender</strong>, en ese cliente, con su ficha a la derecha.",
+            "Haga clic en <strong>Abrir la conversación</strong>: SimpliaLeads se abre en <strong>Conversaciones → Leads por atender</strong>, en ese cliente, con su ficha a la derecha.",
         ],
         cta: { label: "Abrir la conversación", url: link },
         footnote: "Solo le avisamos de lo que necesita que alguien actúe. Puede cambiar quién lo recibe en Ajustes → Notificaciones.",

@@ -10,11 +10,12 @@ import {
 
 /**
  * Asignaciones abiertas (`lead_assignments`) y los asesores con nombre, para las pastillas «Viendo los leads
- * de…» de Conversaciones (Listado y Leads para atender).
+ * de…» de Conversaciones (Listado y Leads por atender).
  *
- * Con qué pastilla arranca cada quien: un asesor, en la suya; quien administra el negocio, en «Todos». Es una
- * vista, no un permiso: cualquiera puede cambiar de asesor. La Cola de Trabajo Diaria de Seguimiento ya no se
- * filtra por asesor (2026-12-01): es de todo el equipo.
+ * Las pastillas son solo de quien ve todo el negocio (`seesEverything`: administradores y Simplia), y arrancan en
+ * «Todos». Un asesor no las ve: solo tiene lo suyo, y eso lo recortan en el servidor `leads_to_attend` y
+ * `lead_history` (decisión del dueño, 2026-12-01, que revirtió la del 2026-11-27). La Cola de Trabajo Diaria de
+ * Seguimiento no se filtra por asesor: es de todo el equipo.
  *
  * El `platform_admin` en modo "ver como" cuenta como administrador: está mirando el negocio, no trabajando su
  * cola.
@@ -26,10 +27,8 @@ export const useQueueAssignments = () => {
 
     const seesEverything = isAdmin(role) || isAdminViewingAs || role === "project_admin";
     /**
-     * Con qué asesor arranca la vista. **No es un candado**: un asesor puede cambiar de pastilla y
-     * ver la cartera de otro (decisión del dueño, 2026-11-27), y lo que haga queda registrado a su
-     * nombre. Antes era `restrictToUserId` y lo encerraba en sus leads, aparentando un permiso que la
-     * base nunca tuvo: cualquier miembro activo ya podía leer todas las conversaciones.
+     * Con qué asesor arranca la vista: quien ve todo, en «Todos»; un asesor, en sí mismo. El asesor no tiene
+     * pastillas para cambiarlo y el servidor ya le devuelve solo lo suyo, así que su filtro coincide con lo que recibe.
      */
     const defaultAdvisorFilter = seesEverything ? "all" : (user?.id ?? "all");
 

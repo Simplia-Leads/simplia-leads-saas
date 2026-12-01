@@ -61,6 +61,9 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     record_manual_sale: "Registró una venta manual",
     mark_appointment_completed: "Marcó la cita como completada",
     mark_appointment_no_show: "Marcó que el cliente no se presentó",
+    // Conversaciones por rol e Historial de leads (2026-12-01, fase A).
+    send_lead_to_history: "Envió un lead al historial",
+    assign_lead_to_member: "Le mandó un lead a un asesor",
     // Reparto por asesor (2026-11-30).
     set_member_products: "Cambió los productos de un asesor",
     set_member_lead_settings: "Cambió cómo recibe leads un asesor",

@@ -189,10 +189,15 @@ export const buildLeadCard = (raw: LeadCardRaw): LeadCardView => {
     };
 };
 
-// --- Leads para atender ---------------------------------------------------------------------------
+// --- Leads por atender ---------------------------------------------------------------------------
 
 export type LeadAttendReason = "assistant_failed" | "asked_for_person" | "handed_off" | "data_complete" | "data_missing"
-    | "out_of_hours" | "postponed" | "booked";
+    | "out_of_hours" | "postponed" | "booked"
+    // Lo tiene un asesor y el motor no lo lista: se lo mandó un administrador, se lo traspasaron o lo tomó (2026-12-01).
+    | "assigned";
+
+/** Cómo llegó el lead al asesor (`lead_assignments.assigned_by`). */
+export type LeadAssignedBy = "auto" | "admin" | "transfer" | "claim";
 
 export interface LeadToAttend {
     conversationId: string;
@@ -214,7 +219,19 @@ export interface LeadToAttend {
      * (`lead_human_replies`). Nulo = nadie del equipo le ha respondido todavía.
      */
     lastHumanReplyAt: string | null;
+    /** Cómo llegó al asesor que lo tiene. Nulo = sin asesor. */
+    assignedBy?: LeadAssignedBy | null;
 }
+
+/**
+ * El estado del lead en la bandeja (decisión del dueño, 2026-12-01): «Sin responder» hasta que una persona le
+ * responde desde la app, y entonces «Activo». Los otros estados (cita, venta, enviado al historial) lo sacan de la
+ * bandeja y viven en el Historial de leads.
+ */
+export type LeadAttendStatus = "Sin responder" | "Activo";
+
+export const leadAttendStatus = (lead: Pick<LeadToAttend, "lastHumanReplyAt">): LeadAttendStatus =>
+    lead.lastHumanReplyAt ? "Activo" : "Sin responder";
 
 export type LeadAttendPriorityLevel = "Alta" | "Media" | "Baja";
 
@@ -234,6 +251,7 @@ export const LEAD_ATTEND_REASON_LABEL: Record<LeadAttendReason, string> = {
     out_of_hours: "Escribió fuera de horario",
     postponed: "Lo dejó para después",
     booked: "Agendó",
+    assigned: "Asignado a un asesor",
 };
 
 /** Lo que el asesor tiene que hacer con ese lead, en una frase. */
@@ -247,8 +265,42 @@ export const describeLeadToAttend = (lead: LeadToAttend): string => {
         case "data_missing": return `Le falta: ${lead.missingFields.join(", ") || "algún dato"}.`;
         case "postponed": return "Dijo que lo pensaría. Vale la pena un recordatorio.";
         case "booked": return `Reunión o cita el ${lead.appointmentDate}${lead.appointmentTime ? ` a las ${lead.appointmentTime.slice(0, 5)}` : ""}.`;
+        case "assigned":
+            if (!lead.assignedUserId) return "Nadie lo tiene: mándeselo a un asesor.";
+            switch (lead.assignedBy) {
+                case "admin": return "Un administrador se lo asignó: escríbale por el chat.";
+                case "transfer": return "Se lo traspasaron de otro asesor: revise la conversación y escríbale.";
+                case "claim": return "Lo tomó al atenderlo: siga con él.";
+                default: return "Le llegó por el reparto: escríbale por el chat.";
+            }
     }
 };
+
+// --- Historial de leads (2026-12-01) ------------------------------------------------------------------
+
+/** Cómo salió un lead de «Leads por atender» (`public.lead_attend_outcomes`). */
+export type LeadHistoryOutcome = "appointment" | "sale" | "sent_to_history";
+
+export const LEAD_HISTORY_OUTCOME_LABEL: Record<LeadHistoryOutcome, string> = {
+    appointment: "Cita agendada",
+    sale: "Venta exitosa",
+    sent_to_history: "Enviado al historial",
+};
+
+export interface LeadHistoryEntry {
+    conversationId: string;
+    outcome: LeadHistoryOutcome;
+    outcomeAt: string;
+    /** A quién se le cuenta (el asesor; si Simplia registró a su nombre, ese miembro). */
+    creditedUserId: string | null;
+    creditedUserName: string | null;
+    leadName: string | null;
+    contact: string | null;
+    product: string | null;
+}
+
+export const parseLeadHistoryOutcome = (value: unknown): LeadHistoryOutcome =>
+    value === "appointment" || value === "sale" ? value : "sent_to_history";
 
 /** «Hace 3 h», «hace 2 días». Para ver de un vistazo quién lleva más tiempo esperando. */
 export const formatWaitingTime = (since: string, now: number = Date.now()): string => {
@@ -292,7 +344,7 @@ export const summarizeAssistantIncidents = (incidents: AssistantIncident[]): Ass
     const solved = "Si ya lo resolviste, este aviso desaparece solo en 24 horas.";
     const advice = cause === "no_credit" ? `Tu cuenta de OpenAI se quedó sin saldo: recárgala para que vuelva a responder. ${solved}`
         : cause === "invalid_key" ? `Tu clave de OpenAI no es válida: revísala en Asistente de Ventas → Cuenta y objetivo. ${solved}`
-        : "Simplia ya recibió el aviso. Esos clientes están en Conversaciones → Leads para atender.";
+        : "Simplia ya recibió el aviso. Esos clientes están en Conversaciones → Leads por atender.";
     return { count, cause, message: `${subject} en las últimas 24 horas. ${advice}` };
 };
 
@@ -359,7 +411,7 @@ export interface QuestionDropoffLead {
     lastActivityAt: string;
 }
 
-// --- Filtros de «Leads para atender» ---------------------------------------------------------------
+// --- Filtros de «Leads por atender» ---------------------------------------------------------------
 
 /**
  * Por qué hace falta filtrar: la lista trae 30 días de leads y el mismo nombre aparece tantas veces como

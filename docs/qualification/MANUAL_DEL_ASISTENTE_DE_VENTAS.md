@@ -344,7 +344,7 @@ su zona horaria.
   El asistente es vendedor: nunca deja morir la conversación.
 
 - **Lo que recopila llega a la app (2026-11-05):** ficha del lead en cada ventana de conversación
-  y lista «Leads para atender» en Seguimiento. Sin correos nuevos: los dos que ya salen llevan
+  y lista «Leads por atender» en Seguimiento. Sin correos nuevos: los dos que ya salen llevan
   un botón «Ver datos del lead». Detalle en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 
 ## 9. Etiquetas
@@ -383,7 +383,7 @@ su zona horaria.
 Fuera del horario de Asistente de Ventas → Disponibilidad, n8n corta el flujo antes de
 llegar al modelo (`activation schedule`), pero el cliente ya no se queda sin respuesta
 (2026-11-05): recibe un aviso con la hora en que le responderán, una vez cada 12 horas
-por conversación, y el lead aparece en «Leads para atender» (`OUT_OF_HOURS_NOTICE`). No
+por conversación, y el lead aparece en «Leads por atender» (`OUT_OF_HOURS_NOTICE`). No
 hay aviso con el asistente apagado ni con una persona atendiendo. Al abrir, nadie le
 responde solo: el asistente sigue cuando el cliente vuelve a escribir, o lo atiende una
 persona. Qué pasa cuando falla el modelo o el audio está en el

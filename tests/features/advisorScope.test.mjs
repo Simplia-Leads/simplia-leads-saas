@@ -60,9 +60,9 @@ test("elegir a una persona deja solo sus leads", () => {
     assert.equal(isLeadInAdvisorScope(sinAsignar, LUKAS), false);
 });
 
-test("Lukas puede ver los leads de Paolo: es un filtro, no un candado", () => {
-    // El mismo predicado, sin ramas por rol. Antes `restrictToUserId` cortocircuitaba y esto era
-    // imposible por pantalla, aunque la base siempre lo permitió.
+test("el filtro de pantalla no tiene ramas por rol: el alcance del asesor lo pone el servidor", () => {
+    // Las pastillas son del administrador. Que un asesor vea solo lo suyo lo deciden `leads_to_attend` y
+    // `lead_history` en la base (2026-12-01; lo vigila leadHistoryScope.test.mjs), no este predicado.
     assert.equal(isLeadInAdvisorScope(dePaolo, PAOLO), true);
 });
 

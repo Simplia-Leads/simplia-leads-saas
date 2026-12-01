@@ -68,7 +68,7 @@ traspaso sí lo reinicia, y eso es correcto: el reloj del asesor nuevo empieza c
 
 Además separaba lo que respondió el asistente en una tercera cubeta. El dueño pidió una sola medida que se
 entienda: la del asesor desde que se le asigna, con el asistente dentro de «sin responder». La espera del cliente
-antes de que alguien tome el lead se ve hoy en la columna «Espera» de Conversaciones → Leads para atender.
+antes de que alguien tome el lead se ve hoy en la columna «Espera» de Conversaciones → Leads por atender.
 
 ## 4. Los casos que llegan a un asesor
 
@@ -87,7 +87,7 @@ antes de que alguien tome el lead se ve hoy en la columna «Espera» de Conversa
   - sin versión publicada, toda petición de una persona (`handoff_no_engine`).
 
 Cada caso coincide con un correo real del despachador al asesor y al negocio. «Fuera de horario» no está: no
-avisa por correo, solo aparece en Leads para atender. La prueba `tests/domain/handoffCases.test.mjs` recorre los
+avisa por correo, solo aparece en Leads por atender. La prueba `tests/domain/handoffCases.test.mjs` recorre los
 árboles reales de todos los negocios y falla si la lista menciona Chatwoot.
 
 ## 5. De dónde sale «quién respondió»

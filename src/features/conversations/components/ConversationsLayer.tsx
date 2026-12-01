@@ -3,17 +3,24 @@ import { useLocation } from 'react-router-dom';
 import { useQueueAssignments } from '@/hooks/useQueueAssignments';
 import { AdvisorSwitcher } from '@/shared/ui/dashboard/AdvisorSwitcher';
 import { ADVISOR_SCOPE_ALL, ADVISOR_SCOPE_UNASSIGNED, isLeadInAdvisorScope } from '@/domain/followup/advisorScope';
-import { RefreshCw, DollarSign, CalendarDays, AlertTriangle, UserCheck } from 'lucide-react';
+import { RefreshCw, DollarSign, CalendarDays, AlertTriangle, UserCheck, History } from 'lucide-react';
 import { useLeadsToAttend } from '@/features/conversations/hooks/useLeadsToAttend';
+import { useLeadHistory } from '@/features/conversations/hooks/useLeadHistory';
 import { LeadsToAttendTable } from '@/features/conversations/components/LeadsToAttendTable';
+import { LeadHistoryTable } from '@/features/conversations/components/LeadHistoryTable';
+import { LeadAttendActionsPanel } from '@/features/conversations/components/LeadAttendActionsPanel';
 import { MyAvailabilityToggle } from '@/features/conversations/components/MyAvailabilityToggle';
 import { ConversationListFilterBar } from '@/features/conversations/components/ConversationListFilterBar';
 import {
+    CONVERSATIONS_VIEW_LABEL,
     CONVERSATIONS_VIEW_PARAM,
-    parseConversationsView,
+    allowedConversationsViews,
+    resolveConversationsView,
     withConversationsView,
     type ConversationsView,
 } from '@/shared/conversation/conversationsView';
+import { assignLeadToMember, sendLeadToHistory } from '@/infrastructure/supabase/LeadAssignmentsClient';
+import { ensureActingForMember } from '@/hooks/useActingForMember';
 import {
     EMPTY_CONVERSATION_LIST_FILTERS,
     collectConversationFilterOptions,
@@ -22,7 +29,13 @@ import {
     type ConversationFilterSubject,
     type ConversationListFilters,
 } from '@/domain/conversation/conversationListFilters';
-import { EMPTY_LEAD_ATTEND_FILTERS, filterLeadsToAttend, type LeadToAttend } from '@/domain/lead/leadCard';
+import {
+    EMPTY_LEAD_ATTEND_FILTERS,
+    filterLeadsToAttend,
+    leadAttendStatus,
+    type LeadHistoryEntry,
+    type LeadToAttend,
+} from '@/domain/lead/leadCard';
 import { useOrganizationMembers } from '@/hooks/useOrganizationMembers';
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
@@ -135,25 +148,38 @@ const dayEndUnix = (date?: Date) => {
 const ConversationsLayer = () => {
     const location = useLocation();
     const { planTier, role, organizationId, isAdminViewingAs } = useAuth();
-    // De quién son los leads que se están viendo. Un asesor entra en los suyos y puede cambiar; lo
-    // que haga sobre un lead ajeno queda registrado a su nombre.
-    const { assignmentByConversation, advisorOptions, defaultAdvisorFilter, currentUserId } = useQueueAssignments();
+    // De quién son los leads que se están viendo (decisión del dueño, 2026-12-01). Quien administra el negocio ve
+    // todo y elige asesor con las pastillas; un asesor solo ve lo suyo, y eso lo recorta el servidor.
+    const {
+        assignmentByConversation,
+        advisorOptions,
+        defaultAdvisorFilter,
+        currentUserId,
+        seesEverything,
+        reload: reloadAssignments,
+    } = useQueueAssignments();
     const [advisorFilter, setAdvisorFilter] = useState(ADVISOR_SCOPE_ALL);
     useEffect(() => {
         setAdvisorFilter(defaultAdvisorFilter);
     }, [defaultAdvisorFilter]);
     // «Disponible para recibir leads» solo tiene sentido para quien entra en el reparto.
     const isRoutedAdvisor = Boolean(currentUserId) && advisorOptions.some((advisor) => advisor.userId === currentUserId);
+    const allowedViews = allowedConversationsViews(seesEverything);
 
-    // Las dos vistas de la pestaña (2026-12-01). Viven en la URL porque los correos de derivación abren
-    // directamente «Leads para atender» (`?view=atender`). Se relee en cada navegación del router
-    // (`location.key`) y NO al tocar el segmento, que escribe con `replaceState` igual que las pestañas.
-    const readViewFromUrl = () => parseConversationsView(new URLSearchParams(window.location.search).get(CONVERSATIONS_VIEW_PARAM));
+    // Las vistas de la pestaña (2026-12-01): Listado (solo administradores), Leads por atender e Historial de leads.
+    // Viven en la URL porque los correos de derivación abren directamente «Leads por atender» (`?view=atender`).
+    // Se relee en cada navegación del router (`location.key`) y NO al tocar el segmento, que escribe con
+    // `replaceState` igual que las pestañas. Un asesor que pide el Listado cae en su bandeja.
+    const readViewFromUrl = () => resolveConversationsView(
+        new URLSearchParams(window.location.search).get(CONVERSATIONS_VIEW_PARAM),
+        seesEverything,
+    );
     const [view, setView] = useState<ConversationsView>(readViewFromUrl);
     useEffect(() => {
         setView(readViewFromUrl());
-    }, [location.key, location.search]);
+    }, [location.key, location.search, seesEverything]);
     const changeView = (next: ConversationsView) => {
+        if (!allowedViews.includes(next)) return;
         const search = withConversationsView(window.location.search, next);
         window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
         setView(next);
@@ -190,6 +216,18 @@ const ConversationsLayer = () => {
         refetch: refetchContext,
         updateTagSettings,
     } = useDashboardContext();
+
+    // El Historial de leads usa el rango de fechas del dashboard y solo se pide con la vista abierta.
+    const leadHistory = useLeadHistory(
+        { startDate: globalFilters.startDate, endDate: globalFilters.endDate },
+        view === 'historial',
+    );
+    // Lo que se hizo con un lead cambia las tres vistas: la bandeja, el historial y de quién es cada lead.
+    const refreshLeadViews = useCallback(() => {
+        void leadsToAttend.reload();
+        void leadHistory.reload();
+        void reloadAssignments();
+    }, [leadsToAttend.reload, leadHistory.reload, reloadAssignments]);
 
     const { applyLeadWorkflowUpdate } = useLeadWorkflowUpdate({
         replaceConversation,
@@ -489,7 +527,7 @@ const ConversationsLayer = () => {
                 },
                 successMessage: `Estado cambiado a: ${newTag}`
             });
-            void leadsToAttend.reload();
+            refreshLeadViews();
 
             setIsTagDialogOpen(false);
             setIsTagConfirmOpen(false);
@@ -543,7 +581,8 @@ const ConversationsLayer = () => {
             const appointmentMeetingId = appointmentPayload.meeting_id || appointmentPayload.id || appointmentLead.id;
 
             closeAppointmentWorkflow(true);
-            void leadsToAttend.reload();
+            // La cita saca al lead de «Leads por atender» y lo pasa al Historial (chatwoot-proxy → close_lead_to_history).
+            refreshLeadViews();
             void sendMetaCapiWorkflowEvent({
                 eventKind: "appointment",
                 lead: appointmentLead,
@@ -602,7 +641,8 @@ const ConversationsLayer = () => {
             const operationMeetingId = salePayload.meeting_id || salePayload.id || operationLead.id;
 
             closeOperationWorkflow(true);
-            void leadsToAttend.reload();
+            // La venta saca al lead de «Leads por atender» y lo pasa al Historial (chatwoot-proxy → close_lead_to_history).
+            refreshLeadViews();
             void sendMetaCapiWorkflowEvent({
                 eventKind: "sale",
                 lead: operationLead,
@@ -668,7 +708,7 @@ const ConversationsLayer = () => {
     };
 
     /**
-     * Abre el historial de una conversación de «Leads para atender». Esa lista cubre 30 días y no depende del
+     * Abre el historial de una conversación de «Leads por atender» o del Historial. Esas listas no dependen del
      * rango de fechas del Listado, así que el lead puede no estar en la lista viva: entonces se abre solo con el
      * id, y el panel carga la ficha y los mensajes desde la base (como hacía la tarjeta en Seguimiento).
      */
@@ -687,6 +727,11 @@ const ConversationsLayer = () => {
         const known = conversationById.get(lead.conversationId);
         return lead.leadName || (known ? getLeadName(known) : `Conversación ${lead.conversationId}`);
     }, [conversationById]);
+    const openHistoryEntry = (entry: LeadHistoryEntry) => openConversationById(entry.conversationId, entry.leadName);
+    const resolveHistoryName = useCallback((entry: LeadHistoryEntry) => {
+        const known = conversationById.get(entry.conversationId);
+        return entry.leadName || (known ? getLeadName(known) : `Conversación ${entry.conversationId}`);
+    }, [conversationById]);
 
     // Notification links carry only a conversation id. Resolve it within the
     // authenticated organization's own snapshot before opening the dialog.
@@ -694,13 +739,21 @@ const ConversationsLayer = () => {
         const params = new URLSearchParams(window.location.search);
         const id = params.get('conversation');
         if (!id || !/^\d+$/.test(id) || !conversations.length) return;
+        // Hasta saber el rol no se sabe si esta persona puede abrir cualquier lead o solo los suyos.
+        if (!role) return;
+        // Un asesor solo abre lo de su bandeja (decisión del dueño, 2026-12-01): espera a que cargue para decidir.
+        if (!seesEverything && !leadsToAttend.loaded) return;
         const lead = conversationById.get(id);
-        // El correo de derivación abre «Leads para atender»: ese lead está en la cola de trabajo aunque quede
+        // El correo de derivación abre «Leads por atender»: ese lead está en la cola de trabajo aunque quede
         // fuera de las fechas del Listado, así que se abre igual (con su ficha desde la base).
-        const fromLeadsToAttend = parseConversationsView(params.get(CONVERSATIONS_VIEW_PARAM)) === 'atender';
+        const fromLeadsToAttend = params.get(CONVERSATIONS_VIEW_PARAM) === 'atender';
         params.delete('conversation');
         window.history.replaceState(null, '', `${window.location.pathname}?${params}${window.location.hash}`);
-        if (!lead && fromLeadsToAttend) {
+        if (!seesEverything && !leadsToAttend.leads.some((item) => item.conversationId === id)) {
+            toast.info(`La conversación #${id} no está en tus leads por atender: la atiende otro asesor o ya salió al historial.`);
+            return;
+        }
+        if (!lead && (fromLeadsToAttend || !seesEverything)) {
             openConversationById(id, null);
             return;
         }
@@ -714,47 +767,106 @@ const ConversationsLayer = () => {
         // estaba montada (antes solo dependía de `conversations`, así que entrar desde
         // Seguimiento sin recargar no abría nada). Un clic manual en otra pestaña no
         // pasa por el router, así que no vuelve a disparar esto.
-    }, [conversations, location.key, location.search]);
+    }, [conversations, location.key, location.search, role, seesEverything, leadsToAttend.loaded, leadsToAttend.leads]);
+
+    // --- Estado del lead y «Enviar a un asesor» (2026-12-01) -----------------------------------------------------
+    // El lead abierto, si está en «Leads por atender»: entonces se ofrecen su estado y las tres salidas al historial.
+    const viewingAttendEntry = useMemo(
+        () => (viewingConv ? leadsToAttend.leads.find((item) => item.conversationId === String(viewingConv.id)) ?? null : null),
+        [viewingConv, leadsToAttend.leads],
+    );
+    const viewingAdvisorId = viewingConv
+        ? viewingAttendEntry?.assignedUserId ?? assignmentByConversation.get(String(viewingConv.id))?.advisorUserId ?? null
+        : null;
+    const [savingLeadAction, setSavingLeadAction] = useState(false);
+
+    const handleSendToHistory = async () => {
+        if (!viewingConv || !organizationId) return;
+        try {
+            ensureActingForMember(isAdminViewingAs);
+        } catch {
+            return;
+        }
+        setSavingLeadAction(true);
+        try {
+            await sendLeadToHistory(organizationId, String(viewingConv.id));
+            toast.success('Lead enviado al historial');
+            setViewingConv(null);
+            refreshLeadViews();
+        } catch (sendError) {
+            console.error('Error sending lead to history:', sendError);
+            toast.error(sendError instanceof Error && sendError.message ? sendError.message : 'No se pudo enviar el lead al historial');
+        } finally {
+            setSavingLeadAction(false);
+        }
+    };
+
+    const handleAssignLead = async (userId: string) => {
+        if (!viewingConv || !organizationId) return;
+        setSavingLeadAction(true);
+        try {
+            await assignLeadToMember(organizationId, String(viewingConv.id), userId);
+            const advisorName = advisorOptions.find((advisor) => advisor.userId === userId)?.displayName ?? 'el asesor';
+            toast.success(`Lead enviado a ${advisorName}: ya aparece en sus leads por atender`);
+            refreshLeadViews();
+        } catch (assignError) {
+            console.error('Error assigning lead:', assignError);
+            toast.error(assignError instanceof Error && assignError.message ? assignError.message : 'No se pudo mandar el lead al asesor');
+        } finally {
+            setSavingLeadAction(false);
+        }
+    };
 
     return (
         <div className="space-y-6">
             <Card className="border-border bg-card">
                 <CardHeader className="pb-4 border-b space-y-4">
-                    {/* Las dos vistas de la pestaña. «Leads para atender» vivía en Seguimiento hasta el
-                        2026-12-01; se movió aquí porque es donde el asesor atiende, y es a donde lleva el correo. */}
-                    <div role="tablist" aria-label="Vista de Conversaciones" className="inline-flex w-fit rounded-xl border bg-muted/40 p-1">
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={view === 'listado'}
-                            onClick={() => changeView('listado')}
-                            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${view === 'listado' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-                        >
-                            <MessageSquare className="h-4 w-4" />
-                            Listado de conversaciones
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={view === 'atender'}
-                            onClick={() => changeView('atender')}
-                            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${view === 'atender' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-                        >
-                            <UserCheck className="h-4 w-4" />
-                            Leads para atender
-                            {leadsToAttendCount > 0 && <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">{leadsToAttendCount}</Badge>}
-                        </button>
+                    {/* Las vistas de cada quien (2026-12-01): el administrador tiene las tres; el asesor solo su
+                        bandeja y su historial. «Leads por atender» es a donde lleva el correo de derivación. */}
+                    <div role="tablist" aria-label="Vista de Conversaciones" className="flex w-fit max-w-full flex-wrap rounded-xl border bg-muted/40 p-1">
+                        {allowedViews.map((option) => {
+                            const Icon = option === 'listado' ? MessageSquare : option === 'atender' ? UserCheck : History;
+                            return (
+                                <button
+                                    key={option}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={view === option}
+                                    onClick={() => changeView(option)}
+                                    className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${view === option ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                                >
+                                    <Icon className="h-4 w-4" />
+                                    {CONVERSATIONS_VIEW_LABEL[option]}
+                                    {option === 'atender' && leadsToAttendCount > 0 && (
+                                        <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">{leadsToAttendCount}</Badge>
+                                    )}
+                                </button>
+                            );
+                        })}
                     </div>
 
                     {view === 'atender' ? (
                         <div className="space-y-1">
                             <CardTitle className="text-xl flex items-center gap-2">
                                 <UserCheck className="h-5 w-5 text-primary" />
-                                Leads para atender
+                                {CONVERSATIONS_VIEW_LABEL.atender}
                             </CardTitle>
                             <CardDescription>
-                                Lo que el asistente le pasó al equipo: pidió una persona, se derivó, faltan datos o el asistente
-                                no pudo responder. Primero lo más urgente; cubre los últimos 30 días, sin importar las fechas de arriba.
+                                {seesEverything
+                                    ? 'La bandeja de cada asesor: lo que el asistente le pasó al equipo (pidió una persona, se derivó, faltan datos, no pudo responder) y lo que un administrador le mandó. Primero lo más urgente.'
+                                    : 'Tu bandeja: los leads que te tocan. Primero lo más urgente; respóndeles y, al terminar, marca cómo salieron.'}
+                            </CardDescription>
+                        </div>
+                    ) : view === 'historial' ? (
+                        <div className="space-y-1">
+                            <CardTitle className="text-xl flex items-center gap-2">
+                                <History className="h-5 w-5 text-primary" />
+                                {CONVERSATIONS_VIEW_LABEL.historial}
+                            </CardTitle>
+                            <CardDescription>
+                                {seesEverything
+                                    ? 'Los leads que ya se gestionaron, en las fechas de arriba: con quién y cómo salieron.'
+                                    : 'Los leads que ya gestionaste, en las fechas de arriba.'}
                             </CardDescription>
                         </div>
                     ) : (
@@ -802,15 +914,18 @@ const ConversationsLayer = () => {
                     </div>
                     )}
 
-                    {/* De quién son los leads que se ven, en las dos vistas. Es una vista, no un permiso. */}
+                    {/* De quién son los leads que se ven: solo para quien ve todo el negocio. Un asesor ve lo suyo
+                        y nada más (decisión del dueño, 2026-12-01), y eso lo recorta el servidor. */}
                     <div className="flex flex-wrap items-center gap-3">
-                        <AdvisorSwitcher
-                            advisors={advisorOptions}
-                            value={advisorFilter}
-                            onChange={setAdvisorFilter}
-                            currentUserId={currentUserId}
-                            unassignedValue={ADVISOR_SCOPE_UNASSIGNED}
-                        />
+                        {seesEverything && (
+                            <AdvisorSwitcher
+                                advisors={advisorOptions}
+                                value={advisorFilter}
+                                onChange={setAdvisorFilter}
+                                currentUserId={currentUserId}
+                                unassignedValue={ADVISOR_SCOPE_UNASSIGNED}
+                            />
+                        )}
                         <MyAvailabilityToggle isAdvisor={isRoutedAdvisor} />
                     </div>
 
@@ -823,11 +938,22 @@ const ConversationsLayer = () => {
                     {view === 'atender' ? (
                         <LeadsToAttendTable
                             leads={leadsToAttend.leads}
-                            advisorFilter={advisorFilter}
+                            advisorFilter={seesEverything ? advisorFilter : ADVISOR_SCOPE_ALL}
+                            seesEverything={seesEverything}
                             loading={leadsToAttend.loading}
                             resolveName={resolveAttendName}
                             onOpen={openLeadToAttend}
                             onRefresh={() => void leadsToAttend.reload()}
+                        />
+                    ) : view === 'historial' ? (
+                        <LeadHistoryTable
+                            entries={leadHistory.entries}
+                            advisorFilter={seesEverything ? advisorFilter : ADVISOR_SCOPE_ALL}
+                            seesEverything={seesEverything}
+                            loading={leadHistory.loading}
+                            resolveName={resolveHistoryName}
+                            onOpen={openHistoryEntry}
+                            onRefresh={() => void leadHistory.reload()}
                         />
                     ) : loading ? (
                         <div className="flex flex-col items-center justify-center py-24 gap-4">
@@ -989,7 +1115,7 @@ const ConversationsLayer = () => {
                 onOpenChange={(open) => {
                     if (open) return;
                     setViewingConv(null);
-                    // Al cerrar, «Leads para atender» refleja lo que se hizo (respondido, cambio de estado).
+                    // Al cerrar, «Leads por atender» refleja lo que se hizo (respondido → Activo, cambio de estado).
                     if (view === 'atender') void leadsToAttend.reload();
                 }}
             >
@@ -1022,6 +1148,19 @@ const ConversationsLayer = () => {
 
                         <div className="flex w-full shrink-0 flex-col border-t sm:w-[420px] sm:border-l sm:border-t-0">
                             <ScrollArea className="min-h-0 flex-1">
+                                {viewingLead && (
+                                    <LeadAttendActionsPanel
+                                        attendStatus={viewingAttendEntry ? leadAttendStatus(viewingAttendEntry) : null}
+                                        seesEverything={seesEverything}
+                                        advisors={advisorOptions}
+                                        currentAdvisorId={viewingAdvisorId}
+                                        busy={savingLeadAction || isSavingAppointment || isSavingOperation}
+                                        onAppointment={() => openAppointmentDialog(viewingLead)}
+                                        onSale={() => openOperationDialog(viewingLead)}
+                                        onSendToHistory={handleSendToHistory}
+                                        onAssign={handleAssignLead}
+                                    />
+                                )}
                                 <LeadCardPanel card={leadCard.card} loading={leadCard.loading} />
                                 {viewingLead && (
                                     <ConversationComposer

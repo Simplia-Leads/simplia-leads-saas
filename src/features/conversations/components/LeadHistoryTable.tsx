@@ -1,0 +1,169 @@
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, MessageSquareText, RefreshCw, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { buildWindowedListState, WINDOWED_TABLE_MAX_HEIGHT_PX } from "@/lib/windowedList";
+import { TablePaginationControls } from "@/shared/ui/dashboard/TablePaginationControls";
+import { isLeadInAdvisorScope } from "@/domain/followup/advisorScope";
+import {
+    LEAD_HISTORY_OUTCOME_LABEL,
+    type LeadHistoryEntry,
+    type LeadHistoryOutcome,
+} from "@/domain/lead/leadCard";
+
+const OUTCOME_CLASS: Record<LeadHistoryOutcome, string> = {
+    appointment: "border-violet-300 bg-violet-50 text-violet-700",
+    sale: "border-emerald-300 bg-emerald-50 text-emerald-700",
+    sent_to_history: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
+};
+
+const formatOutcomeDate = (value: string): string => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+};
+
+type LeadHistoryTableProps = {
+    entries: LeadHistoryEntry[];
+    /** La pastilla «Viendo los leads de…» (solo administradores): filtra por quien lo gestionó. */
+    advisorFilter: string;
+    seesEverything: boolean;
+    loading: boolean;
+    /** El nombre que ya conoce el dashboard, por si el lead nunca se lo dio al asistente. */
+    resolveName: (entry: LeadHistoryEntry) => string;
+    onOpen: (entry: LeadHistoryEntry) => void;
+    onRefresh: () => void;
+};
+
+/**
+ * Conversaciones → «Historial de leads» (2026-12-01): lo que salió de «Leads por atender» con una cita, una venta o
+ * «Enviar al historial», la última salida de cada conversación, en el rango de fechas del dashboard. El asesor ve
+ * lo que gestionó él; el administrador, lo de todos o lo de un asesor. Si un lead vuelve a necesitar a alguien,
+ * reaparece en «Leads por atender» y su historial se conserva.
+ */
+export const LeadHistoryTable = ({ entries, advisorFilter, seesEverything, loading, resolveName, onOpen, onRefresh }: LeadHistoryTableProps) => {
+    const [search, setSearch] = useState("");
+    const [outcome, setOutcome] = useState<LeadHistoryOutcome | "all">("all");
+    const [page, setPage] = useState(1);
+
+    const filtered = useMemo(() => {
+        const needle = search.trim().toLowerCase().replace(/^#/, "");
+        return entries.filter((entry) => {
+            if (!isLeadInAdvisorScope({ advisorUserId: entry.creditedUserId, productValue: entry.product }, advisorFilter)) return false;
+            if (outcome !== "all" && entry.outcome !== outcome) return false;
+            if (!needle) return true;
+            // «115» y «ID 115» encuentran la conversación 115, igual que en las otras tablas.
+            const haystack = [resolveName(entry), entry.contact, entry.product, entry.creditedUserName, entry.conversationId, `id ${entry.conversationId}`]
+                .filter(Boolean).join(" ").toLowerCase();
+            return haystack.includes(needle);
+        });
+    }, [entries, advisorFilter, outcome, search, resolveName]);
+    const windowed = buildWindowedListState(filtered, page);
+    const columnCount = seesEverything ? 7 : 6;
+
+    useEffect(() => { setPage(1); }, [search, outcome, advisorFilter]);
+
+    return (
+        <div className="space-y-4">
+            <div className="rounded-xl border border-[#DFDDED] bg-[#F5F5F8] px-4 py-3 text-sm text-[#5F6F8C]">
+                <p className="font-semibold text-[#071D4F]">Leads ya gestionados</p>
+                <p className="mt-1 text-xs">
+                    Aquí llegan los leads que salieron de «Leads por atender» con <span className="font-medium text-[#071D4F]">Cita agendada</span>,{" "}
+                    <span className="font-medium text-[#071D4F]">Venta exitosa</span> o <span className="font-medium text-[#071D4F]">Enviar al historial</span>.
+                    Si el cliente vuelve a necesitar a alguien, aparece otra vez en «Leads por atender».
+                </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[220px] flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder="Buscar por nombre, contacto, producto o ID"
+                        aria-label="Buscar en el historial de leads"
+                        className="h-9 pl-9"
+                    />
+                </div>
+                <Select value={outcome} onValueChange={(value) => setOutcome(value as LeadHistoryOutcome | "all")}>
+                    <SelectTrigger className="h-9 w-52" aria-label="Filtrar por resultado">
+                        <SelectValue placeholder="Resultado" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">Todos los resultados</SelectItem>
+                        {(Object.keys(LEAD_HISTORY_OUTCOME_LABEL) as LeadHistoryOutcome[]).map((value) => (
+                            <SelectItem key={value} value={value}>{LEAD_HISTORY_OUTCOME_LABEL[value]}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Button type="button" variant="outline" size="icon" className="h-9 w-9" aria-label="Actualizar el historial" onClick={onRefresh} disabled={loading}>
+                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                </Button>
+            </div>
+
+            <div className="overflow-hidden rounded-xl border border-border bg-background shadow-sm">
+                <div
+                    className={windowed.hasVerticalScroll ? "overflow-auto overscroll-contain" : "overflow-x-auto"}
+                    style={windowed.hasVerticalScroll ? { maxHeight: `${WINDOWED_TABLE_MAX_HEIGHT_PX}px` } : undefined}
+                >
+                    <table className="w-full min-w-[1000px] border-collapse text-left text-sm">
+                        <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/80">
+                            <tr className="border-b text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                <th className="px-6 py-4">Nombre del lead</th>
+                                <th className="px-6 py-4">Resultado</th>
+                                <th className="px-6 py-4">Fecha</th>
+                                {seesEverything && <th className="px-6 py-4">Gestionado por</th>}
+                                <th className="px-6 py-4">Producto</th>
+                                <th className="px-6 py-4">Contacto</th>
+                                <th className="px-6 py-4">Historial de mensajes</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                            {windowed.visibleItems.length === 0 ? (
+                                <tr>
+                                    <td colSpan={columnCount} className="px-6 py-16 text-center text-sm text-muted-foreground">
+                                        {loading
+                                            ? "Cargando..."
+                                            : search.trim() || outcome !== "all"
+                                                ? "Ningún lead coincide con estos filtros."
+                                                : "Todavía no hay leads gestionados en estas fechas."}
+                                    </td>
+                                </tr>
+                            ) : windowed.visibleItems.map((entry) => (
+                                <tr key={entry.conversationId} className="transition-colors hover:bg-muted/20">
+                                    <td className="px-6 py-4">
+                                        <div className="font-semibold text-foreground">{resolveName(entry)}</div>
+                                        <div className="font-mono text-[10px] text-muted-foreground">ID {entry.conversationId}</div>
+                                    </td>
+                                    <td className="px-6 py-4">
+                                        <Badge variant="outline" className={`whitespace-nowrap text-[10px] font-bold ${OUTCOME_CLASS[entry.outcome]}`}>
+                                            {LEAD_HISTORY_OUTCOME_LABEL[entry.outcome]}
+                                        </Badge>
+                                    </td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatOutcomeDate(entry.outcomeAt)}</td>
+                                    {seesEverything && (
+                                        <td className="px-6 py-4 text-xs">{entry.creditedUserName || <span className="text-muted-foreground">-</span>}</td>
+                                    )}
+                                    <td className="px-6 py-4 text-xs font-medium text-foreground">{entry.product || "-"}</td>
+                                    <td className="break-words px-6 py-4 text-xs text-muted-foreground">{entry.contact || "-"}</td>
+                                    <td className="px-6 py-4">
+                                        <button
+                                            type="button"
+                                            onClick={() => onOpen(entry)}
+                                            className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
+                                        >
+                                            <MessageSquareText className="h-3.5 w-3.5" />
+                                            Ver historial de conversación
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                <TablePaginationControls pageState={windowed} onPageChange={setPage} />
+            </div>
+        </div>
+    );
+};
