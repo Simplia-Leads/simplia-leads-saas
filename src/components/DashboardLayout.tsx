@@ -171,7 +171,11 @@ const DashboardLayout = () => {
                     onValueChange={(value) => {
                         const params = new URLSearchParams(window.location.search);
                         params.set('tab', value);
-                        if (value !== 'chats') params.delete('conversation');
+                        // `view` (Leads para atender) es de Conversaciones: fuera de ahí no significa nada.
+                        if (value !== 'chats') {
+                            params.delete('conversation');
+                            params.delete('view');
+                        }
                         window.history.replaceState(null, '', `${window.location.pathname}?${params}${window.location.hash}`);
                         setActiveTab(value as TabId);
                     }}

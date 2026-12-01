@@ -2,6 +2,8 @@
  * La ficha y el recorrido de un lead (docs/qualification/MAPA_DE_LA_CONVERSACION.md, fase 3). Puro: recibe lo
  * que entrega `public.lead_card` y arma lo que se muestra, sin saber de Supabase ni de React.
  */
+// Ruta relativa a propósito: varios tests cargan este archivo con jiti sin el alias `@/`.
+import { ADVISOR_SCOPE_ALL, isLeadInAdvisorScope } from "../followup/advisorScope";
 
 export interface LeadCardRawQuestion {
     nodeKey: string;
@@ -195,6 +197,8 @@ export type LeadAttendReason = "assistant_failed" | "asked_for_person" | "handed
 export interface LeadToAttend {
     conversationId: string;
     reason: LeadAttendReason;
+    /** 0 = lo más urgente. Es el orden que ya devuelve `leads_to_attend` (migración 20261201100000). */
+    priority: number;
     waitingSince: string;
     product: string | null;
     leadName: string | null;
@@ -202,7 +206,24 @@ export interface LeadToAttend {
     missingFields: string[];
     appointmentDate: string | null;
     appointmentTime: string | null;
+    /** El asesor que tiene el lead (`lead_assignments`, fila abierta). Nulo = «Sin asignar». */
+    assignedUserId: string | null;
+    assignedUserName: string | null;
+    /**
+     * La última vez que una persona le respondió desde la app desde que el lead entró a la lista
+     * (`lead_human_replies`). Nulo = nadie del equipo le ha respondido todavía.
+     */
+    lastHumanReplyAt: string | null;
 }
+
+export type LeadAttendPriorityLevel = "Alta" | "Media" | "Baja";
+
+/**
+ * La prioridad en palabras. Alta: el cliente está esperando a alguien ahora (el asistente falló o pidió una
+ * persona). Media: hay que moverlo hoy (faltan datos, se derivó). Baja: puede esperar (fuera de horario, lo pospuso).
+ */
+export const leadAttendPriorityLevel = (priority: number): LeadAttendPriorityLevel =>
+    priority <= 1 ? "Alta" : priority <= 3 ? "Media" : "Baja";
 
 export const LEAD_ATTEND_REASON_LABEL: Record<LeadAttendReason, string> = {
     assistant_failed: "El asistente no pudo responder",
@@ -271,7 +292,7 @@ export const summarizeAssistantIncidents = (incidents: AssistantIncident[]): Ass
     const solved = "Si ya lo resolviste, este aviso desaparece solo en 24 horas.";
     const advice = cause === "no_credit" ? `Tu cuenta de OpenAI se quedó sin saldo: recárgala para que vuelva a responder. ${solved}`
         : cause === "invalid_key" ? `Tu clave de OpenAI no es válida: revísala en Asistente de Ventas → Cuenta y objetivo. ${solved}`
-        : "Simplia ya recibió el aviso. Esos clientes están en Seguimiento → Leads para atender.";
+        : "Simplia ya recibió el aviso. Esos clientes están en Conversaciones → Leads para atender.";
     return { count, cause, message: `${subject} en las últimas 24 horas. ${advice}` };
 };
 
@@ -352,12 +373,22 @@ export interface LeadToAttendFilters {
     reason: LeadAttendReason | "all";
     search: string;
     waitingAtLeastHours: number | null;
+    /**
+     * De quién son los leads que se ven: `all`, `__sin_asignar__` o el id de un asesor. Es la pastilla «Viendo los
+     * leads de…», no un filtro que el usuario «puso»: por eso `hasLeadAttendFilters` no lo cuenta.
+     */
+    advisor: string;
+    /** Solo los que nadie del equipo ha respondido desde que entraron a la lista (`lastHumanReplyAt` nulo). */
+    onlyUnanswered?: boolean;
 }
 
-export const EMPTY_LEAD_ATTEND_FILTERS: LeadToAttendFilters = { reason: "all", search: "", waitingAtLeastHours: null };
+export const EMPTY_LEAD_ATTEND_FILTERS: LeadToAttendFilters = {
+    reason: "all", search: "", waitingAtLeastHours: null, advisor: ADVISOR_SCOPE_ALL, onlyUnanswered: false,
+};
 
 export const hasLeadAttendFilters = (filters: LeadToAttendFilters): boolean =>
-    filters.reason !== "all" || filters.search.trim().length > 0 || filters.waitingAtLeastHours !== null;
+    filters.reason !== "all" || filters.search.trim().length > 0 || filters.waitingAtLeastHours !== null
+    || filters.onlyUnanswered === true;
 
 const matchesLeadAttendSearch = (lead: LeadToAttend, needle: string, displayName: string): boolean => {
     // «115» y «ID 115» tienen que encontrar la conversación 115, porque así se muestra en las tablas.
@@ -376,7 +407,12 @@ export const filterLeadsToAttend = (
 ): LeadToAttend[] => {
     const needle = filters.search.trim().toLowerCase().replace(/^#/, "");
     return leads.filter((lead) => {
+        if (!isLeadInAdvisorScope(
+            { advisorUserId: lead.assignedUserId ?? null, productValue: lead.product ?? null },
+            filters.advisor ?? ADVISOR_SCOPE_ALL,
+        )) return false;
         if (filters.reason !== "all" && lead.reason !== filters.reason) return false;
+        if (filters.onlyUnanswered && lead.lastHumanReplyAt) return false;
         if (filters.waitingAtLeastHours !== null) {
             const hours = (now - new Date(lead.waitingSince).getTime()) / 3_600_000;
             if (!(hours >= filters.waitingAtLeastHours)) return false;

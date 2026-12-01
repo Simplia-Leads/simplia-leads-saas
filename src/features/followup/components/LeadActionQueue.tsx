@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useMemo, useState, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import {
     Loader2,
@@ -68,28 +69,18 @@ import { toast } from "sonner";
 import {
     AppointmentFormValue,
     AttributeDefinition,
+    buildWorkflowFieldPayload,
     calculateSalesTotal,
-    filterQueueByAssignment,
     filterQueueBySearch,
     filterSalesRows,
-    UNASSIGNED_ADVISOR_FILTER,
     formatAppointmentFieldValue,
     getAppointmentFieldInitialValue,
-    serializeAppointmentFieldValue,
     validateAppointmentFieldValue,
 } from "@/features/followup/model/leadActionQueueModel";
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useAppointmentStatusEvent } from "@/features/followup/hooks/useAppointmentStatusEvent";
-// Vive en `src/hooks/` y no en la feature porque Conversaciones también lo consume, y una feature no
-// puede importar de otra (regla de capas de la FSD).
-import { useQueueAssignments } from "@/hooks/useQueueAssignments";
-import { useLeadsToAttend } from "@/features/followup/hooks/useLeadsToAttend";
-import { LeadsToAttendCard, QuestionDropoffCard } from "@/features/followup/components/LeadsToAttendCard";
-import { ResponseTimeCard, UnansweredLeadsCard } from "@/features/followup/components/ResponseTimeCards";
-import { AdvisorSwitcher } from "@/shared/ui/dashboard/AdvisorSwitcher";
-import { MyAvailabilityToggle } from "@/features/followup/components/MyAvailabilityToggle";
-import { useFollowupResponseMetrics } from "@/features/followup/hooks/useFollowupResponseMetrics";
-import type { LeadToAttend } from "@/domain/lead/leadCard";
+import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
+import { leadsToAttendHref } from "@/shared/conversation/conversationsView";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
 import { useLeadMessageHistory } from "@/features/followup/hooks/useLeadMessageHistory";
 import { useHumanFlowConfig } from "@/features/followup/hooks/useHumanFlowConfig";
@@ -158,6 +149,7 @@ const LeadActionQueue = () => {
         saveHumanConfig,
         hasHumanConfigChanges,
         mergedLabels,
+        manualLabels,
         configuredAppointmentFields,
         configuredSaleFields,
         humanFollowupQueueTags,
@@ -212,45 +204,10 @@ const LeadActionQueue = () => {
     const [newTag, setNewTag] = useState<string>("");
 
     const [followUpSearch, setFollowUpSearch] = useState("");
-    const [productFilter, setProductFilter] = useState("all");
-    const [advisorFilter, setAdvisorFilter] = useState("all");
-    const {
-        assignmentByConversation,
-        productOptions,
-        defaultAdvisorFilter,
-        currentUserId,
-        seesEverything,
-        advisorOptions,
-    } = useQueueAssignments();
     // Mismo criterio que en Conversaciones: registrar ventas es del negocio, no de quien atiende.
     const canManageLeadSales = isAdmin(role) || role === "project_admin" || isAdminViewingAs;
-    // El acote del asesor ya no es un candado: es con quién arranca la vista. Se aplica en cuanto se
-    // sabe quién es el usuario, y a partir de ahí manda el selector.
-    useEffect(() => {
-        setAdvisorFilter(defaultAdvisorFilter);
-    }, [defaultAdvisorFilter]);
-    const leadsToAttend = useLeadsToAttend(seesEverything);
-    // Los tiempos SÍ respetan el rango de fechas de arriba del módulo: son una medición, no una cola
-    // de trabajo (por eso «Leads para atender» lo ignora y estas dos tarjetas no).
-    const responseMetrics = useFollowupResponseMetrics(
-        seesEverything,
-        globalFilters.startDate ?? null,
-        globalFilters.endDate ?? null,
-        humanFollowupQueueTags,
-    );
-    // El lead puede estar fuera de las fechas filtradas: la ficha y el historial no dependen de ese filtro.
-    const knownLead = (conversationId: string) => conversations.find((item) => String(item.id) === conversationId);
-    const resolveAttendName = (lead: LeadToAttend) => {
-        const known = knownLead(lead.conversationId);
-        return lead.leadName || (known ? getLeadName(known) : `Conversación ${lead.conversationId}`);
-    };
-    // Abrir la ficha solo necesita el id de la conversación: si el dashboard ya conoce ese lead se usa su fila
-    // completa, y si no, basta con el id para que el panel cargue la ficha desde la base.
-    const openConversationById = (conversationId: string, leadName: string | null) => {
-        const known = knownLead(conversationId);
-        void openHistory((known ?? { id: Number(conversationId), name: leadName ?? undefined }) as QueueLead);
-    };
-    const openLeadToAttend = (lead: LeadToAttend) => openConversationById(lead.conversationId, lead.leadName);
+    // La cita o la venta cuentan para quien las registra (decisión del dueño, 2026-12-01).
+    const { currentMemberName } = useOrganizationMembers();
     const [scheduledSearch, setScheduledSearch] = useState("");
 
     const [operationLead, setOperationLead] = useState<QueueLead | null>(null);
@@ -334,47 +291,19 @@ const LeadActionQueue = () => {
         ];
     }, [getChannelName]);
 
-    // La Cola de Trabajo Diaria se filtra por asignación ANTES que por búsqueda:
-    // un asesor no debe poder llegar a un lead que no es suyo ni escribiendo su
-    // nombre en el buscador.
+    // La Cola de Trabajo Diaria y Citas Agendadas son de TODO el equipo (decisión del dueño, 2026-12-01):
+    // no se asignan a una persona, cualquiera puede tomar un lead de aquí. Por eso ya no hay pastillas de
+    // asesor ni filtro de producto; el reparto por asesor vive en Conversaciones → Leads para atender. Lo que
+    // cada uno haga queda registrado a su nombre.
     const followUpQueue = useMemo(() => {
         const queue = (data.operationalMetrics?.followUpQueue || []) as QueueLead[];
-        const assigned = filterQueueByAssignment(queue, {
-            assignmentByConversation,
-            productFilter,
-            advisorFilter,
-        });
-        return filterQueueBySearch(assigned, followUpSearch, getQueueSearchValues);
-    }, [
-        data, followUpSearch, getQueueSearchValues,
-        assignmentByConversation, productFilter, advisorFilter,
-    ]);
+        return filterQueueBySearch(queue, followUpSearch, getQueueSearchValues);
+    }, [data, followUpSearch, getQueueSearchValues]);
 
-    // Citas Agendadas se filtra igual que la cola diaria. Hasta 2026-11-27 recibía SOLO el buscador,
-    // así que un asesor veía —y podía marcar «Venta exitosa» en— las citas de todo el negocio sin
-    // quererlo. Ahora arranca en las suyas y puede cambiar de asesor como en el resto.
     const scheduledAppointmentsQueue = useMemo(() => {
         const queue = (data.operationalMetrics?.scheduledAppointmentsQueue || []) as QueueLead[];
-        const assigned = filterQueueByAssignment(queue, {
-            assignmentByConversation,
-            productFilter,
-            advisorFilter,
-        });
-        return filterQueueBySearch(assigned, scheduledSearch, getQueueSearchValues);
-    }, [
-        data, scheduledSearch, getQueueSearchValues,
-        assignmentByConversation, productFilter, advisorFilter,
-    ]);
-
-    // Si el producto seleccionado deja de estar en la cola (se resolvieron todos
-    // sus leads, o el negocio lo borro del catalogo), el filtro se queda
-    // apuntando a algo inexistente y la tabla sale vacia sin explicacion. Mismo
-    // auto-reset que usa la pestana de Calidad.
-    useEffect(() => {
-        if (productFilter !== "all" && !productOptions.includes(productFilter)) {
-            setProductFilter("all");
-        }
-    }, [productFilter, productOptions]);
+        return filterQueueBySearch(queue, scheduledSearch, getQueueSearchValues);
+    }, [data, scheduledSearch, getQueueSearchValues]);
 
     const handleQueueDateRangeChange = (range: DateRange | undefined) => {
         setGlobalFilters((prev) => ({ ...prev, startDate: range?.from, endDate: range?.to }));
@@ -443,7 +372,7 @@ const LeadActionQueue = () => {
         const attrs = getAttrs(lead);
         const nextValues = configuredAppointmentFields.reduce<Record<string, AppointmentFormValue>>((acc, field) => {
             const rawValue = attrs[field.key];
-            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue);
+            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue, currentMemberName);
             return acc;
         }, {});
 
@@ -483,12 +412,7 @@ const LeadActionQueue = () => {
         setIsSavingAppointment(true);
         setAppointmentModalStep("saving");
         try {
-            const appointmentPayload = Object.fromEntries(
-                configuredAppointmentFields.map((field) => [
-                    field.key,
-                    serializeAppointmentFieldValue(field, appointmentValues[field.key])
-                ])
-            );
+            const appointmentPayload = buildWorkflowFieldPayload(configuredAppointmentFields, appointmentValues, currentMemberName);
 
             await applyLeadWorkflowUpdate({
                 lead: appointmentLead,
@@ -536,7 +460,7 @@ const LeadActionQueue = () => {
                 field.key === "fecha_monto_operacion"
                     ? getLeadOperationDate(lead) || attrs[field.key] || getGuayaquilDateString()
                     : attrs[field.key];
-            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue);
+            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue, currentMemberName);
             return acc;
         }, {});
 
@@ -576,12 +500,7 @@ const LeadActionQueue = () => {
         setIsSavingOperation(true);
         setOperationModalStep("saving");
         try {
-            const salePayload = Object.fromEntries(
-                configuredSaleFields.map((field) => [
-                    field.key,
-                    serializeAppointmentFieldValue(field, operationValues[field.key])
-                ])
-            );
+            const salePayload = buildWorkflowFieldPayload(configuredSaleFields, operationValues, currentMemberName);
 
             await applyLeadWorkflowUpdate({
                 lead: operationLead,
@@ -710,38 +629,6 @@ const LeadActionQueue = () => {
                         value={{ from: globalFilters.startDate, to: globalFilters.endDate }}
                         onChange={handleQueueDateRangeChange}
                     />
-                    {/* De quién son los leads que estoy viendo. Es un filtro de vista: cambiar de
-                        asesor no esconde nada ni suplanta a nadie, y lo que se haga sobre un lead
-                        ajeno queda registrado a nombre propio. */}
-                    <AdvisorSwitcher
-                        advisors={advisorOptions}
-                        value={advisorFilter}
-                        onChange={setAdvisorFilter}
-                        currentUserId={currentUserId}
-                        unassignedValue={UNASSIGNED_ADVISOR_FILTER}
-                    />
-                    {/* Disponible / Ausente del propio asesor: solo para quien entra en el reparto. */}
-                    <MyAvailabilityToggle
-                        isAdvisor={Boolean(currentUserId) && advisorOptions.some((advisor) => advisor.userId === currentUserId)}
-                    />
-                    {/* El filtro por producto sigue siendo del administrador: un asesor cubre los
-                        suyos y un desplegable con un único valor posible solo estorba. El de asesor
-                        ya no es un `Select` sino las pastillas de abajo, que ve todo el mundo. */}
-                    {seesEverything ? (
-                        <>
-                            <Select value={productFilter} onValueChange={setProductFilter}>
-                                <SelectTrigger className="w-52">
-                                    <SelectValue placeholder="Producto" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">Todos los productos</SelectItem>
-                                    {productOptions.map((product) => (
-                                        <SelectItem key={product} value={product}>{product}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </>
-                    ) : null}
                 </div>
 
                 <div className="flex items-center gap-2 w-full lg:w-auto lg:ml-auto justify-end">
@@ -776,34 +663,27 @@ const LeadActionQueue = () => {
 
 
 
-            <LeadsToAttendCard
-                leads={leadsToAttend.leads}
-                loading={leadsToAttend.loading}
-                resolveName={resolveAttendName}
-                onOpen={openLeadToAttend}
-                onRefresh={() => void leadsToAttend.reload()}
-            />
-
-            {seesEverything && (
-                <div className="grid gap-6 xl:grid-cols-2">
-                    <ResponseTimeCard
-                        rows={responseMetrics.rows}
-                        loading={responseMetrics.loading}
-                        error={responseMetrics.error}
-                        onRefresh={() => void responseMetrics.reload()}
-                    />
-                    <UnansweredLeadsCard
-                        rows={responseMetrics.rows}
-                        loading={responseMetrics.loading}
-                        error={responseMetrics.error}
-                        onRefresh={() => void responseMetrics.reload()}
-                    />
-                </div>
-            )}
+            {/* Seguimiento es el trabajo de TODO el equipo; lo que el asistente le deja a cada asesor está en
+                Conversaciones → Leads para atender (decisión del dueño, 2026-12-01). */}
+            <div className="rounded-2xl border border-[#DFDDED] bg-card px-4 py-3 text-sm text-muted-foreground shadow-card">
+                <p>
+                    <span className="font-semibold text-foreground">La Cola de Trabajo Diaria y las Citas Agendadas son de todo el equipo.</span>{" "}
+                    Aquí llegan los leads que <span className="font-medium text-foreground">Campañas → Seguimiento automático</span> pasa
+                    a una persona y los que se importan desde Excel. Cualquiera del equipo puede tomarlos, y lo que haga queda registrado a
+                    su nombre.
+                </p>
+                <p className="mt-1">
+                    Los leads que el asistente le pasa a un asesor (pidió una persona, se derivó, el asistente falló…) están en{" "}
+                    {/* Link del router, no <a href>: una recarga perdería «Entrar como administrador». */}
+                    <Link to={leadsToAttendHref()} className="font-medium text-primary hover:underline">
+                        Conversaciones → Leads para atender
+                    </Link>.
+                </p>
+            </div>
 
             <FollowupQueueTable<QueueLead>
                 title="Cola de Trabajo Diaria"
-                description="Leads que entran al seguimiento humano y deben pasar a cita agendada humana."
+                description="Leads en seguimiento humano, para todo el equipo. De aquí pasan a cita agendada por una persona."
                 configuredTags={humanFollowupQueueTags}
                 leads={followUpQueue}
                 primaryActionLabel="Cita agendada"
@@ -837,8 +717,6 @@ const LeadActionQueue = () => {
                     onMarkNoShow: (lead) => { void markAppointmentStatus(lead.id, "no_show"); },
                 }}
             />
-
-            {seesEverything && <QuestionDropoffCard rows={leadsToAttend.dropoff} onOpenLead={openConversationById} />}
 
             <SalesReportPanel
                 salesCount={salesRows.length}
@@ -1071,7 +949,7 @@ const LeadActionQueue = () => {
                                     <SelectValue placeholder="Seleccionar estado..." />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {mergedLabels.map((label) => (
+                                    {manualLabels.map((label) => (
                                         <SelectItem key={`manual-label-${label}`} value={label}>
                                             {formatBusinessLabel(label)}
                                         </SelectItem>

@@ -6,6 +6,7 @@ import { useAuth } from "@/context/useAuth";
 import { canManageOrganization } from "@/domain/auth/permissions";
 import { summarizeAssistantIncidents } from "@/domain/lead/leadCard";
 import { leadCardClient } from "@/infrastructure/supabase/LeadCardClient";
+import { leadsToAttendHref } from "@/shared/conversation/conversationsView";
 
 /**
  * Aviso fijo cuando el asistente no pudo responder en las últimas 24 horas. El cliente ya recibió una disculpa, pero
@@ -33,7 +34,8 @@ export const AssistantIncidentBanner = () => {
                 {summary.message}
             </span>
             <Button asChild variant="outline" size="sm" className="shrink-0 bg-background">
-                <Link to="/?tab=followup">Ver esos clientes</Link>
+                {/* Esos clientes están en Conversaciones → Leads para atender desde el 2026-12-01. */}
+                <Link to={leadsToAttendHref()}>Ver esos clientes</Link>
             </Button>
         </div>
     );

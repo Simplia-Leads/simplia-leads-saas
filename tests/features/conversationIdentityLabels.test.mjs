@@ -276,9 +276,10 @@ test('el correo de derivación explica cómo encontrar la conversación y activa
         reason: 'Pidió hablar con una persona del equipo.',
         answers: [{ question: '¿Qué le gustaría proteger?', answer: 'Vehicular' }],
     });
-    assert.equal(email.link, 'https://leads.simpliaconsulting.com/?tab=chats&conversation=12');
+    // Desde 2026-12-01 abre «Leads para atender», donde vive el trabajo del asesor.
+    assert.equal(email.link, 'https://leads.simpliaconsulting.com/?tab=chats&view=atender&conversation=12');
     assert.match(email.subject, /Justin Gómez quiere hablar con una persona – Prodeseg Test \(conversación 12\)/);
-    for (const step of ['Conversaciones', 'escriba 12', 'Historial de mensajes', 'Ver historial', 'Seguimiento manual']) {
+    for (const step of ['Conversaciones', 'Leads para atender', 'escriba 12', 'Ver historial de conversación', 'Seguimiento manual', 'Cambiar estado']) {
         assert(email.text.includes(step), `falta el paso: ${step}`);
     }
     assert.match(email.text, /Vehicular/);

@@ -3,23 +3,32 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.0 |
-| Fecha | 2026-11-27 |
+| Versión | 1.1 |
+| Fecha | 2026-12-01 |
 | Estado | 🟢 Vigente |
-| Decisión del dueño | 2026-11-27: todos pueden cambiar de asesor y atender el lead de otro; el control es el registro, no el impedimento. El dueño escribe el nombre al invitar. El asesor gana Conversaciones. Toda acción sobre un lead queda registrada |
+| Decisión del dueño | 2026-11-27: todos pueden cambiar de asesor y atender el lead de otro; el control es el registro, no el impedimento. El dueño escribe el nombre al invitar. El asesor gana Conversaciones. Toda acción sobre un lead queda registrada. 2026-12-01: Seguimiento es de todo el equipo (sin pastillas); «Leads para atender» pasa a Conversaciones; «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» ya no ofrece `cita_agendada` ni `seguimiento_humano` |
+
+### Control del documento
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 1.0 | 2026-11-27 | Pastillas de asesor, registro de quién hizo qué, nombres al invitar |
+| 1.1 | 2026-12-01 | Pastillas solo en Conversaciones; «Leads para atender» en Conversaciones; «Responsable» automático; etiquetas del sistema fuera de «Cambiar estado» |
 
 ## 1. Qué hace
 
-Arriba de las listas de leads hay una fila de pastillas: **«Mis leads | Lukas | Paolo | Sin asignar |
-Todas»**. Se arma con los asesores que de verdad existen en el equipo, no con una lista fija.
+En **Conversaciones** hay una fila de pastillas: **«Mis leads | Lukas | Paolo | Sin asignar | Todas»**. Se
+arma con los asesores que de verdad existen en el equipo, no con una lista fija, y la comparten sus dos vistas:
+el **Listado de conversaciones** y **Leads para atender** (lo que el asistente le pasó al equipo, con su
+asesor; manual en [`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md)).
 
 - Un **asesor** entra y cae en **sus** leads. Puede cambiar de pastilla y ver los de otro.
 - Un **dueño/administrador** entra en «Todas» y filtra a mano.
-- Con **0 asesores** las pastillas **no se pintan** y nada cambia (hoy es el caso de todos los
-  negocios reales menos Test 3).
+- Con **0 asesores** las pastillas **no se pintan** y nada cambia.
 
-Está en **Seguimiento** (Cola de Trabajo Diaria, Citas Agendadas, Leads para atender y el panel de
-ventas) y en **Conversaciones**.
+**Seguimiento no lleva pastillas** (decisión del dueño, 2026-12-01): la Cola de Trabajo Diaria y las Citas
+Agendadas no se le asignan a nadie, cualquiera del equipo puede tomar un lead de ahí. Mezclar en esa pantalla
+el trabajo de todos con el de cada asesor hacía que un filtro escondiera filas que no debía esconder.
 
 ## 2. Es un filtro, no un muro — y hay que decirlo
 
@@ -94,14 +103,36 @@ invite de Auth — esa clave que faltaba era toda la causa. Se corrige después 
 un administrador podría renombrar a cualquier usuario de la plataforma, porque la función corre con
 `service_role`).
 
-## 4 bis. Disponible / Ausente, desde Seguimiento (2026-11-30)
+## 4 bis. Disponible / Ausente, desde Conversaciones
 
-Junto a las pastillas, quien recibe leads ve **«Disponible para recibir leads»**. Apagado («Ausente»), el
+Junto a las pastillas de Conversaciones, quien recibe leads ve **«Disponible para recibir leads»**. Apagado («Ausente»), el
 reparto no le da ningún lead nuevo —vacaciones, enfermedad— y los que ya tiene siguen siendo suyos. Es la
 única parte de su configuración que el asesor cambia él mismo: peso, turno y productos los decide el dueño en
 Ajustes → Equipo → «Reparto». Escribe por la RPC `set_my_lead_availability`, que solo toca `available` y solo la
 fila de quien llama, y deja su fila en Actividad. Reglas completas del reparto:
 [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](./REPARTO_DE_LEADS_POR_PRODUCTO.md).
+
+## 4 ter. «Responsable» de una cita o una venta, y lo que se puede marcar a mano (2026-12-01)
+
+- **Lo que uno registra cuenta para uno.** Al marcar «Cita agendada» o «Venta exitosa» (Seguimiento o
+  Conversaciones) y en la venta manual, el atributo `responsable` del lead queda con el nombre de quien lo
+  registra (`useOrganizationMembers().currentMemberName`, de `organization_member_names`). Eso es lo que leen hoy
+  «Desempeño por responsable», los reportes y las exportaciones.
+  - Si el negocio pide el campo «Responsable», ahora es **opcional** y viene **prellenado** con ese nombre.
+    Vacío = quien registra.
+  - El estándar (`DEFAULT_TAG_CONFIG`) **no** lo pide, y aun así se pone (`buildWorkflowFieldPayload`).
+  - Un «Responsable» vacío nunca se envía como `""`, porque borraría el que el lead ya tenía.
+  - **Simplia en «Entrar como administrador» no es miembro**, así que no se pone ningún nombre. A nombre de qué
+    miembro registra Simplia es la fase 2 del plan (`PROJECT_STATUS.md`).
+- **«Cambiar estado» ya no ofrece `cita_agendada` ni `seguimiento_humano`** (`manualStageLabels`,
+  `leadActionQueueModel.ts`). Las pone solo el sistema:
+  - `cita_agendada`, los nodos de reserva del asistente; una persona usa `cita_agendada_humano`, que pide
+    fecha y hora;
+  - `seguimiento_humano`, Campañas → Seguimiento automático y la importación de Excel.
+
+  El resto, también `interesado`, se sigue pudiendo poner. Una etiqueta del sistema que el negocio eligiera como
+  destino de su flujo humano se conserva. Comprobado en producción el 2026-12-01: ninguno lo tiene así.
+  `mergedLabels` no se filtra, porque alimenta el panel de Simplia que elige las etiquetas de la cola.
 
 ## 5. Lo que sigue bloqueado
 
@@ -109,9 +140,11 @@ fila de quien llama, y deja su fila en Actividad. Reglas completas del reparto:
   escribe `monto_operacion` y alimenta Meta CAPI; con el asesor entrando a Conversaciones eran dos
   puertas abiertas en vez de una.
 - **Prueba gratuita:** responder sigue devolviendo 403 desde el servidor (`chatwoot-proxy`).
-- Las tarjetas de tiempo de respuesta y «Dónde se quedan los leads» siguen siendo solo de
-  administración: publican el desempeño de cada persona, y las pastillas son sobre *de quién es el
-  lead*, no sobre *quién es más lento*.
+- **Tiempo de respuesta por asesor:** salió de Seguimiento el 2026-12-01 y su lugar es Operación (fase 3 del
+  plan, `PROJECT_STATUS.md`). Mide el desempeño de cada persona, así que sigue siendo solo de administración:
+  las pastillas son sobre *de quién es el lead*, no sobre *quién es más lento*.
+- **«Dónde se quedan los leads»** está oculta por decisión del dueño. El componente (`QuestionDropoffCard.tsx`)
+  y sus RPC siguen ahí para mostrarla donde se decida.
 
 ## 6. Dónde vive
 
@@ -121,11 +154,16 @@ fila de quien llama, y deja su fila en Actividad. Reglas completas del reparto:
 | `src/shared/ui/dashboard/AdvisorSwitcher.tsx` | Las pastillas |
 | `src/hooks/useQueueAssignments.ts` | El mapa de asignaciones, los asesores y con quién arranca la vista |
 | `public.lead_assignment_advisors(uuid)` (mig. `20261127130000`) | Los asesores del equipo, no solo quien ya tiene un lead |
+| `public.leads_to_attend(uuid)` (mig. `20261201100000`) | «Leads para atender» de todo el negocio, con asesor, prioridad y última respuesta de una persona |
+| `src/features/conversations/components/LeadsToAttendTable.tsx` | La tabla de «Leads para atender» |
+| `src/hooks/useOrganizationMembers.ts` | Los nombres del equipo y el de quien registra («Responsable») |
 | `supabase/functions/chatwoot-proxy/leadActions.ts` | Qué acción sobre un lead es cada petición |
 | `tests/features/advisorScope.test.mjs` | Guarda: «Todas» nunca esconde un lead sin asignar, y el resumen no lleva datos del cliente |
+| `tests/features/leadsToAttendFilters.test.mjs` | Guarda: las pastillas filtran «Leads para atender» por el asesor asignado |
+| `tests/features/followupModel.test.mjs` | Guarda: «Cambiar estado» sin etiquetas del sistema; «Responsable» opcional y automático |
 
-El hook vive en `src/hooks/` y no en la feature porque Conversaciones también lo consume, y una
-feature no puede importar de otra.
+Los hooks viven en `src/hooks/` y no en una feature porque los consumen varias, y una feature no puede
+importar de otra.
 
 ## 7. Pendiente
 

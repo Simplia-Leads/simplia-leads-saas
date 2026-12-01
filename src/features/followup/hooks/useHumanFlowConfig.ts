@@ -4,6 +4,7 @@ import { DEFAULT_TAG_CONFIG, type TagConfig } from "@/domain/dashboard";
 import {
     getHumanFlowConfig,
     humanFlowConfigChanged,
+    manualStageLabels,
     normalizeList,
     type AttributeDefinition,
     type HumanFlowConfigState,
@@ -64,6 +65,15 @@ export const useHumanFlowConfig = ({
         [allAvailableLabels, savedHumanConfig],
     );
 
+    /** El menú «Cambiar estado»: sin las etiquetas que pone solo el sistema (`manualStageLabels`). */
+    const manualLabels = useMemo(
+        () => manualStageLabels(mergedLabels, [
+            savedHumanConfig.humanAppointmentTargetLabel,
+            savedHumanConfig.humanSaleTargetLabel,
+        ]),
+        [mergedLabels, savedHumanConfig.humanAppointmentTargetLabel, savedHumanConfig.humanSaleTargetLabel],
+    );
+
     const configuredAppointmentFields = useMemo(
         () => resolveConfiguredFields(savedHumanConfig.humanAppointmentFieldKeys, attributeDefinitionMap),
         [attributeDefinitionMap, savedHumanConfig.humanAppointmentFieldKeys],
@@ -115,6 +125,7 @@ export const useHumanFlowConfig = ({
         saveHumanConfig,
         hasHumanConfigChanges,
         mergedLabels,
+        manualLabels,
         configuredAppointmentFields,
         configuredSaleFields,
         humanFollowupQueueTags: savedHumanConfig.humanFollowupQueueTags,

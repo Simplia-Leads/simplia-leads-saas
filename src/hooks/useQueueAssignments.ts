@@ -5,14 +5,15 @@ import { listOpenLeadAssignments, type LeadAssignment } from "@/infrastructure/s
 import { followupResponseClient, type AssignmentAdvisor } from "@/infrastructure/supabase/FollowupResponseClient";
 
 /**
- * Asignaciones abiertas de la Cola de Trabajo Diaria.
+ * Asignaciones abiertas (`lead_assignments`) y los asesores con nombre, para las pastillas «Viendo los leads
+ * de…» de Conversaciones (Listado y Leads para atender).
  *
- * Decide además QUÉ ve cada quien:
- * - Un asesor (`operator`) ve exclusivamente lo asignado a él.
- * - Un administrador ve todo y filtra a mano, incluida la bandeja "Sin asignar".
+ * Con qué pastilla arranca cada quien: un asesor, en la suya; quien administra el negocio, en «Todos». Es una
+ * vista, no un permiso: cualquiera puede cambiar de asesor. La Cola de Trabajo Diaria de Seguimiento ya no se
+ * filtra por asesor (2026-12-01): es de todo el equipo.
  *
- * El `platform_admin` en modo "ver como" cuenta como administrador: está mirando
- * el negocio, no trabajando su cola.
+ * El `platform_admin` en modo "ver como" cuenta como administrador: está mirando el negocio, no trabajando su
+ * cola.
  */
 export const useQueueAssignments = () => {
     const { organizationId, role, user, isAdminViewingAs } = useAuth();

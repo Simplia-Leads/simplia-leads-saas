@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.3 |
-| **Fecha** | 2026-11-19 |
+| **Versión** | 1.4 |
+| **Fecha** | 2026-12-01 (1.4: «Leads para atender» pasa a Conversaciones, con asesor, prioridad y «Sin responder»; «Dónde se quedan» se oculta) |
 | **Alcance** | Todos los negocios, citas y reuniones. Motor de calificación y nodos directos de n8n |
 | **Dónde se comprueba** | `tests/conversation/matrix.test.mjs`, dentro de `npm run check`. Sin modelo y sin costo |
 | **Relacionado** | [Manual del asistente](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) · [Contrato conversacional](../qa/CONTRATO_CONVERSACIONAL.md) · `N8N_WORKFLOW.md` §79 |
@@ -180,10 +180,10 @@ Lo que el asistente recopila llega a la app. **No hay correos nuevos:** con much
 
 | Dónde | Qué muestra | Quién lo ve |
 |---|---|---|
-| **Ficha del lead**, en la ventana de conversación de Conversaciones, Seguimiento y Calidad | Qué le interesa, qué respondió, sus datos, qué falta y un botón para copiar todo. Si el negocio no usa el motor, no aparece | Quien ve esa pestaña |
+| **Ficha del lead**, en la ventana de conversación de Conversaciones (las dos vistas), Seguimiento y Calidad | Qué le interesa, qué respondió, sus datos, qué falta y un botón para copiar todo. Si el negocio no usa el motor, no aparece | Quien ve esa pestaña |
 | **Recorrido**, en la misma ficha | Qué pasó y cuándo, desde el primer mensaje hasta la reserva o la cancelación | Igual |
-| **Leads para atender**, en Seguimiento | Quién necesita a una persona, por qué, desde cuándo y qué hacer con él | Administrador: todos. Asesor: los asignados a él o de los productos que atiende |
-| **Dónde se quedan los leads**, en Seguimiento | Por pregunta, en 30 días: cuántos llegaron, cuántos no respondieron y cuántos pasaron a una persona. Resalta desde el 50 %, con al menos 5 leads. **Cada número se abre** y muestra quiénes son, con su etapa y un botón a su ficha | Administrador |
+| **Leads para atender**, en Conversaciones (`/?tab=chats&view=atender`) | Quién necesita a una persona, por qué, desde cuándo, qué hacer, su prioridad, su asesor y si alguien del equipo ya le respondió | Todo el equipo. Arranca en «Mis leads» para el asesor y en «Todas» para quien administra; las pastillas cambian de asesor |
+| **Dónde se quedan los leads** | Por pregunta, en 30 días: cuántos llegaron, cuántos no respondieron y cuántos pasaron a una persona. **Oculta desde el 2026-12-01** por decisión del dueño; el componente y sus RPC se conservan | Nadie, por ahora |
 | **Avisos en el editor de preguntas** | Una opción que pasa a una persona sin pedir datos, o una opción sin datos propios cuando las demás los tienen. No impiden guardar | Quien edita |
 | **Aviso en la app** | El asistente no pudo responder en las últimas 24 horas, y qué hacer | Administrador, salvo en prueba gratuita |
 | **Monitor diario** | Una pregunta donde 60 % o más se queda o deriva, con al menos 10 leads en 7 días | Simplia |
@@ -201,19 +201,23 @@ Lo que el asistente recopila llega a la app. **No hay correos nuevos:** con much
 | Lo dejó para después | Dijo que lo pensaría |
 | Agendó | Tiene una cita o reunión futura |
 
-Van en ese orden, de lo más urgente a lo menos, y dentro de cada motivo primero quien lleva más tiempo esperando.
+Van en ese orden, de lo más urgente a lo menos, y dentro de cada motivo primero quien lleva más tiempo esperando. El orden es la **prioridad** que muestra la tabla (`priority` del RPC, `leadAttendPriorityLevel`): **Alta**, el asistente falló o pidió una persona; **Media**, faltan datos o se derivó; **Baja**, el resto.
+
+**Dónde vive y por qué (2026-12-01).** Es una vista de Conversaciones, junto al Listado, porque es donde el asesor atiende y es a donde lleva el correo de derivación (`/?tab=chats&view=atender&conversation=<id>`, `leadsToAttendHref` ↔ `leadsToAttendLink` de `_shared/handoff-email.ts`, comparados en `tests/features/conversationsView.test.mjs`). Seguimiento quedó con el trabajo de todo el equipo (Cola de Trabajo Diaria, Citas Agendadas, ventas). La base devuelve los leads de **todo** el negocio con su asesor (`assigned_user_id`/`assigned_user_name`, fila `open` de `lead_assignments`): las pastillas filtran en la pantalla, es una vista y no un permiso, igual que el Listado. **Columnas:** Prioridad · Nombre + ID · Motivo · Qué hacer · Espera · Respuesta del equipo · Asesor · Producto · Contacto · Ver historial de conversación. Encima va la franja «Cómo atender un lead»: revisar, activar «Seguimiento manual», resolver dudas y cambiar el estado.
+
+**«Respuesta del equipo»** sale de `last_human_reply_at`: la última respuesta de una persona **enviada desde la app** (`lead_human_replies`) desde que el lead entró a la lista. Sin ella el lead dice «Sin responder». Hacía falta porque un lead ya atendido se veía igual que uno que nadie tocó hasta que alguien le cambiaba la etapa. Una respuesta escrita fuera de la app no se registra.
 
 **Una fila por conversación, nunca por persona.** La misma persona aparece tantas veces como conversaciones haya tenido, y eso es correcto: cada conversación es un trabajo pendiente distinto, con su propio motivo y su propia espera. Se vio como un error en Prodeseg Test, donde «Ana Pérez» es un nombre de prueba reusado en once conversaciones (29, 46, 75, 81, 82, 84, 93, 111, 112, 114, 115) y la tarjeta mostraba solo el nombre. Lo que se arregló es poder distinguirlas: **cada fila muestra su `ID`**, igual que las tablas de leads, y la búsqueda encuentra ese número tal cual, como `#115` o como `ID 115`. **No deduplicar por nombre:** esconder una conversación que espera es perder el trabajo. Guarda: `tests/features/leadsToAttendFilters.test.mjs`.
 
-**Filtros de la tarjeta** (`filterLeadsToAttend`, en `src/domain/lead/leadCard.ts`): búsqueda libre (nombre, contacto, producto, ID), motivo —solo se ofrecen los motivos que de verdad hay en la lista— y tiempo esperando (más de 1 h / 1 día / 3 días / 7 días). **Arrancan vacíos a propósito:** un filtro que el usuario no puso y que esconde leads pendientes es un agujero operativo. El filtro de espera es antigüedad, no un rango de calendario, porque esto es una cola de trabajo y no un reporte; para eso están los filtros de arriba del módulo.
+**Filtros de la tabla** (`filterLeadsToAttend`, en `src/domain/lead/leadCard.ts`): el asesor de la pastilla, búsqueda libre (nombre, contacto, producto, ID), motivo —solo se ofrecen los motivos que de verdad hay en la lista—, tiempo esperando (más de 1 h / 1 día / 3 días / 7 días) y «Solo sin responder». **Arrancan vacíos a propósito:** un filtro que el usuario no puso y que esconde leads pendientes es un agujero operativo. El filtro de espera es antigüedad, no un rango de calendario, porque esto es una cola de trabajo y no un reporte; para eso están los filtros de arriba del módulo.
 
 **El detalle de «Dónde se quedan los leads»** sale de `public.qualification_question_dropoff_leads` (migración `20261126150000`). Sus tres cubetas (`reached`, `stuck`, `handed_off`) son **copia exacta** de los predicados de la función agregada: si se cambia uno hay que cambiar el otro, o la lista dirá una cosa y el número otra. A diferencia de la agregada, trae nombre y contacto, así que solo la puede leer quien ve todo el negocio (`company_owner`, `company_admin`, `project_admin`, `platform_admin` o `service_role`) — los mismos roles con los que la tarjeta ya se mostraba.
 
 **Un incidente deja de contar** en cuanto sale un mensaje hacia el cliente, del asistente o de una persona, o hay un turno posterior del motor. Se mira lo que ve el cliente porque la etapa de datos y lo que sigue a una reserva no escriben turnos. Hay un margen de 30 segundos para no contar el aviso que acompaña al incidente. Dura como máximo 3 días.
 
-**Lo que no aparece:** quien dijo que no le interesa, quien sigue respondiendo preguntas (eso se ve en «Dónde se quedan»), quien ya está con una persona (`seguimiento_humano`, `cita_agendada_humano` o `venta_exitosa`, porque está en la Cola de Trabajo Diaria) y lo que lleva más de 30 días sin movimiento.
+**Lo que no aparece:** quien dijo que no le interesa, quien sigue respondiendo preguntas, quien ya está con una persona (`seguimiento_humano`, `cita_agendada_humano` o `venta_exitosa`, porque está en la Cola de Trabajo Diaria o en Citas Agendadas) y lo que lleva más de 30 días sin movimiento. **Límite conocido:** marcar «Seguimiento manual» o responder no lo saca de la lista; lo saca pasarlo a cita agendada o a venta. Por eso existe «Respuesta del equipo».
 
-**Dónde vive:** `public.lead_card`, `public.leads_to_attend` y `public.qualification_question_dropoff` (migración `20261105140000`, y `20261105150000` y `20261105160000` para `public.assistant_incidents` y sus dos motivos), `public.qualification_question_dropoff_leads` (migración `20261126150000`), `src/domain/lead/leadCard.ts`, `src/shared/ui/lead-card/LeadCardPanel.tsx`, `src/features/followup/components/LeadsToAttendCard.tsx` y `src/features/followup/hooks/useQuestionDropoffLeads.ts` (el detalle se pide solo al abrirlo: son tantas consultas como preguntas tenga el árbol y casi ninguna se mira). Las tablas de calificación siguen sin políticas de lectura, a propósito: guardan el árbol y el prompt de cada versión. Estas funciones entregan solo lo que se muestra y comprueban que quien pregunta sea del negocio.
+**Dónde vive:** `public.lead_card`, `public.leads_to_attend` (migración `20261105140000`; columnas de asesor, prioridad y respuesta en `20261201100000`) y `public.qualification_question_dropoff` (`20261105150000` y `20261105160000` para `public.assistant_incidents` y sus dos motivos), `public.qualification_question_dropoff_leads` (migración `20261126150000`), `src/domain/lead/leadCard.ts`, `src/shared/ui/lead-card/LeadCardPanel.tsx`, `src/features/conversations/components/LeadsToAttendTable.tsx`, `src/features/conversations/hooks/useLeadsToAttend.ts`, `src/features/followup/components/QuestionDropoffCard.tsx` (oculta) y `src/features/followup/hooks/useQuestionDropoffLeads.ts` (el detalle se pide solo al abrirlo: son tantas consultas como preguntas tenga el árbol y casi ninguna se mira). Las tablas de calificación siguen sin políticas de lectura, a propósito: guardan el árbol y el prompt de cada versión. Estas funciones entregan solo lo que se muestra y comprueban que quien pregunta sea del negocio.
 
 ## Errores de escritura
 

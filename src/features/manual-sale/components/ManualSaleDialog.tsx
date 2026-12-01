@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { getGuayaquilDateString, getGuayaquilTimeString } from "@/lib/guayaquilTime";
 import { parseAmountValue } from "@/features/import/model/importNormalizers";
 import { useAuth } from "@/context/useAuth";
+import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
 import { validateManualSaleRow } from "../model/manualSaleValidation";
 import { ManualSaleBulkPanel } from "./ManualSaleBulkPanel";
@@ -50,6 +51,8 @@ interface ManualSaleDialogProps {
 
 export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) {
     const { user, organizationId, planTier } = useAuth();
+    // «Responsable» vacío = quien la registra (decisión del dueño, 2026-12-01). Nulo si Simplia mira el negocio.
+    const { currentMemberName } = useOrganizationMembers();
     const [open, setOpen] = useState(false);
     const [mode, setMode] = useState<"single" | "bulk">("single");
     const [step, setStep] = useState<"form" | "confirm" | "saving">("form");
@@ -63,6 +66,8 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
         responsable: "",
         sale_origin: "",
     }));
+
+    const effectiveResponsable = values.responsable?.trim() || currentMemberName || "";
 
     const handleChange = (field: keyof ManualSaleFormValues, val: string) => {
         setValues((prev) => ({ ...prev, [field]: val }));
@@ -106,7 +111,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                 monto_operacion_raw: values.monto_operacion.trim() || String(amountParsed.number),
                 monto_operacion_numero: amountParsed.number,
                 agencia: values.agencia?.trim() || "",
-                responsable: values.responsable?.trim() || "",
+                responsable: effectiveResponsable,
                 target_label: "venta_exitosa",
             }, organizationId || '', user?.id);
 
@@ -331,7 +336,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                                 </Label>
                                 <Input
                                     id="responsable"
-                                    placeholder="Ej. Carlos Asesor"
+                                    placeholder={currentMemberName ? `Si lo dejas vacío: ${currentMemberName}` : "Ej. Carlos Asesor"}
                                     value={values.responsable}
                                     onChange={(event) => handleChange("responsable", event.target.value)}
                                 />
@@ -391,7 +396,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                                 </div>
                                 <div>
                                     <dt className="text-xs text-muted-foreground font-medium">Responsable:</dt>
-                                    <dd>{values.responsable || <span className="italic text-muted-foreground">No ingresado</span>}</dd>
+                                    <dd>{effectiveResponsable || <span className="italic text-muted-foreground">No ingresado</span>}</dd>
                                 </div>
                             </dl>
                         </div>

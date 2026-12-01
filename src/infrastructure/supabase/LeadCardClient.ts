@@ -19,6 +19,10 @@ type LeadToAttendRow = {
     missing_fields: string[] | null;
     appointment_date: string | null;
     appointment_time: string | null;
+    priority: number | null;
+    assigned_user_id: string | null;
+    assigned_user_name: string | null;
+    last_human_reply_at: string | null;
 };
 
 type QuestionDropoffRow = {
@@ -65,6 +69,11 @@ export const leadCardClient = {
             missingFields: row.missing_fields ?? [],
             appointmentDate: row.appointment_date,
             appointmentTime: row.appointment_time,
+            // 6 = el último lugar del orden del RPC: una base sin la migración 20261201100000 no manda prioridad.
+            priority: row.priority ?? 6,
+            assignedUserId: row.assigned_user_id ?? null,
+            assignedUserName: row.assigned_user_name ?? null,
+            lastHumanReplyAt: row.last_human_reply_at ?? null,
         }));
     },
 

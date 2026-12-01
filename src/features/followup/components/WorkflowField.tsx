@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
     getAppointmentFieldExample,
     getFieldTypeLabel,
+    isOptionalWorkflowField,
     type AppointmentFormValue,
     type AttributeDefinition,
 } from "../model/leadActionQueueModel";
@@ -44,6 +45,7 @@ export const WorkflowField = ({
             <div className="flex flex-wrap items-center gap-2">
                 <label className="text-sm font-medium" htmlFor={fieldId}>
                     {field.label}
+                    {isOptionalWorkflowField(field) && <span className="font-normal text-muted-foreground"> (opcional)</span>}
                 </label>
                 <Badge variant="outline" className="text-[10px] uppercase tracking-wide">
                     {getFieldTypeLabel(field)}
@@ -55,6 +57,11 @@ export const WorkflowField = ({
             {exampleText && (
                 <div className="text-[11px] text-violet-700">
                     {exampleText}
+                </div>
+            )}
+            {isOptionalWorkflowField(field) && (
+                <div className="text-[11px] text-muted-foreground">
+                    Si lo dejas vacío, queda a nombre de quien lo registra.
                 </div>
             )}
         </div>

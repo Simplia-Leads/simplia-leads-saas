@@ -3,16 +3,35 @@ import { useLocation } from 'react-router-dom';
 import { useQueueAssignments } from '@/hooks/useQueueAssignments';
 import { AdvisorSwitcher } from '@/shared/ui/dashboard/AdvisorSwitcher';
 import { ADVISOR_SCOPE_ALL, ADVISOR_SCOPE_UNASSIGNED, isLeadInAdvisorScope } from '@/domain/followup/advisorScope';
-import { RefreshCw, DollarSign, CalendarDays, AlertTriangle } from 'lucide-react';
+import { RefreshCw, DollarSign, CalendarDays, AlertTriangle, UserCheck } from 'lucide-react';
+import { useLeadsToAttend } from '@/features/conversations/hooks/useLeadsToAttend';
+import { LeadsToAttendTable } from '@/features/conversations/components/LeadsToAttendTable';
+import { MyAvailabilityToggle } from '@/features/conversations/components/MyAvailabilityToggle';
+import { ConversationListFilterBar } from '@/features/conversations/components/ConversationListFilterBar';
+import {
+    CONVERSATIONS_VIEW_PARAM,
+    parseConversationsView,
+    withConversationsView,
+    type ConversationsView,
+} from '@/shared/conversation/conversationsView';
+import {
+    EMPTY_CONVERSATION_LIST_FILTERS,
+    collectConversationFilterOptions,
+    conversationCampaign,
+    matchesConversationListFilters,
+    type ConversationFilterSubject,
+    type ConversationListFilters,
+} from '@/domain/conversation/conversationListFilters';
+import { EMPTY_LEAD_ATTEND_FILTERS, filterLeadsToAttend, type LeadToAttend } from '@/domain/lead/leadCard';
+import { useOrganizationMembers } from '@/hooks/useOrganizationMembers';
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
 import { useHumanFlowConfig } from "@/features/followup/hooks/useHumanFlowConfig";
 import {
     AppointmentFormValue,
-    AttributeDefinition,
+    buildWorkflowFieldPayload,
     formatAppointmentFieldValue,
     getAppointmentFieldInitialValue,
-    serializeAppointmentFieldValue,
     validateAppointmentFieldValue,
 } from "@/features/followup/model/leadActionQueueModel";
 import { WorkflowField } from "@/features/followup/components/WorkflowField";
@@ -74,8 +93,8 @@ import {
     getLeadInboxName,
     getLeadName,
     getLeadNameHint,
+    getLastMessage,
     getLeadPhone,
-    getMessageText,
     getMessagePreview,
     getMessageTimestamp,
     getRawLeadPhone,
@@ -123,6 +142,32 @@ const ConversationsLayer = () => {
     useEffect(() => {
         setAdvisorFilter(defaultAdvisorFilter);
     }, [defaultAdvisorFilter]);
+    // «Disponible para recibir leads» solo tiene sentido para quien entra en el reparto.
+    const isRoutedAdvisor = Boolean(currentUserId) && advisorOptions.some((advisor) => advisor.userId === currentUserId);
+
+    // Las dos vistas de la pestaña (2026-12-01). Viven en la URL porque los correos de derivación abren
+    // directamente «Leads para atender» (`?view=atender`). Se relee en cada navegación del router
+    // (`location.key`) y NO al tocar el segmento, que escribe con `replaceState` igual que las pestañas.
+    const readViewFromUrl = () => parseConversationsView(new URLSearchParams(window.location.search).get(CONVERSATIONS_VIEW_PARAM));
+    const [view, setView] = useState<ConversationsView>(readViewFromUrl);
+    useEffect(() => {
+        setView(readViewFromUrl());
+    }, [location.key, location.search]);
+    const changeView = (next: ConversationsView) => {
+        const search = withConversationsView(window.location.search, next);
+        window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
+        setView(next);
+    };
+
+    const leadsToAttend = useLeadsToAttend();
+    // El número del segmento es el de la vista de asesor elegida: es lo que esa persona tiene pendiente.
+    const leadsToAttendCount = useMemo(
+        () => filterLeadsToAttend(leadsToAttend.leads, { ...EMPTY_LEAD_ATTEND_FILTERS, advisor: advisorFilter }).length,
+        [leadsToAttend.leads, advisorFilter],
+    );
+    // Una cita o una venta cuentan para quien las registra (decisión del dueño, 2026-12-01).
+    const { currentMemberName } = useOrganizationMembers();
+    const [listFilters, setListFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
     // Escribir se habilita exactamente para los roles a los que ya se les
     // despliega esta pestaña — así el permiso no se puede desincronizar de la
     // navegación (hoy: platform_admin, company_owner, company_admin, project_admin).
@@ -157,7 +202,7 @@ const ConversationsLayer = () => {
     } = useFollowupAttributeDefinitions({ conversations });
 
     const {
-        mergedLabels,
+        manualLabels,
         configuredAppointmentFields,
         configuredSaleFields,
         humanAppointmentTargetLabel,
@@ -198,6 +243,34 @@ const ConversationsLayer = () => {
         [getInbox]
     );
 
+    // Lo que miran los filtros nuevos del Listado, sacado una vez por conversación.
+    const toFilterSubject = useCallback((lead: MinifiedConversation): ConversationFilterSubject => {
+        const attrs = getAttrs(lead) as Record<string, unknown>;
+        const product = attrs.producto;
+        return {
+            labels: lead.labels || [],
+            lastMessageRole: getConversationMessageRole(getLastMessage(lead)),
+            campaign: conversationCampaign(attrs),
+            product: typeof product === 'string' || typeof product === 'number' ? String(product).trim() : '',
+            status: String(lead.status || ''),
+        };
+    }, []);
+
+    const filterSubjects = useMemo(
+        () => new Map(conversations.map((lead) => [lead.id, toFilterSubject(lead)])),
+        [conversations, toFilterSubject]
+    );
+
+    const listFilterOptions = useMemo(
+        () => collectConversationFilterOptions([...filterSubjects.values()], allAvailableLabels),
+        [filterSubjects, allAvailableLabels]
+    );
+
+    const conversationById = useMemo(
+        () => new Map(conversations.map((lead) => [String(lead.id), lead])),
+        [conversations]
+    );
+
     const filteredConversations = useMemo(() => {
         const query = normalize(search);
         const startUnix = dayStartUnix(globalFilters.startDate);
@@ -224,6 +297,10 @@ const ConversationsLayer = () => {
             // haber cambiado de pastilla a propósito.
             .filter((lead) => isLeadInAdvisorScope(assignmentByConversation.get(String(lead.id)), advisorFilter))
             .filter((lead) => {
+                const subject = filterSubjects.get(lead.id);
+                return subject ? matchesConversationListFilters(subject, listFilters) : true;
+            })
+            .filter((lead) => {
                 if (!query) return true;
 
                 const channel = getChannelName(lead);
@@ -247,7 +324,7 @@ const ConversationsLayer = () => {
             })
             .sort((a, b) => (b.timestamp || b.created_at || 0) - (a.timestamp || a.created_at || 0));
     }, [conversations, globalFilters.startDate, globalFilters.endDate, selectedInboxes, search, getChannelName, getInbox,
-        assignmentByConversation, advisorFilter]);
+        assignmentByConversation, advisorFilter, filterSubjects, listFilters]);
 
     const windowedConversations = useMemo(
         () => buildWindowedListState(filteredConversations, page),
@@ -256,7 +333,7 @@ const ConversationsLayer = () => {
 
     useEffect(() => {
         setPage(1);
-    }, [search, globalFilters.startDate, globalFilters.endDate, selectedInboxKey, advisorFilter]);
+    }, [search, globalFilters.startDate, globalFilters.endDate, selectedInboxKey, advisorFilter, listFilters]);
 
     useEffect(() => {
         if (page !== windowedConversations.page) setPage(windowedConversations.page);
@@ -346,7 +423,7 @@ const ConversationsLayer = () => {
         const attrs = getAttrs(lead);
         const nextValues = configuredAppointmentFields.reduce<Record<string, AppointmentFormValue>>((acc, field) => {
             const rawValue = attrs[field.key];
-            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue);
+            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue, currentMemberName);
             return acc;
         }, {});
 
@@ -367,7 +444,7 @@ const ConversationsLayer = () => {
                 field.key === "fecha_monto_operacion"
                     ? lead.timestamp || lead.created_at ? formatDateTime(lead.timestamp || lead.created_at).split(' ')[0] : getGuayaquilDateString()
                     : attrs[field.key];
-            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue);
+            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue, currentMemberName);
             return acc;
         }, {});
 
@@ -412,6 +489,7 @@ const ConversationsLayer = () => {
                 },
                 successMessage: `Estado cambiado a: ${newTag}`
             });
+            void leadsToAttend.reload();
 
             setIsTagDialogOpen(false);
             setIsTagConfirmOpen(false);
@@ -445,12 +523,7 @@ const ConversationsLayer = () => {
         setIsSavingAppointment(true);
         setAppointmentModalStep("saving");
         try {
-            const appointmentPayload = Object.fromEntries(
-                configuredAppointmentFields.map((field) => [
-                    field.key,
-                    serializeAppointmentFieldValue(field, appointmentValues[field.key])
-                ])
-            );
+            const appointmentPayload = buildWorkflowFieldPayload(configuredAppointmentFields, appointmentValues, currentMemberName);
 
             await applyLeadWorkflowUpdate({
                 lead: appointmentLead as any,
@@ -470,6 +543,7 @@ const ConversationsLayer = () => {
             const appointmentMeetingId = appointmentPayload.meeting_id || appointmentPayload.id || appointmentLead.id;
 
             closeAppointmentWorkflow(true);
+            void leadsToAttend.reload();
             void sendMetaCapiWorkflowEvent({
                 eventKind: "appointment",
                 lead: appointmentLead,
@@ -508,12 +582,7 @@ const ConversationsLayer = () => {
         setIsSavingOperation(true);
         setOperationModalStep("saving");
         try {
-            const salePayload = Object.fromEntries(
-                configuredSaleFields.map((field) => [
-                    field.key,
-                    serializeAppointmentFieldValue(field, operationValues[field.key])
-                ])
-            );
+            const salePayload = buildWorkflowFieldPayload(configuredSaleFields, operationValues, currentMemberName);
 
             await applyLeadWorkflowUpdate({
                 lead: operationLead as any,
@@ -533,6 +602,7 @@ const ConversationsLayer = () => {
             const operationMeetingId = salePayload.meeting_id || salePayload.id || operationLead.id;
 
             closeOperationWorkflow(true);
+            void leadsToAttend.reload();
             void sendMetaCapiWorkflowEvent({
                 eventKind: "sale",
                 lead: operationLead,
@@ -597,15 +667,43 @@ const ConversationsLayer = () => {
         }
     };
 
+    /**
+     * Abre el historial de una conversación de «Leads para atender». Esa lista cubre 30 días y no depende del
+     * rango de fechas del Listado, así que el lead puede no estar en la lista viva: entonces se abre solo con el
+     * id, y el panel carga la ficha y los mensajes desde la base (como hacía la tarjeta en Seguimiento).
+     */
+    const openConversationById = (conversationId: string, leadName: string | null) => {
+        const known = conversationById.get(conversationId);
+        void handleOpenHistory(known ?? ({
+            id: Number(conversationId),
+            status: 'open',
+            labels: [],
+            timestamp: 0,
+            meta: { sender: { name: leadName ?? undefined } },
+        } as MinifiedConversation));
+    };
+    const openLeadToAttend = (lead: LeadToAttend) => openConversationById(lead.conversationId, lead.leadName);
+    const resolveAttendName = useCallback((lead: LeadToAttend) => {
+        const known = conversationById.get(lead.conversationId);
+        return lead.leadName || (known ? getLeadName(known) : `Conversación ${lead.conversationId}`);
+    }, [conversationById]);
+
     // Notification links carry only a conversation id. Resolve it within the
     // authenticated organization's own snapshot before opening the dialog.
     useEffect(() => {
-        const id = new URLSearchParams(window.location.search).get('conversation');
-        if (!id || !/^\d+$/.test(id) || !conversations.length) return;
-        const lead = conversations.find((item) => String(item.id) === id);
         const params = new URLSearchParams(window.location.search);
+        const id = params.get('conversation');
+        if (!id || !/^\d+$/.test(id) || !conversations.length) return;
+        const lead = conversationById.get(id);
+        // El correo de derivación abre «Leads para atender»: ese lead está en la cola de trabajo aunque quede
+        // fuera de las fechas del Listado, así que se abre igual (con su ficha desde la base).
+        const fromLeadsToAttend = parseConversationsView(params.get(CONVERSATIONS_VIEW_PARAM)) === 'atender';
         params.delete('conversation');
         window.history.replaceState(null, '', `${window.location.pathname}?${params}${window.location.hash}`);
+        if (!lead && fromLeadsToAttend) {
+            openConversationById(id, null);
+            return;
+        }
         if (!lead) {
             // Sin esto el enlace (p. ej. desde Campañas) no hacía nada y parecía roto.
             toast.info(`La conversación #${id} todavía no está sincronizada en el dashboard. Búscala de nuevo en unos minutos.`);
@@ -621,7 +719,45 @@ const ConversationsLayer = () => {
     return (
         <div className="space-y-6">
             <Card className="border-border bg-card">
-                <CardHeader className="pb-4 border-b">
+                <CardHeader className="pb-4 border-b space-y-4">
+                    {/* Las dos vistas de la pestaña. «Leads para atender» vivía en Seguimiento hasta el
+                        2026-12-01; se movió aquí porque es donde el asesor atiende, y es a donde lleva el correo. */}
+                    <div role="tablist" aria-label="Vista de Conversaciones" className="inline-flex w-fit rounded-xl border bg-muted/40 p-1">
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={view === 'listado'}
+                            onClick={() => changeView('listado')}
+                            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${view === 'listado' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            <MessageSquare className="h-4 w-4" />
+                            Listado de conversaciones
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={view === 'atender'}
+                            onClick={() => changeView('atender')}
+                            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${view === 'atender' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                        >
+                            <UserCheck className="h-4 w-4" />
+                            Leads para atender
+                            {leadsToAttendCount > 0 && <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">{leadsToAttendCount}</Badge>}
+                        </button>
+                    </div>
+
+                    {view === 'atender' ? (
+                        <div className="space-y-1">
+                            <CardTitle className="text-xl flex items-center gap-2">
+                                <UserCheck className="h-5 w-5 text-primary" />
+                                Leads para atender
+                            </CardTitle>
+                            <CardDescription>
+                                Lo que el asistente le pasó al equipo: pidió una persona, se derivó, faltan datos o el asistente
+                                no pudo responder. Primero lo más urgente; cubre los últimos 30 días, sin importar las fechas de arriba.
+                            </CardDescription>
+                        </div>
+                    ) : (
                     <div className="flex flex-col lg:flex-row gap-4 justify-between lg:items-center">
                         <div className="space-y-1">
                             <CardTitle className="text-xl flex items-center gap-2">
@@ -664,18 +800,36 @@ const ConversationsLayer = () => {
                             </div>
                         </div>
                     </div>
+                    )}
 
-                    <AdvisorSwitcher
-                        advisors={advisorOptions}
-                        value={advisorFilter}
-                        onChange={setAdvisorFilter}
-                        currentUserId={currentUserId}
-                        unassignedValue={ADVISOR_SCOPE_UNASSIGNED}
-                    />
+                    {/* De quién son los leads que se ven, en las dos vistas. Es una vista, no un permiso. */}
+                    <div className="flex flex-wrap items-center gap-3">
+                        <AdvisorSwitcher
+                            advisors={advisorOptions}
+                            value={advisorFilter}
+                            onChange={setAdvisorFilter}
+                            currentUserId={currentUserId}
+                            unassignedValue={ADVISOR_SCOPE_UNASSIGNED}
+                        />
+                        <MyAvailabilityToggle isAdvisor={isRoutedAdvisor} />
+                    </div>
+
+                    {view === 'listado' && (
+                        <ConversationListFilterBar filters={listFilters} options={listFilterOptions} onChange={setListFilters} />
+                    )}
                 </CardHeader>
 
                 <CardContent className="pt-6">
-                    {loading ? (
+                    {view === 'atender' ? (
+                        <LeadsToAttendTable
+                            leads={leadsToAttend.leads}
+                            advisorFilter={advisorFilter}
+                            loading={leadsToAttend.loading}
+                            resolveName={resolveAttendName}
+                            onOpen={openLeadToAttend}
+                            onRefresh={() => void leadsToAttend.reload()}
+                        />
+                    ) : loading ? (
                         <div className="flex flex-col items-center justify-center py-24 gap-4">
                             <Loader2 className="animate-spin h-10 w-10 text-primary/40" />
                             <p className="text-sm text-muted-foreground animate-pulse">Cargando conversaciones...</p>
@@ -830,7 +984,15 @@ const ConversationsLayer = () => {
                 </CardContent>
             </Card>
 
-            <Dialog open={!!viewingConv} onOpenChange={(open) => !open && setViewingConv(null)}>
+            <Dialog
+                open={!!viewingConv}
+                onOpenChange={(open) => {
+                    if (open) return;
+                    setViewingConv(null);
+                    // Al cerrar, «Leads para atender» refleja lo que se hizo (respondido, cambio de estado).
+                    if (view === 'atender') void leadsToAttend.reload();
+                }}
+            >
                 {/* Columna flex acotada al viewport (dvh, no vh: en móvil la barra
                     de direcciones cambia el alto y vh dejaría el composer fuera de
                     pantalla). El historial es la ÚNICA parte que scrollea; cabecera,
@@ -882,7 +1044,16 @@ const ConversationsLayer = () => {
                     </div>
 
                     <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
-                        <Button variant="ghost" size="sm" onClick={() => setViewingConv(null)}>Cerrar</Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                                setViewingConv(null);
+                                if (view === 'atender') void leadsToAttend.reload();
+                            }}
+                        >
+                            Cerrar
+                        </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -1094,7 +1265,7 @@ const ConversationsLayer = () => {
                                     <SelectValue placeholder="Seleccionar estado..." />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {mergedLabels.map((label) => (
+                                    {manualLabels.map((label) => (
                                         <SelectItem key={`manual-label-${label}`} value={label}>
                                             {formatBusinessLabel(label)}
                                         </SelectItem>

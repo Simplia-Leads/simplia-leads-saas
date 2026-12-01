@@ -3,15 +3,18 @@
 | Campo | Valor |
 |---|---|
 | Documento | Métrica de tiempos de respuesta de Seguimiento |
-| Versión | 1.0 |
-| Fecha | 2026-11-26 |
-| Estado | 🟢 Vigente — la serie de datos empieza el 2026-11-26 |
-| Decisión del dueño | 2026-11-26: los **dos** relojes, diferenciados y con porcentajes («así super completo robusto y que se entienda estas diferencias»); el aviso de derivación va al asesor **y además** a los configurados; el reparto también se dispara al derivar |
+| Versión | 1.1 |
+| Fecha | 2026-12-01 |
+| Estado | 🟡 Fuera de pantalla desde el 2026-12-01; su reemplazo en Operación es la fase 3 del plan (`PROJECT_STATUS.md`). La serie de datos (`lead_human_replies`) sigue grabándose desde el 2026-11-26 |
+| Decisión del dueño | 2026-11-26: los **dos** relojes, diferenciados y con porcentajes («así super completo robusto y que se entienda estas diferencias»); el aviso de derivación va al asesor **y además** a los configurados; el reparto también se dispara al derivar. 2026-12-01: las dos tarjetas salen de Seguimiento (que queda para el trabajo de todo el equipo) y se rehacen en **Operación**: General y Por asesor (respondidos, sin responder —incluye los que solo respondió el asistente— y tiempo promedio desde la asignación), con la lista de casos que llegan a un asesor en cada negocio y sin mencionar la herramienta de mensajería |
 
 ## 1. Qué muestra
 
-En la pestaña **Seguimiento**, dos tarjetas, cada una con vista **General** y **Por asesor**
-(solo las ve quien ve todo el negocio: dueño, `company_admin`, `project_admin`, `platform_admin`):
+**Hoy no se pintan en ninguna pantalla.** Se quitaron de Seguimiento el 2026-12-01 y su reemplazo es una
+tarjeta en Operación (fase 3). Los componentes (`ResponseTimeCards.tsx`), el hook y la RPC
+`followup_response_metrics` siguen en el código hasta que la fase 3 los reemplace. Lo que mostraban, en
+**Seguimiento**, eran dos tarjetas, cada una con vista **General** y **Por asesor** (solo para quien ve todo el
+negocio: dueño, `company_admin`, `project_admin`, `platform_admin`):
 
 - **Tiempo de respuesta** — dos relojes y los tres porcentajes.
 - **Leads sin respuesta** — cuántos no recibieron nada y cuántos recibieron solo al asistente.

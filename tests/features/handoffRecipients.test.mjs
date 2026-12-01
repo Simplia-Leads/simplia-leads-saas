@@ -84,7 +84,7 @@ test("aviso al equipo: cada tipo dice qué pasó y qué hacer, y abre la convers
         });
         assert.match(email.subject, /Coriesgos/, kind);
         assert.match(email.subject, /conversación 47/, kind);
-        assert.equal(email.link, "https://simplialeads.com/?tab=chats&conversation=47", kind);
+        assert.equal(email.link, "https://simplialeads.com/?tab=chats&view=atender&conversation=47", kind);
         assert.match(email.html, /BOT-TEAM-NOTICE/, kind);
         assert.doesNotMatch(email.html, /<script/i, kind);
     }

@@ -1,7 +1,6 @@
 import { resolveLeadAttributes } from "../../../domain/lead";
 import { formatFieldLabel } from "../../../lib/displayCopy";
 import { parseAmount } from "../../../domain/lead";
-import { ADVISOR_SCOPE_UNASSIGNED, isLeadInAdvisorScope } from "../../../domain/followup/advisorScope";
 
 export type AppointmentFormValue = string | boolean;
 
@@ -68,53 +67,27 @@ export const filterQueueBySearch = <TLead>(
 };
 
 /**
- * Sentinela del filtro "Sin asignar" de la cola.
+ * Etiquetas que pone solo el sistema y que una persona no elige en «Cambiar estado» (decisión del dueño,
+ * 2026-12-01):
+ *   - `cita_agendada`: la ponen los nodos de reserva del asistente, cuando la cita quedó guardada. Una
+ *     persona que agenda usa `cita_agendada_humano`, que pide fecha y hora y cuenta para ella.
+ *   - `seguimiento_humano`: la pone Campañas → Seguimiento automático cuando pasa un lead al equipo; es lo
+ *     que llena la Cola de Trabajo Diaria.
+ * El resto (también `interesado`) se sigue pudiendo poner a mano.
  *
- * No es un id de usuario: es la bandeja de los leads que no cubre ningún asesor.
- * Se distingue de "todos" (`all`) porque el admin necesita poder aislar
- * justamente ese hueco de cobertura, que es lo que le dice a quién le falta
- * asignar productos.
+ * Es una lista aparte de `mergedLabels` a propósito: esa también alimenta el panel de Simplia que elige las
+ * etiquetas de la cola, donde `seguimiento_humano` sí tiene que aparecer.
  */
-export const UNASSIGNED_ADVISOR_FILTER = ADVISOR_SCOPE_UNASSIGNED;
-
-export interface QueueAssignmentFilters {
-    /** Conversaciones asignadas a cada asesor, por id de usuario. */
-    assignmentByConversation: Map<string, { advisorUserId: string | null; productValue: string | null }>;
-    productFilter: string;
-    advisorFilter: string;
-}
+export const SYSTEM_ONLY_STAGE_LABELS: readonly string[] = ["cita_agendada", "seguimiento_humano"];
 
 /**
- * Filtra la cola por asignación, producto y asesor.
- *
- * **Ya no existe un candado por rol.** Hasta 2026-11-26 un asesor tenía un `restrictToUserId` que
- * cortocircuitaba todo y lo encerraba en sus leads. Ahora el acote es el **valor inicial** del
- * selector de asesor (`defaultAdvisorFilter`, su propio id), y puede cambiarlo para ver la cartera
- * de otro: un equipo comercial se cubre entre sí, y lo que haga sobre un lead ajeno queda registrado
- * a su nombre (`organization_action_log`, estampado en `chatwoot-proxy`).
- *
- * Ese candado tampoco era una protección real: `cw.conversations_current_v2` tiene una sola política
- * por organización, así que cualquier miembro activo ya podía leer todas las conversaciones por
- * PostgREST. Era un filtro de pantalla que aparentaba ser un permiso.
- *
- * Un lead sin fila de asignación se trata como "Sin asignar", no se oculta: puede ser una
- * conversación que entró a la cola antes de que esto existiera, y esconderla sería perderla.
+ * Las etiquetas del menú «Cambiar estado». Una etiqueta del sistema solo se ofrece si el negocio la eligió
+ * como destino de su flujo humano (`keep`), para que una configuración rara nunca deje sin salida la cita o
+ * la venta manual. Comprobado en producción el 2026-12-01: ningún negocio lo tiene así.
  */
-export const filterQueueByAssignment = <TLead extends { id: unknown }>(
-    queue: TLead[],
-    filters: QueueAssignmentFilters,
-): TLead[] => {
-    const { assignmentByConversation, productFilter, advisorFilter } = filters;
-
-    return queue.filter((lead) => {
-        const assignment = assignmentByConversation.get(String(lead.id));
-        const advisorUserId = assignment?.advisorUserId ?? null;
-        const productValue = assignment?.productValue ?? null;
-
-        if (!isLeadInAdvisorScope({ advisorUserId, productValue }, advisorFilter)) return false;
-        if (productFilter !== "all" && (productValue || "") !== productFilter) return false;
-        return true;
-    });
+export const manualStageLabels = (labels: readonly string[], keep: readonly string[] = []): string[] => {
+    const kept = new Set(keep.map((label) => String(label || "").trim()).filter(Boolean));
+    return normalizeList([...labels]).filter((label) => kept.has(label) || !SYSTEM_ONLY_STAGE_LABELS.includes(label));
 };
 
 export const filterSalesRows = <TLead>({
@@ -502,12 +475,25 @@ const coerceBooleanValue = (value: unknown) => {
     return ["true", "1", "si", "yes", "on", "activo"].includes(normalizedValue);
 };
 
+/**
+ * «Responsable» de una cita o venta manual (decisión del dueño, 2026-12-01): ya no es obligatorio y se llena
+ * solo con el nombre de quien la registra, porque esa persona es la responsable («si yo pongo cita agendada,
+ * debe quedarme a mí»). Se puede cambiar a mano, por ejemplo para registrar lo que hizo un compañero.
+ */
+export const RESPONSIBLE_FIELD_KEY = "responsable";
+
+export const isOptionalWorkflowField = (field: Pick<AttributeDefinition, "key">) => field.key === RESPONSIBLE_FIELD_KEY;
+
 export const getAppointmentFieldInitialValue = (
     field: AttributeDefinition,
     rawValue: unknown,
+    /** El nombre de quien registra; prellena «Responsable». */
+    memberName?: string | null,
 ): AppointmentFormValue => {
     if (field.valueType === "boolean") return coerceBooleanValue(rawValue);
     if (field.valueType === "date") return toDateInputValue(rawValue);
+    const registrant = String(memberName ?? "").trim();
+    if (isOptionalWorkflowField(field) && registrant) return registrant;
     return rawValue == null ? "" : String(rawValue);
 };
 
@@ -520,7 +506,7 @@ export const validateAppointmentFieldValue = (
     if (field.valueType === "boolean") return null;
 
     const rawText = String(value ?? "").trim();
-    if (!rawText) return `Completa el campo ${label}`;
+    if (!rawText) return isOptionalWorkflowField(field) ? null : `Completa el campo ${label}`;
 
     if (field.valueType === "number" && parseNumericFieldValue(rawText) === null) {
         return `${label} debe ser un número válido`;
@@ -562,12 +548,38 @@ export const serializeAppointmentFieldValue = (
     return String(value ?? "").trim();
 };
 
+/**
+ * Lo que se escribe en el lead al guardar una cita o venta manual.
+ *
+ * - Un campo opcional vacío no se envía: mandarlo como "" borraría el valor que el lead ya tenía.
+ * - Si el negocio no pide «Responsable» (el estándar no lo pide), se pone igual con el nombre de quien
+ *   registra, para que la cita o la venta cuente para esa persona en Operación y en los reportes. Sin nombre
+ *   —por ejemplo, Simplia mirando un negocio— no se inventa nada.
+ */
+export const buildWorkflowFieldPayload = (
+    fields: readonly AttributeDefinition[],
+    values: Record<string, AppointmentFormValue>,
+    memberName?: string | null,
+): Record<string, unknown> => {
+    const payload: Record<string, unknown> = {};
+    for (const field of fields) {
+        const serialized = serializeAppointmentFieldValue(field, values[field.key]);
+        if (isOptionalWorkflowField(field) && serialized === "") continue;
+        payload[field.key] = serialized;
+    }
+    const registrant = String(memberName ?? "").trim();
+    if (registrant && !String(payload[RESPONSIBLE_FIELD_KEY] ?? "").trim()) payload[RESPONSIBLE_FIELD_KEY] = registrant;
+    return payload;
+};
+
 export const formatAppointmentFieldValue = (
     field: AttributeDefinition,
     value: AppointmentFormValue,
 ) => {
     if (field.valueType === "boolean") return value ? "Sí" : "No";
-    return String(value ?? "").trim();
+    const text = String(value ?? "").trim();
+    if (!text && isOptionalWorkflowField(field)) return "Sin indicar";
+    return text;
 };
 
 export const getEmptyQueueMessage = (title: string, configuredTags: string[]) => {

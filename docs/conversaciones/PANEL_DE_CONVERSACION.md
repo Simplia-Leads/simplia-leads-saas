@@ -29,7 +29,7 @@ Dentro del diálogo de historial de cualquier lead, en las **tres** pestañas qu
 
 | Pestaña | Cómo se abre | Componente |
 | --- | --- | --- |
-| Conversaciones | botón "Ver historial de conversación" en la tabla | `ConversationsLayer.tsx` |
+| Conversaciones | botón "Ver historial de conversación" en el Listado y en «Leads para atender» | `ConversationsLayer.tsx` |
 | Seguimiento | botón "Ver historial de conversación" en Cola de Trabajo Diaria y Citas Agendadas | `LeadMessageHistoryDialog.tsx` |
 | Calidad | botón "Ver historial de conversación" en la tabla de leads | `ScoringHistoryDialog.tsx` |
 
@@ -47,6 +47,40 @@ que abre la pestaña **Conversaciones** con ese lead ya seleccionado — el `use
 propio panel de Conversaciones, el botón equivalente **se quitó** en vez de enlazar a sí mismo: no
 hay ningún lugar más adentro de la app al que mandar a alguien que ya está viendo ese historial
 completo.
+
+### Las dos vistas de Conversaciones y sus filtros (2026-12-01)
+
+Arriba de la tarjeta hay un segmento **«Listado de conversaciones | Leads para atender (N)»**. La vista vive
+en la URL (`?view=atender`, `src/shared/conversation/conversationsView.ts`) porque la abren el correo de
+derivación y el aviso de «el asistente falló». Se relee en cada navegación del router (`location.key`) y el
+segmento escribe con `replaceState`, igual que las pestañas del dashboard. `DashboardLayout` borra `view` al
+salir de Conversaciones. Las pastillas de asesor y «Disponible para recibir leads» se comparten entre las dos
+vistas. «Leads para atender» está documentada en
+[`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md).
+
+**Un enlace con `view=atender` y una conversación fuera del rango de fechas** se abre igual, solo con el id, y
+el panel carga ficha y mensajes desde la base: esa lista es una cola de 30 días que no depende de las fechas.
+Sin `view=atender` se mantiene el aviso «todavía no está sincronizada».
+
+**Filtros del Listado** (`ConversationListFilterBar.tsx`; reglas puras en
+`src/domain/conversation/conversationListFilters.ts`; guarda `tests/domain/conversationListFilters.test.mjs`):
+
+- **Sin respuesta:** el último mensaje visible lo escribió el cliente. Una respuesta del asistente cuenta
+  como respuesta, porque es lo que ve el cliente; «nadie del equipo le respondió» está en «Leads para atender».
+- **Etiquetas**, en tres modos:
+  - «Tiene alguna» (O);
+  - «Tiene todas» (Y; admite otras más);
+  - «Solo estas» (exactamente las elegidas, ni una más).
+- **Campaña** (`campana`, si no `utm_campaign`, si no `origen`: el orden de los reportes) y **producto**, los dos
+  con «Sin campaña» / «Sin producto».
+- **Estado** de la conversación (abierta, pendiente, pospuesta, resuelta).
+
+Las opciones salen de las conversaciones que hay, no de una lista fija. Arrancan vacíos, «Limpiar filtros» los
+quita todos y cada cambio vuelve a la página 1.
+
+**«Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano`** (`manualStageLabels`): las pone el
+sistema. Una persona agenda con `cita_agendada_humano`. Detalle en
+[`PERFILES_DE_ASESOR_EN_LA_APP.md`](../operacion/PERFILES_DE_ASESOR_EN_LA_APP.md) §4 ter.
 
 ---
 

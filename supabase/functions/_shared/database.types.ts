@@ -12763,10 +12763,14 @@ export type Database = {
         Returns: {
           appointment_date: string
           appointment_time: string
+          assigned_user_id: string
+          assigned_user_name: string
           contact: string
           conversation_id: string
+          last_human_reply_at: string
           lead_name: string
           missing_fields: string[]
+          priority: number
           product: string
           reason: string
           waiting_since: string

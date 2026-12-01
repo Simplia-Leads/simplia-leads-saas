@@ -4,10 +4,13 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const {
     calculateSalesTotal,
-    filterQueueByAssignment,
     filterQueueBySearch,
-    UNASSIGNED_ADVISOR_FILTER,
     filterSalesRows,
+    buildWorkflowFieldPayload,
+    getAppointmentFieldInitialValue,
+    isOptionalWorkflowField,
+    manualStageLabels,
+    SYSTEM_ONLY_STAGE_LABELS,
     getHumanFlowConfig,
     humanFlowConfigChanged,
     inferAttributeDefinitionsFromConversations,
@@ -364,111 +367,55 @@ test("appointment field validation and serialization protects date and amount fo
     assert.equal(serializeAppointmentFieldValue(amountField, "$15,000"), 15);
 });
 
-// --- Reparto de la cola por asignación -------------------------------------
-// Lo que decide qué lead ve cada asesor. Un fallo aquí no da error: enseña
-// leads ajenos, o esconde los propios.
+// --- «Cambiar estado» y «Responsable» (decisión del dueño, 2026-12-01) ---------
+// La Cola de Trabajo Diaria ya no se filtra por asesor: es de todo el equipo. El reparto por asesor
+// vive en Conversaciones → Leads para atender (`tests/features/leadsToAttendFilters.test.mjs`).
 
-const asignaciones = new Map([
-    ["1", { advisorUserId: "ana", productValue: "Seguro de Vehículo" }],
-    ["2", { advisorUserId: "beto", productValue: "Seguro de Vehículo" }],
-    ["3", { advisorUserId: "ana", productValue: "Plan de Salud" }],
-    ["4", { advisorUserId: null, productValue: "Producto Huérfano" }],
-    ["5", { advisorUserId: null, productValue: null }],
-]);
-const cola = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }, { id: 6 }];
-const idsDe = (leads) => leads.map((lead) => lead.id);
-
-test("un asesor arranca viendo lo suyo, porque su id es el valor inicial del filtro", () => {
-    // Antes esto era un candado (`restrictToUserId`) que cortocircuitaba el filtro. Desde
-    // 2026-11-27 es el valor con el que arranca la vista: el mismo predicado, sin ramas por rol.
-    const visto = filterQueueByAssignment(cola, {
-        assignmentByConversation: asignaciones,
-        productFilter: "all",
-        advisorFilter: "ana",
-    });
-    assert.deepEqual(idsDe(visto), [1, 3]);
+test("«Cambiar estado» no ofrece las etiquetas que pone solo el sistema", () => {
+    const labels = ["interesado", "cita_agendada", "seguimiento_humano", "cita_agendada_humano", "venta_exitosa", "tiene_dudas"];
+    assert.deepEqual(manualStageLabels(labels), ["interesado", "cita_agendada_humano", "venta_exitosa", "tiene_dudas"]);
+    assert.deepEqual(SYSTEM_ONLY_STAGE_LABELS, ["cita_agendada", "seguimiento_humano"]);
 });
 
-test("y puede cambiar a ver los de un compañero: es un filtro, no un muro", () => {
-    // Lo pidió el dueño: un equipo comercial se cubre entre sí. El control no es impedirlo, es que
-    // lo que haga sobre un lead ajeno quede registrado a su nombre (`organization_action_log`,
-    // estampado del lado del servidor en `chatwoot-proxy`).
-    //
-    // Tampoco era una protección real: `cw.conversations_current_v2` tiene una sola política por
-    // organización, así que cualquier miembro activo ya podía leer todas las conversaciones.
-    const visto = filterQueueByAssignment(cola, {
-        assignmentByConversation: asignaciones,
-        productFilter: "all",
-        advisorFilter: "beto",
-    });
-    assert.deepEqual(idsDe(visto), [2]);
+test("si el negocio eligió una etiqueta del sistema como destino de su flujo, se conserva", () => {
+    // Una configuración rara nunca debe dejar sin salida la cita manual.
+    assert.deepEqual(manualStageLabels(["cita_agendada", "seguimiento_humano"], ["cita_agendada"]), ["cita_agendada"]);
+    assert.deepEqual(manualStageLabels(["interesado", "interesado", " "]), ["interesado"], "sin duplicados ni vacíos");
 });
 
-test("el admin ve todo, incluidos los leads sin fila de asignación", () => {
-    // El lead 6 no tiene fila: entró a la cola antes de que esto existiera.
-    // Esconderlo sería perderlo.
-    const visto = filterQueueByAssignment(cola, {
-        assignmentByConversation: asignaciones,
-        productFilter: "all",
-        advisorFilter: "all",
-    });
-    assert.deepEqual(idsDe(visto), [1, 2, 3, 4, 5, 6]);
+const responsableField = { key: "responsable", label: "Responsable", displayType: "text", valueType: "text", options: [] };
+const fechaField = { key: "fecha_visita", label: "Fecha de visita", displayType: "date", valueType: "date", options: [] };
+
+test("«Responsable» es opcional y arranca con el nombre de quien registra", () => {
+    assert.equal(isOptionalWorkflowField(responsableField), true);
+    assert.equal(isOptionalWorkflowField(fechaField), false);
+    assert.equal(validateAppointmentFieldValue(responsableField, ""), null, "vacío ya no bloquea");
+    assert.match(validateAppointmentFieldValue(fechaField, ""), /Completa el campo/, "los demás siguen siendo obligatorios");
+    assert.equal(getAppointmentFieldInitialValue(responsableField, "Lucas", "Paolo"), "Paolo", "cuenta para quien registra ahora");
+    assert.equal(getAppointmentFieldInitialValue(responsableField, "Lucas", null), "Lucas", "sin nombre, el que ya tenía");
+    assert.equal(getAppointmentFieldInitialValue(fechaField, "2026-12-01", "Paolo"), "2026-12-01", "el nombre solo toca Responsable");
 });
 
-test("la bandeja Sin asignar aísla el hueco de cobertura", () => {
-    const visto = filterQueueByAssignment(cola, {
-        assignmentByConversation: asignaciones,
-        productFilter: "all",
-        advisorFilter: UNASSIGNED_ADVISOR_FILTER,
-    });
-    assert.deepEqual(idsDe(visto), [4, 5, 6]);
+test("al guardar, «Responsable» vacío queda a nombre de quien registra, y sin nombre no se envía", () => {
+    assert.deepEqual(
+        buildWorkflowFieldPayload([fechaField, responsableField], { fecha_visita: "2026-12-01", responsable: "" }, "Paolo"),
+        { fecha_visita: "2026-12-01", responsable: "Paolo" },
+    );
+    assert.deepEqual(
+        buildWorkflowFieldPayload([fechaField, responsableField], { fecha_visita: "2026-12-01", responsable: "" }, null),
+        { fecha_visita: "2026-12-01" },
+        "mandar \"\" borraría el responsable que el lead ya tenía",
+    );
+    assert.deepEqual(
+        buildWorkflowFieldPayload([fechaField, responsableField], { fecha_visita: "2026-12-01", responsable: "Lucas" }, "Paolo"),
+        { fecha_visita: "2026-12-01", responsable: "Lucas" },
+        "lo que escribió a mano gana",
+    );
 });
 
-test("el admin puede filtrar por asesor concreto", () => {
-    const visto = filterQueueByAssignment(cola, {
-        assignmentByConversation: asignaciones,
-        productFilter: "all",
-        advisorFilter: "ana",
-    });
-    assert.deepEqual(idsDe(visto), [1, 3]);
-});
-
-test("el admin puede filtrar por producto", () => {
-    const visto = filterQueueByAssignment(cola, {
-        assignmentByConversation: asignaciones,
-        productFilter: "Seguro de Vehículo",
-        advisorFilter: "all",
-    });
-    assert.deepEqual(idsDe(visto), [1, 2]);
-});
-
-test("producto y asesor se combinan", () => {
-    const visto = filterQueueByAssignment(cola, {
-        assignmentByConversation: asignaciones,
-        productFilter: "Seguro de Vehículo",
-        advisorFilter: "ana",
-    });
-    assert.deepEqual(idsDe(visto), [1]);
-});
-
-test("el producto sigue combinandose con el asesor elegido", () => {
-    // Ya no hay un "filtro del asesor que manda sobre los desplegables": hay un solo filtro por
-    // persona, y el de producto lo acota dentro.
-    const visto = filterQueueByAssignment(cola, {
-        assignmentByConversation: asignaciones,
-        productFilter: "Seguro de Vehículo",
-        advisorFilter: "beto",
-    });
-    assert.deepEqual(idsDe(visto), [2]);
-});
-
-test("sin ninguna asignación cargada, el admin sigue viendo la cola entera", () => {
-    // Degradación segura: si la carga de asignaciones falla, la pestaña no se
-    // queda en blanco para quien tiene que repartir.
-    const visto = filterQueueByAssignment(cola, {
-        assignmentByConversation: new Map(),
-        productFilter: "all",
-        advisorFilter: "all",
-    });
-    assert.equal(visto.length, cola.length);
+test("aunque el negocio no pida «Responsable» (el estándar no lo pide), la cita queda a nombre de quien la registra", () => {
+    assert.deepEqual(buildWorkflowFieldPayload([fechaField], { fecha_visita: "2026-12-01" }, "Paolo"),
+        { fecha_visita: "2026-12-01", responsable: "Paolo" });
+    assert.deepEqual(buildWorkflowFieldPayload([fechaField], { fecha_visita: "2026-12-01" }, "  "),
+        { fecha_visita: "2026-12-01" }, "Simplia mirando un negocio no es un miembro: no se inventa nombre");
 });
