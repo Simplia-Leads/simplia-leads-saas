@@ -39,6 +39,7 @@ import {
     type PlanTier,
 } from "../_shared/channel-catalog.ts";
 import { resolveOrgPlanTier } from "../_shared/plan-tier.ts";
+import { loadDisabledBotInboxIds } from "../_shared/channel-bot.ts";
 import { isSelfHostedChatwootInstance, resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
@@ -2462,11 +2463,12 @@ serve(async (req) => {
                 .eq("chatwoot_account_id", access.accountId);
             const provenanceInboxIds = new Set(((provenanceRows ?? []) as UnknownRecord[]).map((row) => Number(row.chatwoot_inbox_id)));
 
-            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier] = await Promise.all([
+            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier, botOffInboxIds] = await Promise.all([
                 loadChannelProviderStatus(supabase),
                 loadLastInboundByInbox(supabase, profile.organizationId, access.accountId),
                 // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
                 profile.isPlatformAdmin ? Promise.resolve("paid" as const) : resolveOrgPlanTier(supabase, profile.organizationId),
+                loadDisabledBotInboxIds(supabase, profile.organizationId, access.accountId),
             ]);
 
             // Se devuelven TODOS los inboxes, no solo los tipos conocidos: el
@@ -2492,6 +2494,8 @@ serve(async (req) => {
                     reauthorizationRequired: inbox.reauthorizationRequired,
                     createdBySimpliaLeads: provenanceInboxIds.has(inbox.id),
                     lastInboundAt: lastInboundByInbox[inbox.id] ?? null,
+                    // Asistente de Ventas en este canal (2026-12-02). Sin fila = encendido.
+                    botEnabled: !botOffInboxIds.has(inbox.id),
                 };
             });
 
@@ -2788,7 +2792,63 @@ serve(async (req) => {
                     .eq("organization_id", profile.organizationId)
                     .eq("chatwoot_account_id", access.accountId)
                     .eq("chatwoot_inbox_id", inboxId);
+                // El ajuste del asistente de ese canal ya no sirve (best-effort, como la procedencia).
+                await supabase
+                    .from("organization_channel_bot_settings")
+                    .delete()
+                    .eq("organization_id", profile.organizationId)
+                    .eq("chatwoot_account_id", access.accountId)
+                    .eq("chatwoot_inbox_id", inboxId);
                 return { resourceType: "channel", resourceId: String(inboxId), response: jsonResponse({ ok: true }) };
+            });
+        }
+
+        // Asistente de Ventas encendido o apagado en un canal (2026-12-02). Apagado, el mensaje
+        // entrante de ese canal no llega al asistente (`chatwoot-label-webhook`) y Campañas →
+        // Seguimiento automático no le escribe (`claim_due_followups`). Vale para cualquier canal
+        // listado, también los que conectó Simplia: solo toca nuestra tabla, nunca Chatwoot.
+        if (action === "set_channel_bot_enabled") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede encender o apagar el asistente en un canal." }, { status: 403 }) };
+                }
+                const inboxId = normalizeAccountId(body.inboxId);
+                if (!inboxId) {
+                    return { response: jsonResponse({ ok: false, error: "inboxId es obligatorio." }, { status: 400 }) };
+                }
+                if (typeof body.enabled !== "boolean") {
+                    return { response: jsonResponse({ ok: false, error: "enabled debe ser verdadero o falso." }, { status: 400 }) };
+                }
+                const enabled = body.enabled;
+                const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+                if (!access) {
+                    return { response: jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 }) };
+                }
+                const { data: previous } = await supabase
+                    .from("organization_channel_bot_settings")
+                    .select("bot_enabled")
+                    .eq("organization_id", profile.organizationId)
+                    .eq("chatwoot_account_id", access.accountId)
+                    .eq("chatwoot_inbox_id", inboxId)
+                    .maybeSingle();
+                const { error: saveError } = await supabase
+                    .from("organization_channel_bot_settings")
+                    .upsert({
+                        organization_id: profile.organizationId,
+                        chatwoot_account_id: access.accountId,
+                        chatwoot_inbox_id: inboxId,
+                        bot_enabled: enabled,
+                        updated_at: new Date().toISOString(),
+                        updated_by: profile.userId,
+                    }, { onConflict: "organization_id,chatwoot_account_id,chatwoot_inbox_id" });
+                if (saveError) throw saveError;
+                return {
+                    resourceType: "channel",
+                    resourceId: String(inboxId),
+                    previousValue: { botEnabled: previous?.bot_enabled !== false },
+                    newValue: { botEnabled: enabled, channelName: cleanText(body.channelName) || null },
+                    response: jsonResponse({ ok: true, inboxId, botEnabled: enabled }),
+                };
             });
         }
 

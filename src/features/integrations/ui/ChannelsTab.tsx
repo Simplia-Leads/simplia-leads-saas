@@ -7,6 +7,7 @@ import type { PlanTier } from "@/domain/billing/planTier";
 import type { ChannelsSnapshot } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { buildChannelCardModels, unknownChannels } from "../model/integrationsModel";
 import { ChannelCard } from "./ChannelCard";
+import { ChannelBotSwitch } from "./ChannelBotSwitch";
 
 interface ChannelsTabProps {
     snapshot: ChannelsSnapshot;
@@ -52,6 +53,11 @@ export const ChannelsTab = ({ snapshot, tier, onChanged, onWidgetSnippet, onRetr
 
     return (
         <div className="space-y-6">
+            <p className="text-sm text-muted-foreground">
+                En cada canal conectado puedes encender o apagar el Asistente de Ventas. Apagado, el asistente no
+                responde ni manda recordatorios en ese canal y lo atiende tu equipo. Para apagarlo en todos los canales
+                a la vez, usa Ajustes → Asistente de Ventas → Disponibilidad.
+            </p>
             {cards.map((model) => (
                 <ChannelCard
                     key={model.entry.slug}
@@ -78,10 +84,13 @@ export const ChannelsTab = ({ snapshot, tier, onChanged, onWidgetSnippet, onRetr
                     <CardContent className="space-y-2">
                         {others.map((channel) => (
                             <div key={channel.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
-                                <span className="font-medium">{channel.name}</span>
-                                <Badge variant="outline" className="text-[10px]">
-                                    {channel.unknownChannelLabel ?? channel.chatwootChannelType}
-                                </Badge>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-medium">{channel.name}</span>
+                                    <Badge variant="outline" className="text-[10px]">
+                                        {channel.unknownChannelLabel ?? channel.chatwootChannelType}
+                                    </Badge>
+                                </div>
+                                <ChannelBotSwitch channel={channel} onChanged={onChanged} />
                             </div>
                         ))}
                     </CardContent>

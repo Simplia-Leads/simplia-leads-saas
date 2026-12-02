@@ -123,6 +123,13 @@ Además, un lead queda fuera si la conversación lleva una etiqueta terminal en 
 contacto tiene marcado `agente` (traspaso manual, `N8N_WORKFLOW.md` §18) — eso se comprueba en el
 workflow, contra Chatwoot, porque puede haber cambiado en los segundos entre el reclamo y el envío.
 
+**Canal con el asistente apagado (2026-12-02):** si el negocio apagó el Asistente de Ventas en el
+canal de la conversación (Integraciones → Canales, `public.organization_channel_bot_settings`), el
+reclamo no la toma: los recordatorios hablan con la voz del asistente. Lo decide `claim_due_followups`
+(migración `20261202100000`, marca `CHANNEL_BOT_TOGGLE_2026_12_02`) cruzando el inbox por
+`cw.conversations_current_v2`, con el casteo `chatwoot_conversation_id::text`, nunca al revés (§8.ter).
+Detalle del interruptor: `docs/integraciones/CANALES_DE_CHATWOOT.md` §5.3.
+
 ### Nada retroactivo: `enabled_at`
 
 **Encender la campaña no reescribe el pasado.** Solo se actúa sobre conversaciones cuyo último

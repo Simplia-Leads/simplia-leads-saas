@@ -22,6 +22,7 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     create_whatsapp_channel: 'Conectó un canal de WhatsApp',
     reconnect_channel: 'Reconectó un canal',
     delete_channel: 'Eliminó un canal',
+    set_channel_bot_enabled: 'Encendió o apagó el asistente en un canal',
     start_recurring_payment: 'Inició un pago recurrente',
     upload_recurring_proof: 'Subió un comprobante de pago recurrente',
     submit_recurring_for_review: 'Envió un pago recurrente a revisión',

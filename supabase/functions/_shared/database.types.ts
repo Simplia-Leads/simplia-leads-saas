@@ -8670,6 +8670,41 @@ export type Database = {
           },
         ]
       }
+      organization_channel_bot_settings: {
+        Row: {
+          bot_enabled: boolean
+          chatwoot_account_id: number
+          chatwoot_inbox_id: number
+          organization_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          bot_enabled?: boolean
+          chatwoot_account_id: number
+          chatwoot_inbox_id: number
+          organization_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          bot_enabled?: boolean
+          chatwoot_account_id?: number
+          chatwoot_inbox_id?: number
+          organization_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_channel_bot_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_channels: {
         Row: {
           channel_type: string

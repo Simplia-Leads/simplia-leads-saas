@@ -245,6 +245,11 @@ export interface ChatwootChannel {
     reauthorizationRequired: boolean;
     createdBySimpliaLeads: boolean;
     lastInboundAt: string | null;
+    /**
+     * Asistente de Ventas encendido en este canal (2026-12-02). Apagado, el asistente no responde
+     * ni manda recordatorios aquí; lo atiende el equipo. Sin dato = encendido.
+     */
+    botEnabled: boolean;
 }
 
 /** Por qué no se pudieron leer los canales, cuando el fallo es de Chatwoot. */
@@ -302,7 +307,9 @@ export const listChannels = async (): Promise<ChannelsSnapshot> => {
     if (!result.ok) throw new Error(result.error || "No se pudieron listar los canales.");
 
     return {
-        channels: result.channels ?? [],
+        // Sin el campo (función todavía sin desplegar) el asistente cuenta como encendido, que es
+        // lo que de verdad hace el servidor cuando no hay fila.
+        channels: (result.channels ?? []).map((channel) => ({ ...channel, botEnabled: channel.botEnabled !== false })),
         chatwootConfigured: result.chatwootConfigured ?? false,
         planTier: result.planTier ?? null,
         providerStatusBySlug: result.providerStatusBySlug ?? {},
@@ -382,6 +389,25 @@ export const reconnectChannel = async (params: ReconnectChannelParams) => {
     });
     if (!result.ok) throw new Error(result.error || "No se pudo reconectar el canal.");
     return result.channel;
+};
+
+interface SetChannelBotEnabledResponse {
+    ok: boolean;
+    error?: string;
+    inboxId?: number;
+    botEnabled?: boolean;
+}
+
+/** Enciende o apaga el Asistente de Ventas en un canal. `channelName` solo sirve para la Actividad. */
+export const setChannelBotEnabled = async (inboxId: number, enabled: boolean, channelName?: string): Promise<boolean> => {
+    const result = await invokeAuthenticatedFunction<SetChannelBotEnabledResponse>(FUNCTION_NAME, {
+        action: "set_channel_bot_enabled",
+        inboxId,
+        enabled,
+        channelName: channelName ?? null,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cambiar el asistente en este canal.");
+    return result.botEnabled ?? enabled;
 };
 
 export const deleteChannel = async (inboxId: number): Promise<void> => {

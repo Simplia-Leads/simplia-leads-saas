@@ -7,6 +7,7 @@ import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance
 import { HUMAN_QUEUE_LABEL, syncLeadAssignment } from "../_shared/lead-assignment.ts";
 import { type ChatwootAccess, reconcileDuplicateOpenConversation } from "../_shared/conversation-dedup.ts";
 import { drainBotEventDeliveries } from "../_shared/bot-event-delivery.ts";
+import { incomingMessageInboxId, isChannelBotDisabled } from "../_shared/channel-bot.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -570,7 +571,23 @@ serve(async (req) => {
                 .single();
             if (deliveryMappingError) throw deliveryMappingError;
 
-            if ((deliveryMapping as { bot_delivery_mode?: string } | null)?.bot_delivery_mode === "durable") {
+            // Asistente apagado en este canal (Integraciones → Canales, 2026-12-02): el mensaje no
+            // se encola y el asistente no lo ve. Esta es su única entrada, así que tampoco
+            // etiqueta, puntúa ni avisa fuera de horario. El resto del webhook sigue igual.
+            const channelBotOff = await isChannelBotDisabled(
+                supabase,
+                organizationId,
+                chatwootAccountId,
+                incomingMessageInboxId(body),
+            );
+            if (channelBotOff) {
+                console.log("Asistente apagado en este canal: el mensaje no va al asistente", {
+                    organizationId,
+                    inboxId: incomingMessageInboxId(body),
+                });
+            }
+
+            if (!channelBotOff && (deliveryMapping as { bot_delivery_mode?: string } | null)?.bot_delivery_mode === "durable") {
                 const { data: n8nMapping, error: n8nMappingError } = await supabase
                     .from("integration_project_ids")
                     .select("metadata")

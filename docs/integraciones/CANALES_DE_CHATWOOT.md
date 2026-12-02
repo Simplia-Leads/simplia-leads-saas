@@ -3,8 +3,8 @@
 | Campo | Valor |
 |-------|-------|
 | Estado | Implementado y desplegado en producción |
-| Versión | 4.4 |
-| Fecha | 16 de noviembre de 2026 |
+| Versión | 4.5 |
+| Fecha | 2 de diciembre de 2026 |
 | Responsable | Simplia — Producto y Tecnología |
 | Audiencia | Producto, Soporte/Operaciones, Desarrollo |
 | Decisión de producto | `docs/business/SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` (hoy es autoservicio, sin ticket: ver §0) |
@@ -30,6 +30,7 @@ Módulo cliente en `/integraciones` (sidebar, solo `company_owner` / `company_ad
 | 4.2 | 2026-10-13 | Dos bugs reales encontrados probando en vivo contra Test 3 (self-hosted → Cloud), corregidos el mismo día. (1) Cambiar de conexión dejaba vivos el correo y el secreto (password/clave de Platform API) de la conexión ANTERIOR, apuntando a una cuenta que puede ya no existir — `saveChatwootCredentialsForOrg` los limpia ahora siempre que detecta `connectionChanged`. (2) `chatwoot_base_url` puede guardar literalmente `"https://app.chatwoot.com"` para una conexión Cloud (no `NULL`) — ningún código debe derivar self-hosted-ness de `Boolean(chatwoot_base_url)`; `getStatusForOrg` expone ahora un campo `isSelfHosted` correcto (vía `isSelfHostedChatwootInstance()`) que el frontend consume en vez de re-derivarlo, cerrando una mala clasificación real que mostraba los controles de self-hosted para un negocio ya en Cloud. **Decisión explícita de producto, probada en vivo el mismo día**: el correo/password de Cloud SÍ se muestran al negocio (campos para copiar/pegar en el diálogo) cuando Chatwoot reta el login en un navegador nuevo — ver §2.2. |
 | **4.3** | **2026-10-13** | **`delete_channel` deja de exigir fila de procedencia.** Decisión explícita del negocio: se puede eliminar desde `/integraciones` CUALQUIER bandeja que aparezca listada, sin excepción — incluido el WhatsApp que Simplia provisiona a mano en Chatwoot (antes protegido a propósito contra borrado accidental). `reconnect_channel` sigue exigiendo procedencia (solo renueva credenciales de canales que SimpliaLeads sabe recrear); eso no cambió. |
 | 4.4 | 2026-11-16 | §4.4 documenta el **paso cero del negocio**: su portafolio comercial de Meta (Business Manager) tiene que existir antes de conectar cualquier canal de Meta, con la guía en video que se le entrega (tramos 1:26–5:00 y 8:08–9:30) y el detalle de qué roles hacen falta. Se deja escrito, además, que con el portafolio listo el Embedded Signup **crea la app de Meta for Developers por sí solo** y el cliente únicamente agrega el número: nada de tokens ni IDs a mano, que es solo la vía manual de §4.1. Es lo que afirman ahora los dos entregables de arranque (SL-ONB-003 y SL-ONB-004). |
+| **4.5** | **2026-12-02** | **Asistente de Ventas por canal (§5.3).** Cada canal listado tiene su interruptor «Asistente de Ventas». Apagado, los mensajes de ese canal no llegan al asistente y Campañas → Seguimiento automático no escribe ahí; lo atiende el equipo. Tabla `public.organization_channel_bot_settings` (sin fila = encendido), acción `set_channel_bot_enabled`, `botEnabled` en `list_channels`. Pedido del dueño: «puede estar activo WhatsApp e Instagram pero Facebook desactivado». |
 
 ---
 
@@ -188,6 +189,24 @@ Precedencia: `no_conectado` › `requiere_reconexion` › `incidencia_proveedor`
 
 Sin cambios — `Website` de Core Platform NO es el canal de Sitio web (el componente real es `Live-Chat Widget`); TikTok no tiene componente propio (`null` → "Sin verificar", correcto, no un error).
 
+### 5.3 Asistente de Ventas por canal (2026-12-02)
+
+Cada canal listado (también los de «Otros canales» y los que conectó Simplia) tiene un interruptor **«Asistente de Ventas»**. Ejemplo del pedido: WhatsApp e Instagram encendidos y Facebook apagado → el asistente responde solo en WhatsApp e Instagram.
+
+| Encendido (por defecto) | Apagado |
+|---|---|
+| El asistente responde, etiqueta, puntúa y avisa fuera de horario | El mensaje **no llega al asistente**: no responde, no etiqueta, no puntúa, no avisa fuera de horario |
+| Campañas → Seguimiento automático puede mandar sus recordatorios | Seguimiento automático **no** escribe en ese canal |
+| — | Lo atiende el equipo desde Conversaciones o Chatwoot. La conversación sigue sincronizándose en la app como siempre |
+
+- **Cómo funciona:** `chatwoot-label-webhook` mira `public.organization_channel_bot_settings` antes de encolar en `bot_event_deliveries`; con el canal apagado no encola. Es la única entrada al asistente (todos los negocios usan `bot_delivery_mode = 'durable'` y n8n descarta lo que no trae `x-simplia-delivery-id`), así que **n8n no cambió**. `claim_due_followups` excluye las conversaciones de ese inbox (migración `20261202100000`). Código: `_shared/channel-bot.ts`; interfaz: `src/features/integrations/ui/ChannelBotSwitch.tsx`.
+- **Sin fila = encendido.** Solo se guarda lo que el negocio cambió. Si leer el ajuste falla, el asistente responde: un cliente sin respuesta en un canal encendido es peor que una respuesta de más en uno apagado.
+- **Quién:** los mismos que ven la pestaña (`company_owner`, `company_admin`, Simplia). Queda en Ajustes → Actividad como «Encendió o apagó el asistente en un canal». No tiene candado de prueba.
+- **Interruptor general:** Ajustes → Asistente de Ventas → Disponibilidad (`bre.projects.bot_enabled`) sigue mandando. Apagado allí, el asistente no responde en ningún canal aunque el canal diga «encendido».
+- **Mensajes en cola:** apagar no retira lo que ya estaba encolado. Un mensaje que entró segundos antes de apagar todavía puede recibir respuesta.
+- **Consecuencia a tener en cuenta:** las conversaciones de un canal apagado **no entran a «Leads por atender»**, porque esa bandeja se arma con lo que hace el asistente (derivaciones, avisos de fuera de horario, datos pendientes). El administrador las ve en «Listado de conversaciones» y puede mandarlas a un asesor con «Enviar a un asesor».
+- **Al eliminar el canal** se borra también su ajuste.
+
 ---
 
 ## 6. Añadir un canal nuevo al catálogo
@@ -211,7 +230,8 @@ Todas las acciones viven en `organization-integrations-api` (reutiliza `requireO
 | `prepare_channel_oauth_handoff` | Self-hosted: SSO de Platform API con la cuenta admin (sin password). Cloud: reutiliza/eleva esa misma cuenta como agente (nunca crea una nueva por conexión). Devuelve la URL de acceso. |
 | `claim_channel_oauth_handoff` | Relee inboxes, reclama los nuevos del tipo pedido — ya no degrada ningún rol |
 | `reconnect_channel` | `PATCH /inboxes/{id}` — solo Telegram y WhatsApp manual, solo con procedencia propia |
-| `delete_channel` | `DELETE /inboxes/{id}` — CUALQUIER canal listado, con o sin procedencia propia (decisión explícita 2026-10-13: incluye el WhatsApp provisionado a mano por Simplia) |
+| `delete_channel` | `DELETE /inboxes/{id}` — CUALQUIER canal listado, con o sin procedencia propia (decisión explícita 2026-10-13: incluye el WhatsApp provisionado a mano por Simplia). Borra también su fila de `organization_channel_bot_settings` |
+| `set_channel_bot_enabled` | `{inboxId, enabled, channelName?}` → enciende o apaga el Asistente de Ventas en ese canal (§5.3). Solo toca nuestra tabla, nunca Chatwoot. Vale para cualquier canal listado. Auditado |
 | `admin_update_chatwoot_oauth_apps_status` *(solo `/admin`)* | Marca que Simplia ya registró la Meta App/TikTok App de una instancia self-hosted |
 | `admin_save_chatwoot_admin_login` *(solo `/admin`)* | Guarda el correo (siempre) y el password de Cloud o la clave de Platform API de self-hosted (según corresponda) de la cuenta administradora que Simplia ya tiene en ese Chatwoot |
 
@@ -230,7 +250,8 @@ Respuesta de `list_channels` (forma actual — ya sin `requests`):
     "websiteUrl": null, "phoneNumber": null, "provider": null,
     "reauthorizationRequired": false,
     "createdBySimpliaLeads": true,
-    "lastInboundAt": "2026-10-07T…"
+    "lastInboundAt": "2026-10-07T…",
+    "botEnabled": true
   }],
   "providerStatusBySlug": { "whatsapp": "operational", "tiktok": null },
   "providerLastSuccessAt": "2026-10-07T01:30:04Z",
@@ -253,6 +274,8 @@ Sin cambios — `ChatwootChannelsError` clasifica el fallo en `credentials_rejec
 
 `public.organization_channels` sigue respondiendo solo **«¿este inbox tiene procedencia desde SimpliaLeads?»** — nunca guarda nombre, URL ni credenciales. Un canal conectado por enlace a Chatwoot también obtiene su fila de procedencia (al reclamarlo). Esa procedencia sigue importando para el gate de plan (`enforceChannelPlanGate()`, §7.1) y para `reconnect_channel` (solo renueva credenciales de canales que SimpliaLeads sabe cómo recrear) — pero **ya no para `delete_channel`** (2026-10-13): eliminar funciona para cualquier canal listado, tenga o no fila de procedencia.
 
+`public.organization_channel_bot_settings` (migración `20261202100000`) — `(organization_id, chatwoot_account_id, chatwoot_inbox_id)` → `bot_enabled`, `updated_at`, `updated_by`. Sin fila = asistente encendido (§5.3). RLS encendida y sin grants para `anon`/`authenticated`: solo la tocan `service_role` y `claim_due_followups`. Se borra en cascada con el negocio.
+
 `public.organization_chatwoot_accounts.meta_oauth_app_ready` / `.tiktok_oauth_app_ready` (migración `20261007120000`) — dos flags, sin secretos.
 
 `public.organization_chatwoot_accounts.chatwoot_admin_email` (migración `20261013120000`) — el correo de la cuenta administradora que Simplia ya tiene en ese Chatwoot, no es secreto. Vault `chatwoot_admin_password` (Cloud, respaldo poco frecuente) / `chatwoot_platform_api_key` (self-hosted, el `access_token` de la Platform App) — misma mecánica que `chatwoot_api_token`, acción `admin_save_chatwoot_admin_login`. **Se puede cargar en dos lugares** (mismos campos, misma acción): en la **primera activación** (`/admin` → Empresas → Activaciones → "Chatwoot y OpenAI", opcional — no bloquea activar el dashboard si todavía no se tiene a mano) y después, para cambiarla, en `/admin` → Empresas → Suscripciones → Conexión de Chatwoot.
@@ -265,12 +288,14 @@ Sin cambios — `ChatwootChannelsError` clasifica el fallo en `credentials_rejec
 npm run check
 ```
 
-Tests propios: `tests/domain/channelCatalog.test.mjs`, `tests/domain/channelHealth.test.mjs`, `tests/features/channelCatalogParity.test.mjs`, `tests/features/integrationsModel.test.mjs`, `tests/domain/planTier.test.mjs`.
+Tests propios: `tests/domain/channelCatalog.test.mjs`, `tests/domain/channelHealth.test.mjs`, `tests/features/channelCatalogParity.test.mjs`, `tests/features/integrationsModel.test.mjs`, `tests/domain/planTier.test.mjs`, `tests/features/channelBotToggle.test.mjs` (asistente por canal: lectura del inbox del evento, filtro antes de la cola, falla abierta, `claim_due_followups`, permisos y pantalla).
 
 **Verificación en vivo bloqueada el 2026-10-07 y todavía pendiente el 2026-10-13**: Test 3/Test 4 (self-hosted) estaban caídas (503 "no available server") cuando se construyó la v3.x, y el mecanismo v4.0 (Platform API/SSO self-hosted, agente reutilizado en Cloud) tampoco se ha probado contra una instancia real todavía. Lo construido se apoya en el código fuente oficial de Chatwoot, leído directamente (no en su documentación pública, que no detalla el header de autenticación de la Platform API ni el comportamiento exacto de adopción-por-correo): `platform_controller.rb`, `access_token_auth_helper.rb`, `platform/api/v1/users_controller.rb` y `sso_authenticatable.rb` del repositorio `chatwoot/chatwoot`. **Pendiente**: la primera verificación real en navegador contra una instancia self-hosted viva (crear la Platform App en `/super_admin/platform_apps`, guardar su `access_token` desde `/admin` → Conexión de Chatwoot, y confirmar que el enlace de SSO deja el navegador autenticado) y contra una cuenta Cloud real (confirmar que reutilizar/elevar el agente existente resuelve el error de licencias sin crear uno nuevo).
 
 ## 10. Pendiente
 
+- **Asistente por canal (§5.3): prueba en el navegador.** Apagar un canal en un negocio de prueba, escribir por ese canal y comprobar que el asistente no contesta y que otro canal encendido sí. Escribir a un canal encendido llama al modelo: exige la aprobación de costo de `docs/qa/BATERIA_CONVERSACIONAL.md`. Solo la mitad «apagado» se puede comprobar sin costo.
+- **Asistente por canal: ¿las conversaciones de un canal apagado deberían repartirse solas a un asesor?** Hoy no entran a «Leads por atender» (§5.3). Decisión de producto pendiente.
 - **Verificación en vivo del mecanismo completo** (§9) — bloqueada por la caída de Test 3/Test 4, no por el diseño.
 - **El prerequisito self-hosted (§3) no se ha ejecutado para ningún negocio todavía** — ningún self-hosted tiene hoy `meta_oauth_app_ready`/`tiktok_oauth_app_ready` en `true`. Es un trámite externo (Meta/TikTok App Review) que no se resuelve con código.
 - **Reconexión de un canal conectado por enlace a Chatwoot** (§5.1) no tiene botón propio — la vía hoy es desconectar y volver a conectar.

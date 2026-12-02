@@ -15,6 +15,7 @@ import { ChannelHealthBadge } from "./ChannelHealthBadge";
 import { ChannelConnectDialog } from "./ChannelConnectDialog";
 import { ChannelReconnectDialog } from "./ChannelReconnectDialog";
 import { ChannelOAuthHandoffDialog } from "./ChannelOAuthHandoffDialog";
+import { ChannelBotSwitch } from "./ChannelBotSwitch";
 import { isOauthHandoffChannel } from "../model/integrationsModel";
 
 const CHANNEL_ICONS: Record<ChannelSlug, typeof Globe> = {
@@ -152,7 +153,8 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                                 <Badge variant="outline" className="text-[10px]">Lo conectó Simplia</Badge>
                             )}
                         </div>
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
+                            <ChannelBotSwitch channel={channel} onChanged={onChanged} />
                             {entry.slug === "web_widget" && channel.websiteToken && channel.baseUrl && (
                                 <Button
                                     type="button"
