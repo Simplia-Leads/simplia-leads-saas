@@ -22,9 +22,20 @@ import { useAuth } from './useAuth';
 import { getAdminViewTarget } from '@/lib/adminViewContext';
 import type { SyncRunEvidence } from '@/domain/dashboard';
 
+// Presupuesto de llamadas a Chatwoot (incidente 2026-12-01, docs/operacion/INCIDENTE_SATURACION_BD_2026-12-01.md).
+// CADA pestaña abierta hace todo esto por su cuenta, y cada llamada pasa por `chatwoot-proxy`, que consulta la base
+// unas 5 veces para autenticar y buscar el token. Con estos valores viejos (detalle de 250 conversaciones cada
+// 2 min, refresco 0,3 s después de CUALQUIER cambio de cualquier negocio, también en pestañas ocultas) una sola
+// computadora llegó a 90 llamadas por minuto y tumbó la base del plan gratuito. Lo vigila
+// tests/features/dashboardRefreshBudget.test.mjs: no los bajes sin medir.
 const POLL_INTERVAL_MS = 30000;
-const HISTORICAL_DETAIL_REFRESH_INTERVAL_MS = 2 * 60 * 1000;
-const HISTORICAL_DETAIL_REFRESH_LIMIT = 250;
+const REALTIME_REFRESH_DELAY_MS = 5000;
+const MIN_BACKGROUND_REFRESH_GAP_MS = 15000;
+const HISTORICAL_DETAIL_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+const HISTORICAL_DETAIL_REFRESH_LIMIT = 50;
+
+/** Una pestaña que nadie está mirando no refresca: lo hace al volver a ella. */
+const isTabVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error || 'Error desconocido');
 
@@ -572,47 +583,85 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
     useEffect(() => {
         initData();
 
-        let realtimeRefreshId: number | null = null;
-        const scheduleRealtimeRefresh = () => {
-            if (realtimeRefreshId !== null) window.clearTimeout(realtimeRefreshId);
-            realtimeRefreshId = window.setTimeout(() => {
-                const signal = abortControllerRef.current?.signal;
-                if (signal && !signal.aborted) {
-                    void Promise.all([refreshHybridData(signal), fetchLabelEvents(), fetchSyncEvidence()]);
-                }
-            }, 300);
+        // Todo refresco en segundo plano pasa por aquí: nunca con la pestaña oculta y nunca dos en menos de
+        // MIN_BACKGROUND_REFRESH_GAP_MS (incidente 2026-12-01).
+        let lastBackgroundRefreshAt = Date.now();
+        let pendingWhileHidden = false;
+        const runBackgroundRefresh = (withLabelEvents: boolean) => {
+            if (!isTabVisible()) {
+                pendingWhileHidden = true;
+                return;
+            }
+            const signal = abortControllerRef.current?.signal;
+            if (!signal || signal.aborted) return;
+            lastBackgroundRefreshAt = Date.now();
+            void Promise.all([
+                refreshHybridData(signal),
+                fetchSyncEvidence(),
+                ...(withLabelEvents ? [fetchLabelEvents()] : []),
+            ]);
         };
 
-        const realtimeChannel = supabase
-            .channel(`cw-dashboard-v2-${getChatwootAccountId() || 'current'}`)
-            .on('postgres_changes', {
-                event: '*',
-                schema: 'cw',
-                table: 'conversations_current_v2',
-            }, scheduleRealtimeRefresh)
-            .on('postgres_changes', {
-                event: '*',
-                schema: 'cw',
-                table: 'conversation_label_events_v2',
-            }, scheduleRealtimeRefresh)
-            .subscribe();
+        // Un cambio en tiempo real programa UN refresco y los que llegan mientras tanto se suman a ese mismo. Antes
+        // cada cambio reiniciaba un temporizador de 0,3 s: con webhooks seguidos, un refresco tras otro.
+        let realtimeRefreshId: number | null = null;
+        const scheduleRealtimeRefresh = () => {
+            if (realtimeRefreshId !== null) return;
+            const sinceLast = Date.now() - lastBackgroundRefreshAt;
+            const wait = Math.max(REALTIME_REFRESH_DELAY_MS, MIN_BACKGROUND_REFRESH_GAP_MS - sinceLast);
+            realtimeRefreshId = window.setTimeout(() => {
+                realtimeRefreshId = null;
+                runBackgroundRefresh(true);
+            }, wait);
+        };
+
+        // Solo los cambios de ESTE negocio. Sin filtro, el webhook de cualquier otro negocio refrescaba esta
+        // pestaña (y para Simplia, que puede leer varios, todos).
+        const realtimeOrganizationId = organizationId || getAdminViewTarget()?.organizationId || null;
+        const realtimeFilter = realtimeOrganizationId ? { filter: `organization_id=eq.${realtimeOrganizationId}` } : {};
+        const realtimeChannel = realtimeOrganizationId
+            ? supabase
+                .channel(`cw-dashboard-v2-${realtimeOrganizationId}`)
+                .on('postgres_changes', {
+                    event: '*',
+                    schema: 'cw',
+                    table: 'conversations_current_v2',
+                    ...realtimeFilter,
+                }, scheduleRealtimeRefresh)
+                .on('postgres_changes', {
+                    event: '*',
+                    schema: 'cw',
+                    table: 'conversation_label_events_v2',
+                    ...realtimeFilter,
+                }, scheduleRealtimeRefresh)
+                .subscribe()
+            : null;
 
         const intervalId = window.setInterval(() => {
-            const signal = abortControllerRef.current?.signal;
-            if (signal && !signal.aborted) {
-                void Promise.all([refreshHybridData(signal), fetchSyncEvidence()]);
-            }
+            if (Date.now() - lastBackgroundRefreshAt < MIN_BACKGROUND_REFRESH_GAP_MS) return;
+            runBackgroundRefresh(false);
         }, POLL_INTERVAL_MS);
+
+        // Al volver a la pestaña: un solo refresco si quedó algo pendiente o si ya pasó el intervalo.
+        const onVisibilityChange = () => {
+            if (!isTabVisible()) return;
+            if (pendingWhileHidden || Date.now() - lastBackgroundRefreshAt >= POLL_INTERVAL_MS) {
+                pendingWhileHidden = false;
+                runBackgroundRefresh(true);
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
 
         return () => {
             window.clearInterval(intervalId);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
             if (realtimeRefreshId !== null) window.clearTimeout(realtimeRefreshId);
-            void supabase.removeChannel(realtimeChannel);
+            if (realtimeChannel) void supabase.removeChannel(realtimeChannel);
             if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
             }
         };
-    }, [fetchLabelEvents, fetchSyncEvidence, initData, refreshHybridData]);
+    }, [fetchLabelEvents, fetchSyncEvidence, initData, refreshHybridData, organizationId]);
 
     return (
         <DashboardDataContext.Provider value={{

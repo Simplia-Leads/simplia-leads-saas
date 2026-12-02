@@ -396,7 +396,8 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 
 | Tema | Qué falta |
 |---|---|
-| Respaldos | **Pagar Supabase Pro (USD 25 al mes):** el plan gratuito no tiene backups de plataforma. Decisión de compra: [`SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md`](docs/operations/SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md) |
+| Respaldos | **Pagar Supabase Pro (USD 25 al mes):** el plan gratuito no tiene backups de plataforma. Decisión de compra: [`SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md`](docs/operations/SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md). **Desde el 2026-12-01 también es capacidad:** el plan gratuito se saturó con unas pocas pestañas ([incidente](docs/operacion/INCIDENTE_SATURACION_BD_2026-12-01.md)); con Pro, subir el cómputo a Small o Medium |
+| Capacidad y disponibilidad | Plan completo en [`ESCALABILIDAD_Y_CAPACIDAD.md`](docs/architecture/ESCALABILIDAD_Y_CAPACIDAD.md). Pendiente de prioridad 0: monitor externo de disponibilidad (`/auth/v1/health` y la página), retroceso del refresco del navegador ante fallas, límite de ritmo por usuario en `chatwoot-proxy`. Prioridad 1: que el dashboard lea de Supabase y no de Chatwoot, una sola consulta con caché en `chatwoot-proxy`, entorno de pruebas, pruebas de carga y corregir los cruces `::text` que no usan índice |
 | Archivos de leads | **Deshabilitado a propósito** hasta tener un escáner antimalware: el editor rechaza campos de tipo archivo. Para activarlo hay que elegir escáner, fijar `LEAD_FILE_SCANNER_URL` y `LEAD_FILE_SCANNER_TOKEN`, y quitar ese bloqueo en `src/domain/bre/leadCaptureFields.ts`. Por eso `lead-file-maintenance` reporta `scannerUnavailable`, y no es un fallo. La tabla está vacía |
 | Permisos | La RLS de `cw.*` es ciega al rol. Rendimiento Humano y Reportes muestran el total del negocio, sin reparto |
 | Reparto por asesor: QA en vivo | Código, migraciones y pruebas listos (2026-11-30). Falta una derivación real sin preguntas filtro en Test 3 que llegue a un generalista y al negocio, y a ningún otro asesor, con la plantilla de costo aprobada. Ver [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md) §11 |
@@ -413,6 +414,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 |---|---|
 | Un `CHECK` en SQL no lo ven typecheck ni pruebas: cada `purpose` nuevo necesita migración | `aiRunPurposeParity` |
 | El formato de `supabase gen types --linked` lo decide la API de Supabase, no la CLI: cambió solo el 2026-12-01 y rompió 12 funciones | `databaseTypesFormat`, `scripts/database-types-normalize.mjs` |
+| El refresco del dashboard corre en cada pestaña: 250 detalles cada 2 min + tiempo real sin filtro tumbaron la base del plan gratuito para todos (2026-12-01) | `dashboardRefreshBudget`, [`INCIDENTE_SATURACION_BD_2026-12-01.md`](docs/operacion/INCIDENTE_SATURACION_BD_2026-12-01.md) |
 | `action` en el cuerpo también es el enrutador: un filtro de acción lleva otro nombre | [`AUDITORIA_ACCIONES_NEGOCIO.md`](docs/admin/AUDITORIA_ACCIONES_NEGOCIO.md) |
 | Reutilizar una clave de idempotencia reenvía lo viejo o da 409 | [`MARKETING_INTERNO_SIMPLIALEADS.md`](docs/campaigns/MARKETING_INTERNO_SIMPLIALEADS.md) |
 | Cambiar de dominio rompe Turnstile, Faro y PayPhone sin avisar | [`MIGRACION_DOMINIO_SIMPLIALEADS.md`](docs/operacion/MIGRACION_DOMINIO_SIMPLIALEADS.md) |
