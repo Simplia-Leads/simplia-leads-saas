@@ -22,7 +22,7 @@
 
 | | Administrador (dueño, administrador del negocio, administrador del asistente, Simplia) | Asesor (`operator`) |
 |---|---|---|
-| **Listado de conversaciones** | Todas las del negocio. Al abrir una: **«Enviar a un asesor»** | No lo ve |
+| **Listado de conversaciones** | Todas las del negocio, **sin pastillas de asesor** (ni su filtro). Al abrir una: **«Enviar a un asesor»** | No lo ve |
 | **Leads por atender** | La bandeja de todos o la de un asesor (pastillas **«Mis leads \| Lukas \| Paolo \| Sin asignar \| Todas»**) | Solo la suya, sin pastillas |
 | **Historial de leads** | Lo de todos o lo de un asesor, en las fechas del dashboard | Solo lo que gestionó él |
 

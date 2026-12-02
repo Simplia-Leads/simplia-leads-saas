@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQueueAssignments } from '@/hooks/useQueueAssignments';
 import { AdvisorSwitcher } from '@/shared/ui/dashboard/AdvisorSwitcher';
-import { ADVISOR_SCOPE_ALL, ADVISOR_SCOPE_UNASSIGNED, isLeadInAdvisorScope } from '@/domain/followup/advisorScope';
+import { ADVISOR_SCOPE_ALL, ADVISOR_SCOPE_UNASSIGNED } from '@/domain/followup/advisorScope';
 import { RefreshCw, DollarSign, CalendarDays, AlertTriangle, UserCheck, History } from 'lucide-react';
 import { useLeadsToAttend } from '@/features/conversations/hooks/useLeadsToAttend';
 import { useLeadHistory } from '@/features/conversations/hooks/useLeadHistory';
@@ -331,10 +331,9 @@ const ConversationsLayer = () => {
                 if (selectedInboxes.length > 0 && !selectedInboxes.includes(Number(lead.inbox_id))) return false;
                 return true;
             })
-            // De quién es el lead. Va ANTES de la búsqueda, igual que en la cola de Seguimiento: así
-            // nadie llega a un lead de otro asesor solo por escribir su nombre en el buscador sin
-            // haber cambiado de pastilla a propósito.
-            .filter((lead) => isLeadInAdvisorScope(assignmentByConversation.get(String(lead.id)), advisorFilter))
+            // El Listado es de quien administra el negocio y muestra TODAS las conversaciones: no lleva pastillas de
+            // asesor ni se filtra por ellas (decisión del dueño, 2026-12-01). Las pastillas son de «Leads por atender» e
+            // «Historial de leads»; si se aplicaran aquí, un asesor elegido allá escondería filas sin que se viera por qué.
             .filter((lead) => {
                 const subject = filterSubjects.get(lead.id);
                 return subject ? matchesConversationListFilters(subject, listFilters) : true;
@@ -363,7 +362,7 @@ const ConversationsLayer = () => {
             })
             .sort((a, b) => (b.timestamp || b.created_at || 0) - (a.timestamp || a.created_at || 0));
     }, [conversations, globalFilters.startDate, globalFilters.endDate, selectedInboxes, search, getChannelName, getInbox,
-        assignmentByConversation, advisorFilter, filterSubjects, listFilters]);
+        filterSubjects, listFilters]);
 
     const windowedConversations = useMemo(
         () => buildWindowedListState(filteredConversations, page),
@@ -372,7 +371,7 @@ const ConversationsLayer = () => {
 
     useEffect(() => {
         setPage(1);
-    }, [search, globalFilters.startDate, globalFilters.endDate, selectedInboxKey, advisorFilter, listFilters]);
+    }, [search, globalFilters.startDate, globalFilters.endDate, selectedInboxKey, listFilters]);
 
     useEffect(() => {
         if (page !== windowedConversations.page) setPage(windowedConversations.page);
@@ -917,10 +916,11 @@ const ConversationsLayer = () => {
                     </div>
                     )}
 
-                    {/* De quién son los leads que se ven: solo para quien ve todo el negocio. Un asesor ve lo suyo
-                        y nada más (decisión del dueño, 2026-12-01), y eso lo recorta el servidor. */}
+                    {/* De quién son los leads que se ven: solo para quien ve todo el negocio, y solo en «Leads por atender» e
+                        «Historial de leads». El Listado muestra todas las conversaciones del negocio, sin pastillas
+                        (decisión del dueño, 2026-12-01). Un asesor ve lo suyo y nada más, y eso lo recorta el servidor. */}
                     <div className="flex flex-wrap items-center gap-3">
-                        {seesEverything && (
+                        {seesEverything && view !== 'listado' && (
                             <AdvisorSwitcher
                                 advisors={advisorOptions}
                                 value={advisorFilter}
