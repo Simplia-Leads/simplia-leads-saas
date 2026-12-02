@@ -6,6 +6,8 @@ export const hybridConversationRepository: ConversationRepository = {
     fetchHistoricalBeforeLiveWindow: () => HybridDashboardService.fetchHistoricalBeforeLiveWindow(),
     fetchImportedConversations: () => HybridDashboardService.fetchImportedConversations(),
     fetchLiveConversations: (signal) => HybridDashboardService.fetchLiveConversations(signal),
+    fetchAllConversationsFromSupabase: () => HybridDashboardService.fetchAllConversationsFromSupabase(),
+    fetchConversationsChangedSince: (sinceIso) => HybridDashboardService.fetchConversationsChangedSince(sinceIso),
     refreshConversationDetailsById: (conversationIds, params) =>
         HybridDashboardService.refreshConversationDetailsById(conversationIds, params),
     getLiveWindow: () => HybridDashboardService.getLiveWindow(),

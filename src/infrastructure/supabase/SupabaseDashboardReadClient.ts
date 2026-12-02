@@ -12,6 +12,8 @@ export interface SupabaseConversationReadFilters {
     beforeIso?: string;
     sinceIso?: string;
     untilIso?: string;
+    /** Solo las filas que cambiaron desde este instante (`updated_at`): el refresco incremental del dashboard. */
+    updatedSinceIso?: string;
     search?: string;
     page?: number;
     pageSize?: number;
@@ -21,6 +23,8 @@ export interface SupabaseConversationReadFilters {
 export interface SupabaseConversationReadResult {
     payload: MinifiedConversation[];
     count: number;
+    /** El `updated_at` más nuevo leído (del servidor, no del reloj del navegador): el punto de partida del siguiente incremental. */
+    maxUpdatedAt: string | null;
 }
 
 export interface SupabaseIncomingTrafficFilters {
@@ -35,6 +39,7 @@ export const supabaseDashboardReadClient = {
         const payload: MinifiedConversation[] = [];
         let page = params.page || 1;
         let totalCount = 0;
+        let maxUpdatedAt: string | null = null;
 
         while (true) {
             const from = (page - 1) * pageSize;
@@ -48,6 +53,7 @@ export const supabaseDashboardReadClient = {
             if (params.beforeIso) query = query.lt("created_at_chatwoot", params.beforeIso);
             if (params.sinceIso) query = query.gte("created_at_chatwoot", params.sinceIso);
             if (params.untilIso) query = query.lte("created_at_chatwoot", params.untilIso);
+            if (params.updatedSinceIso) query = query.gte("updated_at", params.updatedSinceIso);
             if (params.importedOnly) query = query.lt("chatwoot_conversation_id", 0);
             if (params.search) {
                 query = query.or(`nombre_completo.ilike.%${params.search}%,celular.ilike.%${params.search}%,correo.ilike.%${params.search}%,meta->sender->>name.ilike.%${params.search}%`);
@@ -62,12 +68,15 @@ export const supabaseDashboardReadClient = {
             totalCount = count || totalCount;
             const rows = data || [];
             payload.push(...rows.map(mapSupabaseConversationRowToMinified));
+            for (const row of rows as Array<{ updated_at?: string | null }>) {
+                if (row.updated_at && (!maxUpdatedAt || row.updated_at > maxUpdatedAt)) maxUpdatedAt = row.updated_at;
+            }
 
             if (params.page || rows.length < pageSize) break;
             page += 1;
         }
 
-        return { payload: uniqueConversationsById(payload), count: totalCount || payload.length };
+        return { payload: uniqueConversationsById(payload), count: totalCount || payload.length, maxUpdatedAt };
     },
 
     async fetchIncomingMessageEvents(params: SupabaseIncomingTrafficFilters): Promise<IncomingMessageTrafficEvent[]> {

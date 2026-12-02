@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MinifiedConversation } from '../services/StorageService';
 import { chatwootRepository } from '@/infrastructure/chatwoot/ChatwootRepository';
 import { dedupeContactAttributeDefinitions } from '@/infrastructure/chatwoot/ContactAttributeDefinitionMapper';
-import { hybridConversationRepository, mergeConversationsPreferApi } from '@/infrastructure/conversation/HybridConversationRepository';
+import { hybridConversationRepository } from '@/infrastructure/conversation/HybridConversationRepository';
 import { labelEventClient } from '@/infrastructure/supabase/LabelEventClient';
 import { commercialAuditClient } from '@/infrastructure/supabase/CommercialAuditClient';
 import { CW_DATA_PLANE } from '@/infrastructure/supabase/cwDataPlane';
@@ -22,17 +22,27 @@ import { useAuth } from './useAuth';
 import { getAdminViewTarget } from '@/lib/adminViewContext';
 import type { SyncRunEvidence } from '@/domain/dashboard';
 
-// Presupuesto de llamadas a Chatwoot (incidente 2026-12-01, docs/operacion/INCIDENTE_SATURACION_BD_2026-12-01.md).
-// CADA pestaña abierta hace todo esto por su cuenta, y cada llamada pasa por `chatwoot-proxy`, que consulta la base
-// unas 5 veces para autenticar y buscar el token. Con estos valores viejos (detalle de 250 conversaciones cada
-// 2 min, refresco 0,3 s después de CUALQUIER cambio de cualquier negocio, también en pestañas ocultas) una sola
-// computadora llegó a 90 llamadas por minuto y tumbó la base del plan gratuito. Lo vigila
-// tests/features/dashboardRefreshBudget.test.mjs: no los bajes sin medir.
+// De dónde salen las conversaciones (incidente 2026-12-01, docs/operacion/INCIDENTE_SATURACION_BD_2026-12-01.md).
+// TODO sale de la base (`cw.conversations_current_v2`): la mantienen `chatwoot-label-webhook` con cada evento de
+// Chatwoot (segundos) y el cron `reconcile-chatwoot-inventory` (5 min). El dashboard ya NO le pregunta a Chatwoot ni
+// por lo de hoy ni por lo viejo: antes cada pestaña pedía la ventana en vivo y el detalle de cada conversación vieja
+// por `chatwoot-proxy` (~5 consultas a la base por llamada) y una sola computadora tumbó la base del plan gratuito.
+// Al cargar se lee todo; después, solo lo que cambió (`updated_at`); cada 15 min, todo otra vez (para ver borrados).
+// Lo vigila tests/features/dashboardRefreshBudget.test.mjs: no lo cambies sin medir.
 const POLL_INTERVAL_MS = 30000;
 const REALTIME_REFRESH_DELAY_MS = 5000;
 const MIN_BACKGROUND_REFRESH_GAP_MS = 15000;
-const HISTORICAL_DETAIL_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
-const HISTORICAL_DETAIL_REFRESH_LIMIT = 50;
+const FULL_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+// El incremental vuelve a leer este margen antes del último `updated_at` visto: una fila que se confirmó tarde con un
+// `updated_at` un poco anterior no se pierde. Leerla dos veces no hace daño (se combina por id).
+const CHANGES_OVERLAP_MS = 60 * 1000;
+
+/** Combina por id, y lo de `changes` gana. Conserva el origen de cada fila (a diferencia de `mergeConversationsPreferApi`). */
+const mergeConversationChanges = (base: MinifiedConversation[], changes: MinifiedConversation[]): MinifiedConversation[] => {
+    const byId = new Map<number, MinifiedConversation>(base.map((conversation) => [conversation.id, conversation]));
+    for (const conversation of changes) byId.set(conversation.id, conversation);
+    return Array.from(byId.values());
+};
 
 /** Una pestaña que nadie está mirando no refresca: lo hace al volver a ella. */
 const isTabVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
@@ -140,7 +150,9 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
     const conversationsRef = useRef<MinifiedConversation[]>([]);
     const abortControllerRef = useRef<AbortController | null>(null);
     const isFetchingRef = useRef(false);
-    const lastHistoricalDetailRefreshAtRef = useRef(0);
+    // Hasta dónde se leyó la base (`updated_at` más nuevo, del servidor) y cuándo fue la última carga completa.
+    const supabaseCursorRef = useRef<string | null>(null);
+    const lastFullRefreshAtRef = useRef(0);
 
     const updateVisualState = useCallback(async (newData: MinifiedConversation[], persist = true) => {
         conversationsRef.current = newData;
@@ -425,14 +437,11 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         }
     }, [organizationId]);
 
-    const previousLiveFallback = useCallback(() => {
-        const liveWindow = hybridConversationRepository.getLiveWindow();
-        return conversationsRef.current.filter((conv) => {
-            const timestamp = conv.timestamp || conv.created_at || 0;
-            return timestamp >= liveWindow.liveStartUnix;
-        });
-    }, []);
-
+    /**
+     * Refresca las conversaciones desde la base (2026-12-01): sin Chatwoot. La primera vez, cada 15 min o con
+     * `showLoading`, lee todo; si no, solo lo que cambió desde el último `updated_at` visto. Un refresco sin cambios
+     * no vuelve a pintar ni a guardar nada.
+     */
     const refreshHybridData = useCallback(async (signal: AbortSignal, showLoading = false) => {
         if (isFetchingRef.current) return;
         isFetchingRef.current = true;
@@ -440,94 +449,59 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         if (showLoading) setLoading(true);
 
         try {
-            const [historicalResult, importedResult, liveResult] = await Promise.allSettled([
-                hybridConversationRepository.fetchHistoricalBeforeLiveWindow(),
-                hybridConversationRepository.fetchImportedConversations(),
-                hybridConversationRepository.fetchLiveConversations(signal)
-            ]);
-
-            if (signal.aborted) return;
-
-            const historicalSucceeded = historicalResult.status === 'fulfilled';
-            const importedSucceeded = importedResult.status === 'fulfilled';
-            const liveSucceeded = liveResult.status === 'fulfilled';
-
-            const historical = historicalSucceeded ? historicalResult.value.payload : [];
-            const imported = importedSucceeded ? importedResult.value.payload : [];
-            const live = liveSucceeded ? liveResult.value.payload : previousLiveFallback();
-
-            setHistoricalError(historicalSucceeded ? null : errorMessage(historicalResult.reason));
-            setLiveError(liveSucceeded ? null : errorMessage(liveResult.reason));
-
-            if (liveSucceeded) setLastLiveFetchAt(new Date());
-
-            if (!historicalSucceeded && !importedSucceeded && !liveSucceeded && conversationsRef.current.length === 0) {
-                setError('No se pudo cargar ni Chatwoot live ni Supabase historico.');
-                return;
-            }
-
-            let merged = mergeConversationsPreferApi([...historical, ...imported], live);
-
             const now = Date.now();
-            const shouldRefreshHistoricalSnapshots = historicalSucceeded && (
-                showLoading ||
-                lastHistoricalDetailRefreshAtRef.current === 0 ||
-                (now - lastHistoricalDetailRefreshAtRef.current) >= HISTORICAL_DETAIL_REFRESH_INTERVAL_MS
-            );
+            const cursor = supabaseCursorRef.current;
+            const fullRefresh = showLoading
+                || !cursor
+                || conversationsRef.current.length === 0
+                || now - lastFullRefreshAtRef.current >= FULL_REFRESH_INTERVAL_MS;
 
-            if (shouldRefreshHistoricalSnapshots) {
-                const liveConversationIds = new Set(live.map((conversation) => Number(conversation.id)));
-                const staleHistoricalIds = historical
-                    .filter((conversation) => !liveConversationIds.has(Number(conversation.id)))
-                    .sort((a, b) => (b.timestamp || b.created_at || 0) - (a.timestamp || a.created_at || 0))
-                    .map((conversation) => Number(conversation.id))
-                    .filter((conversationId) => Number.isFinite(conversationId))
-                    .slice(0, HISTORICAL_DETAIL_REFRESH_LIMIT);
-
-                if (staleHistoricalIds.length > 0) {
-                    try {
-                        const refreshedHistoricalSnapshots = await hybridConversationRepository.refreshConversationDetailsById(
-                            staleHistoricalIds,
-                            {
-                                signal,
-                                limit: HISTORICAL_DETAIL_REFRESH_LIMIT
-                            }
-                        );
-
-                        if (!signal.aborted && refreshedHistoricalSnapshots.length > 0) {
-                            merged = mergeConversationsPreferApi(merged, refreshedHistoricalSnapshots);
-                        }
-                    } catch (historicalRefreshError) {
-                        if (!isAbortError(historicalRefreshError)) {
-                            console.warn('[Dashboard] Historical snapshot refresh failed, keeping Supabase fallback:', historicalRefreshError);
-                        }
-                    }
-                }
-
-                lastHistoricalDetailRefreshAtRef.current = now;
+            let merged = conversationsRef.current;
+            let changed = true;
+            if (fullRefresh) {
+                const result = await hybridConversationRepository.fetchAllConversationsFromSupabase();
+                if (signal.aborted) return;
+                merged = result.payload;
+                supabaseCursorRef.current = result.maxUpdatedAt ?? cursor;
+                lastFullRefreshAtRef.current = now;
+            } else if (cursor) {
+                const sinceIso = new Date(new Date(cursor).getTime() - CHANGES_OVERLAP_MS).toISOString();
+                const result = await hybridConversationRepository.fetchConversationsChangedSince(sinceIso);
+                if (signal.aborted) return;
+                if (result.maxUpdatedAt && result.maxUpdatedAt > cursor) supabaseCursorRef.current = result.maxUpdatedAt;
+                changed = result.payload.length > 0;
+                if (changed) merged = mergeConversationChanges(conversationsRef.current, result.payload);
             }
 
-            await Promise.all([
-                fetchLabelEvents(),
-                fetchCommercialAuditEvents(),
-                fetchSyncEvidence(),
-            ]);
-            await updateVisualState(merged);
+            setHistoricalError(null);
+            setLiveError(null);
 
-            if (historicalSucceeded && liveSucceeded) setDataSource('HYBRID');
-            else if (liveSucceeded) setDataSource('API_ONLY');
-            else setDataSource('SUPABASE_ONLY');
+            // Lo que no cambia en cada incremental se lee con la carga completa; el tiempo real de etiquetas lo pide aparte.
+            if (fullRefresh) {
+                await Promise.all([fetchLabelEvents(), fetchCommercialAuditEvents(), fetchSyncEvidence()]);
+            } else {
+                await fetchSyncEvidence();
+            }
 
+            if (changed) {
+                await updateVisualState(merged);
+                setLastLiveFetchAt(new Date());
+            }
+            setDataSource('HYBRID');
             setError(null);
         } catch (unexpectedError: unknown) {
             if (!isAbortError(unexpectedError)) {
-                setError(errorMessage(unexpectedError));
+                const message = errorMessage(unexpectedError);
+                setHistoricalError(message);
+                setLiveError(message);
+                // Con datos ya en pantalla se siguen mostrando (con el aviso); sin datos, es un error.
+                if (conversationsRef.current.length === 0) setError(message);
             }
         } finally {
             isFetchingRef.current = false;
             setLoading(false);
         }
-    }, [fetchCommercialAuditEvents, fetchLabelEvents, fetchSyncEvidence, previousLiveFallback, updateVisualState]);
+    }, [fetchCommercialAuditEvents, fetchLabelEvents, fetchSyncEvidence, updateVisualState]);
 
     const initData = useCallback(async () => {
         if (abortControllerRef.current) {
@@ -535,6 +509,9 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         }
 
         isFetchingRef.current = false;
+        // Otro negocio (o una recarga): el cursor del incremental no sirve, se empieza con una carga completa.
+        supabaseCursorRef.current = null;
+        lastFullRefreshAtRef.current = 0;
         const controller = new AbortController();
         abortControllerRef.current = controller;
         const signal = controller.signal;

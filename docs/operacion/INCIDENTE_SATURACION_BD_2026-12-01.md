@@ -55,6 +55,29 @@ En `src/context/DashboardDataContext.tsx`:
 
 `tests/features/dashboardRefreshBudget.test.mjs` falla si alguno de esos valores vuelve a bajar o si desaparece el control de pestaña oculta o el filtro por negocio. Se comprobó que falla con el código anterior (0/3) y pasa con el arreglo (3/3).
 
+### Segunda etapa, el mismo día: el dashboard deja de preguntarle a Chatwoot
+
+El primer arreglo frenaba el ritmo; este quita la causa:
+
+1. **Todas las conversaciones salen de la base.** `refreshHybridData` lee `cw.conversations_current_v2` y nada más: ni
+   la ventana en vivo ni el detalle de las conversaciones viejas se piden a Chatwoot. Al cargar se lee todo; en
+   segundo plano, **solo lo que cambió** desde el último `updated_at` visto (con 60 s de margen); cada 15 min, todo otra
+   vez para enterarse de lo borrado. Un refresco sin cambios no vuelve a pintar ni a guardar nada.
+2. **El tráfico de mensajes de Operación sale de `cw.messages_v2`**, que el webhook llena con cada mensaje. Antes, la
+   parte de hoy se pedía a Chatwoot con una llamada por conversación en cada refresco.
+3. **La copia ya no se reescribe sin cambios.** Migración `20261201170000`: un disparador `zz_skip_noop_update` en
+   `cw.conversations_current_v2` y `cw.contacts_current_v2` descarta el `UPDATE` cuando la fila solo cambiaría su
+   `updated_at`. Sin escritura no hay evento de tiempo real, ni WAL, ni tupla muerta. Más el índice
+   `(organization_id, updated_at)` para el incremental.
+
+Chatwoot queda para lo que no está en la base:
+- las acciones (responder, cambiar etiqueta, el checkbox `agente`);
+- los mensajes de una conversación al abrirla (`cw.messages_v2` primero);
+- las bandejas, las etiquetas y los atributos, una vez al cargar.
+
+Resultado: la carga de una pestaña abierta pasa de decenas de llamadas por minuto a `chatwoot-proxy` (~5 consultas a
+la base cada una) a **una consulta chica a la base cada 30 s, que casi siempre vuelve vacía**.
+
 ## Lo que no se hizo, y por qué
 
 - **Reiniciar el proyecto desde la sesión del agente:** el sistema de permisos lo bloqueó como acción destructiva; lo hizo el dueño desde el panel. Ruta: Supabase → proyecto → Settings → General → **Restart project**.

@@ -12,6 +12,10 @@ export interface ConversationRepository {
     fetchHistoricalBeforeLiveWindow(): Promise<{ payload: MinifiedConversation[]; count: number }>;
     fetchImportedConversations(): Promise<{ payload: MinifiedConversation[]; count: number }>;
     fetchLiveConversations(signal?: AbortSignal): Promise<{ payload: MinifiedConversation[]; meta: unknown }>;
+    /** Todas las conversaciones desde la base: la carga completa del dashboard (2026-12-01). */
+    fetchAllConversationsFromSupabase(): Promise<{ payload: MinifiedConversation[]; count: number; maxUpdatedAt: string | null }>;
+    /** Solo lo que cambió desde `sinceIso` (`updated_at` de la base): el refresco de fondo del dashboard. */
+    fetchConversationsChangedSince(sinceIso: string): Promise<{ payload: MinifiedConversation[]; count: number; maxUpdatedAt: string | null }>;
     refreshConversationDetailsById(
         conversationIds: number[],
         params?: { signal?: AbortSignal; limit?: number },

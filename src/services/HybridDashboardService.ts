@@ -13,15 +13,9 @@ import {
     uniqueConversationsById as uniqueById,
 } from '@/domain/conversation';
 import type { UnknownRecord } from '@/domain/common/types';
-import type { ConversationMessage, Inbox } from '@/domain/lead';
+import type { Inbox } from '@/domain/lead';
 import { supabaseDashboardReadClient } from '@/infrastructure/supabase/SupabaseDashboardReadClient';
-import {
-    isIncomingCustomerMessage,
-    isPublicMessage,
-    mapIncomingMessageEvent,
-    messageTimestamp,
-    uniqueIncomingEvents,
-} from '@/shared/conversation/messageTraffic';
+import { uniqueIncomingEvents } from '@/shared/conversation/messageTraffic';
 
 const MAX_CHATWOOT_PAGES = 200;
 const DETAIL_REFRESH_BATCH_SIZE = 5;
@@ -76,12 +70,6 @@ const getChatwootInboxLookup = async (signal?: AbortSignal) => {
     }
 
     return inboxLookupCache.map;
-};
-
-type MessageWithConversationContext = {
-    message: ConversationMessage;
-    conversationId: number;
-    inboxId?: number;
 };
 
 export const mergeConversationsPreferApi = (
@@ -228,8 +216,24 @@ export const HybridDashboardService = {
         page?: number;
         pageSize?: number;
         importedOnly?: boolean;
-    } = {}): Promise<{ payload: MinifiedConversation[]; count: number }> {
+        updatedSinceIso?: string;
+    } = {}): Promise<{ payload: MinifiedConversation[]; count: number; maxUpdatedAt: string | null }> {
         return supabaseDashboardReadClient.fetchConversations(params);
+    },
+
+    /**
+     * Todas las conversaciones del negocio, desde la base (2026-12-01). La copia la mantienen al día
+     * `chatwoot-label-webhook` (con cada evento de Chatwoot, en segundos) y el cron `reconcile-chatwoot-inventory`
+     * (cada 5 min), así que el dashboard ya no le pregunta a Chatwoot ni por lo de hoy ni por lo viejo: una sola
+     * consulta en vez de varias llamadas a `chatwoot-proxy` por pestaña (docs/operacion/INCIDENTE_SATURACION_BD_2026-12-01.md).
+     */
+    async fetchAllConversationsFromSupabase() {
+        return this.fetchSupabaseConversations({});
+    },
+
+    /** Solo lo que cambió desde `sinceIso` (`updated_at` de la base): el refresco de fondo del dashboard. */
+    async fetchConversationsChangedSince(sinceIso: string) {
+        return this.fetchSupabaseConversations({ updatedSinceIso: sinceIso });
     },
 
     async fetchHistoricalBeforeLiveWindow() {
@@ -256,52 +260,12 @@ export const HybridDashboardService = {
         return supabaseDashboardReadClient.fetchIncomingMessageEvents(params);
     },
 
-    async fetchLiveIncomingMessageEvents(params: {
-        sinceUnix: number;
-        untilUnix: number;
-        selectedInboxes?: number[];
-        signal?: AbortSignal;
-    }): Promise<IncomingMessageTrafficEvent[]> {
-        const conversations = await this.fetchChatwootWindow({
-            sinceUnix: params.sinceUnix,
-            untilUnix: params.untilUnix,
-            signal: params.signal
-        });
-
-        const filteredConversations = conversations.payload.filter((conv) =>
-            !params.selectedInboxes?.length || params.selectedInboxes.includes(Number(conv.inbox_id))
-        );
-
-        const messageLists = await runInBatches<MinifiedConversation, MessageWithConversationContext[]>(
-            filteredConversations,
-            5,
-            async (conv) => {
-            const existingMessages = Array.isArray(conv.messages) && conv.messages.length > 0
-                ? conv.messages
-                : await chatwootService.getMessages(conv.id, { signal: params.signal });
-
-            return existingMessages.map((message) => ({
-                message,
-                conversationId: conv.id,
-                inboxId: conv.inbox_id
-            }));
-            }
-        );
-
-        const events: IncomingMessageTrafficEvent[] = [];
-        messageLists.flat().forEach(({ message, conversationId, inboxId }) => {
-            if (!isPublicMessage(message) || !isIncomingCustomerMessage(message)) return;
-
-            const ts = messageTimestamp(message);
-            if (!ts || ts < params.sinceUnix || ts > params.untilUnix) return;
-
-            const event = mapIncomingMessageEvent(message, 'api', conversationId, inboxId);
-            if (event) events.push(event);
-        });
-
-        return events;
-    },
-
+    /**
+     * El tráfico de mensajes entrantes de Operación, todo desde `cw.messages_v2` (2026-12-01). El webhook guarda
+     * cada mensaje en segundos. Antes, la parte de hoy se pedía a Chatwoot con UNA llamada por conversación y se
+     * repetía en cada refresco del dashboard: fue parte de la carga que tumbó la base
+     * (docs/operacion/INCIDENTE_SATURACION_BD_2026-12-01.md).
+     */
     async fetchHybridIncomingMessageEvents(params: {
         startDate?: Date;
         endDate?: Date;
@@ -310,48 +274,12 @@ export const HybridDashboardService = {
     }): Promise<IncomingMessageTrafficEvent[]> {
         const startDay = dateToGuayaquilDay(params.startDate);
         const endDay = dateToGuayaquilDay(params.endDate || params.startDate || new Date());
-        const sinceIso = guayaquilStartOfDayIso(startDay);
-        const untilIso = guayaquilEndOfDayIso(endDay);
-        const liveWindow = getLiveWindow();
-
-        const historicalUntilIso = untilIso < liveWindow.liveStartIso
-            ? untilIso
-            : new Date(new Date(liveWindow.liveStartIso).getTime() - 1).toISOString();
-
-        const historicalPromise = sinceIso < liveWindow.liveStartIso
-            ? this.fetchSupabaseIncomingMessageEvents({
-                sinceIso,
-                untilIso: historicalUntilIso,
-                selectedInboxes: params.selectedInboxes
-            })
-            : Promise.resolve([]);
-
-        const liveSinceUnix = Math.max(toUnixSeconds(sinceIso), liveWindow.liveStartUnix);
-        const liveUntilUnix = Math.min(toUnixSeconds(untilIso), liveWindow.nowUnix);
-        const livePromise = liveUntilUnix >= liveSinceUnix
-            ? this.fetchLiveIncomingMessageEvents({
-                sinceUnix: liveSinceUnix,
-                untilUnix: liveUntilUnix,
-                selectedInboxes: params.selectedInboxes,
-                signal: params.signal
-            })
-            : Promise.resolve([]);
-
-        const [historicalResult, liveResult] = await Promise.allSettled([historicalPromise, livePromise]);
-        const historical = historicalResult.status === 'fulfilled' ? historicalResult.value : [];
-        const live = liveResult.status === 'fulfilled' ? liveResult.value : [];
-
-        if (historicalResult.status === 'rejected') {
-            console.warn('[HybridDashboardService] Supabase incoming traffic failed:', historicalResult.reason);
-        }
-        if (liveResult.status === 'rejected') {
-            console.warn('[HybridDashboardService] Chatwoot live incoming traffic failed:', liveResult.reason);
-        }
-        if (historicalResult.status === 'rejected' && liveResult.status === 'rejected') {
-            throw liveResult.reason || historicalResult.reason;
-        }
-
-        return uniqueIncomingEvents([...historical, ...live]);
+        const events = await this.fetchSupabaseIncomingMessageEvents({
+            sinceIso: guayaquilStartOfDayIso(startDay),
+            untilIso: guayaquilEndOfDayIso(endDay),
+            selectedInboxes: params.selectedInboxes,
+        });
+        return uniqueIncomingEvents(events);
     },
 
     async fetchHybridConversations(signal?: AbortSignal) {
