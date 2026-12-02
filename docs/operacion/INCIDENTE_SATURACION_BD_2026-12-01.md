@@ -31,6 +31,19 @@ El origen era el refresco automático de `DashboardDataContext`, **que corre en 
 
 Ese día se trabajó con varias pestañas abiertas, con «Entrar como administrador» y con recargas seguidas (despliegues de las fases A y B). Nada de eso es raro; el límite estaba en el código. El refresco no había cambiado desde 2026-09-24 (`4e4165a`): los despliegues de ese día no lo tocaron.
 
+**La consulta exacta** que más pesaba: `refreshHybridData` → `hybridConversationRepository.refreshConversationDetailsById` →
+`chatwootService.getConversationDetails(id)`, es decir, un `GET /conversations/{id}` a Chatwoot por `chatwoot-proxy`
+**por cada conversación vieja** (las que ya no están en la ventana en vivo, que va de ayer a las 00:00 hasta ahora).
+Está desde la primera versión del proyecto (mayo de 2026) y contradice la regla de diseño: **lo de antes de ayer se
+lee de Supabase, no de Chatwoot**. Esas conversaciones ya están en `cw.conversations_current_v2`, que mantienen
+`chatwoot-label-webhook` (con cada evento) y el cron `reconcile-chatwoot-inventory`.
+
+**Lo que lo agravaba:** el cron `reconcile-chatwoot-inventory` (cada 5 min, `2-59/5`) **reescribe todas las filas de
+todos los negocios aunque no haya cambios**. Comprobado el 2026-12-01: Test 3 y Prodeseg Test no tenían actividad en
+Chatwoot desde el 25 y 26 de noviembre, y sus 79 y 86 filas se reescribieron en el mismo minuto. Cada fila reescrita
+es un evento de tiempo real, y como la suscripción no filtraba por negocio, cada 5 minutos todas las pestañas abiertas
+de todos los negocios se refrescaban, incluida la ventana en vivo de Chatwoot.
+
 ## Arreglo (2026-12-01)
 
 En `src/context/DashboardDataContext.tsx`:
