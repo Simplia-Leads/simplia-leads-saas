@@ -4,6 +4,7 @@ import { advanceQualifyingTurn, promisedHandoff, type QualifyingDecision, type Q
 import { afterBookingRouteChange, asksForPerson, canResumeBooking, fieldFillerKind, interpretQualifyingMessage, planAfterBooking, planHandoffReentry, planRouteChange, planVisitorTurn, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
 import { classifyVisitorMessage, extractHeldValues, withoutHeldValues } from "../_shared/visitor-message.ts";
 import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
+import { accountFailureNoticeDetail, businessOwnedOpenAiFailure } from "../_shared/openai-account-failure.ts";
 import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
 import { computeFreeSlots, renderAvailabilityWindow, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
@@ -364,15 +365,28 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 if (recentError) throw recentError;
                 if (recent?.length) return json({ ok: true, notify: false });
             }
+            // El mensaje de OpenAI puede traer parte de la clave.
+            const detail = text(body?.detail, 300).replace(/sk-[A-Za-z0-9_*.-]+/g, "[clave]");
             const { error: insertError } = await db.from("assistant_incidents").insert({
-                organization_id: organizationId, conversation_id: conversationId, kind,
-                // El mensaje de OpenAI puede traer parte de la clave.
-                detail: text(body?.detail, 300).replace(/sk-[A-Za-z0-9_*.-]+/g, "[clave]"),
+                organization_id: organizationId, conversation_id: conversationId, kind, detail,
             });
             if (insertError) throw insertError;
             const { error: pruneError } = await db.from("assistant_incidents").delete()
                 .eq("organization_id", organizationId).lt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
             if (pruneError) console.warn("assistant_incidents prune", pruneError.message);
+            // Sin saldo o clave inválida en la cuenta de OpenAI DEL NEGOCIO (2026-12-02): lo arregla el negocio, no
+            // Simplia. n8n no lanza el error (no llega la alerta a Simplia) y el negocio lo sabe por el aviso urgente
+            // de la app y por el correo de abajo, que dice la causa. Con la clave de Simplia (prueba, QA o sin
+            // registro) sí es nuestra y alerta como siempre. Si leer quién puso la clave falla, también alerta.
+            let accountFailure: ReturnType<typeof businessOwnedOpenAiFailure> = null;
+            if (kind === "model_failed" || kind === "audio_failed") {
+                const { data: keyState, error: keyStateError } = await db.from("organization_openai_bot_key_state")
+                    .select("key_source").eq("organization_id", organizationId).maybeSingle();
+                if (keyStateError) console.warn("openai key state", keyStateError.message);
+                accountFailure = businessOwnedOpenAiFailure({
+                    fromOpenAi: body?.source === "openai", detail, keySource: keyState?.key_source ?? null,
+                });
+            }
             // «Le responderemos por este mismo chat» (2026-11-30): el cliente quedó esperando y alguien tiene que
             // contestarle, así que también se avisa al asesor y al negocio. Lo envía el cron del despachador en
             // menos de 2 minutos, con límite (uno por conversación cada 12 h, 10 por negocio y hora). Si encolar
@@ -381,10 +395,11 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 const { error: noticeError } = await db.rpc("enqueue_lead_team_notice", {
                     p_organization_id: organizationId, p_conversation_id: conversationId, p_kind: "model_failed",
                     p_project_id: projectId, p_product_hint: text(body?.productHint, 200) || null,
+                    p_detail: accountFailure ? accountFailureNoticeDetail(accountFailure) : null,
                 });
                 if (noticeError) console.warn("lead_team_notices enqueue", noticeError.message);
             }
-            return json({ ok: true, notify: true });
+            return json({ ok: true, notify: true, accountFailure, alertSimplia: accountFailure === null });
         }
         // Avisos al equipo que no son una derivación del motor (2026-11-30): el asistente prometió una persona
         // sin motor (`handoff_no_engine`) o no pudo guardar una reserva (`booking_failed`). Antes de la etapa

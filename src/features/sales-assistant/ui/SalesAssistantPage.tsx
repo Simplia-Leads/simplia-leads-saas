@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Bot, GitCompare, KeyRound, Loader2, Power, Undo2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,8 +49,14 @@ interface SaveFeedback {
     warnings: string[];
 }
 
+/** `?tab=cuenta` abre «Cuenta y objetivo»: lo usa el aviso urgente de la clave de OpenAI (AssistantIncidentBanner). */
+const SALES_ASSISTANT_TABS = ['disponibilidad', 'cuenta', 'asistente'];
+
 export const SalesAssistantPage = () => {
     const { planTier } = useAuth();
+    const [searchParams] = useSearchParams();
+    const requestedTab = searchParams.get('tab') ?? '';
+    const initialTab = SALES_ASSISTANT_TABS.includes(requestedTab) ? requestedTab : 'disponibilidad';
     const [settings, setSettings] = useState<BotSettings | null>(null);
     const [loading, setLoading] = useState(true);
     const [blockedMessage, setBlockedMessage] = useState('');
@@ -272,7 +279,7 @@ export const SalesAssistantPage = () => {
                 (contenido versionado, requiere publicar). El indicador de estado va en la
                 propia pestaña para que se vea si el asistente está apagado sin tener que
                 entrar. */}
-            <Tabs defaultValue="disponibilidad" className="space-y-6">
+            <Tabs key={initialTab} defaultValue={initialTab} className="space-y-6">
                 <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-3 lg:w-auto">
                     <TabsTrigger value="disponibilidad" className="gap-2">
                         <span

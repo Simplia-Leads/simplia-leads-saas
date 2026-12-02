@@ -165,6 +165,72 @@ for (const flow of ["citas", "reuniones"]) {
         }
     });
 
+    // OPENAI_ACCOUNT_FAILURE_2026_12_02 (Metrovalores, ejecuciones 231213 y 231237): la cuenta de OpenAI DEL NEGOCIO sin
+    // saldo o con la clave inválida la arregla el negocio. El cliente recibe su disculpa, queda el incidente y el
+    // negocio recibe el aviso y el correo; lo único que cambia es que el error ya no sigue hacia Simplia.
+    const NO_CREDITS = "You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.";
+    const businessOwned = { ok: true, notify: true, accountFailure: "no_credit", alertSimplia: false };
+
+    test(`${flow}: sin saldo en la cuenta del negocio, el cliente recibe su disculpa y Simplia no recibe la alerta`, async () => {
+        const { calls, error, result } = await run(flow, "ASSISTANT_FAILURE_NOTICE", {
+            prevNode: { name: "BOT_OPENAI_CHAT" }, input: { error: { message: NO_CREDITS } }, runtimeReply: businessOwned,
+        });
+        assert.equal(error, null, "no lanza: n8n no avisa a Simplia");
+        assert.deepEqual(result, [], "y no sigue con nada");
+        assert.match(calls.messages[0].content, /tuve un inconveniente para responderle/);
+        assert.equal(calls.incidents[0].source, "openai");
+        assert.match(calls.incidents[0].detail, /^BOT_OPENAI_CHAT: You have no credits remaining/);
+    });
+
+    test(`${flow}: si la función no dice que es del negocio (clave de Simplia o sin respuesta), Simplia sí se entera`, async () => {
+        for (const runtimeReply of [{ ok: true, notify: true, accountFailure: null, alertSimplia: true }, { ok: true, notify: true }, null]) {
+            const { error } = await run(flow, "ASSISTANT_FAILURE_NOTICE", {
+                prevNode: { name: "BOT_OPENAI_CHAT" }, input: { error: { message: NO_CREDITS } }, runtimeReply,
+            });
+            assert.match(error.message, /^No se pudo llamar a OpenAI: You have no credits remaining/);
+        }
+    });
+
+    test(`${flow}: solo BOT_OPENAI_CHAT puede callar la alerta en el aviso general`, async () => {
+        const { calls, error } = await run(flow, "ASSISTANT_FAILURE_NOTICE", {
+            prevNode: { name: "CHANNEL" }, input: { error: { message: "401 - unauthorized" } }, runtimeReply: businessOwned,
+        });
+        assert.match(error.message, /^Falló CHANNEL: /, "otro nodo con alwaysOutputData seguiría con datos vacíos si no lanzara");
+        assert.equal(calls.incidents[0].source, "other");
+    });
+
+    test(`${flow}: la respuesta de error de OpenAI tampoco alerta a Simplia si la cuenta es del negocio`, async () => {
+        const quiet = await run(flow, "BOT_PARSE_RESPONSE", {
+            input: { error: { message: "You exceeded your current quota", code: "insufficient_quota" } }, runtimeReply: businessOwned,
+        });
+        assert.equal(quiet.error, null);
+        assert.deepEqual(quiet.result, []);
+        assert.equal(quiet.calls.messages.length, 1);
+        assert.equal(quiet.calls.incidents[0].source, "openai");
+        const loud = await run(flow, "BOT_PARSE_RESPONSE", { input: { error: { message: "The server had an error" } } });
+        assert.match(loud.error.message, /^OpenAI rechazó la petición: /);
+    });
+
+    test(`${flow}: un audio sin saldo en la cuenta del negocio pide que lo escriba, sin alerta a Simplia`, async () => {
+        const quiet = await run(flow, "AUDIO_FAILURE_NOTICE", {
+            prevNode: { name: "BOT_WHISPER_TRANSCRIBE" }, input: { error: { message: "429 - insufficient_quota" } }, runtimeReply: businessOwned,
+        });
+        assert.equal(quiet.error, null);
+        assert.match(quiet.calls.messages[0].content, /no pude escuchar su audio/);
+        assert.equal(quiet.calls.incidents[0].source, "openai");
+        const download = await run(flow, "AUDIO_FAILURE_NOTICE", {
+            prevNode: { name: "Download Audio1" }, input: { error: { message: "404" } }, runtimeReply: businessOwned,
+        });
+        assert.match(download.error.message, /No se pudo procesar el audio/, "descargar de Chatwoot no es la cuenta de OpenAI");
+    });
+
+    test(`${flow}: callar la alerta solo es seguro sin alwaysOutputData en los nodos que fallan`, () => {
+        const workflow = load(flow);
+        for (const name of ["BOT_OPENAI_CHAT", "BOT_PARSE_RESPONSE", "BOT_WHISPER_TRANSCRIBE"]) {
+            assert.ok(!workflow.nodes.find((node) => node.name === name).alwaysOutputData, `${name}: su salida normal correría con datos vacíos`);
+        }
+    });
+
     test(`${flow}: un audio que no se puede transcribir pide que lo escriba`, async () => {
         const { calls, error } = await run(flow, "AUDIO_FAILURE_NOTICE", { input: { error: { message: "Invalid file" } } });
         assert.match(error.message, /No se pudo procesar el audio/);
@@ -223,7 +289,27 @@ test("el aviso en la app le dice al dueño qué hacer, según la causa", () => {
     assert.equal(badKey.cause, "invalid_key");
     assert.match(badKey.message, /^El asistente no pudo responder 1 mensaje en/);
     assert.match(badKey.message, /Tu clave de OpenAI no es válida/);
-    assert.equal(summarizeAssistantIncidents([incident("timeout")]).cause, "other");
+    const other = summarizeAssistantIncidents([incident("timeout")]);
+    assert.equal(other.cause, "other");
+    // 2026-12-02: sin saldo o clave inválida Simplia ya no recibe la alerta, así que el aviso es urgente y lo dice.
+    assert.equal(noCredit.urgent, true);
+    assert.equal(noCredit.title, "Urgente: tu asistente no está respondiendo");
+    assert.match(noCredit.message, /no responderá a ningún cliente/);
+    assert.equal(badKey.urgent, true);
+    assert.equal(other.urgent, false);
+    assert.equal(other.title, null);
+    assert.match(other.message, /Simplia ya recibió el aviso/);
+    // Un fallo de la cuenta pesa más que otros del mismo día: es el que deja mudo al asistente.
+    assert.equal(summarizeAssistantIncidents([incident("timeout"), incident("You have no credits remaining.")]).cause, "no_credit");
+});
+
+test("el aviso urgente lleva a resolverlo: recargar saldo o cambiar la clave", () => {
+    const banner = readFileSync(new URL("../../src/features/followup/components/AssistantIncidentBanner.tsx", import.meta.url), "utf8");
+    assert.match(banner, /summary\.cause === "no_credit"[\s\S]*OPENAI_BILLING_URL[\s\S]*Recargar saldo en OpenAI/);
+    assert.match(banner, /summary\.cause === "invalid_key"[\s\S]*\/asistente-de-ventas\?tab=cuenta/);
+    const page = readFileSync(new URL("../../src/features/sales-assistant/ui/SalesAssistantPage.tsx", import.meta.url), "utf8");
+    assert.match(page, /SALES_ASSISTANT_TABS = \['disponibilidad', 'cuenta', 'asistente'\]/, "?tab=cuenta abre Cuenta y objetivo");
+    assert.match(page, /defaultValue=\{initialTab\}/);
 });
 
 test("el aviso reconoce la clave rechazada con el texto literal que guardó la prueba en vivo", () => {

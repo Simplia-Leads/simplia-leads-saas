@@ -1012,6 +1012,17 @@ Todos registran con `record_assistant_incident` en `qualification-runtime-api`, 
 
 **Por qué el error sigue su curso:** los nodos vuelven a lanzarlo para que `Technical Support Simplia Leads` avise a Simplia. `continueRegularOutput` sigue vetado, porque enmascararía el fallo. **Una ejecución fallida no se reintenta,** así que no hay disculpas repetidas: la cola durable solo reintenta si n8n no acepta el evento, y el `Webhook` responde al recibir (`onReceived`).
 
+**Única excepción: la cuenta de OpenAI del negocio (2026-12-02, marca `OPENAI_ACCOUNT_FAILURE_2026_12_02`, `scripts/n8n_openai_account_failure_2026-12-02.mjs`).** Metrovalores guardó la clave de una cuenta de OpenAI sin saldo, y cada mensaje terminaba en «You have no credits remaining» y en un WhatsApp + correo a Simplia (ejecuciones 231213 y 231237 de reuniones). Eso solo lo arregla el negocio. Ahora:
+
+| Paso | Qué pasa |
+|---|---|
+| Nodo | `ASSISTANT_FAILURE_NOTICE` (si el nodo previo es `BOT_OPENAI_CHAT`), `BOT_PARSE_RESPONSE` (respuesta de error de OpenAI) y `AUDIO_FAILURE_NOTICE` (si el previo es `BOT_WHISPER_TRANSCRIBE`) mandan `source: 'openai'` a `record_assistant_incident` |
+| Servidor | Responde `alertSimplia: false` solo si el texto es de sin saldo o clave inválida (textos literales de OpenAI, nunca un 401 suelto) **y** la clave es del negocio (`organization_openai_bot_key_state.key_source = 'customer'`). Con la clave de Simplia (prueba, Test 3/Test 4 sin registro) alerta como siempre. Regla: `_shared/openai-account-failure.ts` ↔ `src/domain/lead/openAiAccountFailure.ts`, copia exacta |
+| n8n | Con `alertSimplia: false` el nodo termina con `[]` en vez de lanzar: la ejecución sale en verde y no corre el flujo de errores. Si la función no responde, lanza como siempre |
+| Negocio | El cliente recibe su disculpa igual; el aviso de la app pasa a «Urgente: tu asistente no está respondiendo» con «Recargar saldo en OpenAI» o «Cambiar la clave»; el correo `model_failed` dice la causa y cómo arreglarla (`lead_team_notices.detail = 'openai_account:<causa>'`) |
+
+**Terminar con `[]` solo es seguro porque `BOT_OPENAI_CHAT`, `BOT_PARSE_RESPONSE` y `BOT_WHISPER_TRANSCRIBE` no tienen `alwaysOutputData`:** al fallar solo se activa su salida de error y nada sigue con datos vacíos. Por eso el aviso general solo calla la alerta cuando el nodo previo es `BOT_OPENAI_CHAT`: los otros 30 nodos de la columna pueden tener `alwaysOutputData`. Lo vigilan `verify:n8n` y `noCustomerLeft.test.mjs`. **Se descartó filtrar en `Technical Support`:** el aviso de error de n8n no sabe de qué negocio era la ejecución ni de quién era la clave, y callar por texto habría silenciado también una clave de Simplia sin saldo.
+
 **Hallazgos al construirlo:**
 
 - **La primera versión de `leads_to_attend` marcaba de más.** Soltaba el incidente solo con un turno posterior en `qualification_turns`, pero la etapa de datos escribe en `qualification_field_turns` y tras reservar no se escribe nada. Un lead ya atendido habría seguido como «El asistente no pudo responder» hasta 3 días. Ahora mira `cw.messages_v2`: un mensaje saliente después del incidente, con 30 segundos de margen para no contar el aviso mismo (`20261105160000`).

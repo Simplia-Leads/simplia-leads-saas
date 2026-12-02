@@ -40,6 +40,7 @@ import {
 } from "../_shared/channel-catalog.ts";
 import { resolveOrgPlanTier } from "../_shared/plan-tier.ts";
 import { loadDisabledBotInboxIds } from "../_shared/channel-bot.ts";
+import { probeOpenAiKey } from "../_shared/openai-key-probe.ts";
 import { isSelfHostedChatwootInstance, resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
@@ -2307,6 +2308,19 @@ serve(async (req) => {
                 if (!apiKey.startsWith("sk-") || apiKey.length < 20) {
                     return { response: jsonResponse({ ok: false, error: "La API key no tiene el formato de OpenAI (debe empezar con \"sk-\")." }, { status: 400 }) };
                 }
+                // Se prueba con OpenAI antes de guardar (2026-12-02): una clave que OpenAI rechaza no se guarda (la
+                // anterior sigue funcionando); una cuenta sin saldo sí, porque la clave es correcta y basta recargar,
+                // pero el negocio se entera ahora y no cuando un cliente escribe. Ver _shared/openai-key-probe.ts.
+                const keyCheck = await probeOpenAiKey(apiKey);
+                if (keyCheck === "invalid_key") {
+                    return {
+                        response: jsonResponse({
+                            ok: false,
+                            keyCheck,
+                            error: "OpenAI rechazó esta API key: no existe, fue revocada o está incompleta. Cópiala de nuevo desde platform.openai.com/api-keys.",
+                        }, { status: 400 }),
+                    };
+                }
                 const { error: secretError } = await supabase.rpc("set_organization_secret", {
                     p_organization_id: profile.organizationId,
                     p_secret_key: "openai_api_key_bot",
@@ -2323,8 +2337,12 @@ serve(async (req) => {
                         updated_by: profile.userId,
                     }, { onConflict: "organization_id" });
                 if (sourceError) throw new Error(sourceError.message);
-                // Nunca se registra la key ni un fragmento de ella — solo que quedó configurada.
-                return { resourceType: "openai_bot_key", newValue: { configured: true }, response: jsonResponse({ ok: true, status: { openaiBotConfigured: true } }) };
+                // Nunca se registra la key ni un fragmento de ella — solo que quedó configurada y qué dijo OpenAI.
+                return {
+                    resourceType: "openai_bot_key",
+                    newValue: { configured: true, keyCheck },
+                    response: jsonResponse({ ok: true, keyCheck, status: { openaiBotConfigured: true } }),
+                };
             });
         }
 

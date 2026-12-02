@@ -13,6 +13,7 @@ import {
   type TeamNoticeKind,
 } from "../_shared/handoff-email.ts";
 import { assignLeadOnHandoff, resolveHandoffProduct } from "../_shared/lead-assignment.ts";
+import { accountFailureFromNoticeDetail } from "../_shared/openai-account-failure.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -379,6 +380,8 @@ serve(async (req) => {
           leadName: safe(conversation?.nombre_completo, 120) || null,
           contact: conversation?.correo || conversation?.celular || null,
           product: safe(advisor.productValue || product, 100) || null,
+          // Sin saldo o clave inválida en la cuenta de OpenAI del negocio: el correo dice la causa y cómo arreglarla.
+          accountFailure: accountFailureFromNoticeDetail(notice.detail),
         });
         const sent = await sendWithFallback(plan, email);
         const { error: markError } = await db.from("lead_team_notices").update({

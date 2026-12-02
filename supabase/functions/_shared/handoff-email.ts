@@ -1,4 +1,5 @@
 import { renderSimpliaEmailV2 } from "./ses-email.ts";
+import type { OpenAiAccountFailure } from "./openai-account-failure.ts";
 
 /**
  * Email sent to the business when a conversation is handed to a person
@@ -88,7 +89,26 @@ export interface TeamNoticeEmailInput {
     leadName?: string | null;
     contact?: string | null;
     product?: string | null;
+    /** model_failed por la cuenta de OpenAI del negocio (`lead_team_notices.detail`): el correo dice la causa. */
+    accountFailure?: OpenAiAccountFailure | null;
 }
+
+/**
+ * Sin saldo o clave inválida (2026-12-02): no le pasa a un cliente, le pasa a todos hasta que el negocio lo arregle,
+ * y Simplia ya no recibe esa alerta. Por eso el correo lo dice primero y con el paso exacto.
+ */
+const ACCOUNT_FAILURE_COPY: Record<OpenAiAccountFailure, { title: (who: string) => string; cause: string; fix: string }> = {
+    no_credit: {
+        title: (who) => `Urgente: su asistente no puede responder (${who} está esperando)`,
+        cause: "La cuenta de OpenAI del negocio se quedó sin saldo. Mientras no la recarguen, el asistente no podrá responder a ningún cliente: cada uno recibe un mensaje de disculpa.",
+        fix: "Quien administra la cuenta de OpenAI debe cargar saldo en platform.openai.com → Settings → Billing. No hace falta cambiar nada en SimpliaLeads: en cuanto haya saldo, el asistente vuelve a responder.",
+    },
+    invalid_key: {
+        title: (who) => `Urgente: su asistente no puede responder (${who} está esperando)`,
+        cause: "OpenAI rechazó la clave del asistente: fue revocada, se borró o la cuenta está desactivada. Mientras no la cambien, el asistente no podrá responder a ningún cliente.",
+        fix: "Cree una clave nueva en platform.openai.com/api-keys y péguela en SimpliaLeads → Asistente de Ventas → Cuenta y objetivo.",
+    },
+};
 
 const TEAM_NOTICE_COPY: Record<TeamNoticeKind, { title: (who: string) => string; lead: string; action: string }> = {
     handoff_no_engine: {
@@ -123,7 +143,8 @@ export const buildTeamNoticeEmail = (input: TeamNoticeEmailInput) => {
         input.product?.trim() ? `<strong>Le interesa:</strong> ${esc(input.product.trim())}` : "",
         `<strong>ID de la conversación:</strong> ${esc(input.conversationId)}`,
     ].filter(Boolean).join("<br>");
-    const title = copy.title(who);
+    const account = input.kind === "model_failed" && input.accountFailure ? ACCOUNT_FAILURE_COPY[input.accountFailure] : null;
+    const title = account ? account.title(who) : copy.title(who);
     const rendered = renderSimpliaEmailV2({
         templateId: "BOT-TEAM-NOTICE",
         audience: "customer",
@@ -133,8 +154,9 @@ export const buildTeamNoticeEmail = (input: TeamNoticeEmailInput) => {
         title,
         paragraphsHtml: [
             `Hola, equipo de ${esc(business)}. ${esc(copy.lead)}`,
+            ...(account ? [`<strong>Por qué:</strong> ${esc(account.cause)}`, `<strong>Cómo se arregla:</strong> ${esc(account.fix)}`] : []),
             details,
-            `<strong>Qué hacer:</strong> ${esc(copy.action)}`,
+            `<strong>Qué hacer${account ? " con este cliente" : ""}:</strong> ${esc(copy.action)}`,
             "Haga clic en <strong>Abrir la conversación</strong>: SimpliaLeads se abre en <strong>Conversaciones → Leads por atender</strong>, en ese cliente, con su ficha a la derecha.",
         ],
         cta: { label: "Abrir la conversación", url: link },

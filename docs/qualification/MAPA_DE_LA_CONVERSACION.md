@@ -150,7 +150,8 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 
 | Qué pasa | Qué recibe el cliente | Qué queda |
 |---|---|---|
-| OpenAI rechaza la petición (sin saldo, clave inválida) o responde vacío | «Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.» | Incidente `model_failed`, aviso en la app y motivo en «Leads por atender». Simplia recibe su alerta de siempre |
+| La cuenta de OpenAI **del negocio** no tiene saldo o su clave es inválida | «Disculpe, tuve un inconveniente para responderle en este momento. Su mensaje quedó registrado y le responderemos por este mismo chat lo antes posible.» | Incidente `model_failed`, aviso **urgente** en la app («Recargar saldo en OpenAI» / «Cambiar la clave»), correo al negocio con la causa y motivo en «Leads por atender». **Simplia no recibe alerta** (2026-12-02): solo lo arregla el negocio. Con la clave de Simplia (prueba gratuita, QA) sí la recibe. Detalle: `N8N_WORKFLOW.md` §79, «Única excepción» |
+| OpenAI rechaza la petición por otra causa o responde vacío | Lo mismo | Incidente `model_failed`, aviso en la app y motivo en «Leads por atender». Simplia recibe su alerta de siempre |
 | La llamada a OpenAI ni siquiera responde | Lo mismo | Igual |
 | Falla el motor, la base de datos o un nodo de código, en cualquier paso antes de la primera respuesta | Lo mismo | Igual, y el incidente y la alerta dicen qué nodo falló |
 | No se puede descargar o transcribir un audio | «Disculpe, no pude escuchar su audio. ¿Me lo puede escribir, por favor?» | Incidente `audio_failed`, y lo demás igual |

@@ -1020,20 +1020,35 @@ const REGLAS = [
     {
         id: "§79 ningún cliente se queda sin respuesta si falla el modelo, el audio o está fuera de horario",
         ambos: true,
-        porque: "2026-11-05 (mapa de la conversación): con la clave de OpenAI sin saldo, un audio que no se transcribe o un mensaje fuera de horario, el cliente no recibía nada y el negocio no se enteraba. El error debe seguir su curso: si alguien cambia el nodo para que no lance, Simplia deja de recibir el aviso.",
+        porque: "2026-11-05 (mapa de la conversación): con la clave de OpenAI sin saldo, un audio que no se transcribe o un mensaje fuera de horario, el cliente no recibía nada y el negocio no se enteraba. El error debe seguir su curso: si alguien cambia el nodo para que no lance, Simplia deja de recibir el aviso. Única excepción, en la regla siguiente: la cuenta de OpenAI del negocio (2026-12-02).",
         check: (w) => {
             const parse = nodo(w, "BOT_PARSE_RESPONSE").parameters.jsCode ?? "";
             const conexiones = w.connections ?? {};
             const salidaDeError = (name, target) => nodo(w, name).onError === "continueErrorOutput"
                 && (conexiones[name]?.main?.[1] ?? []).some((item) => item.node === target);
             return parse.includes("NO_CUSTOMER_LEFT_2026_11_05")
-                && /await assistantFailed\(msg\);\n  throw new Error\('OpenAI rechazó la petición/.test(parse)
+                && /await assistantFailed\(msg, 'openai'\);[\s\S]{0,700}?\n  throw new Error\('OpenAI rechazó la petición/.test(parse)
                 && salidaDeError("BOT_OPENAI_CHAT", "ASSISTANT_FAILURE_NOTICE")
                 && salidaDeError("BOT_WHISPER_TRANSCRIBE", "AUDIO_FAILURE_NOTICE")
                 && salidaDeError("Download Audio1", "AUDIO_FAILURE_NOTICE")
                 && /throw new Error/.test(nodo(w, "ASSISTANT_FAILURE_NOTICE").parameters.jsCode ?? "")
                 && /throw new Error/.test(nodo(w, "AUDIO_FAILURE_NOTICE").parameters.jsCode ?? "")
                 && (conexiones["Does it meet the schedule?"]?.main?.[1] ?? []).some((item) => item.node === "OUT_OF_HOURS_NOTICE");
+        },
+    },
+    {
+        id: "§79 la cuenta de OpenAI del negocio (sin saldo o clave inválida) no alerta a Simplia",
+        ambos: true,
+        porque: "2026-12-02 (Metrovalores, ejecuciones 231213 y 231237): una cuenta de OpenAI del cliente sin saldo mandaba un WhatsApp + correo a Simplia por cada mensaje, y eso solo lo arregla el negocio (aviso urgente en la app y correo con la causa). Solo se calla si qualification-runtime-api responde alertSimplia: false y la falla vino de OpenAI. Terminar con [] solo es seguro porque esos nodos NO tienen alwaysOutputData: si alguien se lo pone, su salida normal seguiría con datos vacíos.",
+        check: (w) => {
+            const MARK = "OPENAI_ACCOUNT_FAILURE_2026_12_02";
+            const code = (name) => nodo(w, name).parameters.jsCode ?? "";
+            return ["ASSISTANT_FAILURE_NOTICE", "BOT_PARSE_RESPONSE", "AUDIO_FAILURE_NOTICE"].every((name) => code(name).includes(MARK)
+                    && code(name).includes("source: source || 'other'")
+                    && /incident\.alertSimplia === false\) return \[\];/.test(code(name)))
+                && code("ASSISTANT_FAILURE_NOTICE").includes("$prevNode.name === 'BOT_OPENAI_CHAT'")
+                && code("AUDIO_FAILURE_NOTICE").includes("$prevNode.name === 'BOT_WHISPER_TRANSCRIBE'")
+                && ["BOT_OPENAI_CHAT", "BOT_PARSE_RESPONSE", "BOT_WHISPER_TRANSCRIBE"].every((name) => !nodo(w, name).alwaysOutputData);
         },
     },
     {

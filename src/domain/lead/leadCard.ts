@@ -4,6 +4,7 @@
  */
 // Ruta relativa a propósito: varios tests cargan este archivo con jiti sin el alias `@/`.
 import { ADVISOR_SCOPE_ALL, isLeadInAdvisorScope } from "../followup/advisorScope";
+import { classifyOpenAiAccountFailure, type OpenAiAccountFailure } from "./openAiAccountFailure";
 
 export interface LeadCardRawQuestion {
     nodeKey: string;
@@ -321,31 +322,47 @@ export interface AssistantIncident {
     createdAt: string;
 }
 
-export type AssistantIncidentCause = "no_credit" | "invalid_key" | "other";
+export type AssistantIncidentCause = OpenAiAccountFailure | "other";
 
 export interface AssistantIncidentSummary {
     count: number;
     cause: AssistantIncidentCause;
+    /** Sin saldo o clave inválida: el asistente no le responde a NADIE hasta que el negocio lo arregle. */
+    urgent: boolean;
+    title: string | null;
     message: string;
 }
 
+/** Dónde se carga saldo en OpenAI. Lo abre el botón del aviso urgente. */
+export const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing/overview";
+
 /**
  * Lo que tiene que saber el dueño del negocio: cuántos mensajes se quedaron sin respuesta y qué hacer. Casi siempre
- * es su clave de OpenAI, que es suya y solo él puede arreglar. Nada que hablar con Simplia si es eso.
+ * es su clave de OpenAI, que es suya y solo él puede arreglar. Desde el 2026-12-02 Simplia ya no recibe esa alerta
+ * (la clasificación es la misma del servidor, openAiAccountFailure.ts): este aviso y el correo al negocio son los
+ * únicos, por eso son urgentes.
  */
 export const summarizeAssistantIncidents = (incidents: AssistantIncident[]): AssistantIncidentSummary | null => {
     const failures = incidents.filter((incident) => incident.kind === "model_failed" || incident.kind === "audio_failed");
     if (!failures.length) return null;
-    const details = failures.map((incident) => (incident.detail || "").toLowerCase()).join(" ");
-    const cause: AssistantIncidentCause = /quota|billing|saldo|insufficient/.test(details) ? "no_credit"
-        : /api key|api_key|invalid_key|unauthorized|\b401\b/.test(details) ? "invalid_key" : "other";
+    const causes = failures.map((incident) => classifyOpenAiAccountFailure(incident.detail));
+    const cause: AssistantIncidentCause = causes.includes("no_credit") ? "no_credit" : causes.includes("invalid_key") ? "invalid_key" : "other";
     const count = failures.length;
     const subject = count === 1 ? "El asistente no pudo responder 1 mensaje" : `El asistente no pudo responder ${count} mensajes`;
     const solved = "Si ya lo resolviste, este aviso desaparece solo en 24 horas.";
-    const advice = cause === "no_credit" ? `Tu cuenta de OpenAI se quedó sin saldo: recárgala para que vuelva a responder. ${solved}`
-        : cause === "invalid_key" ? `Tu clave de OpenAI no es válida: revísala en Asistente de Ventas → Cuenta y objetivo. ${solved}`
-        : "Simplia ya recibió el aviso. Esos clientes están en Conversaciones → Leads por atender.";
-    return { count, cause, message: `${subject} en las últimas 24 horas. ${advice}` };
+    const advice = cause === "no_credit"
+        ? `Tu cuenta de OpenAI se quedó sin saldo: mientras no la recargues, no responderá a ningún cliente. ${solved}`
+        : cause === "invalid_key"
+            ? `Tu clave de OpenAI no es válida: mientras no la cambies en Asistente de Ventas → Cuenta y objetivo, no responderá a ningún cliente. ${solved}`
+            : "Simplia ya recibió el aviso. Esos clientes están en Conversaciones → Leads por atender.";
+    const urgent = cause !== "other";
+    return {
+        count,
+        cause,
+        urgent,
+        title: urgent ? "Urgente: tu asistente no está respondiendo" : null,
+        message: `${subject} en las últimas 24 horas. ${advice}`,
+    };
 };
 
 // --- Dónde se quedan los leads --------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
+import type { OpenAiKeyCheck } from "@/domain/lead/openAiAccountFailure";
 
 export interface OrganizationIntegrationsStatus {
     /** Credencial guardada; no implica que la sincronización inicial haya terminado. */
@@ -197,12 +198,15 @@ export const disconnectEmailCalendarProvider = async (provider: "google" | "micr
  * cuenta de OpenAI del negocio, no a la de Simplia. Todo lo de la app corre con
  * una clave aparte que carga Simplia en /admin.
  */
-export const saveBotOpenAiKey = async (apiKey: string): Promise<void> => {
-    const result = await invokeAuthenticatedFunction<StatusResponse>(FUNCTION_NAME, {
+export const saveBotOpenAiKey = async (apiKey: string): Promise<OpenAiKeyCheck> => {
+    // Desde el 2026-12-02 el servidor la prueba con OpenAI: una clave rechazada vuelve como error (no se guarda) y
+    // una cuenta sin saldo se guarda con `keyCheck: "no_credit"` para avisarle al negocio en el momento.
+    const result = await invokeAuthenticatedFunction<StatusResponse & { keyCheck?: OpenAiKeyCheck }>(FUNCTION_NAME, {
         action: "save_bot_openai_key",
         apiKey,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo guardar la API key de OpenAI.");
+    return result.keyCheck ?? "unverified";
 };
 
 /** Avisa a Simplia que el negocio completó sus integraciones obligatorias (idempotente). */
