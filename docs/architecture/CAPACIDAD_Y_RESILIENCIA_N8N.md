@@ -76,6 +76,7 @@ El argumento para salir de n8n nunca fue el rendimiento, sino la seguridad del c
 | Un edit rompe a todos los negocios | **Mitigado:** despliegue con respaldo, `verify:n8n`, flujos en git |
 | n8n caído pierde webhooks de Chatwoot | **Resuelto:** `bot_event_deliveries` guarda el mensaje y un cron reintenta |
 | Un reintento responde dos veces | **Resuelto para la respuesta:** `BOT_DELIVERY_CLAIM`, `public.claim_bot_event_execution` |
+| n8n acepta el mensaje y la ejecución muere antes del primer nodo (su base interna no responde) | **Resuelto:** `claim_bot_event_deliveries` reentrega lo `delivered` sin marca y sin respuesta en la conversación, a los 6 min (§14.1) |
 | Un worker cae a mitad de una ejecución y repite evento o correo | **Abierto:** falta una clave de idempotencia en cada efecto externo |
 | «Vivo pero sin responder» | **Parcial:** `ASSISTANT_FAILURE_NOTICE` e incidentes, más el monitor diario. No hay un negocio canario que lo pruebe cada pocos minutos |
 | Una ejecución colgada ocupa un slot para siempre | **No verificado:** depende de `EXECUTIONS_TIMEOUT`. Si se fija, que sea por flujo y de 600 s o más |
@@ -165,6 +166,29 @@ No comparte nada con este n8n: tiene sus propios flujos, credenciales, webhooks 
 - Entran varios negocios reales activos, porque entonces el que crece es n8n.
 
 **Las opciones serían** sacar los Chatwoot de prueba a otro servidor, que es lo que aísla de verdad a los clientes reales, o agrandar este. Antes hay que ver en Vultr el plan y el uso real de memoria.
+
+### 14.1 La base interna de n8n deja de responder unos minutos (2026-12-05 y 2026-12-07)
+
+**Qué llegó:** dos alertas por WhatsApp el sábado 5-dic a las 7:32 (Ecuador), una de `Follow-up Campaigns SaaS` y otra del recordatorio de 1 h del **proyecto interno** (`ufxnpRZeyKGZW1bs`, credenciales `simplia.social@gmail.com`, flujo de errores `Technical Support Simplia Leads Interno`: no es del SaaS). Volvió a pasar en campañas el 7-dic a las 00:02 UTC.
+
+**Qué fue:** `Error: timeout exceeded when trying to connect`, sin nodo, con el *stack* en `bull/lib/job.js` (`Queue.onFailed`). Es la cola interna de n8n descartando el trabajo **antes del primer nodo**, porque n8n no pudo conectarse a **su propia base de datos**. No es la base de Supabase del SaaS: ahí no están las tablas de n8n (`execution_entity`). Que fallaran a la misma hora dos flujos de proyectos distintos lo confirma: el problema es del servidor.
+
+**Medido en las ejecuciones guardadas** (5-dic 20:05 a 7-dic 21:30 UTC, ~49 h): campañas corrió 588 veces cada 5 min; faltan 6 turnos (tres huecos de 10 min y uno de 20), casi todos entre las 22:00 y las 00:30 UTC, más los 2 que fallaron. Cerca del 1 % de los turnos.
+
+**Qué se perdió: nada.** Un turno de campañas que muere antes de empezar no reclama nada (`claim_due_followups` no corrió), y el siguiente se lleva lo pendiente: es un atraso de 5 a 20 min. Ningún cliente le escribió al asistente en esos minutos (`bot_event_deliveries` vacía en las dos ventanas).
+
+**El riesgo real era el asistente, y quedó cerrado.** El `Webhook` responde «recibido» al recibir (`onReceived`), la cola durable marca `delivered`, y si la ejecución muere antes de empezar nadie lo reintentaba: el cliente quedaba sin respuesta y sin disculpa, porque `ASSISTANT_FAILURE_NOTICE` es un nodo y ninguno corrió. Desde la migración `20261207120000`, `claim_bot_event_deliveries` también reentrega lo que cumpla todo esto:
+
+| Condición | Por qué |
+|---|---|
+| `execution_claimed_at` nulo | `BOT_DELIVERY_CLAIM`, a ~3 s de empezar, nunca corrió. Desde que existe la marca, 100 % de las entregas la tienen (las 979 sin marca son anteriores al 6-nov 01:34) |
+| Ningún mensaje saliente en la conversación después de la entrega | `BOT_DELIVERY_CLAIM` sigue aunque falle (`continueRegularOutput`, `first_time !== false`): un reclamo fallido deja la marca nula con el mensaje respondido. Sin esta condición, eso daría dos respuestas |
+| Más de 6 min desde la entrega | La espera del asistente (90 s) más su proceso, con margen. Si aun así corrieran dos, la marca deja pasar a una |
+| Menos de 45 min desde que llegó y 3 reentregas como máximo | Una respuesta de horas después no sirve, y un negocio con la suscripción bloqueada corta antes de la marca |
+
+Cada reentrega deja `last_error = 'Reentregado: n8n aceptó el evento y nunca empezó la ejecución.'`, que el worker conserva al entregar: es la única señal de que n8n perdió una ejecución. Guarda: `tests/features/durableBotDelivery.test.mjs`.
+
+**Lo que falta, y necesita acceso a Vultr/Coolify** (no está en el archivo local de credenciales): ver por qué la base de n8n deja de aceptar conexiones. Por orden: memoria y CPU del servidor a esas horas, si hay un respaldo programado de la base cerca de las 00:00 UTC (los huecos se juntan ahí), y las variables `DB_POSTGRESDB_POOL_SIZE` y `DB_POSTGRESDB_CONNECTION_TIMEOUT` de n8n. Las alertas de estos cortes se mantienen a propósito: son la única señal de que el servidor se está degradando.
 
 ## 15. Campañas: qué corre en n8n y qué no (2026-11-09)
 

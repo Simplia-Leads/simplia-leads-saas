@@ -85,3 +85,37 @@ test("un reintento de la cola no procesa dos veces el mismo mensaje", async () =
     }
 });
 
+
+// 2026-12-07: n8n perdió dos veces su propia base por ~2 minutos (sábado 12:32 UTC y domingo 00:02 UTC). Su cola
+// descartó el trabajo antes del primer nodo. Un mensaje de cliente en ese momento quedaba `delivered` y sin respuesta.
+test("un evento que n8n aceptó y nunca ejecutó se reentrega, sin responder dos veces", async () => {
+    const [migration, delivery] = await Promise.all([
+        read("supabase/migrations/20261207120000_bot_delivery_redeliver_unstarted.sql"),
+        read("supabase/functions/_shared/bot-event-delivery.ts"),
+    ]);
+    const rescue = migration.slice(migration.indexOf("d.status = 'delivered'"), migration.indexOf("order by d.created_at"));
+    assert.match(rescue, /d\.execution_claimed_at is null/, "BOT_DELIVERY_CLAIM nunca corrió");
+    // BOT_DELIVERY_CLAIM sigue aunque falle: sin esta condición, un reclamo fallido con el mensaje respondido daría
+    // una segunda respuesta.
+    assert.match(rescue, /not exists \([\s\S]*cw\.messages_v2[\s\S]*message_direction = 'outgoing'[\s\S]*created_at_chatwoot > d\.delivered_at/);
+    const minutes = Number(/delivered_at < now\(\) - interval '(\d+) minutes'/.exec(rescue)?.[1]);
+    assert.ok(minutes >= 6, "más que la espera del asistente y su proceso");
+    assert.match(rescue, /d\.created_at > now\(\) - interval '45 minutes'/, "una respuesta de horas después no sirve");
+    assert.match(rescue, /d\.attempts < 4/, "como máximo 3 reentregas");
+    // Lo de antes no se toca.
+    assert.match(migration, /\(d\.status = 'pending' and d\.next_attempt_at <= now\(\)\)/);
+    assert.match(migration, /\(d\.status = 'processing' and d\.lease_until < now\(\)\)/);
+    assert.match(migration, /for update of d skip locked/);
+    // El rastro sobrevive a la entrega: es la única señal de que n8n perdió una ejecución.
+    const mark = /export const REDELIVERY_MARK = "([^"]+)"/.exec(delivery)?.[1];
+    assert.ok(mark && migration.includes(`'${mark}'`), "la migración y el worker usan el mismo texto");
+    assert.match(delivery, /last_error: row\.last_error === REDELIVERY_MARK \? REDELIVERY_MARK : null/);
+    // Los nodos que la reentrega da por hecho siguen así en los dos flujos.
+    for (const flow of ["citas", "reuniones"]) {
+        const workflow = JSON.parse(await read(`n8n/workflows/${flow}.json`));
+        const node = (name) => workflow.nodes.find((item) => item.name === name);
+        assert.equal(node("Webhook").parameters.responseMode ?? "onReceived", "onReceived");
+        assert.match(node("BOT_DELIVERY_CLAIM").parameters.query, /claim_bot_event_execution/);
+        assert.equal(node("BOT_DELIVERY_CLAIM").onError, "continueRegularOutput", "si esto cambia, revisar la condición del mensaje saliente");
+    }
+});

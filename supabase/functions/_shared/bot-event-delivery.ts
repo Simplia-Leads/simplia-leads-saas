@@ -8,7 +8,12 @@ type DeliveryRow = {
     workflow_key: "appointments" | "meetings";
     payload: Record<string, unknown>;
     attempts: number;
+    /** «Reentregado: …» cuando claim_bot_event_deliveries rescató un evento que n8n aceptó y nunca ejecutó. */
+    last_error?: string | null;
 };
+
+/** Lo que pone claim_bot_event_deliveries al reentregar (migración 20261207120000). Se conserva al entregar. */
+export const REDELIVERY_MARK = "Reentregado: n8n aceptó el evento y nunca empezó la ejecución.";
 
 export type BotDeliveryDrainResult = {
     claimed: number;
@@ -107,7 +112,8 @@ export const drainBotEventDeliveries = async (
                     status: "delivered",
                     delivered_at: new Date().toISOString(),
                     lease_until: null,
-                    last_error: null,
+                    // Una reentrega deja su rastro: es la única señal de que n8n perdió una ejecución.
+                    last_error: row.last_error === REDELIVERY_MARK ? REDELIVERY_MARK : null,
                     last_http_status: response.status,
                     updated_at: new Date().toISOString(),
                 })
