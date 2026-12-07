@@ -188,7 +188,26 @@ No comparte nada con este n8n: tiene sus propios flujos, credenciales, webhooks 
 
 Cada reentrega deja `last_error = 'Reentregado: n8n aceptó el evento y nunca empezó la ejecución.'`, que el worker conserva al entregar: es la única señal de que n8n perdió una ejecución. Guarda: `tests/features/durableBotDelivery.test.mjs`.
 
-**Lo que falta, y necesita acceso a Vultr/Coolify** (no está en el archivo local de credenciales): ver por qué la base de n8n deja de aceptar conexiones. Por orden: memoria y CPU del servidor a esas horas, si hay un respaldo programado de la base cerca de las 00:00 UTC (los huecos se juntan ahí), y las variables `DB_POSTGRESDB_POOL_SIZE` y `DB_POSTGRESDB_CONNECTION_TIMEOUT` de n8n. Las alertas de estos cortes se mantienen a propósito: son la única señal de que el servidor se está degradando.
+**Lo que hay en el servidor (leído en Coolify 4.7.10, 2026-12-07; el dueño confirma 2 vCPU y 4 GB):**
+
+| Qué | Detalle |
+|---|---|
+| n8n del asistente | `n8n-padre` + `n8n-padre-worker` (modo cola), `postgres-n8n-padre` (`postgis/postgis:17`), `redis-n8n-padre` |
+| Otro n8n | `simplia-n8n`, con `postgres` y `redis` propios, más `simplia-api` y `simplia-web` |
+| 5 Chatwoot de prueba | test1 = Test 3 (último mensaje 25-nov), test2 = Test 4 (**unhealthy**, 5-nov), test3 = Prodeseg Test (26-nov), test4 = testpayhone (6-nov), test5 = Test 100 (6-nov). Los clientes reales están en Chatwoot Cloud |
+| Almacenamiento y respaldos | `garage` y `garage-backup` (S3), «Backup Point S3» (`rustfs`, de otro proyecto) y `backup-cron` |
+
+**Lo que eso explica:** ningún contenedor tiene límite de memoria (`limits_memory = 0`), y 5 Chatwoot (cada uno con Rails, Sidekiq, Postgres y Redis) más dos n8n no caben en 4 GB. La decisión técnica del 16-sep ya decía que ese plan no alcanzaba ni para 2 Chatwoot. Cuando la memoria se agota, la base de n8n tarda en aceptar conexiones, que es exactamente el error. **No se pudo medir la memoria:** la API de Vultr solo acepta IPs autorizadas, y la de Coolify no da métricas del servidor (y responde 404 a cualquier recurso pedido por `uuid`, aunque las listas funcionan).
+
+**Descartado:** `backup-cron` corre a las 08:00 UTC (03:00 en Ecuador) y respalda la base `postgres`, no la de n8n.
+
+**Otros riesgos encontrados:**
+
+- **La base de n8n-padre no tiene ningún respaldo** (`backup_configs` vacío). Los flujos están en git; las credenciales de n8n, no.
+- **`n8n-padre` usa `n8nio/n8n:latest`:** un reinicio o redespliegue puede actualizar n8n sin aviso.
+- **La API de Coolify devuelve la contraseña de Postgres en texto plano** (`internal_db_url`): un script que la lea tiene que enmascararla.
+
+Las alertas de estos cortes se mantienen a propósito: son la única señal de que el servidor se está degradando.
 
 ## 15. Campañas: qué corre en n8n y qué no (2026-11-09)
 
