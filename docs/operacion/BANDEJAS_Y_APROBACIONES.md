@@ -194,5 +194,5 @@ Las fases 1, 4, 5, 6 y 8 salen **juntas**: etiquetas, bandejas y pantallas depen
 
 - **El seguimiento automático no lee etiquetas.** `claim_due_followups` usa `n8n_chat_histories.pipeline_stage` de las últimas 24 h. Por eso, inscribir un lead desde el Historial exige una inscripción explícita (`followup_enrollments`, fase 9).
 - **«Leads por atender» v3 sale del motor, no de etiquetas.** La regla nueva (solo `tiene_dudas` y `gestion_humana`) cambia su fuente: `leads_to_attend` v4.
-- **`cw.reconcile_conversation_inventory` borra las filas con id negativo** (importación, venta manual) a los ~10 min. Hay que corregirlo antes de que existan como leads reales.
+- **`cw.reconcile_conversation_inventory` borraba las filas con id negativo** (importación, venta manual) a los ~10 min. Ya no lo hace: la migración `20261208100000_reconcile_skips_synthetic_ids.sql` (en producción) solo deja «faltar» ids positivos, y `reconcileSkipsSyntheticIds.test.mjs` lo vigila.
 - **El auditor por turno (`log sql classification`) sigue con la semántica v1.** Una derivación del árbol tiene `pipeline_stage = gestion_humana`, así que no se marca SQL. La insignia «SQL/No SQL» del panel de Calidad conserva el significado v1.
