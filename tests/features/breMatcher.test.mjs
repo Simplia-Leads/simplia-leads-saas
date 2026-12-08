@@ -121,7 +121,7 @@ test("hasExplicitCommercialIntent detecta frases de avance y no falsos positivos
     assert.equal(hasExplicitCommercialIntent("dale, agendemos"), true);
     assert.equal(hasExplicitCommercialIntent("¿dónde queda la más cercana?"), false);
     assert.equal(hasExplicitCommercialIntent("¿puedo ir sin cita?"), false);
-    // Ejemplo textual de DEFINICION_OPERATIVA_SQL_v1.0.md §9.
+    // Ejemplo textual de DEFINICION_OPERATIVA_SQL_v2.0.md §9.
     assert.equal(hasExplicitCommercialIntent("Me interesa el plan premium. Quiero que un asesor me llame hoy."), true);
     assert.equal(hasExplicitCommercialIntent("Me interesa."), false);
 });
@@ -162,7 +162,7 @@ test("runtime — pregunta sobre visitar sin cita, SIN intención de visitar => 
 });
 
 // --- PLANTILLA_CLIENTE_INTERESADO también pasa a ser condicional (2026-08-25) ---
-// DEFINICION_OPERATIVA_SQL_v1.0.md §6/§9: "Me interesa." suelto es ambiguo y NO
+// DEFINICION_OPERATIVA_SQL_v2.0.md §6/§9: "Me interesa." suelto es ambiguo y NO
 // debe marcar SQL; solo cuenta si el mensaje del usuario trae un disparador claro.
 
 test("PLANTILLA_CLIENTE_INTERESADO: su etapa base sigue siendo interesado", () => {

@@ -224,7 +224,7 @@ Puedo ayudarle con información del negocio y guiarle hacia el agendamiento de s
 ```
 
 ### PLANTILLA_LEAD_CALIFICADO
-> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v1.0.md](DEFINICION_OPERATIVA_SQL_v1.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_DATOS_CITA`, ya clasifica a `interesado` por su cuenta).
+> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v2.0.md](DEFINICION_OPERATIVA_SQL_v2.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_DATOS_CITA`, ya clasifica a `interesado` por su cuenta).
 ```
 Perfecto, [nombre]. Por lo que me comenta, veo que [producto] podría encajar
 con lo que necesita.
@@ -634,7 +634,7 @@ reunión comercial.
 ```
 
 ### PLANTILLA_LEAD_CALIFICADO
-> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v1.0.md](DEFINICION_OPERATIVA_SQL_v1.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_MOSTRAR_HORARIOS`, ya clasifica a `interesado` por su cuenta).
+> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v2.0.md](DEFINICION_OPERATIVA_SQL_v2.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_MOSTRAR_HORARIOS`, ya clasifica a `interesado` por su cuenta).
 ```
 Perfecto, [nombre]. Por lo que me comenta, veo que [producto] podría encajar
 con lo que necesita.
@@ -938,7 +938,7 @@ Este catálogo documenta el TEXTO de cada plantilla. Qué ETAPA de pipeline
 (`bienvenida` / `solicita_informacion` / `interesado` / `desinteresado` /
 `cita_agendada` / `tiene_dudas`) dispara cada una — y por qué, ya que
 `interesado` es literalmente el SQL facturable — está documentado aparte en
-[DEFINICION_OPERATIVA_SQL_v1.0.md](DEFINICION_OPERATIVA_SQL_v1.0.md)
+[DEFINICION_OPERATIVA_SQL_v2.0.md](DEFINICION_OPERATIVA_SQL_v2.0.md)
 (definición oficial vigente desde 2026-08-25; detalle técnico de implementación en
 [PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md](PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md))
 y su fuente de código es `supabase/functions/_shared/bre-matcher.ts`

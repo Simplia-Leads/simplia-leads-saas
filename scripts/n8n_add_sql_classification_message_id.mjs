@@ -1,6 +1,6 @@
 /**
  * `trigger_message_id` en la auditoría de clasificación SQL —
- * DEFINICION_OPERATIVA_SQL_v1.0.md §8. Cierra el pendiente que
+ * DEFINICION_OPERATIVA_SQL_v2.0.md §8. Cierra el pendiente que
  * `scripts/n8n_add_sql_audit_log.mjs` dejó explícitamente en NULL (no había un
  * id de mensaje limpio disponible en el nodo `Variables`).
  *

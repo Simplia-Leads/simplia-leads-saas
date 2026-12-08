@@ -560,7 +560,7 @@ El lead se reparte a su asesor antes de confirmar, así que `producto` no puede 
 Cada `POST .../labels` **reemplaza** el set completo. Por eso, si hacen falta dos etiquetas, van en la misma escritura.
 
 - `label "Cita Agendada"1` y `label "CITA AGENDADA"` escriben `["cita_agendada", "interesado"]`.
-- `PIPELINE_STAGE_MATCHER` calcula `labels_override` (`HANDOFF_SQL_2026_10_19`) y `label lead` lo escribe cuando existe. Con `tiene_dudas`, `interesado` solo entra si el cliente pidió una persona o ya había calificado: toda otra derivación queda solo en `tiene_dudas`, porque `interesado` se factura. Definición: [`DEFINICION_OPERATIVA_SQL_v1.0.md`](docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md).
+- `PIPELINE_STAGE_MATCHER` calcula `labels_override` (`HANDOFF_SQL_2026_10_19`) y `label lead` lo escribe cuando existe. Con `tiene_dudas`, `interesado` solo entra si el cliente pidió una persona o ya había calificado: toda otra derivación queda solo en `tiene_dudas`, porque `interesado` se factura. Definición: [`DEFINICION_OPERATIVA_SQL_v2.0.md`](docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md).
 - El clasificador da una sola etapa por turno; las etiquetas se arman después.
 
 **Por qué `cita_agendada` también lleva `interesado` en `label lead` (§49):** una confirmación dispara dos ramas en la misma ejecución, y como cada escritura reemplaza, la última borraría el `interesado` de la otra. Así, cualquier orden da el mismo resultado.

@@ -1,6 +1,6 @@
 /**
  * §11 — eventos granulares por pregunta del árbol de calificación
- * (DEFINICION_OPERATIVA_SQL_v1.0.md §8), alcance reducido a las 4 variables
+ * (DEFINICION_OPERATIVA_SQL_v2.0.md §8), alcance reducido a las 4 variables
  * "wired" (ver migración 20260825160000_lead_qualifying_answers.sql para el
  * porqué del alcance — el árbol completo vive en el razonamiento del modelo,
  * no en estado que n8n pueda leer sin tocar "Resolve Business").

@@ -703,7 +703,7 @@ const REGLAS = [
     {
         id: "§41 interesado tambien se aplica por dudas y como red de seguridad al confirmar",
         ambos: true,
-        porque: "DEFINICION_OPERATIVA_SQL_v1.0.md pide que PLANTILLA_CLIENTE_TIENE_DUDAS y la confirmacion de cita/reunion tambien dejen aplicada 'interesado'. Chatwoot reemplaza el set completo de labels y nunca lo mezcla (verificado en vivo 2026-08-25: ningun nodo lee las labels actuales antes de escribir), asi que el ajuste vive en los nodos que escriben las labels, no en PIPELINE_STAGE_MATCHER.",
+        porque: "DEFINICION_OPERATIVA_SQL_v2.0.md pide que PLANTILLA_CLIENTE_TIENE_DUDAS y la confirmacion de cita/reunion tambien dejen aplicada 'interesado'. Chatwoot reemplaza el set completo de labels y nunca lo mezcla (verificado en vivo 2026-08-25: ningun nodo lee las labels actuales antes de escribir), asi que el ajuste vive en los nodos que escriben las labels, no en PIPELINE_STAGE_MATCHER.",
         check: (w) => {
             const labelLead = nodo(w, "label lead").parameters.jsonBody ?? "";
             const cita1 = nodo(w, 'label "Cita Agendada"1').parameters.jsonBody ?? "";
@@ -716,7 +716,7 @@ const REGLAS = [
     {
         id: "§42 auditoria de clasificacion SQL y estado de agendamiento",
         ambos: true,
-        porque: "DEFINICION_OPERATIVA_SQL_v1.0.md §5/§8 pide poder explicar y reconstruir cada clasificacion SQL. La compuerta 'sql classification gate' + 'log sql classification' insertan en public.lead_sql_classifications (incluido trigger_message_id, resuelto desde Variables.chatwoot_message_id); 'log appointment status' (scheduled) y 'log appointment status cancelled' insertan en public.lead_appointment_status_events. Sin esta regla, un PUT que pierda alguno de estos nodos deja de auditar en silencio (la conversacion sigue funcionando igual para el cliente, nada avisa).",
+        porque: "DEFINICION_OPERATIVA_SQL_v2.0.md §5/§8 pide poder explicar y reconstruir cada clasificacion SQL. La compuerta 'sql classification gate' + 'log sql classification' insertan en public.lead_sql_classifications (incluido trigger_message_id, resuelto desde Variables.chatwoot_message_id); 'log appointment status' (scheduled) y 'log appointment status cancelled' insertan en public.lead_appointment_status_events. Sin esta regla, un PUT que pierda alguno de estos nodos deja de auditar en silencio (la conversacion sigue funcionando igual para el cliente, nada avisa).",
         check: (w) => {
             const sqlLog = nodo(w, "log sql classification").parameters.query ?? "";
             const sqlLogReplacement = nodo(w, "log sql classification").parameters.options?.queryReplacement ?? "";
@@ -734,7 +734,7 @@ const REGLAS = [
     {
         id: "§43 appointment_status proposed y pending_data",
         ambos: true,
-        porque: "DEFINICION_OPERATIVA_SQL_v1.0.md §5 pide 7 estados de cita; scheduled/cancelled ya estaban (§42). 'appointment progress gate' + 'log appointment progress' cubren los otros dos que sí tienen señal automática (proposed = ya propuso fecha/hora, pending_data = ya esta entregando datos). completed/no_show quedan fuera a proposito: no hay forma automatica de saber si el cliente llego, se marcan a mano (migracion 20260825140000).",
+        porque: "DEFINICION_OPERATIVA_SQL_v2.0.md §5 pide 7 estados de cita; scheduled/cancelled ya estaban (§42). 'appointment progress gate' + 'log appointment progress' cubren los otros dos que sí tienen señal automática (proposed = ya propuso fecha/hora, pending_data = ya esta entregando datos). completed/no_show quedan fuera a proposito: no hay forma automatica de saber si el cliente llego, se marcan a mano (migracion 20260825140000).",
         check: (w) => {
             const query = nodo(w, "log appointment progress").parameters.query ?? "";
             return /lead_appointment_status_events/.test(query)
@@ -745,7 +745,7 @@ const REGLAS = [
     {
         id: "§44 eventos granulares por pregunta del arbol de calificacion",
         ambos: true,
-        porque: "DEFINICION_OPERATIVA_SQL_v1.0.md §8 pide auditar que pregunta filtro/descalifico a un lead. 'log qualifying answers' registra las 4 variables wired (producto_interes/necesidad_principal/volumen_o_frecuencia/rango_inversion) en public.lead_qualifying_answers, en el mismo punto donde 'save data1' ya confia en ellas (fan-out desde 'label \"CITA AGENDADA\"', sin tocar Resolve Business ni EXTRACT_CONFIRMATION_TEMPLATE). Ver migracion 20260825160000 para el alcance reducido explicito.",
+        porque: "DEFINICION_OPERATIVA_SQL_v2.0.md §8 pide auditar que pregunta filtro/descalifico a un lead. 'log qualifying answers' registra las 4 variables wired (producto_interes/necesidad_principal/volumen_o_frecuencia/rango_inversion) en public.lead_qualifying_answers, en el mismo punto donde 'save data1' ya confia en ellas (fan-out desde 'label \"CITA AGENDADA\"', sin tocar Resolve Business ni EXTRACT_CONFIRMATION_TEMPLATE). Ver migracion 20260825160000 para el alcance reducido explicito.",
         check: (w) => {
             const query = nodo(w, "log qualifying answers").parameters.query ?? "";
             const feedsBoth = (w.connections['label "CITA AGENDADA"']?.main?.[0] ?? []).map((e) => e.node);

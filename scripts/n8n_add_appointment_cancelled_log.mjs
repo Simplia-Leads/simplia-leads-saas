@@ -1,6 +1,6 @@
 /**
  * appointment_status = 'cancelled' en la auditoría de agendamiento —
- * DEFINICION_OPERATIVA_SQL_v1.0.md §5. Cierra el pendiente que
+ * DEFINICION_OPERATIVA_SQL_v2.0.md §5. Cierra el pendiente que
  * `scripts/n8n_add_sql_audit_log.mjs` dejó explícitamente fuera (no se había
  * identificado el nodo de cancelación con certeza).
  *

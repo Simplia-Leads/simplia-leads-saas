@@ -6,7 +6,7 @@
  *
  * ## Qué arregla
  *
- * DEFINICION_OPERATIVA_SQL_v1.0.md (§6) pide que:
+ * DEFINICION_OPERATIVA_SQL_v2.0.md (§6) pide que:
  * - PLANTILLA_CLIENTE_TIENE_DUDAS también deje aplicado `interesado` (el usuario
  *   pidió un asesor: eso ya es intención comercial explícita).
  * - PLANTILLA_CONFIRMACION/PLANTILLA_CONFIRMACION_REUNION lo garanticen como red
@@ -20,7 +20,7 @@
  * antes de escribir — cada POST siempre REEMPLAZA el set completo. Por eso
  * basta con que la MISMA escritura incluya dos labels en vez de una; no hace
  * falta un mecanismo de lectura-fusión general (ver docs/ajustes/PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md,
- * ahora superado por DEFINICION_OPERATIVA_SQL_v1.0.md, para el análisis completo).
+ * ahora superado por DEFINICION_OPERATIVA_SQL_v2.0.md, para el análisis completo).
  *
  * ## Nodos tocados (3 por workflow, contenido verificado en vivo antes de tocar)
  *

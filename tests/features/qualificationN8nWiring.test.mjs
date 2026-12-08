@@ -9,21 +9,11 @@ const classifier = readFileSync(new URL(
 const turnPolicy = readFileSync(new URL(
     '../../supabase/functions/_shared/qualification-turn-policy.ts', import.meta.url), 'utf8');
 
-test('el navegador puede consultar «Marcar SQL»: el motor responde a la consulta previa de CORS', () => {
-    // Desde el 2026-10-12 no podía: human_eligibility fallaba y ensuciaba la consola cada vez que se abría un historial.
-    assert.ok(runtimeApi.indexOf('req.method === "OPTIONS"') > -1, 'falta responder la consulta previa');
-    assert.ok(runtimeApi.indexOf('req.method === "OPTIONS"') < runtimeApi.indexOf('req.method !== "POST"'), 'la consulta previa tiene que ir antes de exigir POST');
-    const headers = runtimeApi.slice(runtimeApi.indexOf('const corsHeaders'), runtimeApi.indexOf('const json ='));
-    for (const header of ['authorization', 'x-client-info', 'apikey', 'content-type']) {
-        assert.match(headers, new RegExp(header), `supabase.functions.invoke envía ${header}`);
-    }
-    assert.match(runtimeApi, /const json = [\s\S]{0,120}\.\.\.corsHeaders/, 'las respuestas también llevan las cabeceras');
-});
-
-test('«Marcar SQL» sigue oculto sin hora de corte: corregir CORS no cambia el cobro de ningún negocio', () => {
-    const eligibility = runtimeApi.slice(runtimeApi.indexOf('requestedAction === "human_eligibility"'));
-    assert.ok(eligibility.indexOf('new_rule_not_active') > -1);
-    assert.ok(eligibility.indexOf('new_rule_not_active') < eligibility.indexOf('eligible: true'), 'la hora de corte se comprueba antes de ofrecer el botón');
+test('«Marcar SQL» ya no existe: el SQL es la cita del asistente y nadie escribe eventos de calificación', () => {
+    // SQL v2 (2026-12-08): se quitó la regla alternativa. El runtime solo atiende a n8n y ya no registra «qualified_branch».
+    assert.doesNotMatch(runtimeApi, /human_eligibility|mark_human_sql|record_human_qualification/);
+    assert.doesNotMatch(runtimeApi, /record_qualification_billing_event|recordQualifiedBranch/);
+    assert.ok(runtimeApi.indexOf('get_qualification_runtime_secret') > -1, 'toda acción exige el secreto de n8n');
 });
 
 test('los avisos del asistente van al negocio: sin correos configurados, a su dueño, y a Simplia solo si no tiene', () => {

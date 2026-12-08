@@ -102,7 +102,7 @@ export const PlanUsageSection = ({ subscription, estimate }: {
 
         {estimate?.qualificationRuleBreakdown && (
             <p className="text-sm text-muted-foreground">
-                SQLs de este período: {estimate.qualificationRuleBreakdown.legacy} por la regla anterior y {estimate.qualificationRuleBreakdown.explicit} por la nueva.
+                SQLs de este período: {estimate.qualificationRuleBreakdown.legacy} con la regla anterior («interesado») y {estimate.qualificationRuleBreakdown.bookings} por citas o reuniones agendadas por el asistente.
             </p>
         )}
 

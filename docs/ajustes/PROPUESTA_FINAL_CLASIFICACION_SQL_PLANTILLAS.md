@@ -2,9 +2,9 @@
 
 **Versión:** 1.0  
 **Fecha:** 2026-08-24  
-**Estado:** SUPERADO como definición — ver [DEFINICION_OPERATIVA_SQL_v1.0.md](DEFINICION_OPERATIVA_SQL_v1.0.md)
+**Estado:** SUPERADO como definición — ver [DEFINICION_OPERATIVA_SQL_v2.0.md](DEFINICION_OPERATIVA_SQL_v2.0.md)
 (reemplaza a este documento desde el 2026-08-25). **Este documento se conserva como el registro técnico de
-implementación** — qué se construyó, con qué alcance y qué quedó reducido — porque `DEFINICION_OPERATIVA_SQL_v1.0.md`
+implementación** — qué se construyó, con qué alcance y qué quedó reducido — porque `DEFINICION_OPERATIVA_SQL_v2.0.md`
 apunta aquí para esos detalles en vez de duplicarlos.  
 **Alcance:** Bots con objetivo `citas` y `reuniones`
 

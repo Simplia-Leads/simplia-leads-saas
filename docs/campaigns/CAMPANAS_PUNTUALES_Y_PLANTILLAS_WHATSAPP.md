@@ -98,7 +98,7 @@ El claim de WhatsApp (`claim_campaign_recipients`) nunca toma un destinatario de
 
 **Evidencia que sobrevive a Chatwoot:** si alguien borra el contacto en Chatwoot, la reconciliación de inventario borra también sus `cw.messages_v2` (tombstone en cascada). Lo que la campaña guardó —a quién, qué texto, cuándo, si respondió y su primera respuesta— queda en `campaign_recipients`. La conversación completa solo se ve mientras exista. Se decidió no tocar la purga de `cw.*` (2026-11-09).
 
-**La audiencia importada no va a `cw.*`.** Los leads importados del módulo Importar usan ids negativos, y `cw.reconcile_conversation_inventory()` los borraría tras dos barridos completos. Por eso los destinatarios del Excel viven solo en `campaign_recipients`.
+**La audiencia importada no va a `cw.*`.** Los destinatarios del Excel son audiencia de una campaña, no leads: viven solo en `campaign_recipients`. (Los leads de «Importar leads» y la venta manual sí van a `cw.*` con ids negativos; desde 2026-12-08 la reconciliación de inventario ya no los borra, migración `20261208100000`.)
 
 ### RPC
 

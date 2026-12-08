@@ -29,6 +29,8 @@ const ALLOWED_PURGE_TARGETS = [
 /** Clases C (auditoría), D (facturación/legal) y E (estado vivo). Nunca por antigüedad. */
 const NEVER_PURGED_BY_AGE = [
     "public.billing_qualified_leads",
+    // SQL v2 (2026-12-08): la decisión de cada cita del asistente (cobró, reagendó, ya contada). Es evidencia de cobro.
+    "public.billing_appointment_decisions",
     "public.lead_sql_classifications",
     "public.lead_appointment_status_events",
     "public.lead_qualifying_answers",

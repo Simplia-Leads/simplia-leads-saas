@@ -25,7 +25,7 @@ import {
     type GroupableLeadField,
 } from "../_shared/lead-field-grouping.ts";
 
-// El navegador llama a human_eligibility y mark_human_sql con la sesión del usuario. A n8n estas cabeceras no le afectan.
+// Solo lo llama n8n con x-bot-runtime-secret. La regla «Marcar SQL» se quitó el 2026-12-08 (SQL v2).
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -194,135 +194,6 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
     const db = createClient(url, key, { auth: { persistSession: false } });
     let body: Record<string, unknown>;
     try { body = await req.json(); } catch { return json({ error: "JSON inválido." }, 400); }
-    const requestedAction = text(body?.action, 40);
-    if (requestedAction === "human_eligibility" || requestedAction === "mark_human_sql") {
-        const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-        if (!token) return json({ error: "No autorizado." }, 401);
-        const { data: identity, error: identityError } = await db.auth.getUser(token);
-        if (identityError || !identity.user) return json({ error: "No autorizado." }, 401);
-        const organizationId = uuid(body.organizationId);
-        const conversationId = text(body.conversationId, 30);
-        if (!organizationId || !/^\d+$/.test(conversationId)) {
-            return json({ error: "Conversación inválida." }, 400);
-        }
-        const [{ data: member, error: memberError }, { data: profile, error: profileError }] = await Promise.all([
-            db.from("organization_members").select("role,status")
-                .eq("organization_id", organizationId).eq("user_id", identity.user.id)
-                .eq("status", "active").maybeSingle(),
-            db.from("user_profiles").select("role").eq("id", identity.user.id).maybeSingle(),
-        ]);
-        if (memberError || profileError) return json({ error: "No se pudo verificar el permiso." }, 500);
-        const allowed = ["company_owner", "company_admin", "project_admin", "operator"].includes(member?.role || "")
-            || profile?.role === "platform_admin";
-        if (!allowed) return json({ error: "Sin permiso para calificar este lead." }, 403);
-        try {
-            const { data: cutover, error: cutoverError } = await db.from("qualification_billing_cutovers")
-                .select("effective_at").eq("organization_id", organizationId).maybeSingle();
-            if (cutoverError) throw cutoverError;
-            if (!cutover || new Date(cutover.effective_at).getTime() > Date.now()) {
-                return json({ eligible: false, reason: "new_rule_not_active" });
-            }
-            const { data: billed, error: billedError } = await db.from("billing_qualified_leads")
-                .select("chatwoot_conversation_id").eq("organization_id", organizationId)
-                .eq("chatwoot_conversation_id", conversationId).maybeSingle();
-            if (billedError) throw billedError;
-            if (billed) return json({ eligible: false, reason: "already_billed" });
-            const { data: priorEvent, error: priorEventError } = await db.from("qualification_billing_events")
-                .select("id").eq("organization_id", organizationId)
-                .eq("conversation_id", conversationId).limit(1).maybeSingle();
-            if (priorEventError) throw priorEventError;
-            if (priorEvent) return json({ eligible: false, reason: "already_qualified" });
-            const { data: existingRequest, error: requestError } = await db.from("qualification_requests")
-                .select("id,prompt_version_id").eq("organization_id", organizationId)
-                .eq("conversation_id", conversationId).is("closed_at", null)
-                .limit(1).maybeSingle();
-            if (requestError) throw requestError;
-            let request = existingRequest;
-            let newRequestProjectId: string | null = null;
-            if (!request) {
-                const { data: projects, error: projectsError } = await db.schema("bre").from("projects")
-                    .select("id").eq("organization_id", organizationId).limit(2);
-                if (projectsError) throw projectsError;
-                if (projects?.length !== 1) return json({ eligible: false,
-                    reason: projects?.length ? "ambiguous_project" : "no_project" });
-                newRequestProjectId = projects[0].id;
-                const { data: published, error: publishedError } = await db.schema("bre").from("prompt_versions")
-                    .select("id,qualifying_tree_snapshot,lead_fields_snapshot")
-                    .eq("project_id", newRequestProjectId).eq("status", "published")
-                    .order("version_number", { ascending: false }).limit(1).maybeSingle();
-                if (publishedError) throw publishedError;
-                if (!published?.qualifying_tree_snapshot || !published?.lead_fields_snapshot) {
-                    return json({ eligible: false, reason: "no_published_snapshot" });
-                }
-            }
-            const { data: values, error: valuesError } = request
-                ? await db.from("lead_request_values").select("field_key")
-                    .eq("request_id", request.id).in("field_key", ["email", "phone"])
-                : { data: [], error: null };
-            if (valuesError) throw valuesError;
-            let contact = (values || []).length > 0;
-            let email: string | null = null;
-            let phone: string | null = null;
-            if (!contact) {
-                const { data: conversation, error: conversationError } = await db.schema("cw")
-                    .from("conversations_current_v2")
-                    .select("chatwoot_contact_id,correo,celular")
-                    .eq("organization_id", organizationId).eq("chatwoot_conversation_id", conversationId)
-                    .maybeSingle();
-                if (conversationError) throw conversationError;
-                if (conversation?.chatwoot_contact_id) {
-                    const { data: person, error: personError } = await db.schema("cw")
-                        .from("contacts_current_v2").select("email,phone_number")
-                        .eq("organization_id", organizationId)
-                        .eq("chatwoot_contact_id", conversation.chatwoot_contact_id).maybeSingle();
-                    if (personError) throw personError;
-                    email = text(person?.email || conversation.correo, 200) || null;
-                    phone = text(person?.phone_number || conversation.celular, 30) || null;
-                } else {
-                    email = text(conversation?.correo, 200) || null;
-                    phone = text(conversation?.celular, 30) || null;
-                }
-                if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) email = null;
-                if (phone && !/^\+?[0-9\s()\-]{7,25}$/.test(phone)) phone = null;
-                contact = Boolean(email || phone);
-            }
-            if (!contact) return json({ eligible: false, reason: "no_contact" });
-            if (requestedAction === "human_eligibility") {
-                return json({ eligible: true, requestId: request?.id || null });
-            }
-            const reason = text(body.reason, 500);
-            if (reason.length < 10) return json({ error: "Explica el motivo comercial (mínimo 10 caracteres)." }, 400);
-            if (!request && newRequestProjectId) {
-                const { data: opened, error: openError } = await db.rpc("open_qualification_request", {
-                    p_organization_id: organizationId, p_project_id: newRequestProjectId,
-                    p_conversation_id: conversationId, p_new_request: false,
-                });
-                if (openError) throw openError;
-                if (opened?.status !== "ok" || !opened.request?.id) {
-                    return json({ error: "Falta una versión publicada para esta solicitud." }, 409);
-                }
-                request = opened.request as { id: string; prompt_version_id: string };
-            }
-            if (!request) return json({ error: "No se pudo abrir la solicitud." }, 409);
-            if (email || phone) {
-                const { error: insertError } = await db.from("lead_request_values").upsert({
-                    request_id: request.id, field_key: email ? "email" : "phone",
-                    field_value: email || phone, source: "integration",
-                    prompt_version_id: request.prompt_version_id,
-                }, { onConflict: "request_id,field_key", ignoreDuplicates: true });
-                if (insertError) throw insertError;
-            }
-            const { data: result, error: markError } = await db.rpc("record_human_qualification", {
-                p_request_id: request.id, p_actor_id: identity.user.id, p_reason: reason,
-            });
-            if (markError) throw markError;
-            return json({ eligible: false, recorded: result?.recorded === true,
-                alreadyRecorded: result?.alreadyRecorded === true || result?.reason === "already_qualified" });
-        } catch (error) {
-            console.error("[qualification-runtime] human action failed", error instanceof Error ? error.name : "unknown");
-            return json({ error: "No se pudo registrar la calificación humana." }, 500);
-        }
-    }
     const { data: secret, error: secretError } = await db.rpc("get_qualification_runtime_secret");
     if (secretError || !secret || req.headers.get("x-bot-runtime-secret") !== secret) {
         return json({ error: "No autorizado." }, 401);
@@ -498,15 +369,6 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 p_organization_id: organizationId, p_secret_key: "openai_api_key_bot",
             });
             return error ? null : typeof data === "string" ? data : null;
-        };
-        const recordQualifiedBranch = async (requestId: string, state?: QualifyingRuntimeState | null) => {
-            // «Pedir datos antes de pasar al equipo»: dar los datos no califica; solo pedir una persona es SQL.
-            if (state?.handoffAfterData === true) return null;
-            const { data, error } = await db.rpc("record_qualification_billing_event", {
-                p_request_id: requestId, p_cause: "qualified_branch",
-            });
-            if (error) throw error;
-            return data;
         };
         const leadFieldProgress = async (request: RequestRow) => {
             const { data, error } = await db.from("lead_request_values")
@@ -1022,7 +884,6 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 if (committed?.status === "conflict") return null;
                 if (committed?.status === "duplicate") {
                     const latest = committed.request as RequestRow;
-                    if (latest.status === "qualified") await recordQualifiedBranch(latest.id, latest.state);
                     if (latest.status === "qualified" || latest.status === "bypass") {
                         return json(await presentLeadStep(latest, true));
                     }
@@ -1042,7 +903,6 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 }
                 if (committed?.status !== "ok") return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
                 if (routeChangedTo) await forgetAbandonedRouteValues(committed.request as RequestRow);
-                if (decision.action === "qualified") await recordQualifiedBranch(request.id, decision.state);
                 if (decision.action === "qualified" || decision.action === "bypass") {
                     // First data request after the filter questions carries a transition
                     // ("para coordinar su reunión necesito unos datos"), live QA 2026-10-15.
@@ -1057,7 +917,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     noted: decision.noted === true,
                     routeChangedTo,
                     // Why it was handed off: only an explicit request for a person counts as SQL
-                    // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
+                    // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
                     handoffReason: decision.action === "handoff"
                         ? (decisionTurn.intent === "human_request" ? "human_request"
                             : (decision.selectedOptionKeys || []).length ? "configured_option" : "no_match")
@@ -1589,7 +1449,6 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             });
                             if (skipError) throw skipError;
                         }
-                        if (capturedAny) await recordQualifiedBranch(request.id, request.state);
                         const refreshed = (await getRequest(request.id)) || request;
                         const nextStep = await presentLeadStep(refreshed, false, AFTER_CAPTURE_LEAD, shown.map((field) => leadFieldKey(field) || ""), messageId);
                         if (nextStep.action !== "ask_field") return json(nextStep);
@@ -1698,7 +1557,6 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
                         }
                         if (leadFieldKey(nextField) === "full_name") await clearPartialName(request.id);
-                        await recordQualifiedBranch(request.id, request.state);
                         return json(await presentLeadStep(request, captured.status === "duplicate", undefined, undefined, messageId));
                     }
                     return json(await presentLeadStep(request, false, undefined, undefined, messageId));
@@ -1788,7 +1646,6 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             });
             if (error?.code === "23505") return json({ captured: true, alreadyPresent: true });
             if (error) throw error;
-            if (request.status === "qualified") await recordQualifiedBranch(requestId, request.state);
             return json({ captured: true, alreadyPresent: false });
         }
         return json({ error: "Acción desconocida." }, 400);

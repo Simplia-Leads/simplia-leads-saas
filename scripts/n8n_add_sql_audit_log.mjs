@@ -1,5 +1,5 @@
 /**
- * Auditoría de clasificación SQL y estado de agendamiento — DEFINICION_OPERATIVA_SQL_v1.0.md §8.
+ * Auditoría de clasificación SQL y estado de agendamiento — DEFINICION_OPERATIVA_SQL_v2.0.md §8.
  *
  *   node scripts/n8n_add_sql_audit_log.mjs --dry-run
  *   node scripts/n8n_add_sql_audit_log.mjs --apply
@@ -31,7 +31,7 @@
  * scheduled`, `appointment scheduled1`), en paralelo. Ningún nodo existente
  * cambia su `parameters` ni pierde ninguna conexión que ya tuviera.
  *
- * ## Alcance reducido a propósito (ver migración + DEFINICION_OPERATIVA_SQL_v1.0.md)
+ * ## Alcance reducido a propósito (ver migración + DEFINICION_OPERATIVA_SQL_v2.0.md)
  *
  * `appointment_status` solo cubre `scheduled` en este script. `cancelled` NO
  * se conecta todavía: la rama de cancelación de citas no se identificó con

@@ -1843,7 +1843,7 @@ const STAGES = {
 };
 
 // CLASIFICACIÓN OFICIAL (revisada 2026-08-25, ver
-// docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md — reemplaza a
+// docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md — reemplaza a
 // PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md — interesado es literalmente
 // el SQL facturable, no solo una etiqueta de funnel):
 // - bienvenida: aplica para citas y reuniones. SOLO PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_CON_DATOS, PLANTILLA_BIENVENIDA_FALTAN_DATOS y PLANTILLA_BIENVENIDA_SIN_DATOS.
@@ -1851,7 +1851,7 @@ const STAGES = {
 // - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD (navegación/listado de ubicación, no una acción hacia agendar por sí solas).
 // - solicita_informacion solo reuniones: PLANTILLA_CONSULTA_UNA_REUNION, PLANTILLA_CONSULTA_VARIAS_REUNIONES, PLANTILLA_CONSULTA_SIN_REUNIONES, PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_CANCELACION_ABORTADA.
 // - interesado común: plantillas de recolección/datos incompletos de cita o reunión.
-// - interesado CONDICIONAL común: PLANTILLA_CLIENTE_INTERESADO solo cuenta como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v1.0.md §6/§9: "Me interesa." suelto NO es SQL; "Me interesa el plan premium, quiero que me llamen hoy" sí) — resuelto 2026-08-25, antes era incondicional.
+// - interesado CONDICIONAL común: PLANTILLA_CLIENTE_INTERESADO solo cuenta como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v2.0.md §6/§9: "Me interesa." suelto NO es SQL; "Me interesa el plan premium, quiero que me llamen hoy" sí) — resuelto 2026-08-25, antes era incondicional.
 // - interesado solo citas: cuando se muestra la sede con detalle (nombre, dirección, horario, maps); además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA, PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY.
 // - interesado CONDICIONAL solo citas: PLANTILLA_REFERENCIA_MATCH y PLANTILLA_VISITA_SIN_CITA solo cuentan como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (ver hasExplicitCommercialIntent/COMMERCIAL_INTENT_PHRASES) — el nombre de plantilla solo no distingue "¿dónde queda la sede más cercana?" de "quiero agendar en la que me quede cerca", ni "¿puedo ir sin cita?" de una intención real de visitar.
 // - interesado solo reuniones: cuando se muestran horarios disponibles; además PLANTILLA_NO_AGENDAR_HOY, PLANTILLA_FECHA_PASADA, PLANTILLA_DIA_NO_HABIL, PLANTILLA_HORA_NO_EN_PUNTO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_MOSTRAR_HORARIOS, PLANTILLA_DATOS_REUNION, PLANTILLA_DATOS_REUNION_INCOMPLETOS, PLANTILLA_PEDIR_UBICACION_REUNION.
@@ -3521,7 +3521,7 @@ const buildAppointmentTemplates = (
             ? `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo hacerle unas preguntas rápidas para orientarle mejor y luego revisar la ${locationTermOne}, la fecha y la hora de su cita.\\n`
             : `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo ayudarle a elegir la ${locationTermOne} y revisar una fecha y hora disponible para su cita.\\n\n${locationQuestion}\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de su cita.\\n\n${locationQuestion}\\n` },
-        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v1.0.md
+        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v2.0.md
         // §9): se envía al llegar a FIN DE RAMA sin descalificar (ver la
         // instrucción en qualifying-tree.ts). No aplica `interesado` por sí
         // sola — eso lo hace la plantilla del turno SIGUIENTE si el usuario
@@ -3648,7 +3648,7 @@ const buildMeetingTemplates = (
         { name: "PLANTILLA_BIENVENIDA_FALTAN_DATOS", content: welcomeMissingContent },
         { name: "PLANTILLA_BIENVENIDA_CON_DATOS", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo hacerle unas preguntas rápidas para que la reunión sea más útil y luego revisar horarios disponibles.\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de una reunión comercial.\\n\n¿Desea avanzar con unas preguntas rápidas para revisar su caso?\\n` },
-        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v1.0.md
+        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v2.0.md
         // §9): se envía al llegar a FIN DE RAMA sin descalificar (ver la
         // instrucción en qualifying-tree.ts). No aplica `interesado` por sí
         // sola — eso lo hace la plantilla del turno SIGUIENTE si el usuario
@@ -6835,7 +6835,7 @@ serve(async (req) => {
         const isAdminViewingAs = Boolean(adminViewOrganizationId);
         const activeOrganizationId = adminViewOrganizationId || String(profile?.current_organization_id || "").trim();
 
-        // Marcar completed/no_show a mano desde Seguimiento (DEFINICION_OPERATIVA_SQL_v1.0.md
+        // Marcar completed/no_show a mano desde Seguimiento (DEFINICION_OPERATIVA_SQL_v2.0.md
         // §5): despachada ANTES del assert de abajo a propósito — ese assert es
         // solo para las acciones de configuración inicial (platform_admin/
         // company_admin/company_owner/project_admin) y excluiría a `operator`,

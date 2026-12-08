@@ -41,7 +41,6 @@ Cómo está hoy el producto y dónde está el detalle de cada cosa. Comprobado c
 
 **Decisiones pendientes del dueño:**
 
-- «Marcar SQL», que cambia la regla de cobro de ese negocio ([ROLLOUT](docs/qualification/ROLLOUT.md)).
 - La consulta legal de Cobros ([SL-PMO-016](docs/cobros/README.md)).
 
 ---
@@ -159,7 +158,7 @@ El negocio nunca ve Chatwoot. Lo conecta Simplia en `/admin`, que además copia 
 | Asistente: cómo actúa | [Manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md), [mapa](docs/qualification/MAPA_DE_LA_CONVERSACION.md), [contrato](docs/qa/CONTRATO_CONVERSACIONAL.md) |
 | Catálogo, RAG y preguntas filtro | [`CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md`](docs/catalogo/CATALOGO_RAG_Y_PREGUNTAS_FILTRO.md) |
 | Ajustes y Asistente de Ventas | [`docs/ajustes/`](docs/ajustes/) |
-| Definición de SQL | [`DEFINICION_OPERATIVA_SQL_v1.0.md`](docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md) |
+| Definición de SQL | [`DEFINICION_OPERATIVA_SQL_v2.0.md`](docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md) |
 | Canales | [`CANALES_DE_CHATWOOT.md`](docs/integraciones/CANALES_DE_CHATWOOT.md) |
 | Correo y calendario | [`CORREO_Y_CALENDARIO_MICROSOFT365.md`](docs/integraciones/CORREO_Y_CALENDARIO_MICROSOFT365.md) |
 | Meta | [`META_ADS_Y_CAPI.md`](docs/integraciones/META_ADS_Y_CAPI.md) |
@@ -272,7 +271,7 @@ El cargo de onboarding está en `billing_settings.onboarding_fee_options`. **La 
 
 ### 13.2 Cómo se mide
 
-- **SQLs:** `billing_qualified_leads`, la primera vez que una conversación gana un sqlTag. Es monotónico a propósito y distinto del KPI del dashboard. Para borrar uno, borra también su evento en `cw.conversation_label_events_v2`: si no, reaparece en 15 minutos.
+- **SQLs (v2 desde 2026-12-08):** cada cita o reunión que agenda el asistente es un SQL (`billing_qualified_leads.rule_source = 'bot_booking'`, una fila por cita); reagendar antes de la fecha anterior no cobra otra vez. Las filas `legacy_label` (regla v1, «primera vez interesado») se conservan; para borrar una, borra también su evento en `cw.conversation_label_events_v2`, o reaparece en 15 minutos. [Definición v2.0](docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md).
 - **WhatsApp:** `count_whatsapp_messages`, salientes no privados, en vivo. Los mensajes de un humano también cuentan.
 - **Cierre:** `close_due_billing_periods()` escribe el snapshot del período y su factura.
 - **Descuentos recurrentes:** [`CODIGOS_DESCUENTO_INTERNOS.md`](docs/admin/CODIGOS_DESCUENTO_INTERNOS.md). Un neto de 0 nace `waived`.
@@ -374,7 +373,6 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |
 | LinkedIn como fuente | «Próximamente» en el onboarding | — |
 | Video de 1 minuto | En la pantalla inicial del onboarding. Todavía no existe | [rediseño](docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md) |
-| Cobro de SQL por eventos | El motor ya está en `enforce` para todos, PRODESEG incluido. Falta decidir el corte de facturación: `qualification_billing_cutovers` no tiene filas, así que el cobro sigue por etiquetas | [ROLLOUT](docs/qualification/ROLLOUT.md) |
 | Rediseño 2026-12-01 (fases 1, 2 y 3): QA en vivo | Construidas y desplegadas el 2026-12-01 (pedido del dueño tras la reunión con Metrovalores). Falta probarlas en el navegador con Test 3:<br>• el correo de derivación abre «Leads por atender» con la conversación;<br>• Seguimiento ya no tiene pastillas;<br>• «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano`;<br>• en view-as, sin elegir miembro, se bloquea; eligiéndolo, Actividad muestra «Simplia, en nombre de …»;<br>• un lead sin asesor pasa a quien lo responde;<br>• Operación muestra la tarjeta del asesor con los casos de Prodeseg Test y la fila «Asistente · {negocio}»;<br>• **vistas por rol (fase A, `20261201150000`):** el asesor solo ve «Leads por atender» e «Historial de leads» con lo suyo; el administrador manda un lead a un asesor desde el Listado y le aparece en su bandeja; Enviar al historial / Cita agendada / Venta exitosa lo sacan de la bandeja al Historial. Comprobado por SQL (el asesor de la conversación 8 de Test 3 recibe solo esa); falta el navegador. | [`PERFILES_DE_ASESOR_EN_LA_APP.md`](docs/operacion/PERFILES_DE_ASESOR_EN_LA_APP.md), [`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`](docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md) |
 | Apagarse con aprobación (fase B, `20261201160000`): QA en vivo | Desplegado el 2026-12-01. Comprobado por SQL: la vista previa de un asesor de Test 3 con un lead de vehículo recomienda primero a los dos generalistas (nadie más cubre vehículo). Falta en el navegador con Test 3: un asesor pide apagarse → llega el correo y el aviso en Conversaciones → «Parejo entre 2» → sus leads quedan con los otros dos y él queda Ausente; y apagar a alguien desde Ajustes → Equipo abre el mismo reparto. | [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md) §2 bis |
 | Asistente por canal (`20261202100000`): QA en vivo y una decisión | Desplegado el 2026-12-02 (Integraciones → Canales, interruptor «Asistente de Ventas» en cada canal). Comprobado en producción: tabla con RLS y sin grants al navegador, y `claim_due_followups` con la condición nueva y sin perder la de lápidas. Falta en el navegador:<br>• apagar un canal de un negocio de prueba y escribir por él: el asistente no contesta (sin costo de modelo);<br>• comprobar que otro canal encendido sí contesta (llama al modelo: exige la aprobación de `BATERIA_CONVERSACIONAL.md`).<br>**Decisión de producto pendiente:** las conversaciones de un canal apagado no entran a «Leads por atender»; ¿se reparten solas a un asesor? | [`CANALES_DE_CHATWOOT.md`](docs/integraciones/CANALES_DE_CHATWOOT.md) §5.3 |

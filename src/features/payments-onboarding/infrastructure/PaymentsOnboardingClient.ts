@@ -658,7 +658,7 @@ export interface MyBillingPeriod {
     list_total_usd?: number | string | null;
     discount_amount_usd?: number | string | null;
     discount_code?: string | null;
-    qualificationRuleBreakdown?: { legacy: number; explicit: number; effectiveAt: string } | null;
+    qualificationRuleBreakdown?: { legacy: number; bookings: number; effectiveAt: string } | null;
 }
 
 export interface MyBillingOverview {
@@ -700,7 +700,7 @@ export interface MyBillingOverview {
         discount_code?: string | null;
         discount_amount_usd?: number;
         estimated_amount_usd: number;
-        qualificationRuleBreakdown?: { legacy: number; explicit: number; effectiveAt: string } | null;
+        qualificationRuleBreakdown?: { legacy: number; bookings: number; effectiveAt: string } | null;
     } | null;
     paymentMethods: {
         manualBank: boolean;

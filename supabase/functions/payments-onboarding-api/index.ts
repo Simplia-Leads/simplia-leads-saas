@@ -2924,13 +2924,15 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             estimated_amount_usd: estimateDiscount.netTotalUsd,
         };
     }
-    const { data: cutover, error: cutoverError } = await supabase
-        .from("qualification_billing_cutovers")
-        .select("effective_at")
-        .eq("organization_id", member.organizationId)
+    // SQL v2 (2026-12-08): un solo corte para todos los negocios, en billing_settings.sql_rule. Un período que lo
+    // cruza muestra cuántos SQL salieron de cada regla.
+    const { data: sqlRule, error: sqlRuleError } = await supabase
+        .from("billing_settings")
+        .select("value")
+        .eq("key", "sql_rule")
         .maybeSingle();
-    if (cutoverError) throw new Error(cutoverError.message);
-    const effectiveAt = cleanText((cutover as UnknownRecord | null)?.effective_at);
+    if (sqlRuleError) throw new Error(sqlRuleError.message);
+    const effectiveAt = cleanText(((sqlRule as UnknownRecord | null)?.value as UnknownRecord | undefined)?.effective_at);
     const crossesCutover = (start: unknown, end: unknown) => Boolean(effectiveAt
         && cleanText(start) < effectiveAt && effectiveAt < cleanText(end));
     const breakdownFor = async (start: unknown, end: unknown) => {
@@ -2942,7 +2944,7 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         const rows = (data || []) as UnknownRecord[];
         return {
             legacy: asNumber(rows.find((row) => row.rule_source === "legacy_label")?.lead_count),
-            explicit: asNumber(rows.find((row) => row.rule_source === "qualification_event")?.lead_count),
+            bookings: asNumber(rows.find((row) => row.rule_source === "bot_booking")?.lead_count),
             effectiveAt,
         };
     };

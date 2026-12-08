@@ -11,12 +11,13 @@
 // visible.
 //
 // La clasificación oficial por plantilla está en
-// `docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md` (reemplaza, desde 2026-08-25, a
+// `docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md` (reemplaza, desde 2026-08-25, a
 // `PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md` — ver la nota al inicio de ese
-// documento). `interesado` es literalmente `sqlTags` del embudo y alimenta
-// `public.billing_qualified_leads` (SQL facturable), así que un cambio aquí cambia
-// cuántos SQL se cobran, no solo el funnel — cualquier ajuste futuro debe pasar
-// por ese mismo documento.
+// documento). `interesado` es literalmente `sqlTags` del embudo (tarjeta «Leads
+// calificados»). Desde el 2026-12-08 (SQL v2) ya NO es lo que se cobra: el SQL
+// facturable es la cita o reunión que el asistente agenda (`bot_booking` en
+// `public.billing_qualified_leads`). Cualquier ajuste futuro debe pasar por ese
+// mismo documento.
 //
 // Resuelto 2026-08-25 (ver N8N_WORKFLOW.md §41): `PLANTILLA_CLIENTE_TIENE_DUDAS`
 // también aplica `interesado` y `PLANTILLA_CONFIRMACION`/`PLANTILLA_CONFIRMACION_REUNION`
@@ -52,7 +53,7 @@ export interface BreMatcherRule {
 // usuario en su último mensaje (ver hasExplicitCommercialIntent).
 //
 // PLANTILLA_CLIENTE_INTERESADO se sumó aquí el 2026-08-25
-// (DEFINICION_OPERATIVA_SQL_v1.0.md §6, §9): "Me interesa." suelto, sin
+// (DEFINICION_OPERATIVA_SQL_v2.0.md §6, §9): "Me interesa." suelto, sin
 // contexto, es ambiguo y NO debe marcar SQL; "Me interesa el plan premium.
 // Quiero que un asesor me llame hoy." sí. Antes marcaba interesado sin
 // condición.
@@ -142,9 +143,9 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
         // confirmado, es el mismo caso que PLANTILLA_AGRADECIMIENTO_LIMITADO.
         // Movida aquí desde `interesado` el 2026-08-24
         // (antes PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md §6, hoy
-        // DEFINICION_OPERATIVA_SQL_v1.0.md).
+        // DEFINICION_OPERATIVA_SQL_v2.0.md).
         "PLANTILLA_AGRADECIMIENTO_UTIL",
-        // Nueva 2026-08-25 (DEFINICION_OPERATIVA_SQL_v1.0.md §9): propone
+        // Nueva 2026-08-25 (DEFINICION_OPERATIVA_SQL_v2.0.md §9): propone
         // coordinar cita/reunión cuando el árbol de preguntas filtro califica al
         // lead, pero el documento es explícito en que "no debe aplicar la
         // etiqueta al enviarse" — interesado se activa recién en el turno
@@ -156,7 +157,7 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
     // Etapa BASE = interesado, pero está en CONDITIONAL_INTEREST_TEMPLATES:
     // buildMatcherConfigFromTemplates marca su regla como `conditional`, así que
     // en runtime solo cuenta como interesado si el ÚLTIMO MENSAJE DEL USUARIO
-    // muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v1.0.md
+    // muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v2.0.md
     // §6, §9 — "Me interesa." solo, sin contexto, NO es SQL).
     const commonInterestedTemplates = [
         "PLANTILLA_CLIENTE_INTERESADO",
@@ -400,7 +401,7 @@ const COMMERCIAL_INTENT_PHRASES = [
     "agendemos", "agendar por favor", "si, agendemos", "sí, agendemos",
     "adelante", "dale", "de acuerdo", "vamos con eso", "hagamoslo",
     "confirmo", "acepto", "si por favor", "sí por favor",
-    // DEFINICION_OPERATIVA_SQL_v1.0.md §3: "pide hablar con un asesor o ser
+    // DEFINICION_OPERATIVA_SQL_v2.0.md §3: "pide hablar con un asesor o ser
     // contactado" y "confirma que desea comprar/contratar/inscribirse" también
     // son intención comercial explícita, no solo el vocabulario de agendar.
     "hablar con un asesor", "quiero un asesor", "que me llame un asesor",

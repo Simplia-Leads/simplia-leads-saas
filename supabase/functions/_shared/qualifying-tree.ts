@@ -559,7 +559,7 @@ export const buildQualifyingTreeBlock = (
         "- Nunca inventes opciones que no estén en la lista de esa pregunta, ni mezcles opciones de preguntas distintas.",
         "- No repitas una pregunta ya respondida en esta conversación. No adelantes preguntas de otra rama. Si el usuario ya expresó espontáneamente lo que pregunta un nodo, dalo por respondido y no lo repitas.",
         "- CALIFICA permite avanzar a los datos y la agenda. DERIVA A HUMANO detiene la agenda automática. NO APLICA cierra sin reserva. Un FIN DE RAMA heredado se deriva a humano hasta que el negocio lo revise.",
-        // DEFINICION_OPERATIVA_SQL_v1.0.md §9: la plantilla de calificación es
+        // DEFINICION_OPERATIVA_SQL_v2.0.md §9: la plantilla de calificación es
         // recomendada, no obligatoria a nivel de negocio, pero cuando el árbol
         // existe y el lead califica, este es el punto donde debe usarse — antes
         // de seguir pidiendo datos, sede, fecha u hora. La etiqueta interesado

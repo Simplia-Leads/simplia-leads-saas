@@ -149,7 +149,7 @@ return matched.map((item) => {
   const labels = [labelStage];
   // HANDOFF_SQL_2026_10_19: a handoff (tiene_dudas) is SQL — "interesado", which bills —
   // only if the visitor asked for a person or had already qualified. Handoffs after
-  // senseless or confused answers are not (DEFINICION_OPERATIVA_SQL_v1.0.md;
+  // senseless or confused answers are not (DEFINICION_OPERATIVA_SQL_v2.0.md;
   // live QA 2026-10-16, conversation 71 got "interesado" after two random answers).
   const qualifiedBefore = current.includes('interesado') || current.includes('cita_agendada');
   const askedForPerson = runtime.handoffReason === 'human_request' || action === 'handoff_pending';

@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
-import {
-    qualifiedLeadsEvidenceClient,
-    type QualifiedLeadEvidenceRow,
-} from "@/infrastructure/supabase/QualifiedLeadsEvidenceClient";
+import { qualifiedLeadsEvidenceClient } from "@/infrastructure/supabase/QualifiedLeadsEvidenceClient";
+import type { SqlEvidenceRow } from "@/domain/billing/sqlEvidence";
 
 export const useQualifiedLeadsEvidence = (
     organizationId: string | null,
     periodStart: string | null,
     periodEnd: string | null,
 ) => {
-    const [rows, setRows] = useState<QualifiedLeadEvidenceRow[]>([]);
+    const [rows, setRows] = useState<SqlEvidenceRow[]>([]);
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {

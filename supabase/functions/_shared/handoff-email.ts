@@ -257,7 +257,7 @@ export const handoffAskedForPerson = (handoffReason: unknown, queueReason: unkno
 /**
  * Same rule as n8n's PIPELINE_STAGE_MATCHER (HANDOFF_SQL_2026_10_19), so the two writers never
  * fight: a handoff is SQL ("interesado", which bills) only if the visitor asked for a person or
- * had already qualified (docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md). This used to add it to
+ * had already qualified (docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md). This used to add it to
  * every handoff whose email went out, undoing that rule. Human-flow labels are kept.
  */
 export const handoffLabels = (currentLabels: string[], handoffReason: unknown, queueReason: unknown): string[] => {

@@ -363,7 +363,7 @@ su zona horaria.
   derivación pone `tiene_dudas`, y solo suma `interesado` (que se factura) si el cliente
   **pidió** una persona o si ya había calificado. Si se derivó por respuestas sin
   sentido, por confusión o por una opción que el negocio configuró para derivar, queda
-  solo `tiene_dudas`. Lo exige `docs/ajustes/DEFINICION_OPERATIVA_SQL_v1.0.md`. El motor
+  solo `tiene_dudas`. Lo exige `docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md`. El motor
   informa el motivo en `handoffReason`, y el registro `lead_sql_classifications` sigue a
   la etiqueta.
 

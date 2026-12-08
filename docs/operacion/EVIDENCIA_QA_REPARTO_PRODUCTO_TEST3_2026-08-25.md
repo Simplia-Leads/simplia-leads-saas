@@ -618,7 +618,7 @@ Documentado a pedido explícito del usuario — el recorrido completo, no solo l
    justo donde más se necesita repetibilidad.
 3. **`label lead`** escribe esa etiqueta en Chatwoot — y, desde hoy (§41/§49), agrega también `interesado`
    cuando el estado es `tiene_dudas` o `cita_agendada`, porque ambos representan intención comercial real
-   aunque el matcher los clasifique con un nombre distinto (`DEFINICION_OPERATIVA_SQL_v1.0.md`).
+   aunque el matcher los clasifique con un nombre distinto (`DEFINICION_OPERATIVA_SQL_v2.0.md`).
 4. **`chatwoot-label-webhook`** (Edge Function) reacciona al cambio de etiqueta REAL en Chatwoot (no a lo que
    n8n cree que escribió) y anota el delta en `cw.conversation_label_events` — un log de eventos, no un
    estado mutable. Por qué append-only: las etiquetas se sobreescriben en cada mensaje (Chatwoot reemplaza el
@@ -666,7 +666,7 @@ requisito técnico del producto, es una cuestión de coherencia comercial y de c
 
 **Lo que NO se afirma aquí**: no existe en este repositorio ninguna documentación previa que detalle
 parámetros específicos, umbrales o campos exactos de la definición de "Qualified Lead" de Meta más allá de lo
-que ya se resolvió en el commit `4adb86b` y en `DEFINICION_OPERATIVA_SQL_v1.0.md`. Si existe un documento o
+que ya se resolvió en el commit `4adb86b` y en `DEFINICION_OPERATIVA_SQL_v2.0.md`. Si existe un documento o
 lineamiento más específico de Meta que deba formalizarse aquí, hace falta que el usuario lo aporte — esta
 sección documenta la relación y el motivo de negocio ya establecidos, no inventa criterios nuevos de Meta que
 no se han verificado.

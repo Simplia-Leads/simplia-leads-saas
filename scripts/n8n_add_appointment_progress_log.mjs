@@ -1,5 +1,5 @@
 /**
- * appointment_status = 'proposed' / 'pending_data' — DEFINICION_OPERATIVA_SQL_v1.0.md §5.
+ * appointment_status = 'proposed' / 'pending_data' — DEFINICION_OPERATIVA_SQL_v2.0.md §5.
  * Cierra dos de los 4 estados que faltaban tras N8N_WORKFLOW.md §42
  * (scheduled/cancelled ya cubiertos; completed/no_show quedan a mano del
  * asesor, sin señal automática — ver migración 20260825140000).
@@ -16,7 +16,7 @@
  * - `appointment progress gate` (IF nuevo): true cuando `matched_template` es
  *   una de las plantillas que representan "el usuario ya propuso o compartió
  *   fecha/hora" (`proposed`) o "el usuario ya está entregando datos para
- *   agendar" (`pending_data`) — DEFINICION_OPERATIVA_SQL_v1.0.md §3.
+ *   agendar" (`pending_data`) — DEFINICION_OPERATIVA_SQL_v2.0.md §3.
  * - `log appointment progress` (Postgres INSERT): un evento en
  *   `lead_appointment_status_events`, con el status resuelto por CASE dentro
  *   de la misma query según qué plantilla disparó.
