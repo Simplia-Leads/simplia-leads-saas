@@ -253,13 +253,18 @@ test('el aviso de derivación llega a alguien aunque el negocio no configurara c
     assert.equal(resolveHandoffRecipient(null, null), '');
 });
 
-test('el despachador no factura una derivación: «interesado» solo si pidió una persona o ya había calificado', () => {
+test('el despachador escribe una sola etiqueta: tiene_dudas si pidió una persona, gestion_humana si lo decidió el árbol', () => {
     const filtro = 'Una respuesta del filtro requiere seguimiento del equipo.';
-    assert.deepEqual(handoffLabels([], 'configured_option', filtro), ['tiene_dudas']);
-    assert.deepEqual(handoffLabels(['solicita_informacion'], 'no_match', filtro), ['tiene_dudas']);
-    assert.deepEqual(handoffLabels([], 'human_request', filtro), ['tiene_dudas', 'interesado']);
-    assert.deepEqual(handoffLabels(['interesado'], 'configured_option', filtro), ['tiene_dudas', 'interesado']);
-    assert.deepEqual(handoffLabels(['seguimiento_humano'], 'configured_option', filtro), ['seguimiento_humano', 'tiene_dudas']);
+    const labels = (...args) => handoffLabels(...args).labels;
+    assert.deepEqual(labels([], 'configured_option', filtro), ['gestion_humana']);
+    assert.deepEqual(labels(['solicita_informacion'], 'no_match', filtro), ['gestion_humana']);
+    assert.deepEqual(labels([], 'human_request', filtro), ['tiene_dudas']);
+    assert.deepEqual(labels(['interesado'], 'configured_option', filtro), ['gestion_humana']);
+    assert.deepEqual(labels(['seguimiento_humano'], 'configured_option', filtro), ['gestion_humana']);
+    assert.deepEqual(labels([], undefined, filtro), ['gestion_humana'], 'solicitud vieja sin motivo: el texto del filtro');
+    assert.equal(handoffLabels(['cita_agendada'], 'human_request', filtro).changed, false, 'ya reservó');
+    assert.equal(handoffLabels(['venta_exitosa'], 'human_request', filtro).changed, false, 'lo cerró una persona');
+    assert.equal(handoffLabels(['interesado'], 'human_request', filtro, true).changed, false, 'está en el Historial');
 });
 
 test('solicitudes viejas sin motivo: el texto de la cola dice si pidió una persona', () => {

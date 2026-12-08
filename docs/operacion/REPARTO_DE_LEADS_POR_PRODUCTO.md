@@ -157,13 +157,14 @@ primero al correo de errores y no lo silencia `notify_doubts`. Los envía el mis
 con correo conectado y en modo real, y sin mirar `notify_doubts`: en prueba no llegaba nunca. Ahora sale por
 SES, al asesor y al negocio. Detalle de n8n: `N8N_WORKFLOW.md` §82.
 
-## 7. Los dos disparadores del reparto
+## 7. Quién reparte y quién cierra
 
-**(a) El webhook de etiquetas** (`chatwoot-label-webhook` → `syncLeadAssignment`): una persona, Campañas o la
-importación aplican `seguimiento_humano`. Cierra la asignación cuando el lead sale de la cola, que es lo que
-mantiene sano el contador de carga.
+**(a) El webhook de etiquetas solo cierra** (`chatwoot-label-webhook` → `syncLeadAssignment`, desde el
+2026-12-08). Cuando entra `seguimiento_humano` (Cola de Trabajo Diaria, sin dueño) o `cita_agendada`
+(Seguimiento → Citas Agendadas), cierra la asignación abierta, lo que mantiene sano el contador de carga.
+Ninguna etiqueta reparte (`assignmentEffectForLabels`).
 
-**(b) El aviso al equipo** (`qualification-handoff-dispatcher` → `assignLeadOnHandoff`): la derivación del motor
+**(b) El aviso al equipo reparte** (`qualification-handoff-dispatcher` → `assignLeadOnHandoff`): la derivación del motor
 y los avisos de §6. Va **antes** de resolver el destinatario, para que el asesor elegido reciba el correo y para
 que un negocio que silenció el aviso igual tenga sus leads repartidos. Por esta vía no se refleja
 `responsable`/`asesor_id` en Chatwoot: `lead_assignments` es la fuente de verdad, y leer el token ahí pondría
@@ -200,8 +201,11 @@ considera miembros activos.
   `service_role` y sin esa comprobación se podía escribir para cualquier usuario de la plataforma (el mismo
   agujero que tuvo `set_member_display_name`). Las dos quedan en Ajustes → Actividad.
 - **Un aviso del equipo nunca etiqueta ni cobra.** Una promesa del modelo (`model_promised`) etiqueta
-  `tiene_dudas` y no `interesado`: `handoffAskedForPerson` y `HANDOFF_SQL_2026_10_19` solo cuentan
-  `human_request`.
+  `tiene_dudas`, como `human_request`; ninguna derivación cobra (una sola etiqueta,
+  [`BANDEJAS_Y_APROBACIONES.md`](BANDEJAS_Y_APROBACIONES.md)).
+- **Ninguna etiqueta reparte un lead** (2026-12-08). `seguimiento_humano` (Cola de Trabajo Diaria) ya no
+  asigna: la Cola no tiene dueño, y `chatwoot-label-webhook` cierra la asignación al entrar ahí o a
+  `cita_agendada`. El reparto automático sale solo de la derivación (`assignLeadOnHandoff`).
 
 ## 10. Límites conocidos
 
