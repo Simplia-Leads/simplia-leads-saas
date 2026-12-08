@@ -46,6 +46,15 @@ export function isAdmin(role: string | null): boolean {
   return role === 'platform_admin' || role === 'company_owner' || role === 'company_admin';
 }
 
+/**
+ * «Administrador» de leads dentro del negocio (reglas del 2026-12-08): Propietario, Administrador y Administrador
+ * de proyecto. Aprueban lo que pide un asesor, asignan desde el Listado y van primero en el selector de
+ * responsable. Simplia (platform_admin) entra aparte, con «Entrar como administrador».
+ */
+export function isLeadAdminRole(role: string | null | undefined): boolean {
+  return role === 'company_owner' || role === 'company_admin' || role === 'project_admin';
+}
+
 /** Customer-side organization settings, billing and team management. */
 export function canManageOrganization(role: string | null): boolean {
   return role === 'company_owner' || role === 'company_admin';

@@ -48,6 +48,9 @@ export interface OrganizationMemberName {
     role: string;
     /** `organization_members.status` ('active', …). Nulo en una base sin la migración 20261201120000. */
     status: string | null;
+    /** Grupo del miembro (migración 20261208120000). */
+    groupId: string | null;
+    groupName: string | null;
 }
 
 /**
@@ -63,12 +66,22 @@ export async function listOrganizationMemberNames(organizationId: string): Promi
         p_organization_id: organizationId,
     });
     if (error) throw new Error(error.message);
-    return ((data ?? []) as Array<{ user_id: string; display_name: string | null; email: string | null; role: string; status?: string | null }>)
+    return ((data ?? []) as Array<{
+        user_id: string;
+        display_name: string | null;
+        email: string | null;
+        role: string;
+        status?: string | null;
+        group_id?: string | null;
+        group_name?: string | null;
+    }>)
         .map((row) => ({
             userId: row.user_id,
             displayName: row.display_name,
             email: row.email,
             role: row.role,
             status: row.status ?? null,
+            groupId: row.group_id ?? null,
+            groupName: row.group_name ?? null,
         }));
 }

@@ -123,6 +123,75 @@ const requireOrgAdmin = (profile: AuthProfile | null): profile is AuthProfile & 
     return ADMIN_ROLES.includes(profile.role || "");
 };
 
+// Grupos del equipo (2026-12-08): misma regla que src/domain/team/memberGroups.ts.
+const GROUP_NAME_MAX_LENGTH = 80;
+
+const groupNameProblem = (name: string): string | null => {
+    if (!name) return "Escribe el nombre del grupo.";
+    if (name.length > GROUP_NAME_MAX_LENGTH) return `El nombre no puede pasar de ${GROUP_NAME_MAX_LENGTH} caracteres.`;
+    return null;
+};
+
+const isUniqueViolation = (error: { code?: string } | null | undefined) => error?.code === "23505";
+
+type GroupCheck = { ok: true; name: string } | { ok: false; status: number; error: string };
+
+/**
+ * El grupo es del negocio y está libre: sin persona activa y sin invitación pendiente (hoy cabe una sola persona por
+ * grupo). `exceptUserId` es quien ya está en él (al reactivarlo o reemplazarlo); `exceptEmail`, a quien se vuelve a
+ * invitar al mismo grupo.
+ */
+const checkGroupIsFree = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    groupId: string,
+    options: { exceptUserId?: string; exceptEmail?: string } = {},
+): Promise<GroupCheck> => {
+    const { data: group, error } = await supabase
+        .from("organization_member_groups")
+        .select("id, name")
+        .eq("organization_id", organizationId)
+        .eq("id", groupId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!group) return { ok: false, status: 404, error: "Ese grupo no existe en tu negocio." };
+    const name = String((group as UnknownRecord).name);
+
+    const { data: occupants, error: occupantsError } = await supabase
+        .from("organization_members")
+        .select("user_id")
+        .eq("organization_id", organizationId)
+        .eq("group_id", groupId)
+        .eq("status", "active");
+    if (occupantsError) throw new Error(occupantsError.message);
+    if (((occupants as UnknownRecord[] | null) || []).some((row) => String(row.user_id) !== options.exceptUserId)) {
+        return {
+            ok: false,
+            status: 409,
+            error: `El grupo «${name}» ya tiene a una persona. Para cambiarla usa «Actualizar contacto», o elige otro grupo.`,
+        };
+    }
+
+    const { data: pending, error: pendingError } = await supabase
+        .from("organization_invitations")
+        .select("email")
+        .eq("organization_id", organizationId)
+        .eq("group_id", groupId)
+        .eq("status", "pending");
+    if (pendingError) throw new Error(pendingError.message);
+    const waiting = ((pending as UnknownRecord[] | null) || [])
+        .map((row) => cleanText(row.email).toLowerCase())
+        .find((email) => email !== (options.exceptEmail || ""));
+    if (waiting) {
+        return {
+            ok: false,
+            status: 409,
+            error: `El grupo «${name}» ya espera a ${waiting}. Revoca esa invitación o elige otro grupo.`,
+        };
+    }
+    return { ok: true, name };
+};
+
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -158,16 +227,24 @@ serve(async (req) => {
         if (action === "list") {
             const { data: members, error: membersError } = await supabase
                 .from("organization_members")
-                .select("user_id, role, status, created_at")
+                .select("user_id, role, status, created_at, group_id")
                 .eq("organization_id", profile.organizationId);
             if (membersError) throw new Error(membersError.message);
 
             const { data: rawInvitations, error: invitationsError } = await supabase
                 .from("organization_invitations")
-                .select("id, email, role, status, created_at")
+                .select("id, email, role, status, created_at, group_id")
                 .eq("organization_id", profile.organizationId)
                 .eq("status", "pending");
             if (invitationsError) throw new Error(invitationsError.message);
+
+            const { data: groupRows, error: groupsError } = await supabase
+                .from("organization_member_groups")
+                .select("id, name, created_at")
+                .eq("organization_id", profile.organizationId)
+                .order("created_at", { ascending: true });
+            if (groupsError) throw new Error(groupsError.message);
+            const groupNameById = new Map(((groupRows as UnknownRecord[] | null) || []).map((group) => [String(group.id), String(group.name)]));
 
             const userIds = (members as UnknownRecord[] | null)?.map((m) => m.user_id) || [];
             const { data: memberProfiles } = userIds.length
@@ -217,8 +294,12 @@ serve(async (req) => {
 
             const enrichedMembers = (members as UnknownRecord[] | null || []).map((m) => ({
                 ...m,
+                user_id: String(m.user_id),
+                status: cleanText(m.status),
                 email: profilesById.get(m.user_id)?.email ?? null,
                 displayName: profilesById.get(m.user_id)?.display_name ?? null,
+                groupId: cleanText(m.group_id) || null,
+                groupName: groupNameById.get(cleanText(m.group_id)) ?? null,
                 products: (productsByUser.get(String(m.user_id)) || []).sort((a, b) => a.localeCompare(b, "es")),
                 openLeads: openLeadsByUser.get(String(m.user_id)) || 0,
                 leadSettings: toLeadSettings(leadSettingsByUser.get(String(m.user_id))),
@@ -273,12 +354,36 @@ serve(async (req) => {
                     .filter(Boolean),
             );
             const invitations = ((rawInvitations as UnknownRecord[] | null) || [])
-                .filter((invitation) => !memberEmails.has(cleanText(invitation.email).toLowerCase()));
+                .filter((invitation) => !memberEmails.has(cleanText(invitation.email).toLowerCase()))
+                .map((invitation) => ({
+                    ...invitation,
+                    email: cleanText(invitation.email),
+                    groupId: cleanText(invitation.group_id) || null,
+                    groupName: groupNameById.get(cleanText(invitation.group_id)) ?? null,
+                }));
+
+            // Cada grupo con quién lo ocupa hoy. Un grupo con historial (alguien estuvo, aunque ya no tenga acceso)
+            // no se borra: se renombra, para que lo que hizo esa persona siga diciendo de qué grupo era.
+            const groups = ((groupRows as UnknownRecord[] | null) || []).map((group) => {
+                const groupId = String(group.id);
+                const active = enrichedMembers.find((member) => member.groupId === groupId && member.status === "active");
+                const pending = invitations.find((invitation) => invitation.groupId === groupId);
+                return {
+                    id: groupId,
+                    name: String(group.name),
+                    memberUserId: active ? String(active.user_id) : null,
+                    memberName: active?.displayName ?? null,
+                    memberEmail: active?.email ?? null,
+                    pendingInvitationEmail: pending ? cleanText(pending.email) : null,
+                    hasHistory: enrichedMembers.some((member) => member.groupId === groupId),
+                };
+            });
 
             return jsonResponse({
                 ok: true,
                 members: enrichedMembers,
                 pendingInvitations: invitations,
+                groups,
                 assignableProducts,
                 timezone,
                 unassignedLeads: (openAssignments as UnknownRecord[] | null || [])
@@ -297,6 +402,18 @@ serve(async (req) => {
             if (!isInvitableRole(role)) {
                 return jsonResponse({ ok: false, error: `Rol inválido: ${role}` }, { status: 400 });
             }
+
+            // Invitar exige grupo (2026-12-08): el administrador crea el grupo primero y la persona entra a él. Se
+            // valida aquí y no solo en la pantalla, porque esta función acepta cualquier cliente con sesión.
+            const groupId = cleanText(body.groupId);
+            if (!groupId) {
+                return jsonResponse({
+                    ok: false,
+                    error: "Elige el grupo de esta persona. Si no hay ninguno libre, crea uno primero.",
+                }, { status: 400 });
+            }
+            const groupCheck = await checkGroupIsFree(supabase, profile.organizationId, groupId, { exceptEmail: email });
+            if (!groupCheck.ok) return jsonResponse({ ok: false, error: groupCheck.error }, { status: groupCheck.status });
 
             const { data: orgData } = await supabase
                 .from("organizations")
@@ -327,12 +444,16 @@ serve(async (req) => {
                         // ningún miembro tenía nombre (los 14 de producción lo tenían vacío) y las
                         // pastillas de asesor mostraban el correo entero en vez de «Lukas».
                         metadata: displayName ? { display_name: displayName } : {},
+                        group_id: groupId,
                     },
                     { onConflict: "organization_id,email,status" },
                 );
+            if (isUniqueViolation(recordError)) {
+                return jsonResponse({ ok: false, error: "Ese grupo ya espera a otra persona. Elige otro grupo." }, { status: 409 });
+            }
             if (recordError) throw new Error(recordError.message);
 
-            const { error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
+            const { data: invited, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
                 data: {
                     invited_organization_id: profile.organizationId,
                     invited_role: role,
@@ -354,6 +475,20 @@ serve(async (req) => {
                     .eq("email", email)
                     .eq("status", "pending");
                 throw new Error(inviteError.message);
+            }
+
+            // `inviteUserByEmail` ya creó la membresía (handle_new_user corre en el mismo INSERT de auth.users): se le
+            // pone el grupo aquí, para no tocar handle_new_user, que es el alta de todo registro.
+            const invitedUserId = cleanText(invited?.user?.id);
+            if (invitedUserId) {
+                const { error: groupError } = await supabase
+                    .from("organization_members")
+                    .update({ group_id: groupId })
+                    .eq("organization_id", profile.organizationId)
+                    .eq("user_id", invitedUserId);
+                if (groupError) {
+                    throw new Error(`Se envió la invitación, pero no se pudo asignar el grupo: ${groupError.message}`);
+                }
             }
 
             return jsonResponse({ ok: true });
@@ -625,16 +760,280 @@ serve(async (req) => {
         // `inviteUserByEmail` falla si el correo ya existe en auth.users. Un
         // clic por error dejaba a la persona fuera sin arreglo posible desde la
         // interfaz.
+        // ── Grupos del equipo (2026-12-08) ──────────────────────────────────────────────────────────────────────
+        // Cada persona pertenece a un grupo; hoy cabe una sola persona activa por grupo. Crear, renombrar y borrar
+        // grupos es del dueño o un administrador, igual que invitar.
+        const auditContext = (auditAction: string) => ({
+            supabase,
+            source: "invite-organization-member",
+            action: auditAction,
+            organizationId: profile.organizationId,
+            actorUserId: profile.userId,
+            actorRole: profile.role,
+        });
+        const rejectWith = (error: string, status = 400) => ({
+            response: jsonResponse({ ok: false, error }, { status }),
+            errorMessage: error,
+        });
+
+        if (action === "create_group") {
+            const name = cleanText(body.name);
+            return await auditedAction(auditContext("create_member_group"), async () => {
+                const problem = groupNameProblem(name);
+                if (problem) return rejectWith(problem);
+                const { data, error } = await supabase
+                    .from("organization_member_groups")
+                    .insert({ organization_id: profile.organizationId, name, created_by: profile.userId })
+                    .select("id, name")
+                    .single();
+                if (isUniqueViolation(error)) return rejectWith("Ya hay un grupo con ese nombre.", 409);
+                if (error) throw new Error(error.message);
+                return {
+                    response: jsonResponse({ ok: true, group: data }),
+                    resourceType: "member_group",
+                    resourceId: String(data.id),
+                    newValue: { name },
+                };
+            });
+        }
+
+        if (action === "rename_group") {
+            const groupId = cleanText(body.groupId);
+            const name = cleanText(body.name);
+            return await auditedAction(auditContext("rename_member_group"), async () => {
+                if (!groupId) return rejectWith("Falta el grupo.");
+                const problem = groupNameProblem(name);
+                if (problem) return rejectWith(problem);
+                const { data: current, error: currentError } = await supabase
+                    .from("organization_member_groups").select("name")
+                    .eq("organization_id", profile.organizationId).eq("id", groupId).maybeSingle();
+                if (currentError) throw new Error(currentError.message);
+                if (!current) return rejectWith("Ese grupo no existe en tu negocio.", 404);
+                const { error } = await supabase
+                    .from("organization_member_groups")
+                    .update({ name })
+                    .eq("organization_id", profile.organizationId)
+                    .eq("id", groupId);
+                if (isUniqueViolation(error)) return rejectWith("Ya hay un grupo con ese nombre.", 409);
+                if (error) throw new Error(error.message);
+                return {
+                    response: jsonResponse({ ok: true }),
+                    resourceType: "member_group",
+                    resourceId: groupId,
+                    previousValue: { name: (current as UnknownRecord).name },
+                    newValue: { name },
+                };
+            });
+        }
+
+        if (action === "delete_group") {
+            const groupId = cleanText(body.groupId);
+            return await auditedAction(auditContext("delete_member_group"), async () => {
+                if (!groupId) return rejectWith("Falta el grupo.");
+                const { data: current, error: currentError } = await supabase
+                    .from("organization_member_groups").select("name")
+                    .eq("organization_id", profile.organizationId).eq("id", groupId).maybeSingle();
+                if (currentError) throw new Error(currentError.message);
+                if (!current) return rejectWith("Ese grupo no existe en tu negocio.", 404);
+                // Con historial (alguien estuvo, aunque ya no tenga acceso) no se borra: lo que hizo esa persona tiene
+                // que seguir diciendo de qué grupo era. La llave de la base también lo impide.
+                const { count: memberCount, error: membersError } = await supabase
+                    .from("organization_members").select("user_id", { count: "exact", head: true })
+                    .eq("organization_id", profile.organizationId).eq("group_id", groupId);
+                if (membersError) throw new Error(membersError.message);
+                if ((memberCount ?? 0) > 0) {
+                    return rejectWith("Este grupo tiene o tuvo a una persona: renómbralo en vez de borrarlo.", 409);
+                }
+                const { count: pendingCount, error: pendingError } = await supabase
+                    .from("organization_invitations").select("id", { count: "exact", head: true })
+                    .eq("organization_id", profile.organizationId).eq("group_id", groupId).eq("status", "pending");
+                if (pendingError) throw new Error(pendingError.message);
+                if ((pendingCount ?? 0) > 0) {
+                    return rejectWith("Este grupo espera a una persona invitada: revoca la invitación primero.", 409);
+                }
+                const { error } = await supabase
+                    .from("organization_member_groups")
+                    .delete()
+                    .eq("organization_id", profile.organizationId)
+                    .eq("id", groupId);
+                if (error) throw new Error(error.message);
+                return {
+                    response: jsonResponse({ ok: true }),
+                    resourceType: "member_group",
+                    resourceId: groupId,
+                    previousValue: { name: (current as UnknownRecord).name },
+                };
+            });
+        }
+
+        // Poner en un grupo a alguien que no tiene (el propietario de un negocio nuevo) o moverlo a otro grupo libre.
+        if (action === "set_member_group") {
+            const userId = cleanText(body.userId);
+            const groupId = cleanText(body.groupId);
+            return await auditedAction(auditContext("set_member_group"), async () => {
+                if (!userId || !groupId) return rejectWith("Faltan la persona o el grupo.");
+                const { data: member, error: memberError } = await supabase
+                    .from("organization_members").select("user_id, status, group_id")
+                    .eq("organization_id", profile.organizationId).eq("user_id", userId).maybeSingle();
+                if (memberError) throw new Error(memberError.message);
+                if (!member) return rejectWith("Esa persona no es parte de tu equipo.", 404);
+                if ((member as UnknownRecord).status !== "active") return rejectWith("Esa persona no tiene acceso.");
+                const check = await checkGroupIsFree(supabase, profile.organizationId, groupId, { exceptUserId: userId });
+                if (!check.ok) return rejectWith(check.error, check.status);
+                const { error } = await supabase
+                    .from("organization_members")
+                    .update({ group_id: groupId })
+                    .eq("organization_id", profile.organizationId)
+                    .eq("user_id", userId);
+                if (isUniqueViolation(error)) return rejectWith("Ese grupo ya tiene a una persona.", 409);
+                if (error) throw new Error(error.message);
+                return {
+                    response: jsonResponse({ ok: true }),
+                    resourceType: "member",
+                    resourceId: userId,
+                    previousValue: { groupId: (member as UnknownRecord).group_id ?? null },
+                    newValue: { groupId, groupName: check.name },
+                };
+            });
+        }
+
+        // «Actualizar contacto» (2026-12-08): cuando alguien se va, entra otra persona a su grupo. Se la invita con
+        // el mismo rol; recibe sus «Leads por atender» y cómo recibía leads (productos, peso, turno). La anterior
+        // pierde el acceso y TODO lo que hizo (historial, ventas, citas, auditoría) sigue a su nombre.
+        if (action === "replace_member") {
+            const oldUserId = cleanText(body.userId);
+            const email = cleanText(body.email).toLowerCase();
+            const displayName = cleanText(body.displayName).slice(0, 120);
+            return await auditedAction(auditContext("replace_group_member"), async () => {
+                if (!oldUserId) return rejectWith("Falta la persona.");
+                if (!displayName) return rejectWith("Escribe el nombre de la persona nueva.");
+                if (!email || !email.includes("@")) return rejectWith("Ingresa un correo válido.");
+                if (oldUserId === profile.userId) return rejectWith("No puedes reemplazarte a ti mismo.");
+
+                const { data: oldMember, error: oldError } = await supabase
+                    .from("organization_members").select("user_id, role, status, group_id")
+                    .eq("organization_id", profile.organizationId).eq("user_id", oldUserId).maybeSingle();
+                if (oldError) throw new Error(oldError.message);
+                if (!oldMember) return rejectWith("Esa persona no es parte de tu equipo.", 404);
+                const old = oldMember as UnknownRecord;
+                if (old.status !== "active") return rejectWith("Esa persona ya no tiene acceso.");
+                if (old.role === "company_owner") return rejectWith("El contacto del propietario no se reemplaza desde aquí.");
+                const groupId = cleanText(old.group_id);
+                if (!groupId) return rejectWith("Esa persona no tiene grupo. Asígnale uno antes de actualizar el contacto.");
+                const role = cleanText(old.role);
+                if (!isInvitableRole(role)) return rejectWith(`Rol inválido: ${role}`);
+
+                const { data: oldProfile } = await supabase
+                    .from("user_profiles").select("email, display_name").eq("id", oldUserId).maybeSingle();
+                const oldEmail = cleanText((oldProfile as UnknownRecord | null)?.email).toLowerCase();
+                if (oldEmail === email) return rejectWith("Ese es el correo de la persona actual. Escribe el de la persona nueva.");
+
+                const check = await checkGroupIsFree(supabase, profile.organizationId, groupId, {
+                    exceptUserId: oldUserId,
+                    exceptEmail: email,
+                });
+                if (!check.ok) return rejectWith(check.error, check.status);
+
+                const { data: orgData } = await supabase
+                    .from("organizations").select("name").eq("id", profile.organizationId).maybeSingle();
+                const businessName = (orgData as UnknownRecord | null)?.name ?? "tu negocio";
+
+                // Mismo orden crítico que `invite`: la fila de invitación antes de invitar.
+                const { error: recordError } = await supabase
+                    .from("organization_invitations")
+                    .upsert({
+                        organization_id: profile.organizationId,
+                        email,
+                        role,
+                        status: "pending",
+                        invited_by: profile.userId,
+                        group_id: groupId,
+                        metadata: { display_name: displayName, replaces_user_id: oldUserId },
+                    }, { onConflict: "organization_id,email,status" });
+                if (isUniqueViolation(recordError)) return rejectWith("Ese grupo ya espera a otra persona.", 409);
+                if (recordError) throw new Error(recordError.message);
+
+                const { data: invited, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
+                    data: {
+                        invited_organization_id: profile.organizationId,
+                        invited_role: role,
+                        invited_by: profile.userId,
+                        business_name: businessName,
+                        full_name: displayName,
+                    },
+                    redirectTo: cleanText(body.redirectTo) || undefined,
+                });
+                if (inviteError) {
+                    await supabase
+                        .from("organization_invitations")
+                        .update({ status: "revoked" })
+                        .eq("organization_id", profile.organizationId)
+                        .eq("email", email)
+                        .eq("status", "pending");
+                    // Nada cambió: la persona anterior sigue en su grupo con sus leads.
+                    return rejectWith(`No se pudo invitar a ${email}: ${inviteError.message}`);
+                }
+
+                const newUserId = cleanText(invited?.user?.id);
+                if (!newUserId) throw new Error(`Se invitó a ${email}, pero no se pudo identificar su cuenta.`);
+
+                const { data: replaced, error: replaceError } = await supabase.rpc("replace_group_member", {
+                    p_organization_id: profile.organizationId,
+                    p_old_user_id: oldUserId,
+                    p_new_user_id: newUserId,
+                    p_actor_user_id: profile.userId,
+                });
+                if (replaceError) {
+                    throw new Error(`Se invitó a ${email}, pero no se pudo completar el cambio: ${replaceError.message}`);
+                }
+                const outcome = (replaced ?? {}) as UnknownRecord;
+                const transferredLeads = Number(outcome.transferredLeads) || 0;
+
+                return {
+                    response: jsonResponse({ ok: true, transferredLeads }),
+                    resourceType: "member",
+                    resourceId: oldUserId,
+                    previousValue: {
+                        userId: oldUserId,
+                        email: oldEmail || null,
+                        displayName: (oldProfile as UnknownRecord | null)?.display_name ?? null,
+                        groupId,
+                        groupName: check.name,
+                    },
+                    newValue: { userId: newUserId, email, displayName, groupId, groupName: check.name, transferredLeads },
+                };
+            });
+        }
+
         if (action === "reactivate_member") {
             const userId = cleanText(body.userId);
             if (!userId) return jsonResponse({ ok: false, error: "userId es obligatorio." }, { status: 400 });
 
+            const { data: member, error: memberError } = await supabase
+                .from("organization_members").select("status, group_id")
+                .eq("organization_id", profile.organizationId).eq("user_id", userId).maybeSingle();
+            if (memberError) throw new Error(memberError.message);
+            if (!member) return jsonResponse({ ok: false, error: "Esa persona no es parte de tu equipo." }, { status: 404 });
+
+            // Vuelve a SU grupo si sigue libre; si alguien ya lo ocupa, el administrador elige otro (`groupId`).
+            const groupId = cleanText(body.groupId) || cleanText((member as UnknownRecord).group_id);
+            if (!groupId) {
+                return jsonResponse({ ok: false, error: "Elige el grupo al que vuelve.", needsGroup: true }, { status: 409 });
+            }
+            const check = await checkGroupIsFree(supabase, profile.organizationId, groupId, { exceptUserId: userId });
+            if (!check.ok) {
+                return jsonResponse({ ok: false, error: check.error, needsGroup: true }, { status: check.status });
+            }
+
             const { error } = await supabase
                 .from("organization_members")
-                .update({ status: "active" })
+                .update({ status: "active", group_id: groupId })
                 .eq("organization_id", profile.organizationId)
                 .eq("user_id", userId)
                 .eq("status", "disabled");
+            if (isUniqueViolation(error)) {
+                return jsonResponse({ ok: false, error: "Ese grupo ya tiene a una persona.", needsGroup: true }, { status: 409 });
+            }
             if (error) throw new Error(error.message);
 
             // Los productos se borraron al eliminarle, asi que vuelve sin

@@ -12,11 +12,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, UserPlus } from 'lucide-react';
 import {
+    createTeamGroup,
+    deleteTeamGroup,
     inviteTeamMember,
     listTeam,
     reactivateTeamMember,
     removeTeamMember,
+    renameTeamGroup,
+    replaceTeamMember,
     revokeInvitation,
+    setTeamMemberGroup,
     setTeamMemberLeadSettings,
     setTeamMemberProducts,
     updateTeamMemberRole,
@@ -24,12 +29,17 @@ import {
     type MemberLeadSettings,
     type OrganizationMember,
     type PendingInvitation,
+    type TeamGroup,
 } from '@/infrastructure/supabase/TeamClient';
 import { isRoutingAdvisor, weightLabel } from '@/domain/assignment/leadRouting';
+import { freeGroups } from '@/domain/team/memberGroups';
 import { PageHeader } from '@/shared/ui/brand';
 import { MemberProductsDialog } from '@/features/team/components/MemberProductsDialog';
 import { MemberLeadSettingsDialog } from '@/features/team/components/MemberLeadSettingsDialog';
 import { RemoveMemberDialog } from '@/features/team/components/RemoveMemberDialog';
+import { TeamGroupsCard } from '@/features/team/components/TeamGroupsCard';
+import { ReplaceMemberDialog } from '@/features/team/components/ReplaceMemberDialog';
+import { MemberGroupDialog, type MemberGroupDialogMode } from '@/features/team/components/MemberGroupDialog';
 import { RedistributeLeadsDialog } from '@/shared/ui/lead-redistribution/RedistributeLeadsDialog';
 import { useLeadRedistribution } from '@/hooks/useLeadAvailabilityRequests';
 
@@ -47,7 +57,13 @@ const Team = () => {
     // pastillas de asesor de Seguimiento y Conversaciones muestran el correo entero.
     const [inviteName, setInviteName] = useState('');
     const [inviteRole, setInviteRole] = useState('operator');
+    // Invitar exige grupo (2026-12-08): solo uno libre, sin persona ni invitación pendiente.
+    const [inviteGroupId, setInviteGroupId] = useState('');
     const [inviting, setInviting] = useState(false);
+
+    const [groups, setGroups] = useState<TeamGroup[]>([]);
+    const [replaceDialogMember, setReplaceDialogMember] = useState<OrganizationMember | null>(null);
+    const [groupDialog, setGroupDialog] = useState<{ member: OrganizationMember; mode: MemberGroupDialogMode } | null>(null);
 
     const [assignableProducts, setAssignableProducts] = useState<AssignableProductOption[]>([]);
     const [unassignedLeads, setUnassignedLeads] = useState(0);
@@ -66,6 +82,7 @@ const Team = () => {
             const data = await listTeam();
             setMembers(data.members);
             setPendingInvitations(data.pendingInvitations);
+            setGroups(data.groups);
             setAssignableProducts(data.assignableProducts);
             setUnassignedLeads(data.unassignedLeads);
             setTimezone(data.timezone);
@@ -80,16 +97,25 @@ const Team = () => {
         if (canManageTeam) void load();
     }, [canManageTeam, load]);
 
+    const availableGroups = freeGroups(groups);
+
     const handleInvite = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
         setSuccess('');
+        if (!inviteGroupId) {
+            setError(availableGroups.length === 0
+                ? 'No hay grupos libres. Crea uno en «Grupos» antes de invitar.'
+                : 'Elige el grupo de esta persona.');
+            return;
+        }
         setInviting(true);
         try {
-            await inviteTeamMember(inviteEmail.trim().toLowerCase(), inviteRole, inviteName.trim());
+            await inviteTeamMember(inviteEmail.trim().toLowerCase(), inviteRole, inviteName.trim(), inviteGroupId);
             setSuccess(`Invitación enviada a ${inviteEmail}.`);
             setInviteEmail('');
             setInviteName('');
+            setInviteGroupId('');
             await load();
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo enviar la invitación.');
@@ -123,16 +149,46 @@ const Team = () => {
         }
     };
 
-    const handleReactivate = async (userId: string) => {
+    // Devolver acceso y asignar grupo pasan por el mismo diálogo: el error lo muestra el diálogo, que queda abierto.
+    const handleGroupDialogConfirm = async (targetUserId: string, groupId: string) => {
+        if (!groupDialog) return;
         setError('');
         setSuccess('');
-        try {
-            await reactivateTeamMember(userId);
+        if (groupDialog.mode === 'reactivate') {
+            await reactivateTeamMember(targetUserId, groupId);
             setSuccess('Miembro reactivado. Vuelve sin productos: asígnaselos para que reciba leads.');
-            await load();
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'No se pudo reactivar al miembro.');
+        } else {
+            await setTeamMemberGroup(targetUserId, groupId);
+            setSuccess('Grupo actualizado.');
         }
+        setGroupDialog(null);
+        await load();
+    };
+
+    const handleReplace = async (targetUserId: string, email: string, displayName: string) => {
+        setError('');
+        setSuccess('');
+        const moved = await replaceTeamMember(targetUserId, email, displayName);
+        setReplaceDialogMember(null);
+        setSuccess(moved > 0
+            ? `Invitación enviada a ${email}. ${moved} ${moved === 1 ? 'lead pasó' : 'leads pasaron'} a su bandeja.`
+            : `Invitación enviada a ${email}. Ya ocupa el grupo.`);
+        await load();
+    };
+
+    const handleCreateGroup = async (name: string) => {
+        await createTeamGroup(name);
+        await load();
+    };
+
+    const handleRenameGroup = async (groupId: string, name: string) => {
+        await renameTeamGroup(groupId, name);
+        await load();
+    };
+
+    const handleDeleteGroup = async (groupId: string) => {
+        await deleteTeamGroup(groupId);
+        await load();
     };
 
     const handleRoleChange = async (userId: string, nextRole: string) => {
@@ -221,6 +277,14 @@ const Team = () => {
                     description="Invita integrantes y asigna el acceso necesario para su trabajo."
                 />
 
+                <TeamGroupsCard
+                    groups={groups}
+                    loading={loading}
+                    onCreate={handleCreateGroup}
+                    onRename={handleRenameGroup}
+                    onDelete={handleDeleteGroup}
+                />
+
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-lg">Invitar a un integrante</CardTitle>
@@ -264,6 +328,16 @@ const Team = () => {
                                     required
                                 />
                             </div>
+                            <Select value={inviteGroupId} onValueChange={setInviteGroupId} disabled={inviting || availableGroups.length === 0}>
+                                <SelectTrigger className="w-full sm:w-44" aria-label="Grupo">
+                                    <SelectValue placeholder={availableGroups.length === 0 ? 'Sin grupos libres' : 'Grupo'} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {availableGroups.map((group) => (
+                                        <SelectItem key={group.id} value={group.id}>{group.name}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             <Select value={inviteRole} onValueChange={setInviteRole} disabled={inviting}>
                                 <SelectTrigger className="w-full sm:w-56">
                                     <SelectValue />
@@ -285,6 +359,12 @@ const Team = () => {
                         <p className="mt-3 text-xs text-muted-foreground">
                             <strong>{roleLabel(inviteRole)}:</strong> {roleDescription(inviteRole)}
                         </p>
+                        {!loading && availableGroups.length === 0 ? (
+                            <p className="mt-2 text-xs text-amber-800">
+                                Para invitar a alguien primero crea su grupo en «Grupos»: cada persona entra a un grupo
+                                libre.
+                            </p>
+                        ) : null}
                     </CardContent>
                 </Card>
 
@@ -316,6 +396,7 @@ const Team = () => {
                             <Table>
                                 <TableHeader>
                                     <TableRow>
+                                        <TableHead>Grupo</TableHead>
                                         <TableHead>Correo</TableHead>
                                         <TableHead>Rol</TableHead>
                                         <TableHead>Productos que atiende</TableHead>
@@ -333,6 +414,21 @@ const Team = () => {
                                         const editable = !isOwner && !isSelf && member.status === 'active';
                                         return (
                                             <TableRow key={member.user_id}>
+                                                <TableCell>
+                                                    {member.groupName ? (
+                                                        <span className="text-sm font-medium">{member.groupName}</span>
+                                                    ) : (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="h-7 border-amber-300 text-xs"
+                                                            onClick={() => setGroupDialog({ member, mode: 'assign' })}
+                                                        >
+                                                            Asignar grupo
+                                                        </Button>
+                                                    )}
+                                                </TableCell>
                                                 <TableCell>
                                                     {/* El nombre ya viajaba en OrganizationMember y no se
                                                         pintaba. Es el que ven los demas en el selector de
@@ -439,6 +535,13 @@ const Team = () => {
                                                             Reparto
                                                         </Button>
                                                     ) : null}
+                                                    {/* Cuando alguien se va: otra persona entra a su grupo y recibe sus
+                                                        «Leads por atender». Requiere que tenga grupo. */}
+                                                    {editable && member.groupId ? (
+                                                        <Button variant="ghost" size="sm" onClick={() => setReplaceDialogMember(member)}>
+                                                            Actualizar contacto
+                                                        </Button>
+                                                    ) : null}
                                                     {editable ? (
                                                         <Button variant="ghost" size="sm" onClick={() => setRemoveDialogMember(member)}>
                                                             Eliminar
@@ -467,6 +570,7 @@ const Team = () => {
                             <Table>
                                 <TableHeader>
                                     <TableRow>
+                                        <TableHead>Grupo</TableHead>
                                         <TableHead>Correo</TableHead>
                                         <TableHead>Rol</TableHead>
                                         <TableHead className="text-right">Acciones</TableHead>
@@ -475,13 +579,17 @@ const Team = () => {
                                 <TableBody>
                                     {members.filter((member) => member.status !== 'active').map((member) => (
                                         <TableRow key={member.user_id}>
-                                            <TableCell>{member.email}</TableCell>
+                                            <TableCell className="text-sm">{member.groupName ?? '—'}</TableCell>
+                                            <TableCell>
+                                                {member.displayName ? <span className="font-medium">{member.displayName}</span> : null}
+                                                <div className="text-xs text-muted-foreground">{member.email}</div>
+                                            </TableCell>
                                             <TableCell className="text-sm">{roleLabel(member.role)}</TableCell>
                                             <TableCell className="text-right">
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
-                                                    onClick={() => handleReactivate(member.user_id)}
+                                                    onClick={() => setGroupDialog({ member, mode: 'reactivate' })}
                                                 >
                                                     Devolver acceso
                                                 </Button>
@@ -503,6 +611,7 @@ const Team = () => {
                             <Table>
                                 <TableHeader>
                                     <TableRow>
+                                        <TableHead>Grupo</TableHead>
                                         <TableHead>Correo</TableHead>
                                         <TableHead>Rol</TableHead>
                                         <TableHead className="text-right">Acciones</TableHead>
@@ -511,6 +620,7 @@ const Team = () => {
                                 <TableBody>
                                     {pendingInvitations.map((invitation) => (
                                         <TableRow key={invitation.id}>
+                                            <TableCell className="text-sm">{invitation.groupName ?? '—'}</TableCell>
                                             <TableCell>{invitation.email}</TableCell>
                                             <TableCell>{roleLabel(invitation.role)}</TableCell>
                                             <TableCell className="text-right">
@@ -542,6 +652,20 @@ const Team = () => {
                 />
 
                 <RedistributeLeadsDialog {...redistribution.dialogProps} approveLabel="Dejar como Ausente y repartir" />
+
+                <ReplaceMemberDialog
+                    member={replaceDialogMember}
+                    onClose={() => setReplaceDialogMember(null)}
+                    onConfirm={handleReplace}
+                />
+
+                <MemberGroupDialog
+                    member={groupDialog?.member ?? null}
+                    mode={groupDialog?.mode ?? 'assign'}
+                    groups={groups}
+                    onClose={() => setGroupDialog(null)}
+                    onConfirm={handleGroupDialogConfirm}
+                />
 
                 <RemoveMemberDialog
                     member={removeDialogMember}

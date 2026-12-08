@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.4 |
-| Fecha | 2026-12-01 |
+| Versión | 1.5 |
+| Fecha | 2026-12-08 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-01 (revierte la del 2026-11-27): el asesor **solo ve lo suyo** en Conversaciones —su bandeja «Leads por atender» y su «Historial de leads»—, sin el Listado ni los leads de otros asesores. El administrador ve todo y puede mandar un lead a un asesor. Un lead sale de la bandeja con Cita agendada, Venta exitosa o Enviar al historial. Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.5 | 2026-12-08 | Grupos del equipo: invitar exige grupo, «Actualizar contacto» y el desplegable «grupo · nombre · correo» (§1 bis) |
 
 ## 1. Qué ve cada quien en Conversaciones
 
@@ -42,6 +43,39 @@
 
 **Seguimiento no lleva pastillas** (decisión del dueño, 2026-12-01): la Cola de Trabajo Diaria y las Citas
 Agendadas no se le asignan a nadie, cualquiera del equipo puede tomar un lead de ahí.
+
+## 1 bis. Grupos del equipo (2026-12-08)
+
+Decisión del dueño: **cada persona del equipo pertenece a un grupo** («Operador 1», «Propietario»…). Hoy cabe
+**una sola persona activa por grupo**; varias por grupo «será en un futuro». Sirve para que, cuando alguien se va,
+su lugar lo tome otra persona sin perder de quién fue cada cosa.
+
+- **Ajustes → Equipo → «Grupos»:** crear, renombrar y borrar. Un grupo que tiene o tuvo a alguien (aunque esa
+  persona ya no tenga acceso) **no se borra, se renombra**: lo que hizo esa persona tiene que seguir diciendo de
+  qué grupo era. La llave de la base también lo impide.
+- **Invitar exige grupo**, y solo uno **libre** (sin persona activa y sin invitación pendiente). Lo valida
+  `invite-organization-member` (400 sin grupo, 409 si está ocupado), no solo la pantalla. El grupo viaja en
+  `organization_invitations.group_id` y se fija en la membresía justo después de `inviteUserByEmail`, que ya la
+  creó vía `handle_new_user`: así no se toca `handle_new_user`, que es el alta de todo registro.
+- **«Actualizar contacto»** (fila de la persona): se escriben el nombre y el correo de quien toma su lugar y se le
+  envía la invitación con el mismo rol. En una transacción (`public.replace_group_member`):
+  - la persona anterior pierde el acceso y **conserva su grupo** (historial);
+  - la nueva entra al grupo y recibe lo que la anterior tenía en **«Leads por atender»** (`assigned_by = 'transfer'`)
+    y cómo recibía leads (productos, peso, disponibilidad, turno);
+  - una solicitud de «apagarse» pendiente de la anterior se cancela;
+  - el **Historial**, las ventas, las citas y la auditoría siguen a nombre de la anterior.
+
+  No aplica al propietario ni a uno mismo. Si la invitación falla, no cambia nada.
+- **«Eliminar»** sigue existiendo: desactiva, traspasa sus leads y la persona conserva su grupo, que queda libre.
+  **«Devolver acceso»** pide grupo: el suyo si nadie lo ocupó, o uno libre.
+- **Relleno del 2026-12-08:** los 16 miembros activos recibieron un grupo con el nombre de su rol («Propietario»,
+  «Operador 1…4», «Administrador de proyecto 1»). El único desactivado quedó sin grupo. Un negocio nuevo nace con
+  su propietario sin grupo: la pantalla muestra «Asignar grupo».
+- **Desplegable de responsable/asesor** (`ResponsableSelect`, `src/shared/ui/team/`): solo personas activas del
+  equipo, **administradores primero** (Propietario, Administrador, Administrador de proyecto; `isLeadAdminRole`) y
+  cada una como **«grupo · nombre · correo»** (`memberOptionLabel`, `orderResponsableCandidates` en
+  `src/domain/team/memberGroups.ts`). Hoy lo usa la banda de Simplia «a nombre de» (§3 bis); la importación, la
+  venta manual y Citas Agendadas lo usarán cuando el responsable sea obligatorio.
 
 ## 2. Dónde se impone, y su límite
 
@@ -211,7 +245,12 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
 | `public.send_lead_to_history`, `public.assign_lead_to_member`, `public.close_lead_to_history` | Enviar al historial, Enviar a un asesor, y la salida que deja `chatwoot-proxy` al registrar una cita o una venta |
 | `src/features/conversations/components/LeadsToAttendTable.tsx`, `LeadHistoryTable.tsx`, `LeadAttendActionsPanel.tsx` | La bandeja, el historial y el panel de estado del diálogo |
 | `tests/features/leadHistoryScope.test.mjs` | Guarda: el recorte por rol vive en el servidor, las salidas cierran la asignación, «a nombre de» se lee en cada RPC |
-| `src/hooks/useOrganizationMembers.ts` | Los nombres del equipo y el de quien registra («Responsable») |
+| `src/hooks/useOrganizationMembers.ts` | Los nombres del equipo, el de quien registra («Responsable») y las opciones del desplegable de responsable |
+| `public.organization_member_groups`, `organization_members.group_id` (mig. `20261208120000`) | Grupos del equipo; una persona activa por grupo (`organization_members_active_group_key`) |
+| `public.replace_group_member` (mig. `20261208120000`) | «Actualizar contacto»: la persona nueva toma el lugar, los leads por atender y el reparto de la anterior |
+| `src/domain/team/memberGroups.ts` | Grupo libre, nombre válido, «grupo · nombre · correo» y el orden del desplegable |
+| `src/features/team/components/TeamGroupsCard.tsx`, `ReplaceMemberDialog.tsx`, `MemberGroupDialog.tsx` | Tarjeta «Grupos», «Actualizar contacto» y elegir grupo (asignar o devolver acceso) |
+| `tests/features/teamGroups.test.mjs` | Guarda: una persona por grupo, llave que no rompe el borrado de negocios, el anterior sale antes de que entre el nuevo, invitar sin grupo se rechaza en el servidor |
 | `supabase/functions/chatwoot-proxy/leadActions.ts` | Qué acción sobre un lead es cada petición |
 | `tests/features/advisorScope.test.mjs` | Guarda: «Todas» nunca esconde un lead sin asignar, y el resumen no lleva datos del cliente |
 | `tests/features/leadsToAttendFilters.test.mjs` | Guarda: las pastillas del administrador filtran «Leads por atender» por el asesor asignado |

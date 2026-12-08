@@ -75,6 +75,12 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     cancel_lead_unavailability_request: 'Canceló su solicitud para dejar de recibir leads',
     approve_lead_unavailability: 'Aprobó que un asesor deje de recibir leads y repartió sus leads',
     reject_lead_unavailability: 'No aprobó que un asesor deje de recibir leads',
+    // Grupos del equipo (2026-12-08).
+    create_member_group: 'Creó un grupo del equipo',
+    rename_member_group: 'Renombró un grupo del equipo',
+    delete_member_group: 'Borró un grupo del equipo',
+    set_member_group: 'Cambió el grupo de una persona',
+    replace_group_member: 'Actualizó el contacto de un grupo',
 };
 
 /** Etiqueta legible por código de acción; si es una acción desconocida, devuelve el código tal cual. */

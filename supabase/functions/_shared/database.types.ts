@@ -8957,6 +8957,7 @@ export type Database = {
           created_at: string
           email: string
           expires_at: string | null
+          group_id: string | null
           id: string
           invited_by: string | null
           invited_user_id: string | null
@@ -8972,6 +8973,7 @@ export type Database = {
           created_at?: string
           email: string
           expires_at?: string | null
+          group_id?: string | null
           id?: string
           invited_by?: string | null
           invited_user_id?: string | null
@@ -8987,6 +8989,7 @@ export type Database = {
           created_at?: string
           email?: string
           expires_at?: string | null
+          group_id?: string | null
           id?: string
           invited_by?: string | null
           invited_user_id?: string | null
@@ -8999,7 +9002,49 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "organization_invitations_group_fkey"
+            columns: ["group_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "organization_member_groups"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
             foreignKeyName: "organization_invitations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_member_groups: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          organization_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          organization_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          organization_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_member_groups_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -9152,6 +9197,7 @@ export type Database = {
       organization_members: {
         Row: {
           created_at: string
+          group_id: string | null
           invited_by: string | null
           organization_id: string
           role: Database["public"]["Enums"]["app_role"]
@@ -9161,6 +9207,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          group_id?: string | null
           invited_by?: string | null
           organization_id: string
           role?: Database["public"]["Enums"]["app_role"]
@@ -9170,6 +9217,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          group_id?: string | null
           invited_by?: string | null
           organization_id?: string
           role?: Database["public"]["Enums"]["app_role"]
@@ -9178,6 +9226,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "organization_members_group_fkey"
+            columns: ["group_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "organization_member_groups"
+            referencedColumns: ["id", "organization_id"]
+          },
           {
             foreignKeyName: "organization_members_organization_id_fkey"
             columns: ["organization_id"]
@@ -13019,6 +13074,8 @@ export type Database = {
         Returns: {
           display_name: string
           email: string
+          group_id: string
+          group_name: string
           role: string
           status: string
           user_id: string
@@ -13231,6 +13288,15 @@ export type Database = {
       }
       remove_discount_from_organization: {
         Args: { p_organization_id: string }
+        Returns: Json
+      }
+      replace_group_member: {
+        Args: {
+          p_actor_user_id: string
+          p_new_user_id: string
+          p_old_user_id: string
+          p_organization_id: string
+        }
         Returns: Json
       }
       resolve_chatwoot_webhook_integration: {

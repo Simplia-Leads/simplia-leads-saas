@@ -1,5 +1,8 @@
 import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
 import type { WeeklySchedule } from "@/domain/assignment/weeklyShift";
+import type { TeamGroup } from "@/domain/team/memberGroups";
+
+export type { TeamGroup };
 
 /**
  * Cómo recibe leads un asesor (`organization_member_lead_settings`, 2026-11-30). Lo lee
@@ -29,6 +32,9 @@ export interface OrganizationMember {
     created_at: string;
     email: string | null;
     displayName: string | null;
+    /** Grupo del miembro (2026-12-08). Un desactivado lo conserva: es a qué grupo perteneció. */
+    groupId: string | null;
+    groupName: string | null;
     /**
      * Productos que atiende, en exclusiva: solo recibe leads de esos. Vacío = generalista: recibe los leads sin
      * producto o de un producto que nadie cubre.
@@ -45,6 +51,8 @@ export interface PendingInvitation {
     role: string;
     status: string;
     created_at: string;
+    groupId: string | null;
+    groupName: string | null;
 }
 
 /**
@@ -63,6 +71,7 @@ interface ListTeamResponse {
     error?: string;
     members: OrganizationMember[];
     pendingInvitations: PendingInvitation[];
+    groups: TeamGroup[];
     assignableProducts: AssignableProductOption[];
     /** Leads en la cola que no cubre ningún asesor. Solo lo ve el admin. */
     unassignedLeads: number;
@@ -78,15 +87,25 @@ interface ActionResponse {
 const FUNCTION_NAME = "invite-organization-member";
 
 export const listTeam = async (): Promise<
-    Pick<ListTeamResponse, "members" | "pendingInvitations" | "assignableProducts" | "unassignedLeads" | "timezone">
+    Pick<ListTeamResponse, "members" | "pendingInvitations" | "groups" | "assignableProducts" | "unassignedLeads" | "timezone">
 > => {
     const result = await invokeAuthenticatedFunction<ListTeamResponse>(FUNCTION_NAME, { action: "list" });
     if (!result.ok) throw new Error(result.error || "No se pudo cargar el equipo.");
     return {
         // Una función desplegada antes que este cliente no manda `leadSettings`: los valores por defecto son
         // exactamente lo que hace el reparto sin fila.
-        members: result.members.map((member) => ({ ...member, leadSettings: member.leadSettings ?? DEFAULT_LEAD_SETTINGS })),
-        pendingInvitations: result.pendingInvitations,
+        members: result.members.map((member) => ({
+            ...member,
+            groupId: member.groupId ?? null,
+            groupName: member.groupName ?? null,
+            leadSettings: member.leadSettings ?? DEFAULT_LEAD_SETTINGS,
+        })),
+        pendingInvitations: result.pendingInvitations.map((invitation) => ({
+            ...invitation,
+            groupId: invitation.groupId ?? null,
+            groupName: invitation.groupName ?? null,
+        })),
+        groups: result.groups ?? [],
         assignableProducts: result.assignableProducts ?? [],
         unassignedLeads: result.unassignedLeads ?? 0,
         timezone: result.timezone || "America/Guayaquil",
@@ -105,7 +124,8 @@ export const setTeamMemberLeadSettings = async (
     return result.leadSettings ?? { ...DEFAULT_LEAD_SETTINGS, ...settings };
 };
 
-export const inviteTeamMember = async (email: string, role: string, displayName?: string): Promise<void> => {
+/** Invita a una persona a un grupo libre. Sin grupo, el servidor rechaza la invitación (2026-12-08). */
+export const inviteTeamMember = async (email: string, role: string, displayName: string, groupId: string): Promise<void> => {
     // Sin `redirectTo`, Supabase manda al invitado al Site URL (la raíz de la
     // app). Ahí `detectSessionInUrl` canjea el token, lo deja DENTRO con sesión
     // iniciada... y nunca le pide una contraseña. La siguiente vez que intente
@@ -117,9 +137,46 @@ export const inviteTeamMember = async (email: string, role: string, displayName?
         : undefined;
 
     const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
-        action: "invite", email, role, redirectTo, displayName,
+        action: "invite", email, role, redirectTo, displayName, groupId,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo enviar la invitación.");
+};
+
+const invitationRedirect = () => (typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined);
+
+export const createTeamGroup = async (name: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, { action: "create_group", name });
+    if (!result.ok) throw new Error(result.error || "No se pudo crear el grupo.");
+};
+
+export const renameTeamGroup = async (groupId: string, name: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, { action: "rename_group", groupId, name });
+    if (!result.ok) throw new Error(result.error || "No se pudo renombrar el grupo.");
+};
+
+/** Solo un grupo que nunca tuvo a nadie: uno con historial se renombra. */
+export const deleteTeamGroup = async (groupId: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, { action: "delete_group", groupId });
+    if (!result.ok) throw new Error(result.error || "No se pudo borrar el grupo.");
+};
+
+/** Pone en un grupo libre a alguien que no tiene (o lo mueve a otro libre). */
+export const setTeamMemberGroup = async (userId: string, groupId: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, { action: "set_member_group", userId, groupId });
+    if (!result.ok) throw new Error(result.error || "No se pudo cambiar el grupo.");
+};
+
+/**
+ * «Actualizar contacto»: invita a la persona nueva al grupo de `userId` con el mismo rol. Recibe sus «Leads por
+ * atender» y cómo recibía leads; la anterior pierde el acceso y su historial sigue a su nombre. Devuelve cuántos
+ * leads pasaron.
+ */
+export const replaceTeamMember = async (userId: string, email: string, displayName: string): Promise<number> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse & { transferredLeads?: number }>(FUNCTION_NAME, {
+        action: "replace_member", userId, email, displayName, redirectTo: invitationRedirect(),
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo actualizar el contacto.");
+    return result.transferredLeads ?? 0;
 };
 
 /**
@@ -141,10 +198,13 @@ export const revokeInvitation = async (invitationId: string): Promise<void> => {
     if (!result.ok) throw new Error(result.error || "No se pudo revocar la invitación.");
 };
 
-/** Vuelve a dar acceso a alguien desactivado. Sin esto, eliminar no tiene vuelta atrás. */
-export const reactivateTeamMember = async (userId: string): Promise<void> => {
+/**
+ * Vuelve a dar acceso a alguien desactivado, en un grupo libre: el suyo si nadie lo ocupó, o el que se elija.
+ * Sin esto, eliminar no tiene vuelta atrás.
+ */
+export const reactivateTeamMember = async (userId: string, groupId: string): Promise<void> => {
     const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
-        action: "reactivate_member", userId,
+        action: "reactivate_member", userId, groupId,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo reactivar al miembro.");
 };

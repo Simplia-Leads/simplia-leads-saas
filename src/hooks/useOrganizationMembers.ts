@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/useAuth';
 import { useActingForMember } from '@/hooks/useActingForMember';
@@ -5,6 +6,8 @@ import {
     listOrganizationMemberNames,
     type OrganizationMemberName,
 } from '@/infrastructure/supabase/OrganizationActionLogClient';
+import { memberOptionLabel, orderResponsableCandidates } from '@/domain/team/memberGroups';
+import type { ResponsableOption } from '@/shared/ui/team/ResponsableSelect';
 
 /** El nombre con el que se muestra a un miembro: su nombre, o su correo si no puso nombre. */
 export const memberDisplayName = (member: OrganizationMemberName | null | undefined): string | null =>
@@ -29,13 +32,23 @@ export const useOrganizationMembers = () => {
         enabled: Boolean(organizationId),
         staleTime: 5 * 60 * 1000,
     });
-    const members = query.data ?? [];
+    const members = useMemo(() => query.data ?? [], [query.data]);
     // Sin `status` (base vieja) se asume activo: esconder a todo el equipo sería peor.
     const activeMembers = members.filter((member) => !member.status || member.status === 'active');
     const me = isAdminViewingAs ? null : members.find((member) => member.userId === user?.id) ?? null;
+    // Desplegable de responsable/asesor (2026-12-08): solo quien existe en el equipo, administradores primero, con
+    // «grupo · nombre · correo».
+    const responsableOptions = useMemo<ResponsableOption[]>(
+        () => orderResponsableCandidates(members).map((member) => ({
+            value: member.userId,
+            label: memberOptionLabel(member),
+        })),
+        [members],
+    );
     return {
         members,
         activeMembers,
+        responsableOptions,
         currentMemberName: isAdminViewingAs ? actingFor?.name ?? null : memberDisplayName(me),
         loading: query.isLoading,
     };
