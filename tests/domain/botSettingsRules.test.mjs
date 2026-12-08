@@ -142,3 +142,23 @@ test("computeServiceHoursLiveStatus: rango que cruza medianoche (domingo 20:00-0
     const midday = computeServiceHoursLiveStatus(allDays(), new Date("2026-08-02T15:00:00Z"));
     assert.equal(midday.withinWindow, false);
 });
+
+// 2026-12-08 (Metrovalores): «Asistente activo» con el asistente apagado en 3 de 4 canales. Seis días sin responder ahí.
+test("describeChannelsWithAssistantOff: avisa qué canales no responden aunque el asistente esté activo", () => {
+    const { describeChannelsWithAssistantOff } = jiti("../../src/features/sales-assistant/domain/botSettings.ts");
+    const channel = (name, botEnabled) => ({ name, botEnabled });
+    assert.equal(describeChannelsWithAssistantOff([]), null);
+    assert.equal(describeChannelsWithAssistantOff([channel("Telegram Test", true)]), null, "todo encendido: sin aviso");
+    const metrovalores = describeChannelsWithAssistantOff([
+        channel("Simplialeads", false), channel("Metrovalores Casa de Valores S.A.", false),
+        channel("metrovalores", false), channel("Telegram Test", true),
+    ]);
+    assert.equal(metrovalores.title, "El asistente está apagado en 3 de 4 canales");
+    assert.match(metrovalores.detail, /^En «Simplialeads», «Metrovalores Casa de Valores S\.A\.» y «metrovalores» no responde/);
+    assert.match(metrovalores.detail, /Integraciones → Canales/);
+    assert.equal(describeChannelsWithAssistantOff([channel("Web", false)]).title, "El asistente está apagado en todos tus canales");
+    const one = describeChannelsWithAssistantOff([channel("Instagram", false), channel("Web", true)]);
+    assert.equal(one.title, "El asistente está apagado en 1 canal");
+    assert.match(one.detail, /^En «Instagram» no responde/);
+    assert.match(describeChannelsWithAssistantOff([channel("  ", false), channel("Web", true)]).detail, /«Sin nombre»/);
+});

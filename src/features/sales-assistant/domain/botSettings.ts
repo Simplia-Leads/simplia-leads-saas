@@ -421,3 +421,29 @@ export const TEMPLATE_USAGE_HINTS: Record<string, string> = {
     PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA: 'Cuando la sede que menciona no existe.',
     PLANTILLA_REFERENCIA_CERCANA_SIN_CIUDAD: 'Cuando da una referencia pero no su ciudad.',
 };
+
+// --- Canales con el asistente apagado (2026-12-08) -------------------------------------------------
+
+/**
+ * Lo que dice «Disponibilidad del asistente» cuando el interruptor general está encendido pero el asistente está
+ * apagado en algún canal (Integraciones → Canales, `organization_channel_bot_settings`). Sin este aviso la pantalla
+ * decía «Asistente activo» mientras los canales de Metrovalores llevaban 6 días sin pasarle nada (2026-12-02 a
+ * 2026-12-08). `null` si no hay canales apagados.
+ */
+export const describeChannelsWithAssistantOff = (
+    channels: ReadonlyArray<{ name: string; botEnabled: boolean }>,
+): { title: string; detail: string } | null => {
+    const off = channels.filter((channel) => !channel.botEnabled).map((channel) => channel.name.trim() || 'Sin nombre');
+    if (!off.length) return null;
+    const total = channels.length;
+    const title = off.length === total
+        ? 'El asistente está apagado en todos tus canales'
+        : off.length === 1
+            ? 'El asistente está apagado en 1 canal'
+            : `El asistente está apagado en ${off.length} de ${total} canales`;
+    const names = off.length === 1 ? `«${off[0]}»` : `${off.slice(0, -1).map((name) => `«${name}»`).join(', ')} y «${off.at(-1)}»`;
+    return {
+        title,
+        detail: `En ${names} no responde aunque aquí diga «Asistente activo»: esos mensajes los atiende tu equipo. Se enciende en Integraciones → Canales.`,
+    };
+};

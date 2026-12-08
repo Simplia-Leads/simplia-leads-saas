@@ -19,6 +19,7 @@ import { getIntegrationsStatus } from '@/infrastructure/supabase/OrganizationInt
 import { PlanLockedOverlay } from '@/shared/ui/PlanLockedOverlay';
 import { PageHeader } from '@/shared/ui/brand';
 import { OpenAiBotKeyCard } from '@/shared/ui/integrations/OpenAiBotKeyCard';
+import { ChannelsAssistantOffNotice } from './ChannelsAssistantOffNotice';
 import {
     BLOCK_CHANGE_LABELS,
     canRollbackToVersion,
@@ -347,6 +348,8 @@ export const SalesAssistantPage = () => {
                         </div>
                     </CardContent>
                 </Card>
+
+                <ChannelsAssistantOffNotice botEnabled={settings.botEnabled} />
 
                 <ServiceHoursForm
                     botEnabled={settings.botEnabled}
