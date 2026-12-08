@@ -4783,6 +4783,50 @@ export type Database = {
           },
         ]
       }
+      billing_appointment_decisions: {
+        Row: {
+          appointment_id: string
+          booked_at: string
+          chatwoot_conversation_id: number
+          decided_at: string
+          decision: string
+          evidence: Json
+          organization_id: string
+          related_appointment_id: string | null
+          related_billing_id: number | null
+        }
+        Insert: {
+          appointment_id: string
+          booked_at: string
+          chatwoot_conversation_id: number
+          decided_at?: string
+          decision: string
+          evidence?: Json
+          organization_id: string
+          related_appointment_id?: string | null
+          related_billing_id?: number | null
+        }
+        Update: {
+          appointment_id?: string
+          booked_at?: string
+          chatwoot_conversation_id?: number
+          decided_at?: string
+          decision?: string
+          evidence?: Json
+          organization_id?: string
+          related_appointment_id?: string | null
+          related_billing_id?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_appointment_decisions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       billing_charge_attempts: {
         Row: {
           attempt_number: number
@@ -5315,9 +5359,11 @@ export type Database = {
       }
       billing_qualified_leads: {
         Row: {
+          appointment_id: string | null
           chatwoot_account_id: number
           chatwoot_conversation_id: number
           created_at: string
+          evidence: Json
           first_qualified_at: string
           id: number
           organization_id: string
@@ -5325,9 +5371,11 @@ export type Database = {
           rule_source: string
         }
         Insert: {
+          appointment_id?: string | null
           chatwoot_account_id: number
           chatwoot_conversation_id: number
           created_at?: string
+          evidence?: Json
           first_qualified_at: string
           id?: never
           organization_id: string
@@ -5335,9 +5383,11 @@ export type Database = {
           rule_source?: string
         }
         Update: {
+          appointment_id?: string | null
           chatwoot_account_id?: number
           chatwoot_conversation_id?: number
           created_at?: string
+          evidence?: Json
           first_qualified_at?: string
           id?: never
           organization_id?: string
@@ -10536,38 +10586,6 @@ export type Database = {
           },
         ]
       }
-      qualification_billing_cutovers: {
-        Row: {
-          effective_at: string
-          notes: string | null
-          organization_id: string
-          reviewed_at: string
-          reviewed_by: string | null
-        }
-        Insert: {
-          effective_at: string
-          notes?: string | null
-          organization_id: string
-          reviewed_at?: string
-          reviewed_by?: string | null
-        }
-        Update: {
-          effective_at?: string
-          notes?: string | null
-          organization_id?: string
-          reviewed_at?: string
-          reviewed_by?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "qualification_billing_cutovers_organization_id_fkey"
-            columns: ["organization_id"]
-            isOneToOne: true
-            referencedRelation: "organizations"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       qualification_billing_events: {
         Row: {
           actor_id: string | null
@@ -10754,45 +10772,6 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      qualification_human_reasons: {
-        Row: {
-          actor_id: string
-          created_at: string
-          organization_id: string
-          reason: string
-          request_id: string
-        }
-        Insert: {
-          actor_id: string
-          created_at?: string
-          organization_id: string
-          reason: string
-          request_id: string
-        }
-        Update: {
-          actor_id?: string
-          created_at?: string
-          organization_id?: string
-          reason?: string
-          request_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "qualification_human_reasons_organization_id_fkey"
-            columns: ["organization_id"]
-            isOneToOne: false
-            referencedRelation: "organizations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "qualification_human_reasons_request_id_fkey"
-            columns: ["request_id"]
-            isOneToOne: true
-            referencedRelation: "qualification_requests"
             referencedColumns: ["id"]
           },
         ]
@@ -12280,6 +12259,7 @@ export type Database = {
         Args: { p_billing_period_id: string; p_now?: string }
         Returns: boolean
       }
+      billing_safe_timezone: { Args: { p_timezone: string }; Returns: string }
       bre_archive_catalog_job: {
         Args: { message_id: number }
         Returns: boolean
@@ -13133,6 +13113,29 @@ export type Database = {
           status: string
         }[]
       }
+      qualified_leads_evidence: {
+        Args: { p_from: string; p_organization_id: string; p_to: string }
+        Returns: {
+          agency: string
+          appointment_date: string
+          appointment_id: string
+          appointment_status: string
+          appointment_time: string
+          appointment_timezone: string
+          billed: boolean
+          conversation_id: number
+          decision: string
+          label_timeline: Json
+          lead_name: string
+          legacy_reason: string
+          message_at: string
+          message_content: string
+          product: string
+          qualified_at: string
+          related_appointment_id: string
+          rule_source: string
+        }[]
+      }
       qualified_leads_rule_breakdown: {
         Args: { p_from: string; p_organization_id: string; p_to: string }
         Returns: {
@@ -13156,14 +13159,6 @@ export type Database = {
           p_success: boolean
         }
         Returns: undefined
-      }
-      record_human_qualification: {
-        Args: { p_actor_id: string; p_reason: string; p_request_id: string }
-        Returns: Json
-      }
-      record_qualification_billing_event: {
-        Args: { p_actor_id?: string; p_cause: string; p_request_id: string }
-        Returns: Json
       }
       record_qualification_field_turn: {
         Args: {
