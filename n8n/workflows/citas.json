@@ -11165,21 +11165,21 @@
       "id": "d2258011-7691-4b9f-8792-72700385879b",
       "name": "Label \"desinteesado\"",
       "parameters": {
+        "method": "POST",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api",
+        "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
-              "name": "api_access_token",
-              "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+              "name": "x-bot-runtime-secret",
+              "value": "={{ $('Variables').first().json.bot_runtime_secret }}"
             }
           ]
         },
-        "jsonBody": "={{ JSON.stringify({ labels: (((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).length ? $('Webhook').first().json.body.conversation.labels : ['solicita_informacion'] }) }}",
-        "method": "POST",
-        "options": {},
         "sendBody": true,
-        "sendHeaders": true,
         "specifyBody": "json",
-        "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id}}/labels"
+        "jsonBody": "={{ /* ONE_LABEL_2026_12_08 */ JSON.stringify({ action: 'apply_bot_labels', organizationId: $('Variables').first().json.organization_id, projectId: $('Variables').first().json.project_id, conversationId: String($('Variables').first().json.conversation_id), intent: { kind: 'turn', stage: 'solicita_informacion' } }) }}",
+        "options": {}
       },
       "position": [
         4720,
@@ -11372,21 +11372,21 @@
       "id": "7a41fc66-0f36-47ae-b1d5-383263aeceee",
       "name": "label lead",
       "parameters": {
+        "method": "POST",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api",
+        "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
-              "name": "api_access_token",
-              "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+              "name": "x-bot-runtime-secret",
+              "value": "={{ $('Variables').first().json.bot_runtime_secret }}"
             }
           ]
         },
-        "jsonBody": "={{ (function () {\n  if (Array.isArray($json.labels_override) && $json.labels_override.length) {\n    return JSON.stringify({ labels: $json.labels_override });\n  }\n  var stage = $json.pipeline_stage;\n  var necesitaInteresado = stage === 'tiene_dudas' || stage === 'cita_agendada';\n  var labels = necesitaInteresado ? [stage, 'interesado'] : [stage];\n  return JSON.stringify({ labels: labels });\n})() }}",
-        "method": "POST",
-        "options": {},
         "sendBody": true,
-        "sendHeaders": true,
         "specifyBody": "json",
-        "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id}}/labels"
+        "jsonBody": "={{ /* ONE_LABEL_2026_12_08 */ JSON.stringify({ action: 'apply_bot_labels', organizationId: $('Variables').first().json.organization_id, projectId: $('Variables').first().json.project_id, conversationId: String($('Variables').first().json.conversation_id), intent: ($json.label_intent || { kind: 'ensure' }) }) }}",
+        "options": {}
       },
       "position": [
         10768,
@@ -11555,7 +11555,7 @@
       "id": "260e17d2-4e98-4d0c-8c22-907c38b1dd30",
       "name": "PIPELINE_STAGE_MATCHER",
       "parameters": {
-        "jsCode": "const matcherCode = $('Bring BRE bot version').first().json.matcher_code;\n\n// Ejecuta el código que viene desde Supabase / Postgres\nconst fn = new Function(\n  '$input',\n  '$json',\n  '$',\n  'items',\n  matcherCode\n);\n\nconst result = fn($input, $json, $, items);\n\n// n8n necesita que siempre se retorne un array de objetos\nconst matched = Array.isArray(result) ? result : [{ json: result }];\n\n// ---- Etiquetas coherentes para TODOS los negocios (2026-10-13/14) ----------\n// - pipeline_stage = la etapa de ESTE turno: la del motor de calificación si\n//   está en enforce, si no la del matcher. Nunca \"cita_agendada\": \"¿coordinamos\n//   una reunión?\" la activaba sin reserva. Esa etiqueta solo la ponen los nodos\n//   que corren DESPUÉS de una reserva real (su rama corre después de esta en\n//   executionOrder v1, así que siempre ganan el turno).\n// - labels_override = lo que escribe \"label lead\": la etapa nunca retrocede\n//   (bienvenida < solicita_informacion < interesado < tiene_dudas < cita_agendada;\n//   desinteresado reemplaza hasta interesado y cede ante interesado o más) y se\n//   conservan las etiquetas que puso un humano.\nlet runtime = {};\ntry { runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json || {}; } catch (e) { runtime = {}; }\nconst enforce = runtime.stage === 'enforce';\n\nconst RANK = { bienvenida: 1, solicita_informacion: 2, desinteresado: 2, interesado: 3, tiene_dudas: 4, cita_agendada: 5 };\nconst HUMAN_LABELS = ['seguimiento_humano', 'cita_agendada_humano', 'venta_exitosa'];\nlet current = [];\ntry {\n  const labels = $('Webhook').first().json.body?.conversation?.labels;\n  current = Array.isArray(labels) ? labels.map(String) : [];\n} catch (e) { current = []; }\n\nconst action = String(runtime.action || '');\nconst status = String(runtime.status || '');\nlet runtimeStage = 'solicita_informacion';\nif (status === 'handoff' || ['handoff', 'handoff_pending', 'handoff_configuration'].includes(action)) runtimeStage = 'tiene_dudas';\n// CONVERSATION_MAP_2026_11_05: el cliente dijo que no le interesa. Si vuelve y califica, la etiqueta avanza como siempre.\nelse if (status === 'disqualified' || action === 'disqualified' || action === 'declined_interest') runtimeStage = 'desinteresado';\nelse if (['welcome', 'welcome_field', 'welcome_repeat', 'welcome_answer'].includes(action)) runtimeStage = 'bienvenida';\n// HANDOFF_AFTER_DATA_2026_11_18: datos antes de pasar al equipo por una opción configurada; no es SQL salvo que pida una persona.\nelse if (runtime.handoffAfterData === true) runtimeStage = 'tiene_dudas';\nelse if (action === 'ready_to_book' || status === 'qualified' || status === 'bypass') runtimeStage = 'interesado';\n\nconst resolveStage = (top, next) => {\n  if (!top) return next;\n  if (next === 'desinteresado') return RANK[top] >= 4 ? top : 'desinteresado';\n  if (top === 'desinteresado') return RANK[next] >= 3 ? next : top;\n  return RANK[next] >= RANK[top] ? next : top;\n};\n\nreturn matched.map((item) => {\n  const matcherStage = item.json && item.json.pipeline_stage;\n  let turnStage = enforce ? runtimeStage\n    : (!enforce && ['welcome', 'welcome_answer'].includes(action)) ? 'bienvenida'\n    : RANK[matcherStage] ? matcherStage : 'solicita_informacion';\n  if (turnStage === 'cita_agendada') turnStage = 'interesado';\n  const currentTop = current.filter((label) => RANK[label]).sort((a, b) => RANK[b] - RANK[a])[0] || null;\n  const labelStage = resolveStage(currentTop, turnStage);\n  const labels = [labelStage];\n  // HANDOFF_SQL_2026_10_19: a handoff (tiene_dudas) is SQL — \"interesado\", which bills —\n  // only if the visitor asked for a person or had already qualified. Handoffs after\n  // senseless or confused answers are not (DEFINICION_OPERATIVA_SQL_v1.0.md;\n  // live QA 2026-10-16, conversation 71 got \"interesado\" after two random answers).\n  const qualifiedBefore = current.includes('interesado') || current.includes('cita_agendada');\n  const askedForPerson = runtime.handoffReason === 'human_request' || action === 'handoff_pending';\n  if (labelStage === 'cita_agendada'\n    || (labelStage === 'tiene_dudas' && (!enforce || qualifiedBefore || askedForPerson || turnStage === 'interesado'))) {\n    labels.push('interesado');\n  }\n  for (const label of current) if (HUMAN_LABELS.includes(label) && !labels.includes(label)) labels.push(label);\n  return { ...item, json: { ...item.json, pipeline_stage: turnStage, matcher_stage: matcherStage || null,\n    runtime_override: enforce, labels_override: labels } };\n});"
+        "jsCode": "const matcherCode = $('Bring BRE bot version').first().json.matcher_code;\n\n// Ejecuta el código que viene desde Supabase / Postgres\nconst fn = new Function(\n  '$input',\n  '$json',\n  '$',\n  'items',\n  matcherCode\n);\n\nconst result = fn($input, $json, $, items);\n\n// n8n necesita que siempre se retorne un array de objetos\nconst matched = Array.isArray(result) ? result : [{ json: result }];\n\nlet runtime = {};\ntry { runtime = $('QUALIFICATION_RUNTIME_ADVANCE').first().json || {}; } catch (e) { runtime = {}; }\nconst enforce = runtime.stage === 'enforce';\n\n// ONE_LABEL_2026_12_08: una sola etiqueta por conversación (docs/operacion/BANDEJAS_Y_APROBACIONES.md). Este nodo ya no arma\n// la lista de etiquetas: dice QUÉ pasó en el turno (label_intent) y qualification-runtime-api (apply_bot_labels)\n// decide la etiqueta con las etiquetas y en_historial VIVOS (_shared/label-policy.ts), así que no pisa lo que una\n// persona cambió mientras el asistente esperaba. pipeline_stage sigue siendo la etapa del turno: la leen\n// n8n_chat_histories (seguimiento automático), have doubts?, TEAM_HANDOFF_GUARD y la auditoría.\nconst LADDER = ['bienvenida', 'solicita_informacion', 'desinteresado', 'interesado'];\nconst REASONS = ['human_request', 'model_promised', 'configured_option', 'no_match'];\nlet current = [];\ntry {\n  const labels = $('Webhook').first().json.body?.conversation?.labels;\n  current = Array.isArray(labels) ? labels.map(String) : [];\n} catch (e) { current = []; }\n\nconst action = String(runtime.action || '');\nconst status = String(runtime.status || '');\nconst handoffReason = REASONS.includes(runtime.handoffReason) ? runtime.handoffReason : null;\n// Lo pidió el cliente → tiene_dudas; lo decidió el árbol del negocio → gestion_humana.\nconst handoffLabel = (reason) => (reason === 'configured_option' || reason === 'no_match') ? 'gestion_humana' : 'tiene_dudas';\nlet runtimeIntent = { kind: 'turn', stage: 'solicita_informacion' };\n// Solo el turno en que el motor deriva. Después la solicitud sigue en «handoff» mientras el asistente responde,\n// y un administrador pudo mandar el lead al Listado: esos turnos no lo devuelven a la bandeja.\nif (action === 'handoff') runtimeIntent = { kind: 'handoff', reason: handoffReason };\nelse if (status === 'handoff' || action === 'handoff_pending') runtimeIntent = { kind: 'ensure' };\n// CONVERSATION_MAP_2026_11_05: el cliente dijo que no le interesa. Si vuelve y califica, la etiqueta avanza como siempre.\nelse if (status === 'disqualified' || action === 'disqualified' || action === 'declined_interest') runtimeIntent = { kind: 'turn', stage: 'desinteresado' };\nelse if (['welcome', 'welcome_field', 'welcome_repeat', 'welcome_answer'].includes(action)) runtimeIntent = { kind: 'turn', stage: 'bienvenida' };\n// HANDOFF_AFTER_DATA_2026_11_18: pide los datos antes de pasar al equipo; deriva cuando estén completos.\nelse if (runtime.handoffAfterData === true) runtimeIntent = { kind: 'turn', stage: 'solicita_informacion' };\nelse if (action === 'ready_to_book' || status === 'qualified' || status === 'bypass') runtimeIntent = { kind: 'turn', stage: 'interesado' };\n\nconst stageOf = (intent) => intent.kind === 'turn' ? intent.stage\n  : intent.kind === 'handoff' ? handoffLabel(intent.reason)\n  : (current.includes('gestion_humana') ? 'gestion_humana' : 'tiene_dudas');\n\nreturn matched.map((item) => {\n  const matcherStage = item.json && item.json.pipeline_stage;\n  // Nunca \"cita_agendada\" en un turno: \"¿coordinamos una reunión?\" la activaba sin reserva. Esa etiqueta solo la\n  // ponen los nodos que corren DESPUÉS de una reserva real.\n  const intent = enforce ? runtimeIntent\n    : ['welcome', 'welcome_answer'].includes(action) ? { kind: 'turn', stage: 'bienvenida' }\n    : matcherStage === 'tiene_dudas' ? { kind: 'handoff', reason: 'human_request' }\n    : { kind: 'turn', stage: LADDER.includes(matcherStage) ? matcherStage : (matcherStage === 'cita_agendada' ? 'interesado' : 'solicita_informacion') };\n  return { ...item, json: { ...item.json, pipeline_stage: stageOf(intent), matcher_stage: matcherStage || null,\n    runtime_override: enforce, label_intent: intent } };\n});"
       },
       "position": [
         10208,
@@ -11597,21 +11597,21 @@
       "id": "62e6de5e-ae89-4680-8687-5aa5184c2b0a",
       "name": "Label \"desinteesado\"1",
       "parameters": {
+        "method": "POST",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api",
+        "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
-              "name": "api_access_token",
-              "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+              "name": "x-bot-runtime-secret",
+              "value": "={{ $('Variables').first().json.bot_runtime_secret }}"
             }
           ]
         },
-        "jsonBody": "={{ JSON.stringify({ labels: (((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).length ? $('Webhook').first().json.body.conversation.labels : ['solicita_informacion'] }) }}",
-        "method": "POST",
-        "options": {},
         "sendBody": true,
-        "sendHeaders": true,
         "specifyBody": "json",
-        "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id}}/labels"
+        "jsonBody": "={{ /* ONE_LABEL_2026_12_08 */ JSON.stringify({ action: 'apply_bot_labels', organizationId: $('Variables').first().json.organization_id, projectId: $('Variables').first().json.project_id, conversationId: String($('Variables').first().json.conversation_id), intent: { kind: 'turn', stage: 'solicita_informacion' } }) }}",
+        "options": {}
       },
       "position": [
         7248,
@@ -11892,21 +11892,21 @@
       "id": "258362ed-1cb6-476b-8873-b84777360ff8",
       "name": "label \"Cita Agendada\"1",
       "parameters": {
+        "method": "POST",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api",
+        "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
-              "name": "api_access_token",
-              "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+              "name": "x-bot-runtime-secret",
+              "value": "={{ $('Variables').first().json.bot_runtime_secret }}"
             }
           ]
         },
-        "jsonBody": "={{ JSON.stringify({ labels: [\"cita_agendada\",\"interesado\"].concat((((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).filter(function (label) { return ['seguimiento_humano', 'cita_agendada_humano', 'venta_exitosa'].indexOf(label) !== -1; })) }) }}",
-        "method": "POST",
-        "options": {},
         "sendBody": true,
-        "sendHeaders": true,
         "specifyBody": "json",
-        "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id}}/labels"
+        "jsonBody": "={{ /* ONE_LABEL_2026_12_08 */ JSON.stringify({ action: 'apply_bot_labels', organizationId: $('Variables').first().json.organization_id, projectId: $('Variables').first().json.project_id, conversationId: String($('Variables').first().json.conversation_id), intent: { kind: 'booked' } }) }}",
+        "options": {}
       },
       "position": [
         11440,
@@ -11974,21 +11974,21 @@
       "id": "451a303d-be16-4a90-9d39-7551807aa4dc",
       "name": "label \"CITA AGENDADA\"",
       "parameters": {
+        "method": "POST",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api",
+        "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
-              "name": "api_access_token",
-              "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+              "name": "x-bot-runtime-secret",
+              "value": "={{ $('Variables').first().json.bot_runtime_secret }}"
             }
           ]
         },
-        "jsonBody": "={{ JSON.stringify({ labels: [\"cita_agendada\",\"interesado\"].concat((((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).filter(function (label) { return ['seguimiento_humano', 'cita_agendada_humano', 'venta_exitosa'].indexOf(label) !== -1; })) }) }}",
-        "method": "POST",
-        "options": {},
         "sendBody": true,
-        "sendHeaders": true,
         "specifyBody": "json",
-        "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id}}/labels"
+        "jsonBody": "={{ /* ONE_LABEL_2026_12_08 */ JSON.stringify({ action: 'apply_bot_labels', organizationId: $('Variables').first().json.organization_id, projectId: $('Variables').first().json.project_id, conversationId: String($('Variables').first().json.conversation_id), intent: { kind: 'booked' } }) }}",
+        "options": {}
       },
       "position": [
         12384,
@@ -14389,21 +14389,21 @@
       "id": "dd7569c7-76a0-488e-b209-28ac7616bd18",
       "name": "label \"CITA AGENDADA\" prueba",
       "parameters": {
+        "method": "POST",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api",
+        "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
-              "name": "api_access_token",
-              "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+              "name": "x-bot-runtime-secret",
+              "value": "={{ $('Variables').first().json.bot_runtime_secret }}"
             }
           ]
         },
-        "jsonBody": "={{ JSON.stringify({ labels: [\"cita_agendada\",\"interesado\"].concat((((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).filter(function (label) { return ['seguimiento_humano', 'cita_agendada_humano', 'venta_exitosa'].indexOf(label) !== -1; })) }) }}",
-        "method": "POST",
-        "options": {},
         "sendBody": true,
-        "sendHeaders": true,
         "specifyBody": "json",
-        "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id}}/labels"
+        "jsonBody": "={{ /* ONE_LABEL_2026_12_08 */ JSON.stringify({ action: 'apply_bot_labels', organizationId: $('Variables').first().json.organization_id, projectId: $('Variables').first().json.project_id, conversationId: String($('Variables').first().json.conversation_id), intent: { kind: 'booked' } }) }}",
+        "options": {}
       },
       "position": [
         12384,
@@ -14418,21 +14418,21 @@
       "id": "f084b90f-ab5f-4445-a718-8d4887f940d8",
       "name": "label 'solicita_informacion'",
       "parameters": {
+        "method": "POST",
+        "url": "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api",
+        "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
-              "name": "api_access_token",
-              "value": "={{ $('Variables').first().json.chatwoot_api_token }}"
+              "name": "x-bot-runtime-secret",
+              "value": "={{ $('Variables').first().json.bot_runtime_secret }}"
             }
           ]
         },
-        "jsonBody": "={{ /* CANCEL_KEEPS_INTERESADO */ JSON.stringify({ labels: [ ((((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).some(function (label) { return ['interesado', 'cita_agendada', 'tiene_dudas'].indexOf(label) !== -1; }) ? 'interesado' : 'solicita_informacion') ].concat((((($('Webhook').first().json.body || {}).conversation || {}).labels) || []).filter(function (label) { return ['seguimiento_humano', 'cita_agendada_humano', 'venta_exitosa'].indexOf(label) !== -1; })) }) }}",
-        "method": "POST",
-        "options": {},
         "sendBody": true,
-        "sendHeaders": true,
         "specifyBody": "json",
-        "url": "={{ $('Variables').first().json.url_chatwoot }}conversations/{{ $('Variables').first().json.conversation_id}}/labels"
+        "jsonBody": "={{ /* ONE_LABEL_2026_12_08 */ JSON.stringify({ action: 'apply_bot_labels', organizationId: $('Variables').first().json.organization_id, projectId: $('Variables').first().json.project_id, conversationId: String($('Variables').first().json.conversation_id), intent: { kind: 'cancelled' } }) }}",
+        "options": {}
       },
       "position": [
         12384,

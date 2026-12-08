@@ -64,22 +64,25 @@ for (const flow of ["citas", "reuniones"]) {
         assert.equal(JSON.stringify(patchWorkflow(structuredClone(workflow))), JSON.stringify(workflow));
     });
 
-    test(`${flow}: la etapa de datos y la derivación quedan en tiene_dudas, sin interesado (no se cobra)`, async () => {
+    // Una sola etiqueta (ONE_LABEL_2026_12_08): mientras pide los datos todavía no derivó; al derivar, la opción
+    // del árbol deja gestion_humana y pedir una persona deja tiene_dudas. Ninguna cobra (SQL v2 cobra reservas).
+    test(`${flow}: la etapa de datos no deriva todavía y la derivación queda en gestion_humana`, async () => {
+        const { decideBotLabels } = jiti("../../supabase/functions/_shared/label-policy.ts");
         const run = (runtime, labels) => new AsyncFunction("$input", "$json", "$", "items", node("PIPELINE_STAGE_MATCHER"))(
             {}, {}, lookup({
                 "Bring BRE bot version": { matcher_code: "return { pipeline_stage: 'solicita_informacion', matched_template: null };" },
                 QUALIFICATION_RUNTIME_ADVANCE: runtime,
                 Webhook: { body: { conversation: { labels } } },
             }), [],
-        ).then((items) => items[0].json);
-        const data = await run({ stage: "enforce", action: "ask_field", status: "qualified", handoffAfterData: true }, ["solicita_informacion"]);
-        assert.deepEqual(data.labels_override, ["tiene_dudas"]);
-        const handoff = await run({ stage: "enforce", action: "handoff", status: "handoff", handoffReason: "configured_option", handoffAfterData: true }, ["tiene_dudas"]);
-        assert.deepEqual(handoff.labels_override, ["tiene_dudas"]);
-        const person = await run({ stage: "enforce", action: "handoff", status: "handoff", handoffReason: "human_request" }, ["tiene_dudas"]);
-        assert.deepEqual(person.labels_override, ["tiene_dudas", "interesado"], "pedir una persona sí es SQL");
-        const normal = await run({ stage: "enforce", action: "ask_field", status: "qualified" }, ["solicita_informacion"]);
-        assert.deepEqual(normal.labels_override, ["interesado"], "la etapa de datos de siempre no cambia");
+        ).then((items) => decideBotLabels({ current: labels, intent: items[0].json.label_intent }).labels);
+        assert.deepEqual(await run({ stage: "enforce", action: "ask_field", status: "qualified", handoffAfterData: true }, ["solicita_informacion"]),
+            ["solicita_informacion"], "pidiendo los datos: sigue en el Listado");
+        assert.deepEqual(await run({ stage: "enforce", action: "handoff", status: "handoff", handoffReason: "configured_option", handoffAfterData: true },
+            ["solicita_informacion"]), ["gestion_humana"]);
+        assert.deepEqual(await run({ stage: "enforce", action: "handoff", status: "handoff", handoffReason: "human_request" }, ["solicita_informacion"]),
+            ["tiene_dudas"], "pedir una persona");
+        assert.deepEqual(await run({ stage: "enforce", action: "ask_field", status: "qualified" }, ["solicita_informacion"]),
+            ["interesado"], "la etapa de datos de siempre no cambia");
     });
 
     test(`${flow}: la transición no promete una cita o reunión`, async () => {

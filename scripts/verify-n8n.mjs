@@ -701,17 +701,24 @@ const REGLAS = [
         detalle: (w) => nodosCodeRotos(w).map(({ nombre, error }) => `${nombre}: ${error}`).join(" | "),
     },
     {
-        id: "§41 interesado tambien se aplica por dudas y como red de seguridad al confirmar",
+        id: "§83 una sola etiqueta: los nodos mandan una intención a apply_bot_labels, nunca una lista",
         ambos: true,
-        porque: "DEFINICION_OPERATIVA_SQL_v2.0.md pide que PLANTILLA_CLIENTE_TIENE_DUDAS y la confirmacion de cita/reunion tambien dejen aplicada 'interesado'. Chatwoot reemplaza el set completo de labels y nunca lo mezcla (verificado en vivo 2026-08-25: ningun nodo lee las labels actuales antes de escribir), asi que el ajuste vive en los nodos que escriben las labels, no en PIPELINE_STAGE_MATCHER.",
+        porque: "2026-12-08 (docs/operacion/BANDEJAS_Y_APROBACIONES.md): una sola etiqueta por conversación. n8n armaba la lista con las etiquetas del webhook y escribía ~90 s después: sumaba 'interesado' a cita_agendada y tiene_dudas (73 conversaciones con dos etiquetas) y podía pisar lo que una persona acababa de cambiar. Ahora qualification-runtime-api (apply_bot_labels) decide con las etiquetas y en_historial vivos (_shared/label-policy.ts). Un nodo que vuelva a escribir /labels directo rompe las bandejas en silencio.",
         check: (w) => {
-            const labelLead = nodo(w, "label lead").parameters.jsonBody ?? "";
-            const cita1 = nodo(w, 'label "Cita Agendada"1').parameters.jsonBody ?? "";
-            const cita2 = nodo(w, 'label "CITA AGENDADA"').parameters.jsonBody ?? "";
-            return /tiene_dudas/.test(labelLead) && /interesado/.test(labelLead)
-                && /"cita_agendada",\s?"interesado"/.test(cita1)
-                && /"cita_agendada",\s?"interesado"/.test(cita2);
+            const direct = w.nodes.filter((node) => /\/labels\s*$/.test(String(node.parameters?.url ?? "")));
+            const body = (name) => String(nodo(w, name)?.parameters?.jsonBody ?? "");
+            const viaRuntime = (name) => /functions\/v1\/qualification-runtime-api$/.test(String(nodo(w, name)?.parameters?.url ?? ""))
+                && /action: 'apply_bot_labels'/.test(body(name)) && !/interesado/.test(body(name));
+            const matcher = nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "";
+            return direct.length === 0
+                && /ONE_LABEL_2026_12_08/.test(matcher) && !/labels_override/.test(matcher) && /label_intent: intent/.test(matcher)
+                && viaRuntime("label lead") && /\$json\.label_intent/.test(body("label lead"))
+                && ['label "Cita Agendada"1', 'label "CITA AGENDADA"', 'label "CITA AGENDADA" prueba']
+                    .every((name) => viaRuntime(name) && /intent: \{ kind: 'booked' \}/.test(body(name)))
+                && viaRuntime("label 'solicita_informacion'") && /intent: \{ kind: 'cancelled' \}/.test(body("label 'solicita_informacion'"))
+                && viaRuntime('Label "desinteesado"') && viaRuntime('Label "desinteesado"1');
         },
+        detalle: (w) => w.nodes.filter((node) => /\/labels\s*$/.test(String(node.parameters?.url ?? ""))).map((node) => node.name).join(" | "),
     },
     {
         id: "§42 auditoria de clasificacion SQL y estado de agendamiento",
@@ -785,7 +792,7 @@ const REGLAS = [
                 && /RUNTIME_TREE_BOUNDARY_2026_10_23/.test(build)
                 && /sanitizeIdentity/.test(parse)
                 && !/asistente virtual de/.test(reply) && /Soy el asistente de/.test(reply)
-                && /runtime_override: enforce/.test(matcher) && /labels_override/.test(nodo(w, "label lead").parameters.jsonBody ?? "")
+                && /runtime_override: enforce/.test(matcher) && /label_intent/.test(nodo(w, "label lead").parameters.jsonBody ?? "")
                 && /runtime_override/.test(doubts)
                 && /firstContact: !priorAssistant/.test(nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "");
         },
@@ -793,7 +800,7 @@ const REGLAS = [
     {
         id: "§59 bienvenida del negocio y etiquetas coherentes para todos los negocios",
         ambos: true,
-        porque: "2026-10-14: la bienvenida determinista y las etiquetas por estado solo cubrían a los negocios con el motor en enforce. Ahora el primer mensaje de CUALQUIER negocio recibe su propia PLANTILLA_BIENVENIDA (leída del prompt publicado); cita_agendada solo la ponen los nodos que corren tras una reserva real (incluida la de prueba gratuita, que antes quedaba sin etiqueta); cancelar en citas vuelve a solicita_informacion; enviar una imagen o un enlace ya no etiqueta 'desinteesado' (con errata) borrando todo lo demás.",
+        porque: "2026-10-14: la bienvenida determinista y las etiquetas por estado solo cubrían a los negocios con el motor en enforce. Ahora el primer mensaje de CUALQUIER negocio recibe su propia PLANTILLA_BIENVENIDA (leída del prompt publicado); cita_agendada solo la ponen los nodos que corren tras una reserva real (incluida la de prueba gratuita, que antes quedaba sin etiqueta); cancelar baja la cita (§83); enviar una imagen o un enlace ya no etiqueta 'desinteesado' (con errata) borrando todo lo demás.",
         check: (w) => {
             const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
             const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
@@ -803,7 +810,7 @@ const REGLAS = [
             // 2026-10-14: la bienvenida ya no va ante cualquier primer mensaje, solo ante una apertura sin tema.
             return /action: kind === 'about' \? 'welcome_answer' : 'welcome'/.test(advance)
                 && /PLANTILLA_BIENVENIDA/.test(reply) && /RENDER_PROMPT_FROM_DB/.test(reply)
-                && /if \(turnStage === 'cita_agendada'\) turnStage = 'interesado';/.test(matcher)
+                && /matcherStage === 'cita_agendada' \? 'interesado'/.test(matcher)
                 && trialTargets.includes('label "CITA AGENDADA" prueba')
                 && cancelTargets.includes("label 'solicita_informacion'")
                 && !/"desinteesado"/.test(nodo(w, 'Label "desinteesado"').parameters.jsonBody ?? "")
@@ -838,7 +845,7 @@ const REGLAS = [
     {
         id: "§61 auditoría del 15-oct: explicar la pregunta, LOPD una vez, agenda con resumen y spam",
         ambos: true,
-        porque: "2026-10-15 (N8N_WORKFLOW.md §61): no entender una pregunta filtro se explica (nunca «Otro» ni derivación); la LOPD sale una sola vez (tras el nombre o antes de la confirmación); antes de pedir datos hay una transición; la agenda muestra horarios legibles, resume y confirma antes de reservar; la confirmación avisa de revisar spam; cancelar conserva interesado.",
+        porque: "2026-10-15 (N8N_WORKFLOW.md §61): no entender una pregunta filtro se explica (nunca «Otro» ni derivación); la LOPD sale una sola vez (tras el nombre o antes de la confirmación); antes de pedir datos hay una transición; la agenda muestra horarios legibles, resume y confirma antes de reservar; la confirmación avisa de revisar spam; cancelar baja la cita del asistente a interesado (apply_bot_labels, §83).",
         check: (w) => {
             const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
             const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
@@ -848,12 +855,11 @@ const REGLAS = [
                 && /BOOKING_CONFIRMATION_2026_10_15/.test(parse) && /No es spam/.test(parse)
                 && /FIELD_ASK_DEDUPE_2026_10_16/.test(parse)
                 && /CANCEL_LIST_2026_10_19/.test(parse)
-                && /HANDOFF_SQL_2026_10_19/.test(nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "")
                 && /CANCEL_YES_2026_10_19/.test(nodo(w, "Which appointment do you want to delete?").parameters.jsCode ?? "")
                 && /SQL_AUDIT_FOLLOWS_LABELS_2026_10_19/.test(String(nodo(w, "log sql classification").parameters.options?.queryReplacement ?? ""))
                 && (!/Plataforma de la reunion/.test(nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? "")
                     || /CONFIRMATION_NOTICES_2026_10_16/.test(nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? ""))
-                && /CANCEL_KEEPS_INTERESADO/.test(String(nodo(w, "label 'solicita_informacion'").parameters.jsonBody ?? ""));
+                && /intent: \{ kind: 'cancelled' \}/.test(String(nodo(w, "label 'solicita_informacion'").parameters.jsonBody ?? ""));
         },
     },
     {

@@ -2,6 +2,7 @@
 // un producto ni un sector. Una regla que se rompe en un negocio que no era el que se estaba
 // arreglando es exactamente lo que este archivo existe para detectar.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import createJiti from 'jiti';
 import { FLOWS, answerStyles, createConversation, enumerateRoutes, expectedStatus, loadFixtures, models } from './simulator.mjs';
@@ -327,6 +328,70 @@ for (const flow of FLOWS) {
             const back = await conversation.send('Quiero agendar una cita');
             assert.equal(conversation.request.status, 'bypass');
             assert.equal(back.action, 'ask_field');
+        });
+    }
+}
+
+// Una sola etiqueta (2026-12-08, N8N_WORKFLOW.md §83). Cada turno del simulador pasa por el código real de
+// PIPELINE_STAGE_MATCHER del flujo versionado y por la política que aplica apply_bot_labels, igual que en
+// producción. Lo que deriva el árbol del negocio queda en gestion_humana; lo que pide el cliente, en tiene_dudas.
+const { decideBotLabels, POLICY_LABELS } = createJiti(import.meta.url)('../../supabase/functions/_shared/label-policy.ts');
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const matcherOf = (flow) => JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url), 'utf8'))
+    .nodes.find((node) => node.name === 'PIPELINE_STAGE_MATCHER').parameters.jsCode;
+const lookup = (values) => (name) => ({ first: () => ({ json: values[name] ?? {} }), all: () => [] });
+
+const withLabels = (conversation, matcher) => {
+    let labels = [];
+    return {
+        labels: () => labels,
+        send: async (message) => {
+            const turn = await conversation.send(message);
+            const [item] = await new AsyncFunction('$input', '$json', '$', 'items', matcher)({}, {}, lookup({
+                'Bring BRE bot version': { matcher_code: "return { pipeline_stage: 'solicita_informacion', matched_template: null };" },
+                QUALIFICATION_RUNTIME_ADVANCE: { ...turn, stage: 'enforce' },
+                Webhook: { body: { conversation: { labels } } },
+            }), []);
+            labels = decideBotLabels({ current: labels, intent: item.json.label_intent }).labels;
+            assert.equal(labels.filter((label) => POLICY_LABELS.includes(label)).length, 1, `«${message}» dejó ${JSON.stringify(labels)}`);
+            return turn;
+        },
+    };
+};
+
+for (const flow of FLOWS) {
+    const matcher = matcherOf(flow);
+    for (const fixture of withTree) {
+        const name = `${flow} · ${fixture.slug}`;
+        const routes = enumerateRoutes(fixture.tree);
+        const optionRootTest = startsOpen(fixture) ? test.skip : test;
+
+        optionRootTest(`${name}: una sola etiqueta en cada turno, y lo que deriva el árbol queda en gestion_humana`, async () => {
+            for (const route of routes) {
+                const routeName = route.steps.map((step) => step.answer?.label ?? FREE_ANSWER).join(' → ');
+                const chat = withLabels(createConversation({ fixture, flow, model: models.unavailable }), matcher);
+                let last = await chat.send(START);
+                for (const step of route.steps) last = await chat.send(step.answer ? answerStyles.label(step.node, step.answer) : FREE_ANSWER);
+                const expected = route.end === 'qualify' ? 'interesado'
+                    : route.end === 'disqualify' ? 'desinteresado'
+                    : last.handoffAfterData && last.action === 'ask_field' ? 'solicita_informacion'
+                    : 'gestion_humana';
+                assert.deepEqual(chat.labels(), [expected], routeName);
+                if (expected !== 'gestion_humana') continue;
+                await chat.send('quiero hablar con una persona');
+                assert.deepEqual(chat.labels(), ['gestion_humana'], `${routeName}: ya está con el equipo, la bandeja no cambia`);
+            }
+        });
+
+        optionRootTest(`${name}: pedir una persona después de calificar deja tiene_dudas, sin interesado`, async () => {
+            for (const route of routes.filter((item) => item.end === 'qualify')) {
+                const chat = withLabels(createConversation({ fixture, flow, model: models.unavailable }), matcher);
+                await chat.send(START);
+                for (const step of route.steps) await chat.send(step.answer ? answerStyles.label(step.node, step.answer) : FREE_ANSWER);
+                const person = await chat.send('quiero hablar con una persona');
+                assert.equal(person.handoffReason, 'human_request');
+                assert.deepEqual(chat.labels(), ['tiene_dudas'], route.steps.map((step) => step.answer?.label ?? FREE_ANSWER).join(' → '));
+            }
         });
     }
 }

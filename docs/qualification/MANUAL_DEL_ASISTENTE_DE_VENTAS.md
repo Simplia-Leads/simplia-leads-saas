@@ -299,9 +299,10 @@ su zona horaria.
     Apagar en «Datos generales» un dato que pide alguna salida lo deja solo del equipo. «Obligatorio» sigue
     siendo uno por dato. Cambiar de ruta nunca olvida un dato general (`forgetAbandonedRouteValues` usa la regla
     de ruta, no la de etapa).
-  - **No se cobra como SQL** (decisión del dueño): el runtime no registra `qualified_branch` y n8n etiqueta
-    `tiene_dudas`, no `interesado` (`N8N_WORKFLOW.md` §81). Si en ese tramo pide una persona, la marca se quita
-    y sí es SQL, como siempre. Tampoco se le ofrece «contacto sin agendar»: ya va al equipo.
+  - **Etiqueta** (`N8N_WORKFLOW.md` §81, §83): mientras deja sus datos sigue en `solicita_informacion`; al
+    derivar queda `gestion_humana`. Si en ese tramo pide una persona, la marca se quita y queda `tiene_dudas`.
+    Ninguna se cobra (el SQL es la cita que agenda el asistente). Tampoco se le ofrece «contacto sin agendar»:
+    ya va al equipo.
   - Transición propia: «Perfecto. Para que un asesor de nuestro equipo le contacte, necesito algunos datos.»
   - Código: `terminal`/`transition` en `_shared/qualifying-runtime.ts` (y su espejo), `handoffAfterData` en
     `qualification-runtime-api`, columnas `bre.qualifying_options.collect_data_before_handoff` y
@@ -349,23 +350,24 @@ su zona horaria.
 
 ## 9. Etiquetas
 
-- Avanzan y nunca retroceden: `bienvenida` → `solicita_informacion` → `interesado` →
-  `tiene_dudas` / `cita_agendada`.
+**Una sola etiqueta por conversación** (2026-12-08). La decide el servidor con las etiquetas
+vivas, no n8n: [`BANDEJAS_Y_APROBACIONES.md`](../operacion/BANDEJAS_Y_APROBACIONES.md) §3 y
+`N8N_WORKFLOW.md` §83. Ninguna etiqueta del asistente se cobra: el SQL es la cita que agenda.
+
+- La escalera avanza y nunca retrocede: `bienvenida` → `solicita_informacion` → `interesado`.
+  `fuera_de_horario` está por debajo de todas: cualquier turno la reemplaza.
 - `cita_agendada` solo la ponen los nodos de reserva real (también la reserva de prueba
-  gratuita). Cancelar vuelve a `interesado` si el lead ya calificó, o a
-  `solicita_informacion` si no.
+  gratuita), y reemplaza a la etiqueta anterior. Cancelar vuelve a `interesado` si el lead ya
+  calificó, o a `solicita_informacion` si no.
 - `desinteresado`: si el cliente dice que no le interesa o eligió una opción configurada para
-  descartar. Reemplaza hasta `interesado` y cede ante una persona avisada o una cita. Si vuelve
-  y califica, la etiqueta avanza.
-- Las etiquetas humanas (`seguimiento_humano`, `cita_agendada_humano`, `venta_exitosa`)
-  se conservan.
-- **Derivar no es siempre SQL** (desde el 19-oct, `HANDOFF_SQL_2026_10_19`). Una
-  derivación pone `tiene_dudas`, y solo suma `interesado` (que se factura) si el cliente
-  **pidió** una persona o si ya había calificado. Si se derivó por respuestas sin
-  sentido, por confusión o por una opción que el negocio configuró para derivar, queda
-  solo `tiene_dudas`. Lo exige `docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md`. El motor
-  informa el motivo en `handoffReason`, y el registro `lead_sql_classifications` sigue a
-  la etiqueta.
+  descartar. Reemplaza hasta `interesado`. Si vuelve y califica, la etiqueta avanza.
+- **Derivar:** si el cliente **pidió** una persona (o el asistente se la prometió) → `tiene_dudas`;
+  si lo decidió el árbol (opción que pasa al equipo, «sin respuesta clara») → `gestion_humana`.
+  Ninguna suma `interesado`. El motor informa el motivo en `handoffReason`.
+- `tiene_dudas`, `gestion_humana` y `seguimiento_humano` quedan congeladas: el asistente sigue
+  respondiendo, pero solo una reserva las cambia.
+- Lo que cerró una persona (`cita_agendada_humano`, `venta_exitosa`, `venta_perdida`) y lo que
+  está en el Historial (`en_historial`) no se toca.
 
 ## 10. Identidad, tono y emojis
 

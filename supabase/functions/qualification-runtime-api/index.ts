@@ -7,6 +7,8 @@ import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
 import { accountFailureNoticeDetail, businessOwnedOpenAiFailure } from "../_shared/openai-account-failure.ts";
 import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
+import { applyBotLabels } from "../_shared/bot-labels.ts";
+import { parseLabelIntent } from "../_shared/label-policy.ts";
 import { computeFreeSlots, renderAvailabilityWindow, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, isComplaint, looksLikeInformationRequest,
@@ -223,6 +225,14 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             if (updateError) throw updateError;
             return json({ ok: true, recorded: true });
         }
+        // Una sola etiqueta por conversación (2026-12-08): n8n dice QUÉ pasó en el turno (`intent`) y aquí se
+        // decide la etiqueta con las etiquetas y `en_historial` vivos (_shared/label-policy.ts). Antes de la etapa
+        // del motor: un negocio sin versión publicada también etiqueta.
+        if (action === "apply_bot_labels") {
+            const intent = parseLabelIntent(body?.intent);
+            if (!intent) return json({ error: "Intención de etiqueta inválida." }, 400);
+            return json({ ok: true, ...(await applyBotLabels(db, organizationId, conversationId, intent)) });
+        }
         // El asistente no pudo responder con normalidad (2026-11-05): de aquí salen el aviso en la app y el motivo en
         // «Leads para atender». Va antes de la etapa del motor: también aplica a un negocio sin versión publicada.
         if (action === "record_assistant_incident") {
@@ -230,6 +240,13 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             if (!["model_failed", "audio_failed", "out_of_hours"].includes(kind)) return json({ error: "Tipo inválido." }, 400);
             // Un solo aviso de horario por conversación, aunque escriba varios mensajes seguidos.
             if (kind === "out_of_hours") {
+                // Decisión P-3 (2026-12-08): queda en el Listado con `fuera_de_horario` para que alguien lo tome;
+                // la reemplaza la etiqueta del asistente cuando vuelve a responder. Idempotente; nunca bloquea el aviso.
+                try {
+                    await applyBotLabels(db, organizationId, conversationId, { kind: "out_of_hours" });
+                } catch (labelError) {
+                    console.warn("fuera_de_horario", labelError instanceof Error ? labelError.message : labelError);
+                }
                 const { data: recent, error: recentError } = await db.from("assistant_incidents").select("id")
                     .eq("organization_id", organizationId).eq("conversation_id", conversationId).eq("kind", kind)
                     .gte("created_at", new Date(Date.now() - 12 * 3_600_000).toISOString()).limit(1);

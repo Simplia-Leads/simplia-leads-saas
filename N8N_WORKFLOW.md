@@ -555,15 +555,9 @@ El lead se reparte a su asesor antes de confirmar, así que `producto` no puede 
 
 ---
 
-## §41 — Etiquetas: `interesado` y red de seguridad
+## §41 — Etiquetas: ver §83
 
-Cada `POST .../labels` **reemplaza** el set completo. Por eso, si hacen falta dos etiquetas, van en la misma escritura.
-
-- `label "Cita Agendada"1` y `label "CITA AGENDADA"` escriben `["cita_agendada", "interesado"]`.
-- `PIPELINE_STAGE_MATCHER` calcula `labels_override` (`HANDOFF_SQL_2026_10_19`) y `label lead` lo escribe cuando existe. Con `tiene_dudas`, `interesado` solo entra si el cliente pidió una persona o ya había calificado: toda otra derivación queda solo en `tiene_dudas`, porque `interesado` se factura. Definición: [`DEFINICION_OPERATIVA_SQL_v2.0.md`](docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md).
-- El clasificador da una sola etapa por turno; las etiquetas se arman después.
-
-**Por qué `cita_agendada` también lleva `interesado` en `label lead` (§49):** una confirmación dispara dos ramas en la misma ejecución, y como cada escritura reemplaza, la última borraría el `interesado` de la otra. Así, cualquier orden da el mismo resultado.
+Una sola etiqueta por conversación, y la decide el servidor, no n8n (§83). Cada `POST .../labels` de Chatwoot **reemplaza** el set completo: por eso ningún nodo escribe una lista.
 
 ---
 
@@ -626,7 +620,7 @@ Sin `alwaysOutputData`, una consulta con 0 filas no emite items y todo lo que si
 
 ---
 
-## §49 — Ver §41
+## §49 — Ver §83
 
 ---
 
@@ -694,7 +688,7 @@ Cuatro puntos deben coincidir: la plantilla (`{{ … calendar_provider === 'micr
 
 - **`BOT_BUILD_REQUEST`:** `identityRule`: nunca bot, asistente virtual ni agente, y no afirma ser una persona si se lo preguntan en serio.
 - **`BOT_PARSE_RESPONSE`:** saneador de identidad (no toca «agente de seguros»), retira la oferta final del modelo y las copias de `PLANTILLA_BIENVENIDA_FALTAN_DATOS`.
-- **`PIPELINE_STAGE_MATCHER`:** con `enforce`, la etapa sale del estado del motor y emite `labels_override`. Nunca retrocede y conserva las etiquetas humanas. **Nunca confía en el `cita_agendada` del matcher por frases:** «¿coordinamos una reunión?» lo activaría.
+- **`PIPELINE_STAGE_MATCHER`:** con `enforce`, la etapa sale del estado del motor y emite `label_intent` (§83). **Nunca confía en el `cita_agendada` del matcher por frases:** «¿coordinamos una reunión?» lo activaría; un turno así sube a `interesado`.
 - **`Is there a stored poduct?`:** exige además `cita_agendada` en las etiquetas, porque `producto` se detecta temprano (§40).
 - **`have doubts?`:** falso con `runtime_override`, porque el despachador ya avisa. Desde el 2026-11-30 sus **dos** salidas van a `TEAM_HANDOFF_GUARD` (§82), que decide si hay una promesa sin aviso; el nodo y su condición se quedan igual porque los vigilan `verify:n8n` y `conversationIdentityLabels`.
 
@@ -705,7 +699,7 @@ Cuatro puntos deben coincidir: la plantilla (`{{ … calendar_provider === 'micr
 ## §59 — Bienvenida y etiquetas para todos
 
 - Sin mensaje previo del asistente, una apertura recibe `PLANTILLA_BIENVENIDA` del negocio, leída del prompt renderizado.
-- `Label "desinteesado"` y `Label "desinteesado"1` (imagen, sticker o enlace) conservan las etiquetas actuales: enviar una imagen no es desinterés.
+- `Label "desinteesado"` y `Label "desinteesado"1` (imagen, sticker o enlace) mandan un turno `solicita_informacion`: sin etiqueta queda esa, y con una más alta la escalera la conserva. Enviar una imagen no es desinterés.
 - En el troceador de citas, una pregunta que introduce una lista va antes de ella.
 
 ---
@@ -736,10 +730,10 @@ Pruebas: `emojiAndCachePolicy`, `conversationIdentityLabels`, `agendaSlots`, `qu
 - **`BOT_BUILD_REQUEST` (`SCHEDULING_RULES`):** horarios en vertical y reglas de fecha.
 - **`FIELD_ASK_DEDUPE`:** retira la frase del modelo que pide el dato pendiente.
 - **`CONFIRMATION_NOTICES` (troceador de reuniones):** el recorte conserva solo una lista de líneas. **Toda línea nueva en la confirmación debe entrar en esa lista o se borra sin error.**
-- **`CANCEL_KEEPS_INTERESADO`:** cancelar vuelve a `interesado` si el lead ya había calificado.
+- **Cancelar** (`label 'solicita_informacion'`) manda `{ kind: 'cancelled' }` (§83): baja `cita_agendada` a `interesado`, y el lead vuelve al Listado.
 - **`CANCEL_LIST`:** el listado lo arma el código y debe seguir pasando `EXTRACT_TEMPLATE_LIST_OF_MEETINGS_TO_CANCEL`.
 - **`CANCEL_YES`:** con una sola reserva, «sí» cuenta como «1»; «sí quiero agendar otra» no.
-- **`HANDOFF_SQL`** (§41) y **`SQL_AUDIT_FOLLOWS_LABELS`:** `sql_status` sigue a la etiqueta.
+- **`SQL_AUDIT_FOLLOWS_LABELS`:** `sql_status` sigue a `pipeline_stage`, la etapa del turno (§83).
 
 **Riesgo conocido (B16):** un mensaje que llega después de la espera lanza su propia ejecución y la respuesta puede llegar un turno tarde.
 
@@ -1134,13 +1128,13 @@ Se exportó lo vivo con `n8n_export_workflows.mjs`, que no encontró secretos, y
 
 **El problema de cobro y cómo se resolvió.** El motor pasa por la etapa de datos (`status: qualified`) con la marca `state.handoffAfterData`. `PIPELINE_STAGE_MATCHER` ponía `interesado`, que se cobra, a todo `status === 'qualified'`. Además, la derivación final lo conservaba por `qualifiedBefore`. El dueño decidió que **no se cobra** salvo que el cliente pida una persona:
 - **Runtime:** no registra `qualified_branch` con la marca, y la devuelve como `handoffAfterData` en la respuesta.
-- **n8n:** con esa marca, la etapa del turno es `tiene_dudas`.
+- **n8n:** con esa marca, el turno es `solicita_informacion` mientras deja sus datos; al derivar, `gestion_humana` (§83).
 
 **Qué cambió en n8n** (`scripts/n8n_handoff_after_data_2026-11-18.mjs`, marca `HANDOFF_AFTER_DATA_2026_11_18`, citas y reuniones):
 
 | Nodo | Cambio |
 |---|---|
-| `PIPELINE_STAGE_MATCHER` | `else if (runtime.handoffAfterData === true) runtimeStage = 'tiene_dudas';` antes de la regla que pone `interesado` por `status === 'qualified'` |
+| `PIPELINE_STAGE_MATCHER` | Con `runtime.handoffAfterData === true`, un turno `solicita_informacion`, antes de la regla que pone `interesado` por `status === 'qualified'` (desde §83; antes `tiene_dudas`) |
 | `QUALIFICATION_DIRECT_REPLY` | Con la marca, la transición dice «Para que un asesor de nuestro equipo le contacte…», no «Para coordinar su reunión…» |
 
 **Base de datos** (migración `20261118150000_handoff_after_data.sql`):
@@ -1149,7 +1143,7 @@ Se exportó lo vivo con `n8n_export_workflows.mjs`, que no encontró secretos, y
 
 Pruebas: `tests/features/handoffAfterData.test.mjs` (motor, etiquetas, texto e idempotencia del parche) y la rama de asesoría de PRODESEG en `goldens.test.mjs`.
 
-**Desde el 2026-11-19** la casilla está en cada salida que pasa al equipo, también «Si no responde ninguna opción clara» y la respuesta libre, y cada una elige sus datos (`state.handoffFieldKeys`). n8n no cambió: la salida «sin respuesta clara» que pide datos llega con `handoffAfterData: true` y `handoffReason: no_match`, así que `PIPELINE_STAGE_MATCHER` la etiqueta `tiene_dudas` y el texto de transición es el mismo («Para que un asesor de nuestro equipo le contacte…»).
+**Desde el 2026-11-19** la casilla está en cada salida que pasa al equipo, también «Si no responde ninguna opción clara» y la respuesta libre, y cada una elige sus datos (`state.handoffFieldKeys`). n8n no cambió: la salida «sin respuesta clara» que pide datos llega con `handoffAfterData: true` y `handoffReason: no_match`, así que al derivar queda `gestion_humana` (§83) y el texto de transición es el mismo («Para que un asesor de nuestro equipo le contacte…»).
 
 ---
 
@@ -1168,10 +1162,83 @@ Pruebas: `tests/features/handoffAfterData.test.mjs` (motor, etiquetas, texto e i
 
 **Runtime** (`qualification-runtime-api`): `notify_team` encola en `public.lead_team_notices` sin pasar por la etapa del motor; `record_promised_handoff` (solo en `enforce`) confirma una derivación con motivo `model_promised` por el mismo `commit_qualification_turn` que cualquier otra, con id `<mensaje>#model_promised`; sin solicitud abierta, encola `handoff_no_engine`. `record_assistant_incident` con `model_failed` también encola un aviso (el nodo `ASSISTANT_FAILURE_NOTICE` no cambió).
 
-**Cobro.** `model_promised` no es «pidió una persona»: `HANDOFF_SQL_2026_10_19` y `handoffLabels` solo agregan `interesado` con `human_request` o si ya había calificado. Los avisos de `lead_team_notices` no tocan etiquetas.
+**Etiqueta.** `model_promised` queda en `tiene_dudas`, como `human_request` (§83): la promesa la oyó el cliente. Ninguna derivación cobra (SQL v2). Los avisos de `lead_team_notices` no tocan etiquetas.
 
 **Detector.** El guardia no lee el texto: confía en que el matcher solo devuelve `tiene_dudas` cuando la respuesta coincidió con la plantilla. Una promesa con otras palabras no se detecta (límite conocido).
 
 Pruebas: `tests/features/teamHandoffGuard.test.mjs` (el código real del nodo compilado con `AsyncFunction`: motor apagado, promesa del modelo, ya derivado, respuesta normal, nunca lanza, e inventario versionado sin la cadena vieja) y `tests/features/handoffRecipients.test.mjs`. `verify:n8n` cuenta ahora **4** nodos de correo Gmail/Graph (antes 5, con `Send a message2`).
 
 **Al desplegar (2026-11-30) el despliegue protegido se detuvo, y estaba bien que se detuviera.** Lo vivo tenía, desde el 2026-11-24, un cambio en `payload Meta CAPI` (manda el PSID/IGSID de Messenger e Instagram, tomado del `source_id` del contact_inbox) y en `STICKY META CAPI` que **nunca se exportó al repo**. Se resolvió sin pisarlo: `n8n_export_workflows.mjs` para traer lo vivo, el parche otra vez con `--write-local` encima, y recién entonces `--apply`. Si un parche choca con lo vivo, ese es el camino; forzarlo habría borrado el cambio de Meta en todos los negocios.
+
+---
+
+## §83 — Una sola etiqueta por conversación, y la decide el servidor · 2026-12-08
+
+**Por qué.** n8n armaba la lista de etiquetas con las que traía el webhook y la escribía unos 90 s después. Eso causaba dos problemas:
+- sumaba `interesado` a `cita_agendada` y a `tiene_dudas`: el 2026-12-07 había 73 conversaciones con dos etiquetas;
+- podía pisar lo que una persona cambió en la app durante esa espera.
+
+El dueño decidió **una sola etiqueta por conversación**, con dos etiquetas nuevas: `gestion_humana` y `fuera_de_horario`. Las reglas, las bandejas y quién pone cada etiqueta están en [`docs/operacion/BANDEJAS_Y_APROBACIONES.md`](docs/operacion/BANDEJAS_Y_APROBACIONES.md).
+
+**Qué cambió en n8n** (`scripts/n8n_one_label_2026-12-08.mjs`, marca `ONE_LABEL_2026_12_08`, en citas y reuniones). Los siete nodos que escribían etiquetas ahora mandan **qué pasó** (una intención) a `qualification-runtime-api` con `action: 'apply_bot_labels'` y el encabezado `x-bot-runtime-secret`. Ninguno escribe una lista en Chatwoot.
+
+| Nodo | Intención |
+|---|---|
+| `label lead` | `$json.label_intent`, la que calcula `PIPELINE_STAGE_MATCHER` |
+| `label "Cita Agendada"1`, `label "CITA AGENDADA"`, `label "CITA AGENDADA" prueba` | `{ kind: 'booked' }` |
+| `label 'solicita_informacion'` (cancelar) | `{ kind: 'cancelled' }` |
+| `Label "desinteesado"`, `Label "desinteesado"1` (imagen, sticker o enlace) | `{ kind: 'turn', stage: 'solicita_informacion' }` |
+
+**`PIPELINE_STAGE_MATCHER`** ya no emite `labels_override`, sino `label_intent`. Con el motor (`enforce`), la intención sale así:
+
+| Situación del turno | Intención |
+|---|---|
+| `action === 'handoff'` | `handoff`, con su motivo |
+| `status === 'handoff'` o `action === 'handoff_pending'` | `ensure` |
+| Lead descalificado o que no quiere seguir | turno `desinteresado` |
+| Bienvenida | turno `bienvenida` |
+| `handoffAfterData` | turno `solicita_informacion` |
+| `ready_to_book`, `qualified` o `bypass` | turno `interesado` |
+
+**Solo el turno en que el motor deriva es una derivación.** Después, la solicitud sigue en `handoff` mientras el asistente responde. Si esos turnos se tomaran como derivación, devolverían a «Leads por atender» un lead que un administrador mandó al Listado. Por eso son `ensure`.
+
+Sin el motor:
+- el `tiene_dudas` del matcher pasa a derivación `human_request`;
+- su `cita_agendada` por frases sube solo a `interesado`.
+
+**`pipeline_stage` sigue siendo la etapa del turno**: `tiene_dudas`, `gestion_humana` o una de la escalera. La leen:
+- `n8n_chat_histories`, para el seguimiento automático;
+- `have doubts?`;
+- `TEAM_HANDOFF_GUARD` (§82), que también lee `matcher_stage`;
+- la auditoría `log sql classification`.
+
+**Servidor** (`apply_bot_labels`, se atiende antes de comprobar el rollout):
+- Lee las etiquetas y el atributo de conversación `en_historial` **vivos** de Chatwoot.
+- Decide con `_shared/label-policy.ts`, copia exacta de `src/domain/lead/labelPolicy.ts`.
+- Escribe solo si algo cambia.
+
+La política:
+- **Escalera** (`fuera_de_horario` < `bienvenida` < `solicita_informacion` = `desinteresado` < `interesado`): sube y no baja. `desinteresado` reemplaza hasta `interesado`.
+- **Congeladas** (`tiene_dudas`, `gestion_humana`, `seguimiento_humano`): solo una reserva las cambia. Una derivación saca al lead de `seguimiento_humano`.
+- **Intocables** (`cita_agendada_humano`, `venta_exitosa`, `venta_perdida` y todo `en_historial = true`): ningún escritor automático las toca.
+- **Derivación:** si lo pidió el cliente (`human_request`, `model_promised` o sin motivo) → `tiene_dudas`. Si lo decidió el árbol (`configured_option`, `no_match`) → `gestion_humana`.
+- **Cancelar** baja `cita_agendada` a `interesado`, o a `solicita_informacion` si el lead nunca calificó.
+- **Fuera de horario:** lo marca `record_assistant_incident` (`out_of_hours`). Cualquier turno del asistente lo reemplaza.
+- **Etiquetas del negocio:** las que un negocio creó por su cuenta en Chatwoot se conservan detrás de la de la política.
+
+**Los otros escritores usan la misma política:**
+- **`qualification-handoff-dispatcher`:** `handoffLabels` llama a `decideBotLabels`.
+- **`chatwoot-label-webhook`:** ya no asigna a nadie por una etiqueta. Solo cierra la asignación cuando entra `seguimiento_humano` (Cola) o `cita_agendada`.
+- **Flujo de campañas** (su generador): `Lead Still Eligible?` excluye toda etiqueta de otra bandeja y también `en_historial`.
+
+**Pruebas:**
+- `labelPolicy.test.mjs`: paridad y todas las combinaciones de dos etiquetas con todas las intenciones.
+- `conversationIdentityLabels.test.mjs`: corre el código real del matcher y pasa su `label_intent` por la política.
+- `handoffAfterData.test.mjs`, `handoffRecipients.test.mjs` y `tests/conversation/units.test.mjs`.
+- `verify:n8n` §83: ningún nodo escribe en `/labels`, el matcher no emite `labels_override`, y los siete nodos pasan por el runtime con su intención.
+
+**Datos y Chatwoot** (cada script corre primero el ensayo, sin `--apply`):
+- `scripts/chatwoot_catalog_backfill.mjs` crea `gestion_humana`, `fuera_de_horario` y `en_historial`, y reescribe las descripciones en los 7 negocios conectados.
+- `scripts/migrate_single_label_2026-12-08.mjs` deja una etiqueta en las 73 conversaciones. Todas son de negocios de prueba. Se corre **después** de desplegar n8n: con el flujo anterior, el siguiente turno volvería a sumar `interesado`.
+
+**Estado:** versionado en la rama `feat/una-etiqueta-y-bandejas`. Sale junto con las bandejas; hasta ese despliegue, lo vivo sigue con la regla anterior.

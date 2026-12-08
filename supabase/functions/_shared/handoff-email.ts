@@ -1,5 +1,6 @@
 import { renderSimpliaEmailV2 } from "./ses-email.ts";
 import type { OpenAiAccountFailure } from "./openai-account-failure.ts";
+import { decideBotLabels, HANDOFF_REASONS, type HandoffReason, type LabelDecision } from "./label-policy.ts";
 
 /**
  * Email sent to the business when a conversation is handed to a person
@@ -167,9 +168,6 @@ export const buildTeamNoticeEmail = (input: TeamNoticeEmailInput) => {
     return { subject: `${title} – ${business} (conversación ${input.conversationId})`, html: rendered.html, text: rendered.text, link };
 };
 
-/** Labels a human sets from the dashboard; the bot never removes them. */
-const HUMAN_FLOW_LABELS = new Set(["seguimiento_humano", "cita_agendada_humano", "venta_exitosa"]);
-
 /**
  * Who hears about a handoff: the business's notification emails, otherwise its owner. Silence is
  * still possible, on purpose, with notify_doubts = false (the caller checks that).
@@ -254,15 +252,20 @@ export const handoffSendPlan = (
 export const handoffAskedForPerson = (handoffReason: unknown, queueReason: unknown): boolean =>
     handoffReason ? handoffReason === "human_request" : !/filtro/i.test(String(queueReason ?? ""));
 
+/** Requests handed off before 2026-11-04 have no recorded reason: the queue's text tells which one. */
+export const resolveHandoffReason = (handoffReason: unknown, queueReason: unknown): HandoffReason =>
+    HANDOFF_REASONS.includes(handoffReason as HandoffReason) ? handoffReason as HandoffReason
+        : handoffAskedForPerson(handoffReason, queueReason) ? "human_request" : "configured_option";
+
 /**
- * Same rule as n8n's PIPELINE_STAGE_MATCHER (HANDOFF_SQL_2026_10_19), so the two writers never
- * fight: a handoff is SQL ("interesado", which bills) only if the visitor asked for a person or
- * had already qualified (docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md). This used to add it to
- * every handoff whose email went out, undoing that rule. Human-flow labels are kept.
+ * One label per conversation (2026-12-08), same policy as n8n's PIPELINE_STAGE_MATCHER
+ * (_shared/label-policy.ts): the visitor asked for a person → tiene_dudas; the business's tree sent
+ * it to the team → gestion_humana. Neither bills (SQL v2 bills the assistant's bookings), so the
+ * old «+interesado» is gone. A lead a person already closed, or in the Historial, is left alone.
  */
-export const handoffLabels = (currentLabels: string[], handoffReason: unknown, queueReason: unknown): string[] => {
-    const labels = new Set(currentLabels.filter((label) => HUMAN_FLOW_LABELS.has(label)));
-    labels.add("tiene_dudas");
-    if (currentLabels.includes("interesado") || handoffAskedForPerson(handoffReason, queueReason)) labels.add("interesado");
-    return [...labels];
-};
+export const handoffLabels = (
+    currentLabels: readonly unknown[], handoffReason: unknown, queueReason: unknown, enHistorial = false,
+): LabelDecision => decideBotLabels({
+    current: currentLabels, enHistorial,
+    intent: { kind: "handoff", reason: resolveHandoffReason(handoffReason, queueReason) },
+});

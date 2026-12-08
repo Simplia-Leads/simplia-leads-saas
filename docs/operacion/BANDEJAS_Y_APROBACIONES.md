@@ -1,0 +1,198 @@
+# Una etiqueta por conversación, tres bandejas y aprobaciones
+
+| Campo | Valor |
+|---|---|
+| Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
+| Versión | 0.1 |
+| Fecha | 2026-12-08 |
+| Estado | 🟡 En construcción en la rama `feat/una-etiqueta-y-bandejas`. Las etiquetas (§2-§4) están hechas y probadas, pero no se han desplegado. Las bandejas y las aprobaciones (§5-§8) son la especificación de lo que falta. |
+| Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
+
+### Control del documento
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 0.1 | 2026-12-08 | Política de una sola etiqueta, `gestion_humana` y `fuera_de_horario`, atributo `en_historial`, catálogo de Chatwoot y scripts de datos. Especificación de las bandejas y las aprobaciones. |
+
+## 1. Qué cambia
+
+- **Una sola etiqueta por conversación.** El asistente deja de sumar `interesado` a una cita o a una derivación. Ninguna etiqueta del asistente se cobra: el SQL es la cita que agenda ([`DEFINICION_OPERATIVA_SQL_v2.0.md`](../ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md)).
+- **Dos etiquetas nuevas:**
+  - `gestion_humana`: el árbol o el sistema pasó el lead al equipo.
+  - `fuera_de_horario`: el mensaje llegó cuando el asistente no atiende.
+- **Tres bandejas en Conversaciones:**
+  - **Listado:** lo del asistente.
+  - **Leads por atender:** lo humano, con su asesor.
+  - **Historial:** lo que cerró una persona.
+- **Dos tablas en Seguimiento:** **Cola de Trabajo Diaria** y **Citas Agendadas**.
+- **Aprobaciones:** muchas acciones del asesor pasan antes por un administrador.
+
+«Administrador» = Propietario, Administrador y Administrador de proyecto (`isLeadAdminRole`), más Simplia en «Entrar como administrador». El Propietario se incluye porque, en los 9 negocios, es el único administrador.
+
+## 2. Las etiquetas
+
+| Etiqueta | La pone | Dónde vive el lead |
+|---|---|---|
+| (ninguna), `bienvenida`, `solicita_informacion`, `interesado`, `desinteresado` | El asistente, con la escalera. En el Listado, un administrador puede corregirla entre estas cuatro. | Listado |
+| `fuera_de_horario` | El sistema, cuando llega un mensaje fuera del horario del asistente (P-3). Cualquier turno del asistente la reemplaza. | Listado |
+| `tiene_dudas` | El asistente, cuando **el cliente** pidió una persona. Eso incluye la frase explícita, el «sí» a «¿le aviso a alguien?», el contacto sin agendar y la promesa del modelo (`human_request`, `model_promised`). | Leads por atender |
+| `gestion_humana` | El asistente, cuando **el árbol** pasa al equipo (`configured_option`, `no_match`, «pedir datos antes»). Y el sistema, cuando un lead entra a una bandeja por la Cola, una asignación desde el Listado, un traspaso, una importación, una campaña de asesor o un regreso desde el Historial. | Leads por atender |
+| `seguimiento_humano` | Solo el sistema: el paso 3 del seguimiento automático. | Cola de Trabajo Diaria, sin dueño |
+| `cita_agendada` | Solo los nodos de reserva del asistente. | Seguimiento → Citas Agendadas |
+| `cita_agendada_humano` | Una persona («Resuelto» en Leads por atender). | Historial |
+| `venta_exitosa`, `venta_perdida` | Una persona: desde el Historial, desde Citas Agendadas o con una venta manual. | Historial; la conversación se resuelve (P-2) |
+
+La bandeja según la etiqueta sale de `inboxForLabels`. La confirma el dueño del lead en `lead_assignments`.
+
+## 3. La política del asistente (hecha)
+
+Vive en una sola función pura, `decideBotLabels`, en `supabase/functions/_shared/label-policy.ts`. Su copia exacta está en `src/domain/lead/labelPolicy.ts`.
+
+**La aplica el servidor, no n8n.** n8n manda una intención a `qualification-runtime-api` (`apply_bot_labels`). El servidor lee las etiquetas y el atributo `en_historial` **vivos** de Chatwoot justo antes de escribir.
+
+Antes, n8n armaba la lista con las etiquetas del webhook y escribía unos 90 s después. Así podía pisar lo que una persona acababa de cambiar en la app. Nodos e intenciones: [`N8N_WORKFLOW.md`](../../N8N_WORKFLOW.md) §83.
+
+- **Escalera:** `fuera_de_horario` (0) < `bienvenida` (1) < `solicita_informacion` = `desinteresado` (2) < `interesado` (3) < `cita_agendada` (5).
+  - Sube, no baja.
+  - `desinteresado` reemplaza hasta `interesado`.
+  - Si el cliente vuelve y califica, la etiqueta avanza.
+- **Congeladas** (`tiene_dudas`, `gestion_humana`, `seguimiento_humano`): el asistente sigue respondiendo, pero la etiqueta solo cambia si reserva. Una derivación saca al lead de `seguimiento_humano`, porque pasa a tener asesor.
+- **Intocables:** `cita_agendada_humano`, `venta_exitosa`, `venta_perdida` y toda conversación con `en_historial = true`.
+- **Derivación:** solo cuenta el turno en que el motor deriva (`action === 'handoff'`). En los turnos siguientes, la solicitud sigue en `handoff` y el asistente responde con `ensure`. Así no devuelve a «Leads por atender» un lead que un administrador mandó al Listado.
+- **Cancelar una cita** la baja a `interesado`, o a `solicita_informacion` si el lead nunca calificó, y el lead vuelve al Listado.
+- **Etiquetas del negocio:** Chatwoot reemplaza todo el conjunto en `POST /labels`. Por eso las etiquetas que un negocio creó por su cuenta se conservan detrás de la de la política. Hoy no hay ninguna (comprobado el 2026-12-08).
+- **Los demás escritores automáticos usan la misma función:**
+  - el despachador de derivaciones (`handoffLabels`);
+  - el aviso de fuera de horario (`record_assistant_incident`).
+- **Las acciones de una persona** (Resuelto, Registrar venta, Enviar al Listado…) eligen su etiqueta explícitamente, en `lead-workflow-api` (§5). No pasan por la política.
+
+**La asignación sigue a la etiqueta, pero nunca la reparte una etiqueta** (`assignmentEffectForLabels`, `_shared/lead-assignment.ts`).
+- `chatwoot-label-webhook` solo **cierra** la asignación cuando entra `seguimiento_humano` (el lead va a la Cola, sin dueño) o `cita_agendada` (el lead va a Citas Agendadas).
+- Repartir es cosa de la derivación (`assignLeadOnHandoff`) y de las acciones de §5.
+
+**Seguimiento automático.** `Lead Still Eligible?` (`scripts/n8n_followup_campaigns_workflow.mjs`) excluye toda etiqueta de otra bandeja y `en_historial`. Así, el recordatorio nunca le escribe a un lead que ya atiende una persona.
+
+## 4. Chatwoot: catálogo y atributo `en_historial` (hecho)
+
+- El catálogo de `_shared/chatwoot-provisioning.ts` es la única fuente. Tiene 12 etiquetas con descripción y 21 atributos de contacto con los textos del dueño. `producto` = «producto que le interesa al lead». El atributo de conversación nuevo es `en_historial` (checkbox).
+- Al conectar un Chatwoot se crea lo que falta y **se reescribe la descripción** que no coincide (`planLabelChanges`, `planAttributeChanges`).
+- **`en_historial` es de CONVERSACIÓN, no de contacto** (el TXT proponía de contacto). Si fuera de contacto, el lead extra (una conversación nueva del mismo contacto, §6) nacería marcado como Historial. La verdad vive en Supabase (`lead_history_entries`, §5). Chatwoot guarda un espejo para que n8n lo lea del webhook sin llamadas extra.
+- **Los negocios que ya estaban conectados** se ponen al día con `node scripts/chatwoot_catalog_backfill.mjs`: ensayo por defecto, `--apply` para escribir.
+  - Ensayo del 2026-12-08 sobre los 7 negocios con Chatwoot conectado:
+    - en cada uno se crearían `gestion_humana`, `fuera_de_horario` y `en_historial`;
+    - se reescribirían las descripciones de 10 etiquetas y 21 atributos.
+  - El mismo ensayo informa los inboxes con `lock_to_single_conversation`: en todos es `false`.
+
+## 5. Bandejas, acciones y aprobaciones (por construir: fases 4 a 8)
+
+**Backend: la función nueva `lead-workflow-api`.**
+- Necesita `x-acting-for-user` en su CORS (`actingForHeaderScope.test.mjs`) y estar en `ADMIN_VIEW_EDGE_FUNCTIONS`.
+- Cada acción revisa rol y dueño, y decide si va directo o a aprobación.
+- Escribe una sola etiqueta en Chatwoot, `en_historial` (con `buildPatchedConversationAttributes`) y «Seguimiento manual» apagado (`agente`). Según el caso, resuelve o reabre la conversación.
+- En Supabase escribe la asignación, el Historial y la salida. Deja auditoría en `organization_action_log`.
+- Reutiliza `assign_lead_to_member`, `close_lead_to_history`, `close_lead_assignment` y `assign_lead_to_advisor`. Si no hay asesores, el reparto cae en el administrador menos cargado.
+
+**`send_to_listado` debe sacar la solicitud de calificación del estado `handoff`.** Si no, `authorize_booking` sigue bloqueando la reserva aunque el lead ya esté en el Listado.
+
+**Listado**
+- Muestra lo del asistente y lo sin etiqueta. Suma el filtro «Sin etiqueta».
+- Conversación de solo lectura, con la Ficha del lead.
+- El administrador cambia la etiqueta entre las cuatro de la escalera, o la asigna a un asesor (también a sí mismo): el lead pasa a `gestion_humana` en la bandeja de ese asesor.
+- El asesor ve el Listado en solo lectura y puede «Pedir este lead», con aprobación. Esto revierte la decisión del 2026-12-01 en `conversationsView.ts`.
+
+**Leads por atender**
+- Entran `tiene_dudas` y `gestion_humana`, cada uno con su asesor.
+- El administrador filtra por miembro, con la banda «Viendo los leads de: grupo · nombre · correo».
+- La ventana tiene dos subpestañas:
+  - **Conversación**, con caja para escribir y «Seguimiento manual»;
+  - **Ficha del lead**.
+- **Acciones:**
+
+  | Acción | Asesor | Administrador | Etiqueta |
+  |---|---|---|---|
+  | «Enviar al Listado» | con aprobación | directo | `solicita_informacion` |
+  | «Enviar a otro asesor» | con aprobación | directo | `gestion_humana` |
+  | «Resuelto» | | | ver abajo |
+
+- **«Resuelto»** pide elegir `solicita_informacion`, `interesado`, `desinteresado` o `cita_agendada_humano`. Con `cita_agendada_humano` se pide fecha, hora y responsable.
+- Con `solicita_informacion` o `interesado`, ofrece inscribir al lead en el seguimiento automático, con su chequeo de elegibilidad (fase 9).
+- Al resolver, el lead va al Historial con `en_historial = true` y «Seguimiento manual» apagado. Con `cita_agendada_humano`, además, se resuelve la conversación en Chatwoot.
+
+**Historial**
+- Lo que cerró una persona, filtrable por etiqueta.
+- La ventana no tiene caja para escribir, ni cambio de estado, ni «Seguimiento manual».
+- Tiene la Ficha y «Regresar a Leads por atender», con doble confirmación: vuelve con `gestion_humana` y se reabre en Chatwoot si estaba resuelta.
+- Solo con `cita_agendada_humano`:
+  - «Registrar venta» (monto y fecha): pasa a `venta_exitosa`.
+  - «Enviar a otro asesor», con aprobación.
+- El filtro «Consultar citas agendadas de otro asesor» busca por nombre, celular, id o fecha. Su única acción es «Pedir este lead», con aprobación.
+
+**Seguimiento → Cola de Trabajo Diaria**
+- Entra solo `seguimiento_humano`, sin reparto.
+- **El asesor** pide «Solicitar seguimiento del lead», con aprobación.
+- **El administrador** usa «Enviar a mi bandeja» o «Asignar seguimiento».
+- Cualquiera de las dos termina en Leads por atender con `gestion_humana`.
+
+**Seguimiento → Citas Agendadas**
+- Entra solo `cita_agendada`: `humanSalesQueueTags` pasa a `["cita_agendada"]` en `DEFAULT_TAG_CONFIG`.
+- La ventana ofrece «Venta exitosa» (monto y fecha) y «Venta perdida». El desplegable de responsable solo lo ve el administrador.
+- El asesor lo pide con aprobación. Al aprobarse, el lead pasa a su Historial; con venta exitosa, además, se resuelve la conversación.
+
+**«A nombre de»**
+- Lo que hace un administrador sobre el lead de un asesor **cuenta para ese asesor**: `credited` es el dueño y `actor` es quien pulsó.
+- Simplia ve el selector solo para acciones sin dueño. Sobre un lead con dueño actúa como ese dueño.
+- Se amplía `_shared/lead-actor.ts`.
+
+**Módulo «Aprobaciones»** (barra lateral de los administradores, con contador)
+- Una pestaña por categoría: Listado, Leads por atender, Historial, Cola de Trabajo, Citas Agendadas, Venta manual, Importar leads y Disponibilidad. Las solicitudes de apagarse dejan de enviar correo.
+- Cada solicitud se **revalida** al aprobarla. Si ya no aplica, queda «Ya no aplica», con el motivo.
+- Solo una solicitud pendiente por lead y tipo.
+- Tabla `lead_approval_requests`: es evidencia y nunca se purga por edad.
+
+## 6. Cuando el lead vuelve a escribir
+
+- **Con `cita_agendada_humano`, `venta_exitosa` o `venta_perdida`:** la conversación está **resuelta**. Chatwoot abre una conversación nueva, el **lead extra**, que empieza en el Listado con el asistente. La memoria del asistente es por conversación, así que el lead anterior y sus KPI no se tocan. La Ficha enlaza al lead anterior.
+  - Esto funciona porque ningún inbox tiene `lock_to_single_conversation`, que reabriría la conversación resuelta. El ensayo del catálogo lo revisa en cada negocio (§4).
+- **Con otra etiqueta, inscrito en el seguimiento automático, y responde:** vuelve al Listado y el asistente lo retoma.
+- **Con otra etiqueta y sin inscripción:** vuelve a «Leads por atender» del mismo asesor, con `gestion_humana`.
+
+## 7. Datos existentes
+
+- **Una sola etiqueta:** `node scripts/migrate_single_label_2026-12-08.mjs`, con ensayo por defecto. Decide con la misma política (`ensure`) sobre las etiquetas vivas.
+  - Ensayo del 2026-12-08: **73 conversaciones**, todas de negocios de prueba (testpayhone, Test 100, Prodeseg Test, Test 3, Test 4):
+    - 54 `cita_agendada+interesado` → `cita_agendada`;
+    - 19 `interesado+tiene_dudas` → `tiene_dudas`.
+  - Se corre **después** de desplegar n8n: con el flujo anterior, el siguiente turno volvería a sumar `interesado`.
+  - Quitar `interesado` no borra la historia. El embudo acumulado y la tarjeta «Leads calificados» leen `cw.conversation_label_events_v2`.
+- **Con la fase 4:**
+  - las 9 `venta_exitosa` pasan al Historial: dueño según `responsable` si coincide con un miembro, y conversación resuelta;
+  - `lead_attend_outcomes` pasa a `lead_history_entries`;
+  - los `tiene_dudas` sin asesor de 30 días o menos se reparten sin correos;
+  - los de más de 30 días van al Historial con origen «migración».
+
+## 8. Despliegue
+
+Las fases 1, 4, 5, 6 y 8 salen **juntas**: etiquetas, bandejas y pantallas dependen unas de otras. El orden:
+
+1. `npm run check`.
+2. Migraciones.
+3. Funciones: `qualification-runtime-api`, `qualification-handoff-dispatcher`, `chatwoot-label-webhook`, `organization-integrations-api` y `lead-workflow-api`. Antes de cada una, lee `verify_jwt` en el proyecto vivo.
+4. n8n: `n8n_guarded_deploy.mjs --patch=scripts/n8n_one_label_2026-12-08.mjs --apply`, después `verify:n8n` y exportar.
+5. Flujo de campañas: su generador con `--apply`.
+6. Catálogo de Chatwoot (`--apply`).
+7. Script de una sola etiqueta (`--apply`).
+8. Frontend.
+
+## 9. Decisiones del dueño (2026-12-08)
+
+- **P-1:** reagendar no cobra otra vez.
+- **P-2:** `venta_perdida` va al Historial, igual que `venta_exitosa`. La conversación se resuelve y, si el lead vuelve a escribir, nace un lead extra.
+- **P-3:** fuera de horario va al Listado con `fuera_de_horario`, y el asistente no responde. Una falla del modelo va al Listado sin etiqueta, igual que con el asistente apagado; el aviso al equipo se mantiene. Ninguno de los dos entra a Leads por atender.
+- **P-4:** la tarjeta «Leads calificados» sigue siendo `interesado`, acumulada. «Citas agendadas» (`cita_agendada` + `cita_agendada_humano`) y «Cierre de ventas» (`venta_exitosa`) cuentan la etapa actual. Se quita el selector «Hitos acumulados / Etapa actual».
+
+## 10. Hallazgos que cambian el «cómo»
+
+- **El seguimiento automático no lee etiquetas.** `claim_due_followups` usa `n8n_chat_histories.pipeline_stage` de las últimas 24 h. Por eso, inscribir un lead desde el Historial exige una inscripción explícita (`followup_enrollments`, fase 9).
+- **«Leads por atender» v3 sale del motor, no de etiquetas.** La regla nueva (solo `tiene_dudas` y `gestion_humana`) cambia su fuente: `leads_to_attend` v4.
+- **`cw.reconcile_conversation_inventory` borra las filas con id negativo** (importación, venta manual) a los ~10 min. Hay que corregirlo antes de que existan como leads reales.
+- **El auditor por turno (`log sql classification`) sigue con la semántica v1.** Una derivación del árbol tiene `pipeline_stage = gestion_humana`, así que no se marca SQL. La insignia «SQL/No SQL» del panel de Calidad conserva el significado v1.

@@ -39,13 +39,20 @@ export const TECHNICAL_SUPPORT_WORKFLOW_ID = "lwvhKbhFCKEPXJth";
  * Se comprueba en Chatwoot y no en Postgres porque un humano puede haber tomado
  * la conversación desde Chatwoot en los segundos que van entre el reclamo y el
  * envío, y eso no se refleja en n8n_chat_histories.
+ *
+ * Una sola etiqueta (2026-12-08, docs/operacion/BANDEJAS_Y_APROBACIONES.md): el seguimiento automático es solo
+ * para el Listado. `tiene_dudas` y `gestion_humana` están en «Leads por atender» de un asesor, `venta_perdida`
+ * en el Historial, y el atributo de conversación `en_historial` marca cualquier lead que una persona cerró.
  */
-const TERMINAL_LABELS = [
+export const TERMINAL_LABELS = [
     "cita_agendada",
     "cita_agendada_humano",
     "venta_exitosa",
+    "venta_perdida",
     "desinteresado",
     "seguimiento_humano",
+    "tiene_dudas",
+    "gestion_humana",
 ];
 
 const CLAIM_NODE = "Claim Due Follow-ups";
@@ -214,7 +221,8 @@ export const buildWorkflow = () => ({
                             // escribir encima.
                             // Se lee de `$json.body.*` porque `Fetch Conversation
                             // State` usa `fullResponse`.
-                            leftValue: `={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => ${JSON.stringify(TERMINAL_LABELS)}.includes(label))) }}`,
+                            // `en_historial` (2026-12-08): una persona ya cerró este lead.
+                            leftValue: `={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => ${JSON.stringify(TERMINAL_LABELS)}.includes(label))) && !(($json.body.custom_attributes?.en_historial ?? false) === true || ($json.body.custom_attributes?.en_historial ?? '') === 'true') }}`,
                             rightValue: "",
                             operator: { type: "boolean", operation: "true", singleValue: true },
                         },

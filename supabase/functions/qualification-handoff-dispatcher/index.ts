@@ -12,6 +12,7 @@ import {
   handoffSendPlan,
   type TeamNoticeKind,
 } from "../_shared/handoff-email.ts";
+import { readEnHistorial } from "../_shared/label-policy.ts";
 import { assignLeadOnHandoff, resolveHandoffProduct } from "../_shared/lead-assignment.ts";
 import { accountFailureFromNoticeDetail } from "../_shared/openai-account-failure.ts";
 
@@ -286,19 +287,19 @@ serve(async (req) => {
         const { data: labelRequest, error: labelRequestError } = await db.from("qualification_requests")
           .select("status,state").eq("id", job.request_id).maybeSingle();
         if (labelRequestError) throw labelRequestError;
-        // The visitor already booked, or resumed the flow before this ran: nothing to label.
-        if (currentLabels.includes("cita_agendada") || labelRequest?.status !== "handoff") {
+        // One label per conversation (_shared/label-policy.ts): tiene_dudas if the visitor asked for a
+        // person, gestion_humana if the tree sent it to the team. Nothing to write if the visitor resumed
+        // the flow before this ran, already booked (cita_agendada stays), or a person closed the lead.
+        const enHistorial = readEnHistorial(conversation?.custom_attributes);
+        const labelDecision = handoffLabels(currentLabels, labelRequest?.state?.handoffReason, job.reason, enHistorial);
+        if (labelRequest?.status !== "handoff" || !labelDecision.changed) {
           await db.from("qualification_handoff_notifications")
             .update({ chatwoot_label_status: "sent", chatwoot_label_error: null })
             .eq("request_id", job.request_id).eq("chatwoot_label_status", "processing");
           continue;
         }
-        // `model_promised` is not «asked for a person»: `handoffLabels` adds `interesado` (a billable
-        // SQL) only for `human_request` or an already-qualified lead, same as HANDOFF_SQL_2026_10_19.
         const saved = await fetch(`${endpoint}/labels`, {
-          method: "POST", headers, body: JSON.stringify({
-            labels: handoffLabels(currentLabels, labelRequest?.state?.handoffReason, job.reason),
-          }),
+          method: "POST", headers, body: JSON.stringify({ labels: labelDecision.labels }),
           signal: AbortSignal.timeout(10000),
         });
         if (!saved.ok) throw new Error(`Chatwoot rechazó la etapa (HTTP ${saved.status}).`);

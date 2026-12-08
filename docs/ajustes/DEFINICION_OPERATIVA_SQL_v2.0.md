@@ -2,7 +2,7 @@
 
 Qué se cobra como SQL calificado y cuándo el asistente marca a un lead como «interesado»
 
-| **Versión** | 2.0 |
+| **Versión** | 2.1 |
 |----|----|
 | **Fecha** | 8 de diciembre de 2026 |
 | **Estado** | Vigente. La v1.0 (24 de agosto de 2026) cobraba la primera vez que una conversación recibía «interesado»; esa regla se conserva solo para las filas anteriores al corte |
@@ -14,6 +14,7 @@ Qué se cobra como SQL calificado y cuándo el asistente marca a un lead como «
 |----|----|----|
 | 1.0 | 2026-08-24 | Definición oficial: SQL = lead con intención comercial clara («interesado»), y ese mismo evento se cobraba. |
 | 2.0 | 2026-12-08 | Decisión del dueño: **el SQL cobrable es la cita o reunión agendada por el asistente**. «Interesado» sigue siendo la etiqueta de intención comercial (tarjeta «Leads calificados» del dashboard), pero ya no cobra. Se quita «Marcar SQL». |
+| 2.1 | 2026-12-08 | Una sola etiqueta por conversación (`docs/operacion/BANDEJAS_Y_APROBACIONES.md`): pedir una persona da `tiene_dudas` y la derivación que decide el árbol da `gestion_humana`; ninguna de las dos suma «interesado». |
 
 | **SQL calificado (lo que se cobra).** Cada cita o reunión que el asistente de IA deja agendada. Se cobra la calificación efectiva hecha por la IA: llevó al lead hasta reservar. |
 |----|
@@ -74,7 +75,7 @@ Un lead se clasifica como «interesado» únicamente cuando se cumplen todas las
 1. **Necesidad resoluble.** La necesidad, interés o caso del lead puede ser atendido por la oferta configurada para el cliente.
 2. **Filtros aprobados.** El lead cumple las preguntas o criterios obligatorios definidos durante el onboarding, si esos filtros existen.
 3. **Sin descalificación.** No aparece una condición excluyente definida por el negocio, como zona no atendida, producto no disponible o perfil expresamente fuera del alcance.
-4. **Intención y siguiente paso.** El lead solicita o acepta avanzar con una cita, reunión, visita, asesor, llamada, cotización formal u otro contacto comercial equivalente.
+4. **Intención y siguiente paso.** El lead solicita o acepta avanzar con una cita, reunión, visita, llamada, cotización formal u otro contacto comercial equivalente. Si lo que pide es hablar con una persona del equipo, la etiqueta es «tiene_dudas» (§3).
 
 | **Regla sin filtros.** Cuando el flujo no tenga preguntas filtro, estas no deben inventarse ni convertirse en un requisito. En ese caso, «interesado» exige una necesidad resoluble, ausencia de descalificación y una acción explícita para avanzar con ventas. |
 |----|
@@ -84,7 +85,7 @@ Un lead se clasifica como «interesado» únicamente cuando se cumplen todas las
 | **Señal del usuario** | **Interpretación operativa** | **Resultado** |
 |----|----|----|
 | Solicita o acepta una cita, reunión, visita o llamada | Acepta un siguiente paso comercial accionable | interesado |
-| Pide hablar con un asesor o ser contactado | Solicita intervención directa de ventas | interesado |
+| Pide hablar con un asesor o ser contactado | Solicita intervención directa de ventas: el lead pasa a «Leads por atender» | tiene_dudas (reemplaza a «interesado», una sola etiqueta) |
 | Confirma que desea comprar, contratar, reservar o inscribirse y avanzar | Existe intención comercial explícita y acción de avance | interesado |
 | Propone o comparte fecha y hora | Inició o aceptó el proceso de agendamiento | interesado |
 | Selecciona sede o disponibilidad dentro de un agendamiento | La selección forma parte de un paso comercial ya aceptado | interesado |
@@ -102,7 +103,7 @@ Un lead se clasifica como «interesado» únicamente cuando se cumplen todas las
 | Dice "me interesa" sin contexto suficiente | La frase es ambigua y no confirma una acción | solicita_informacion |
 | Recibe un cierre genérico o una oferta de ayuda | Una plantilla de salida no califica por sí sola | Sin clasificar |
 | No cumple un filtro obligatorio o presenta una exclusión | No corresponde al perfil comercial configurado | no_calificado |
-| Elige una respuesta del filtro que pasa al equipo con «Pedir datos antes de pasar al equipo» y deja sus datos (2026-11-18, decisión del dueño) | Dejar datos para que lo contacten no es pedir una persona; la respuesta la configuró el negocio como derivación | tiene_dudas (sin interesado). Si en ese tramo pide una persona, recibe «interesado» |
+| Elige una respuesta del filtro que pasa al equipo (con o sin «Pedir datos antes de pasar al equipo»), o el árbol lo deriva por «sin respuesta clara» | Dejar datos para que lo contacten no es pedir una persona; la derivación la configuró el negocio | gestion_humana. Mientras deja sus datos sigue en solicita_informacion; si en ese tramo pide una persona, tiene_dudas |
 
 | **Criterio conservador.** Ante una señal ambigua, clasificar como solicita_informacion. No debe marcarse «interesado» por inferencia débil. |
 |----|

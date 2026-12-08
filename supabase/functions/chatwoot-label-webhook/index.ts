@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { dualUpsertCw, insertTenantCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
-import { HUMAN_QUEUE_LABEL, syncLeadAssignment } from "../_shared/lead-assignment.ts";
+import { assignmentEffectForLabels, syncLeadAssignment } from "../_shared/lead-assignment.ts";
 import { type ChatwootAccess, reconcileDuplicateOpenConversation } from "../_shared/conversation-dedup.ts";
 import { drainBotEventDeliveries } from "../_shared/bot-event-delivery.ts";
 import { incomingMessageInboxId, isChannelBotDisabled } from "../_shared/channel-bot.ts";
@@ -918,43 +918,23 @@ serve(async (req) => {
                 });
             }
 
-            // --- Reparto del lead a su asesor ------------------------------
-            // Solo cuando el cambio de etiquetas TOCA la cola de seguimiento
-            // humano. Hacerlo en cada webhook serían dos SELECT y una RPC por
-            // mensaje entrante de cada negocio, y el resultado no cambiaría:
-            // la asignación solo depende de entrar o salir de esa cola.
-            //
-            // Este webhook es el único punto por el que pasan todos los cambios
-            // de etiqueta (campañas, dashboard, importación y el propio
-            // Chatwoot), así que un solo enganche cubre las cuatro vías.
-            const queueTouched = [...delta.added, ...delta.removed]
-                .some((label) => String(label).trim().toLowerCase() === HUMAN_QUEUE_LABEL);
-            if (queueTouched) {
+            // --- La asignación sigue a la etiqueta ---------------------------
+            // Una sola etiqueta (2026-12-08): entrar a la Cola (`seguimiento_humano`) o reservar
+            // (`cita_agendada`) cierra la asignación; ninguna etiqueta reparte. Este webhook es el
+            // único punto por el que pasan todos los cambios de etiqueta (asistente, campañas, la app y
+            // el propio Chatwoot), así que un solo enganche cubre todas las vías. Best-effort: alimenta
+            // el dashboard entero y un fallo aquí no debe perder el evento.
+            if (assignmentEffectForLabels(delta.added)) {
                 try {
-                    // El reflejo en Chatwoot es opcional: si no se puede
-                    // resolver el acceso, el reparto se guarda igual en
-                    // Postgres, que es la fuente de verdad de la cola.
-                    let chatwootAccess: (ChatwootAccess & { contactId: number }) | null = null;
-                    const contactId = Number(conversation?.meta?.sender?.id ?? conversation?.contact_id);
-                    if (Number.isFinite(contactId) && contactId > 0) {
-                        const access = await resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId);
-                        if (access) chatwootAccess = { ...access, contactId };
-                    }
-
                     const assignment = await syncLeadAssignment({
                         supabase,
                         organizationId,
                         conversationId: String(conversationId),
-                        nextLabels: delta.next,
-                        contactAttributes: asObject(conversation?.meta?.sender?.custom_attributes),
-                        chatwoot: chatwootAccess,
+                        addedLabels: delta.added,
                     });
-                    if (assignment.warning) console.warn("Reparto de lead:", assignment.warning);
+                    if (assignment.warning) console.warn("Asignación del lead:", assignment.warning);
                 } catch (assignmentError) {
-                    // Nunca romper el webhook por esto: alimenta el dashboard
-                    // entero. Un lead sin asesor cae a la bandeja del admin y se
-                    // recupera; un webhook que revienta pierde el evento.
-                    console.error("Reparto de lead falló (no bloqueante):", assignmentError);
+                    console.error("Asignación del lead falló (no bloqueante):", assignmentError);
                 }
             }
 
