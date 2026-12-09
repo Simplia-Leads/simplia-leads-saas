@@ -351,6 +351,11 @@ Reglas:
   - `APP_BASE_URL` es el único nombre; `APP_PUBLIC_URL` ya no existe.
 - **Todo correo que sale de una función pasa por `guardOutgoingEmail`** (`_shared/staging-email-guard.ts`): en pruebas solo sale a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]». Un camino de envío nuevo sin él hace fallar `stagingEmailGuard.test.mjs`.
 - **Meta CAPI en pruebas exige `META_TEST_EVENT_CODE`**, o el evento no sale.
+- **La app de pruebas** (`ENTORNO_DE_PRUEBAS.md` §13):
+  - se compila con `npm run build:staging`, a `dist-staging/` y con `.env.staging`;
+  - se publica con `npm run deploy:staging`: Worker `simplia-leads-saas-pruebas` en `pruebas.simplialeads.com`;
+  - `vite.config.ts` frena un build de pruebas con el Supabase de producción y uno de producción con `VITE_APP_ENV=staging` (`scripts/lib/build-environment.mjs`);
+  - **una variable `VITE_*` nueva va en `.env.production` y en `.env.staging`**, o falla `stagingApp.test.mjs`.
 
 Plan, costos (Supabase Pro, US$35 al mes), políticas, fases y lista del dueño: `docs/operacion/ENTORNO_DE_PRUEBAS.md`.
 
@@ -358,7 +363,7 @@ Plan, costos (Supabase Pro, US$35 al mes), políticas, fases y lista del dueño:
 
 **Dominio:** `https://simplialeads.com` (Worker `simplia-leads-saas`, solo assets), también `www`. `leads.simpliaconsulting.com` redirige (301) con un Worker aparte (`infra/legacy-redirect/`), para no hacer pasar el tráfico de todos por código, y no se apaga: hay correos enviados que apuntan ahí. Tampoco se borran `videos.`, `n8n-padre.` ni los destinatarios en `simpliaconsulting.com`. **El DNS del apex lleva MX y SPF/DKIM de Zoho, y DKIM + `bounce.` de SES: no los borres.** **Cambiar de dominio no es solo DNS:** Turnstile, Faro (CORS) y PayPhone validan el hostname y fallan en silencio; también `uri_allow_list`, `APP_HOST` de `GuideRichText.tsx`, y los valores por defecto y la lista de hosts de producción de `_shared/environment.ts`. Bitácora: `docs/operacion/MIGRACION_DOMINIO_SIMPLIALEADS.md`.
 
-- **`.env.production` se versiona a propósito** con los `VITE_*` públicos (URL y anon key de Supabase, sitekey de Turnstile, Faro, base de Chatwoot). Sin ellos, un build sale sin Faro ni Turnstile, y hasta mudo contra Supabase, **sin ningún error**. Se hornean al compilar: ponerlos en Cloudflare no hace nada. `.env`/`.env.qa` siguen ignorados. **Si Grafana deja de recibir datos, comprueba primero `grep -c faro dist/assets/index-*.js`.**
+- **`.env.production` se versiona a propósito** con los `VITE_*` públicos (URL y anon key de Supabase, sitekey de Turnstile, Faro, base de Chatwoot). Sin ellos, un build sale sin Faro ni Turnstile, y hasta mudo contra Supabase, **sin ningún error**. Se hornean al compilar: ponerlos en Cloudflare no hace nada. `.env.staging` también se versiona, para el build de pruebas. `.env`/`.env.qa` siguen ignorados. **Si Grafana deja de recibir datos, comprueba primero `grep -c faro dist/assets/index-*.js`.**
 - **Turnstile:** `VITE_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`; `billing_settings.free_trial.turnstile_required = true`. Para cambiar de dominio: primero agrega el host al widget, después comprueba.
 - **Faro:** `src/lib/faro.ts`. Manual: `docs/observabilidad/MANUAL_GRAFANA_SIMPLIALEADS_v1.0.md`. El Worker de solo assets no genera trazas propias.
 - **Chatwoot:** `VITE_CHATWOOT_BASE_URL`/`CHATWOOT_BASE_URL` son solo el valor por defecto de Cloud; lo real está en `organization_chatwoot_accounts.chatwoot_base_url`. **Toda función nueva usa `resolveOrganizationChatwootBaseUrl()`.** El account id se resuelve en runtime (`src/lib/chatwootRuntimeConfig.ts`) y el token nunca llega al frontend.

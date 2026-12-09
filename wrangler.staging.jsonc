@@ -1,0 +1,28 @@
+{
+  // App de PRUEBAS (docs/operacion/ENTORNO_DE_PRUEBAS.md §13). Worker propio:
+  // publicar pruebas nunca pisa `simplia-leads-saas`, el de producción. Se usa
+  // solo con `npm run deploy:staging`, que corre
+  // `wrangler deploy --config wrangler.staging.jsonc`.
+  "name": "simplia-leads-saas-pruebas",
+  // La misma cuenta que producción, donde vive la zona simplialeads.com.
+  "account_id": "49f2a1da093b45e368fa986bd804cb8d",
+  "compatibility_date": "2026-08-20",
+  "assets": {
+    // Carpeta propia (`npm run build:staging`): un build de pruebas nunca
+    // queda en ./dist, que es lo que sube el despliegue de producción.
+    "directory": "./dist-staging",
+    "not_found_handling": "single-page-application"
+  },
+  // Wrangler crea el registro DNS y el certificado del subdominio en la zona
+  // simplialeads.com la primera vez que publica.
+  "routes": [{ "pattern": "pruebas.simplialeads.com", "custom_domain": true }],
+  // Sin direcciones *.workers.dev: la app de pruebas vive solo en su dominio,
+  // que es el que conocen Supabase Auth, Turnstile y Faro.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Solo los logs de Cloudflare, sin exportar a Grafana: pruebas no se mezcla
+  // con el tráfico de producción.
+  "observability": {
+    "enabled": true
+  }
+}

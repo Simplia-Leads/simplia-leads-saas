@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.3 · 2026-12-09.**
+**Versión 1.4 · 2026-12-09.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -8,6 +8,7 @@
   - Puntos 1 a 3 (identidad del entorno, direcciones fuera del código y salidas seguras, §11): construidos.
   - Punto 4 (los 5 Chatwoot de prueba apagados, §10): construido; espera «a producción».
   - Punto 5 (migraciones repetibles, §12): construido.
+  - Punto 6 (la app de pruebas, §13): construido; se publica en la Fase 3.
 - **Fases 2 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -172,7 +173,7 @@ Verificado en el repo y en producción, solo en lectura, el 2026-12-08 y el 2026
 5. **Valores que caen en producción si faltan:**
    - en las funciones: `APP_BASE_URL`/`APP_PUBLIC_URL` (dos nombres para lo mismo), `N8N_BASE_URL`, `EMAIL_ASSET_BASE_URL` y `BILLING_REPLY_DOMAIN`. Resuelto en la rama, §11;
    - en los scripts: unos 100 apuntan a producción;
-   - `wrangler.jsonc` tiene un solo Worker.
+   - `wrangler.jsonc` tenía un solo Worker. Resuelto en la rama, §13.
 6. **Llaves de Supabase:** los proyectos nuevos nacen sin las llaves antiguas (`anon`/`service_role` JWT), de las que hoy dependen los cron, el navegador y las funciones. Ver la Fase 4.
 7. **`chatwoot-sync` crea su webhook en Chatwoot una sola vez**, cuando `webhook_routed_at` está vacío. Retirar los webhooks de producción de test2 a test5 no se deshace solo.
 8. **Apagar un Chatwoot no borra nada:** la reconciliación solo corre con el inventario completo.
@@ -196,17 +197,17 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 2. **Quitar lo fijo. Construido.**
    - `resolveN8nBaseUrl()` y `n8nBotWebhookBaseUrls()` reemplazan la constante;
    - `APP_BASE_URL` queda como único nombre;
-   - el correo y la facturación salen del entorno.
-   - Pendiente con el punto 6: que `scripts/deploy-production.mjs` verifique `simplialeads.com`.
+   - el correo y la facturación salen del entorno;
+   - `scripts/deploy-production.mjs` comprueba `simplialeads.com` (§13.3).
 3. **Salidas seguras en pruebas. Construido.**
    - el correo de los tres caminos (SES, buzón del negocio y `lead-payments-api`) sale solo a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]»;
    - `n8n_alert_targets()` no cae en los destinatarios sembrados;
    - Meta CAPI exige `META_TEST_EVENT_CODE`.
 4. **Los 5 Chatwoot de prueba pueden estar apagados** (en los dos entornos). Ningún otro queda exento. **Construido el 2026-12-09; espera «a producción».** Cómo funciona, la evidencia y cómo se despliega: §10. **Conviene subirlo primero:** hasta entonces, apagar uno de ellos sigue mandando el correo de hoy.
 5. **Migraciones repetibles. Construido; detalle en §12.** Guardas en las seis del §6, sin efecto en producción, que ya las corrió. `migrationsReplayGuards.test.mjs` vigila las nuevas.
-6. **App de pruebas:**
-   - `wrangler.staging.jsonc`, `.env.staging`;
-   - los scripts `build:staging` y `deploy:staging`;
+6. **App de pruebas. Construido; detalle en §13.** Se publica en la Fase 3.
+   - `wrangler.staging.jsonc` (Worker propio) y `.env.staging`;
+   - los scripts `build:staging` y `deploy:staging`, con una regla que frena un build de pruebas que reciba el Supabase de producción;
    - `noindex` y `robots.txt` con `Disallow: /`.
 7. **Scripts por entorno:** `scripts/lib/environment.mjs` define los perfiles `produccion` y `pruebas` (`.env.pruebas.local`, ignorado). `n8n_set_wait_seconds.mjs` pasa a `--perfil-rapido|--perfil-normal`, y los nombres viejos siguen funcionando con un aviso.
 8. **n8n por entorno:** `scripts/n8n/environment-variant.mjs` arma la versión de pruebas a partir del JSON versionado. Cambia la URL de Supabase, las credenciales y el flujo de errores, y quita `pinData`. Tiene su inversa para `--check`.
@@ -231,7 +232,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 4. **OpenAI:** proyecto «SimpliaLeads Pruebas» con presupuesto mensual y alerta, una clave global de pruebas y una clave QA para los 4 negocios. Todas «Owned by: Service account».
 5. **AWS SES:** un usuario SMTP propio para pruebas.
 6. **PayPhone Developer:** app nueva en modo «Prueba», con dominio `https://pruebas.simplialeads.com` y respuesta en `/checkout/status`.
-7. **Turnstile:** agregar `pruebas.simplialeads.com` al widget.
+7. **Turnstile y Grafana Faro:** agregar `pruebas.simplialeads.com` al widget de Turnstile y `https://pruebas.simplialeads.com` a los orígenes permitidos de Faro. Sin ellos, el registro y la telemetría de pruebas fallan en silencio (§13.5).
 8. **`.env.pruebas.local`:** llenar las llaves de Supabase, PayPhone, OpenAI y SMTP.
 9. **Vault de pruebas:** correr el SQL que se le entrega.
 10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
@@ -241,7 +242,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 
 1. Hacer la Fase 4, si el proyecto nació sin las llaves antiguas.
 2. `db push` de todas las migraciones. Después, comparar esquemas con producción: toda diferencia es deriva y se corrige.
-3. Correr `preparar-proyecto.mjs` y desplegar `main` más la Fase 1.
+3. Correr `preparar-proyecto.mjs` y desplegar `main` más la Fase 1. La app: llenar la URL y la llave pública del proyecto en `.env.staging` y publicar con `npm run deploy:staging` (§13).
 4. En `n8n-pruebas`:
    - importar las variantes;
    - activar citas y reuniones;
@@ -623,6 +624,75 @@ Si se crean después, los cron igual los leen en cada corrida. `provider-status-
 
 ---
 
+## 13. La app de pruebas
+
+**Estado:** construido en la rama `feat/entorno-de-pruebas` (2026-12-09), Fase 1, punto 6. Todavía no se publica: falta el proyecto de Supabase de pruebas (Fase 3).
+
+### 13.1 Las piezas
+
+| Pieza | Producción | Pruebas |
+|---|---|---|
+| Worker | `simplia-leads-saas` (`wrangler.jsonc`) | `simplia-leads-saas-pruebas` (`wrangler.staging.jsonc`) |
+| Dominio | `simplialeads.com`, `www` y el `.workers.dev` | Solo `pruebas.simplialeads.com`, sin `.workers.dev` ni direcciones de versión |
+| Variables del navegador | `.env.production` | `.env.staging`, con `VITE_APP_ENV=staging` |
+| Build | `npm run build` → `dist/` | `npm run build:staging` → `dist-staging/` |
+| Publicar | `npm run deploy:prod` | `npm run deploy:staging` (ensayo: `npm run deploy:staging -- --dry-run`) |
+| Buscadores | `robots.txt` con `Allow` | `robots.txt` con `Disallow: /` y `noindex` en el HTML |
+| Logs del Worker | Cloudflare y Grafana | Solo Cloudflare |
+
+Los dos `.env` se versionan: solo tienen valores públicos. La dirección de la app de pruebas tiene una sola fuente, `routes` de `wrangler.staging.jsonc`.
+
+### 13.2 La regla del build (`scripts/lib/build-environment.mjs`)
+
+Vite junta `.env`, `.env.local`, `.env.<modo>` y `.env.<modo>.local`, y gana el último. En la máquina de quien compila, `.env` tiene los valores de producción. **Comprobado en esta máquina:** sin `.env.staging`, un build de pruebas habría recibido el Supabase de producción y ningún `VITE_APP_ENV`, sin ningún error.
+
+`vite.config.ts` aplica la regla antes de compilar:
+- **modo `staging`:** exige `VITE_APP_ENV=staging`, una URL https que no sea la de producción y una llave que no sea la de producción. Si la llave es un JWT, además debe ser del mismo proyecto que la URL;
+- **modo `production`:** exige el Supabase de `.env.production` y rechaza `VITE_APP_ENV=staging`;
+- **desarrollo:** sin reglas.
+
+Los valores de producción se leen de `.env.production`: la regla no repite ninguna dirección.
+
+**`.env.staging` declara todas las variables que lee la app**, aunque sea vacías, para que ninguna llegue desde `.env`. Una variable `VITE_*` nueva se agrega a los dos archivos, o falla `stagingApp.test.mjs`.
+
+### 13.3 Publicar (`scripts/deploy-staging.mjs`)
+
+1. Rechaza cambios sin confirmar: lo publicado es exactamente un commit.
+2. Exige que la rama contenga `origin/main` (política 1).
+3. Corre `npm run check`, igual que producción.
+4. Compila con `npm run build:staging`.
+5. Revisa el build: noindex, «[PRUEBAS]», el `robots.txt`, y que el JavaScript lleve el Supabase de pruebas y no el de producción.
+6. Escribe `/version.json` (commit, rama y hora) y publica con `--tag` y `--message` del commit.
+7. Comprueba lo servido: `/version.json` con ese commit y el `robots.txt` de pruebas.
+
+`deploy:prod` hace la revisión inversa: un build con noindex, con «[PRUEBAS]», con el `robots.txt` de pruebas o sin el Supabase de producción no se publica. Y comprueba `https://simplialeads.com`. Antes pedía `leads.simpliaconsulting.com`, que solo redirige: pasaba siguiendo el 301.
+
+### 13.4 Evidencia (2026-12-09)
+
+- **El build de pruebas con el `.env.staging` de hoy, que todavía no tiene URL:** se frena con «Falta VITE_SUPABASE_URL del proyecto de pruebas» y no escribe nada.
+- **Con un proyecto inventado** (en variables del proceso, sin publicar):
+  - compila en `dist-staging/`;
+  - el `robots.txt` lleva `Disallow: /` y reemplaza al de `public/`;
+  - el HTML lleva noindex y «[PRUEBAS] SimpliaLeads»;
+  - la revisión de pruebas no le encuentra problemas, y la de producción le encuentra 4;
+  - `dist/` no se tocó.
+- **El build de producción de `npm run check`:** la revisión de producción no le encuentra problemas.
+- **`wrangler deploy --config wrangler.staging.jsonc --dry-run`:** lee los 165 archivos y no sube nada.
+- **`tsc -p tsconfig.node.json`:** sin errores. `build-environment.d.mts` da los tipos a `vite.config.ts`.
+- **Revisado y sin cambios:** lo único que el código del navegador trae fijo de producción son textos de ejemplo, la vista previa del enlace de baja de las plantillas de correo y servicios compartidos (videos, partners). Los enlaces de las guías hacia `simplialeads.com` se muestran como texto, no como enlaces (`GuideRichText.tsx`). Nada lleva a un usuario de pruebas a producción.
+
+### 13.5 Pendiente y límites
+
+- **Fase 2, el dueño:**
+  - Turnstile: agregar `pruebas.simplialeads.com` al widget;
+  - Grafana Faro: agregar `https://pruebas.simplialeads.com` a los orígenes permitidos, o la telemetría de pruebas falla en silencio.
+- **Fase 3:**
+  - llenar `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en `.env.staging`;
+  - publicar. La primera vez, wrangler crea el DNS y el certificado de `pruebas.simplialeads.com`, que pueden tardar unos minutos en servir.
+- **ESLint:** `npm run lint` también recorre `dist-staging/` cuando existe. No da errores, pero tarda unos 20 s más. El hook `config-protection` no deja agregarlo a `ignores` en `eslint.config.js` desde la sesión: es un cambio de una línea que el dueño puede hacer a mano.
+
+---
+
 ## Control del documento
 
 | Versión | Fecha | Cambio |
@@ -631,3 +701,4 @@ Si se crean después, los cron igual los leen en cada corrida. `provider-status-
 | 1.1 | 2026-12-09 | §10: los 5 Chatwoot de prueba apagados (Fase 1, punto 4), construido y pendiente de «a producción», con sus hallazgos negativos |
 | 1.2 | 2026-12-09 | §11: identidad del entorno, direcciones fuera del código, correo filtrado, Meta CAPI con código de prueba y alertas sin respaldo en pruebas (Fase 1, puntos 1 a 3), construido en la rama |
 | 1.3 | 2026-12-09 | §12: migraciones repetibles sobre una base vacía (Fase 1, punto 5), construido en la rama, con la evidencia en Postgres y lo revisado sin cambios |
+| 1.4 | 2026-12-09 | §13: la app de pruebas (Fase 1, punto 6), construida en la rama: Worker propio, regla del build, despliegue y revisión de los dos builds. Faro se suma a la lista del dueño |
