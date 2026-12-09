@@ -1,10 +1,11 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.0 · 2026-12-09.**
+**Versión 1.1 · 2026-12-09.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
-- **Fases 1 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
+- **Fase 1:** en curso en la rama `feat/entorno-de-pruebas`. El punto 4 (los 5 Chatwoot de prueba apagados, §10) está construido y espera «a producción».
+- **Fases 2 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -181,7 +182,7 @@ Verificado en el repo y en producción, solo en lectura, el 2026-12-08 y el 2026
 
 Seis funciones de producción dejaban entrar como el cron a cualquiera con un token inventado. Se arregló y se desplegó como urgente. El detalle está en la sección «Seguridad: quién entra como servicio».
 
-### Fase 1 — El repositorio sabe en qué entorno corre (pendiente)
+### Fase 1 — El repositorio sabe en qué entorno corre (en curso)
 
 Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 
@@ -197,23 +198,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - `_shared/ses-email.ts` filtra a `EMAIL_ALLOWED_RECIPIENTS` y pone «[PRUEBAS]»;
    - `n8n_alert_targets()` no cae en los destinatarios sembrados;
    - Meta CAPI exige `META_TEST_EVENT_CODE`.
-4. **Los 5 Chatwoot de prueba pueden estar apagados** (en los dos entornos). Ningún otro queda exento.
-   - **Lista fija:** tabla `public.chatwoot_test_instances` con los 5 hosts, sembrada por migración y sin interruptor en `/admin`.
-   - **Al caerse:** `chatwoot_unreachable_since` registra la caída. Las cuentas reales se sincronizan primero; las de prueba van al final, con espera corta, y su falla cuenta como «omitida (instancia de prueba)».
-   - **Los latidos** de `reconcile-chatwoot-inventory` y `sync-chatwoot-diario` solo fallan si fallan cuentas reales.
-   - **Mientras están caídos:** los reclamos de seguimiento, campañas y entregas los saltan.
-   - **Sin avisos:** `conversation_health_findings()` y el flujo de errores de n8n no reportan esa caída.
-   - **Evidencia del 2026-12-09:** en 10 días fallaron 470 sincronizaciones, todas de estas 5 instancias:
-
-     | Negocio | Fallidas |
-     |---|---|
-     | Prodeseg Test | 177 |
-     | Test 100 | 103 |
-     | Test 3 | 101 |
-     | testpayhone | 69 |
-     | Test 4 | 20 |
-
-     Cada una tarda unos 30 s en fallar. Agotan el tope de 150 s de `chatwoot-sync`, retrasan cuentas reales y provocan el correo «[SimpliaLeads][Infra] job(s) sin latido: reconcile-chatwoot-inventory» (el último, el 2026-12-06). **Conviene subir este punto a producción primero.**
+4. **Los 5 Chatwoot de prueba pueden estar apagados** (en los dos entornos). Ningún otro queda exento. **Construido el 2026-12-09; espera «a producción».** Cómo funciona, la evidencia y cómo se despliega: §10. **Conviene subirlo primero:** hasta entonces, apagar uno de ellos sigue mandando el correo de hoy.
 5. **Migraciones repetibles:** guardas en las tres del §6, sin efecto en producción.
 6. **App de pruebas:**
    - `wrangler.staging.jsonc`, `.env.staging`;
@@ -402,8 +387,105 @@ Nueve funciones leen claims de un JWT sin verificar su firma. Hoy es seguro, por
 
 ---
 
+## 10. Los 5 Chatwoot de prueba pueden estar apagados
+
+**Estado:** construido en la rama `feat/entorno-de-pruebas` (2026-12-09). Espera «a producción» (§10.6). Hasta entonces, apagar uno de ellos sigue mandando el correo de hoy.
+
+### 10.1 Por qué
+
+- **En 10 días fallaron 470 sincronizaciones, todas de estas 5 instancias.** Prodeseg y Metrovalores, en Chatwoot Cloud, no fallaron ni una vez.
+
+  | Negocio | Chatwoot | Fallidas |
+  |---|---|---|
+  | Prodeseg Test | test3 | 177 |
+  | Test 100 | test5 | 103 |
+  | Test 3 | test1 | 101 |
+  | testpayhone | test4 | 69 |
+  | Test 4 | test2 | 20 |
+
+- **No estaban apagados, sino lentos.** En los últimos 3 días hubo 185 fallas, todas «Chatwoot /conversations failed: 500», con 27 s de promedio hasta el error; las 4 548 exitosas tardaron 15 s. Cinco corridas quedaron en `running`: las cortó el límite de 150 s y no dejaron latido. De ahí el correo «[SimpliaLeads][Infra] job(s) sin latido: reconcile-chatwoot-inventory» (el último, el 2026-12-06). El diseño cubre los dos casos: apagado y lento.
+
+### 10.2 La regla
+
+- **Lista fija:** `public.chatwoot_test_instances` (migración `20261209150000`) tiene los 5 hosts. Cambiarla exige otra migración; no hay interruptor en `/admin`.
+  - Se compara por host contra `organization_chatwoot_accounts.chatwoot_base_url`, con `public.chatwoot_url_host`.
+  - Mayúsculas, puerto y ruta no importan. Un parecido (`chatwoot-test3.simpliaconsulting.com.evil.example`) no cuenta.
+- **Marca de caída:** `unreachable_since` se pone en la primera falla seguida y se quita apenas responde. Junto a ella quedan `last_checked_at` y `last_error`. La escriben `chatwoot-sync` y el flujo de errores de n8n, con `record_chatwoot_test_instance_probe`.
+- **Sonda:** `GET /api` con 5 s de límite. Vivo solo con 2xx, JSON con `version` de texto y `data_services` ausente u `ok`.
+  - La regla existe en TS (`probeChatwootInstance`, `_shared/chatwoot-test-instances.ts`) y en SQL (`n8n_error_record_test_chatwoot_probe`). Cambia las dos juntas.
+  - Un Chatwoot sano responde en ~1,7 s (medido el 2026-12-09: test1 en 4.19.1, test3 en 4.18.0).
+
+### 10.3 Qué hace cada pieza
+
+| Pieza | Qué hace |
+|---|---|
+| `chatwoot-sync` | Lee la lista (`chatwoot_test_instance_accounts`), sondea los hosts de prueba en paralelo y sincroniza **primero las cuentas reales** (`orderSyncTargets`). Una cuenta de prueba que no respondió se omite en segundos. Una que respondió tiene 20 s por pedido, y todos sus pedidos se cortan a los 125 s de corrida, para que el latido se escriba antes de los 150 s. Al terminar anota las sondas. |
+| Latidos | `reconcile-chatwoot-inventory` y `sync-chatwoot-diario` fallan solo si fallaron **todas las cuentas reales** (`syncHeartbeatOutcome`); las de prueba no cuentan. Una falla en Cloud o en otro Chatwoot autoalojado sigue fallando el latido. El latido guarda `test_instance_failed_accounts` y `test_instances_unreachable`. |
+| Repartos | Con la marca puesta, `claim_due_followups`, `claim_campaign_recipients` y el barrido de `claim_bot_event_deliveries` saltan al negocio (`organization_chatwoot_available`). Lo pendiente espera; no se consume ni se pierde. La entrega inmediata, con `p_delivery_id`, no salta. |
+| Flujo de errores de n8n | Siempre registra. Solo calla el aviso si el pedido que falló iba a uno de los 5 hosts y ese host no responde en ese momento (§10.4). |
+| Sync manual | La respuesta trae `error` (el primer motivo, que muestra la app) y `test_instances_unreachable`. |
+
+**Al prenderlo:** la siguiente corrida de `chatwoot-sync` (5 min o menos) o la próxima sonda de n8n quita la marca, y todo sigue sin tocar nada.
+
+### 10.4 El flujo de errores de n8n
+
+`Log Error` → `Find Test Chatwoot Target` → `Targets Test Chatwoot?`:
+
+- **Sí** → `Probe Test Chatwoot` → `Record Test Chatwoot Probe` → `Alert Needed?` → `Load Alert Recipients` y los avisos de siempre.
+- **No** → `Load Alert Recipients` directo.
+
+Puntos clave:
+
+- **De dónde sale el destino:** `Build Error Report` deja `request_url`, tomado de `error.context.request.uri` (o `url`). Es donde n8n guarda el pedido HTTP que falló: la fila de `n8n_error_logs` del 2026-10-28 («Answer cita duplicada») lo trae con `chatwoot-test1`. Si no está, se usa la primera URL del mensaje.
+- **No se usa la marca de `chatwoot-sync`:** una ejecución a medias cuando se apaga el contenedor falla en segundos, y la marca llega hasta 5 minutos después. Por eso n8n sondea en ese momento, y su sonda también pone la marca, así que los repartos paran de inmediato.
+- **Falla hacia avisar:** si la base o la sonda no contestan, el aviso sale. Solo un `true` explícito de `n8n_error_record_test_chatwoot_probe` lo calla. Lo comprueba `technicalSupportTestChatwoot.test.mjs`.
+- **No es el filtro que se descartó** en `N8N_WORKFLOW.md` §79 (callar por texto los avisos de la cuenta de OpenAI). Aquí no se lee el mensaje para decidir: se usa el destino del pedido y una sonda en vivo, y solo para los 5 hosts.
+
+### 10.5 Hallazgos negativos: lo que no cambió, y por qué
+
+- **`conversation_health_findings()` no cambia.** Ninguno de sus 5 hallazgos depende de que Chatwoot responda: `handoff_no_recipient`, `reopened_then_handoff`, `repeated_question`, `confirmed_without_booking` y `question_dropoff`. El plan lo listaba; revisado, no hacía falta.
+- **Los otros latidos no fallan por el Chatwoot de un negocio:**
+  - `campaign-dispatch-worker` solo falla si se cae la corrida entera;
+  - `bot-delivery-worker` siempre registra éxito;
+  - `qualification-handoff-dispatcher` falla solo si hubo fallas y ningún envío de correos o avisos (sus etiquetas reintentan con espera y no cuentan);
+  - `cron-heartbeat-monitor` solo mira latidos.
+- **`can_run_organization_automation` no se tocó:** decide suscripción y prueba, otra cosa.
+- **`claim_email_campaign_recipients` no cambió:** las campañas por correo salen por Gmail o Microsoft, no por Chatwoot.
+- **Nada caduca mientras tanto:** `bot_event_deliveries` solo tiene `pending`, `processing` y `delivered`, así que lo que el barrido salta espera.
+- **`provider-status-api` no cambia:** solo vigila la página de estado de Chatwoot Cloud.
+- **En 30 días, ningún aviso de n8n vino de un Chatwoot de prueba caído.** Las 8 filas de `n8n_error_logs` son OpenAI sin saldo, webhooks sin negocio y tiempos de espera del pooler. El ruido venía solo de `chatwoot-sync`. n8n le habla a un Chatwoot cuando ese Chatwoot le manda un webhook (apagado, no puede) o cuando se reclaman seguimientos o reentregas (ahora se saltan). Lo que queda es una ejecución a medias al apagar, y eso cubre §10.4.
+
+### 10.6 Cómo sube a producción («a producción»)
+
+1. `npx supabase db push --remote --yes`: migración `20261209150000`.
+2. `node scripts/gen-database-types.mjs`. Con los tipos regenerados, `asUntypedRpcClient` de `_shared/chatwoot-test-instances.ts` puede pasar a llamadas tipadas.
+3. Redesplegar `chatwoot-sync` con su `verify_jwt` vivo, leído del proyecto.
+4. n8n:
+   - `node scripts/n8n_technical_support_workflow.mjs` compara con lo vivo y no escribe. Se detiene si lo vivo no es igual a `n8n/workflows/soporte-tecnico.json`.
+   - Después, `--apply`: guarda un respaldo, conserva las sticky notes, verifica, y `--restore` vuelve atrás.
+   - Luego `npm run verify:n8n` y `node scripts/n8n_export_workflows.mjs`.
+   - Ese mismo despliegue trae el asunto del catálogo de correos («[SimpliaLeads][n8n][Error] …») y el logo de `simplialeads.com`, que estaban pendientes.
+5. **Comprobar:**
+   - el siguiente latido de `reconcile-chatwoot-inventory` en verde;
+   - `select * from public.chatwoot_test_instances`;
+   - en la Fase 3, el humo de apagar test3 (§7).
+
+### 10.7 Pruebas
+
+- `tests/features/chatwootTestInstances.test.mjs`, `chatwootSyncBudget.test.mjs` y `technicalSupportTestChatwoot.test.mjs`.
+- **El SQL se probó en Postgres 17 (Docker) con tablas de apoyo:**
+  - lectura del host y rechazo del parecido;
+  - disponibilidad que se apaga y se prende;
+  - fecha de la primera caída estable, y Cloud que nunca entra a la lista;
+  - el CHECK y los permisos;
+  - el barrido de entregas salta a un negocio caído y la entrega inmediata no;
+  - la decisión de n8n en cada caso: 404, sin respuesta, HTML con 200, base de Chatwoot caída, versión numérica, arreglo, 302, y `data_services` ausente cuenta como vivo.
+
+---
+
 ## Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-12-09 | Plan del entorno de pruebas aprobado por el dueño; Fase 0 (seguridad) construida y desplegada |
+| 1.1 | 2026-12-09 | §10: los 5 Chatwoot de prueba apagados (Fase 1, punto 4), construido y pendiente de «a producción», con sus hallazgos negativos |

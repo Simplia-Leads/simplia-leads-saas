@@ -326,6 +326,13 @@ Solo se cambian con `scripts/n8n_email_brand_v2.mjs`, que no toca credenciales, 
 
 **Errores técnicos:** es el único flujo de errores; un flujo nuevo solo apunta `settings.errorWorkflow` aquí. Escribe en `public.n8n_error_logs`, con `organization_id` y `bre_project_id` nulos, y avisa por correo y WhatsApp a `public.n8n_alert_targets()`, configurable en `/admin` → Operación. **Nunca se queda sin destinatarios:** una lista vacía cae a los valores por defecto. Sus nodos usan `continueRegularOutput`, así que una ejecución en verde no prueba que el aviso salió: confirma con la fila y el correo real.
 
+**Chatwoot de prueba apagado (construido el 2026-12-09, pendiente de «a producción»):**
+- Después de registrar, si el pedido que falló iba a uno de los 5 hosts de `public.chatwoot_test_instances` (`request_url`, sacado de `error.context.request.uri`), el flujo sondea `GET /api` en ese momento.
+- Solo calla el aviso si no responde. Cualquier otro destino avisa como siempre, y si la base o la sonda fallan, el aviso sale.
+- No es el filtro por texto que §79 descartó: decide por el destino del pedido y una sonda, nunca por el mensaje.
+- Se despliega con `node scripts/n8n_technical_support_workflow.mjs --apply`, que se detiene si lo vivo no es igual a `n8n/workflows/soporte-tecnico.json`, conserva las sticky notes y guarda un respaldo para `--restore`.
+- Detalle: `docs/operacion/ENTORNO_DE_PRUEBAS.md` §10.
+
 ---
 
 ## 20. `META_CAPI_GATE`
