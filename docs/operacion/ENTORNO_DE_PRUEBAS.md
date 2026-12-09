@@ -396,7 +396,7 @@ Nueve funciones leen claims de un JWT sin verificar su firma. Hoy es seguro, por
 - **Comprobado después** con `node scripts/ops/probe-service-caller-auth.mjs`, que se vuelve a correr después de redesplegar cualquiera de las seis. Lee la llave de `.env.qa`, solo imprime códigos HTTP y sale con 1 si algo no es lo esperado. La prueba exige que cubra las seis funciones:
   - **Token inventado** (los claims de la llave del cron con otra firma): **401 en las seis**.
   - **La llave del cron**, en un ensayo de `meta-capi-sweeper` (`dryRun`), recibe 200. Entra por la confirmación de Auth, el mismo camino que usan los cron.
-  - **Latidos después del despliegue:** `qualification-handoff-notifications` (06:44 y 06:50), `cleanup-expired-trials` (06:49) y `marketing-campaign-sender` (06:50). Cada función anota el latido solo después de pasar la comprobación, así que un latido nuevo prueba que el cron entró.
+  - **Latidos después del despliegue:** `qualification-handoff-notifications` (06:44 y 06:50), `cleanup-expired-trials` (06:49), `marketing-campaign-sender` (06:50) y `meta-capi-sweeper` (06:58). Cada función anota el latido solo después de pasar la comprobación, así que un latido nuevo prueba que el cron entró.
   - **Los diarios** (`billing-generate-invoices` a las 05:29 UTC y `partner-rewards-third-period-scan` a las 06:30 UTC) se confirman en su siguiente corrida. Usan el mismo helper y la misma llave de Vault. Si alguno falla, avisa `cron-heartbeat-monitor`.
 - **Si se rota la llave de servicio legacy,** hay que actualizar en Vault `chatwoot_sync_jwt` y `provider_status_cron_jwt`, o los cron dejan de entrar. Eso lo hace el dueño.
 
