@@ -1,159 +1,101 @@
-# Solicitud gerencial: Supabase Pro y respaldos de SimpliaLeads
+# Solicitud gerencial: Supabase Pro para SimpliaLeads
 
-**Fecha:** 21 de agosto de 2026  
-**Sistema:** SimpliaLeads  
-**Ambiente evaluado:** Producción actual con cuentas QA  
-**Objetivo:** aprobar la compra minima necesaria para operar con respaldo administrado y menor riesgo operativo
+**Versión:** 2.0 · **Fecha:** 9 de diciembre de 2026
+**Pedido:** aprobar el plan Pro de Supabase, **US$35 al mes**.
+**Para qué:** respaldos, capacidad y un entorno de pruebas.
 
-## 1. Resumen ejecutivo
+## 1. Resumen
 
-Hoy SimpliaLeads **no cuenta todavia con backups administrados activos de Supabase** y **tampoco tiene automatizado el respaldo externo nocturno fuera del servidor principal**.  
+Supabase es donde vive SimpliaLeads: la base de datos con la información de todos los clientes, los inicios de sesión y los procesos automáticos. Hoy está en el plan gratuito.
 
-En otras palabras, la afirmacion "copias de seguridad programadas fuera del servidor principal" **todavia no aplica como capacidad operativa cerrada** al estado actual del sistema.
+Se pide aprobar el plan Pro, **US$35 al mes, casi fijo**. Cierra tres riesgos que existen hoy:
 
-La compra minima recomendada en esta fase es **solo Supabase Pro**.
+1. **Producción no tiene ningún respaldo.** Si se borra o se daña algo, no hay de dónde recuperarlo.
+2. **La base ya se quedó sin recursos.** El 2026-12-01 se saturó y la app se cayó para todos los clientes, y el plan gratuito no deja agrandar el servidor.
+3. **No hay dónde probar.** Cada cambio se prueba en producción, donde están los clientes reales.
 
-No se solicita por ahora:
+## 2. Estado comprobado (2026-12-09)
 
-- Compute Small
-- PITR (Point-in-Time Recovery)
-- Cloudflare Workers Paid
-- Cloudflare R2 pago
-- GitHub Actions pago adicional
-
-## 2. Que existe hoy y que falta
-
-| Tema | Estado al 21-08-2026 | Comentario |
+| Tema | Estado | Evidencia |
 |---|---|---|
-| Base productiva en Supabase | Activa | El sistema funciona y la estabilizacion principal ya fue desplegada |
-| Backups diarios administrados por Supabase | **No activos** | La API de gestion consultada hoy no devuelve backups disponibles |
-| PITR | **No activo** | Sigue deshabilitado |
-| Backup externo fuera de Supabase | **Existe el flujo tecnico, pero no esta automatizado** | Hay workflow y Worker preparados, pero el cron nocturno sigue deshabilitado |
-| Validacion de integridad del backup externo | Parcialmente comprobada | Ya se valido cifrado, checksum y subida; falta dejarlo automatizado y con restauracion periodica formal |
-| Respaldo de archivos de Storage | Depende del backup externo | Supabase no incluye los objetos de Storage dentro del backup de base de datos |
+| Respaldos de Supabase | **Ninguno.** El plan gratuito no los incluye | [Documentación de respaldos](https://supabase.com/docs/guides/platform/backups) |
+| Respaldo externo propio | **Nunca se ejecutó.** `.github/workflows/supabase-offsite-backup.yml` solo arranca a mano y no tiene ninguna corrida | `gh run list --workflow supabase-offsite-backup.yml` sin resultados |
+| Recuperación al minuto (PITR) | No activa | — |
+| Tamaño de la base | 167 MB, con un tope de 500 MB | `pg_database_size` |
+| Servidor | Nano: 0,5 GB de memoria; no se puede agrandar en el plan gratuito | — |
+| Capacidad | El 2026-12-01 la base se saturó y la app se cayó para todos | [Incidente](../operacion/INCIDENTE_SATURACION_BD_2026-12-01.md) |
+| Dónde se prueban los cambios | En producción, con los clientes reales | [Entorno de pruebas](../operacion/ENTORNO_DE_PRUEBAS.md) |
 
-## 3. Problema actual
+## 3. Qué se compra y cuánto cuesta
 
-El riesgo actual no es que la app no funcione; el riesgo es de **recuperacion ante incidente**.
+| Concepto | US$ al mes |
+|---|---:|
+| Plan Pro, para toda la organización | 25 |
+| Servidor de producción (Micro, 1 GB) | 10 |
+| Servidor del proyecto de pruebas (Micro, 1 GB) | 10 |
+| Crédito de cómputo que trae Pro | −10 |
+| **Total** | **35** |
 
-Si hoy hubiera una perdida fuerte de datos:
+**Cómo se cobra:**
+- **El plan:** 25 fijos, por adelantado.
+- **Los servidores:** cada proyecto es un servidor propio, cobrado por hora a mes vencido. Por eso el total varía unos centavos según los días del mes.
+- **El uso no se cobra aparte** mientras el tope de gasto esté encendido, y en Pro viene encendido. Eso incluye tráfico, usuarios, archivos y disco. Si se pasa de lo incluido, Supabase avisa y restringe en vez de cobrar.
+- **Lo incluido en Pro:**
+  - para toda la organización: 250 GB de tráfico, 100 000 usuarios activos y 100 GB de archivos;
+  - por proyecto: 8 GB de disco.
+- **Forma de pago:** tarjeta de crédito, en dólares, cobrada desde Singapur, así que la tarjeta debe aceptar pagos internacionales. Los impuestos dependen de la dirección de facturación y salen aparte en la factura.
+- **Antes de crear el proyecto de pruebas** son US$25: el crédito cubre el servidor de producción.
+- **Cómo crece:** por escalones del servidor de producción, no por cliente. Small sube el total a 40 y Medium a 85. Se cambia en minutos, cobrado por hora, solo cuando la base lo pida.
 
-- no hay evidencia de backups diarios administrados disponibles en el proyecto actual;
-- PITR no esta habilitado;
-- el respaldo externo todavia no corre de forma automatica cada noche;
-- los archivos de Storage requieren respaldo aparte, porque el backup de base de datos de Supabase no los incluye.
+## 4. Qué resuelve
 
-Esto significa que el sistema esta mucho mejor a nivel funcional, pero **todavia no llega al estandar de operacion segura que describe el punto de "Backups programados fuera del servidor principal"**.
+1. **Respaldos diarios administrados**, con 7 días de retención, a partir del primer día. Solo cubren la base de datos; los archivos de Storage van aparte (ver §6).
+2. **Capacidad:**
+   - producción pasa de Nano a Micro al mismo precio, con el doble de memoria;
+   - puede subir a Small o Medium en minutos;
+   - el tope de la base sube de 500 MB a 8 GB;
+   - los proyectos de Pro nunca se pausan.
+3. **Entorno de pruebas:** un segundo proyecto, aparte de producción, con los negocios de prueba (Prodeseg Test, Test 100, Test 4 y testpayhone). Todo cambio se prueba ahí primero. A producción solo van directo los arreglos urgentes; lo demás sube cuando el dueño dice «a producción». Lo primero que se probará ahí es el cambio grande: una etiqueta por conversación, bandejas nuevas y aprobaciones.
 
-## 4. Compra solicitada
+## 5. Por qué no hacerlo gratis
 
-### Supabase Pro
+Supabase permite hasta dos proyectos gratis por persona, contando todas las organizaciones donde esa persona es dueña o administradora. Así que el proyecto de pruebas podría intentarse en el plan gratuito. No se recomienda:
 
-**Precio oficial de lista:** **USD 25/mes**  
-**Fecha de verificacion de precio:** 21 de agosto de 2026  
-**Fuente oficial:** [Supabase Pricing](https://supabase.com/pricing)
+- **Los límites del plan gratuito son de toda la organización.** Lo que gaste pruebas se descuenta de lo de producción. Si se superan, Supabase restringe todos los proyectos de la organización, producción incluida: pausa, solo lectura o error 402.
+- **Un proyecto gratuito se pausa** tras 7 días con poca actividad, y el de pruebas se usará a ratos.
+- **Producción seguiría** sin respaldos y sin poder agrandar el servidor.
+- **No se pueden mezclar** proyectos gratis y pagados en una misma organización.
 
-Incluye lo relevante para este caso:
+## 6. Lo que Pro no resuelve, y lo que no se compra ahora
 
-- backups diarios administrados por Supabase;
-- retencion de 7 dias para esos backups;
-- proyecto pensado para produccion;
-- soporte por correo;
-- el primer compute Micro queda cubierto con el credito mensual incluido del plan.
+- **Archivos de Storage:** los respaldos diarios no los incluyen. Conviene igual un respaldo externo propio como segunda capa. Para activar el programado de `supabase-offsite-backup.yml` faltan sus credenciales dedicadas y una prueba de restauración.
+- **PITR**, la recuperación al minuto: unos US$100 al mes con 7 días. No se compra ahora; el respaldo diario alcanza.
+- **Small para producción:** US$5 más al mes, un total de 40. Es opcional y se decide con las métricas reales ([capacidad](../architecture/ESCALABILIDAD_Y_CAPACIDAD.md) §4).
+- **Lo demás del entorno de pruebas:**
+  - n8n y Chatwoot de pruebas: US$0, porque van en el mismo servidor de Vultr. Antes se mide si la memoria alcanza; si no, agrandar ese servidor sí costaría más.
+  - OpenAI de pruebas: según uso, con un tope mensual (por ejemplo, US$20).
 
-## 5. Por que si conviene comprar Supabase Pro
+## 7. Pasos después de aprobar
 
-Comprar Supabase Pro resuelve la parte mas importante y mas inmediata del riesgo:
+1. **El dueño pasa la organización a Pro** (Billing → plan), con la tarjeta y el tope de gasto encendido.
+2. **Comprobar los respaldos:** en *Database → Backups* ya deben aparecer los respaldos diarios.
+3. **Crear el proyecto de pruebas** ([`ENTORNO_DE_PRUEBAS.md`](../operacion/ENTORNO_DE_PRUEBAS.md) §7, Fase 2).
+4. **Producción, de Nano a Micro**, de noche (*Project Settings → Compute and Disk*): mismo precio y unos minutos de reinicio.
+5. **Subir `database_limit_mb` a 8 GB**, para que el monitor de capacidad avise contra el tope nuevo ([retención y capacidad](../operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md)).
 
-1. habilita **backups diarios administrados** por Supabase;
-2. evita depender solo de un mecanismo externo propio;
-3. reduce el riesgo de quedar sin recuperacion basica si falla una automatizacion interna;
-4. deja la base en un plan apropiado para produccion.
+## 8. Fuentes
 
-Para SimpliaLeads, esta es la compra con mejor relacion impacto/costo en este momento.
+Documentación oficial de Supabase, consultada el 2026-12-09:
+- [About billing](https://supabase.com/docs/guides/platform/billing-on-supabase)
+- [Billing FAQ](https://supabase.com/docs/guides/platform/billing-faq)
+- [Project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
+- [Database backups](https://supabase.com/docs/guides/platform/backups)
 
-## 6. Lo que Supabase Pro no resuelve por si solo
+También se consultó producción en vivo el mismo día.
 
-Supabase Pro **no resuelve todo el problema de respaldos**.
+## Control del documento
 
-Segun la documentacion oficial de Supabase:
-
-- los backups diarios **no incluyen los objetos guardados por Storage**;
-- si en el futuro se quisiera recuperar "a un minuto exacto", haria falta PITR;
-- aunque exista backup diario, sigue siendo recomendable mantener un respaldo externo propio.
-
-Fuentes oficiales:
-
-- [Database Backups - Supabase Docs](https://supabase.com/docs/guides/platform/backups)
-- [Database Backups - Supabase Features](https://supabase.com/features/database-backups)
-
-## 7. Lo que no se recomienda comprar ahora
-
-### Compute Small
-
-**No se recomienda comprarlo ahora.**
-
-Motivo:
-
-- hoy no es requisito para que la aplicacion funcione estable;
-- solo seria obligatorio si se decidiera habilitar PITR;
-- primero conviene activar Pro y observar metricas reales.
-
-### PITR
-
-**No se recomienda comprarlo ahora.**
-
-**Precio oficial aproximado:** **USD 100/mes** para 7 dias de retencion.  
-**Fuente oficial:** [Supabase Backups](https://supabase.com/docs/guides/platform/backups)
-
-Motivo:
-
-- sube mucho el costo mensual;
-- en esta fase la prioridad aprobable es pasar de "sin backup administrado confirmado" a "con backup diario administrado";
-- PITR es una mejora importante, pero no la compra minima indispensable hoy.
-
-## 8. Impacto economico recomendado
-
-| Concepto | Decision recomendada | Costo mensual estimado |
-|---|---|---:|
-| Supabase Pro | Aprobar | USD 25 |
-| Compute Small | No aprobar por ahora | USD 0 |
-| PITR 7 dias | No aprobar por ahora | USD 0 |
-| Cloudflare R2/Workers adicional | No aprobar por ahora | USD 0 estimado en la escala actual |
-| GitHub Actions adicional | No aprobar por ahora | USD 0 estimado en la escala actual |
-| **Total recomendado ahora** |  | **USD 25/mes** |
-
-## 9. Decision recomendada para gerencia
-
-Se recomienda aprobar **Supabase Pro inmediatamente** y **no aprobar por ahora** el resto de ampliaciones.
-
-Esto deja a SimpliaLeads en un punto razonable de costo/control:
-
-- mejora la recuperacion base con backups diarios administrados;
-- mantiene el costo mensual contenido;
-- evita sobredimensionar gasto antes de necesitar PITR o mayor compute;
-- permite luego completar la automatizacion del backup externo como segunda capa.
-
-## 10. Estado real del punto "Backups"
-
-Si hoy se presentara el checklist de la app, el punto correcto seria:
-
-> **Backups: parcialmente cumplido.**  
-> Existe la preparacion tecnica del respaldo externo, pero al 21 de agosto de 2026 aun no esta automatizado el respaldo nocturno fuera del servidor principal, y el proyecto actual tampoco muestra backups administrados activos de Supabase.
-
-## 11. Proximo paso despues de la aprobacion
-
-Si gerencia aprueba Supabase Pro, el orden recomendado es:
-
-1. activar Supabase Pro;
-2. confirmar desde el dashboard/API que ya existen backups diarios disponibles;
-3. mantener PITR apagado;
-4. dejar Micro, sin subir a Small;
-5. terminar la automatizacion del backup externo nocturno para cubrir tambien Storage.
-
-## 12. Evidencia utilizada
-
-- Consulta operativa del proyecto el **21-08-2026**: el estado devolvio `backups: null` y `pitr_enabled: false`.
-- Documentacion oficial de precios de Supabase: [https://supabase.com/pricing](https://supabase.com/pricing)
-- Documentacion oficial de backups de Supabase: [https://supabase.com/docs/guides/platform/backups](https://supabase.com/docs/guides/platform/backups)
-
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 1.0 | 2026-08-21 | Pedido de Supabase Pro por los respaldos (US$25 al mes) |
+| 2.0 | 2026-12-09 | US$35 al mes: suma la capacidad (incidente del 2026-12-01) y el proyecto de pruebas, por qué no hacerlo gratis y el estado comprobado de los respaldos |

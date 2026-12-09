@@ -46,7 +46,7 @@
 
 ## 3. Costos: qué se paga y cómo cobra Supabase
 
-Documentación oficial de Supabase, consultada el 2026-12-09.
+Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la gerencia (qué resuelve, por qué no hacerlo gratis y los pasos después de aprobar) está en [`SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md`](../operations/SUPABASE_PRO_Y_RESPALDOS_PARA_GERENCIA_2026-08-21.md).
 
 - **Plan Pro:** US$25 fijos al mes **por organización**, no por proyecto. Se cobra por adelantado.
 - **Cómputo:** cada proyecto es un servidor propio y se cobra **por hora**, a mes vencido.
