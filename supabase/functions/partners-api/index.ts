@@ -8,7 +8,7 @@ import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { logAuditEvent } from "../_shared/audit-log.ts";
 import { resolveClientIp } from "../_shared/client-ip.ts";
-import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
@@ -96,10 +96,9 @@ const ADMIN_ACTIONS = new Set([
     "admin_decide_partner_public_profile",
 ]);
 
-// Cron diario (partner-rewards-third-period-scan), autenticado por su
-// propio bearer service_role — NUNCA por ADMIN_ACTIONS. Ver
-// hasExpectedServiceRoleClaims más abajo, mismo patrón que
-// payments-onboarding-api::generate_pending_invoices.
+// Cron diario (partner-rewards-third-period-scan), autenticado con una llave
+// de servicio comprobada (verifyServiceCaller) — NUNCA por ADMIN_ACTIONS. Mismo
+// patrón que payments-onboarding-api::generate_pending_invoices.
 const CRON_ACTIONS = new Set(["cron_flag_third_paid_period"]);
 
 // Fase D del RBAC interno, docs/admin/RBAC_INTERNO_SIMPLIALEADS.md — cada
@@ -423,18 +422,8 @@ serve(async (req) => {
         const supabase = serviceClient();
 
         if (CRON_ACTIONS.has(action)) {
-            const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
-            const bearer = cleanText(req.headers.get("Authorization")).replace(/^Bearer\s+/i, "");
-            const projectRef = (() => {
-                try {
-                    return new URL(supabaseUrl).hostname.split(".")[0] || "";
-                } catch {
-                    return "";
-                }
-            })();
-            const isServiceRole = Boolean(bearer)
-                && hasExpectedServiceRoleClaims(bearer, `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`, projectRef);
-            if (!isServiceRole) {
+            // verify_jwt = false: solo una llave de servicio comprobada, nunca un JWT que solo diga "service_role".
+            if (!(await verifyServiceCaller(req)).trusted) {
                 return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
             }
 

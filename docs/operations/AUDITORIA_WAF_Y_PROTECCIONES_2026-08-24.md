@@ -192,6 +192,11 @@ Existe un gate de prueba gratuita por IP/hora/día y correo, pero no un limitado
 - Es seguro únicamente si `verify_jwt=true` está activo y el gateway valida issuer/proyecto en cada despliegue que usa el helper.
 - No existe `supabase/config.toml` versionando por función ese contrato; producción no fue consultada.
 - Recomendación: verificar criptográficamente o comparar un secreto dedicado en tiempo constante, validar `iss/ref/role/aud/exp`, y registrar `verify_jwt` como configuración desplegable y testeable.
+- **Seguimiento 2026-12-09: el riesgo era real.**
+  - **Confirmado en producción:** seis funciones corrían con `verify_jwt = false` y autorizaban su camino de cron por claim, con este helper o con `hasExpectedServiceRoleClaims`.
+  - **Cerrado en esas seis:** ahora usan `verifyServiceCaller`, que acepta la llave exacta en tiempo constante o una que Supabase Auth verifica criptográficamente.
+  - **Pendiente:** las nueve funciones que siguen leyendo claims corren con `verify_jwt = true`, y su arreglo de raíz va con las llaves nuevas.
+  - La lista de `verify_jwt` vigila `serviceCallerAuth.test.mjs`, fechada contra la consulta viva. Detalle en [`ENTORNO_DE_PRUEBAS.md`](../operacion/ENTORNO_DE_PRUEBAS.md) §9.
 
 #### P1 — CORS permisivo
 

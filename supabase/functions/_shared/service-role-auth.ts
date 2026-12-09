@@ -1,3 +1,8 @@
+// ⚠️ SOLO en funciones con verify_jwt = true. Confía en que el gateway ya verificó la firma: en
+// una función con verify_jwt = false, un JWT con role="service_role" se arma en cualquier
+// navegador y esto lo acepta. Ahí se usa verifyServiceCaller (_shared/service-caller.ts).
+// tests/features/serviceCallerAuth.test.mjs falla si lo importa una función fuera de su lista.
+//
 // Reconoce un JWT firmado con claim role="service_role" sin decodificar la
 // firma (el gateway de Supabase ya la verificó antes de invocar la función).
 // Usado por handlers que atienden tanto peticiones de usuario (JWT normal,

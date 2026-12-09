@@ -26,7 +26,7 @@ import {
     sendPayloadToMeta,
 } from "../_shared/meta-capi-transport.ts";
 import { getMetaAccessToken } from "../_shared/meta-secrets.ts";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -490,9 +490,10 @@ serve(async (req) => {
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
-        // Solo el cron (o un operador con la llave de servicio) puede disparar el barrido: un
-        // usuario del dashboard no debe poder gastar cuota de Meta de todos los negocios.
-        if (!isServiceRoleRequest(req.headers.get("Authorization"), serviceRoleKey)) {
+        // Solo el cron (o un operador con una llave de servicio comprobada) puede disparar el barrido:
+        // un usuario del dashboard no debe poder gastar cuota de Meta de todos los negocios. Con
+        // verify_jwt = false, un JWT que solo diga "service_role" no basta: nadie comprobó su firma.
+        if (!(await verifyServiceCaller(req)).trusted) {
             return jsonResponse({ ok: false, error: "Solo el cron puede ejecutar el barrido." }, { status: 401 });
         }
 

@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 
@@ -271,14 +271,14 @@ serve(async (req) => {
 
     const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
     const serviceRoleKey = cleanText(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
-    const authorization = cleanText(req.headers.get("authorization")).replace(/^Bearer\s+/i, "");
     if (!supabaseUrl || !serviceRoleKey) {
         return jsonResponse({ ok: false, error: "Falta configuración de Supabase." }, 500);
     }
-    // The Edge gateway verifies the JWT signature before invoking this
-    // function. Checking the signed service-role claim keeps pg_cron working
-    // across automatic key rotations while still rejecting user JWTs.
-    if (!isServiceRoleRequest(authorization, serviceRoleKey)) {
+    // verify_jwt = false: nadie comprobó la firma antes de llegar aquí. Solo entran el cron y
+    // /admin → borrar prueba, con una llave de servicio comprobada (exacta o confirmada por
+    // Supabase Auth); nunca un JWT que solo diga "service_role" (con uno así se podía borrar un
+    // negocio en prueba con su id).
+    if (!(await verifyServiceCaller(req)).trusted) {
         return jsonResponse({ ok: false, error: "No autorizado." }, 401);
     }
 

@@ -20,7 +20,7 @@ import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor 
 import { buildUnsubscribeUrl, SesMarketingAdapter, verifyUnsubscribeToken, type MarketingEmailProvider } from "../_shared/marketing/email-provider.ts";
 import { verifySnsEnvelope, parseSesEventMessage } from "../_shared/aws-sns.ts";
 import { detectUsedVariables, interpolateMarketingTemplate, type MarketingContactFields } from "../_shared/marketing/template-variables.ts";
-import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { hasEmailCredentials, probeEmailSenderIdentity } from "../_shared/ses-email.ts";
 
@@ -450,17 +450,12 @@ Deno.serve(async (req) => {
         const action = cleanText(body.action);
         const ip = resolveRequestIp(req);
 
-        // pg_cron: autenticado por un JWT de service_role real (mismo
+        // pg_cron: autenticado con una llave de servicio comprobada (mismo
         // patrón que payments-onboarding-api::generate_pending_invoices),
-        // nunca por sesión de usuario — no hay ningún platform_admin
-        // "dueño" de un barrido programado.
+        // nunca por sesión de usuario ni por un JWT que solo diga
+        // "service_role": con verify_jwt = false nadie comprobó su firma.
         if (CRON_ACTIONS.has(action)) {
-            const bearer = cleanText(req.headers.get("Authorization")).replace(/^Bearer\s+/i, "");
-            const projectRef = (() => {
-                try { return new URL(supabaseUrl).hostname.split(".")[0] || ""; } catch { return ""; }
-            })();
-            const isServiceRole = Boolean(bearer) && hasExpectedServiceRoleClaims(bearer, `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`, projectRef);
-            if (!isServiceRole) return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
+            if (!(await verifyServiceCaller(req)).trusted) return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
             if (action === "sweep_scheduled_campaigns") {
                 try {
                     const result = await sweepScheduledCampaigns(supabase);

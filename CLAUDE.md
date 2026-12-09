@@ -263,7 +263,13 @@ UI components render view models and dispatch intents; they do not own integrati
 
 > **⚠️ Grants:** en `public`, los privilegios por defecto del proyecto dan a `anon` y `authenticated` todo **menos `TRUNCATE`** sobre toda tabla nueva (`arwdxtm`): `TRUNCATE`, que la RLS no frena, se quitó de todas las tablas y del privilegio por defecto de `postgres` el 2026-12-01 (`20261201140000`; quedaban 70/78 tablas). `noTruncateGrants.test.mjs` falla si una migración nueva lo concede, o concede `ALL`. Todas las tablas de `public`/`cw`/`bre` tienen RLS. Empieza siempre con `revoke all on … from anon, authenticated` y concede lo justo, como `lead_human_replies` (`20261126160000`). Y al revés: una política RLS sin su `grant` es letra muerta (`permission denied`; `cw.conversation_label_events_v2` solo concede `SELECT`, por eso `LabelEventClient` nunca escribió). Toda tabla pensada para PostgREST necesita las dos cosas; las que solo toca `service_role` no. Reauditoría: `docs/email/ENTREGABILIDAD_Y_SPAM.md` §9.
 
-> **⚠️ Redespliegue:** 16 funciones corren con `verify_jwt = false` y deben desplegarse con `--no-verify-jwt`, o se rompen. **La lista se lee del proyecto vivo**, nunca de memoria ni de un script: `GET /v1/projects/{ref}/functions` → `verify_jwt`. `_shared/` se empaqueta dentro de cada función: cambiarlo no llega a producción hasta redesplegar las que lo importan.
+> **⚠️ Redespliegue:** 18 funciones corren con `verify_jwt = false` (consulta del 2026-12-09) y deben desplegarse con `--no-verify-jwt`, o se rompen. **La lista se lee del proyecto vivo**, nunca de memoria ni de un script: `GET /v1/projects/{ref}/functions` → `verify_jwt`. `_shared/` se empaqueta dentro de cada función: cambiarlo no llega a producción hasta redesplegar las que lo importan.
+
+> **⚠️ Quién entra como servicio (2026-12-09):** en una función con `verify_jwt = false` nadie verificó la firma, y un JWT que solo *dice* `role: "service_role"` se arma en cualquier navegador. Hasta ese día así se entraba como el cron a 6 funciones (en `cleanup-expired-trials`, hasta borrar un negocio en prueba).
+> - **Su camino de servicio usa `(await verifyServiceCaller(req)).trusted`** (`_shared/service-caller.ts`): la llave exacta del entorno, o un JWT que Supabase Auth confirma como administrador.
+> - **Nunca `isServiceRoleRequest`/`readJwtRole`:** solo valen con `verify_jwt = true`. Nueve funciones leen claims así y por eso nunca pueden pasar a `--no-verify-jwt` sin cambiar antes.
+> - **Los cron mandan Vault `chatwoot_sync_jwt`, que NO es igual byte a byte a `SUPABASE_SERVICE_ROLE_KEY` del runtime.** Comparar solo contra esa llave los deja fuera; ya pasó el 2026-07-24.
+> - Guarda: `serviceCallerAuth.test.mjs`. Después de redesplegar una de las seis: `node scripts/ops/probe-service-caller-auth.mjs` (token inventado → 401 en las seis; la llave del cron entra en un ensayo). Detalle: `docs/operacion/ENTORNO_DE_PRUEBAS.md` §9.
 
 - **Edge Functions** (`supabase/functions/`, 38; tabla por área en `PROJECT_STATUS.md` §3.3). **Toda acción de `payments-onboarding-api` debe estar en `PUBLIC_ACTIONS`/`MEMBER_ACTIONS`/`ADMIN_ACTIONS`/`CRON_ACTIONS`** (`paymentsActionsRegistry`), o responde «Acción desconocida». En las funciones con despacho por `body.action`, un filtro no puede llamarse `action`. Un cliente PostgREST con `service_role` no resuelve `auth.uid()`: comprueba membresía con el `userId` ya verificado, no con `is_organization_member()` por RPC.
 - **PayPhone** (`docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md`, **léelo antes de tocarlo**): el proveedor activo es transferencia manual. Botón de Pago con `prepare_payphone_payment` → redirección → `confirm_payphone_payment`/webhook, ambos reconfirman y aprueban de forma idempotente (`approveCheckoutPayment`). La recarga tokenizada no existe.
@@ -315,6 +321,19 @@ Lee `N8N_WORKFLOW.md` antes de responder sobre un flujo o auditar un JSON. Insta
 - **Husos:** el del negocio es `bre.agenda_configs.timezone` (`business_timezone`), **no** `bre.service_hours.timezone`. La hora que escribe el cliente se lee en `requester_timezone` y se convierte. El correo al cliente muestra su hora local; `appointment_time` guarda la del negocio. `start_event`/`end_event` se construyen en código, nunca con el formato del modelo. La tabla de husos está en `_shared/timezone.ts` y en n8n: **mantenlas iguales**. El invitado se valida con `indexOf`, no regex: las barras invertidas se degradan en tránsito y fallan en verde.
 - **Clasificación SQL** (`docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md`): `_shared/bre-matcher.ts` y `buildMatcherCode()` de `onboarding-bre-api` deben coincidir byte a byte. `hasExplicitCommercialIntent()` condiciona las plantillas ambiguas. **El matcher y las plantillas aplican a generaciones nuevas:** un negocio publicado sigue igual hasta regenerar; los nodos de n8n aplican a todos al instante. No regeneres negocios en masa sin QA.
 - **Auditoría:** `lead_sql_classifications`, `lead_appointment_status_events`, `lead_qualifying_answers`, solo inserción. `completed`/`no_show` son botones del asesor. Las capturas solo se guardan si el lead confirma; `lead_clasificacion` nunca.
+
+## Entornos
+
+**Hoy solo existe producción:** `imfgvtcqisknzuyzhsur`, `simplialeads.com` y `n8n-padre`.
+
+**Decisión del dueño (2026-12-08):**
+- A producción van directo **solo los arreglos urgentes**: una falla que afecta a un cliente real, con `npm run check` en verde.
+- Lo demás pasa por el **entorno de pruebas** y sube cuando el dueño dice «a producción».
+- **El entorno de pruebas todavía no existe**: mientras tanto, lo no urgente espera en su rama.
+- Ahí se mudarán Prodeseg Test, Test 100, Test 4 y testpayhone. Test 3, Prodeseg, Metrovalores y las dos demos se quedan en producción.
+- **Solo `chatwoot-test1` a `chatwoot-test5` quedarán exentos de avisos al caerse**; todo otro Chatwoot sigue avisando.
+
+Plan, costos (Supabase Pro, US$35 al mes), políticas, fases y lista del dueño: `docs/operacion/ENTORNO_DE_PRUEBAS.md`.
 
 ## Environment variables
 

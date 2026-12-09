@@ -70,6 +70,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 
 | Documento | Qué es | Estado |
 |---|---|---|
+| `ENTORNO_DE_PRUEBAS.md` | Entorno de pruebas aparte de producción: decisiones del dueño, arquitectura (`pruebas.simplialeads.com`, segundo proyecto de Supabase, `n8n-pruebas`), costos de Supabase Pro (US$35/40 al mes) y cómo cobra, políticas, cómo se entra a cada cosa, las 5 fases con la lista del dueño, y **«Seguridad: quién entra como servicio»**: el arreglo urgente del 2026-12-09 (6 funciones con `verify_jwt = false` aceptaban un token inventado) con su evidencia y hallazgos negativos | 🟡 Fase 0 en producción · Fases 1-5 pendientes |
 | `BORRADO_DE_NEGOCIO.md` | Purga de una organización: qué borra, qué conserva a propósito (memoria antiabuso), los dos llamadores (borrado manual desde `/admin` y cron de pruebas), runbook de verificación de huérfanos y el post-mortem del bug que dejaba residuos en 10 tablas y 3 buckets | 🟢 |
 | `REINICIO_CONVERSACIONES_POR_NEGOCIO.md` | Reinicio de conversaciones de prueba por organización en Chatwoot y Supabase, sin tocar credenciales, integraciones, pagos ni facturación | 🟢 |
 | `INCIDENTE_PRODESEG_TEST_2026-10-13.md` | Causa y reparación del bucle de agenda, publicación del árbol, captura de datos y reglas de emojis de Prodeseg Test | 🟢 |

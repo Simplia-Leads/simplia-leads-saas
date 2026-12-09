@@ -240,7 +240,7 @@ Guarda `replied_at`, `reply_conversation_id` y los primeros 280 caracteres de la
 
 1. `supabase db push` de `20261109190000_campaigns_window_and_templates.sql`, ensayada antes en una transacción con `rollback`. Hecho. Tipos regenerados con `node scripts/gen-database-types.mjs`: un `supabase gen types` directo rompía 16 funciones, porque pierde el `| null` de `record_cron_heartbeat` (el script ahora lo reaplica).
 2. Desplegar con `--yes`:
-   - `campaigns-api` y `campaign-dispatch-worker` con `verify_jwt` por defecto. El worker además valida el JWT de `service_role` con `isServiceRoleRequest`, igual que `meta-capi-sweeper`.
+   - `campaigns-api` y `campaign-dispatch-worker` con `verify_jwt` por defecto. El worker además exige el claim `service_role` con `isServiceRoleRequest`. Eso solo es seguro porque corre con `verify_jwt = true`: el gateway ya verificó la firma. Con `--no-verify-jwt` tendría que pasar a `verifyServiceCaller` ([seguridad](../operacion/ENTORNO_DE_PRUEBAS.md) §9).
    - `organization-integrations-api` **con `--no-verify-jwt`**: corre así en vivo (comprobado el 2026-11-09 con `GET /v1/projects/{ref}/functions`).
 3. Primer latido de `campaign-dispatch-worker` en `cron_job_heartbeats`: hecho.
 4. QA en vivo: la hace el dueño con **Prodeseg Test** (pasado de Chatwoot autoalojado a Chatwoot Cloud, que ya tiene WhatsApp conectado). Cualquier corrida desde una sesión de agente necesita aprobación explícita del costo. Una respuesta del lead despierta al bot, que gasta tokens (CLAUDE.md, regla de costo):

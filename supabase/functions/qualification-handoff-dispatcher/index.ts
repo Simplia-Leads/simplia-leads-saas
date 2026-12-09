@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
@@ -120,7 +120,9 @@ serve(async (req) => {
   const teamNoticeId = typeof body.teamNoticeId === "string" && UUID.test(body.teamNoticeId) ? body.teamNoticeId : null;
   // The product n8n detected in THIS turn: the synced conversation can be one message behind.
   const productHint = safe(body.productHint, 200) || null;
-  const serviceCaller = isServiceRoleRequest(req.headers.get("authorization"), key);
+  // verify_jwt = false: the cron gets in only with a verified service key (exact, or confirmed by
+  // Supabase Auth), never with a bare "service_role" claim; n8n, with its runtime secret.
+  const serviceCaller = (await verifyServiceCaller(req)).trusted;
   if (!serviceCaller) {
     const { data: botSecret, error: secretError } = await db.rpc("get_qualification_runtime_secret");
     if ((!requestId && !teamNoticeId) || secretError || !botSecret

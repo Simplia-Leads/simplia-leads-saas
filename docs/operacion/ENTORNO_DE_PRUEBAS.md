@@ -1,0 +1,409 @@
+# Entorno de pruebas de SimpliaLeads
+
+**Versión 1.0 · 2026-12-09.**
+
+**Estado:**
+- **Fase 0 (arreglo de seguridad):** en producción.
+- **Fases 1 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
+
+**Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
+- producción no se toca;
+- los cambios grandes, empezando por los de los TXT del dueño (etiqueta única, bandejas, aprobaciones), se construyen y se prueban en un entorno aparte, con su propia base, su propio n8n y su propia URL;
+- suben a producción solo cuando el dueño dice **«a producción»**.
+
+---
+
+## 1. Decisiones del dueño (2026-12-08 y 2026-12-09)
+
+- **Producción se queda como está.** Solo los **arreglos urgentes** van directo a producción: una falla que afecta a un cliente real, con `npm run check` en verde. Todo lo demás pasa primero por pruebas.
+- **Negocios que se mudan a pruebas:** todos los de «Empresas → Suscripciones → Clientes» menos Test 3 Leads SaaS, Prodeseg y Metrovalores. Son **Prodeseg Test, Test 100, Test 4 y testpayhone**.
+  - Clínica Buena Vida y Estudio Contable Horizonte están en «Pruebas», no en «Clientes», y se quedan en producción: son las cuentas de los videos de las guías.
+- **Mismo servidor de Vultr.** Los 5 Chatwoot de prueba (`chatwoot-test1` a `chatwoot-test5`) se apagan cuando no se usan.
+  - **Solo esos 5 quedan exentos de avisos:** si se caen, no llega ningún correo ni alerta, y al prenderlos todo vuelve a funcionar solo.
+  - **Cualquier otro Chatwoot, Cloud o autoalojado, que se caiga sigue avisando** como hoy.
+- **n8n de pruebas aparte:** `n8n-pruebas`, en el mismo servidor y apagable. No se usa el mismo n8n de los clientes.
+- **Supabase:** un segundo proyecto en la misma organización, que pasa a plan Pro.
+
+---
+
+## 2. Cómo queda
+
+| Pieza | Producción (no cambia) | Pruebas |
+|---|---|---|
+| App | `simplialeads.com` (Worker `simplia-leads-saas`) | **`pruebas.simplialeads.com`** (Worker `simplia-leads-saas-pruebas`), con la banda «ENTORNO DE PRUEBAS» y sin indexar |
+| Supabase | `imfgvtcqisknzuyzhsur` | «Simplia Leads SaaS Pruebas»: misma organización, us-east-2, cómputo Micro |
+| n8n | `n8n-padre`, siempre prendido | `n8n-pruebas.simpliaconsulting.com`: mismo servidor, apagable, misma versión que producción, con límite de memoria |
+| Chatwoot | Cloud (Prodeseg, Metrovalores) y `chatwoot-test1` (Test 3) | `chatwoot-test2` a `chatwoot-test5`, apagables |
+| Negocios | Prodeseg, Metrovalores, Test 3 y las 2 demos | Prodeseg Test (test3), Test 100 (test5), Test 4 (test2) y testpayhone (test4) |
+| Correo | SES | SES con su propio usuario SMTP, solo a destinatarios permitidos y con «[PRUEBAS]» en el asunto |
+| OpenAI | La clave de cada negocio | Proyecto «SimpliaLeads Pruebas», con presupuesto mensual |
+| PayPhone | App en producción | App nueva en modo «Prueba» |
+| Alertas | Como hoy para todo Chatwoot. **Excepción: los 5 de prueba**, cuya caída solo se registra | Se registran, nunca salen al correo ni al WhatsApp del dueño |
+| healthchecks.io y Partners | Sí | No |
+| Worker de scraping | Cloud Run | No por ahora: los 4 negocios ya terminaron su onboarding |
+
+---
+
+## 3. Costos: qué se paga y cómo cobra Supabase
+
+Documentación oficial de Supabase, consultada el 2026-12-09.
+
+- **Plan Pro:** US$25 fijos al mes **por organización**, no por proyecto. Se cobra por adelantado.
+- **Cómputo:** cada proyecto es un servidor propio y se cobra **por hora**, a mes vencido.
+
+  | Tamaño | Precio | Memoria |
+  |---|---|---|
+  | Micro | US$0,01344/h, unos US$10 al mes | 1 GB |
+  | Small | US$0,0206/h, unos US$15 al mes | 2 GB |
+  | Medium | unos US$60 al mes | — |
+
+- **Crédito de cómputo:** Pro incluye US$10 al mes, que alcanzan para un Micro. No se acumula.
+
+| | Producción en Micro | Producción en Small (opcional) |
+|---|---|---|
+| Plan Pro | 25 | 25 |
+| Cómputo de producción | 10 | 15 |
+| Cómputo de pruebas (Micro) | 10 | 10 |
+| Crédito de cómputo | −10 | −10 |
+| **Total Supabase al mes** | **US$35** | **US$40** |
+
+**Otros costos:**
+- n8n y Chatwoot de pruebas: US$0, porque van en el mismo servidor.
+- OpenAI de pruebas: según uso, en su propio proyecto con presupuesto (por ejemplo, US$20 al mes).
+- Cloudflare, Turnstile, Faro, SES y PayPhone en modo prueba: US$0 o centavos.
+
+**¿Es fijo todos los meses?** Casi: solo varía según los días del mes (744 h en uno de 31 días, 672 h en febrero).
+- **Lo que no se cobra:** el uso, mientras el **tope de gasto** esté encendido, que en Pro viene encendido.
+- **Lo que el tope no frena:**
+  - el cómputo;
+  - los complementos que uno activa (dominio propio, IPv4, PITR). No activamos ninguno.
+- **Lo incluido:**
+  - por organización: 250 GB de tráfico, 100 000 usuarios activos y 100 GB de archivos;
+  - por proyecto: 8 GB de disco. El extra cuesta US$0,125 por GB al mes.
+- **Uso real** (2026-12-09): la base de producción pesa 167 MB (2 % de 8 GB) y hay 21 usuarios.
+
+**Cómo crece:** por escalones de cómputo de producción, no por cliente: Micro (35) → Small (40) → Medium (85). Se puede subir o bajar en cualquier momento, cobrado por hora.
+
+**Pago:** solo con tarjeta de crédito, en dólares, cobrada desde Singapur, así que la tarjeta debe aceptar pagos internacionales. En Ecuador el banco puede sumar el IVA de servicios digitales.
+
+**Avisos:**
+- **Producción está en Nano.** En Pro, Nano se cobra igual que Micro. Conviene subirla a Micro: mismo precio y el doble de memoria. El cambio reinicia la base unos minutos, así que se hace en un horario tranquilo.
+- **Small es opcional.** Lo recomienda [`ESCALABILIDAD_Y_CAPACIDAD.md`](../architecture/ESCALABILIDAD_Y_CAPACIDAD.md) §4 tras la caída del 2026-12-01.
+- **La memoria del servidor de Vultr nunca se ha medido** ([capacidad](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14). Si con `n8n-pruebas` y un Chatwoot prendidos pasa de ~85 %, habrá que agrandar el servidor, y eso sí cambia el costo. Se mide antes de prender nada.
+
+---
+
+## 4. Políticas
+
+1. **Una sola fuente de código.**
+   - `main` es exactamente lo que está en producción.
+   - El trabajo va en ramas: rama → pruebas → revisión → «a producción» → `main` → producción, con el mismo commit.
+   - Pruebas nunca corre una rama que no contenga `main`.
+2. **Arreglo urgente** (una falla que afecta a un cliente real):
+   - va directo a producción, con `npm run check` en verde;
+   - después se integra a `main` y a la rama de trabajo, para que pruebas no se quede atrás.
+3. **Aislamiento.**
+   - Cada entorno tiene sus propias llaves, Vault, secretos, credenciales de n8n, tokens de webhook, destinos de cron y usuario SMTP.
+   - Un Chatwoot nunca está conectado a los dos entornos.
+4. **Datos.**
+   - En pruebas solo hay negocios de prueba, y la copia rechaza cualquier negocio fuera de su lista.
+   - Nunca se copian secretos ni las audiencias de las campañas.
+   - Nada viaja de pruebas a producción.
+5. **Nada de pruebas llega a gente real:**
+   - el correo sale solo a direcciones permitidas;
+   - Meta CAPI solo con código de evento de prueba;
+   - PayPhone solo en modo prueba;
+   - las campañas copiadas quedan en pausa;
+   - las alertas no salen.
+6. **Los scripts piden el entorno.** Todo script que escribe exige `--env=pruebas|produccion`, y producción además exige `--confirmar-produccion`.
+7. **Migraciones.**
+   - Primero en pruebas y después en producción. Una comparación de esquemas entre los dos detecta la deriva.
+   - Si un arreglo urgente dejó en producción una migración más nueva, al promover se usa `db push --include-all`. Por eso cada migración debe poder aplicarse en cualquier orden respecto de las urgentes.
+8. **Costo de modelo:** la plantilla de costo y el «aprobado» aplican igual en pruebas ([`BATERIA_CONVERSACIONAL.md`](../qa/BATERIA_CONVERSACIONAL.md)).
+9. **Siempre se nota en qué entorno estás:**
+   - la app muestra una banda fija, el título lleva «[PRUEBAS]» y tiene `noindex`;
+   - los correos llevan «[PRUEBAS]» en el asunto;
+   - los hosts de n8n y de la app dicen «pruebas».
+10. **Encender y apagar** se hace contenedor por contenedor en Coolify.
+    - **El servidor de Vultr nunca se apaga**: ahí vive el n8n de los clientes reales.
+    - Solo se prende lo que se va a usar: `n8n-pruebas` y el Chatwoot del negocio que se prueba.
+11. **Documentación:** lo que vive solo en pruebas lleva la marca «(solo en pruebas)» hasta que sube.
+12. **«A producción»** sigue siempre la misma lista:
+    1. migraciones (`db push --remote --yes`);
+    2. funciones, con su `verify_jwt` vivo;
+    3. n8n (`n8n_guarded_deploy`, `verify:n8n` y la exportación);
+    4. la app;
+    5. los scripts de datos, primero con su ensayo;
+    6. el humo.
+
+---
+
+## 5. Cómo se entra y cómo funciona cada cosa en pruebas
+
+| Cosa | En pruebas |
+|---|---|
+| **Entrar** | En `https://pruebas.simplialeads.com`, con el mismo correo que en producción. La primera vez, «¿Olvidaste tu contraseña?». Simplia vuelve a registrar el MFA, porque las llaves de MFA no se copian |
+| **Dashboard de Prodeseg Test** | Su dueño y su asesor ven sus conversaciones con el historial copiado. Lo nuevo entra cuando `chatwoot-test3` está prendido. Igual para Test 100, Test 4 y testpayhone |
+| **PayPhone** | App de Developer en modo «Prueba», con las tarjetas de prueba del portal. La transferencia manual se prueba completa con una cuenta bancaria ficticia |
+| **Chatwoot** | Se prende en Coolify el contenedor del negocio. En 5 minutos o menos el sistema lo vuelve a ver |
+| **El asistente** | Responde solo con `n8n-pruebas` prendido y la clave de OpenAI de pruebas. Cada conversación que llama al modelo pide antes la plantilla de costo |
+| **Correo de la plataforma** | Por SES, solo a la lista permitida y con «[PRUEBAS]». Lo demás se bloquea y queda registrado |
+| **Correo y calendario del negocio** | Se reconectan en pruebas, después de registrar el callback de pruebas en la app OAuth del negocio de prueba |
+| **Meta Ads y CAPI** | Sin píxeles reales: solo con `test_event_code` |
+| **Turnstile y Faro** | Mismo widget con el host de pruebas agregado; Faro con `environment = pruebas` |
+
+---
+
+## 6. Lo que obliga a cambiar código antes de crear el entorno
+
+Verificado en el repo y en producción, solo en lectura, el 2026-12-08 y el 2026-12-09.
+
+1. **Pruebas hablaría con el n8n real.** `_shared/n8n.ts` y `_shared/n8n-bot-webhook.ts` fijan el n8n de producción.
+2. **Los flujos de n8n traen fija la URL de producción 76 veces,** también dentro de nodos Code, y usan credenciales llamadas «Production».
+3. **Tres migraciones no se pueden repetir en un proyecto nuevo:**
+   - `20261026150000` exige el negocio «Prodeseg»;
+   - `20260914060000` probablemente falla si no existe el job de provider-status;
+   - `20260426190000` deja los cron apuntando a un proyecto viejo.
+4. **Algunas migraciones siembran datos reales:** destinatarios de alertas, cuentas bancarias y el emisor de facturas.
+5. **Valores que caen en producción si faltan:**
+   - en las funciones: `APP_BASE_URL`/`APP_PUBLIC_URL` (dos nombres para lo mismo), `N8N_BASE_URL`, `EMAIL_ASSET_BASE_URL` y `BILLING_REPLY_DOMAIN`;
+   - en los scripts: unos 100 apuntan a producción;
+   - `wrangler.jsonc` tiene un solo Worker.
+6. **Llaves de Supabase:** los proyectos nuevos nacen sin las llaves antiguas (`anon`/`service_role` JWT), de las que hoy dependen los cron, el navegador y las funciones. Ver la Fase 4.
+7. **`chatwoot-sync` crea su webhook en Chatwoot una sola vez**, cuando `webhook_routed_at` está vacío. Retirar los webhooks de producción de test2 a test5 no se deshace solo.
+8. **Apagar un Chatwoot no borra nada:** la reconciliación solo corre con el inventario completo.
+
+---
+
+## 7. Fases
+
+### Fase 0 — Arreglo urgente de seguridad (hecho, 2026-12-09)
+
+Seis funciones de producción dejaban entrar como el cron a cualquiera con un token inventado. Se arregló y se desplegó como urgente. El detalle está en la sección «Seguridad: quién entra como servicio».
+
+### Fase 1 — El repositorio sabe en qué entorno corre (pendiente)
+
+Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
+
+1. **Identidad del entorno:**
+   - funciones: `_shared/environment.ts` lee `APP_ENV` (`production` por defecto, o `staging`); en pruebas, una variable faltante es un error;
+   - SQL: `public.app_environment()`;
+   - navegador: `VITE_APP_ENV` y una banda fija.
+2. **Quitar lo fijo:**
+   - `n8nBaseUrl()` reemplaza la constante;
+   - `APP_BASE_URL` queda como único nombre;
+   - el correo y la facturación salen del entorno.
+3. **Salidas seguras en pruebas:**
+   - `_shared/ses-email.ts` filtra a `EMAIL_ALLOWED_RECIPIENTS` y pone «[PRUEBAS]»;
+   - `n8n_alert_targets()` no cae en los destinatarios sembrados;
+   - Meta CAPI exige `META_TEST_EVENT_CODE`.
+4. **Los 5 Chatwoot de prueba pueden estar apagados** (en los dos entornos). Ningún otro queda exento.
+   - **Lista fija:** tabla `public.chatwoot_test_instances` con los 5 hosts, sembrada por migración y sin interruptor en `/admin`.
+   - **Al caerse:** `chatwoot_unreachable_since` registra la caída. Las cuentas reales se sincronizan primero; las de prueba van al final, con espera corta, y su falla cuenta como «omitida (instancia de prueba)».
+   - **Los latidos** de `reconcile-chatwoot-inventory` y `sync-chatwoot-diario` solo fallan si fallan cuentas reales.
+   - **Mientras están caídos:** los reclamos de seguimiento, campañas y entregas los saltan.
+   - **Sin avisos:** `conversation_health_findings()` y el flujo de errores de n8n no reportan esa caída.
+   - **Evidencia del 2026-12-09:** en 10 días fallaron 470 sincronizaciones, todas de estas 5 instancias:
+
+     | Negocio | Fallidas |
+     |---|---|
+     | Prodeseg Test | 177 |
+     | Test 100 | 103 |
+     | Test 3 | 101 |
+     | testpayhone | 69 |
+     | Test 4 | 20 |
+
+     Cada una tarda unos 30 s en fallar. Agotan el tope de 150 s de `chatwoot-sync`, retrasan cuentas reales y provocan el correo «[SimpliaLeads][Infra] job(s) sin latido: reconcile-chatwoot-inventory» (el último, el 2026-12-06). **Conviene subir este punto a producción primero.**
+5. **Migraciones repetibles:** guardas en las tres del §6, sin efecto en producción.
+6. **App de pruebas:**
+   - `wrangler.staging.jsonc`, `.env.staging`;
+   - los scripts `build:staging` y `deploy:staging`;
+   - `noindex` y `robots.txt` con `Disallow: /`.
+7. **Scripts por entorno:** `scripts/lib/environment.mjs` define los perfiles `produccion` y `pruebas` (`.env.pruebas.local`, ignorado). `n8n_set_wait_seconds.mjs` pasa a `--perfil-rapido|--perfil-normal`, y los nombres viejos siguen funcionando con un aviso.
+8. **n8n por entorno:** `scripts/n8n/environment-variant.mjs` arma la versión de pruebas a partir del JSON versionado. Cambia la URL de Supabase, las credenciales y el flujo de errores, y quita `pinData`. Tiene su inversa para `--check`.
+9. **Copia de negocios:** `scripts/pruebas/clonar-negocios.mjs`.
+   - Lee producción y escribe en pruebas. Corre en ensayo salvo con `--apply`, y solo acepta los 4 ids.
+   - Sigue las tablas de `purge_organization_data`.
+   - No copia secretos ni tokens de webhook. Copia las campañas en pausa y sin audiencia.
+10. **Preparación del proyecto:** `scripts/pruebas/preparar-proyecto.mjs` rechaza el ref de producción. Configura Auth, plantillas, secretos, las 38 funciones con su `verify_jwt` copiado de producción y los datos propios de pruebas, e imprime el SQL de Vault para el dueño.
+
+### Fase 2 — Lo que hace o paga el dueño (pendiente)
+
+1. **Supabase → Billing:**
+   - pasar la organización a **Pro** con el tope de gasto encendido;
+   - crear el proyecto «Simplia Leads SaaS Pruebas» en us-east-2, con su contraseña en `INFRA_CREDENTIALS.md`, sección «Pruebas»;
+   - revisar si aparecen las «Legacy API keys»;
+   - subir **producción de Nano a Micro** en un horario tranquilo.
+2. **Vultr y Coolify:**
+   - primero, medir la memoria usada;
+   - después, crear `n8n-pruebas`: misma versión que `n8n-padre`, SQLite, sin cola, límite de memoria (por ejemplo 768 MB) y un Redis pequeño;
+   - guardar su clave de API y su clave de cifrado en `INFRA_CREDENTIALS.md`.
+3. **Cloudflare:** registro DNS de `n8n-pruebas`.
+4. **OpenAI:** proyecto «SimpliaLeads Pruebas» con presupuesto mensual y alerta, una clave global de pruebas y una clave QA para los 4 negocios. Todas «Owned by: Service account».
+5. **AWS SES:** un usuario SMTP propio para pruebas.
+6. **PayPhone Developer:** app nueva en modo «Prueba», con dominio `https://pruebas.simplialeads.com` y respuesta en `/checkout/status`.
+7. **Turnstile:** agregar `pruebas.simplialeads.com` al widget.
+8. **`.env.pruebas.local`:** llenar las llaves de Supabase, PayPhone, OpenAI y SMTP.
+9. **Vault de pruebas:** correr el SQL que se le entrega.
+10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
+11. **`n8n-pruebas`:** crear las credenciales de la lista que se le entrega.
+
+### Fase 3 — Levantar pruebas y mudar los 4 negocios (pendiente)
+
+1. Hacer la Fase 4, si el proyecto nació sin las llaves antiguas.
+2. `db push` de todas las migraciones. Después, comparar esquemas con producción: toda diferencia es deriva y se corrige.
+3. Correr `preparar-proyecto.mjs` y desplegar `main` más la Fase 1.
+4. En `n8n-pruebas`:
+   - importar las variantes;
+   - activar citas y reuniones;
+   - dejar campañas apagadas hasta verificarlas.
+5. Copiar los negocios: primero el ensayo, después `--apply`. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
+6. **En producción**, los 4 negocios quedan desconectados:
+   - asistente apagado;
+   - campañas apagadas;
+   - webhooks de test2 a test5 retirados, con ensayo primero.
+
+   **Borrarlos de producción solo con OK explícito del dueño**, y después de que pruebas funcione.
+7. Humo, sin modelo:
+   - entrar como dueño, como asesor y como Simplia;
+   - el dashboard;
+   - apagar y prender `chatwoot-test3` sin avisos;
+   - un pago de prueba y una transferencia;
+   - un correo bloqueado;
+   - todo habla solo con `n8n-pruebas`.
+
+### Fase 4 — Llaves nuevas de Supabase (pendiente; obligatoria en producción antes de 2027)
+
+- **Cron:** mandan una llave secreta (`sb_secret_…`) desde Vault. Toda función que llaman autoriza con `verifyServiceCaller` y corre con `verify_jwt = false`.
+  - Esto cierra la raíz: ninguna función autoriza por claim.
+  - Se borran `_shared/service-role-auth.ts` y el camino «confirmado por Auth» de `_shared/service-caller.ts`.
+- **Funciones de usuario:** verifican en código el JWT del usuario con las llaves públicas del proyecto.
+- **Navegador:** usa la llave «publishable».
+- **También:** las credenciales de n8n, `.env.qa` y el respaldo de GitHub.
+- **Orden:** primero en pruebas; después, con «a producción».
+
+### Fase 5 — El gran cambio, en pruebas (pendiente)
+
+1. Rebasar `feat/una-etiqueta-y-bandejas` sobre `main` con la Fase 1.
+2. Desplegar la etiqueta única en pruebas (funciones, n8n y scripts de datos con ensayo).
+3. Seguir con el plan maestro en pruebas.
+4. A producción solo con «a producción».
+
+---
+
+## 8. Lo que nunca se hace sin un OK explícito del dueño
+
+- Borrar los 4 negocios de producción.
+- Llamar al modelo: requiere la plantilla de costo.
+- Tocar `n8n-padre` fuera de un «a producción» o de un arreglo urgente.
+- Escribir en Vault, o crear o detener contenedores en Coolify. Eso lo hace el dueño.
+- Escribir en un Chatwoot sin mostrar antes el ensayo.
+- Hacer cobros reales en PayPhone.
+
+---
+
+## 9. Seguridad: quién entra como servicio
+
+### 9.1 El hueco (cerrado el 2026-12-09)
+
+**Qué pasaba:**
+- Seis funciones corren con `verify_jwt = false`, así que la plataforma no comprueba ninguna firma antes de que el código se ejecute.
+- Su camino de cron aceptaba cualquier JWT cuyo contenido **dijera** `role: "service_role"`. Lo hacían `isServiceRoleRequest` (`_shared/service-role-auth.ts`) y `hasExpectedServiceRoleClaims` (`_shared/service-role-jwt.ts`, ya borrado).
+- Los dos suponían que el gateway ya había verificado la firma, y con la verificación apagada no la verifica nadie. Un token así se arma en cualquier navegador.
+
+| Función (`verify_jwt = false`) | Cron | Qué permitía un token inventado |
+|---|---|---|
+| `cleanup-expired-trials` | `cleanup-expired-trials` | Borrar un negocio en prueba que no ha pagado, con su id |
+| `meta-capi-sweeper` | `meta-capi-sweeper` | Disparar el barrido de Meta de todos los negocios |
+| `qualification-handoff-dispatcher` | `qualification-handoff-notifications` | Entrar como el cron |
+| `payments-onboarding-api` | `billing-generate-invoices` | Entrar como el cron |
+| `marketing-api` | `marketing-campaign-sender` | Entrar como el cron |
+| `partners-api` | `partner-rewards-third-period-scan` | Entrar como el cron |
+
+La auditoría del 2026-08-24 ya lo había marcado como P1 ([`AUDITORIA_WAF_Y_PROTECCIONES_2026-08-24.md`](../operations/AUDITORIA_WAF_Y_PROTECCIONES_2026-08-24.md)): «es seguro únicamente si `verify_jwt=true` está activo».
+
+### 9.2 El arreglo: `verifyServiceCaller` (`_shared/service-caller.ts`)
+
+Entra como servicio solo quien trae una llave de servicio **comprobada**. Hay dos caminos:
+
+1. **La llave exacta del entorno de la función:** `SUPABASE_SERVICE_ROLE_KEY` o una de `SUPABASE_SECRET_KEYS`, en `Authorization: Bearer` o en `apikey`. La comparación es en tiempo constante. Es lo que manda otra función con supabase-js, por ejemplo `/admin → borrar prueba`.
+2. **Un JWT que dice ser `service_role` de este proyecto y que Supabase Auth acepta como administrador.**
+   - Se comprueba con `GET /auth/v1/admin/users?per_page=1`, que solo responde 200 con firma válida.
+   - Es el camino de los cron, que mandan el secreto de Vault `chatwoot_sync_jwt`.
+   - Un acierto se recuerda 10 minutos por aislado. Si Auth no responde, se rechaza.
+
+Además:
+- **Devuelve `{ trusted }` y no un booleano.** Si alguien olvida el `await`, `.trusted` de una promesa es `undefined` y se rechaza, y `deno check` lo marca. Una promesa suelta, en cambio, siempre es verdad.
+- **`tests/features/serviceCallerAuth.test.mjs` vigila:**
+  - los dos caminos y que todo falle cerrado;
+  - que las seis funciones lo usen con `await`;
+  - que nadie más lea claims sin verificar, salvo las funciones con `verify_jwt = true` de su lista;
+  - que el helper borrado no vuelva.
+
+### 9.3 Evidencia (producción, 2026-12-09)
+
+- **La llave que mandan los cron no es la del runtime.**
+  - Se comparó el digest SHA-256 que da `supabase secrets list` con el de la llave de `.env.qa`, que es igual a la de Vault `chatwoot_sync_jwt`. El método se validó con `SUPABASE_URL`, cuyo digest sí coincide.
+  - Ni `SUPABASE_SERVICE_ROLE_KEY` ni `SUPABASE_ANON_KEY` del runtime son las llaves legacy del panel.
+  - Por eso falló la comparación exacta el 2026-07-24 (commit `83cc8b4`), y por eso se agregó entonces la comprobación por claim.
+- **Supabase Auth distingue lo genuino de lo inventado:**
+
+  | Token | Respuesta de `/auth/v1/admin/users` |
+  |---|---|
+  | Llave de servicio de los cron | **200** |
+  | Mismos claims con firma falsa | **401** |
+  | `alg: none` | **401** |
+  | Llave anon del navegador | **403** |
+
+- **El proyecto ya tiene llaves nuevas:** `SUPABASE_SECRET_KEYS` y `SUPABASE_PUBLISHABLE_KEYS` no están vacías. Eso deja lista la Fase 4.
+- **Banderas vivas:** 38 funciones; **18 con `verify_jwt = false`** y 20 con `true`.
+- **Despliegue y comprobación:** ver la sección 9.6.
+
+### 9.4 Hallazgos negativos
+
+- **No sirve comparar solo contra `SUPABASE_SERVICE_ROLE_KEY`.** El runtime inyecta una llave distinta de la del panel, que es la que tienen Vault y los cron. Con comparación exacta, los seis cron habrían recibido 401, como pasó en julio.
+- **No se puede verificar la firma de la llave legacy dentro de la función.** Es HS256 y el secreto JWT no está en el runtime. Por eso se le pregunta a Auth.
+- **Encender `verify_jwt` en las seis no es una salida:**
+  - `payments-onboarding-api`, `marketing-api` y `partners-api` tienen acciones públicas;
+  - `qualification-handoff-dispatcher` recibe a n8n con su propio secreto.
+
+### 9.5 Lo que queda, con la verificación encendida y sin exposición hoy
+
+Nueve funciones leen claims de un JWT sin verificar su firma. Hoy es seguro, porque corren con `verify_jwt = true` y el gateway la verifica antes:
+
+- `chatwoot-sync`, `campaign-dispatch-worker`, `cron-heartbeat-monitor`, `lead-file-maintenance-api` y `support-api` usan `isServiceRoleRequest`;
+- `provider-status-api` y `bot-delivery-worker` tienen su propia comprobación;
+- `chatwoot-repair-conversations` lee `sub`;
+- `internal-admin-api` lee `aal`/`amr` para el step-up.
+
+**Reglas:**
+- **Ninguna de ellas puede redesplegarse con `--no-verify-jwt`** sin pasar antes a `verifyServiceCaller` o a `auth.getUser`. La prueba lo recuerda con su lista fechada.
+- El arreglo de raíz, que ninguna autorice por claim, llega con la Fase 4.
+
+### 9.6 Despliegue y rotación de la llave
+
+- **Despliegue (2026-12-09, 06:41–06:47 UTC):** las seis, con `--no-verify-jwt`, su bandera viva. Primero el despachador, cuyo cron corre cada 2 minutos, y las otras cinco después de ver entrar a ese cron.
+
+  | Función | Versión viva |
+  |---|---|
+  | `qualification-handoff-dispatcher` | 14 |
+  | `cleanup-expired-trials` | 59 |
+  | `marketing-api` | 32 |
+  | `meta-capi-sweeper` | 17 |
+  | `partners-api` | 23 |
+  | `payments-onboarding-api` | 107 |
+
+- **Comprobado después** con `node scripts/ops/probe-service-caller-auth.mjs`, que se vuelve a correr después de redesplegar cualquiera de las seis. Lee la llave de `.env.qa`, solo imprime códigos HTTP y sale con 1 si algo no es lo esperado. La prueba exige que cubra las seis funciones:
+  - **Token inventado** (los claims de la llave del cron con otra firma): **401 en las seis**.
+  - **La llave del cron**, en un ensayo de `meta-capi-sweeper` (`dryRun`), recibe 200. Entra por la confirmación de Auth, el mismo camino que usan los cron.
+  - **Latidos después del despliegue:** `qualification-handoff-notifications` (06:44 y 06:50), `cleanup-expired-trials` (06:49) y `marketing-campaign-sender` (06:50). Cada función anota el latido solo después de pasar la comprobación, así que un latido nuevo prueba que el cron entró.
+  - **Los diarios** (`billing-generate-invoices` a las 05:29 UTC y `partner-rewards-third-period-scan` a las 06:30 UTC) se confirman en su siguiente corrida. Usan el mismo helper y la misma llave de Vault. Si alguno falla, avisa `cron-heartbeat-monitor`.
+- **Si se rota la llave de servicio legacy,** hay que actualizar en Vault `chatwoot_sync_jwt` y `provider_status_cron_jwt`, o los cron dejan de entrar. Eso lo hace el dueño.
+
+---
+
+## Control del documento
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 1.0 | 2026-12-09 | Plan del entorno de pruebas aprobado por el dueño; Fase 0 (seguridad) construida y desplegada |

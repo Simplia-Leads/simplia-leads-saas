@@ -13,7 +13,7 @@ import { splitIvaFromTotal as sharedSplitIvaFromTotal } from "../_shared/billing
 import { isValidTaxIdShape } from "../_shared/tax-id.ts";
 import { buildInvoiceViewModel } from "../_shared/invoice-model.ts";
 import { renderInvoicePdf } from "../_shared/pdf/invoicePdf.ts";
-import { hasExpectedServiceRoleClaims } from "../_shared/service-role-jwt.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
@@ -120,9 +120,9 @@ const MEMBER_ACTIONS = new Set([
     "get_my_invoice_pdf",
 ]);
 
-// Acción de pg_cron (billing-generate-invoices, 05:20 UTC), autenticada por su
-// propio bearer service_role — NUNCA por PUBLIC_ACTIONS/ADMIN_ACTIONS/
-// MEMBER_ACTIONS. Ver hasExpectedServiceRoleClaims más abajo.
+// Acción de pg_cron (billing-generate-invoices, 05:20 UTC), autenticada con una
+// llave de servicio comprobada (verifyServiceCaller) — NUNCA por PUBLIC_ACTIONS/
+// ADMIN_ACTIONS/MEMBER_ACTIONS.
 const CRON_ACTIONS = new Set(["generate_pending_invoices"]);
 
 const ALLOWED_PROOF_TYPES = new Set(["image/png", "image/jpeg", "application/pdf"]);
@@ -3861,18 +3861,8 @@ serve(async (req) => {
         const supabase = serviceClient();
 
         if (CRON_ACTIONS.has(action)) {
-            const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
-            const bearer = cleanText(req.headers.get("Authorization")).replace(/^Bearer\s+/i, "");
-            const projectRef = (() => {
-                try {
-                    return new URL(supabaseUrl).hostname.split(".")[0] || "";
-                } catch {
-                    return "";
-                }
-            })();
-            const isServiceRole = Boolean(bearer)
-                && hasExpectedServiceRoleClaims(bearer, `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`, projectRef);
-            if (!isServiceRole) {
+            // verify_jwt = false: solo una llave de servicio comprobada, nunca un JWT que solo diga "service_role".
+            if (!(await verifyServiceCaller(req)).trusted) {
                 return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
             }
             if (action === "generate_pending_invoices") {
