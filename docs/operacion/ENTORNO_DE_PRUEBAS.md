@@ -1,12 +1,13 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.2 · 2026-12-09.**
+**Versión 1.3 · 2026-12-09.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
 - **Fase 1:** en curso en la rama `feat/entorno-de-pruebas`.
   - Puntos 1 a 3 (identidad del entorno, direcciones fuera del código y salidas seguras, §11): construidos.
   - Punto 4 (los 5 Chatwoot de prueba apagados, §10): construido; espera «a producción».
+  - Punto 5 (migraciones repetibles, §12): construido.
 - **Fases 2 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -163,10 +164,10 @@ Verificado en el repo y en producción, solo en lectura, el 2026-12-08 y el 2026
 
 1. **Pruebas hablaría con el n8n real.** `_shared/n8n.ts` y `_shared/n8n-bot-webhook.ts` fijan el n8n de producción.
 2. **Los flujos de n8n traen fija la URL de producción 76 veces,** también dentro de nodos Code, y usan credenciales llamadas «Production».
-3. **Tres migraciones no se pueden repetir en un proyecto nuevo:**
-   - `20261026150000` exige el negocio «Prodeseg»;
-   - `20260914060000` probablemente falla si no existe el job de provider-status;
-   - `20260426190000` deja los cron apuntando a un proyecto viejo.
+3. **Seis migraciones no se podían repetir en un proyecto nuevo.** Resuelto en la rama, §12:
+   - `20261026150000` exigía el negocio «Prodeseg»;
+   - `20260914060000`, `…080000`, `…090000` y `…100000` abortaban si faltaba un job que reprogramaban;
+   - `20260426190000` dejaba los cron apuntando a un proyecto viejo.
 4. **Algunas migraciones siembran datos reales:** destinatarios de alertas, cuentas bancarias y el emisor de facturas.
 5. **Valores que caen en producción si faltan:**
    - en las funciones: `APP_BASE_URL`/`APP_PUBLIC_URL` (dos nombres para lo mismo), `N8N_BASE_URL`, `EMAIL_ASSET_BASE_URL` y `BILLING_REPLY_DOMAIN`. Resuelto en la rama, §11;
@@ -202,7 +203,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - `n8n_alert_targets()` no cae en los destinatarios sembrados;
    - Meta CAPI exige `META_TEST_EVENT_CODE`.
 4. **Los 5 Chatwoot de prueba pueden estar apagados** (en los dos entornos). Ningún otro queda exento. **Construido el 2026-12-09; espera «a producción».** Cómo funciona, la evidencia y cómo se despliega: §10. **Conviene subirlo primero:** hasta entonces, apagar uno de ellos sigue mandando el correo de hoy.
-5. **Migraciones repetibles:** guardas en las tres del §6, sin efecto en producción.
+5. **Migraciones repetibles. Construido; detalle en §12.** Guardas en las seis del §6, sin efecto en producción, que ya las corrió. `migrationsReplayGuards.test.mjs` vigila las nuevas.
 6. **App de pruebas:**
    - `wrangler.staging.jsonc`, `.env.staging`;
    - los scripts `build:staging` y `deploy:staging`;
@@ -579,6 +580,49 @@ Puntos clave:
 
 ---
 
+## 12. Migraciones repetibles
+
+**Estado:** construido en la rama `feat/entorno-de-pruebas` (2026-12-09), Fase 1, punto 5. **Producción no cambia:** ya corrió estas migraciones y no las vuelve a correr. `db push` compara versiones, no el contenido de los archivos.
+
+El proyecto de pruebas se arma aplicando todas las migraciones sobre una base vacía. Tres cosas lo impedían:
+
+| Migración | Qué pasaba en una base nueva | Ahora |
+|---|---|---|
+| `20260426190000` | Sembraba en Vault `chatwoot_sync_project_url` con la URL de un proyecto viejo (`oqmjnvbbznzsnecvswex`): todos los cron habrían llamado a otro proyecto | Si el secreto falta, solo avisa. La URL la carga en Vault quien prepara el proyecto |
+| `20260914060000`, `…080000`, `…090000` y `…100000` | `cron.alter_job((select jobid …))` con un job que no existe aborta la migración: `could not find valid entry for job <NULL>`. `provider-status-chatwoot` solo se agenda si sus secretos ya están en Vault | Reprograman solo los jobs que existen y avisan de los que faltan |
+| `20261026150000` | Abortaba: «No se encontró la organización Prodeseg» | Sin negocios, no hay historial que reescribir y sale. Con negocios y sin Prodeseg sigue abortando, como antes |
+
+**Evidencia** (Postgres 17 en Docker, con `cron` y `vault` simulados; `alter_job` lanza ante un id nulo, como el real):
+- **Las versiones de antes, en una base vacía:** sembraban la URL vieja, abortaban por Prodeseg y abortaban con `job <NULL>`.
+- **Las nuevas, en una base vacía:**
+  - la de Vault solo avisa y no crea nada;
+  - la de cobros sale sin error;
+  - las de cron dan 18 avisos y ningún error.
+- **Con los 15 jobs presentes, como en producción:** la versión de antes y la nueva dejan las mismas agendas (misma huella MD5), que son las de producción.
+- **Con el secreto de Vault ya cargado:** la nueva no lo toca.
+
+**Revisado y sin cambios:**
+- **Las tres llamadas a `cron.unschedule('…')` por nombre** ya estaban protegidas, con `exception when others` o `if exists`.
+- **Las dos migraciones con ids fijos no hacen nada en una base vacía:**
+  - `20261013100000`: un `insert … select … where r.id = …`;
+  - `20261208190000`: un `update … where organization_id = …` de Metrovalores.
+- **Los `insert into public.organizations`** viven dentro de funciones: no corren al migrar.
+
+**En pruebas, antes del primer `db push`** (lo imprime `preparar-proyecto.mjs`, punto 10; lo corre el dueño):
+- crear en Vault `chatwoot_sync_project_url` con la URL del proyecto de pruebas;
+- crear `chatwoot_sync_jwt` con su llave de servicio.
+
+Si se crean después, los cron igual los leen en cada corrida. `provider-status-chatwoot` necesita además `provider_status_cron_jwt` y `select public.schedule_provider_status_cron();`.
+
+**Lo que no se prueba hasta la Fase 3:** la reproducción completa de las 280 migraciones. Se ve recién en el primer `db push` contra pruebas, y lo que falle ahí recibe su guarda, con la misma regla.
+
+**Guarda:** `tests/features/migrationsReplayGuards.test.mjs`. Falla si una migración nueva:
+- trae fija la URL de un proyecto;
+- llama a `cron.alter_job` con un id que podría no existir;
+- llama a `cron.unschedule` por nombre sin protección.
+
+---
+
 ## Control del documento
 
 | Versión | Fecha | Cambio |
@@ -586,3 +630,4 @@ Puntos clave:
 | 1.0 | 2026-12-09 | Plan del entorno de pruebas aprobado por el dueño; Fase 0 (seguridad) construida y desplegada |
 | 1.1 | 2026-12-09 | §10: los 5 Chatwoot de prueba apagados (Fase 1, punto 4), construido y pendiente de «a producción», con sus hallazgos negativos |
 | 1.2 | 2026-12-09 | §11: identidad del entorno, direcciones fuera del código, correo filtrado, Meta CAPI con código de prueba y alertas sin respaldo en pruebas (Fase 1, puntos 1 a 3), construido en la rama |
+| 1.3 | 2026-12-09 | §12: migraciones repetibles sobre una base vacía (Fase 1, punto 5), construido en la rama, con la evidencia en Postgres y lo revisado sin cambios |

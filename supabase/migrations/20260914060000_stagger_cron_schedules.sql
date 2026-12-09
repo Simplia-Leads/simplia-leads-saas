@@ -20,27 +20,53 @@
 -- máximo con UN job del grupo de 5 min, nunca con los otros 6); el de 30
 -- min y el horario quedan en 12 y 13. Máximo 2 jobs coincidiendo en el
 -- mismo minuto, nunca 11.
+--
+-- Solo se reprograman los jobs que existen: en un proyecto nuevo,
+-- `provider-status-chatwoot` se agenda únicamente si sus secretos ya están en
+-- Vault, y `cron.alter_job` con un id nulo aborta la migración
+-- (docs/operacion/ENTORNO_DE_PRUEBAS.md §12).
 begin;
 
-select cron.alter_job((select jobid from cron.job where jobname = 'marketing-campaign-sender'), schedule => '*/5 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'provider-status-chatwoot'), schedule => '1-59/5 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'reconcile-chatwoot-inventory'), schedule => '2-59/5 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'send-scheduled-reports'), schedule => '3-59/5 * * * *');
+do $stagger$
+declare
+    v_job record;
+    v_jobid bigint;
+    v_found boolean;
+begin
+    for v_job in
+        select * from (values
+            ('marketing-campaign-sender', '*/5 * * * *'),
+            ('provider-status-chatwoot', '1-59/5 * * * *'),
+            ('reconcile-chatwoot-inventory', '2-59/5 * * * *'),
+            ('send-scheduled-reports', '3-59/5 * * * *'),
 
-select cron.alter_job((select jobid from cron.job where jobname = 'approval-requests-expire'), schedule => '5-59/15 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'billing-expire-payphone-intents'), schedule => '6-59/15 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'billing-qualified-leads-metering'), schedule => '7-59/15 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'cleanup-expired-trials'), schedule => '8-59/15 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'cron-heartbeat-monitor'), schedule => '9-59/15 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'enforce-admin-session-max-duration'), schedule => '10-59/15 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'usage-alerts-sweep'), schedule => '11-59/15 * * * *');
+            ('approval-requests-expire', '5-59/15 * * * *'),
+            ('billing-expire-payphone-intents', '6-59/15 * * * *'),
+            ('billing-qualified-leads-metering', '7-59/15 * * * *'),
+            ('cleanup-expired-trials', '8-59/15 * * * *'),
+            ('cron-heartbeat-monitor', '9-59/15 * * * *'),
+            ('enforce-admin-session-max-duration', '10-59/15 * * * *'),
+            ('usage-alerts-sweep', '11-59/15 * * * *'),
 
-select cron.alter_job((select jobid from cron.job where jobname = 'support-sla-sweep'), schedule => '12-59/30 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'operational-reminders-sweep'), schedule => '13 * * * *');
+            ('support-sla-sweep', '12-59/30 * * * *'),
+            ('operational-reminders-sweep', '13 * * * *'),
 
--- Ganancia menor de paso: separa dos jobs diarios que coincidían al minuto
--- (05:20 UTC), aunque una colisión de 2 jobs una vez al día no era la causa
--- del incidente.
-select cron.alter_job((select jobid from cron.job where jobname = 'billing-suspend-overdue'), schedule => '25 5 * * *');
+            -- Ganancia menor de paso: separa dos jobs diarios que coincidían al
+            -- minuto (05:20 UTC), aunque una colisión de 2 jobs una vez al día no
+            -- era la causa del incidente.
+            ('billing-suspend-overdue', '25 5 * * *')
+        ) as wanted(jobname, schedule)
+    loop
+        v_found := false;
+        for v_jobid in select jobid from cron.job where jobname = v_job.jobname loop
+            perform cron.alter_job(v_jobid, schedule => v_job.schedule);
+            v_found := true;
+        end loop;
+        if not v_found then
+            raise notice 'El job % no existe en esta base: no se reprograma.', v_job.jobname;
+        end if;
+    end loop;
+end;
+$stagger$;
 
 commit;
