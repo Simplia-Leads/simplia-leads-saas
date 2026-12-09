@@ -454,6 +454,7 @@ Puntos clave:
 - **Nada caduca mientras tanto:** `bot_event_deliveries` solo tiene `pending`, `processing` y `delivered`, así que lo que el barrido salta espera.
 - **`provider-status-api` no cambia:** solo vigila la página de estado de Chatwoot Cloud.
 - **En 30 días, ningún aviso de n8n vino de un Chatwoot de prueba caído.** Las 8 filas de `n8n_error_logs` son OpenAI sin saldo, webhooks sin negocio y tiempos de espera del pooler. El ruido venía solo de `chatwoot-sync`. n8n le habla a un Chatwoot cuando ese Chatwoot le manda un webhook (apagado, no puede) o cuando se reclaman seguimientos o reentregas (ahora se saltan). Lo que queda es una ejecución a medias al apagar, y eso cubre §10.4.
+- **Leyendo esos errores apareció un token de Chatwoot en claro** dentro de `error_payload` (el pedido HTTP fallido trae sus encabezados). Se corrigió aparte, con un disparador que limpia toda credencial al guardar: [`INCIDENTE_CREDENCIALES_EN_ERRORES_N8N_2026-12-09.md`](INCIDENTE_CREDENCIALES_EN_ERRORES_N8N_2026-12-09.md). La sonda del flujo de errores solo lee `request.uri`, nunca los encabezados.
 
 ### 10.6 Cómo sube a producción («a producción»)
 
