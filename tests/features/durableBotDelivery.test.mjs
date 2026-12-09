@@ -12,7 +12,7 @@ test("la cola durable cubre citas y reuniones con deduplicación y reintento", a
     assert.match(migration, /unique \(organization_id, chatwoot_message_id, workflow_key\)/i);
     assert.match(migration, /for update of d skip locked/i);
     assert.match(migration, /bot-event-delivery-retry/);
-    assert.match(delivery, /N8N_BOT_WEBHOOK_BASE_URLS\[row\.workflow_key\]/);
+    assert.match(delivery, /n8nBotWebhookBaseUrls\(\)\[row\.workflow_key\]/);
     assert.match(delivery, /status: "pending"/);
     assert.match(delivery, /x-chatwoot-signature/);
 });
@@ -35,7 +35,7 @@ test("las activaciones nuevas eliminan el webhook directo y habilitan durable", 
     for (const source of [admin, onboarding]) {
         assert.match(source, /ensureBotDeliverySigningSecret/);
         assert.match(source, /bot_delivery_mode: "durable"/);
-        assert.match(source, /Object\.values\(N8N_BOT_WEBHOOK_BASE_URLS\)/);
+        assert.match(source, /Object\.values\(n8nBotWebhookBaseUrls\(\)\)/);
     }
 });
 

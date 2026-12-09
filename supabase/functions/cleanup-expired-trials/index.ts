@@ -5,6 +5,7 @@ import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_s
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -132,7 +133,7 @@ const sendLifecycleReminders = async (supabase: SupabaseClient) => {
             ctaPath: "/ajustes/elegir-plan",
         },
     ] as const;
-    const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL")).replace(/\/$/, "");
+    const appBaseUrl = resolveAppBaseUrl();
     let sent = 0;
     for (const rule of rules) {
         const { data: rows } = await supabase
@@ -454,7 +455,7 @@ serve(async (req) => {
                 if (googleCredentialId && n8nApiKey) {
                     try {
                         const deleteCredentialResponse = await fetch(
-                            `${cleanText(Deno.env.get("N8N_BASE_URL")) || "https://n8n-padre.simpliaconsulting.com"}/api/v1/credentials/${googleCredentialId}`,
+                            `${resolveN8nBaseUrl()}/api/v1/credentials/${googleCredentialId}`,
                             {
                                 method: "DELETE",
                                 headers: { "X-N8N-API-KEY": n8nApiKey },

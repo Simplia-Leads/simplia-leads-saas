@@ -18,7 +18,7 @@ import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance
 import { dualUpsertCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
-import { N8N_BOT_WEBHOOK_BASE_URLS } from "../_shared/n8n-bot-webhook.ts";
+import { n8nBotWebhookBaseUrls } from "../_shared/n8n-bot-webhook.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1227,7 +1227,7 @@ serve(async (req) => {
                             target.chatwootBaseUrl,
                             target.chatwootAccountId,
                             target.apiToken,
-                            [`${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`, ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS)],
+                            [`${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`, ...Object.values(n8nBotWebhookBaseUrls())],
                             target.webhookRouteToken,
                         );
                         if (removed) console.log(`chatwoot-sync: retirados ${removed} webhook(s) de otro negocio`, { organizationId: target.organizationId });

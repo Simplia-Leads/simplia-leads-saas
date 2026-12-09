@@ -32,6 +32,7 @@ import {
 } from "../_shared/lead-sale-document-model.ts";
 import { renderLeadSaleDocumentPdf } from "../_shared/pdf/leadSaleDocumentPdf.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
+import { guardOutgoingEmail } from "../_shared/staging-email-guard.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -295,10 +296,13 @@ function buildGmailRawMessage(to: string, subject: string, html: string): string
 }
 
 async function sendGmailMessage(accessToken: string, to: string, subject: string, html: string): Promise<void> {
+    // En pruebas solo sale a EMAIL_ALLOWED_RECIPIENTS y con «[PRUEBAS]» (staging-email-guard.ts).
+    const guarded = guardOutgoingEmail([to], subject, "confirmación de pago");
+    if (guarded.blocked.length) return;
     const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ raw: buildGmailRawMessage(to, subject, html) }),
+        body: JSON.stringify({ raw: buildGmailRawMessage(to, guarded.subject, html) }),
     });
     if (!response.ok) {
         const text = await response.text().catch(() => "");

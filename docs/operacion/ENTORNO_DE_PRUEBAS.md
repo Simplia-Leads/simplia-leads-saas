@@ -1,10 +1,12 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.1 · 2026-12-09.**
+**Versión 1.2 · 2026-12-09.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
-- **Fase 1:** en curso en la rama `feat/entorno-de-pruebas`. El punto 4 (los 5 Chatwoot de prueba apagados, §10) está construido y espera «a producción».
+- **Fase 1:** en curso en la rama `feat/entorno-de-pruebas`.
+  - Puntos 1 a 3 (identidad del entorno, direcciones fuera del código y salidas seguras, §11): construidos.
+  - Punto 4 (los 5 Chatwoot de prueba apagados, §10): construido; espera «a producción».
 - **Fases 2 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -167,7 +169,7 @@ Verificado en el repo y en producción, solo en lectura, el 2026-12-08 y el 2026
    - `20260426190000` deja los cron apuntando a un proyecto viejo.
 4. **Algunas migraciones siembran datos reales:** destinatarios de alertas, cuentas bancarias y el emisor de facturas.
 5. **Valores que caen en producción si faltan:**
-   - en las funciones: `APP_BASE_URL`/`APP_PUBLIC_URL` (dos nombres para lo mismo), `N8N_BASE_URL`, `EMAIL_ASSET_BASE_URL` y `BILLING_REPLY_DOMAIN`;
+   - en las funciones: `APP_BASE_URL`/`APP_PUBLIC_URL` (dos nombres para lo mismo), `N8N_BASE_URL`, `EMAIL_ASSET_BASE_URL` y `BILLING_REPLY_DOMAIN`. Resuelto en la rama, §11;
    - en los scripts: unos 100 apuntan a producción;
    - `wrangler.jsonc` tiene un solo Worker.
 6. **Llaves de Supabase:** los proyectos nuevos nacen sin las llaves antiguas (`anon`/`service_role` JWT), de las que hoy dependen los cron, el navegador y las funciones. Ver la Fase 4.
@@ -186,16 +188,17 @@ Seis funciones de producción dejaban entrar como el cron a cualquiera con un to
 
 Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 
-1. **Identidad del entorno:**
+1. **Identidad del entorno. Construido; detalle en §11.**
    - funciones: `_shared/environment.ts` lee `APP_ENV` (`production` por defecto, o `staging`); en pruebas, una variable faltante es un error;
    - SQL: `public.app_environment()`;
    - navegador: `VITE_APP_ENV` y una banda fija.
-2. **Quitar lo fijo:**
-   - `n8nBaseUrl()` reemplaza la constante;
+2. **Quitar lo fijo. Construido.**
+   - `resolveN8nBaseUrl()` y `n8nBotWebhookBaseUrls()` reemplazan la constante;
    - `APP_BASE_URL` queda como único nombre;
    - el correo y la facturación salen del entorno.
-3. **Salidas seguras en pruebas:**
-   - `_shared/ses-email.ts` filtra a `EMAIL_ALLOWED_RECIPIENTS` y pone «[PRUEBAS]»;
+   - Pendiente con el punto 6: que `scripts/deploy-production.mjs` verifique `simplialeads.com`.
+3. **Salidas seguras en pruebas. Construido.**
+   - el correo de los tres caminos (SES, buzón del negocio y `lead-payments-api`) sale solo a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]»;
    - `n8n_alert_targets()` no cae en los destinatarios sembrados;
    - Meta CAPI exige `META_TEST_EVENT_CODE`.
 4. **Los 5 Chatwoot de prueba pueden estar apagados** (en los dos entornos). Ningún otro queda exento. **Construido el 2026-12-09; espera «a producción».** Cómo funciona, la evidencia y cómo se despliega: §10. **Conviene subirlo primero:** hasta entonces, apagar uno de ellos sigue mandando el correo de hoy.
@@ -484,9 +487,102 @@ Puntos clave:
 
 ---
 
+## 11. Cómo sabe cada pieza en qué entorno corre
+
+**Estado:** construido en la rama `feat/entorno-de-pruebas` (2026-12-09), Fase 1, puntos 1 a 3. **En producción no cambia nada:** sin variables nuevas, cada valor es el de producción.
+
+### 11.1 Las variables
+
+| Variable | Dónde | Producción | Pruebas |
+|---|---|---|---|
+| `APP_ENV` | Funciones | Sin definir (o `production`) | `staging`. Cualquier otro valor es un error: un typo no convierte pruebas en producción |
+| `APP_BASE_URL` | Funciones | Sin definir: `https://simplialeads.com` | Obligatoria, https y fuera de los hosts de producción (`https://pruebas.simplialeads.com`) |
+| `N8N_BASE_URL` | Funciones | Sin definir: `https://n8n-padre.simpliaconsulting.com` | Obligatoria, igual (`https://n8n-pruebas.simpliaconsulting.com`) |
+| `EMAIL_ASSET_BASE_URL` | Funciones | Sin definir: `https://simplialeads.com` | Opcional: sin definir, la `APP_BASE_URL` de pruebas |
+| `BILLING_REPLY_DOMAIN` | Funciones | Sin definir: `recepcion.simplialeads.com` | Obligatoria y fuera de producción |
+| `EMAIL_ALLOWED_RECIPIENTS` | Funciones | Se ignora | A quién puede salir un correo (§11.3). Vacía = no sale ninguno |
+| `META_TEST_EVENT_CODE` | Funciones | Se ignora | Obligatoria para enviar eventos de Meta CAPI (§11.4) |
+| `VITE_APP_ENV` | Navegador, horneada al compilar | Sin definir (o `production`) | `staging`: banda «Entorno de pruebas», título «[PRUEBAS]», `noindex` y Faro con `environment = pruebas` |
+| `billing_settings.environment` | Base (`public.app_environment()`) | Sin fila: `production` | Fila `"staging"`. Un CHECK solo acepta `"production"` o `"staging"` |
+
+- **Las direcciones de producción viven solo en `_shared/environment.ts`.** Una función que trae fija una o que lee esas variables por su cuenta hace fallar `environmentIsolation.test.mjs`. El 2026-12-09 eran 12 direcciones fijas y 25 lecturas sueltas.
+- **Se leen en cada llamada, no al cargar la función:** en pruebas, una variable faltante rompe solo la acción que la usa.
+- **`APP_BASE_URL` es el único nombre.** `APP_PUBLIC_URL` se quitó. En producción no cambia nada: no estaba definida, y su respaldo ya era `APP_BASE_URL`. Se comprobó el 2026-12-09 comparando huellas SHA-256 de los secretos vivos, sin leerlos: `APP_BASE_URL`, `EMAIL_ASSET_BASE_URL` y `BILLING_REPLY_DOMAIN` son iguales a los valores por defecto, y `N8N_BASE_URL` y `APP_ENV` no existen.
+- **PayPhone ya no vuelve al origen del navegador:** `publicOrigin` de `payments-onboarding-api` usa la app del entorno. En producción no cambia, porque `APP_BASE_URL` siempre estuvo definida y le ganaba al origen.
+
+### 11.2 Los webhooks del asistente y de Chatwoot
+
+- **Las rutas de n8n son las mismas en los dos entornos** (`n8nBotWebhookBaseUrls()`); solo cambia el host, que sale de `N8N_BASE_URL`. Pasar un flujo a producción es desplegar el mismo archivo.
+- **Cada entorno borra solo sus propios webhooks.** `deleteForeignSimpliaWebhooks` compara la URL base completa, con el host. Producción nunca borra los de pruebas, ni al revés.
+- Por eso, **en la Fase 3 hay que retirar a mano los webhooks de producción de test2 a test5**, con ensayo primero (§6, punto 7). Mientras existan, un mensaje de esos Chatwoot llegaría a los dos entornos.
+
+### 11.3 El correo en pruebas
+
+`_shared/staging-email-guard.ts`. Los negocios copiados traen correos de clientes y leads reales.
+
+- **Solo sale a `EMAIL_ALLOWED_RECIPIENTS`:** direcciones completas o dominios con `@` delante, separados por comas (`dueno@ejemplo.com, @simpliaconsulting.com`).
+  - Un dominio de correo gratuito entero (`@gmail.com`, `@hotmail.com`…) se rechaza: dejaría pasar a cualquier persona. Para esas cuentas va la dirección completa.
+  - Una entrada mal escrita es un error, no se ignora.
+  - Un subdominio no cuenta como su dominio.
+- **El asunto lleva «[PRUEBAS] »** delante.
+- **Lo retenido se registra enmascarado** en los logs de la función: `[pruebas] correo (support): correo retenido para cl***@gmail.com; …`.
+- **Si todos los destinatarios quedan retenidos, el flujo sigue:**
+  - SES devuelve el id `bloqueado-en-pruebas:<uuid>`;
+  - en las campañas por correo, ese id queda como `provider_message_id` de la fila;
+  - la confirmación de pago de `lead-payments-api` se omite.
+- **Pasan por ahí los tres caminos que entregan correo desde las funciones:**
+  - `sendSimpliaEmail` (SES);
+  - `sendBusinessEmail` (Gmail o Microsoft 365 del negocio);
+  - el Gmail de `lead-payments-api`.
+
+  `stagingEmailGuard.test.mjs` falla si aparece un cuarto camino sin el filtro.
+- **n8n manda sus propios correos:** eso lo cubre `n8n-pruebas`, con sus credenciales (Fase 1, punto 8).
+
+### 11.4 Meta CAPI en pruebas
+
+- **Todo evento que sale de pruebas lleva `test_event_code`** (`withStagingTestEventCode`, en `_shared/meta-capi-transport.ts`, el único lugar que envía eventos a Meta). Así Meta lo muestra en «Eventos de prueba» y no lo cuenta como conversión del negocio.
+- Uno que ya trae su código, como el del botón «Probar test», lo conserva.
+- **Sin `META_TEST_EVENT_CODE`, el evento no sale:** la llamada falla antes de llegar a Meta, y el barrido lo registra como intento fallido.
+- **En producción, un evento real nunca lleva código de prueba**, aunque la variable exista.
+
+### 11.5 Las alertas en pruebas
+
+- **`public.n8n_alert_targets()`** (migración `20261209160000`): con `app_environment() = 'staging'` y sin destinatarios cargados, devuelve vacío en lugar de caer en el correo y el WhatsApp sembrados del dueño.
+  - En producción devuelve lo mismo que antes.
+  - Con la lista vacía, `cron-heartbeat-monitor` no envía el aviso.
+- **Pendiente para el punto 8 (variante de n8n):** el flujo «Technical Support» trae sus propios respaldos fijos, fuera de la base:
+  - el WhatsApp del dueño en el nodo «Fan Out WhatsApp Recipients»;
+  - su correo en la expresión de «Notify by Email».
+
+  La copia de `n8n-pruebas` debe ser una que solo registra, sin esos nodos de aviso.
+
+### 11.6 Pruebas y evidencia
+
+- **Pruebas automáticas:**
+  - `tests/features/environmentIsolation.test.mjs`
+  - `n8nBotWebhookUrl.test.mjs`
+  - `durableBotDelivery.test.mjs`
+  - `stagingEmailGuard.test.mjs`
+  - `tests/domain/appEnvironment.test.mjs`
+- **El SQL se probó en Postgres 17 (Docker):**
+  - producción con y sin destinatarios;
+  - pruebas con y sin destinatarios;
+  - el CHECK rechaza `"pruebas"` y un objeto;
+  - `anon` y `authenticated` sin acceso, y un JWT de usuario rechazado;
+  - la migración aplicada dos veces.
+- **Al subir («a producción»):**
+  - `db push` de `20261209160000`, que no cambia lo que devuelve `n8n_alert_targets()` en producción;
+  - `node scripts/gen-database-types.mjs`, para que aparezca `app_environment`;
+  - redesplegar las funciones que cambiaron, con su `verify_jwt` vivo.
+
+  Todo es inerte en producción mientras `APP_ENV` no exista.
+
+---
+
 ## Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-12-09 | Plan del entorno de pruebas aprobado por el dueño; Fase 0 (seguridad) construida y desplegada |
 | 1.1 | 2026-12-09 | §10: los 5 Chatwoot de prueba apagados (Fase 1, punto 4), construido y pendiente de «a producción», con sus hallazgos negativos |
+| 1.2 | 2026-12-09 | §11: identidad del entorno, direcciones fuera del código, correo filtrado, Meta CAPI con código de prueba y alertas sin respaldo en pruebas (Fase 1, puntos 1 a 3), construido en la rama |

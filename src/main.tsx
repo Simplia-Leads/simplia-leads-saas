@@ -2,9 +2,21 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import { initializeFaro } from "./lib/faro";
+import { APP_ENVIRONMENT } from "./lib/appEnvironment";
+import { environmentDocumentTitle } from "./domain/environment/appEnvironment";
 
 // Antes que nada, así captura hasta los errores más tempranos del arranque.
 initializeFaro();
+
+// En pruebas: «[PRUEBAS]» en la pestaña y fuera de los buscadores
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md). En producción no cambia nada.
+document.title = environmentDocumentTitle(document.title, APP_ENVIRONMENT);
+if (APP_ENVIRONMENT === "staging") {
+    const robots = document.createElement("meta");
+    robots.name = "robots";
+    robots.content = "noindex, nofollow";
+    document.head.appendChild(robots);
+}
 
 // After a redeploy, Vite's content-hashed chunk filenames change; a tab left
 // open on an older build (or a route lazy-loaded later) can try to fetch a

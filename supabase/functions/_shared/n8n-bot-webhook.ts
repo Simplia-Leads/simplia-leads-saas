@@ -8,11 +8,22 @@
  * otro. La URL lleva ahora `?integration=<webhook_route_token>` — el mismo token
  * opaco por organización que ya usa el webhook de etiquetas — y n8n resuelve por él.
  */
-import { N8N_BASE_URL } from "./n8n.ts";
+import { resolveN8nBaseUrl } from "./environment.ts";
 
-export const N8N_BOT_WEBHOOK_BASE_URLS: Readonly<Record<string, string>> = {
-    appointments: `${N8N_BASE_URL}/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be`,
-    meetings: `${N8N_BASE_URL}/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa`,
+/** Ruta del webhook del asistente por objetivo: igual en los dos entornos; cambia el host. */
+const BOT_WEBHOOK_PATHS: Readonly<Record<string, string>> = {
+    appointments: "/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
+    meetings: "/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
+};
+
+/**
+ * URL base (sin token) del webhook del asistente de cada objetivo, en el n8n de
+ * este entorno. Es una función y no una constante: el host se lee del entorno
+ * en cada llamada (`_shared/environment.ts`), y en pruebas nunca es n8n-padre.
+ */
+export const n8nBotWebhookBaseUrls = (): Readonly<Record<string, string>> => {
+    const base = resolveN8nBaseUrl();
+    return Object.fromEntries(Object.entries(BOT_WEBHOOK_PATHS).map(([objective, path]) => [objective, `${base}${path}`]));
 };
 
 /** Quita cualquier query: normaliza una URL guardada (legacy o no) a su base. */
@@ -37,7 +48,7 @@ export const withIntegrationToken = (baseUrl: string, routeToken: string): strin
  * dispararía dos respuestas.
  */
 export const staleN8nBotWebhookUrls = (keepUrl: string, routeToken: string): string[] => {
-    const variants = Object.values(N8N_BOT_WEBHOOK_BASE_URLS)
+    const variants = Object.values(n8nBotWebhookBaseUrls())
         .flatMap((base) => [base, withIntegrationToken(base, routeToken)]);
     return [...new Set(variants)].filter((url) => url !== keepUrl);
 };

@@ -14,6 +14,7 @@ import {
 } from "../_shared/handoff-email.ts";
 import { assignLeadOnHandoff, resolveHandoffProduct } from "../_shared/lead-assignment.ts";
 import { accountFailureFromNoticeDetail } from "../_shared/openai-account-failure.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -227,7 +228,7 @@ serve(async (req) => {
         const email = buildHandoffEmail({
           businessName: safe(organization?.name, 120),
           conversationId,
-          dashboardUrl: Deno.env.get("APP_PUBLIC_URL") || "https://simplialeads.com",
+          dashboardUrl: resolveAppBaseUrl(),
           leadName: field("full_name") || safe(conversation?.nombre_completo, 120) || null,
           contact: field("email") || field("phone") || conversation?.correo || conversation?.celular || null,
           product: safe(advisor.productValue || product, 100) || null,
@@ -378,7 +379,7 @@ serve(async (req) => {
           kind,
           businessName: safe(organization?.name, 120),
           conversationId,
-          dashboardUrl: Deno.env.get("APP_PUBLIC_URL") || "https://simplialeads.com",
+          dashboardUrl: resolveAppBaseUrl(),
           leadName: safe(conversation?.nombre_completo, 120) || null,
           contact: conversation?.correo || conversation?.celular || null,
           product: safe(advisor.productValue || product, 100) || null,

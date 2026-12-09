@@ -5,6 +5,7 @@ import { toJson } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { buildOAuthCallbackUrl, verifyOAuthState } from "../_shared/oauth-state.ts";
 import { isOrganizationActivated, oauthReturnUrl } from "../_shared/oauth-return.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
@@ -18,11 +19,12 @@ const buildMicrosoftOAuthCallbackUrl = (supabaseUrl: string): string =>
 serve(async (req) => {
     try {
         const url = new URL(req.url);
-        const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
+        // En pruebas, sin APP_BASE_URL esto lanza y el catch de abajo responde 500.
+        const appBaseUrl = resolveAppBaseUrl();
         const stateSecret = Deno.env.get("OAUTH_STATE_SECRET") ?? Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "";
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-        if (!appBaseUrl || !stateSecret || !supabaseUrl || !serviceRoleKey) {
+        if (!stateSecret || !supabaseUrl || !serviceRoleKey) {
             return new Response("Missing backend configuration.", { status: 500 });
         }
 

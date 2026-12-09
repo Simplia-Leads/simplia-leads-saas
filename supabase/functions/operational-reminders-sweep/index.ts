@@ -27,6 +27,7 @@ import type { Database, Json } from "../_shared/database.types.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -237,7 +238,7 @@ serve(async (req) => {
 
         const recipients = await resolveAdminNotificationEmails(supabase);
         const canSendEmail = hasEmailCredentials();
-        const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
+        const appBaseUrl = resolveAppBaseUrl();
 
         const [activationResults, paymentResults] = await Promise.all([
             sweepStuckActivations(supabase, recipients, canSendEmail, appBaseUrl, config, now),

@@ -12,6 +12,7 @@ import type { Database, Json } from "../_shared/database.types.ts";
 import { renderBillingDunningEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { resolveAppBaseUrl, resolveBillingReplyDomain } from "../_shared/environment.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -280,9 +281,9 @@ serve(async (req) => {
 
         if (!hasEmailCredentials()) throw new Error("Faltan credenciales SMTP (SMTP_USERNAME/SMTP_PASSWORD).");
         const replySecret = cleanText(Deno.env.get("BILLING_REPLY_TOKEN_SECRET"));
-        const replyDomain = cleanText(Deno.env.get("BILLING_REPLY_DOMAIN")) || "recepcion.simplialeads.com";
+        const replyDomain = resolveBillingReplyDomain();
         if (!replySecret) throw new Error("Missing BILLING_REPLY_TOKEN_SECRET.");
-        const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL"));
+        const appBaseUrl = resolveAppBaseUrl();
 
         const [{ data: bankRow }, { data: deliveries, error: claimError }] = await Promise.all([
             supabase.from("billing_settings").select("value").eq("key", "payment_bank_account_public").maybeSingle(),

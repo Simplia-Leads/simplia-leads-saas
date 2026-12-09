@@ -19,6 +19,7 @@ import { resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { buildAvailabilityRequestEmail } from "../_shared/availability-request-email.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 
 const serve = Deno.serve;
 
@@ -146,7 +147,7 @@ const notifyManagers = async (
             advisorName,
             note,
             pendingLeads,
-            dashboardUrl: Deno.env.get("APP_PUBLIC_URL") || "https://simplialeads.com",
+            dashboardUrl: resolveAppBaseUrl(),
         });
         await sendSimpliaEmail({ role: "operations", to, subject: email.subject, html: email.html, text: email.text });
     } catch (error) {

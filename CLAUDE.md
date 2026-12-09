@@ -312,7 +312,7 @@ Fondo `#F5F5F8`, superficies blancas, navy `#071D4F`/`#000B3A`, violeta `#773AFB
 
 ### Conversational bot (n8n)
 
-Lee `N8N_WORKFLOW.md` antes de responder sobre un flujo o auditar un JSON. Instancia única: `https://n8n-padre.simpliaconsulting.com`, en Vultr (149.28.111.219), junto a `chatwoot-test1` a `chatwoot-test5`; cada negocio real usa Chatwoot Cloud. Capacidad y acceso: `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14. `_shared/n8n.ts` → `N8N_BASE_URL`. **Si aparece un flujo duplicado activo en otra instancia, desactívalo.** Flujos: `citas` (`AxLLw9gXslVlv4Mn`, 195 nodos con las sticky notes), `reuniones` (`wPpki2jnvFZNInw3`, 197), `Follow-up Campaigns` (`ATNXwyxqaiQCwUWG`), `Technical Support` (`lwvhKbhFCKEPXJth`).
+Lee `N8N_WORKFLOW.md` antes de responder sobre un flujo o auditar un JSON. Instancia única: `https://n8n-padre.simpliaconsulting.com`, en Vultr (149.28.111.219), junto a `chatwoot-test1` a `chatwoot-test5`; cada negocio real usa Chatwoot Cloud. Capacidad y acceso: `docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14. En las funciones, la URL de n8n sale de `resolveN8nBaseUrl()` (`_shared/environment.ts`: `N8N_BASE_URL`, o `n8n-padre` si no está definida). **Si aparece un flujo duplicado activo en otra instancia, desactívalo.** Flujos: `citas` (`AxLLw9gXslVlv4Mn`, 195 nodos con las sticky notes), `reuniones` (`wPpki2jnvFZNInw3`, 197), `Follow-up Campaigns` (`ATNXwyxqaiQCwUWG`), `Technical Support` (`lwvhKbhFCKEPXJth`).
 
 - **Versionado:** `n8n/workflows/*.json` con `scripts/n8n_export_workflows.mjs`, que aborta si detecta secretos (`--check` compara vivo y versionado). **Todo parche pasa por `scripts/n8n_guarded_deploy.mjs`**, que se detiene si lo vivo más el parche no da lo versionado o si tocaría sticky notes, guarda respaldo y permite `--restore`. Después: `npm run verify:n8n` y exportar. **Nunca pegues un secreto en una sticky note, ni edites las notas.**
 - **API:** un `PUT` que omite `binaryMode`/`availableInMCP` los conserva; incluirlos da 400.
@@ -333,11 +333,24 @@ Lee `N8N_WORKFLOW.md` antes de responder sobre un flujo o auditar un JSON. Insta
 - Ahí se mudarán Prodeseg Test, Test 100, Test 4 y testpayhone. Test 3, Prodeseg, Metrovalores y las dos demos se quedan en producción.
 - **Solo `chatwoot-test1` a `chatwoot-test5` quedan exentos de avisos al caerse**; todo otro Chatwoot sigue avisando. Lista fija en `public.chatwoot_test_instances` (migración `20261209150000`); construido en `feat/entorno-de-pruebas`, pendiente de «a producción» (`ENTORNO_DE_PRUEBAS.md` §10).
 
+**Cómo sabe el código en qué entorno corre** (en `feat/entorno-de-pruebas`, `ENTORNO_DE_PRUEBAS.md` §11):
+- **Funciones:** `APP_ENV` (sin definir = producción, `staging` = pruebas, otro valor = error).
+- **Navegador:** `VITE_APP_ENV`, horneado al compilar.
+- **SQL:** `public.app_environment()`, que lee `billing_settings.environment`.
+
+Reglas:
+- **Las direcciones de producción viven solo en `_shared/environment.ts`.** Usa `resolveAppBaseUrl()`, `resolveN8nBaseUrl()`, `resolveEmailAssetBaseUrl()` y `resolveBillingReplyDomain()`.
+  - Nunca fijes una dirección de producción y nunca leas esas variables con `Deno.env.get`: falla `environmentIsolation.test.mjs`.
+  - En producción, sin definir, caen en el valor de siempre. En pruebas son obligatorias y no pueden ser hosts de producción.
+  - `APP_BASE_URL` es el único nombre; `APP_PUBLIC_URL` ya no existe.
+- **Todo correo que sale de una función pasa por `guardOutgoingEmail`** (`_shared/staging-email-guard.ts`): en pruebas solo sale a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]». Un camino de envío nuevo sin él hace fallar `stagingEmailGuard.test.mjs`.
+- **Meta CAPI en pruebas exige `META_TEST_EVENT_CODE`**, o el evento no sale.
+
 Plan, costos (Supabase Pro, US$35 al mes), políticas, fases y lista del dueño: `docs/operacion/ENTORNO_DE_PRUEBAS.md`.
 
 ## Environment variables
 
-**Dominio:** `https://simplialeads.com` (Worker `simplia-leads-saas`, solo assets), también `www`. `leads.simpliaconsulting.com` redirige (301) con un Worker aparte (`infra/legacy-redirect/`), para no hacer pasar el tráfico de todos por código, y no se apaga: hay correos enviados que apuntan ahí. Tampoco se borran `videos.`, `n8n-padre.` ni los destinatarios en `simpliaconsulting.com`. **El DNS del apex lleva MX y SPF/DKIM de Zoho, y DKIM + `bounce.` de SES: no los borres.** **Cambiar de dominio no es solo DNS:** Turnstile, Faro (CORS) y PayPhone validan el hostname y fallan en silencio; también `uri_allow_list` y `APP_HOST` de `GuideRichText.tsx`. Bitácora: `docs/operacion/MIGRACION_DOMINIO_SIMPLIALEADS.md`.
+**Dominio:** `https://simplialeads.com` (Worker `simplia-leads-saas`, solo assets), también `www`. `leads.simpliaconsulting.com` redirige (301) con un Worker aparte (`infra/legacy-redirect/`), para no hacer pasar el tráfico de todos por código, y no se apaga: hay correos enviados que apuntan ahí. Tampoco se borran `videos.`, `n8n-padre.` ni los destinatarios en `simpliaconsulting.com`. **El DNS del apex lleva MX y SPF/DKIM de Zoho, y DKIM + `bounce.` de SES: no los borres.** **Cambiar de dominio no es solo DNS:** Turnstile, Faro (CORS) y PayPhone validan el hostname y fallan en silencio; también `uri_allow_list`, `APP_HOST` de `GuideRichText.tsx`, y los valores por defecto y la lista de hosts de producción de `_shared/environment.ts`. Bitácora: `docs/operacion/MIGRACION_DOMINIO_SIMPLIALEADS.md`.
 
 - **`.env.production` se versiona a propósito** con los `VITE_*` públicos (URL y anon key de Supabase, sitekey de Turnstile, Faro, base de Chatwoot). Sin ellos, un build sale sin Faro ni Turnstile, y hasta mudo contra Supabase, **sin ningún error**. Se hornean al compilar: ponerlos en Cloudflare no hace nada. `.env`/`.env.qa` siguen ignorados. **Si Grafana deja de recibir datos, comprueba primero `grep -c faro dist/assets/index-*.js`.**
 - **Turnstile:** `VITE_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`; `billing_settings.free_trial.turnstile_required = true`. Para cambiar de dominio: primero agrega el host al widget, después comprueba.
