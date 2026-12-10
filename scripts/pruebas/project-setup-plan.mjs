@@ -151,25 +151,29 @@ export const generateHookSecret = () => `v1,whsec_${randomBytes(32).toString("ba
 
 const looksLikeUrl = (value) => /^https?:\/\//i.test(value);
 
+/** Un secreto que no puede apuntar a producción: se comprueban las URL y todo lo derivado. */
+const assertNotProduction = ({ name, value, source }, productionPattern) => {
+    if (name.startsWith("SUPABASE_")) throw new ProjectSetupError(`${name}: el prefijo SUPABASE_ lo reserva la plataforma.`);
+    if (!productionPattern) return;
+    // BILLING_REPLY_DOMAIN es un host sin esquema: se le pone uno para compararlo con el patrón.
+    const checked = source === "derived" || looksLikeUrl(value);
+    const asUrl = looksLikeUrl(value) ? value : `https://${value}`;
+    if (checked && productionPattern.test(asUrl)) {
+        throw new ProjectSetupError(`${name} apunta a producción: la preparación no sigue.`);
+    }
+};
+
 /**
  * Qué secretos poner en pruebas. Nunca devuelve un valor para imprimir: `toSet` va directo a la API.
- * `localValue(name)` lee .env.pruebas.local; `stagingNames` son los que pruebas ya tiene; `rotateHook`
- * regenera el secreto del gancho (cuando Auth no lo tiene configurado con esta función).
+ * `localValue(name)` lee .env.pruebas.local; `stagingNames` son los que pruebas ya tiene.
+ * El secreto del gancho de correo no está aquí: lo pone el paso de Auth (`hookSecretPlan`), porque tiene
+ * que quedar igual en la función y en Auth, y la API nunca lo devuelve para compararlo.
  */
-export const buildSecretsPlan = ({
-    context,
-    localValue,
-    stagingNames,
-    rotateHook = false,
-    productionPattern = null,
-    generate = generateSecret,
-    generateHook = generateHookSecret,
-}) => {
+export const buildSecretsPlan = ({ context, localValue, stagingNames, productionPattern = null, generate = generateSecret }) => {
     const toSet = [];
     const missingRequired = [];
     const missingOptional = [];
     const kept = [];
-    let hookSecret = null;
     for (const [name, entry] of Object.entries(FUNCTION_SECRET_PLAN)) {
         if (entry.source === "derived") {
             toSet.push({ name, value: entry.value(context), source: entry.source });
@@ -177,28 +181,22 @@ export const buildSecretsPlan = ({
             const value = localValue(name);
             if (value) toSet.push({ name, value, source: entry.source });
             else (entry.required ? missingRequired : missingOptional).push(name);
-        } else if (entry.source === "generated") {
-            if (name === AUTH_HOOK_SECRET_NAME) {
-                if (rotateHook || !stagingNames.has(name)) {
-                    hookSecret = generateHook();
-                    toSet.push({ name, value: hookSecret, source: entry.source });
-                } else {
-                    kept.push(name);
-                }
-            } else if (stagingNames.has(name)) {
-                kept.push(name);
-            } else {
-                toSet.push({ name, value: generate(), source: entry.source });
-            }
+        } else if (entry.source === "generated" && name !== AUTH_HOOK_SECRET_NAME) {
+            if (stagingNames.has(name)) kept.push(name);
+            else toSet.push({ name, value: generate(), source: entry.source });
         }
     }
-    for (const { name, value } of toSet) {
-        if (name.startsWith("SUPABASE_")) throw new ProjectSetupError(`${name}: el prefijo SUPABASE_ lo reserva la plataforma.`);
-        if (productionPattern && looksLikeUrl(value) && productionPattern.test(value)) {
-            throw new ProjectSetupError(`${name} apunta a producción: la preparación no sigue.`);
-        }
-    }
-    return { toSet, missingRequired, missingOptional, kept, hookSecret };
+    for (const secret of toSet) assertNotProduction(secret, productionPattern);
+    return { toSet, missingRequired, missingOptional, kept };
+};
+
+/**
+ * El gancho de correo de Auth: se (re)hace si la función no tiene su secreto, si Auth no apunta a ella, o si
+ * se pide (`rotate`). Entonces el mismo secreto nuevo va a la función y a Auth.
+ */
+export const hookSecretPlan = ({ stagingNames, stagingAuth, supabaseUrl, rotate = false, generateHook = generateHookSecret }) => {
+    const needed = rotate || hookNeedsSetup({ stagingNames, stagingAuth, supabaseUrl });
+    return { needed, secret: needed ? generateHook() : null };
 };
 
 /** Lo que producción define y pruebas deja con el valor del código o apagado: se informa, por nombre. */
@@ -329,14 +327,32 @@ export const functionDeployPlan = ({ localSlugs, productionFunctions, stagingFun
     return { deploys, problems, productionOnly };
 };
 
-/** Argumentos de `npx` para desplegar una función en pruebas. */
-export const deployArgs = ({ slug, verifyJwt }, stagingRef) => [
-    "supabase", "functions", "deploy", slug,
-    "--project-ref", stagingRef,
-    "--use-api",
-    "--yes",
-    ...(verifyJwt ? [] : ["--no-verify-jwt"]),
-];
+const FUNCTION_SLUG = /^[a-z][a-z0-9_-]*$/;
+const PROJECT_REF = /^[a-z0-9]{20}$/;
+
+/** Las funciones en dos tandas: las que verifican el JWT y las que no (cada tanda es una llamada al CLI). */
+export const deployBatches = (deploys) => [true, false]
+    .map((verifyJwt) => ({ verifyJwt, slugs: deploys.filter((item) => item.verifyJwt === verifyJwt).map((item) => item.slug) }))
+    .filter((batch) => batch.slugs.length);
+
+/**
+ * Argumentos de `npx` para desplegar una tanda en pruebas. El destino va siempre explícito (`--remote=`;
+ * `--project-ref` está deprecado desde el CLI 3.x): sin él, el CLI usaría el proyecto enlazado.
+ * Sin supabase/config.toml, verify_jwt queda encendido salvo con --no-verify-jwt.
+ */
+export const deployArgs = ({ slugs, verifyJwt }, stagingRef, { jobs = 4 } = {}) => {
+    if (!PROJECT_REF.test(String(stagingRef))) throw new ProjectSetupError(`Ref de pruebas inválido: ${stagingRef}`);
+    const bad = slugs.filter((slug) => !FUNCTION_SLUG.test(slug));
+    if (!slugs.length || bad.length) throw new ProjectSetupError(`Nombres de función inválidos: ${bad.join(", ") || "(ninguno)"}`);
+    return [
+        "supabase", "functions", "deploy", ...slugs,
+        `--remote=${stagingRef}`,
+        "--use-api",
+        `--jobs=${jobs}`,
+        "--yes",
+        ...(verifyJwt ? [] : ["--no-verify-jwt"]),
+    ];
+};
 
 /** Diferencias entre lo pedido y lo que quedó vivo en pruebas. */
 export const deployMismatches = (deploys, stagingFunctions) => {
@@ -387,22 +403,26 @@ update public.billing_settings
         'account_type', 'Cuenta de ahorro',
         'account_number', '${FICTITIOUS_BANK.accountNumber}',
         'holder', '${FICTITIOUS_BANK.holder}',
+        'account_holder', '${FICTITIOUS_BANK.holder}',
         'holder_id', '9999999999999',
+        'tax_id', '9999999999999',
         'country_code', 'EC',
         'currency', 'USD',
+        'email', '',
+        'phone', '',
         'instructions', 'Cuenta ficticia del entorno de pruebas: no transfieras dinero real.'
        ),
        updated_at = now()
  where key = 'payment_bank_account_public';
 update public.payment_bank_accounts
-   set is_active = false
+   set is_active = false, updated_at = now()
  where is_active
    and not (bank_name = '${FICTITIOUS_BANK.bank}' and account_number = '${FICTITIOUS_BANK.accountNumber}');
 insert into public.payment_bank_accounts (
-    country_code, bank_name, account_type, account_number, holder_name, currency, instructions, is_active, sort_order, metadata
+    country_code, bank_name, account_type, account_number, holder_name, holder_tax_id, currency, instructions, is_active, sort_order, metadata
 )
 values (
-    'EC', '${FICTITIOUS_BANK.bank}', 'Cuenta de ahorro', '${FICTITIOUS_BANK.accountNumber}', '${FICTITIOUS_BANK.holder}', 'USD',
+    'EC', '${FICTITIOUS_BANK.bank}', 'Cuenta de ahorro', '${FICTITIOUS_BANK.accountNumber}', '${FICTITIOUS_BANK.holder}', '9999999999999', 'USD',
     'Cuenta ficticia del entorno de pruebas: no transfieras dinero real. Sube cualquier imagen como comprobante.',
     true, 1, '{"environment": "staging"}'::jsonb
 )
@@ -422,10 +442,7 @@ begin
 end
 $staging$;
 
--- 7. Plan Pro: 8 GB de disco incluidos por proyecto.
-update public.billing_settings
-   set value = coalesce(value, '{}'::jsonb) || '{"database_limit_mb": 8192}'::jsonb, updated_at = now()
- where key = 'log_retention';
+-- El límite de capacidad de Pro no va aquí: lo pone la migración 20261210120000, igual en los dos proyectos.
 `;
 
 /** Cómo quedó: lo que el informe muestra después de aplicar (o en el ensayo, antes del rollback). */
@@ -436,14 +453,17 @@ select
     (select value ->> 'legal_name' from public.billing_settings where key = 'invoice_seller') as invoice_seller,
     (select count(*) from public.payment_bank_accounts where is_active) as active_bank_accounts,
     (select count(*) from public.n8n_alert_recipients where enabled) as enabled_alert_recipients,
-    (select count(*) from public.provider_status_notification_recipients where is_active) as active_provider_recipients,
-    (select value ->> 'database_limit_mb' from public.billing_settings where key = 'log_retention') as database_limit_mb`;
+    (select count(*) from public.provider_status_notification_recipients where is_active) as active_provider_recipients`;
 
 // ---------------------------------------------------------------------------------------------------------
 // Vault (lo carga el dueño)
 // ---------------------------------------------------------------------------------------------------------
 
-/** Lo que leen las migraciones de Vault y hay que cargar en pruebas. */
+/**
+ * Lo que leen las migraciones de Vault y hay que cargar en pruebas. Las llaves son la `service_role` (JWT)
+ * del proyecto de pruebas: los cron llaman a funciones con verify_jwt encendido, cuyo portón solo deja
+ * pasar un JWT, y provider-status-api la compara byte a byte. Una `sb_secret_…` sirve recién con la Fase 4.
+ */
 export const STAGING_VAULT_SECRETS = Object.freeze([
     Object.freeze({
         name: "chatwoot_sync_project_url",
@@ -452,20 +472,33 @@ export const STAGING_VAULT_SECRETS = Object.freeze([
     }),
     Object.freeze({
         name: "chatwoot_sync_jwt",
-        placeholder: "PEGA AQUÍ la llave secreta de servicio de PRUEBAS (service_role o sb_secret_…)",
+        placeholder: "PEGA AQUÍ la llave service_role (JWT) del proyecto de PRUEBAS",
         why: "con qué entran los cron a las funciones",
     }),
     Object.freeze({
         name: "provider_status_cron_jwt",
-        placeholder: "PEGA AQUÍ la misma llave",
+        placeholder: "PEGA AQUÍ la misma llave service_role (JWT) de PRUEBAS",
         why: "con qué entra el cron del monitor de proveedores",
+        // El job de provider-status-chatwoot solo se agenda con este secreto ya cargado (§12).
+        after: "select public.schedule_provider_status_cron();",
     }),
 ]);
 
-/** Nombres de Vault que leen las migraciones y no carga nadie en pruebas, con el motivo. */
+/** Nombres de Vault que leen las migraciones o las funciones y no carga nadie en pruebas, con el motivo. */
 export const VAULT_NOT_LOADED = Object.freeze({
     qualification_runtime_shared_secret: "lo genera su propia migración (20261011170000) en una base nueva",
+    partner_network_supabase_url: "Partners está apagado en pruebas: sin ella, partners-api dice que falta y nunca toca la red de partners real",
+    partner_network_supabase_service_role_key: "Partners está apagado en pruebas (igual que la anterior)",
 });
+
+/** Nombres de Vault que piden las funciones por RPC (`getPartnerNetworkSecret(supabase, "…")`). */
+export const vaultNamesInFunctions = (sources) => {
+    const names = new Set();
+    for (const source of sources) {
+        for (const match of source.matchAll(/getPartnerNetworkSecret\(\s*\w+\s*,\s*["'`]([a-z0-9_]+)["'`]/g)) names.add(match[1]);
+    }
+    return names;
+};
 
 const sqlLiteral = (value) => `'${String(value).replaceAll("'", "''")}'`;
 
@@ -481,6 +514,7 @@ export const vaultSql = ({ supabaseRef, supabaseUrl, existingNames = new Set() }
         const value = secret.value ? sqlLiteral(secret.value({ supabaseUrl })) : sqlLiteral(`<${secret.placeholder}>`);
         lines.push(`select vault.create_secret(${value}, ${sqlLiteral(secret.name)}, ${sqlLiteral(secret.why)});`);
     }
+    for (const secret of missing) if (secret.after) lines.push(secret.after);
     return lines.join("\n");
 };
 

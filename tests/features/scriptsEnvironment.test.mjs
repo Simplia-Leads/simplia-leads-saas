@@ -277,10 +277,41 @@ test("pruebas nunca acepta el Supabase de producción en .env.staging", () => {
     });
 });
 
+test("token de la Management API y valores locales: solo pruebas, y solo de .env.pruebas.local", () => {
+    withRoot({}, (root) => {
+        const production = loadEnvironment("produccion", { root, processEnv: { SUPABASE_ACCESS_TOKEN: "sbp_proceso" } });
+        rejects(() => production.managementToken(), /existe solo en pruebas/);
+        rejects(() => production.stagingLocalValue("OPENAI_API_KEY"), /existe solo en pruebas/);
+    });
+    const stagingSupabaseUrl = `https://${FAKE_STAGING_REF}.supabase.co`;
+    withRoot({ stagingSupabaseUrl }, (root) => {
+        const staging = loadEnvironment("pruebas", { root, processEnv: { SUPABASE_ACCESS_TOKEN: "sbp_proceso" } });
+        rejects(() => staging.managementToken(), /Falta .*\.env\.pruebas\.local/);
+    });
+    withRoot({ stagingSupabaseUrl, local: { SUPABASE_DB_URL: "x" } }, (root) => {
+        const staging = loadEnvironment("pruebas", { root, processEnv: { SUPABASE_ACCESS_TOKEN: "sbp_proceso", OPENAI_API_KEY: "sk_proceso" } });
+        rejects(() => staging.managementToken(), /Falta la llave de pruebas: SUPABASE_ACCESS_TOKEN/);
+        assert.equal(staging.stagingLocalValue("OPENAI_API_KEY"), "", "del proceso nunca");
+    });
+    withRoot({ stagingSupabaseUrl, local: { SUPABASE_ACCESS_TOKEN: "sbp_local", OPENAI_API_KEY: " sk_local " } }, (root) => {
+        const staging = loadEnvironment("pruebas", { root, processEnv: {} });
+        assert.equal(staging.managementToken(), "sbp_local");
+        assert.equal(staging.stagingLocalValue("OPENAI_API_KEY"), "sk_local");
+    });
+});
+
 test("la plantilla de las llaves de pruebas existe, está vacía y se versiona; las llaves reales no", () => {
     const template = readFileSync(join(ROOT, STAGING_SECRETS_TEMPLATE), "utf8");
     const assignments = template.split(/\r?\n/).filter((line) => /^[A-Z][A-Z0-9_]*=/.test(line));
-    assert.deepEqual(assignments, ["N8N_API_KEY=", "SUPABASE_SERVICE_ROLE_KEY=", "SUPABASE_DB_URL=", "SUPABASE_DB_CA_FILE="]);
+    // Las llaves de los scripts primero; después, los secretos de las funciones (stagingProjectSetup.test.mjs).
+    assert.deepEqual(assignments.slice(0, 5), [
+        "N8N_API_KEY=",
+        "SUPABASE_SERVICE_ROLE_KEY=",
+        "SUPABASE_DB_URL=",
+        "SUPABASE_DB_CA_FILE=",
+        "SUPABASE_ACCESS_TOKEN=",
+    ]);
+    for (const line of assignments) assert.match(line, /^[A-Z0-9_]+=$/, `${line}: la plantilla va vacía`);
     const gitignore = readFileSync(join(ROOT, ".gitignore"), "utf8").split("\n").map((line) => line.trim());
     assert.ok(gitignore.includes(".env.*"), ".env.* sigue ignorado");
     assert.ok(gitignore.includes(`!${STAGING_SECRETS_TEMPLATE}`), "la plantilla es una excepción");

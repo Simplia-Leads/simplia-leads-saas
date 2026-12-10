@@ -127,7 +127,8 @@ export const withoutSslParams = (connectionString) => {
     return url.toString();
 };
 
-const sslOptions = (caFile) => (caFile
+/** TLS de Postgres: verificado con el certificado de Supabase si hay, si no cifrado sin verificar. */
+export const sslOptions = (caFile) => (caFile
     ? { ca: readFileSync(caFile, "utf8"), rejectUnauthorized: true }
     : { rejectUnauthorized: false });
 
