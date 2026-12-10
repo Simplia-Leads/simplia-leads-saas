@@ -281,7 +281,9 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 3. **Cloudflare:** registro DNS de `n8n-pruebas`.
 4. **OpenAI:** proyecto «SimpliaLeads Pruebas» con presupuesto mensual y alerta, una clave global de pruebas y una clave QA para los 4 negocios. Todas «Owned by: Service account».
 5. **AWS SES:** un usuario SMTP propio para pruebas.
-6. **PayPhone Developer:** app nueva en modo «Prueba», con dominio `https://pruebas.simplialeads.com` y respuesta en `/checkout/status`.
+6. **PayPhone Developer:** app nueva en modo «Prueba», **de tipo «Web»**, con dominio `https://pruebas.simplialeads.com`, respuesta en `https://pruebas.simplialeads.com/checkout/status` y un probador. Su token y su store id van a `.env.pruebas.local` (`PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`); el proxy no hace falta, porque la cobranza corre en ensayo.
+   - **No sirve «SimpliaLeads - Pruebas Cobros»** (revisado el 2026-12-10). Se creó con `docs/cobros/GUIA_PAYPHONE_PARA_NEGOCIOS.md`, que la hace de tipo «Api» para los links de Cobros en el chat. La Cajita y el Botón del checkout exigen tipo «Web»: una app «Api» responde 401 (SL-PMO-002 §30). Además, Test 3, que se queda en producción, la usa en su Vault (`payphone_link_token`), así que cambiarle dominio o respuesta tocaría producción.
+   - Para probar Cobros en el chat en pruebas, el negocio de pruebas carga en su Vault el token de esa app «Api» u otra nueva. Esos links no usan dominio ni respuesta.
 7. **Turnstile y Grafana Faro:** agregar `pruebas.simplialeads.com` al widget de Turnstile y `https://pruebas.simplialeads.com` a los orígenes permitidos de Faro. Sin ellos, el registro y la telemetría de pruebas fallan en silencio (§13.5).
 8. **`.env.pruebas.local`:** copiarlo de `.env.pruebas.example` y llenarlo:
    - la clave de API de `n8n-pruebas` y la `service_role` de pruebas (§14.1);
