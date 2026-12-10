@@ -8,6 +8,8 @@
 //   - Pruebas: lo público sale de .env.staging y wrangler.staging.jsonc, y las llaves SOLO de
 //     .env.pruebas.local (en .gitignore). Nunca del proceso: así una llave de producción exportada en la
 //     terminal no puede terminar escribiendo en pruebas, ni al revés.
+//   - Postgres directo (`databaseUrl()`) existe solo en pruebas (SUPABASE_DB_URL): a producción ningún
+//     script se conecta así; la lee por PostgREST y la cambia con migraciones.
 //   - Cada entorno tiene su rama de GitHub: producción = main, pruebas = staging. Escribir en un entorno
 //     exige estar en su rama, sin cambios sin confirmar y con el commit ya subido (igual a origin/<rama>);
 //     pruebas además debe contener origin/main. Lo publicado en un entorno es siempre un commit de su rama.
@@ -58,6 +60,26 @@ export class ScriptEnvironmentError extends Error {
 
 const LABELS = { [PRODUCTION]: "producción", [STAGING]: "pruebas" };
 const clean = (value) => (typeof value === "string" ? value.trim() : "");
+
+/**
+ * El ref del proyecto de Supabase de una cadena de conexión de Postgres: la directa
+ * (`db.<ref>.supabase.co`) o la del pooler (usuario `postgres.<ref>` en `*.pooler.supabase.com`).
+ * `null` si no es de Supabase o no se puede leer.
+ */
+export const projectRefFromDatabaseUrl = (value) => {
+    let url;
+    try {
+        url = new URL(clean(value));
+    } catch {
+        return null;
+    }
+    if (!/^postgres(?:ql)?:$/.test(url.protocol)) return null;
+    const direct = /^db\.([a-z0-9]{20})\.supabase\.co$/i.exec(url.hostname);
+    if (direct) return direct[1].toLowerCase();
+    const pooler = /^postgres\.([a-z0-9]{20})$/i.exec(decodeURIComponent(url.username));
+    if (pooler && /\.pooler\.supabase\.com$/i.test(url.hostname)) return pooler[1].toLowerCase();
+    return null;
+};
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, (char) => `\\${char}`);
 const hostOf = (url) => new URL(url).hostname;
 
@@ -121,8 +143,12 @@ const SECRET_HINTS = {
     [STAGING]: {
         n8nApiKey: `N8N_API_KEY en ${STAGING_SECRETS_FILE}`,
         serviceRoleKey: `SUPABASE_SERVICE_ROLE_KEY en ${STAGING_SECRETS_FILE}`,
+        databaseUrl: `SUPABASE_DB_URL en ${STAGING_SECRETS_FILE} (Supabase de pruebas → Connect → Session pooler)`,
     },
 };
+
+const NO_PRODUCTION_DATABASE =
+    "Ningún script se conecta por Postgres a producción: se lee por PostgREST y se cambia con una migración.";
 
 /**
  * El entorno `name` ya resuelto. No lee ninguna llave hasta que se pide (`n8nApiKey()`,
@@ -204,6 +230,27 @@ export const loadEnvironment = (name, { root = REPO_ROOT, processEnv = process.e
                 }
                 return value;
             },
+            databaseUrl: () => {
+                const value = fromLocal("SUPABASE_DB_URL");
+                if (!value) return value;
+                const ref = projectRefFromDatabaseUrl(value);
+                if (!ref) {
+                    throw new ScriptEnvironmentError(
+                        `SUPABASE_DB_URL de ${STAGING_SECRETS_FILE} no es una conexión de Supabase `
+                        + "(db.<ref>.supabase.co, o el pooler con el usuario postgres.<ref>).",
+                    );
+                }
+                if (ref === production.supabaseRef) {
+                    throw new ScriptEnvironmentError(`SUPABASE_DB_URL de ${STAGING_SECRETS_FILE} es de producción.`);
+                }
+                if (base.supabaseRef && ref !== base.supabaseRef) {
+                    throw new ScriptEnvironmentError(
+                        `SUPABASE_DB_URL de ${STAGING_SECRETS_FILE} es de otro proyecto que ${STAGING_PUBLIC_ENV_FILE}.`,
+                    );
+                }
+                return value;
+            },
+            databaseCaFile: () => fromLocal("SUPABASE_DB_CA_FILE") || null,
         };
     }
 
@@ -235,6 +282,13 @@ export const loadEnvironment = (name, { root = REPO_ROOT, processEnv = process.e
         n8nApiKey: () => secret("n8nApiKey"),
         hasN8nApiKey: () => hasSecret("n8nApiKey"),
         serviceRoleKey: () => secret("serviceRoleKey"),
+        /** Cadena de conexión de Postgres. Solo pruebas: en producción lanza, siempre. */
+        databaseUrl() {
+            if (name === PRODUCTION) throw new ScriptEnvironmentError(NO_PRODUCTION_DATABASE);
+            return secret("databaseUrl");
+        },
+        /** Certificado de Supabase para verificar el TLS de Postgres (opcional; sin él, cifra sin verificar). */
+        databaseCaFile: () => (name === PRODUCTION ? null : secrets.databaseCaFile()),
         describe() {
             const supabase = base.supabaseRef ? `Supabase ${base.supabaseRef}` : "Supabase sin definir";
             return `${LABELS[name]} · n8n ${hostOf(base.n8nBaseUrl)} · ${supabase} · app ${hostOf(base.appBaseUrl)}`;

@@ -369,7 +369,13 @@ Reglas:
   - **escribir exige `--env=pruebas|produccion`, y producción además `--confirmar-produccion`**; leer sin `--env` es producción, y lo dice;
   - las llaves de pruebas salen **solo** de `.env.pruebas.local` (ignorado; plantilla `.env.pruebas.example`), nunca de la terminal, y se rechazan si son las de producción;
   - un script nuevo nunca fija una dirección de producción: `scriptsEnvironment.test.mjs` tiene la lista vieja, que solo se achica;
-  - los 39 scripts fechados llevan «SOLO PRODUCCIÓN, NO REUTILIZAR».
+  - los 39 scripts fechados llevan «SOLO PRODUCCIÓN, NO REUTILIZAR»;
+  - **Postgres directo solo existe en pruebas** (`databaseUrl()`, `SUPABASE_DB_URL` de `.env.pruebas.local`); en producción lanza error: producción se lee por PostgREST y se cambia con una migración.
+- **Copia de negocios a pruebas** (`scripts/pruebas/clonar-negocios.mjs`, `ENTORNO_DE_PRUEBAS.md` §15): solo los 4 que se mudan. Lee producción solo con GET y escribe en pruebas en una transacción con `session_replication_role = replica`.
+  - **Toda tabla nueva con `organization_id`/`project_id`, o colgada de una copiada, se decide en `TABLE_PLAN`** (`scripts/pruebas/clone-plan.mjs`): se copia o se omite con su motivo. Si no, la herramienta se detiene.
+  - Nunca copia secretos, colas de envío, audiencias ni tokens.
+  - Los usuarios entran sin contraseña («¿Olvidaste tu contraseña?»), y solo si su correo está en `EMAIL_ALLOWED_RECIPIENTS`.
+  - Guarda: `cloneOrganizationsPlan.test.mjs`, con la escritura probada en PGlite.
 
 Plan, costos (Supabase Pro, US$35 al mes), políticas, fases y lista del dueño: `docs/operacion/ENTORNO_DE_PRUEBAS.md`.
 

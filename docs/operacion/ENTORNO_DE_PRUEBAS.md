@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.6 · 2026-12-09.**
+**Versión 1.7 · 2026-12-09.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -10,7 +10,8 @@
   - Punto 5 (migraciones repetibles, §12): construido.
   - Punto 6 (la app de pruebas, §13): construido; se publica en la Fase 3.
   - Puntos 7 y 8 (scripts y n8n por entorno, §14): construidos.
-  - Puntos 9 y 10 (copia de negocios y preparación del proyecto): pendientes.
+  - Punto 9 (copia de negocios, §15): construido; se usa en la Fase 3.
+  - Punto 10 (preparación del proyecto): pendiente.
 - **Fases 2 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -167,7 +168,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
 
 | Cosa | En pruebas |
 |---|---|
-| **Entrar** | En `https://pruebas.simplialeads.com`, con el mismo correo que en producción. La primera vez, «¿Olvidaste tu contraseña?». Simplia vuelve a registrar el MFA, porque las llaves de MFA no se copian |
+| **Entrar** | En `https://pruebas.simplialeads.com`, con el mismo correo que en producción. La primera vez, «¿Olvidaste tu contraseña?»; ese correo solo llega si la dirección está en `EMAIL_ALLOWED_RECIPIENTS` (§15.3). Simplia vuelve a registrar el MFA, porque las llaves de MFA no se copian |
 | **Dashboard de Prodeseg Test** | Su dueño y su asesor ven sus conversaciones con el historial copiado. Lo nuevo entra cuando `chatwoot-test3` está prendido. Igual para Test 100, Test 4 y testpayhone |
 | **PayPhone** | App de Developer en modo «Prueba», con las tarjetas de prueba del portal. La transferencia manual se prueba completa con una cuenta bancaria ficticia |
 | **Chatwoot** | Se prende en Coolify el contenedor del negocio. En 5 minutos o menos el sistema lo vuelve a ver |
@@ -238,17 +239,19 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 8. **n8n por entorno. Construido; detalle en §14.** `scripts/n8n/environment-variant.mjs` arma la versión de pruebas a partir del JSON versionado, con el mapa sin secretos `n8n/environments/pruebas.json`.
    - Tiene su inversa, así que los mismos parches y `verify:n8n` sirven en pruebas.
    - `--crear` levanta los flujos en `n8n-pruebas`.
-9. **Copia de negocios:** `scripts/pruebas/clonar-negocios.mjs`.
-   - Lee producción y escribe en pruebas. Corre en ensayo salvo con `--apply`, y solo acepta los 4 ids.
-   - Sigue las tablas de `purge_organization_data`.
-   - No copia secretos ni tokens de webhook. Copia las campañas en pausa y sin audiencia.
+9. **Copia de negocios. Construido; detalle en §15.** `scripts/pruebas/clonar-negocios.mjs`:
+   - lee producción solo con GET y escribe en pruebas por Postgres, en una transacción en modo replica;
+   - corre en ensayo salvo con `--apply`, y solo acepta los 4 ids;
+   - cada tabla de un negocio está decidida en `scripts/pruebas/clone-plan.mjs`, y una nueva sin decidir la detiene;
+   - no copia secretos, colas, audiencias ni tokens de webhook. Copia las campañas en pausa;
+   - crea los usuarios con el mismo id y correo, sin contraseña.
 10. **Preparación del proyecto:** `scripts/pruebas/preparar-proyecto.mjs` rechaza el ref de producción. Configura Auth, plantillas, secretos, las 38 funciones con su `verify_jwt` copiado de producción y los datos propios de pruebas, e imprime el SQL de Vault para el dueño.
 
 ### Fase 2 — Lo que hace o paga el dueño (pendiente)
 
 1. **Supabase → Billing:**
    - ~~pasar la organización a **Pro**~~: hecho, pagado el 2026-12-09 (la organización «Simplia Leads SaaS» figura en `pro`). Falta comprobar que el tope de gasto esté encendido;
-   - crear el proyecto «Simplia Leads SaaS Pruebas» en us-east-2, con su contraseña en `INFRA_CREDENTIALS.md`, sección «Pruebas». El 2026-12-09 se intentó desde la sesión y la confirmación de costo volvió rechazada: se reintenta cuando el dueño acepte el formulario (US$10 al mes de cómputo Micro), o lo crea él en el panel;
+   - crear el proyecto «Simplia Leads SaaS Pruebas» en us-east-2, cómputo Micro, con su contraseña en `INFRA_CREDENTIALS.md`, sección «Pruebas». El 2026-12-09 se intentó dos veces desde la sesión y las dos la confirmación de costo volvió rechazada sin llegar a mostrarse: lo crea el dueño en el panel;
    - revisar si aparecen las «Legacy API keys»;
    - subir **producción de Nano a Micro** en un horario tranquilo.
 2. **Vultr y Coolify:**
@@ -260,7 +263,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 5. **AWS SES:** un usuario SMTP propio para pruebas.
 6. **PayPhone Developer:** app nueva en modo «Prueba», con dominio `https://pruebas.simplialeads.com` y respuesta en `/checkout/status`.
 7. **Turnstile y Grafana Faro:** agregar `pruebas.simplialeads.com` al widget de Turnstile y `https://pruebas.simplialeads.com` a los orígenes permitidos de Faro. Sin ellos, el registro y la telemetría de pruebas fallan en silencio (§13.5).
-8. **`.env.pruebas.local`:** copiarlo de `.env.pruebas.example` y llenarlo: la clave de API de `n8n-pruebas` y la `service_role` de pruebas (§14.1). Las llaves de PayPhone, OpenAI y SMTP se suman a la plantilla con `preparar-proyecto.mjs` (Fase 1, punto 10).
+8. **`.env.pruebas.local`:** copiarlo de `.env.pruebas.example` y llenarlo: la clave de API de `n8n-pruebas`, la `service_role` de pruebas (§14.1) y la conexión de Postgres de pruebas, `SUPABASE_DB_URL`, para la copia de negocios (§15.4). Las llaves de PayPhone, OpenAI y SMTP se suman a la plantilla con `preparar-proyecto.mjs` (Fase 1, punto 10).
 9. **Vault de pruebas:** correr el SQL que se le entrega.
 10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
 11. **`n8n-pruebas`:** crear las 4 credenciales con los nombres de §14.2 (Postgres de pruebas por el pooler, Redis, Supabase y el secreto de cobros) y pasar sus ids para el mapa `n8n/environments/pruebas.json`.
@@ -275,7 +278,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - comprobar con `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --env=pruebas --check`;
    - activar citas y reuniones;
    - dejar campañas apagadas hasta verificarlas.
-5. Copiar los negocios: primero el ensayo, después `--apply`. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
+5. Copiar los negocios (§15.4): primero el ensayo, que se le muestra al dueño, y después `--apply` desde la rama `staging`. Antes, los correos de los usuarios copiados van a `EMAIL_ALLOWED_RECIPIENTS`, o no les llega el correo para poner contraseña. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
 6. **En producción**, los 4 negocios quedan desconectados:
    - asistente apagado;
    - campañas apagadas;
@@ -741,6 +744,7 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
   | Llaves | Del proceso (`N8N_API_KEY`/`N8N_API_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`) o de `.env.qa` (`N8N_API_KEY`, `SUPABASE_SERVICE_ROLE`) | **Solo** de `.env.pruebas.local` (`N8N_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), nunca del proceso |
 
 - **Las llaves de pruebas no salen de la terminal:** así, una llave de producción exportada en la terminal no puede terminar escribiendo en pruebas, ni al revés.
+- **Postgres directo existe solo en pruebas** (`databaseUrl()`, `SUPABASE_DB_URL` de `.env.pruebas.local`). Lo usa la copia de negocios (§15). Se rechaza una conexión de producción o de otro proyecto que el de `.env.staging`. **En producción, `databaseUrl()` siempre da error:** producción se lee por PostgREST y se cambia con una migración.
 - **`.env.pruebas.local` está en `.gitignore`. Lo llena el dueño** a partir de `.env.pruebas.example`, que se versiona vacío. El script se niega en tres casos:
   - una llave es igual a la de producción;
   - la `service_role` es de producción;
@@ -812,9 +816,11 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 
 ### 14.4 Guardas
 
-- **`tests/features/scriptsEnvironment.test.mjs`** (18 pruebas). Cubre:
+- **`tests/features/scriptsEnvironment.test.mjs`** (22 pruebas). Cubre:
   - las banderas y las fuentes de las llaves;
   - los rechazos de pruebas;
+  - la rama del entorno (§4);
+  - Postgres directo solo en pruebas;
   - las direcciones iguales a las de `_shared/environment.ts`;
   - el ratchet de los 137;
   - las 39 marcas;
@@ -864,6 +870,142 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 
 ---
 
+## 15. Copia de negocios (`scripts/pruebas/clonar-negocios.mjs`)
+
+**Construido el 2026-12-09 en la rama (Fase 1, punto 9). Se usa en la Fase 3, punto 5.** Copia a pruebas los 4 negocios que se mudan (Prodeseg Test, Test 100, Test 4 y testpayhone) con su historial. No copia secretos ni nada que pueda salir hacia gente real.
+
+### 15.1 Cómo funciona
+
+- **Producción solo se lee, y solo con GET:** PostgREST con la llave de servicio (los esquemas `cw` y `bre` con `Accept-Profile`), la Admin API de Auth y Storage. El lector (`createProductionReader`) no sabe mandar otro método, y la prueba lo comprueba con un `fetch` falso.
+- **Pruebas se escribe por Postgres**, con `SUPABASE_DB_URL` de `.env.pruebas.local`.
+  - **Ningún script se conecta por Postgres a producción:** `databaseUrl()` de `scripts/lib/environment.mjs` lanza un error en producción.
+  - En pruebas rechaza una conexión de producción o de otro proyecto que el de `.env.staging`. El proyecto se lee del host directo (`db.<ref>.supabase.co`) o del usuario del pooler (`postgres.<ref>`).
+- **Todo en una sola transacción, con `session_replication_role = replica`:**
+  - no corren los disparadores: ni `handle_new_user`, ni la auditoría, ni los que ponen `updated_at`;
+  - no se comprueban las llaves foráneas;
+  - si algo falla, no queda nada escrito.
+- **La integridad la pone la herramienta antes de escribir** (`enforceIntegrity`), porque la base no la comprueba en ese modo:
+  - una referencia opcional a algo que no se copia queda en `null`;
+  - una obligatoria hace que la fila no se copie, y lo que colgaba de ella tampoco;
+  - todo sale en el informe.
+- **Cómo se escribe:**
+  - las filas viajan como un solo `jsonb` y `jsonb_populate_recordset` les da los tipos de la tabla (vectores del catálogo, arreglos, enums);
+  - una identidad «always» se escribe con `overriding system value`;
+  - las columnas generadas no se escriben, y las que se omiten toman su valor por defecto.
+- **Secuencias:** cada secuencia queda detrás del id más alto copiado. Eso incluye la que comparten `public.n8n_chat_histories` y `cw.n8n_chat_histories`, porque una tabla clonada con `LIKE … INCLUDING DEFAULTS` usa la secuencia de la original sin ser su dueña.
+- **Planes y descuentos:** cada entorno genera sus propios ids al aplicar las migraciones, así que las referencias se traducen por `code` (`GLOBAL_REMAPS`). Si un plan no tiene equivalente en pruebas, el informe lo dice y se aplica la regla de integridad.
+
+### 15.2 Qué se copia y qué no
+
+**Cada tabla de un negocio tiene que estar decidida en `TABLE_PLAN`** (`scripts/pruebas/clone-plan.mjs`): se copia, o se omite con su motivo.
+- Cuenta como tabla de un negocio toda la de `public`, `cw` o `bre` que tenga `organization_id` o `project_id`, o que cuelgue de una tabla que se copia.
+- **Foto del 2026-12-09:** 213 tablas. Se copian 126 y se omiten 36. Las otras 51 son globales (planes, países, configuración) y no se tocan.
+- **Una tabla nueva sin decidir detiene la herramienta,** que compara el plan con el catálogo vivo de pruebas antes de leer nada. La lista no sale de `purge_organization_data` sino del catálogo, para que una tabla nueva no pueda quedar fuera sin que se note.
+
+**Se copia:**
+- la configuración, el equipo y sus grupos;
+- el asistente: proyecto, versiones del prompt, preguntas filtro, catálogo con sus vectores, sedes y agenda;
+- las conversaciones: contactos, mensajes, etiquetas y sus eventos;
+- la memoria del asistente;
+- la calificación, las asignaciones y las citas;
+- la facturación: suscripción, períodos, comprobantes y SQLs;
+- los cobros de leads, las campañas, el soporte y la actividad;
+- los archivos de Storage de 10 columnas (`STORAGE_REFS`): documentos del catálogo y del scraping, imágenes de correo, comprobantes de pago, archivos de leads, documentos de venta, adjuntos de soporte, y el PDF y el XML de las facturas.
+
+**No se copia:**
+
+| Qué | Por qué |
+|---|---|
+| Secretos (`organization_integration_secrets`), tokens de Meta pendientes y el estado de la clave de OpenAI | El dueño los carga en pruebas |
+| Invitaciones y tokens de checkout | Un token de producción no debe aceptarse en pruebas |
+| Colas: entregas al asistente, correos de derivación, avisos al equipo, avisos de cobro y eventos de Meta CAPI | Se enviarían desde pruebas |
+| Audiencias de campañas (`campaign_recipients`, `campaign_imports`) | Pueden ser personas reales |
+| Cobranza: intentos, casos, bloqueos y mensajes | En pruebas corre en ensayo y empieza de cero |
+| Registros de producción: errores de n8n, webhooks crudos, sincronizaciones, archivado, webhooks de PayPhone, prueba gratuita, aceptaciones legales y auditoría del equipo | Son evidencia de producción, y los errores viejos pueden guardar credenciales |
+| Partners y el marketing interno de Simplia | Partners está apagado en pruebas; el marketing es de Simplia, no del negocio |
+
+**Se copia cambiado:**
+
+| Tabla | Cambio | Por qué |
+|---|---|---|
+| `organization_chatwoot_accounts` | Sin `webhook_route_token` y con `webhook_routed_at` vacío | Pruebas genera su propio token y, al conectar, crea el webhook hacia pruebas |
+| `campaigns` | Las programadas o en envío quedan en pausa | Nada sale solo |
+| `organization_campaign_settings` | Seguimiento automático apagado | Nada sale solo |
+| `cw.automated_reports` | Apagados | No salen correos programados |
+| `cw.meta_ads_configs` y `cw.meta_capi_configs` | Sin token y apagados | Meta se reconecta en pruebas, y CAPI solo con código de prueba |
+
+### 15.3 Usuarios
+
+- **Quiénes se crean en `auth.users`, con el mismo id y correo:**
+  - los miembros de los 4 negocios;
+  - todo `platform_admin` (Simplia);
+  - quien nombre una columna obligatoria, por ejemplo el creador de un proyecto.
+- **Sin contraseña y sin MFA.**
+- **Se escriben directo en `auth.users` y `auth.identities`,** no por la Admin API, por dos razones: `handle_new_user` lanza un error ante un registro que no trae negocio, y la Admin API exige una contraseña.
+- **Cómo se entra:** con «¿Olvidaste tu contraseña?» en `pruebas.simplialeads.com`. Simplia vuelve a registrar el MFA.
+  - **El correo de recuperación pasa por la guarda de pruebas** (§11.3): los correos de los usuarios copiados tienen que estar en `EMAIL_ALLOWED_RECIPIENTS`, o no les llega.
+- **Un usuario que ya está en pruebas no se toca.** Si su correo lo tiene otra cuenta con otro id, la copia se detiene.
+
+### 15.4 Cómo se corre
+
+1. **Pruebas tiene que tener todas las migraciones** (Fase 3, punto 2). Si producción tiene una columna que pruebas no, la herramienta lo dice y no sigue.
+2. **En `.env.pruebas.local`:**
+   - `SUPABASE_SERVICE_ROLE_KEY`;
+   - `SUPABASE_DB_URL` (Supabase de pruebas → Connect → Session pooler);
+   - opcional, `SUPABASE_DB_CA_FILE`, el certificado de Supabase. Sin él, la conexión va cifrada pero no verifica el certificado, y la herramienta lo avisa.
+
+   Producción se lee con su llave de siempre, del proceso o de `.env.qa`.
+3. **Ensayo:** `node scripts/pruebas/clonar-negocios.mjs --env=pruebas`. Lee todo y no escribe nada. Informa:
+   - filas por tabla;
+   - ids traducidos;
+   - referencias a lo que no se copia (cuántas quedan en `null` y cuántas filas no se copian);
+   - usuarios, con el correo enmascarado;
+   - archivos por bucket;
+   - lo que tiene forma de credencial: tabla, columna, tipo y cuántas filas, **nunca el valor**.
+4. **Copia:** `--apply`, desde la rama `staging` limpia y subida (§4).
+   - Si el ensayo marcó algo con forma de credencial, se revisa en producción. Si no lo es, se agrega `--copiar-aunque-haya-credenciales`.
+   - `--negocios=<id>,<id>` copia solo algunos de los 4.
+   - Un negocio que ya está en pruebas se rechaza. Para copiarlo otra vez, se borra antes desde `/admin` de pruebas. `--solo-archivos` vuelve a subir solo sus archivos.
+5. **Al terminar**, imprime para cada negocio los nombres de sus secretos de producción, nunca los valores.
+   - El dueño los carga en pruebas: el token de Chatwoot desde `/admin` y la clave QA de OpenAI.
+   - Al conectar Chatwoot, `chatwoot-sync` crea el webhook hacia pruebas.
+
+**Salida:**
+- 0: todo bien.
+- 1: algo que revisar: el plan, un negocio ya copiado, columnas que pruebas no tiene, credenciales, un usuario que falta o un archivo que falló.
+- 2: error.
+
+### 15.5 Guardas
+
+- **`tests/features/cloneOrganizationsPlan.test.mjs`** (21 pruebas). Cubre:
+  - la lista de negocios y el destino;
+  - toda tabla decidida, contra la foto `tests/features/cloneCatalog.2026-12-09.json`;
+  - las tablas que nunca se copian;
+  - las transformaciones, Storage y el orden de lectura;
+  - la integridad: `null`, omitir, la cascada, la llave compuesta, y un id que llega como número o como texto;
+  - los usuarios que una columna obligatoria exige y la traducción de planes;
+  - que las credenciales se informen sin su valor;
+  - que el lector haga solo GET.
+- **La escritura se prueba de verdad en PGlite** (Postgres en WebAssembly). La prueba comprueba que:
+  - los disparadores que lanzan un error no corren;
+  - entran la identidad «always», la columna generada y `auth.users` sin `handle_new_user`;
+  - el token toma un valor nuevo;
+  - la secuencia compartida queda al día;
+  - una copia repetida falla sin dejar nada.
+- **`tests/features/scriptsEnvironment.test.mjs`** comprueba que Postgres directo exista solo en pruebas y solo con una conexión de su propio proyecto.
+- **La foto de producción es del 2026-12-09.** Para actualizarla, se lee el catálogo de producción con `CATALOG_SQL` de `scripts/pruebas/clone-db.mjs` (solo lectura) y se pasa por `signaturesFromCatalog`. Mientras tanto, la herramienta compara contra el catálogo vivo de pruebas, así que una tabla nueva también la detiene.
+
+### 15.6 Por qué así
+
+- **No `pg_dump`:** no filtra por negocio ni sabe omitir secretos, colas y audiencias.
+- **No PostgREST para escribir en pruebas:**
+  - correrían los disparadores (`handle_new_user` lanza un error);
+  - no se puede escribir una identidad «always»;
+  - habría que ordenar 126 tablas por sus llaves foráneas, y algunas se apuntan a sí mismas (una pregunta filtro apunta a la siguiente), lo que obligaría a ordenar fila por fila.
+- **Postgres solo en pruebas:** producción se cambia con migraciones, y una cadena de conexión a producción en un script es un riesgo que no aporta nada.
+
+---
+
 ## Control del documento
 
 | Versión | Fecha | Cambio |
@@ -873,5 +1015,6 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 | 1.2 | 2026-12-09 | §11: identidad del entorno, direcciones fuera del código, correo filtrado, Meta CAPI con código de prueba y alertas sin respaldo en pruebas (Fase 1, puntos 1 a 3), construido en la rama |
 | 1.3 | 2026-12-09 | §12: migraciones repetibles sobre una base vacía (Fase 1, punto 5), construido en la rama, con la evidencia en Postgres y lo revisado sin cambios |
 | 1.4 | 2026-12-09 | §13: la app de pruebas (Fase 1, punto 6), construida en la rama: Worker propio, regla del build, despliegue y revisión de los dos builds. Faro se suma a la lista del dueño |
-| 1.6 | 2026-12-09 | §4: una rama de GitHub por entorno (`main` = producción, `staging` = pruebas); publicar o escribir exige la rama del entorno, limpia y subida (`branchProblems`), también en `deploy:staging`. Supabase Pro pagado |
 | 1.5 | 2026-12-09 | §14: scripts y n8n por entorno (Fase 1, puntos 7 y 8), construidos en la rama: regla `--env`, llaves de pruebas, ratchet de direcciones, scripts fechados marcados, variante de n8n con su mapa y `--crear`, y el DRIFT falso de `export --check` en Windows |
+| 1.6 | 2026-12-09 | §4: una rama de GitHub por entorno (`main` = producción, `staging` = pruebas); publicar o escribir exige la rama del entorno, limpia y subida (`branchProblems`), también en `deploy:staging`. Supabase Pro pagado |
+| 1.7 | 2026-12-09 | §15: copia de negocios (Fase 1, punto 9), construida en la rama: lectura de producción solo con GET, escritura en pruebas por Postgres en una transacción en modo replica, plan con cada tabla decidida, usuarios sin contraseña, y la prueba en PGlite. §14.1: Postgres directo solo en pruebas (`SUPABASE_DB_URL`) |

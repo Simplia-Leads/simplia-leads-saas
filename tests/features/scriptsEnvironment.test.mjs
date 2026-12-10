@@ -30,6 +30,7 @@ import {
     PRODUCTION_APP_BASE_URL,
     PRODUCTION_N8N_BASE_URL,
     productionAddressPattern,
+    projectRefFromDatabaseUrl,
     resolveScriptEnvironment,
     ScriptEnvironmentError,
     STAGING_N8N_BASE_URL,
@@ -223,6 +224,46 @@ test("pruebas: la service_role se comprueba contra el proyecto", () => {
     });
 });
 
+test("Postgres directo: solo pruebas, y solo con una conexión de su propio proyecto", () => {
+    const direct = (ref) => `postgresql://postgres:clave@db.${ref}.supabase.co:5432/postgres`;
+    const pooler = (ref) => `postgresql://postgres.${ref}:clave@aws-0-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require`;
+    assert.equal(projectRefFromDatabaseUrl(direct(FAKE_STAGING_REF)), FAKE_STAGING_REF);
+    assert.equal(projectRefFromDatabaseUrl(pooler(FAKE_STAGING_REF)), FAKE_STAGING_REF);
+    assert.equal(projectRefFromDatabaseUrl("postgresql://postgres:clave@localhost:5432/postgres"), null);
+    assert.equal(projectRefFromDatabaseUrl(`https://${FAKE_STAGING_REF}.supabase.co`), null);
+    assert.equal(projectRefFromDatabaseUrl("no es una url"), null);
+
+    // Producción nunca tiene conexión directa, ni aunque alguien la escriba en algún archivo.
+    withRoot({ qa: { SUPABASE_DB_URL: direct(PRODUCTION_REF) } }, (root) => {
+        rejects(() => loadEnvironment("produccion", { root, processEnv: { SUPABASE_DB_URL: direct(PRODUCTION_REF) } }).databaseUrl(),
+            /Ningún script se conecta por Postgres a producción/);
+    });
+
+    const stagingSupabaseUrl = `https://${FAKE_STAGING_REF}.supabase.co`;
+    withRoot({ stagingSupabaseUrl }, (root) => {
+        rejects(() => loadEnvironment("pruebas", { root, processEnv: {} }).databaseUrl(), /Falta .*\.env\.pruebas\.local/);
+    });
+    withRoot({ stagingSupabaseUrl, local: { SUPABASE_DB_URL: direct(PRODUCTION_REF) } }, (root) => {
+        rejects(() => loadEnvironment("pruebas", { root, processEnv: {} }).databaseUrl(), /SUPABASE_DB_URL .* es de producción/);
+    });
+    withRoot({ stagingSupabaseUrl, local: { SUPABASE_DB_URL: pooler("otroproyecto00000000") } }, (root) => {
+        rejects(() => loadEnvironment("pruebas", { root, processEnv: {} }).databaseUrl(), /es de otro proyecto/);
+    });
+    withRoot({ stagingSupabaseUrl, local: { SUPABASE_DB_URL: "postgresql://postgres:clave@localhost:5432/postgres" } }, (root) => {
+        rejects(() => loadEnvironment("pruebas", { root, processEnv: {} }).databaseUrl(), /no es una conexión de Supabase/);
+    });
+    // Del proceso nunca: una cadena exportada en la terminal no cuenta.
+    withRoot({ stagingSupabaseUrl }, (root) => {
+        rejects(() => loadEnvironment("pruebas", { root, processEnv: { SUPABASE_DB_URL: pooler(FAKE_STAGING_REF) } }).databaseUrl(),
+            /Falta/);
+    });
+    withRoot({ stagingSupabaseUrl, local: { SUPABASE_DB_URL: pooler(FAKE_STAGING_REF), SUPABASE_DB_CA_FILE: "ca.crt" } }, (root) => {
+        const environment = loadEnvironment("pruebas", { root, processEnv: {} });
+        assert.equal(environment.databaseUrl(), pooler(FAKE_STAGING_REF));
+        assert.equal(environment.databaseCaFile(), "ca.crt");
+    });
+});
+
 test("pruebas: sin proyecto de Supabase todavía, lo dice en vez de inventar uno", () => withRoot({}, (root) => {
     const environment = loadEnvironment("pruebas", { root, processEnv: {} });
     assert.equal(environment.supabaseUrl, null);
@@ -239,7 +280,7 @@ test("pruebas nunca acepta el Supabase de producción en .env.staging", () => {
 test("la plantilla de las llaves de pruebas existe, está vacía y se versiona; las llaves reales no", () => {
     const template = readFileSync(join(ROOT, STAGING_SECRETS_TEMPLATE), "utf8");
     const assignments = template.split(/\r?\n/).filter((line) => /^[A-Z][A-Z0-9_]*=/.test(line));
-    assert.deepEqual(assignments, ["N8N_API_KEY=", "SUPABASE_SERVICE_ROLE_KEY="]);
+    assert.deepEqual(assignments, ["N8N_API_KEY=", "SUPABASE_SERVICE_ROLE_KEY=", "SUPABASE_DB_URL=", "SUPABASE_DB_CA_FILE="]);
     const gitignore = readFileSync(join(ROOT, ".gitignore"), "utf8").split("\n").map((line) => line.trim());
     assert.ok(gitignore.includes(".env.*"), ".env.* sigue ignorado");
     assert.ok(gitignore.includes(`!${STAGING_SECRETS_TEMPLATE}`), "la plantilla es una excepción");
