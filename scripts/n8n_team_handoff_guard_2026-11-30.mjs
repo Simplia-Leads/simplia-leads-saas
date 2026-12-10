@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-30). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Que el aviso al equipo llegue SIEMPRE que el asistente prometió una persona (citas y reuniones, 2026-11-30).
 // docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md, N8N_WORKFLOW.md.
 //

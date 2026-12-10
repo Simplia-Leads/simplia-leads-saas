@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-18). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // «Pedir datos antes de pasar al equipo» (citas y reuniones, 2026-11-18). Una opción que deriva puede pedir
 // datos antes; el runtime marca esa etapa de datos con `handoffAfterData`. Decisión del dueño: no se cobra
 // como SQL salvo que el cliente pida una persona. n8n:

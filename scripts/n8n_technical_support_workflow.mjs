@@ -25,16 +25,31 @@
  *     pero solo avisa si ese Chatwoot responde a una sonda hecha en ese
  *     momento (ver TEST_CHATWOOT_NODES y docs/operacion/ENTORNO_DE_PRUEBAS.md §10).
  *
- * Uso (N8N_API_TOKEN o N8N_API_KEY):
- *   node scripts/n8n_technical_support_workflow.mjs                 sin token: plan contra lo versionado
- *   node scripts/n8n_technical_support_workflow.mjs                 con token: compara con lo vivo, no escribe
- *   node scripts/n8n_technical_support_workflow.mjs --apply         aplica, con respaldo y verificación
- *   node scripts/n8n_technical_support_workflow.mjs --restore=scripts/.n8n_backups/x.json --apply
+ * Entornos (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): lo que se genera tiene la forma de producción.
+ * En pruebas se arma con scripts/n8n/environment-variant.mjs, que además quita el aviso por correo y por
+ * WhatsApp: la copia de pruebas solo registra.
+ *
+ * Uso (la llave: N8N_API_KEY o N8N_API_TOKEN del proceso, o N8N_API_KEY de .env.qa; en pruebas, de
+ * .env.pruebas.local):
+ *   node scripts/n8n_technical_support_workflow.mjs                 sin llave: plan contra lo versionado
+ *   node scripts/n8n_technical_support_workflow.mjs [--env=pruebas] con llave: compara con lo vivo, no escribe
+ *   node scripts/n8n_technical_support_workflow.mjs --env=pruebas --apply
+ *   node scripts/n8n_technical_support_workflow.mjs --env=produccion --confirmar-produccion --apply
+ *   node scripts/n8n_technical_support_workflow.mjs --restore=scripts/.n8n_backups/x.json --env=<entorno> [...] --apply
  */
 
-const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
-const TOKEN = process.env.N8N_API_TOKEN || process.env.N8N_API_KEY;
+import { resolveScriptEnvironment } from "./lib/environment.mjs";
+import {
+    environmentWorkflowId,
+    fromEnvironment,
+    loadVariant,
+    productionLeftovers,
+    SUPPORT_KEY,
+    toEnvironment,
+    writablePayload,
+} from "./n8n/environment-variant.mjs";
 
+/** Id en producción (el de n8n/workflows/soporte-tecnico.json). En pruebas sale de n8n/environments/pruebas.json. */
 export const WORKFLOW_ID = "lwvhKbhFCKEPXJth";
 export const WORKFLOW_NAME = "Technical Support Simplia Leads";
 
@@ -572,32 +587,30 @@ export const planChanges = (live, desired) => {
     };
 };
 
-const api = async (path, init = {}) => {
-    const response = await fetch(`${BASE}/api/v1${path}`, {
-        ...init,
-        headers: { "X-N8N-API-KEY": TOKEN, "Content-Type": "application/json", ...(init.headers || {}) },
-    });
-    const text = await response.text();
-    if (!response.ok) throw new Error(`${init.method || "GET"} ${path} -> ${response.status}: ${text.slice(0, 500)}`);
-    return text ? JSON.parse(text) : null;
+const makeClient = (environment, workflowId) => {
+    const token = environment.n8nApiKey();
+    const api = async (path, init = {}) => {
+        const response = await fetch(`${environment.n8nBaseUrl}/api/v1${path}`, {
+            ...init,
+            headers: { "X-N8N-API-KEY": token, "Content-Type": "application/json", ...(init.headers || {}) },
+        });
+        const text = await response.text();
+        if (!response.ok) throw new Error(`${init.method || "GET"} ${path} -> ${response.status}: ${text.slice(0, 500)}`);
+        return text ? JSON.parse(text) : null;
+    };
+    // Un PUT que omite binaryMode/availableInMCP los conserva; incluirlos da 400 (writablePayload los quita).
+    const put = async (workflow) => {
+        await api(`/workflows/${workflowId}`, { method: "PUT", body: JSON.stringify(writablePayload(workflow)) });
+        return api(`/workflows/${workflowId}`);
+    };
+    return { api, put };
 };
 
-const put = async (workflow) => {
-    // Un PUT que omite binaryMode/availableInMCP los conserva; incluirlos da 400.
-    const settings = { ...workflow.settings };
-    delete settings.binaryMode;
-    delete settings.availableInMCP;
-    await api(`/workflows/${WORKFLOW_ID}`, {
-        method: "PUT",
-        body: JSON.stringify({ name: workflow.name, nodes: workflow.nodes, connections: workflow.connections, settings }),
-    });
-    return api(`/workflows/${WORKFLOW_ID}`);
-};
-
-const backup = async (workflow, label) => {
+const backup = async (workflow, label, environment) => {
     const { mkdir, writeFile } = await import("node:fs/promises");
     await mkdir("scripts/.n8n_backups", { recursive: true });
-    const file = `scripts/.n8n_backups/technical_support_pre_${label}_${Date.now()}.json`;
+    const prefix = environment.isProduction ? "" : `${environment.name}_`;
+    const file = `scripts/.n8n_backups/technical_support_${prefix}pre_${label}_${Date.now()}.json`;
     await writeFile(file, JSON.stringify(workflow, null, 2));
     return file;
 };
@@ -612,36 +625,49 @@ const main = async () => {
     const apply = process.argv.includes("--apply");
     const restoreFile = process.argv.find((item) => item.startsWith("--restore="))?.slice("--restore=".length);
     const { readFile } = await import("node:fs/promises");
+    const environment = resolveScriptEnvironment({ writes: apply });
+    const variant = loadVariant(environment);
+    const workflowId = environmentWorkflowId(variant, SUPPORT_KEY);
+    const afterHint = environment.isProduction
+        ? `Corre node scripts/n8n_export_workflows.mjs y commitea ${VERSIONED_FILE}.`
+        : `Comprueba con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check.`;
+    // Lo que el generador deja en el entorno: se arma con la forma de producción y se pasa al entorno.
+    const desiredIn = (live) =>
+        toEnvironment(desiredFrom(fromEnvironment(live, variant, SUPPORT_KEY)), variant, SUPPORT_KEY);
 
     if (restoreFile) {
-        if (!TOKEN) throw new Error("Falta N8N_API_TOKEN o N8N_API_KEY.");
+        const { api, put } = makeClient(environment, workflowId);
         const saved = JSON.parse(await readFile(restoreFile, "utf8"));
-        if (saved.id !== WORKFLOW_ID) throw new Error("El respaldo no es de Technical Support Simplia Leads.");
-        const live = await api(`/workflows/${WORKFLOW_ID}`);
+        if (saved.id !== workflowId) throw new Error(`El respaldo no es de Technical Support Simplia Leads de ${environment.label}.`);
+        const live = await api(`/workflows/${workflowId}`);
         console.log(behavior(live) === behavior(saved) ? "Ya está igual al respaldo." : "Difiere del respaldo.");
         if (!apply) return;
-        console.log(`Respaldo de lo actual en ${await backup(live, "restore")}`);
+        console.log(`Respaldo de lo actual en ${await backup(live, "restore", environment)}`);
         verifyWritten(await put(saved), saved, live);
-        console.log("Restaurado y verificado. Corre node scripts/n8n_export_workflows.mjs y commitea el resultado.");
+        console.log(`Restaurado y verificado. ${afterHint}`);
         return;
     }
 
-    const versioned = JSON.parse(await readFile(VERSIONED_FILE, "utf8"));
-    if (!TOKEN) {
-        if (apply) throw new Error("Falta N8N_API_TOKEN o N8N_API_KEY.");
-        console.log(`[plan, sin token] contra ${VERSIONED_FILE}:`);
-        console.log(JSON.stringify(planChanges(versioned, desiredFrom(versioned)), null, 2));
+    // Lo versionado, armado para el entorno (en producción, tal cual).
+    const versioned = toEnvironment(JSON.parse(await readFile(VERSIONED_FILE, "utf8")), variant, SUPPORT_KEY);
+    if (!environment.hasN8nApiKey()) {
+        if (apply) environment.n8nApiKey(); // lanza diciendo qué llave falta
+        console.log(`[plan, sin llave] contra ${VERSIONED_FILE} (${environment.label}):`);
+        console.log(JSON.stringify(planChanges(versioned, desiredIn(versioned)), null, 2));
         return;
     }
 
-    const live = await api(`/workflows/${WORKFLOW_ID}`);
+    const { api, put } = makeClient(environment, workflowId);
+    const live = await api(`/workflows/${workflowId}`);
     if (behavior(live) !== behavior(versioned)) {
         throw new Error(
-            `Lo vivo no coincide con ${VERSIONED_FILE}: alguien lo cambió a mano o el repo está viejo. `
-            + "Exporta con node scripts/n8n_export_workflows.mjs, revisa la diferencia y vuelve a intentar.",
+            `Lo vivo de ${environment.label} no coincide con ${VERSIONED_FILE}: alguien lo cambió a mano o el repo está viejo. `
+            + `Compara con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check y vuelve a intentar.`,
         );
     }
-    const desired = desiredFrom(live);
+    const desired = desiredIn(live);
+    const leftovers = productionLeftovers(desired, variant);
+    if (leftovers.length) throw new Error(`Quedaría con cosas de producción en ${environment.label}:\n  ${leftovers.join("\n  ")}`);
     const plan = planChanges(live, desired);
     console.log(JSON.stringify(plan, null, 2));
     if (plan.removed.length) throw new Error(`El generador quitaría nodos: ${plan.removed.join(", ")}.`);
@@ -653,9 +679,9 @@ const main = async () => {
         console.log("[dry-run] No se escribió nada. Con --apply se aplica.");
         return;
     }
-    console.log(`Respaldo en ${await backup(live, "deploy")} (${live.nodes.length} nodos, active=${live.active}).`);
+    console.log(`Respaldo en ${await backup(live, "deploy", environment)} (${live.nodes.length} nodos, active=${live.active}).`);
     verifyWritten(await put(desired), desired, live);
-    console.log("Aplicado y verificado. Corre node scripts/n8n_export_workflows.mjs y commitea n8n/workflows/soporte-tecnico.json.");
+    console.log(`Aplicado y verificado. ${afterHint}`);
 };
 
 if (process.argv[1]?.endsWith("n8n_technical_support_workflow.mjs")) {

@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-05). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Mapa de la conversación, fase 4 (citas y reuniones): lo que falta para que ningún cliente se quede sin respuesta.
 //
 // El parche anterior cubre el modelo, el audio y el horario. Pero si fallaba el motor de calificación (un 500, un

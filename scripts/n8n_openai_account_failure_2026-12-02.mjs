@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-12-02). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // La cuenta de OpenAI del negocio sin saldo o con la clave inválida ya no alerta a Simplia (citas y reuniones,
 // 2026-12-02). docs/qualification/MAPA_DE_LA_CONVERSACION.md, N8N_WORKFLOW.md §79.
 //

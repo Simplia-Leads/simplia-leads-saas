@@ -85,7 +85,7 @@ El argumento para salir de n8n nunca fue el rendimiento, sino la seguridad del c
 ## 8. Runbook: si n8n falla
 
 1. **Confirma qué falló:** `GET https://n8n-padre.simpliaconsulting.com/healthz`, y en Coolify el estado del servicio y su último despliegue.
-2. **Si está en bucle de reinicio:** lee los logs antes de reintentar. Si lo causó un cambio de flujo, `node scripts/n8n_guarded_deploy.mjs --restore=scripts/.n8n_backups/<respaldo>.json --apply`.
+2. **Si está en bucle de reinicio:** lee los logs antes de reintentar. Si lo causó un cambio de flujo, `node scripts/n8n_guarded_deploy.mjs --restore=scripts/.n8n_backups/<respaldo>.json --env=produccion --confirmar-produccion --apply` (en `n8n-pruebas`, `--env=pruebas` y un respaldo `pruebas_…`).
 3. **Mientras esté caído:** los mensajes quedan en `bot_event_deliveries` y la cola los entrega al volver. Compruébalo con `select status, count(*) from public.bot_event_deliveries group by 1`.
 4. **Al volver:** prueba con un negocio de prueba, nunca con un cliente real, sin ninguna ejecución huérfana (`GET /api/v1/executions?status=running`).
 5. **Revisa duplicados:** si una conversación estaba activa durante la caída, comprueba a mano que no tenga dos eventos ni dos correos.

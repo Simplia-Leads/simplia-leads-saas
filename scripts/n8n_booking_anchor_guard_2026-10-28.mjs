@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-28). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Una cita solo se confirma en la fecha y hora que el cliente eligió (2026-10-28).
 //
 // Visto en vivo (Coriesgos C02/C06 y Test 100 T01): el cliente pide el 4 de noviembre a las 15:00,

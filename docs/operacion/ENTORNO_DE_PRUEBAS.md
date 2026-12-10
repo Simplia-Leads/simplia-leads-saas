@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.4 · 2026-12-09.**
+**Versión 1.5 · 2026-12-09.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -9,6 +9,8 @@
   - Punto 4 (los 5 Chatwoot de prueba apagados, §10): construido; espera «a producción».
   - Punto 5 (migraciones repetibles, §12): construido.
   - Punto 6 (la app de pruebas, §13): construido; se publica en la Fase 3.
+  - Puntos 7 y 8 (scripts y n8n por entorno, §14): construidos.
+  - Puntos 9 y 10 (copia de negocios y preparación del proyecto): pendientes.
 - **Fases 2 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -209,8 +211,15 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - `wrangler.staging.jsonc` (Worker propio) y `.env.staging`;
    - los scripts `build:staging` y `deploy:staging`, con una regla que frena un build de pruebas que reciba el Supabase de producción;
    - `noindex` y `robots.txt` con `Disallow: /`.
-7. **Scripts por entorno:** `scripts/lib/environment.mjs` define los perfiles `produccion` y `pruebas` (`.env.pruebas.local`, ignorado). `n8n_set_wait_seconds.mjs` pasa a `--perfil-rapido|--perfil-normal`, y los nombres viejos siguen funcionando con un aviso.
-8. **n8n por entorno:** `scripts/n8n/environment-variant.mjs` arma la versión de pruebas a partir del JSON versionado. Cambia la URL de Supabase, las credenciales y el flujo de errores, y quita `pinData`. Tiene su inversa para `--check`.
+7. **Scripts por entorno. Construido; detalle en §14.**
+   - `scripts/lib/environment.mjs`: escribir exige `--env`, y producción además `--confirmar-produccion`;
+   - las llaves de pruebas salen solo de `.env.pruebas.local`;
+   - ningún script nuevo trae fija una dirección de producción;
+   - los 39 scripts fechados quedan marcados «solo producción»;
+   - `n8n_set_wait_seconds.mjs` pasa a `--perfil-rapido|--perfil-normal`, y es un ensayo sin `--apply`.
+8. **n8n por entorno. Construido; detalle en §14.** `scripts/n8n/environment-variant.mjs` arma la versión de pruebas a partir del JSON versionado, con el mapa sin secretos `n8n/environments/pruebas.json`.
+   - Tiene su inversa, así que los mismos parches y `verify:n8n` sirven en pruebas.
+   - `--crear` levanta los flujos en `n8n-pruebas`.
 9. **Copia de negocios:** `scripts/pruebas/clonar-negocios.mjs`.
    - Lee producción y escribe en pruebas. Corre en ensayo salvo con `--apply`, y solo acepta los 4 ids.
    - Sigue las tablas de `purge_organization_data`.
@@ -233,18 +242,19 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 5. **AWS SES:** un usuario SMTP propio para pruebas.
 6. **PayPhone Developer:** app nueva en modo «Prueba», con dominio `https://pruebas.simplialeads.com` y respuesta en `/checkout/status`.
 7. **Turnstile y Grafana Faro:** agregar `pruebas.simplialeads.com` al widget de Turnstile y `https://pruebas.simplialeads.com` a los orígenes permitidos de Faro. Sin ellos, el registro y la telemetría de pruebas fallan en silencio (§13.5).
-8. **`.env.pruebas.local`:** llenar las llaves de Supabase, PayPhone, OpenAI y SMTP.
+8. **`.env.pruebas.local`:** copiarlo de `.env.pruebas.example` y llenarlo: la clave de API de `n8n-pruebas` y la `service_role` de pruebas (§14.1). Las llaves de PayPhone, OpenAI y SMTP se suman a la plantilla con `preparar-proyecto.mjs` (Fase 1, punto 10).
 9. **Vault de pruebas:** correr el SQL que se le entrega.
 10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
-11. **`n8n-pruebas`:** crear las credenciales de la lista que se le entrega.
+11. **`n8n-pruebas`:** crear las 4 credenciales con los nombres de §14.2 (Postgres de pruebas por el pooler, Redis, Supabase y el secreto de cobros) y pasar sus ids para el mapa `n8n/environments/pruebas.json`.
 
 ### Fase 3 — Levantar pruebas y mudar los 4 negocios (pendiente)
 
 1. Hacer la Fase 4, si el proyecto nació sin las llaves antiguas.
 2. `db push` de todas las migraciones. Después, comparar esquemas con producción: toda diferencia es deriva y se corrige.
 3. Correr `preparar-proyecto.mjs` y desplegar `main` más la Fase 1. La app: llenar la URL y la llave pública del proyecto en `.env.staging` y publicar con `npm run deploy:staging` (§13).
-4. En `n8n-pruebas`:
-   - importar las variantes;
+4. En `n8n-pruebas` (§14.2):
+   - crear los flujos con `node scripts/n8n/environment-variant.mjs --env=pruebas --crear` y commitear el mapa;
+   - comprobar con `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --env=pruebas --check`;
    - activar citas y reuniones;
    - dejar campañas apagadas hasta verificarlas.
 5. Copiar los negocios: primero el ensayo, después `--apply`. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
@@ -693,6 +703,148 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 
 ---
 
+## 14. Scripts y n8n por entorno
+
+**Construido el 2026-12-09 en la rama (Fase 1, puntos 7 y 8).** En producción no cambia nada de lo que hacen los scripts. Lo nuevo es que escribir exige decir dónde, y que los mismos scripts sirven para pruebas.
+
+### 14.1 La regla de los scripts (`scripts/lib/environment.mjs`)
+
+- **Un script que escribe exige `--env=pruebas` o `--env=produccion`.** Escribe en n8n, en Supabase o en un Chatwoot. Sin `--env` no hace nada y lo dice.
+- **Escribir en producción exige además `--confirmar-produccion`.** Esa bandera junto a `--env=pruebas` es un error.
+- **Un script que solo lee, sin `--env`, lee producción.** Lo avisa en la primera línea: «Entorno: producción … (por defecto, solo lectura; para pruebas: --env=pruebas)».
+- **De dónde sale cada cosa:**
+
+  | | Producción | Pruebas |
+  |---|---|---|
+  | Supabase | `.env.production` | `VITE_SUPABASE_URL` de `.env.staging`; vacío hasta la Fase 3, y entonces el script lo dice |
+  | App | `https://simplialeads.com` | `wrangler.staging.jsonc` |
+  | n8n | `n8n-padre` | `n8n-pruebas` |
+  | Llaves | Del proceso (`N8N_API_KEY`/`N8N_API_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`) o de `.env.qa` (`N8N_API_KEY`, `SUPABASE_SERVICE_ROLE`) | **Solo** de `.env.pruebas.local` (`N8N_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), nunca del proceso |
+
+- **Las llaves de pruebas no salen de la terminal:** así, una llave de producción exportada en la terminal no puede terminar escribiendo en pruebas, ni al revés.
+- **`.env.pruebas.local` está en `.gitignore`. Lo llena el dueño** a partir de `.env.pruebas.example`, que se versiona vacío. El script se niega en tres casos:
+  - una llave es igual a la de producción;
+  - la `service_role` es de producción;
+  - la `service_role` es de otro proyecto que el de `.env.staging`.
+- **Las direcciones de producción de los scripts son las mismas que las de las funciones** (`_shared/environment.ts`); la prueba las compara.
+- **Ningún script nuevo trae fija una dirección de producción.** Los 137 que ya la traían están en `tests/features/scriptsEnvironment.baseline.json`, y esa lista solo se achica: al adoptar el entorno en uno, sale de la lista.
+- **Los 39 scripts fechados** (cambios de una sola vez de octubre a diciembre) llevan en la primera línea «SOLO PRODUCCIÓN, NO REUTILIZAR».
+  - La lista está congelada en la prueba.
+  - Un script fechado nuevo no entra solo: los de la Fase 5 se corren también en pruebas, con `--env`.
+- **`scripts/lib/organization-chatwoot.mjs` adopta la regla en la Fase 5.** Vive en la rama `feat/una-etiqueta-y-bandejas`, no en esta.
+
+### 14.2 n8n por entorno (`scripts/n8n/environment-variant.mjs`)
+
+**Los archivos de `n8n/workflows/` siguen teniendo la forma de producción.** La versión de pruebas no se guarda: se arma desde ellos cada vez.
+
+- **Qué cambia:**
+  - la URL de Supabase, la de la app y la de n8n. Se reemplaza cada una entera: un host nunca se toca dentro de otro más largo. El cambio llega a los nodos, al código de los nodos Code y a la versión activa;
+  - las credenciales, por id;
+  - los ids de los flujos, entre ellos `settings.errorWorkflow`;
+  - **la copia de Soporte Técnico de pruebas solo registra.** No lleva los 4 nodos que avisan por correo y por WhatsApp.
+  - Además se quitan `pinData` y el historial de publicación del n8n de producción (`activeVersion.workflowPublishHistory`).
+- **Qué no cambia:**
+  - las rutas de los webhooks;
+  - las imágenes de marca de los correos (`/brand/`), que son archivos públicos sin datos;
+  - **las sticky notes, que se copian tal cual.** Nunca se editan (decisión del dueño), así que `n8n-pruebas` tendrá en ellas el mismo texto que producción.
+- **La inversa (`fromEnvironment`) es exacta**, salvo lo que se quita. Gracias a ella, un parche escrito contra la forma de producción se aplica igual en pruebas.
+- **Aislamiento:** antes de escribir en pruebas, y en `verify:n8n`, `productionLeftovers` busca cualquier resto de producción. Cuenta como resto una dirección (salvo `/brand/`), un id de flujo o un id de credencial de producción. Uno solo detiene todo.
+- **El mapa `n8n/environments/pruebas.json` no guarda secretos.** Solo lleva:
+  - los ids de los 4 flujos en `n8n-pruebas`;
+  - los ids de las credenciales;
+  - el nombre con que el dueño crea cada credencial;
+  - los nodos que se quitan.
+
+  `null` significa que todavía no existe. Las credenciales que crea el dueño en `n8n-pruebas` (Fase 2, punto 11):
+
+  | Tipo | Nombre en `n8n-pruebas` | Reemplaza a la de producción |
+  |---|---|---|
+  | Postgres (pooler del proyecto de pruebas) | «Simplia Leads SaaS Pruebas» | `0bbeSrwCut57D5Gb` |
+  | Redis (el Redis pequeño de pruebas) | «Redis pruebas» | `IqPbGnXkW8ColeTy` |
+  | Supabase API | «Simplia Leads SaaS Pruebas» | `RfnT0Jyory1JVv2b` |
+  | Header Auth (secreto de cobros de pruebas) | «Lead Payments Worker Secret (pruebas)» | `s7d9eNWL1e8IyO49` |
+
+  Al crearlas, su id (el que muestra n8n en la dirección de la credencial) se anota en el mapa y se commitea.
+- **Comandos:**
+  - `node scripts/n8n/environment-variant.mjs --env=pruebas`: dice, sin red, qué falta para armar cada flujo.
+  - `--env=pruebas --crear`: crea en `n8n-pruebas` los flujos que falten, desactivados y en orden (Soporte Técnico primero, porque los demás lo nombran en `errorWorkflow`). Anota cada id en el mapa apenas lo crea.
+    - Se niega en producción.
+    - Se niega si ya hay un flujo con el mismo nombre.
+    - Después hay que commitear el mapa y activar a mano citas y reuniones (Fase 3, punto 4).
+
+### 14.3 Cada script de n8n
+
+| Script | Producción | Pruebas (`--env=pruebas`) |
+|---|---|---|
+| `n8n_guarded_deploy.mjs` | Igual que antes. Escribir exige `--env=produccion --confirmar-produccion --apply` | Lo vivo pasa por la inversa, después el parche y después la variante, y se compara con la variante de lo versionado. Los respaldos llevan el prefijo `pruebas_` |
+| `n8n_export_workflows.mjs` | Exporta y `--check`, como antes | **Solo `--check`.** Compara comportamiento (nodos, conexiones, `errorWorkflow`) con la variante y lista los restos de producción. Los archivos versionados solo se escriben desde producción |
+| `verify-n8n.mjs` (`npm run verify:n8n -- --env=pruebas`) | Como antes | Primero el aislamiento («FALLA Aislamiento» si queda algo de producción); después, las mismas reglas sobre la inversa |
+| `n8n_technical_support_workflow.mjs` | Como antes | Arma la copia que solo registra |
+| `n8n_followup_campaigns_workflow.mjs` | Como antes | Arma la variante del generador |
+| `n8n_set_wait_seconds.mjs` | Ver abajo | Ver abajo |
+
+**`n8n_set_wait_seconds.mjs`:**
+- El perfil se llama `--perfil-rapido` o `--perfil-normal`. Los nombres viejos (`--pruebas`, `--produccion`) siguen valiendo con un aviso: se confundían con el entorno.
+- **Sin `--apply` es un ensayo.** Antes escribía salvo con `--dry-run`.
+- Manda los ajustes vivos del flujo. Antes mandaba `settings: { executionOrder: "v1" }` y nada más.
+- Después de escribir comprueba que no cambiaron `active`, `binaryMode` ni `errorWorkflow`, y los montos.
+
+Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --apply`.
+
+### 14.4 Guardas
+
+- **`tests/features/scriptsEnvironment.test.mjs`** (18 pruebas). Cubre:
+  - las banderas y las fuentes de las llaves;
+  - los rechazos de pruebas;
+  - las direcciones iguales a las de `_shared/environment.ts`;
+  - el ratchet de los 137;
+  - las 39 marcas;
+  - que los 7 scripts adoptados importen la regla y declaren si escriben;
+  - los perfiles de `set_wait`;
+  - el CRLF del export (§14.6).
+- **`tests/features/n8nEnvironmentVariant.test.mjs`** (13 pruebas, sobre los 4 JSON reales). Comprueba que:
+  - en producción, la variante deja todo igual;
+  - en pruebas, no quedan restos de producción;
+  - sticky notes y webhooks no cambian;
+  - la copia de soporte solo registra;
+  - la ida y vuelta es exacta;
+  - un parche da la misma forma en los dos entornos;
+  - una doble transformación se rechaza;
+  - el mapa es completo y no lleva nombres «Production»;
+  - `--crear` respeta su orden y sus rechazos.
+
+### 14.5 Evidencia (2026-12-09)
+
+**En producción, solo lectura:**
+
+| Comando | Resultado |
+|---|---|
+| `npm run verify:n8n` | OK en citas, reuniones y campañas |
+| `n8n_export_workflows.mjs --check` | «igual» en los 4 |
+| `n8n_set_wait_seconds.mjs --perfil-normal` | «sin cambios» en los dos |
+| `n8n_technical_support_workflow.mjs` | Solo el cambio del punto 4 (§10.4), que espera «a producción» |
+| `n8n_followup_campaigns_workflow.mjs` | 16 nodos |
+| `n8n_guarded_deploy.mjs` con un parche identidad | «coincide con lo versionado» en los dos |
+
+**En pruebas:** cada script se niega y dice qué falta:
+- `.env.pruebas.local`;
+- los ids de flujos y credenciales en el mapa;
+- la URL de Supabase de la Fase 3.
+
+**Escribir sin `--env`, o en producción sin confirmar,** se niega con salida 2 y sin traza.
+
+### 14.6 Hallazgos
+
+- **`export --check` daba DRIFT en citas y reuniones con flujos idénticos.**
+  - **Causa:** con `core.autocrlf=true` (Windows), git deja esos archivos con CRLF al hacer checkout, y el script comparaba bytes.
+  - El script anterior da el mismo DRIFT, así que no lo causó este cambio. Nodo por nodo, lo vivo es igual a lo versionado.
+  - **Arreglo:** `sameAsVersioned` compara sin los `\r`. Lo vigila la prueba de §14.4.
+  - Los demás lectores de `n8n/workflows/` usan `JSON.parse`, que ignora el fin de línea.
+- **`n8n_set_wait_seconds.mjs` escribía por defecto:** el `--apply` de los comandos documentados no hacía nada, y solo `--dry-run` lo detenía. Ahora es al revés.
+- **La variante creía que le faltaba el id de citas:** el propio id aparece en `activeVersion.workflowPublishHistory`, el historial de publicación del n8n de producción. Ese historial se quita: en otro n8n no significa nada.
+
+---
+
 ## Control del documento
 
 | Versión | Fecha | Cambio |
@@ -702,3 +854,4 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 | 1.2 | 2026-12-09 | §11: identidad del entorno, direcciones fuera del código, correo filtrado, Meta CAPI con código de prueba y alertas sin respaldo en pruebas (Fase 1, puntos 1 a 3), construido en la rama |
 | 1.3 | 2026-12-09 | §12: migraciones repetibles sobre una base vacía (Fase 1, punto 5), construido en la rama, con la evidencia en Postgres y lo revisado sin cambios |
 | 1.4 | 2026-12-09 | §13: la app de pruebas (Fase 1, punto 6), construida en la rama: Worker propio, regla del build, despliegue y revisión de los dos builds. Faro se suma a la lista del dueño |
+| 1.5 | 2026-12-09 | §14: scripts y n8n por entorno (Fase 1, puntos 7 y 8), construidos en la rama: regla `--env`, llaves de pruebas, ratchet de direcciones, scripts fechados marcados, variante de n8n con su mapa y `--crear`, y el DRIFT falso de `export --check` en Windows |

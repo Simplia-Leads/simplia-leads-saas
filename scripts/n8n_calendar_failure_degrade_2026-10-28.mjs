@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-28). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Si el calendario del negocio falla, la reunión se guarda igual y se avisa (2026-10-28).
 //
 // Visto en el QA por el widget (Test 4, Microsoft con la suscripción vencida): `Create an event` devolvía

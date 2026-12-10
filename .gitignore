@@ -57,6 +57,8 @@ bun.lockb
 # Lo mismo para el build de pruebas: solo valores públicos (docs/operacion/ENTORNO_DE_PRUEBAS.md §13).
 !.env.staging
 !.env.example
+# Plantilla vacía de las llaves de pruebas; las llaves reales van en .env.pruebas.local, que sigue ignorado.
+!.env.pruebas.example
 
 # Carpetas locales que no se subirán al repo
 archive/

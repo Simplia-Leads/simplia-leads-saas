@@ -1,0 +1,49 @@
+{
+  "_comentario": [
+    "Lo que cambia en los flujos de n8n de pruebas respecto de los versionados en n8n/workflows/ (forma de producción).",
+    "Sin secretos: solo ids de flujos y de credenciales de n8n-pruebas. null = todavía no existe (se llena en la Fase 3).",
+    "Las direcciones no van aquí: Supabase sale de .env.staging, la app de wrangler.staging.jsonc y n8n de scripts/lib/environment.mjs.",
+    "Los nombres de las credenciales son los que hay que usar al crearlas en n8n-pruebas.",
+    "Detalle: docs/operacion/ENTORNO_DE_PRUEBAS.md §14."
+  ],
+  "workflows": {
+    "citas": null,
+    "reuniones": null,
+    "campanas": null,
+    "soporte-tecnico": null
+  },
+  "credentials": [
+    {
+      "type": "postgres",
+      "productionId": "0bbeSrwCut57D5Gb",
+      "id": null,
+      "name": "Simplia Leads SaaS Pruebas"
+    },
+    {
+      "type": "redis",
+      "productionId": "IqPbGnXkW8ColeTy",
+      "id": null,
+      "name": "Redis pruebas"
+    },
+    {
+      "type": "supabaseApi",
+      "productionId": "RfnT0Jyory1JVv2b",
+      "id": null,
+      "name": "Simplia Leads SaaS Pruebas"
+    },
+    {
+      "type": "httpHeaderAuth",
+      "productionId": "s7d9eNWL1e8IyO49",
+      "id": null,
+      "name": "Lead Payments Worker Secret (pruebas)"
+    }
+  ],
+  "dropNodes": {
+    "soporte-tecnico": [
+      "Load Alert Recipients",
+      "Notify by Email",
+      "Fan Out WhatsApp Recipients",
+      "Notify by WhatsApp"
+    ]
+  }
+}

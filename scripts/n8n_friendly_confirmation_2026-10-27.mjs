@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-27). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Tres ajustes vistos en vivo el 2026-10-27 (VISIT360 Ecuador y Test 100):
 //
 // 1. Sin correo ni calendario (modo no_email/demo) la confirmación de reunión salía con

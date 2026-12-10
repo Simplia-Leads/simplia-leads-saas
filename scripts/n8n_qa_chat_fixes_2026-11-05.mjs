@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-05). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Lo que encontró la prueba final por el chat real del mapa de la conversación (citas y reuniones).
 //
 //   BOT_DELIVERY_CLAIM + BOT_DELIVERY_FIRST_TIME (nuevos)

@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-28). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Elegir la cita a cancelar también con «la 1», «cita número 1», «quiero cancelar la cita 1» (2026-10-28).
 //
 // Visto en vivo (Coriesgos, escenario C16): tras «¿Cuál desea cancelar? Responda únicamente con el
