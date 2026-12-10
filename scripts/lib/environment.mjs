@@ -144,8 +144,11 @@ const SECRET_HINTS = {
         n8nApiKey: `N8N_API_KEY en ${STAGING_SECRETS_FILE}`,
         serviceRoleKey: `SUPABASE_SERVICE_ROLE_KEY en ${STAGING_SECRETS_FILE}`,
         databaseUrl: `SUPABASE_DB_URL en ${STAGING_SECRETS_FILE} (Supabase de pruebas → Connect → Session pooler)`,
+        managementToken: `SUPABASE_ACCESS_TOKEN en ${STAGING_SECRETS_FILE} (supabase.com → Account → Access Tokens)`,
     },
 };
+
+const STAGING_ONLY = (what) => `${what} existe solo en pruebas (--env=pruebas).`;
 
 const NO_PRODUCTION_DATABASE =
     "Ningún script se conecta por Postgres a producción: se lee por PostgREST y se cambia con una migración.";
@@ -251,6 +254,10 @@ export const loadEnvironment = (name, { root = REPO_ROOT, processEnv = process.e
                 return value;
             },
             databaseCaFile: () => fromLocal("SUPABASE_DB_CA_FILE") || null,
+            // Token de la cuenta de Supabase: sirve para los dos proyectos. Quien lo use escribe solo en el ref de
+            // pruebas y a producción solo le hace GET (scripts/pruebas/preparar-proyecto.mjs).
+            managementToken: () => fromLocal("SUPABASE_ACCESS_TOKEN"),
+            localValue: (key) => fromLocal(key),
         };
     }
 
@@ -289,6 +296,16 @@ export const loadEnvironment = (name, { root = REPO_ROOT, processEnv = process.e
         },
         /** Certificado de Supabase para verificar el TLS de Postgres (opcional; sin él, cifra sin verificar). */
         databaseCaFile: () => (name === PRODUCTION ? null : secrets.databaseCaFile()),
+        /** Token de la Management API de Supabase. Solo pruebas, de .env.pruebas.local. */
+        managementToken() {
+            if (name === PRODUCTION) throw new ScriptEnvironmentError(STAGING_ONLY("El token de la Management API para scripts"));
+            return secret("managementToken");
+        },
+        /** Un valor de .env.pruebas.local ("" si falta), p. ej. un secreto de las funciones de pruebas. Solo pruebas. */
+        stagingLocalValue(key) {
+            if (name === PRODUCTION) throw new ScriptEnvironmentError(STAGING_ONLY(`${key} de ${STAGING_SECRETS_FILE}`));
+            return secrets.localValue(key);
+        },
         describe() {
             const supabase = base.supabaseRef ? `Supabase ${base.supabaseRef}` : "Supabase sin definir";
             return `${LABELS[name]} · n8n ${hostOf(base.n8nBaseUrl)} · ${supabase} · app ${hostOf(base.appBaseUrl)}`;
