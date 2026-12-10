@@ -14,7 +14,8 @@
   - Punto 10 (preparación del proyecto, §16): construido; se usa en la Fase 3.
   - Punto 11 (el resto de la documentación): hecho.
   - Punto 12 (qué sube a producción de esta fase): la exención de los 5 Chatwoot y el límite de capacidad de Pro, con «a producción».
-- **Fases 2 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
+- **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro (punto 1) y la app de PayPhone (punto 6).
+- **Fases 3 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -281,7 +282,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 3. **Cloudflare:** registro DNS de `n8n-pruebas`.
 4. **OpenAI:** proyecto «SimpliaLeads Pruebas» con presupuesto mensual y alerta, una clave global de pruebas y una clave QA para los 4 negocios. Todas «Owned by: Service account».
 5. **AWS SES:** un usuario SMTP propio para pruebas.
-6. **PayPhone Developer:** app nueva en modo «Prueba», **de tipo «Web»**, con dominio `https://pruebas.simplialeads.com`, respuesta en `https://pruebas.simplialeads.com/checkout/status` y un probador. Su token y su store id van a `.env.pruebas.local` (`PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`); el proxy no hace falta, porque la cobranza corre en ensayo.
+6. ~~**PayPhone Developer**~~: **hecho el 2026-12-10.** App «SimpliaLeads - Pruebas Checkout», en modo «Prueba» y **de tipo «Web»**, con dominio `https://pruebas.simplialeads.com`, respuesta en `https://pruebas.simplialeads.com/checkout/status` y un probador. Su token y su store id ya están en `.env.pruebas.local` (`PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`). El store id es el de producción, porque es el de la tienda, no el de la app. El proxy no hace falta, porque la cobranza corre en ensayo.
    - **No sirve «SimpliaLeads - Pruebas Cobros»** (revisado el 2026-12-10). Se creó con `docs/cobros/GUIA_PAYPHONE_PARA_NEGOCIOS.md`, que la hace de tipo «Api» para los links de Cobros en el chat. La Cajita y el Botón del checkout exigen tipo «Web»: una app «Api» responde 401 (SL-PMO-002 §30). Además, Test 3, que se queda en producción, la usa en su Vault (`payphone_link_token`), así que cambiarle dominio o respuesta tocaría producción.
    - Para probar Cobros en el chat en pruebas, el negocio de pruebas carga en su Vault el token de esa app «Api» u otra nueva. Esos links no usan dominio ni respuesta.
 7. **Turnstile y Grafana Faro:** agregar `pruebas.simplialeads.com` al widget de Turnstile y `https://pruebas.simplialeads.com` a los orígenes permitidos de Faro. Sin ellos, el registro y la telemetría de pruebas fallan en silencio (§13.5).
