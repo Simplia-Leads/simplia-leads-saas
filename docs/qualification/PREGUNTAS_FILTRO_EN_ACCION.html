@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preguntas filtro en acción</title>
+<meta name="claude:search" content="Guía visual de cómo el Asistente de Ventas recorre las preguntas filtro con un negocio de seguros de ejemplo: su configuración, el árbol de preguntas y 27 conversaciones mensaje por mensaje. Muestra cuándo el asistente va directo a la rama que nombra el cliente, cuándo pregunta por ambigüedad y qué etiqueta queda. Se filtra por tipo de escenario, como un manual de casos de uso de un chatbot.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: una columna de lectura (configuración → reglas → escenarios en conversación), con la marca Brand V2 de SimpliaLeads. */
+:root {
+  --bg: #F5F5F8; --surface: #FFFFFF; --surface-2: #F0EEF9; --fg: #071D4F; --fg-strong: #000B3A; --muted: #5F6F8C;
+  --border: #DFDDED; --accent: #773AFB; --accent-soft: #EEE6FF; --accent-fg: #FFFFFF; --hero-bg: #000B3A; --hero-fg: #FFFFFF;
+  --hero-muted: #DCE1F5; --badge-bg: #000B3A; --badge-fg: #FFFFFF;
+  --ok: #157A55; --ok-bg: #E3F5EC; --team: #9A5B00; --team-bg: #FFF1DC; --no: #B4323A; --no-bg: #FDE7E8;
+  --info: #2457C5; --info-bg: #E5EDFD; --gray: #55607A; --gray-bg: #ECEEF3; --user: #773AFB; --user-fg: #FFFFFF;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --radius: 14px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B1030; --surface: #131A42; --surface-2: #1A2250; --fg: #E6E9F7; --fg-strong: #FFFFFF;
+    --muted: #A3ADCB; --border: #2B3466; --accent: #9B7BFF; --accent-soft: #2A2368; --accent-fg: #0B1030;
+    --hero-bg: #1A2250; --hero-fg: #FFFFFF; --hero-muted: #C9CFEA; --badge-bg: #9B7BFF; --badge-fg: #0B1030;
+    --ok: #5FD3A3; --ok-bg: #123A2E; --team: #F2B55C; --team-bg: #3A2A10; --no: #F28B91; --no-bg: #3D1A20;
+    --info: #8FB0FF; --info-bg: #1A2A55; --gray: #B3BBD3; --gray-bg: #232B55; --user: #8F64F4; --user-fg: #FFFFFF;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0B1030; --surface: #131A42; --surface-2: #1A2250; --fg: #E6E9F7; --fg-strong: #FFFFFF;
+  --muted: #A3ADCB; --border: #2B3466; --accent: #9B7BFF; --accent-soft: #2A2368; --accent-fg: #0B1030;
+  --hero-bg: #1A2250; --hero-fg: #FFFFFF; --hero-muted: #C9CFEA; --badge-bg: #9B7BFF; --badge-fg: #0B1030;
+  --ok: #5FD3A3; --ok-bg: #123A2E; --team: #F2B55C; --team-bg: #3A2A10; --no: #F28B91; --no-bg: #3D1A20;
+  --info: #8FB0FF; --info-bg: #1A2A55; --gray: #B3BBD3; --gray-bg: #232B55; --user: #8F64F4; --user-fg: #FFFFFF;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); overflow-x: clip;
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
+h1, h2, h3 { font-family: var(--font-display); color: var(--fg-strong); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: clamp(1.8rem, 4.2vw, 2.7rem); letter-spacing: -0.01em; }
+h2 { font-size: clamp(1.35rem, 2.6vw, 1.7rem); }
+h3 { font-size: 1.05rem; }
+p { margin: 0; }
+.eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.74rem; font-weight: 600; color: var(--accent); }
+.lead { color: var(--muted); max-width: 68ch; }
+.section { display: flex; flex-direction: column; gap: 18px; }
+.section-head { display: flex; flex-direction: column; gap: 6px; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; min-width: 0; }
+code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 0.86em; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Hero */
+.hero { padding-top: 40px; display: flex; flex-direction: column; gap: 18px; }
+.answer { background: var(--hero-bg); color: var(--hero-fg); border-radius: var(--radius); padding: 22px 24px; display: flex; flex-direction: column; gap: 10px; }
+.answer .big { font-family: var(--font-display); font-size: clamp(1.15rem, 2.4vw, 1.4rem); font-weight: 600; color: var(--hero-fg); }
+.answer p { color: var(--hero-muted); max-width: 72ch; }
+.rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.rule { display: flex; flex-direction: column; gap: 6px; }
+.rule .tag { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.rule p { color: var(--muted); font-size: 0.93rem; }
+@media (max-width: 820px) { .rules { grid-template-columns: 1fr; } }
+.changed { border: 2px solid var(--accent); display: flex; flex-direction: column; gap: 10px; }
+.changed ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--fg); font-size: 0.93rem; }
+.changed .why { color: var(--muted); font-size: 0.9rem; }
+
+/* Configuración del negocio */
+.config { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .config { grid-template-columns: 1fr; } }
+.config h3 { margin-bottom: 10px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 0.93rem; margin: 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-weight: 500; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 0.93rem; }
+.list li { display: flex; flex-direction: column; gap: 2px; }
+.list .q { font-weight: 600; }
+.list .a { color: var(--muted); }
+.req { font-size: 0.72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--gray-bg); color: var(--gray); margin-left: 6px; white-space: nowrap; }
+.req.must { background: var(--accent-soft); color: var(--accent); }
+
+/* Árbol */
+.tree-wrap { overflow-x: auto; padding-bottom: 4px; }
+.tree { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 14px; min-width: 920px; }
+.level { display: flex; flex-direction: column; gap: 12px; }
+.level-head { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-bottom: 6px; border-bottom: 2px solid var(--border); }
+.qcard { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.qcard.new { border: 2px solid var(--accent); }
+.qid { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qbadge { font-family: var(--font-display); font-weight: 700; background: var(--badge-bg); color: var(--badge-fg); border-radius: 8px; padding: 1px 8px; font-size: 0.85rem; }
+.branch { font-size: 0.74rem; color: var(--muted); }
+.qtext { font-weight: 600; color: var(--fg-strong); }
+.opts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.opt { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 9px; background: var(--surface-2); font-size: 0.9rem; }
+.opt-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.syn { font-size: 0.76rem; color: var(--muted); }
+.saves { font-size: 0.76rem; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 8px; }
+.dest { font-size: 0.74rem; font-weight: 700; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.d-next { background: var(--gray-bg); color: var(--gray); }
+.d-ok { background: var(--ok-bg); color: var(--ok); }
+.d-team { background: var(--team-bg); color: var(--team); }
+.d-no { background: var(--no-bg); color: var(--no); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 0.85rem; color: var(--muted); align-items: center; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.scroll-hint { font-size: 0.8rem; color: var(--muted); }
+@media (min-width: 980px) { .scroll-hint { display: none; } }
+
+/* Lógica */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.step { display: grid; grid-template-columns: 40px 1fr; gap: 14px; position: relative; padding-bottom: 18px; }
+.step:not(:last-child)::before { content: ""; position: absolute; left: 19px; top: 40px; bottom: 0; width: 2px; background: var(--border); }
+.num { width: 38px; height: 38px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; }
+.step h3 { margin-bottom: 2px; }
+.step p { color: var(--muted); font-size: 0.93rem; }
+.step .then { display: inline-block; margin-top: 4px; font-weight: 600; color: var(--fg); font-size: 0.9rem; }
+
+/* Cuenta / no cuenta */
+.counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .counts { grid-template-columns: 1fr; } }
+.counts h3 { margin-bottom: 12px; }
+.counts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.counts li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; font-size: 0.93rem; }
+.mark { font-weight: 700; }
+.mark.y { color: var(--ok); }
+.mark.n { color: var(--no); }
+.ex { color: var(--muted); font-size: 0.88rem; }
+
+/* Etiquetas */
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; font-weight: 700; border-radius: 999px; padding: 2px 9px; font-family: ui-monospace, Consolas, monospace; white-space: nowrap; }
+.l-bienvenida { background: var(--gray-bg); color: var(--gray); }
+.l-solicita_informacion { background: var(--info-bg); color: var(--info); }
+.l-interesado { background: var(--accent-soft); color: var(--accent); }
+.l-tiene_dudas { background: var(--team-bg); color: var(--team); }
+.l-desinteresado { background: var(--no-bg); color: var(--no); }
+.l-cita_agendada { background: var(--ok-bg); color: var(--ok); }
+.labels-wrap { overflow-x: auto; }
+.labels-table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+.labels-table td { padding: 10px 8px; border-top: 1px solid var(--border); vertical-align: top; }
+.labels-table tr:first-child td { border-top: 0; }
+.labels-table td:first-child { width: 1%; white-space: nowrap; }
+.money { color: var(--accent); font-weight: 700; }
+
+/* Índice de escenarios */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter { border: 1px solid var(--border); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 8px 14px; min-height: 40px; font: inherit; font-size: 0.88rem; cursor: pointer; }
+.filter:hover { border-color: var(--accent); }
+.filter[aria-pressed="true"] { background: var(--badge-bg); color: var(--badge-fg); border-color: var(--badge-bg); }
+.index-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.index { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 760px; }
+.index th { text-align: left; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--border); font-weight: 700; }
+.index td { padding: 10px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+.index tbody tr:first-child td { border-top: 0; }
+.index td:first-child { font-family: var(--font-display); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.index a { text-decoration: none; font-weight: 600; }
+.index a:hover { text-decoration: underline; }
+
+/* Veredictos */
+.verdict { font-size: 0.74rem; font-weight: 700; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.v-ok { background: var(--ok-bg); color: var(--ok); }
+.v-design { background: var(--info-bg); color: var(--info); }
+.v-gap { background: var(--no-bg); color: var(--no); }
+.v-new { background: var(--accent-soft); color: var(--accent); }
+
+/* Escenarios */
+.scenarios { display: flex; flex-direction: column; gap: 22px; }
+.scn { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 16px; scroll-margin-top: 16px; }
+.scn-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+.scn-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.scn-num { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.scn-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.summary { color: var(--muted); max-width: 75ch; }
+.tracker { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.82rem; }
+.tracker .tl { color: var(--muted); margin-right: 2px; }
+.tq { border-radius: 8px; padding: 3px 9px; font-weight: 600; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); }
+.tq.ans { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.tq.skip { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.tq.inf { background: var(--info-bg); color: var(--info); border-color: transparent; }
+.tq.ask { background: var(--surface); color: var(--fg-strong); border: 2px dashed var(--accent); }
+.tq.mem { background: var(--surface); color: var(--muted); border: 1px dashed var(--border); }
+.arrow { color: var(--muted); }
+
+.chat { display: flex; flex-direction: column; gap: 14px; background: var(--surface-2); border-radius: 12px; padding: 16px; }
+.msg { display: flex; flex-direction: column; gap: 6px; max-width: 86%; min-width: 0; }
+.msg.user { align-self: flex-end; align-items: flex-end; }
+.msg.bot { align-self: flex-start; }
+.who { font-size: 0.72rem; color: var(--muted); font-weight: 600; letter-spacing: 0.04em; }
+.bubble { padding: 10px 14px; border-radius: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.user .bubble { background: var(--user); color: var(--user-fg); border-bottom-right-radius: 4px; }
+.bot .bubble { background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; color: var(--fg); }
+.bot .bubble.approx { border-style: dashed; border-width: 2px; }
+.approx-tag { font-size: 0.72rem; font-weight: 600; color: var(--team); }
+.inside { display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; color: var(--muted); padding-left: 10px; border-left: 2px solid var(--border); }
+.inside b { color: var(--fg); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.note { font-size: 0.9rem; padding: 12px 14px; border-radius: 10px; color: var(--fg); }
+.note.gap { background: var(--no-bg); }
+.note.design { background: var(--info-bg); }
+.trail-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 0.82rem; color: var(--muted); align-items: center; }
+.trail-legend span { display: inline-flex; gap: 6px; align-items: center; }
+
+/* Mejoras */
+.fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .fixes { grid-template-columns: 1fr; } }
+.fixes .panel { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.fixes p { color: var(--muted); font-size: 0.93rem; }
+footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--border); padding-top: 18px; display: flex; flex-direction: column; gap: 6px; }
+
+@media (max-width: 520px) { .msg { max-width: 100%; } .panel, .scn { padding: 16px; } .chat { padding: 12px; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <span class="eyebrow">Asistente de Ventas · Preguntas filtro</span>
+    <h1>¿El asistente va directo a la rama que pide el cliente?</h1>
+    <div class="answer">
+      <span class="big">Sí, cuando un solo camino lleva ahí. Si lo que dice cabe en dos ramas, pregunta solo lo necesario y recuerda lo que dijo.</span>
+      <p>Si el primer mensaje contesta todo el camino, llega directo al final. Si nombra algo de más abajo, el asistente elige por él las preguntas de arriba solo cuando no hay otra forma de leerlo. Abajo está un negocio de ejemplo, su configuración y 27 conversaciones paso a paso, con lo que pasa por dentro en cada mensaje.</p>
+    </div>
+    <div class="rules">
+      <div class="panel rule">
+        <span class="tag">Regla 1</span>
+        <h3>El árbol manda</h3>
+        <p>Para llegar a la agenda hay que pasar por el árbol; el asistente solo se salta lo que ya es seguro. Lo único que lo salta entero es pedir hablar con una persona.</p>
+      </div>
+      <div class="panel rule">
+        <span class="tag">Regla 2</span>
+        <h3>Tiene memoria</h3>
+        <p>Lo que el cliente nombra lo guarda, también si lo nombró preguntando. Al llegar a esa pregunta, no se la hace.</p>
+      </div>
+      <div class="panel rule">
+        <span class="tag">Regla 3</span>
+        <h3>Deduce solo si hay un camino</h3>
+        <p>«Para mi familia» solo existe en Cotización → Seguro Médico: lo deduce. «Seguro médico» está en cotización y en asesoría: pregunta.</p>
+      </div>
+    </div>
+    <div class="panel changed" id="cambios">
+      <h3>Qué cambió el 10 de diciembre</h3>
+      <ul>
+        <li>Deduce las preguntas de arriba cuando un solo camino lleva a lo que nombró el cliente: en el primer mensaje (escenario 8), con una pregunta en pantalla (23 y 27) y cuando el cliente pregunta algo (24).</li>
+        <li>Lo que nombra dentro de una pregunta ya no se olvida: el hueco del escenario 13 quedó resuelto.</li>
+        <li>Si cambia de idea a mitad del árbol, lo que ya dijo pasa a la otra rama (25).</li>
+        <li>Si lo nombrado cabe en dos ramas, pregunta (5, 10 y 26). Para mostrarlo, el ejemplo ahora tiene una pregunta P6 para la asesoría.</li>
+      </ul>
+      <p class="why">Nació de una conversación real: un cliente escribió «quiero invertir en papel comercial» y el asistente le preguntó «¿comprar o vender?», aunque ese producto solo se compra. Antes no se deducía a propósito, porque podía calificar al lead, y cobrarlo, sin que lo dijera. Desde el 8 de diciembre el SQL es la reunión que agenda el asistente, y la deducción nunca toma por su cuenta una salida final (agenda, equipo o no aplica).</p>
+    </div>
+  </header>
+
+  <section class="section" id="negocio">
+    <div class="section-head">
+      <span class="eyebrow">Paso 1 · La configuración</span>
+      <h2>El negocio de ejemplo: Seguros Andina</h2>
+      <p class="lead">Un negocio inventado, configurado como lo haría un cliente en el onboarding. Todo lo que pasa en las conversaciones de abajo sale de esta configuración.</p>
+    </div>
+    <div class="config">
+      <div class="panel">
+        <h3>Ficha del negocio</h3>
+        <dl class="kv">
+          <dt>Objetivo</dt><dd>Reuniones virtuales con un asesor</dd>
+          <dt>Plataforma</dt><dd>Google Meet, 30 minutos</dd>
+          <dt>Horario del asistente</dt><dd>Lunes a viernes, 09:00 a 18:00</dd>
+          <dt>Preguntas filtro</dt><dd>Activadas: 6 preguntas en 4 niveles</dd>
+        </dl>
+      </div>
+      <div class="panel">
+        <h3>Catálogo</h3>
+        <ul class="list">
+          <li><span class="q">Seguro Vehicular · desde USD 350 al año</span><span class="a">Choques, robo y responsabilidad civil.</span></li>
+          <li><span class="q">Seguro Médico · desde USD 45 al mes</span><span class="a">Consultas, exámenes, hospitalización y emergencias.</span></li>
+          <li><span class="q">Seguro de Hogar · desde USD 120 al año</span><span class="a">Incendio, robo y daños por agua.</span></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>Preguntas frecuentes (FAQ)</h3>
+        <ul class="list">
+          <li><span class="q">¿Atienden en todo Ecuador?</span><span class="a">Sí, las reuniones son virtuales.</span></li>
+          <li><span class="q">¿Cómo es la reunión?</span><span class="a">Por Google Meet, 30 minutos, con un asesor.</span></li>
+          <li><span class="q">¿Cuánto tarda la cotización?</span><span class="a">El asesor la entrega en la misma reunión.</span></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>Datos que pide antes de agendar</h3>
+        <ul class="list">
+          <li><span class="q">Nombre completo <span class="req must">Obligatorio</span></span></li>
+          <li><span class="q">Correo electrónico <span class="req must">Obligatorio</span></span><span class="a">En reuniones siempre lo es: ahí llega la invitación.</span></li>
+          <li><span class="q">Ciudad <span class="req must">Obligatorio</span></span><span class="a">En reuniones siempre lo es.</span></li>
+          <li><span class="q">Número de celular <span class="req">Opcional</span></span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="arbol">
+    <div class="section-head">
+      <span class="eyebrow">Paso 2 · Las preguntas filtro</span>
+      <h2>El árbol de Seguros Andina</h2>
+      <p class="lead">Cada opción dice a dónde lleva. Los tres seguros aparecen en dos ramas, cotización (P2) y asesoría (P6): por eso «seguro médico» por sí solo no dice por dónde ir. En todas las preguntas, si el cliente no responde ninguna opción clara dos veces, pasa al equipo humano.</p>
+    </div>
+    <div class="legend">
+      <span><span class="dest d-next">→ P2</span> sigue a otra pregunta</span>
+      <span><span class="dest d-ok">→ Agenda</span> puede continuar hacia agendar (lead calificado)</span>
+      <span><span class="dest d-team">→ Equipo</span> pasa al equipo humano</span>
+      <span><span class="dest d-no">→ No aplica</span> no ofrecer agenda</span>
+    </div>
+    <span class="scroll-hint">Desliza el árbol hacia el lado para ver los 4 niveles.</span>
+    <div class="tree-wrap" tabindex="0" aria-label="Árbol de preguntas filtro">
+      <div class="tree">
+        <div class="level">
+          <div class="level-head">Nivel 1</div>
+          <div class="qcard">
+            <div class="qid"><span class="qbadge">P1</span><span class="branch">Siempre la primera</span></div>
+            <div class="qtext">¿Qué te gustaría hacer hoy?</div>
+            <ul class="opts">
+              <li class="opt"><div class="opt-row"><span>Quiero una cotización</span><span class="dest d-next">→ P2</span></div></li>
+              <li class="opt"><div class="opt-row"><span>Quiero una asesoría</span><span class="dest d-next">→ P6</span></div></li>
+            </ul>
+            <div class="saves">Guarda en la ficha: Necesidad principal</div>
+          </div>
+        </div>
+        <div class="level">
+          <div class="level-head">Nivel 2</div>
+          <div class="qcard">
+            <div class="qid"><span class="qbadge">P2</span><span class="branch">Viene de «Cotización»</span></div>
+            <div class="qtext">¿Qué tipo de seguro quieres cotizar?</div>
+            <ul class="opts">
+              <li class="opt"><div class="opt-row"><span>Seguro Vehicular</span><span class="dest d-next">→ P5</span></div><span class="syn">Sinónimos: carro, auto</span></li>
+              <li class="opt"><div class="opt-row"><span>Seguro Médico</span><span class="dest d-next">→ P3</span></div><span class="syn">Sinónimo: salud</span></li>
+              <li class="opt"><div class="opt-row"><span>Seguro de Hogar</span><span class="dest d-ok">→ Agenda</span></div><span class="syn">Sinónimo: casa</span></li>
+            </ul>
+            <div class="saves">Guarda en la ficha: Producto de interés</div>
+          </div>
+          <div class="qcard new">
+            <div class="qid"><span class="qbadge">P6</span><span class="branch">Viene de «Asesoría» · nueva</span></div>
+            <div class="qtext">¿Sobre qué seguro quieres asesoría?</div>
+            <ul class="opts">
+              <li class="opt"><div class="opt-row"><span>Seguro Vehicular</span><span class="dest d-team">→ Equipo</span></div><span class="syn">Sinónimos: carro, auto</span></li>
+              <li class="opt"><div class="opt-row"><span>Seguro Médico</span><span class="dest d-team">→ Equipo</span></div><span class="syn">Sinónimo: salud</span></li>
+              <li class="opt"><div class="opt-row"><span>Seguro de Hogar</span><span class="dest d-team">→ Equipo</span></div><span class="syn">Sinónimo: casa</span></li>
+            </ul>
+            <div class="saves">Guarda en la ficha: Producto de interés</div>
+          </div>
+        </div>
+        <div class="level">
+          <div class="level-head">Nivel 3</div>
+          <div class="qcard">
+            <div class="qid"><span class="qbadge">P3</span><span class="branch">Rama Médico</span></div>
+            <div class="qtext">¿Para quién es el seguro médico?</div>
+            <ul class="opts">
+              <li class="opt"><div class="opt-row"><span>Para mí</span><span class="dest d-next">→ P4</span></div></li>
+              <li class="opt"><div class="opt-row"><span>Para mi familia</span><span class="dest d-next">→ P4</span></div></li>
+              <li class="opt"><div class="opt-row"><span>Para mi empresa</span><span class="dest d-team">→ Equipo</span></div></li>
+            </ul>
+          </div>
+          <div class="qcard">
+            <div class="qid"><span class="qbadge">P5</span><span class="branch">Rama Vehicular</span></div>
+            <div class="qtext">¿El vehículo es de uso particular o comercial?</div>
+            <ul class="opts">
+              <li class="opt"><div class="opt-row"><span>Uso particular</span><span class="dest d-ok">→ Agenda</span></div></li>
+              <li class="opt"><div class="opt-row"><span>Uso comercial</span><span class="dest d-no">→ No aplica</span></div></li>
+            </ul>
+          </div>
+        </div>
+        <div class="level">
+          <div class="level-head">Nivel 4</div>
+          <div class="qcard">
+            <div class="qid"><span class="qbadge">P4</span><span class="branch">Rama Médico</span></div>
+            <div class="qtext">¿Actualmente cuentas con un seguro médico?</div>
+            <ul class="opts">
+              <li class="opt"><div class="opt-row"><span>Sí</span><span class="dest d-ok">→ Agenda</span></div></li>
+              <li class="opt"><div class="opt-row"><span>No</span><span class="dest d-ok">→ Agenda</span></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="logica">
+    <div class="section-head">
+      <span class="eyebrow">Paso 3 · Cómo piensa</span>
+      <h2>Lo que revisa el asistente con cada mensaje, en este orden</h2>
+      <p class="lead">Es código, no el modelo, y por eso responde siempre igual. El modelo solo entra para redactar respuestas a preguntas (precio, qué cubre, horarios) y, si el código duda, para leer una respuesta a la pregunta que está en pantalla.</p>
+    </div>
+    <ol class="steps">
+      <li class="step"><span class="num">1</span><div><h3>¿Pide hablar con una persona?</h3><p>«Quiero hablar con un asesor», «que me llamen», «que me contacten».</p><span class="then">→ Pasa al equipo en ese momento, sin preguntas.</span></div></li>
+      <li class="step"><span class="num">2</span><div><h3>¿Dice que no le interesa o que lo va a pensar?</h3><p>«No me interesa» cierra amable. «Lo voy a pensar» no insiste ni descarta.</p><span class="then">→ Si vuelve, sigue donde iba.</span></div></li>
+      <li class="step"><span class="num">3</span><div><h3>¿Es un saludo y el árbol no empezó?</h3><p>«hola», «buenas», «info», un emoji.</p><span class="then">→ Bienvenida. El árbol empieza con el siguiente mensaje.</span></div></li>
+      <li class="step"><span class="num">4</span><div><h3>¿Es una pregunta?</h3><p>«¿Cuánto cuesta?», «¿qué cubre?», «¿atienden en Quito?». La responde con el catálogo o el FAQ. Si lo que pregunta lleva a una sola rama, queda ubicado en ella; si no, recuerda el producto para más abajo. Preguntar por una opción de la pregunta en pantalla no la elige.</p><span class="then">→ Responde y muestra la pregunta en la que quedó. No gasta intentos.</span></div></li>
+      <li class="step"><span class="num">5</span><div><h3>¿Responde la pregunta que está en pantalla?</h3><p>Acepta el texto de la opción, su número («1»), su emoji, un sinónimo o un error leve («vehciular»). Si el código no puede decidir, consulta al modelo solo esa pregunta y solo acepta si responde con seguridad alta.</p><span class="then">→ Si nombró algo de más abajo, va al paso 6. Si no encaja: «no logré identificar su respuesta» y repite. A la segunda, va al destino de «si no responde ninguna opción clara».</span></div></li>
+      <li class="step"><span class="num">6</span><div><h3>Antes de mostrar la siguiente pregunta: ¿ya la contestó, o se puede deducir?</h3><p>Revisa lo que escribió ahora y lo que tenía guardado. Si nombró algo de más abajo y una sola opción de esta pregunta lleva hasta ahí, la elige por él.</p><span class="then">→ Se la salta y sigue bajando. Si lo nombrado cabe en dos ramas, se detiene y pregunta.</span></div></li>
+      <li class="step"><span class="num">7</span><div><h3>¿Llegó a «Puede continuar hacia agendar»?</h3><p>El lead queda calificado. Pide los datos en un solo mensaje, ofrece horarios libres reales y confirma la reunión. La reunión que agenda el asistente es lo que se cobra como SQL.</p><span class="then">→ Etiqueta interesado; al confirmar, cita_agendada.</span></div></li>
+    </ol>
+  </section>
+
+  <section class="section" id="cuenta">
+    <div class="section-head">
+      <span class="eyebrow">Paso 4 · La memoria</span>
+      <h2>Qué cuenta como «ya lo dijo»</h2>
+      <p class="lead">Es estricto a propósito: está contestando por el cliente una pregunta que todavía no vio. Ante la duda, prefiere preguntar.</p>
+    </div>
+    <div class="counts">
+      <div class="panel">
+        <h3>Sí cuenta</h3>
+        <ul>
+          <li><span class="mark y">✓</span><span>El nombre completo de la opción<br><span class="ex">«quiero un seguro médico» → Seguro Médico</span></span></li>
+          <li><span class="mark y">✓</span><span>Un sinónimo que el negocio escribió en la opción<br><span class="ex">«seguro de salud» → Seguro Médico</span></span></li>
+          <li><span class="mark y">✓</span><span>Sin tildes o en minúsculas<br><span class="ex">«seguro medico» → Seguro Médico</span></span></li>
+          <li><span class="mark y">✓</span><span>Varias preguntas en un mensaje<br><span class="ex">«cotizar un seguro médico para mi familia» → P1, P2 y P3</span></span></li>
+          <li><span class="mark y">✓</span><span>Lo de arriba, si un solo camino lleva a lo que nombró<br><span class="ex">«necesito un seguro para mi familia» → Cotización y Seguro Médico</span></span></li>
+          <li><span class="mark y">✓</span><span>Lo que nombra dentro de una pregunta, para usarlo más abajo<br><span class="ex">«¿cuánto cuesta el seguro médico?» → no le vuelve a preguntar qué seguro</span></span></li>
+          <li><span class="mark y">✓</span><span>Opciones de palabras comunes, solo si el mensaje termina en ellas<br><span class="ex">«…un seguro médico para mí» → Para mí</span></span></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>No cuenta</h3>
+        <ul>
+          <li><span class="mark n">✗</span><span>Deducir si lo nombrado cabe en dos ramas<br><span class="ex">«seguro médico» está en cotización (P2) y en asesoría (P6): pregunta P1</span></span></li>
+          <li><span class="mark n">✗</span><span>Preguntar por una opción de la pregunta en pantalla<br><span class="ex">«¿el seguro de salud cubre emergencias?» con P2 en pantalla no elige Seguro Médico</span></span></li>
+          <li><span class="mark n">✗</span><span>Un número sin la pregunta en pantalla<br><span class="ex">«2» como primer mensaje no elige nada</span></span></li>
+          <li><span class="mark n">✗</span><span>«Sí» o «No» dentro de una frase<br><span class="ex">«…sí ya tengo uno» no contesta P4</span></span></li>
+          <li><span class="mark n">✗</span><span>Dos opciones de la misma pregunta<br><span class="ex">«médico y vehicular» → pregunta cuál</span></span></li>
+          <li><span class="mark n">✗</span><span>Una negación en el mensaje (hueco, escenario 22)<br><span class="ex">«no quiero el médico, quiero el vehicular» no guarda ni deduce nada</span></span></li>
+          <li><span class="mark n">✗</span><span>Errores de escritura fuertes, o más de 8 palabras con contenido<br><span class="ex">«seguro medco» no se guarda</span></span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="etiquetas">
+    <div class="section-head">
+      <span class="eyebrow">Paso 5 · Las etiquetas</span>
+      <h2>Qué etiqueta va quedando</h2>
+      <p class="lead">Cada mensaje del asistente en los escenarios muestra la etiqueta con la que queda la conversación en Chatwoot.</p>
+    </div>
+    <div class="panel labels-wrap">
+      <table class="labels-table">
+        <tbody>
+          <tr><td><span class="chip l-bienvenida">bienvenida</span></td><td>Respondió con la bienvenida a un saludo.</td></tr>
+          <tr><td><span class="chip l-solicita_informacion">solicita_informacion</span></td><td>Mientras recorre el árbol, responde dudas o el cliente lo deja para después.</td></tr>
+          <tr><td><span class="chip l-interesado">interesado</span></td><td>Terminó el árbol en «Puede continuar hacia agendar», o pidió hablar con una persona.</td></tr>
+          <tr><td><span class="chip l-tiene_dudas">tiene_dudas</span></td><td>Pasó al equipo humano. Solo suma interesado si el cliente pidió una persona o ya había calificado.</td></tr>
+          <tr><td><span class="chip l-desinteresado">desinteresado</span></td><td>Dijo que no le interesa o eligió una opción «No aplica».</td></tr>
+          <tr><td><span class="chip l-cita_agendada">cita_agendada</span></td><td>La reunión quedó guardada. Siempre va junto con interesado. <span class="money">Se cobra como SQL</span> desde el 8 de diciembre: es la reunión que agenda el asistente.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="escenarios">
+    <div class="section-head">
+      <span class="eyebrow">Paso 6 · Las conversaciones</span>
+      <h2>27 escenarios, mensaje por mensaje</h2>
+      <p class="lead">Los mensajes con borde sólido son el texto exacto que arma el código. Los de borde punteado los redacta el modelo: el sentido es ese, las palabras pueden variar. Debajo de cada respuesta está lo que pasó por dentro y cómo va el árbol.</p>
+    </div>
+    <div class="trail-legend">
+      <span><span class="tq ans">P1 · Cotización ✓</span> la respondió en ese mensaje</span>
+      <span><span class="tq skip">P2 · Seguro Médico ⤳</span> saltada: ya lo había dicho</span>
+      <span><span class="tq inf">P1 · Cotización ⇡</span> deducida: un solo camino lleva ahí</span>
+      <span><span class="tq ask">P3 ?</span> es la que le pregunta ahora</span>
+      <span><span class="tq mem">P2 · Seguro Médico 💾</span> guardada para cuando llegue</span>
+    </div>
+    <div class="filters" role="group" aria-label="Filtrar escenarios">
+      <button class="filter" type="button" data-group="all" aria-pressed="true">Todos</button>
+      <button class="filter" type="button" data-group="nuevo" aria-pressed="false">Cambió el 10 de diciembre</button>
+      <button class="filter" type="button" data-group="saludo" aria-pressed="false">Empieza saludando</button>
+      <button class="filter" type="button" data-group="directo" aria-pressed="false">Va directo a algo del árbol</button>
+      <button class="filter" type="button" data-group="medio" aria-pressed="false">Pregunta en medio</button>
+      <button class="filter" type="button" data-group="sale" aria-pressed="false">Sale del árbol</button>
+      <button class="filter" type="button" data-group="limite" aria-pressed="false">Lo que no se adelanta</button>
+    </div>
+    <div class="index-wrap">
+      <table class="index">
+        <thead><tr><th>#</th><th>El cliente escribe primero</th><th>Qué hace el asistente</th><th>Termina en</th><th>Veredicto</th></tr></thead>
+        <tbody id="index-body"></tbody>
+      </table>
+    </div>
+    <div class="scenarios" id="scenarios"></div>
+  </section>
+
+  <section class="section" id="mejoras">
+    <div class="section-head">
+      <span class="eyebrow">Paso 7 · Qué se puede mejorar</span>
+      <h2>Huecos, decisiones y qué hacer</h2>
+    </div>
+    <div class="fixes">
+      <div class="panel">
+        <span class="verdict v-ok">Hecho el 10 de diciembre</span>
+        <h3>Deducir las respuestas de arriba</h3>
+        <p>Si «Para mi familia» solo existe en la rama Médico, el asistente elige «Cotización» y «Seguro Médico» por el cliente. Solo en preguntas de una opción, solo por opciones que siguen a otra pregunta, y nunca una salida final que el cliente no nombró.</p>
+      </div>
+      <div class="panel">
+        <span class="verdict v-ok">Resuelto · escenario 13</span>
+        <h3>Una pregunta sobre un producto ya se recuerda</h3>
+        <p>«¿Cuánto cuesta el seguro médico?» se responde y «Seguro Médico» queda guardado: después no le vuelve a preguntar qué seguro. Lo nombrado preguntando solo sirve para deducir y para preguntas que siguen; nunca elige una salida final.</p>
+      </div>
+      <div class="panel">
+        <span class="verdict v-gap">Hueco · escenario 22</span>
+        <h3>Una negación anula todo el mensaje</h3>
+        <p>«No quiero el médico, quiero el vehicular» no guarda ni deduce nada. Arreglo propuesto: que la negación anule solo la parte negada y se guarde «vehicular».</p>
+      </div>
+      <div class="panel">
+        <span class="verdict v-design">A propósito · escenario 26</span>
+        <h3>Si una parte cabe en dos ramas, pregunta</h3>
+        <p>«¿El seguro médico para mi familia cubre emergencias?» pregunta P1 aunque «familia» solo encaje en cotización: «seguro médico» también podría ser una asesoría. Ante la duda pregunta, pero recuerda todo y, con «cotización», salta directo a P4.</p>
+      </div>
+      <div class="panel">
+        <span class="verdict v-ok">Sin código</span>
+        <h3>Sinónimos en cada opción</h3>
+        <p>Es lo que más acorta el camino: «salud», «carro», «auto», «casa» hacen que más mensajes salten preguntas (escenario 10). Un sinónimo puesto en una sola rama también decide la rama: si «salud» estuviera solo en cotización, «quiero un seguro de salud» iría directo a P3. Se escriben en el editor de preguntas filtro, hasta 12 por opción.</p>
+      </div>
+      <div class="panel">
+        <span class="verdict v-design">Para quien arma el árbol</span>
+        <h3>El mismo nombre en dos ramas obliga a preguntar</h3>
+        <p>Es correcto: no se puede saber cuál quiere el cliente. Si una palabra solo se usa en una rama, conviene ponerla como sinónimo solo ahí.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Cómo se hizo: el árbol de Seguros Andina se corrió en el simulador del repositorio (<code>tests/conversation/simulator.mjs</code>), que usa el código real del motor de calificación y de los mensajes de n8n, sin modelo y sin costo. Actualizado el 10 de diciembre de 2026 con el motor que va directo a la rama.</span>
+    <span>Lo que el simulador no cubre aparece con borde punteado: las respuestas que redacta el modelo (precio, qué cubre, horarios y confirmación). Los horarios libres siempre los calcula el código; el modelo solo los presenta.</span>
+  </footer>
+</div>
+
+<script>
+{
+  const Q = { P1: 'Cotización o asesoría', P2: 'Seguro a cotizar', P3: 'Para quién', P4: '¿Ya tiene seguro?', P5: 'Uso del vehículo', P6: 'Seguro de la asesoría' };
+  const P1_TEXT = '¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero una asesoría';
+  const P2_TEXT = '¿Qué tipo de seguro quieres cotizar?\n• Seguro Vehicular\n• Seguro Médico\n• Seguro de Hogar';
+  const P3_TEXT = '¿Para quién es el seguro médico?\n• Para mí\n• Para mi familia\n• Para mi empresa';
+  const P4_TEXT = '¿Actualmente cuentas con un seguro médico?\n• Sí\n• No';
+  const P5_TEXT = '¿El vehículo es de uso particular o comercial?\n• Uso particular\n• Uso comercial';
+  const P6_TEXT = '¿Sobre qué seguro quieres asesoría?\n• Seguro Vehicular\n• Seguro Médico\n• Seguro de Hogar';
+  const WELCOME = '👋 ¡Hola! Bienvenido a Seguros Andina. Soy el asistente de Seguros Andina y con gusto le ayudo. ¿En qué puedo ayudarle hoy?';
+  const HANDOFF = 'Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo. Si prefiere agendar ahora mismo, dígamelo y seguimos por aquí.';
+  const DATA = (product) => 'Perfecto. Para coordinar su reunión con un asesor sobre ' + product + ', necesito algunos datos.\n\nPara continuar, compártame por favor:\n• Nombre completo\n• Correo electrónico\n• Ciudad\n• Número de celular';
+  const MED_ANSWER = 'Sí, el Seguro Médico cubre emergencias, además de consultas, exámenes y hospitalización, desde USD 45 al mes. El asesor le explicará el detalle de cada plan.';
+  const MED_PATH = [['P1', 'inf', 'Cotización'], ['P2', 'inf', 'Seguro Médico']];
+
+  // Cada turno: u = cliente, a = asistente, approx = lo redacta el modelo, inside = qué pasó por dentro, labels = etiqueta.
+  // trail = cómo va el árbol: [pregunta, estado, valor]. Estados: ans, skip, inf (deducida), ask, mem.
+  // changed = cambió con el motor del 10 de diciembre.
+  const S = [
+    { id: 1, group: 'saludo', verdict: 'ok', first: 'hola', result: 'Recorre el árbol saltando P2 y agenda', end: ['cita_agendada', 'interesado'],
+      title: 'Saluda, pide seguro médico y termina agendando',
+      summary: 'El caso completo, de principio a fin. Dice «seguro médico» antes de que se lo pregunten. Como ese seguro está en cotización y en asesoría, el asistente pregunta P1, pero ya no le pregunta qué seguro.',
+      turns: [
+        { u: 'hola', a: WELCOME, inside: 'Es un saludo y el árbol no empezó: responde la bienvenida. Todavía no hace ninguna pregunta filtro.', labels: ['bienvenida'], trail: [] },
+        { u: 'Quiero un seguro médico', a: 'Perfecto, lo tengo presente. Primero, para orientarle mejor:\n\n' + P1_TEXT,
+          inside: '«Seguro Médico» está en <b>P2</b> (cotización) y en <b>P6</b> (asesoría): no sabe cuál quiere. Lo guarda y hace <b>P1</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ask'], ['P2', 'mem', 'Seguro Médico']] },
+        { u: 'Quiero una cotización', a: P3_TEXT,
+          inside: 'Responde <b>P1</b> = Cotización. <b>P2</b> ya estaba en la memoria (Seguro Médico): se la salta. Pregunta <b>P3</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ask']] },
+        { u: 'Para mi familia', a: P4_TEXT, inside: 'Responde <b>P3</b> = Para mi familia, que lleva a <b>P4</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ans', 'Para mi familia'], ['P4', 'ask']] },
+        { u: 'No', a: DATA('Seguro Médico'),
+          inside: 'Responde <b>P4</b> = No, que lleva a «Puede continuar hacia agendar». El lead queda <b>calificado</b>. Pide todos los datos en un solo mensaje.',
+          labels: ['interesado'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ans', 'Para mi familia'], ['P4', 'ans', 'No']] },
+        { u: 'Ana Pérez, ana.perez@correo.com, Quito', approx: true,
+          a: 'Gracias, Ana. Estos son los horarios disponibles:\n\n📅 Jueves 3 de diciembre\n• 09:00\n• 10:00\n• 11:30\n\n📅 Viernes 4 de diciembre\n• 09:30\n• 15:00\n\nSi prefiere otro día u hora, dígamelo y lo reviso.',
+          inside: 'Guarda nombre, correo y ciudad. El celular es opcional y no bloquea. El código calcula los horarios libres reales y el modelo los presenta.', labels: ['interesado'], trail: null },
+        { u: 'El jueves a las 10', approx: true,
+          a: 'Le confirmo los datos de su reunión:\n📅 Jueves 3 de diciembre, 10:00\n👤 Ana Pérez\n📧 ana.perez@correo.com\n\n¿Confirmo su reunión?',
+          inside: 'Revisa que el jueves a las 10:00 siga libre. Sin día y hora explícitos nunca confirma.', labels: ['interesado'], trail: null },
+        { u: 'Sí', approx: true,
+          a: '✅ ¡Listo, Ana! Su reunión quedó agendada para el jueves 3 de diciembre a las 10:00 por Google Meet.\n\n📬 Le enviamos la invitación a ana.perez@correo.com. Si no la ve, revise Spam o Correo no deseado y márquelo como «No es spam».',
+          inside: 'Guarda la reserva (es lo que se cobra como SQL), crea el evento con el enlace de Meet, manda los correos al cliente y al negocio, y llena los atributos del contacto (fecha, hora, nombre, correo, ciudad, producto).', labels: ['cita_agendada', 'interesado'], trail: null },
+      ] },
+    { id: 2, group: 'saludo', verdict: 'ok', first: 'hola (dos veces)', result: 'Bienvenida y luego un saludo corto', end: ['bienvenida'],
+      title: 'Saluda dos veces', summary: 'El segundo «hola» no repite la bienvenida completa. El árbol sigue sin empezar.',
+      turns: [
+        { u: 'hola', a: WELCOME, inside: 'Saludo: bienvenida.', labels: ['bienvenida'], trail: [] },
+        { u: 'hola', a: '¡Hola de nuevo! Cuénteme, ¿en qué puedo ayudarle?', inside: 'Ya había dado la bienvenida: responde corto y espera a que diga qué busca.', labels: ['bienvenida'], trail: [] },
+      ] },
+    { id: 3, group: 'saludo', verdict: 'ok', first: 'hola → «No me interesa»', result: 'Cierra amable, sin insistir', end: ['desinteresado'],
+      title: 'Saluda y dice que no le interesa', summary: 'No insiste ni vuelve a ofrecer. Si después escribe y califica, la etiqueta sube.',
+      turns: [
+        { u: 'hola', a: WELCOME, inside: 'Saludo: bienvenida.', labels: ['bienvenida'], trail: [] },
+        { u: 'No me interesa', a: 'Apreciamos mucho su tiempo. Si en otra ocasión desea conocer más sobre nuestros servicios, será un placer atenderle.',
+          inside: 'Usa la plantilla de «no interesado» del negocio y cierra.', labels: ['desinteresado'], trail: [] },
+      ] },
+    { id: 4, group: 'saludo', verdict: 'ok', first: 'hola → cotización → «lo voy a pensar»', result: 'Espera sin descartar', end: ['solicita_informacion'],
+      title: 'Empieza el árbol y lo deja para después', summary: '«Lo voy a pensar» no cuenta como respuesta ni como rechazo. Si vuelve, sigue en P2.',
+      turns: [
+        { u: 'hola', a: WELCOME, inside: 'Saludo: bienvenida.', labels: ['bienvenida'], trail: [] },
+        { u: 'Quiero una cotización', a: P2_TEXT, inside: 'Responde <b>P1</b> = Cotización. Pregunta <b>P2</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+        { u: 'lo voy a pensar', a: 'Sin problema. Cuando guste, aquí estaré para seguir con usted.', inside: 'No gasta un intento ni descarta. P2 queda pendiente para cuando vuelva.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+      ] },
+    { id: 5, group: 'limite', verdict: 'design', first: 'Quiero un seguro médico por favor', result: 'Pregunta P1 y después se salta P2', end: ['solicita_informacion'],
+      title: '«Quiero un seguro médico por favor»', summary: 'No lo lleva directo a P3: «seguro médico» existe en cotización y en asesoría, así que primero pregunta P1. Pero ya no le pregunta qué seguro.',
+      turns: [
+        { u: 'Quiero un seguro médico por favor', a: 'Con gusto le ayudo. ' + P1_TEXT,
+          inside: 'No saludó, así que no hay bienvenida. «Seguro Médico» está en <b>P2</b> y en <b>P6</b>: no puede deducir <b>P1</b>. Lo guarda y hace <b>P1</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ask'], ['P2', 'mem', 'Seguro Médico']] },
+        { u: '1', a: P3_TEXT, inside: '«1» con P1 en pantalla = Quiero una cotización. <b>P2</b> ya estaba en la memoria: la salta. Pregunta <b>P3</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ask']] },
+      ] },
+    { id: 6, group: 'directo', verdict: 'ok', first: 'Quiero cotizar un seguro médico para mi familia', result: 'Contesta 3 niveles de una vez; va a P4', end: ['interesado'],
+      title: 'Contesta hasta el nivel 3 en un solo mensaje', summary: 'El mensaje responde P1, P2 y P3, y la primera pregunta que ve es P4.',
+      turns: [
+        { u: 'Quiero cotizar un seguro médico para mi familia', a: 'Con gusto le ayudo. ' + P4_TEXT,
+          inside: '«Cotizar» responde <b>P1</b>. «Seguro médico» responde <b>P2</b>. «Para mi familia» responde <b>P3</b>. Pregunta <b>P4</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'skip', 'Para mi familia'], ['P4', 'ask']] },
+        { u: 'Sí', a: DATA('Seguro Médico'), inside: 'Responde <b>P4</b> = Sí, que lleva a «Puede continuar hacia agendar». Calificado: pide los datos.', labels: ['interesado'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'skip', 'Para mi familia'], ['P4', 'ans', 'Sí']] },
+      ] },
+    { id: 7, group: 'directo', verdict: 'ok', first: 'Quiero cotizar un seguro vehicular de uso particular', result: 'Contesta todo el camino; pide datos', end: ['interesado'],
+      title: 'Contesta todo el camino en un mensaje', summary: 'Las tres preguntas de la rama Vehicular quedan respondidas. No ve ninguna pregunta filtro: pasa directo a los datos.',
+      turns: [
+        { u: 'Quiero cotizar un seguro vehicular de uso particular', a: 'Con gusto le ayudo.\n\n' + DATA('Seguro Vehicular'),
+          inside: '«Cotizar» responde <b>P1</b>, «seguro vehicular» responde <b>P2</b> y «uso particular» responde <b>P5</b>, que lleva a «Puede continuar hacia agendar». Calificado en el primer mensaje.', labels: ['interesado'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Vehicular'], ['P5', 'skip', 'Uso particular']] },
+      ] },
+    { id: 8, group: 'directo', changed: true, verdict: 'ok', first: 'Necesito un seguro para mi familia', result: 'Deduce P1 y P2; pregunta P4', end: ['interesado'],
+      title: 'Nombra algo del nivel 3 sin decir el producto', summary: '«Para mi familia» solo existe en Cotización → Seguro Médico. El asistente deduce P1 y P2, toma P3 y pregunta directo P4. Antes preguntaba P1 y P2.',
+      turns: [
+        { u: 'Necesito un seguro para mi familia', a: 'Con gusto le ayudo. ' + P4_TEXT,
+          inside: '«Para mi familia» es una opción de <b>P3</b>, y a P3 solo se llega por Cotización → Seguro Médico. Deduce <b>P1</b> y <b>P2</b>, toma <b>P3</b> y pregunta <b>P4</b>.', labels: ['solicita_informacion'],
+          trail: [...MED_PATH, ['P3', 'skip', 'Para mi familia'], ['P4', 'ask']] },
+        { u: 'Sí', a: DATA('Seguro Médico'), inside: 'Responde <b>P4</b> = Sí, que lleva a «Puede continuar hacia agendar». Calificado: pide los datos.', labels: ['interesado'],
+          trail: [...MED_PATH, ['P3', 'skip', 'Para mi familia'], ['P4', 'ans', 'Sí']] },
+      ] },
+    { id: 9, group: 'directo', verdict: 'ok', first: 'Quiero una cotización', result: 'Responde P1 y pregunta P2', end: ['interesado'],
+      title: 'Responde solo la Pregunta 1', summary: 'El camino normal. Con «Seguro de Hogar» la rama termina en el nivel 2.',
+      turns: [
+        { u: 'Quiero una cotización', a: 'Con gusto le ayudo. ' + P2_TEXT, inside: 'Responde <b>P1</b>. Pregunta <b>P2</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+        { u: 'Seguro de Hogar', a: DATA('Seguro de Hogar'), inside: '<b>P2</b> = Seguro de Hogar lleva directo a «Puede continuar hacia agendar». Calificado.', labels: ['interesado'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ans', 'Seguro de Hogar']] },
+      ] },
+    { id: 10, group: 'limite', verdict: 'design', first: 'Quiero un seguro de salud', result: 'El sinónimo «salud» cuenta como Seguro Médico', end: ['solicita_informacion'],
+      title: 'Usa un sinónimo que el negocio configuró', summary: '«Salud» está escrito como sinónimo de Seguro Médico en P2 y en P6, así que también cabe en las dos ramas: pregunta P1 y luego se salta P2.',
+      turns: [
+        { u: 'Quiero un seguro de salud', a: 'Con gusto le ayudo. ' + P1_TEXT, inside: '«Salud» = Seguro Médico (sinónimo), que está en <b>P2</b> y en <b>P6</b>: lo guarda y hace <b>P1</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ask'], ['P2', 'mem', 'Seguro Médico']] },
+        { u: 'Quiero una cotización', a: P3_TEXT, inside: 'Responde <b>P1</b> y se salta <b>P2</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ask']] },
+      ] },
+    { id: 11, group: 'directo', verdict: 'ok', first: 'Quiero agendar una reunión', result: 'No abre la agenda: empieza por P1', end: ['solicita_informacion'],
+      title: 'Pide agendar de entrada', summary: 'La agenda nunca se abre antes de terminar el árbol. Le dice que sí le ayuda a agendar y empieza las preguntas.',
+      turns: [
+        { u: 'Quiero agendar una reunión', a: 'Con gusto le ayudo a agendar. ' + P1_TEXT, inside: 'Quiere agendar, pero primero van las preguntas filtro: hace <b>P1</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ask']] },
+      ] },
+    { id: 12, group: 'medio', verdict: 'ok', first: 'Quiero cotizar un seguro médico → «¿Qué cubre?»', result: 'Responde la duda y repite P3', end: ['solicita_informacion'],
+      title: 'Hace una pregunta en medio del árbol', summary: 'Una pregunta no es una respuesta: la contesta con el catálogo y vuelve a la pregunta pendiente, sin gastar intentos.',
+      turns: [
+        { u: 'Quiero cotizar un seguro médico', a: 'Con gusto le ayudo. ' + P3_TEXT, inside: 'Responde <b>P1</b> y <b>P2</b> en un mensaje. Pregunta <b>P3</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ask']] },
+        { u: '¿Qué cubre el seguro médico?', approx: true, a: 'El Seguro Médico cubre consultas, exámenes, hospitalización y emergencias, desde USD 45 al mes. El asesor le explicará el detalle de cada plan.\n\n' + P3_TEXT,
+          inside: 'Es una pregunta: el modelo la responde con la ficha del catálogo y el código vuelve a poner <b>P3</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ask']] },
+        { u: 'Para mí', a: P4_TEXT, inside: 'Responde <b>P3</b>. Pregunta <b>P4</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ans', 'Para mí'], ['P4', 'ask']] },
+      ] },
+    { id: 13, group: 'medio', changed: true, verdict: 'ok', first: '¿Cuánto cuesta el seguro médico?', result: 'Responde y recuerda el producto', end: ['solicita_informacion'],
+      title: 'Empieza preguntando el precio de un producto', summary: 'La pregunta se responde y «seguro médico» queda guardado. Como existe en cotización y en asesoría, pregunta P1; con «cotización», se salta P2. Antes lo olvidaba y le volvía a preguntar qué seguro.',
+      turns: [
+        { u: '¿Cuánto cuesta el seguro médico?', approx: true, a: 'El Seguro Médico está desde USD 45 al mes; el valor final depende de la edad y de cuántas personas incluya.\n\n' + P1_TEXT,
+          inside: 'Es una pregunta: el modelo la responde con el catálogo y el código agrega <b>P1</b>. Guarda «Seguro Médico» aparte, solo para usarlo más abajo.', labels: ['solicita_informacion'], trail: [['P1', 'ask'], ['P2', 'mem', 'Seguro Médico']] },
+        { u: 'Quiero una cotización', a: P3_TEXT, inside: 'Responde <b>P1</b>. <b>P2</b> ya la tenía de la pregunta: la salta. Pregunta <b>P3</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ask']] },
+      ] },
+    { id: 14, group: 'sale', verdict: 'ok', first: 'Quiero hablar con un asesor', result: 'Pasa al equipo de inmediato', end: ['tiene_dudas', 'interesado'],
+      title: 'Pide hablar con una persona', summary: 'Gana sobre todo, en cualquier momento. Como lo pidió él, queda como interesado.',
+      turns: [
+        { u: 'Quiero hablar con un asesor', a: HANDOFF, inside: 'Pide una persona: deriva sin preguntas filtro. Avisa por correo al asesor asignado y al negocio. La conversación no se silencia.', labels: ['tiene_dudas', 'interesado'], trail: [] },
+      ] },
+    { id: 15, group: 'sale', changed: true, verdict: 'ok', first: 'Quiero una asesoría', result: 'Pregunta P6 y pasa al equipo', end: ['tiene_dudas'],
+      title: 'Elige asesoría y luego el seguro', summary: '«Quiero una asesoría» ahora lleva a P6. Cualquier seguro de P6 pasa al equipo. No pidió una persona, así que no queda como interesado.',
+      turns: [
+        { u: 'Quiero una asesoría', a: 'Con gusto le ayudo. ' + P6_TEXT, inside: 'Responde <b>P1</b> = Asesoría. Pregunta <b>P6</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Asesoría'], ['P6', 'ask']] },
+        { u: 'Seguro Médico', a: HANDOFF, inside: '<b>P6</b> = Seguro Médico lleva al equipo. Avisa al asesor.', labels: ['tiene_dudas'], trail: [['P1', 'ans', 'Asesoría'], ['P6', 'ans', 'Seguro Médico']] },
+      ] },
+    { id: 16, group: 'sale', verdict: 'ok', first: 'Quiero cotizar un seguro médico → «Para mi empresa»', result: 'Pasa al equipo en el nivel 3', end: ['tiene_dudas'],
+      title: 'Una rama del nivel 3 que va al equipo', summary: 'Las empresas las atiende una persona: así lo configuró el negocio en P3.',
+      turns: [
+        { u: 'Quiero cotizar un seguro médico', a: 'Con gusto le ayudo. ' + P3_TEXT, inside: 'Responde <b>P1</b> y <b>P2</b>. Pregunta <b>P3</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ask']] },
+        { u: 'Para mi empresa', a: HANDOFF, inside: '<b>P3</b> = Para mi empresa lleva al equipo.', labels: ['tiene_dudas'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ans', 'Para mi empresa']] },
+      ] },
+    { id: 17, group: 'sale', verdict: 'ok', first: 'Quiero cotizar un seguro vehicular → «Uso comercial»', result: 'No ofrece agenda', end: ['desinteresado'],
+      title: 'Elige una opción que no aplica', summary: 'El negocio no asegura vehículos comerciales. El asistente lo dice sin prometer que alguien lo llamará.',
+      turns: [
+        { u: 'Quiero cotizar un seguro vehicular', a: 'Con gusto le ayudo. ' + P5_TEXT, inside: 'Responde <b>P1</b> y <b>P2</b>. Pregunta <b>P5</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Vehicular'], ['P5', 'ask']] },
+        { u: 'Uso comercial', a: 'Gracias por contarnos. Por ahora no tenemos una opción que se ajuste a lo que busca. Si desea explorar otra alternativa, con gusto le ayudo.',
+          inside: '<b>P5</b> = Uso comercial lleva a «No aplica». Si después elige otro producto, puede seguir.', labels: ['desinteresado'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Vehicular'], ['P5', 'ans', 'Uso comercial']] },
+      ] },
+    { id: 18, group: 'sale', verdict: 'ok', first: 'Quiero una cotización → respuestas que no encajan', result: 'Aclara una vez; a la segunda, al equipo', end: ['tiene_dudas'],
+      title: 'Responde algo que no es ninguna opción', summary: 'Repite la pregunta una vez. A la segunda va al destino de «si no responde ninguna opción clara» (aquí, el equipo).',
+      turns: [
+        { u: 'Quiero una cotización', a: 'Con gusto le ayudo. ' + P2_TEXT, inside: 'Responde <b>P1</b>. Pregunta <b>P2</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+        { u: 'no sé, algo barato', a: 'Disculpe, no logré identificar su respuesta. ¿Cuál de estas opciones se acerca más a lo que busca? Puede escribirla con sus palabras o indicar el número.\n\n' + P2_TEXT,
+          inside: 'El código no encuentra opción; consulta al modelo y tampoco está seguro. Primer intento: repite <b>P2</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+        { u: 'lo que sea', a: HANDOFF, inside: 'Segundo intento sin opción clara: va al destino configurado, el equipo.', labels: ['tiene_dudas'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+      ] },
+    { id: 19, group: 'limite', verdict: 'design', first: '2', result: 'Un número no elige nada; pregunta P1', end: ['solicita_informacion'],
+      title: 'Escribe un número sin que haya pregunta', summary: 'Un «2» no puede elegir la opción 2 de una lista que el cliente no vio. Con la pregunta ya en pantalla, los números sí funcionan (escenario 5).',
+      turns: [
+        { u: '2', a: 'Con gusto le ayudo. ' + P1_TEXT, inside: 'No hay pregunta en pantalla: el número no cuenta. Hace <b>P1</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ask']] },
+      ] },
+    { id: 20, group: 'limite', verdict: 'design', first: 'Quiero cotizar un seguro médico para mí, sí ya tengo uno', result: 'Salta P1 y P2; pregunta P3 y P4', end: ['solicita_informacion'],
+      title: 'Un mensaje largo con «para mí» y «sí» en medio', summary: '«Para mí» solo cuenta si el mensaje termina así, y un «sí» nunca se toma de una frase: cualquier oración puede llevar un «sí».',
+      turns: [
+        { u: 'Quiero cotizar un seguro médico para mí, sí ya tengo uno', a: 'Con gusto le ayudo. ' + P3_TEXT,
+          inside: 'Toma <b>P1</b> y <b>P2</b>. «Para mí» no está al final del mensaje y el «sí» está en medio de la frase: pregunta <b>P3</b> y después preguntará <b>P4</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ask']] },
+      ] },
+    { id: 21, group: 'limite', verdict: 'design', first: 'Quiero cotizar un seguro médico y uno vehicular', result: 'Dos productos: pregunta cuál', end: ['solicita_informacion'],
+      title: 'Nombra dos productos a la vez', summary: 'Cada producto tiene su rama. No adivina por cuál empezar: le pregunta P2.',
+      turns: [
+        { u: 'Quiero cotizar un seguro médico y uno vehicular', a: 'Con gusto le ayudo. ' + P2_TEXT, inside: 'Responde <b>P1</b>. En <b>P2</b> coinciden dos opciones: la pregunta.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+      ] },
+    { id: 22, group: 'limite', verdict: 'gap', first: 'No quiero el médico, quiero el vehicular', result: 'La negación borra todo lo dicho', end: ['solicita_informacion'],
+      title: 'Dice lo que no quiere y lo que sí', summary: 'Una negación en el mensaje hace que no se guarde ni se deduzca nada, ni siquiera «vehicular».',
+      note: 'Hueco menor: la negación debería anular solo «el médico» y guardar «vehicular».',
+      turns: [
+        { u: 'No quiero el médico, quiero el vehicular', a: 'Con gusto le ayudo. ' + P1_TEXT, inside: 'Hay un «no» en el mensaje: no guarda ni deduce nada. Hace <b>P1</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ask']] },
+        { u: 'Quiero una cotización', a: P2_TEXT, inside: 'Responde <b>P1</b> y vuelve a preguntar qué seguro (<b>P2</b>).', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+      ] },
+    { id: 23, group: 'directo', changed: true, verdict: 'ok', first: 'Quiero un seguro → «Para mi familia»', result: 'Salta de P1 a P4', end: ['solicita_informacion'],
+      title: 'Contesta con algo de más abajo cuando le preguntan P1', summary: 'Con P1 en pantalla responde «Para mi familia». No es una opción de P1, pero un solo camino lleva ahí: el asistente salta directo a P4.',
+      turns: [
+        { u: 'Quiero un seguro', a: 'Con gusto le ayudo. ' + P1_TEXT, inside: 'No dijo qué seguro ni para qué: hace <b>P1</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ask']] },
+        { u: 'Para mi familia', a: P4_TEXT, inside: '«Para mi familia» no es una opción de <b>P1</b>. Solo Cotización → Seguro Médico lleva a esa opción: deduce <b>P1</b> y <b>P2</b>, toma <b>P3</b> y pregunta <b>P4</b>.', labels: ['solicita_informacion'],
+          trail: [...MED_PATH, ['P3', 'skip', 'Para mi familia'], ['P4', 'ask']] },
+      ] },
+    { id: 24, group: 'medio', changed: true, verdict: 'ok', first: '¿El seguro para mi familia cubre emergencias?', result: 'Responde y queda en P4', end: ['interesado'],
+      title: 'Pregunta algo que solo encaja en una rama', summary: 'Una pregunta no es una respuesta, pero sí dice dónde está el cliente. Responde y lo deja directo en P4.',
+      turns: [
+        { u: '¿El seguro para mi familia cubre emergencias?', approx: true, a: MED_ANSWER + '\n\n' + P4_TEXT,
+          inside: 'Es una pregunta: el modelo la responde con el catálogo. «Para mi familia» solo se alcanza por Cotización → Seguro Médico: el código deduce <b>P1</b> y <b>P2</b>, toma <b>P3</b> y agrega <b>P4</b>.', labels: ['solicita_informacion'],
+          trail: [...MED_PATH, ['P3', 'skip', 'Para mi familia'], ['P4', 'ask']] },
+        { u: 'No', a: DATA('Seguro Médico'), inside: 'Responde <b>P4</b> = No, que lleva a «Puede continuar hacia agendar». Calificado: pide los datos.', labels: ['interesado'],
+          trail: [...MED_PATH, ['P3', 'skip', 'Para mi familia'], ['P4', 'ans', 'No']] },
+      ] },
+    { id: 25, group: 'medio', changed: true, verdict: 'ok', first: 'Quiero cotizar un seguro médico → «Mejor quiero una asesoría»', result: 'Cambia de rama y lleva el producto', end: ['tiene_dudas'],
+      title: 'Cambia de idea a mitad del árbol', summary: 'Iba por cotización y cambia a asesoría. El asistente cambia de rama y usa el «seguro médico» que ya había dicho: no se lo vuelve a preguntar en P6.',
+      turns: [
+        { u: 'Quiero cotizar un seguro médico', a: 'Con gusto le ayudo. ' + P3_TEXT, inside: 'Responde <b>P1</b> y <b>P2</b>. Pregunta <b>P3</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'ask']] },
+        { u: 'Mejor quiero una asesoría', a: HANDOFF, inside: '«Mejor» más el nombre de otra opción de <b>P1</b>: cambia a Asesoría. <b>P6</b> = Seguro Médico ya lo había dicho, y lleva al equipo.', labels: ['tiene_dudas'],
+          trail: [['P1', 'ans', 'Asesoría'], ['P6', 'skip', 'Seguro Médico']] },
+      ] },
+    { id: 26, group: 'limite', changed: true, verdict: 'design', first: '¿El seguro médico para mi familia cubre emergencias?', result: 'Pregunta P1; con «cotización», salta a P4', end: ['solicita_informacion'],
+      title: 'Una parte del mensaje cabe en dos ramas', summary: '«Para mi familia» solo encaja en cotización, pero «seguro médico» también podría ser una asesoría. Ante la duda pregunta P1, y no olvida nada de lo que dijo.',
+      turns: [
+        { u: '¿El seguro médico para mi familia cubre emergencias?', approx: true, a: MED_ANSWER + '\n\n' + P1_TEXT,
+          inside: 'El modelo responde con el catálogo. «Seguro Médico» está en <b>P2</b> y en <b>P6</b>: el código no deduce <b>P1</b> y la agrega. Guarda «Seguro Médico» y «Para mi familia».', labels: ['solicita_informacion'],
+          trail: [['P1', 'ask'], ['P2', 'mem', 'Seguro Médico'], ['P3', 'mem', 'Para mi familia']] },
+        { u: 'Quiero una cotización', a: P4_TEXT, inside: 'Responde <b>P1</b>. <b>P2</b> y <b>P3</b> ya las tenía: las salta. Pregunta <b>P4</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'skip', 'Seguro Médico'], ['P3', 'skip', 'Para mi familia'], ['P4', 'ask']] },
+      ] },
+    { id: 27, group: 'medio', changed: true, verdict: 'ok', first: 'Quiero una cotización → pregunta por el seguro de salud', result: 'Responde y repite P2; «Para mí» salta a P4', end: ['solicita_informacion'],
+      title: 'Pregunta por una opción que está en pantalla', summary: 'Preguntar qué cubre una opción no es elegirla: responde y repite P2. Después, «Para mí» solo encaja en Seguro Médico y salta a P4.',
+      turns: [
+        { u: 'Quiero una cotización', a: 'Con gusto le ayudo. ' + P2_TEXT, inside: 'Responde <b>P1</b>. Pregunta <b>P2</b>.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+        { u: '¿El seguro de salud cubre emergencias?', approx: true, a: MED_ANSWER + '\n\n' + P2_TEXT,
+          inside: 'Pregunta por una opción de <b>P2</b>, la pregunta en pantalla: la responde y repite <b>P2</b> sin elegir por el cliente.', labels: ['solicita_informacion'], trail: [['P1', 'ans', 'Cotización'], ['P2', 'ask']] },
+        { u: 'Para mí', a: P4_TEXT, inside: '«Para mí» no es una opción de <b>P2</b>. Solo Seguro Médico lleva a esa opción: deduce <b>P2</b>, toma <b>P3</b> y pregunta <b>P4</b>.', labels: ['solicita_informacion'],
+          trail: [['P1', 'ans', 'Cotización'], ['P2', 'inf', 'Seguro Médico'], ['P3', 'skip', 'Para mí'], ['P4', 'ask']] },
+      ] },
+  ];
+
+  const GROUP_NAME = { saludo: 'Empieza saludando', directo: 'Va directo a algo del árbol', medio: 'Pregunta en medio', sale: 'Sale del árbol', limite: 'Lo que no se adelanta' };
+  const VERDICT = { ok: ['v-ok', 'Funciona bien'], design: ['v-design', 'A propósito'], gap: ['v-gap', 'Hueco a mejorar'] };
+  const TRAIL = { ans: ['ans', 'respondida', ' ✓'], skip: ['skip', 'saltada: ya lo había dicho', ' ⤳'], inf: ['inf', 'deducida: un solo camino lleva ahí', ' ⇡'], ask: ['ask', 'preguntando ahora', ' ?'], mem: ['mem', 'guardada para cuando llegue', ' 💾'] };
+
+  const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; };
+  const chip = (label) => el('span', 'chip l-' + label, label);
+  const verdictBadge = (v) => el('span', 'verdict ' + VERDICT[v][0], VERDICT[v][1]);
+
+  const trailRow = (trail) => {
+    const row = el('div', 'tracker');
+    row.append(el('span', 'tl', 'Árbol:'));
+    trail.forEach(([q, state, value], index) => {
+      if (index) row.append(el('span', 'arrow', '›'));
+      const [cls, word, mark] = TRAIL[state];
+      const pill = el('span', 'tq ' + cls, q + (value ? ' · ' + value : '') + mark);
+      pill.title = Q[q] + ': ' + word;
+      row.append(pill);
+    });
+    return row;
+  };
+
+  const index = document.getElementById('index-body');
+  const host = document.getElementById('scenarios');
+  S.forEach((s) => {
+    const tr = el('tr'); tr.dataset.group = s.group; tr.dataset.changed = String(Boolean(s.changed));
+    const link = el('a', null, s.first); link.href = '#s' + s.id;
+    const firstCell = el('td'); firstCell.append(link);
+    const endCell = el('td'); const endChips = el('div', 'chips'); s.end.forEach((l) => endChips.append(chip(l))); endCell.append(endChips);
+    const vCell = el('td'); const vBox = el('div', 'scn-badges'); vBox.append(verdictBadge(s.verdict)); if (s.changed) vBox.append(el('span', 'verdict v-new', 'Nuevo')); vCell.append(vBox);
+    tr.append(el('td', null, String(s.id)), firstCell, el('td', null, s.result), endCell, vCell);
+    index.append(tr);
+
+    const card = el('article', 'scn'); card.id = 's' + s.id; card.dataset.group = s.group; card.dataset.changed = String(Boolean(s.changed));
+    const head = el('div', 'scn-head');
+    const titleBox = el('div', 'scn-title');
+    titleBox.append(el('span', 'scn-num', 'Escenario ' + s.id + ' · ' + GROUP_NAME[s.group]), el('h3', null, s.title), el('p', 'summary', s.summary));
+    const badges = el('div', 'scn-badges'); badges.append(verdictBadge(s.verdict)); if (s.changed) badges.append(el('span', 'verdict v-new', 'Cambió el 10 de diciembre'));
+    head.append(titleBox, badges);
+    card.append(head);
+    if (s.note) card.append(el('div', 'note ' + (s.verdict === 'gap' ? 'gap' : 'design'), s.note));
+
+    const chat = el('div', 'chat');
+    s.turns.forEach((t) => {
+      const user = el('div', 'msg user');
+      user.append(el('span', 'who', 'Cliente'), el('div', 'bubble', t.u));
+      chat.append(user);
+      const bot = el('div', 'msg bot');
+      bot.append(el('span', 'who', 'Asistente'));
+      if (t.approx) bot.append(el('span', 'approx-tag', 'Texto aproximado: lo redacta el modelo'));
+      bot.append(el('div', 'bubble' + (t.approx ? ' approx' : ''), t.a));
+      const inside = el('div', 'inside');
+      const p = el('p'); p.innerHTML = '<b>Por dentro:</b> ' + t.inside; inside.append(p);
+      const chips = el('div', 'chips'); chips.append(el('span', null, 'Etiqueta:')); t.labels.forEach((l) => chips.append(chip(l))); inside.append(chips);
+      if (t.trail && t.trail.length) inside.append(trailRow(t.trail));
+      bot.append(inside);
+      chat.append(bot);
+    });
+    card.append(chat);
+    host.append(card);
+  });
+
+  const buttons = Array.from(document.querySelectorAll('.filter'));
+  const apply = (group) => {
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === group)));
+    document.querySelectorAll('#scenarios .scn, #index-body tr').forEach((node) => {
+      node.hidden = group === 'nuevo' ? node.dataset.changed !== 'true' : group !== 'all' && node.dataset.group !== group;
+    });
+  };
+  buttons.forEach((b) => b.addEventListener('click', () => apply(b.dataset.group)));
+}
+</script>
+</body>
+</html>

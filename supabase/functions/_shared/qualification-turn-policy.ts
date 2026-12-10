@@ -118,7 +118,11 @@ export const interpretQualifyingMessage = async ({ tree, state, message, advance
     if (state && isOptionIndexAnswer(message)) return { text: message, intent: "answer", selectedOptionKeys: [] };
     // After the options, because a time can be an answer: «mañana» picks «Por la mañana» if it exists.
     if (kind === "objection") return { text: message, intent: "information" };
-    if (kind === "data_ahead") return { text: message, intent: "answer", notAnAnswer: kind };
+    // An option of the business always wins over looking like a name: «Papel Comercial» is two capitalised
+    // words, but it is what the visitor wants further down (Metrovalores, GO_STRAIGHT_TO_BRANCH_2026_12_10).
+    if (kind === "data_ahead" && !(state && namesLaterOption(tree, question.nodeKey, message))) {
+        return { text: message, intent: "answer", notAnAnswer: kind };
+    }
     // Repeating what they already chose is not a wrong answer to this question.
     if (state && repeatsChosenOption(tree, state, message)) return { text: message, intent: "answer", notAnAnswer: "acknowledgement" };
     // 2) A concrete question about the catalogue keeps the active node, and so does «tengo dudas sobre el
@@ -320,6 +324,8 @@ export interface RouteChangePlan {
     label: string;
     decision: QualifyingDecision;
     turn: QualifyingTurn;
+    /** The answer was inferred from something further down, not named (GO_STRAIGHT_TO_BRANCH_2026_12_10). */
+    inferred?: boolean;
 }
 
 /**
@@ -344,8 +350,10 @@ const clauseRouteChange = (tree: QualifyingTree, state: QualifyingRuntimeState, 
     for (const clause of message.split(CLAUSE_BREAK)) {
         const change = resolveRouteChange(tree, state, clause);
         if (!change) continue;
-        const turn: QualifyingTurn = { text: clause.trim(), intent: "answer", selectedOptionKeys: [change.optionKey], source: "code" };
-        return { label: change.label, decision: advanceQualifyingTurn(tree, change.state, turn), turn };
+        const turn: QualifyingTurn = { text: clause.trim(), intent: "answer", selectedOptionKeys: [change.optionKey],
+            source: change.inferred ? "inferred" : "code" };
+        return { label: change.label, decision: advanceQualifyingTurn(tree, change.state, turn), turn,
+            ...(change.inferred ? { inferred: true } : {}) };
     }
     return null;
 };
@@ -366,8 +374,12 @@ export const planRouteChange = ({ tree, state, message }: {
         || classifyGlobalConversationIntent(message) === "human_request") return null;
     const question = state.status === "active" ? tree.questions.find((item) => item.nodeKey === state.nodeKey) : null;
     const freeText = question?.answerKind === "free_text";
-    if (question && !freeText && matchQualifyingOptionKeys(question, message).length) return null;
     const folded = foldText(message);
     if (!CHANGES_MIND.test(folded) && (freeText || !WANTS_SOMETHING.test(folded))) return null;
-    return clauseRouteChange(tree, state, message);
+    const change = clauseRouteChange(tree, state, message);
+    // The question on screen keeps an answer that fits it, unless the visitor names in full another answer they
+    // already gave: «mejor quiero vender acciones» while buying changes to Vender even though «Acciones» is also an
+    // option here (Metrovalores, GO_STRAIGHT_TO_BRANCH_2026_12_10). An inferred change never beats a direct answer.
+    if (question && !freeText && matchQualifyingOptionKeys(question, message).length && (!change || change.inferred)) return null;
+    return change;
 };

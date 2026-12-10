@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.7 |
-| **Fecha** | 2026-11-18 |
+| **Versión** | 1.8 |
+| **Fecha** | 2026-12-10 (1.8: los sinónimos también llevan directo a la rama, §5.4.3) |
 | **Estado** | Cambios de recorrido y UX implementados en el repositorio; requieren migración, despliegue y republicación de prompts para entrar en producción. |
 | **Alcance** | Onboarding, Ajustes → Asistente de Ventas, compilador de prompt, los dos workflows de n8n |
 
@@ -495,6 +495,30 @@ funcionar cuando se publica la versión**.
 - `tests/conversation/matrix.test.mjs`: sigue prohibiendo que una palabra cotidiana («carro»)
   elija algo en general, salvo el alias que declaró el negocio.
 - `tests/features/runtimeRulesSummary.test.mjs`: el resumen y su uso en el diff.
+
+### 5.4.3 Ir directo a la rama, y por qué los sinónimos importan más (2026-12-10)
+
+**El motor ya no empieza siempre por la Pregunta 1.** Si el cliente nombra una opción de más abajo y un solo
+camino lleva hasta ella, deduce las respuestas de arriba y sigue desde ahí. La regla completa, los límites y los
+ejemplos están en el [manual del asistente](../qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §4 y en el
+[mapa de la conversación](../qualification/MAPA_DE_LA_CONVERSACION.md) («Ir directo a la rama»).
+
+**Lo que significa para quien arma el árbol:**
+
+- **Un sinónimo funciona igual que el nombre para deducir.** Con «invertir» como sinónimo de «Comprar», «quiero
+  invertir en acciones» ya no es ambiguo: Acciones existe comprando y vendiendo, pero «invertir» elige Comprar.
+- **Una opción con el mismo nombre en dos ramas obliga a preguntar.** Es correcto, porque no se puede saber cuál
+  quiere el cliente. Si el negocio sabe que una palabra solo se usa en una rama, la pone como sinónimo solo en esa
+  rama.
+- **Las opciones de pregunta de varias opciones o de texto libre no se deducen**: el motor se detiene y las
+  pregunta.
+
+**Caso de Metrovalores** (árbol real, `tests/conversation/fixtures/real/metrovalores-casa-de-valores.json`):
+Comprar y Vender tienen casi los mismos instrumentos. «Papel Comercial» solo existe comprando (vendiendo es
+«Papel Comercial - Mercado secundario»), así que «quiero invertir en papel comercial» va directo al monto. «Acciones»,
+«Notas de crédito» y los bonos están en las dos ramas, así que preguntan «¿comprar o vender?» y luego bajan solos.
+Sinónimos que el dueño aprobó: «invertir» en Comprar y «bono del estado» en Bonos de Jubilados, en las dos ramas.
+Resultado de la prueba en vivo: `docs/qa/REPORTE_QA_SALTO_DIRECTO_A_LA_RAMA_METROVALORES_2026-12-10.md`.
 
 ### 5.5 Correcciones del prompt pendientes de prueba conversacional (2026-10-08)
 

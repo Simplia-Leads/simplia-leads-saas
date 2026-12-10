@@ -6,7 +6,7 @@ import test from 'node:test';
 import createJiti from 'jiti';
 import { FLOWS, answerStyles, createConversation, enumerateRoutes, expectedStatus, loadFixtures, models } from './simulator.mjs';
 
-const { canReachBooking, matchMentionedOptionKey } = createJiti(import.meta.url)('../../supabase/functions/_shared/qualifying-runtime.ts');
+const { canReachBooking, inferOptionToward, matchMentionedOptionKey } = createJiti(import.meta.url)('../../supabase/functions/_shared/qualifying-runtime.ts');
 const fixtures = loadFixtures();
 const withTree = fixtures.filter((fixture) => fixture.tree.config.enabled && fixture.tree.questions.length);
 const FREE_ANSWER = 'Una respuesta libre de prueba';
@@ -267,7 +267,7 @@ for (const flow of FLOWS) {
             }
         });
 
-        optionRootTest(`${name}: nombrar una opción posterior no gasta intentos ni elige por el cliente`, async () => {
+        optionRootTest(`${name}: nombrar una opción posterior va a su rama si solo una lleva ahí; si no, pregunta sin gastar intentos`, async () => {
             const later = routes.flatMap((route) => route.steps.slice(1))
                 .find((step) => step.answer && matchMentionedOptionKey(step.node, step.answer.label) === step.answer.optionKey
                     && matchMentionedOptionKey(root, step.answer.label) === null);
@@ -275,10 +275,20 @@ for (const flow of FLOWS) {
             const conversation = createConversation({ fixture, flow, model: models.adversarial('first') });
             await conversation.send(START);
             const after = await conversation.send(later.answer.label);
-            assert.equal(after.nodeKey, root.nodeKey);
-            assert.equal(after.noted, true);
-            assert.deepEqual(after.path, []);
-            assert.equal(conversation.request.state.attempts, 0);
+            // GO_STRAIGHT_TO_BRANCH_2026_12_10: lo que solo una rama tiene lleva directo a esa rama; lo que está en dos
+            // se pregunta, sin gastar intentos y sin elegir por el cliente. Nunca lo decide el modelo.
+            const branch = inferOptionToward(fixture.tree, root, later.answer.label);
+            if (branch) {
+                assert.equal(after.path[0]?.nodeKey, root.nodeKey);
+                assert.deepEqual(after.path[0]?.optionKeys, [branch.optionKey]);
+                assert.equal(after.path[0]?.source, 'inferred');
+            } else {
+                assert.equal(after.nodeKey, root.nodeKey);
+                assert.equal(after.noted, true);
+                assert.deepEqual(after.path, []);
+            }
+            assert.equal(conversation.request.state?.attempts ?? 0, 0);
+            assert(!after.path.some((step) => step.source === 'model'), 'el modelo nunca elige una pregunta no vista');
         });
 
         optionRootTest(`${name}: una negación no se guarda como lo que el cliente quiere`, async () => {

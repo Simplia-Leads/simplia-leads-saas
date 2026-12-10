@@ -354,6 +354,26 @@ Reglas que costó aprender:
 - **Cambiar la clave del bot y el Wait deja al negocio en modo prueba.** Hacerlo siempre desde un solo proceso con `trap` que restaure (claves originales desde un respaldo, `node scripts/n8n_set_wait_seconds.mjs --produccion --apply`) y comprobar al final que ninguna clave es la de QA.
 - **Que el asistente diga «registrada» no prueba nada**: comprobar siempre que hay fila en `scheduled_appointments`. Así se encontró que las reuniones sin correo conectado no se guardaban.
 
+### Modo silencioso: obligatorio en un negocio real (2026-12-10)
+
+Pedido del dueño: una prueba en un cliente real no le avisa nada al negocio, como si nadie hubiera probado ahí. Una suite con `silentTest: true` (hoy `metrovalores` y `metrovalores_sinonimos`) **no arranca sin `--bandeja-temporal`**. Las capas:
+
+1. **Bandeja web temporal sin agentes** (`--bandeja-temporal`). El arnés la crea en el Chatwoot del negocio («Pruebas Simplia (temporal)»), le quita todos los miembros y comprueba que quedó vacía antes de escribir. Chatwoot solo avisa y asigna a los agentes de la bandeja. No se registra en `organization_channels`.
+2. **Marca de prueba en cada contacto.** Antes del primer mensaje, el arnés pone `simplia_prueba = silenciosa` por la API del widget y la comprueba por la API de administración; si no quedó, aborta toda la corrida sin enviar nada. Después del primer turno comprueba que la marca llegó a `cw.conversations_current_v2`, que es lo que lee el freno.
+3. **Freno en el servidor** (`supabase/functions/_shared/silent-test-conversation.ts`):
+   - `qualification-handoff-dispatcher` no manda correo ni asigna asesor, en derivaciones y en avisos al equipo. La fila queda con el estado `test_silenced` (migración `20261208200000`).
+   - `record_assistant_incident` no crea el aviso en la app ni el correo.
+   - Si la lectura falla, la conversación se trata como real: un aviso de más es mejor que uno de menos.
+4. **Guiones que no terminan una rama**, comprobados antes en el simulador, con `stopOnEffect` y `expectNode` (la pregunta en la que debe quedar el motor).
+
+**Al terminar** (`--limpiar`): espera 90 s para que pase el despachador, guarda la evidencia de silencio en el informe (filas de `qualification_handoff_notifications`, `lead_team_notices`, `assistant_incidents` y `lead_assignments` de esas conversaciones: solo vale `test_silenced`), borra los contactos de prueba (con sus conversaciones) y la bandeja temporal.
+
+**Antes de la corrida, sin mensajes ni modelo:** `--solo-preflight --bandeja-temporal --limpiar` crea la bandeja y un contacto marcado, comprueba la marca y lo borra todo.
+
+**Lo que no se puede esconder:** mientras dura la corrida, un administrador del negocio que abra Chatwoot o la app puede ver la bandeja temporal y sus conversaciones, y el Dashboard las cuenta. Desaparecen al borrarlas; la reconciliación las retira en unos 10 minutos. Quedan filas de prueba en `qualification_requests`/`qualification_turns`, sin cobro: sus ids van en el informe.
+
+La clave del bot sigue siendo la de QA durante la corrida, con el cambio en Vault hecho por el dueño.
+
 ## Ver también
 
 - `N8N_WORKFLOW.md` §22-§36 — los defectos que encontró y cómo se arreglaron.

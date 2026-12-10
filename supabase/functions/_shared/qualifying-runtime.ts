@@ -27,6 +27,12 @@ export interface QualifyingRuntimeState {
      * newest first. Reused when the flow gets there, so nothing is asked twice.
      */
     mentions?: string[];
+    /**
+     * What the visitor ASKED about («¿cuánto cuesta el papel comercial?»), newest first (2026-12-10). A question
+     * is not a choice: these only help to place the visitor on a branch and to take options that lead further
+     * down, never an exit (booking, team, not applicable).
+     */
+    questionMentions?: string[];
     /** Why the request is handed off. Requests handed off before 2026-11-04 have none. */
     handoffReason?: QualifyingHandoffReason;
     /** Question that was active when the handoff happened. */
@@ -56,8 +62,11 @@ export interface QualifyingRuntimeState {
  * «asked for a person», so it never bills as SQL (handoffAskedForPerson, HANDOFF_SQL_2026_10_19).
  */
 export type QualifyingHandoffReason = "human_request" | "configured_option" | "no_match" | "model_promised";
-/** Who decided a step: the deterministic matcher, a carried mention, or the model. */
-export type QualifyingStepSource = "code" | "mention" | "model";
+/**
+ * Who decided a step: the deterministic matcher, a carried mention, the model, or `inferred` (2026-12-10): the
+ * only option of that question that leads to something the visitor named further down the tree.
+ */
+export type QualifyingStepSource = "code" | "mention" | "model" | "inferred";
 
 export interface QualifyingPathStep {
     nodeKey: string;
@@ -188,7 +197,8 @@ const INDEX_FILLERS = new Set(["la", "el", "lo", "las", "los", "opcion", "opcion
 const GENERIC_TOKENS = new Set(["seguro", "seguros", "de", "del", "la", "el", "lo", "los", "las", "un", "una",
     "unos", "unas", "para", "por", "mi", "mis", "me", "quiero", "quisiera", "necesito", "busco", "buscando",
     "buscar", "estoy", "interesa",
-    "interesado", "interesada", "sobre", "con", "en", "y", "o", "opcion", "que", "es", "al", "tipo", "plan",
+    // «opciones» elegía «Acciones» por error de escritura (Metrovalores, 2026-12-10): es una palabra genérica.
+    "interesado", "interesada", "sobre", "con", "en", "y", "o", "opcion", "opciones", "que", "es", "al", "tipo", "plan",
     "planes", "servicio", "servicios", "producto", "productos", "algo", "info", "informacion", "porfa", "favor"]);
 const NEGATIONS = new Set(["no", "ninguno", "ninguna", "nada", "tampoco"]);
 /** A catch-all option ("Otro seguro") is only ever chosen on purpose, never carried over. */
@@ -408,6 +418,57 @@ export const namesOptionOnRoute = (tree: QualifyingTree, nodeKey: string, text: 
     return Boolean(question && matchMentionedOptionKey(question, text) !== null) || namesLaterOption(tree, nodeKey, text);
 };
 
+// ---------------------------------------------------------------------------
+// GO_STRAIGHT_TO_BRANCH_2026_12_10 (owner's decision, from Metrovalores): what the visitor names deep in the tree
+// takes them straight to that branch. «Quiero invertir en papel comercial» answers «¿comprar o vender?» by itself,
+// because Papel Comercial only exists under Comprar. The rule: infer only what every reading of the visitor agrees
+// on. «Acciones» lives under Comprar AND under Vender, so that question is asked (and «acciones» is kept for later).
+// Until 2026-12-10 the engine never inferred upwards, so a question could not be answered and billed without the
+// visitor saying it; with SQL v2 (2026-12-08) billing is the booking the assistant makes, not «interesado».
+// ---------------------------------------------------------------------------
+
+/** Whether a question reachable from `startKey` (included), without going back through `fromKey`, has an option `text` names. */
+const namesOptionFrom = (tree: QualifyingTree, startKey: string, fromKey: string, text: string): boolean => {
+    const seen = new Set([fromKey, startKey]);
+    const queue = [startKey];
+    while (queue.length) {
+        const question = findQuestion(tree, queue.shift() ?? null);
+        if (!question) continue;
+        if (matchMentionedOptionKey(question, text) !== null) return true;
+        for (const key of successorKeys(question)) {
+            if (seen.has(key)) continue;
+            seen.add(key);
+            queue.push(key);
+        }
+    }
+    return false;
+};
+
+/**
+ * The only option of this question that leads further down to something `text` names. Null when none does, or
+ * when two or more do: then the visitor has to choose. Only single-choice questions and only options that go on to
+ * another question: a free-text value or one of several choices is never guessed, and an exit is never inferred.
+ */
+export const inferOptionToward = (
+    tree: QualifyingTree,
+    question: QualifyingQuestion,
+    text: string,
+): QualifyingOption | null => {
+    if (question.answerKind !== "single_choice" || !text.trim()) return null;
+    const leading = orderedOptions(question).filter((option) => option.outcome === "continue" && option.nextQuestionKey
+        && namesOptionFrom(tree, option.nextQuestionKey, question.nodeKey, text));
+    return leading.length === 1 ? leading[0] : null;
+};
+
+/** The first of these texts (newest first) that points to exactly one option of the question. */
+const inferFromTexts = (tree: QualifyingTree, question: QualifyingQuestion, texts: string[]): QualifyingOption | null => {
+    for (const text of texts) {
+        const option = inferOptionToward(tree, question, text);
+        if (option) return option;
+    }
+    return null;
+};
+
 /** The message repeats an option the visitor already chose: «quiero cotizar» after choosing to quote. */
 export const repeatsChosenOption = (tree: QualifyingTree, state: QualifyingRuntimeState, text: string): boolean =>
     (state.path ?? []).some((step) => {
@@ -535,7 +596,9 @@ const stepQualifyingTurn = (
     }
     const question = findQuestion(tree, current.nodeKey);
     if (!question) return terminal(current, tree, "handoff", "no_match");
-    if (turn.intent === "information") return decision("answer_catalog", current, tree);
+    // A question about something further down («¿cuánto cuesta el papel comercial?») places the visitor on its
+    // branch, without choosing an option of the question on screen for them (GO_STRAIGHT_TO_BRANCH_2026_12_10).
+    if (turn.intent === "information") return { ...positionForQuestion(tree, current, turn.text), action: "answer_catalog" };
     if (turn.notAnAnswer) return { ...decision("clarify", current, tree), messageKind: turn.notAnAnswer };
     const source = turn.source ?? "code";
 
@@ -559,6 +622,16 @@ const stepQualifyingTurn = (
     }
 
     const options = selectedOptions(question, turn);
+    // Naming something that only one option of this question leads to answers it: «papel comercial» in front
+    // of «¿comprar o vender?» is Comprar (GO_STRAIGHT_TO_BRANCH_2026_12_10). The next steps take the rest.
+    const inferred = !options.length ? inferOptionToward(tree, question, turn.text) : null;
+    if (inferred) {
+        const nextState = recordStep(capture(current, [inferred]), {
+            nodeKey: question.nodeKey, exit: "option", optionKeys: [inferred.optionKey], source: "inferred",
+        });
+        const result = transition(tree, nextState, inferred.outcome, inferred.nextQuestionKey);
+        return { ...result, selectedOptionKeys: [inferred.optionKey] };
+    }
     if (!options.length) {
         // Naming what comes later ("seguro médico" before saying what they want to do) is not a wrong
         // answer: it is kept and the question asked again, once per phrase. Asking to book never is,
@@ -619,13 +692,22 @@ export const advanceQualifyingTurn = (
     for (let hops = 0; hops < tree.questions.length && result.action === "ask" && result.state; hops += 1) {
         const question = findQuestion(tree, result.state.nodeKey);
         if (!question) break;
-        const said = [turn.text, ...(result.state.mentions ?? [])]
+        const mentions = [turn.text, ...(result.state.mentions ?? [])];
+        const asked = result.state.questionMentions ?? [];
+        const said = mentions
             .map((text) => ({ text, optionKey: matchMentionedOptionKey(question, text) }))
-            .find((entry) => entry.optionKey);
-        if (!said?.optionKey) break;
-        result = stepQualifyingTurn(tree, result.state, {
-            text: said.text, intent: "answer", selectedOptionKeys: [said.optionKey], source: "mention",
-        });
+            .find((entry) => entry.optionKey)
+            // What they only asked about takes an option that goes on, never an exit (GO_STRAIGHT_TO_BRANCH_2026_12_10).
+            ?? asked.map((text) => ({ text, optionKey: matchMentionedOptionKey(question, text) }))
+                .find((entry) => entry.optionKey && question.options.some((option) =>
+                    option.optionKey === entry.optionKey && option.outcome === "continue"));
+        // Nothing of this question was named, but something further down only one of its options leads to.
+        const inferred = said?.optionKey ? null : inferFromTexts(tree, question, [...mentions, ...asked]);
+        const next: QualifyingTurn | null = said?.optionKey
+            ? { text: said.text, intent: "answer", selectedOptionKeys: [said.optionKey], source: "mention" }
+            : inferred ? { text: turn.text, intent: "answer", selectedOptionKeys: [inferred.optionKey], source: "inferred" } : null;
+        if (!next) break;
+        result = stepQualifyingTurn(tree, result.state, next);
         keys.push(...result.selectedOptionKeys);
     }
     if (result.action === "ask" && result.state?.nodeKey && turn.text.trim()
@@ -633,6 +715,56 @@ export const advanceQualifyingTurn = (
         result = { ...result, state: { ...result.state, mentions: remember(result.state.mentions, turn.text) } };
     }
     return { ...result, selectedOptionKeys: keys };
+};
+
+/**
+ * Where a QUESTION from the visitor («¿cuál es la rentabilidad del papel comercial?») leaves them in the tree
+ * (GO_STRAIGHT_TO_BRANCH_2026_12_10). The question is answered by the model; the engine only places them on the
+ * branch it is about. Asking what something is never chooses it: the question on screen (or the first one, on a
+ * first message) is only passed by inference, the ones below by naming an option that goes on, and an exit is
+ * never taken. What it could not place yet stays in `questionMentions` for the visitor's next answer.
+ * Returns `ask` with the question to show, `bypass` when the business has no filter questions.
+ */
+export const positionForQuestion = (
+    tree: QualifyingTree,
+    current: QualifyingRuntimeState | null,
+    text: string,
+): QualifyingDecision => {
+    if (!current && (!tree.config.enabled || !tree.questions.length)) return decision("bypass", null, tree);
+    const root = tree.questions.find((question) => question.isRoot);
+    if (!current && !root) return decision("handoff", null, tree);
+    let state: QualifyingRuntimeState = current ?? {
+        status: "active", nodeKey: root?.nodeKey ?? null, attempts: 0, pendingOptionKeys: [], captures: {},
+    };
+    if (state.status !== "active") return decision("ask", state, tree);
+    const startKey = state.nodeKey;
+    const texts = [text, ...(state.questionMentions ?? [])].filter((item) => item.trim());
+    const keys: string[] = [];
+    for (let hops = 0; hops < tree.questions.length; hops += 1) {
+        const question = findQuestion(tree, state.nodeKey);
+        if (!question) break;
+        const named = question.nodeKey === startKey ? null : texts
+            .map((item) => matchMentionedOptionKey(question, item))
+            .map((key) => question.options.find((option) => option.optionKey === key) ?? null)
+            .find((option) => option) ?? null;
+        const option = named ?? inferFromTexts(tree, question, texts);
+        if (!option || option.outcome !== "continue" || !option.nextQuestionKey) break;
+        const next = findQuestion(tree, option.nextQuestionKey);
+        if (!next) break;
+        state = {
+            ...recordStep(capture(state, [option]), {
+                nodeKey: question.nodeKey, exit: "option", optionKeys: [option.optionKey],
+                source: named ? "mention" : "inferred",
+            }),
+            nodeKey: next.nodeKey, attempts: 0, pendingOptionKeys: [],
+        };
+        keys.push(option.optionKey);
+    }
+    // Only what lies further down is kept: asking what an option on screen means must never choose it later.
+    if (text.trim() && state.nodeKey && namesLaterOption(tree, state.nodeKey, text)) {
+        state = { ...state, questionMentions: rememberMention(state.questionMentions, text) };
+    }
+    return { ...decision("ask", state, tree), selectedOptionKeys: keys };
 };
 
 const leadsToBooking = (
@@ -738,6 +870,11 @@ export interface QualifyingRouteChange {
     label: string;
     /** State to answer from: the changed question is active again and the abandoned branch is gone. */
     state: QualifyingRuntimeState;
+    /**
+     * The visitor did not name this option: they named something further down that only this option leads to
+     * («mejor quiero obligaciones del mercado secundario» while buying). GO_STRAIGHT_TO_BRANCH_2026_12_10.
+     */
+    inferred?: boolean;
 }
 
 /**
@@ -755,11 +892,7 @@ export const resolveRouteChange = (
     const path = state?.path ?? [];
     const routeChanges = state?.routeChanges ?? 0;
     if (routeChanges >= MAX_ROUTE_CHANGES) return null;
-    for (const [index, step] of path.entries()) {
-        const question = findQuestion(tree, step.nodeKey);
-        if (!question) continue;
-        const optionKey = matchMentionedOptionKey(question, text);
-        if (!optionKey || step.optionKeys.includes(optionKey)) continue;
+    const changeAt = (index: number, question: QualifyingQuestion, optionKey: string, inferred: boolean): QualifyingRouteChange => {
         const kept = path.slice(0, index);
         const answeredAfter = path.slice(index + 1).flatMap((later) => (findQuestion(tree, later.nodeKey)?.options ?? [])
             .filter((option) => later.optionKeys.includes(option.optionKey)).map((option) => option.label));
@@ -774,7 +907,24 @@ export const resolveRouteChange = (
                 routeChanges: routeChanges + 1,
                 ...(state?.reopenCount ? { reopenCount: state.reopenCount } : {}),
             },
+            ...(inferred ? { inferred } : {}),
         };
+    };
+    for (const [index, step] of path.entries()) {
+        const question = findQuestion(tree, step.nodeKey);
+        if (!question) continue;
+        const optionKey = matchMentionedOptionKey(question, text);
+        if (!optionKey || step.optionKeys.includes(optionKey)) continue;
+        return changeAt(index, question, optionKey, false);
+    }
+    // Something only another branch has, named further down (GO_STRAIGHT_TO_BRANCH_2026_12_10). The inference
+    // looks at every option of the answered question, the chosen one included: if the current branch also has
+    // it, nothing changes.
+    for (const [index, step] of path.entries()) {
+        const question = findQuestion(tree, step.nodeKey);
+        const option = question ? inferOptionToward(tree, question, text) : null;
+        if (!question || !option || step.optionKeys.includes(option.optionKey)) continue;
+        return changeAt(index, question, option.optionKey, true);
     }
     return null;
 };

@@ -220,3 +220,59 @@ test("el motor registra el camino real del lead para los datos de ruta", () => {
     assert.equal(legacy.state.status, "qualified");
     assert.deepEqual(legacy.state.path, [{ nodeKey: "p3", exit: "option", optionKeys: ["ya"], source: "code" }]);
 });
+
+// GO_STRAIGHT_TO_BRANCH_2026_12_10: lo que solo una rama tiene lleva directo a ella; lo que está en dos se pregunta.
+const { inferOptionToward, positionForQuestion } = createJiti(import.meta.url)("../../src/domain/bre/qualifyingRuntime.ts");
+const branchTree = {
+    config: { enabled: true, maxQuestionsPerConversation: 4 },
+    questions: [
+        { nodeKey: "p1", question: "¿Comprar o vender?", isRoot: true, isRequired: false, answerKind: "single_choice", options: [
+            { optionKey: "comprar", label: "Comprar", outcome: "continue", nextQuestionKey: "p2" },
+            { optionKey: "vender", label: "Vender", outcome: "continue", nextQuestionKey: "p3" },
+        ] },
+        { nodeKey: "p2", question: "¿Qué compra?", isRoot: false, isRequired: false, answerKind: "single_choice", options: [
+            { optionKey: "papel", label: "Papel Comercial", outcome: "continue", nextQuestionKey: "monto" },
+            { optionKey: "acc", label: "Acciones", outcome: "continue", nextQuestionKey: "monto" },
+            { optionKey: "nota", label: "Notas de crédito", outcome: "handoff" },
+        ] },
+        { nodeKey: "p3", question: "¿Qué vende?", isRoot: false, isRequired: false, answerKind: "single_choice", options: [
+            { optionKey: "acc2", label: "Acciones", outcome: "handoff" },
+            { optionKey: "bono", label: "Bonos de proveedores", outcome: "qualify" },
+        ] },
+        { nodeKey: "monto", question: "¿Qué monto?", isRoot: false, isRequired: false, answerKind: "free_text", options: [], completionOutcome: "handoff" },
+    ],
+};
+const p1 = branchTree.questions[0];
+
+test("deduce solo la opción que es la única en llevar a lo que el cliente nombró", () => {
+    assert.equal(inferOptionToward(branchTree, p1, "quiero papel comercial")?.optionKey, "comprar");
+    assert.equal(inferOptionToward(branchTree, p1, "bonos de proveedores")?.optionKey, "vender");
+    assert.equal(inferOptionToward(branchTree, p1, "acciones"), null, "Acciones está en las dos ramas");
+    assert.equal(inferOptionToward(branchTree, p1, "no quiero papel comercial"), null, "una negación no deduce nada");
+    assert.equal(inferOptionToward(branchTree, { ...p1, answerKind: "multi_choice" }, "papel comercial"), null);
+});
+
+test("una afirmación deduce y sigue bajando; lo que nombró sí puede ser la salida", () => {
+    const direct = advanceQualifyingTurn(branchTree, null, { text: "quiero vender bonos de proveedores", intent: "advance" });
+    assert.equal(direct.state.status, "qualified");
+    assert.deepEqual(direct.state.path.map((step) => `${step.nodeKey}:${step.source}`), ["p1:code", "p3:mention"]);
+    const inferred = advanceQualifyingTurn(branchTree, null, { text: "me interesan los bonos de proveedores", intent: "advance" });
+    assert.deepEqual(inferred.state.path.map((step) => `${step.nodeKey}:${step.source}`), ["p1:inferred", "p3:mention"]);
+});
+
+test("una pregunta del cliente lo ubica, pero nunca toma una salida ni la opción de la pregunta en pantalla", () => {
+    const asked = positionForQuestion(branchTree, null, "¿qué son las notas de crédito?");
+    assert.equal(asked.state.nodeKey, "p2", "solo Comprar tiene notas de crédito");
+    assert.deepEqual(asked.state.path.map((step) => `${step.nodeKey}:${step.source}`), ["p1:inferred"]);
+    assert.equal(asked.state.status, "active", "Notas de crédito deriva: una pregunta no la elige");
+
+    const onScreen = { status: "active", nodeKey: "p2", attempts: 0, pendingOptionKeys: [], captures: {}, path: [] };
+    const same = positionForQuestion(branchTree, onScreen, "¿qué es el papel comercial?");
+    assert.equal(same.state.nodeKey, "p2", "preguntar qué es una opción en pantalla no la elige");
+
+    const ambiguous = positionForQuestion(branchTree, null, "¿cuánto pagan por las acciones?");
+    assert.equal(ambiguous.state.nodeKey, "p1");
+    assert.deepEqual(ambiguous.state.questionMentions, ["¿cuánto pagan por las acciones?"]);
+    const sold = advanceQualifyingTurn(branchTree, ambiguous.state, { text: "Vender", intent: "answer", selectedOptionKeys: ["vender"] });
+    assert.equal(sold.state.nodeKey, "p3", "Acciones de Vender deriva: lo preguntado nunca toma una salida");
+});
