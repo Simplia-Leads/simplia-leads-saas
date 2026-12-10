@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { advanceQualifyingTurn, promisedHandoff, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
+import { advanceQualifyingTurn, positionForQuestion, promisedHandoff, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
+import { isSilentTestConversation } from "../_shared/silent-test-conversation.ts";
 import { afterBookingRouteChange, asksForPerson, canResumeBooking, fieldFillerKind, interpretQualifyingMessage, planAfterBooking, planHandoffReentry, planRouteChange, planVisitorTurn, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
 import { classifyVisitorMessage, extractHeldValues, withoutHeldValues } from "../_shared/visitor-message.ts";
 import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
@@ -228,6 +229,11 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
         if (action === "record_assistant_incident") {
             const kind = text(body?.kind, 20);
             if (!["model_failed", "audio_failed", "out_of_hours"].includes(kind)) return json({ error: "Tipo inválido." }, 400);
+            // Prueba silenciosa (2026-12-10): el negocio no ve el aviso en su app ni recibe correo. El cliente de prueba
+            // recibe lo mismo que uno real y Simplia sigue enterándose, así que la respuesta a n8n es la de siempre.
+            if (await isSilentTestConversation(db, organizationId, conversationId)) {
+                return json({ ok: true, notify: true, accountFailure: null, alertSimplia: true, silentTest: true });
+            }
             // Un solo aviso de horario por conversación, aunque escriba varios mensajes seguidos.
             if (kind === "out_of_hours") {
                 const { data: recent, error: recentError } = await db.from("assistant_incidents").select("id")
@@ -1233,9 +1239,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         // model still answers the visitor's question first. This keeps the
                         // next reply attached to the exact configured root (including
                         // free-text roots) instead of depending on a later generic "sí".
-                        // Asked first, answered by the model: a question consumes nothing of the tree.
-                        const start = advanceQualifyingTurn(request.tree_snapshot, null,
-                            { text: "", intent: "advance" });
+                        // Asked first, answered by the model. A question chooses nothing for the visitor, but it
+                        // places them on the branch it is about when only one branch has it: «¿rentabilidad del
+                        // papel comercial?» asks the amount, not «¿comprar o vender?» (GO_STRAIGHT_TO_BRANCH_2026_12_10).
+                        const start = positionForQuestion(request.tree_snapshot, null, turn.text);
                         if (start.action === "ask" || start.action === "bypass") {
                             const { data: started, error: startError } = await db.rpc("commit_qualification_turn", {
                                 p_request_id: request.id, p_message_id: messageId,

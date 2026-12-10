@@ -254,7 +254,8 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         if (firstKind === 'booking' && turn.intent === 'information') turn = { text: message, intent: 'advance' };
         if (request.state === null && request.status === 'active') {
             if (turn.intent === 'information') {
-                const start = engine.advanceQualifyingTurn(tree, null, { text: '', intent: 'advance' });
+                // Igual que qualification-runtime-api: la pregunta lo ubica en su rama, sin elegir por él.
+                const start = engine.positionForQuestion(tree, null, message);
                 commit(start.state, 'answer_catalog');
                 return { action: firstKind === 'about' ? 'welcome_answer' : 'answer_catalog', status: start.state?.status,
                     question: start.action === 'ask' ? present(start.question) : null };
@@ -294,21 +295,25 @@ export const enumerateRoutes = (tree) => {
             const step = { node, answer: null };
             const next = node.nextQuestionKey ? question(tree, node.nextQuestionKey) : null;
             if (next && !seen.has(next.nodeKey)) walk(next, [...steps, step], new Set([...seen, next.nodeKey]));
-            else routes.push({ steps: [...steps, step], end: node.completionOutcome ?? 'handoff' });
+            // «Pedir datos antes de pasar al equipo» en la respuesta libre: termina en la etapa de datos, no derivado.
+            else routes.push({ steps: [...steps, step], end: (node.completionOutcome ?? 'handoff') === 'handoff' && node.completionCollectDataBeforeHandoff === true ? 'handoff_data' : node.completionOutcome ?? 'handoff' });
             return;
         }
         for (const option of node.options) {
             const step = { node, answer: option };
             const next = option.outcome === 'continue' && option.nextQuestionKey ? question(tree, option.nextQuestionKey) : null;
             if (next && !seen.has(next.nodeKey)) walk(next, [...steps, step], new Set([...seen, next.nodeKey]));
-            else routes.push({ steps: [...steps, step], end: next || option.outcome === 'continue' ? 'handoff' : option.outcome });
+            else routes.push({ steps: [...steps, step], end: next || option.outcome === 'continue' ? 'handoff'
+                : option.outcome === 'handoff' && option.collectDataBeforeHandoff === true ? 'handoff_data' : option.outcome });
         }
     };
     walk(root, [], new Set([root.nodeKey]));
     return routes;
 };
 
-export const expectedStatus = (end) => (end === 'qualify' ? 'qualified' : end === 'disqualify' ? 'disqualified' : 'handoff');
+// `handoff_data`: la salida pide datos antes de pasar al equipo, así que la solicitud queda en la etapa de datos.
+export const expectedStatus = (end) => (end === 'qualify' || end === 'handoff_data' ? 'qualified'
+    : end === 'disqualify' ? 'disqualified' : 'handoff');
 
 const orderedOptions = (node) => [...node.options].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
 const plain = (value) => value.normalize('NFD').replace(/[̀-ͯ]/g, '');
