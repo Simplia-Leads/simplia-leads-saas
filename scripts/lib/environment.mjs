@@ -8,8 +8,12 @@
 //   - Pruebas: lo público sale de .env.staging y wrangler.staging.jsonc, y las llaves SOLO de
 //     .env.pruebas.local (en .gitignore). Nunca del proceso: así una llave de producción exportada en la
 //     terminal no puede terminar escribiendo en pruebas, ni al revés.
+//   - Cada entorno tiene su rama de GitHub: producción = main, pruebas = staging. Escribir en un entorno
+//     exige estar en su rama, sin cambios sin confirmar y con el commit ya subido (igual a origin/<rama>);
+//     pruebas además debe contener origin/main. Lo publicado en un entorno es siempre un commit de su rama.
 //   - Este archivo es el único de scripts/ que nombra los hosts de producción
 //     (tests/features/scriptsEnvironment.test.mjs).
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -238,9 +242,80 @@ export const loadEnvironment = (name, { root = REPO_ROOT, processEnv = process.e
     });
 };
 
+/** La rama de GitHub de cada entorno: lo que corre en un entorno sale siempre de su rama. */
+export const ENVIRONMENT_BRANCHES = Object.freeze({ [PRODUCTION]: "main", [STAGING]: "staging" });
+const MAIN_BRANCH = ENVIRONMENT_BRANCHES[PRODUCTION];
+
+/**
+ * Por qué no se puede escribir en `name` desde el estado de git dado; lista vacía = se puede.
+ * `state`: { branch, dirty, head, remoteHead (null si origin/<rama> no existe), containsMain }.
+ */
+export const branchProblems = (name, state) => {
+    const expected = ENVIRONMENT_BRANCHES[name];
+    const problems = [];
+    if (state.branch !== expected) {
+        problems.push(
+            `${LABELS[name]} se publica solo desde la rama ${expected} (estás en ${state.branch || "ninguna rama"}). `
+            + `Integra tu rama en ${expected} con un pull request y corre esto desde ${expected}.`,
+        );
+        return problems;
+    }
+    if (state.dirty) problems.push("Hay cambios versionados sin confirmar: lo publicado debe ser exactamente un commit.");
+    if (!state.remoteHead) {
+        problems.push(`origin/${expected} no existe: sube la rama primero (git push -u origin ${expected}).`);
+    } else if (state.head !== state.remoteHead) {
+        problems.push(`${expected} local y origin/${expected} no coinciden: haz pull o push antes de publicar.`);
+    }
+    if (name === STAGING && !state.containsMain) {
+        problems.push(
+            `${expected} no contiene origin/${MAIN_BRANCH}: pruebas nunca corre algo sin lo que ya está en producción `
+            + `(git merge origin/${MAIN_BRANCH}).`,
+        );
+    }
+    return problems;
+};
+
+const gitIn = (root) => (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+
+/** El estado de git que mira `branchProblems`. Trae origin/<rama> y origin/main antes de comparar. */
+export const readGitState = (name, root = REPO_ROOT) => {
+    const git = gitIn(root);
+    const expected = ENVIRONMENT_BRANCHES[name];
+    for (const branch of new Set([expected, MAIN_BRANCH])) {
+        try {
+            git("fetch", "origin", branch);
+        } catch {
+            // La rama remota todavía no existe: branchProblems lo dice.
+        }
+    }
+    const revParse = (ref) => {
+        try {
+            return git("rev-parse", "--verify", "--quiet", ref);
+        } catch {
+            return null;
+        }
+    };
+    const head = revParse("HEAD");
+    let containsMain = false;
+    try {
+        git("merge-base", "--is-ancestor", `origin/${MAIN_BRANCH}`, "HEAD");
+        containsMain = true;
+    } catch {
+        containsMain = false;
+    }
+    return {
+        branch: git("branch", "--show-current"),
+        dirty: git("status", "--porcelain", "-uno") !== "",
+        head,
+        remoteHead: revParse(`origin/${expected}`),
+        containsMain,
+    };
+};
+
 /**
  * El entorno de un script según sus argumentos. `writes` lo declara cada script: true si esta corrida
- * va a escribir algo fuera de la máquina (normalmente, si trae --apply).
+ * va a escribir algo fuera de la máquina (normalmente, si trae --apply). Escribir exige además la rama
+ * del entorno (`branchProblems`); `gitState` se inyecta en las pruebas.
  */
 export const resolveScriptEnvironment = ({
     argv = process.argv.slice(2),
@@ -248,6 +323,7 @@ export const resolveScriptEnvironment = ({
     root = REPO_ROOT,
     processEnv = process.env,
     log = (message) => console.error(message),
+    gitState = readGitState,
 } = {}) => {
     if (typeof writes !== "boolean") throw new TypeError("resolveScriptEnvironment: indica writes: true|false.");
     const { requested, confirmed } = parseEnvironmentFlags(argv);
@@ -261,6 +337,10 @@ export const resolveScriptEnvironment = ({
         throw new ScriptEnvironmentError(
             `Escribir en producción exige además ${CONFIRM_PRODUCTION_FLAG}. Lo no urgente va primero a pruebas.`,
         );
+    }
+    if (writes) {
+        const problems = branchProblems(requested, gitState(requested, root));
+        if (problems.length) throw new ScriptEnvironmentError(problems.join("\n"));
     }
     const environment = loadEnvironment(requested ?? PRODUCTION, { root, processEnv });
     const note = requested ? "" : " (por defecto, solo lectura; para pruebas: --env=pruebas)";

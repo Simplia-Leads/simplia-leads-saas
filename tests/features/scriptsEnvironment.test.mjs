@@ -22,7 +22,9 @@ import test from "node:test";
 import createJiti from "jiti";
 
 import {
+    branchProblems,
     CONFIRM_PRODUCTION_FLAG,
+    ENVIRONMENT_BRANCHES,
     loadEnvironment,
     parseEnvironmentFlags,
     PRODUCTION_APP_BASE_URL,
@@ -88,8 +90,11 @@ test("--env: pegado, una sola vez y con un nombre conocido", () => {
     rejects(() => parseEnvironmentFlags(["--env=production"]), /desconocido/);
 });
 
+// Un estado de git en orden para el entorno pedido: su rama, limpio, subido y con main.
+const cleanGit = (name) => ({ branch: ENVIRONMENT_BRANCHES[name], dirty: false, head: "abc", remoteHead: "abc", containsMain: true });
+
 test("escribir exige --env, y producción además --confirmar-produccion", () => withRoot({}, (root) => {
-    const resolve = (argv, writes) => resolveScriptEnvironment({ argv, writes, root, processEnv: {}, log: quiet });
+    const resolve = (argv, writes) => resolveScriptEnvironment({ argv, writes, root, processEnv: {}, log: quiet, gitState: cleanGit });
     rejects(() => resolve([], true), /Este paso escribe/);
     rejects(() => resolve(["--env=produccion"], true), /exige además --confirmar-produccion/);
     rejects(() => resolve(["--env=pruebas", CONFIRM_PRODUCTION_FLAG], true), /solo vale junto a --env=produccion/);
@@ -97,6 +102,49 @@ test("escribir exige --env, y producción además --confirmar-produccion", () =>
     assert.equal(resolve(["--env=produccion", CONFIRM_PRODUCTION_FLAG], true).name, "produccion");
     assert.equal(resolve(["--env=pruebas"], true).name, "pruebas");
     assert.throws(() => resolveScriptEnvironment({ argv: [], root, processEnv: {}, log: quiet }), TypeError, "writes es obligatorio");
+}));
+
+// ── 1 bis. Cada entorno, su rama de GitHub ───────────────────────────────────────────────────────────
+
+test("cada entorno tiene su rama: producción = main, pruebas = staging", () => {
+    assert.deepEqual({ ...ENVIRONMENT_BRANCHES }, { produccion: "main", pruebas: "staging" });
+});
+
+test("escribir en un entorno exige su rama, limpia, subida y (pruebas) con main", () => {
+    assert.deepEqual(branchProblems("produccion", cleanGit("produccion")), []);
+    assert.deepEqual(branchProblems("pruebas", cleanGit("pruebas")), []);
+
+    const wrongBranch = branchProblems("produccion", { ...cleanGit("produccion"), branch: "staging" });
+    assert.equal(wrongBranch.length, 1);
+    assert.match(wrongBranch[0], /solo desde la rama main \(estás en staging\)/);
+    assert.match(branchProblems("pruebas", { ...cleanGit("pruebas"), branch: "feat/algo" })[0], /solo desde la rama staging/);
+    assert.match(branchProblems("pruebas", { ...cleanGit("pruebas"), branch: "" })[0], /estás en ninguna rama/);
+
+    assert.match(branchProblems("pruebas", { ...cleanGit("pruebas"), dirty: true }).join(), /sin confirmar/);
+    assert.match(branchProblems("pruebas", { ...cleanGit("pruebas"), remoteHead: null }).join(), /git push -u origin staging/);
+    assert.match(branchProblems("produccion", { ...cleanGit("produccion"), head: "def" }).join(), /haz pull o push/);
+    assert.match(branchProblems("pruebas", { ...cleanGit("pruebas"), containsMain: false }).join(), /no contiene origin\/main/);
+});
+
+test("la regla de ramas solo se aplica al escribir", () => withRoot({}, (root) => {
+    const neverCalled = () => {
+        throw new Error("leer no debe mirar git");
+    };
+    const base = { root, processEnv: {}, log: quiet };
+    assert.equal(resolveScriptEnvironment({ ...base, argv: ["--env=pruebas"], writes: false, gitState: neverCalled }).name, "pruebas");
+    rejects(
+        () => resolveScriptEnvironment({ ...base, argv: ["--env=pruebas"], writes: true, gitState: () => ({ ...cleanGit("pruebas"), branch: "main" }) }),
+        /solo desde la rama staging \(estás en main\)/,
+    );
+    rejects(
+        () => resolveScriptEnvironment({
+            ...base,
+            argv: ["--env=produccion", CONFIRM_PRODUCTION_FLAG],
+            writes: true,
+            gitState: () => ({ ...cleanGit("produccion"), branch: "fix/urgente" }),
+        }),
+        /solo desde la rama main/,
+    );
 }));
 
 test("leer sin --env es producción, y lo dice", () => withRoot({}, (root) => {

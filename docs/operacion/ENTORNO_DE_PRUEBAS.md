@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.5 · 2026-12-09.**
+**Versión 1.6 · 2026-12-09.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -102,13 +102,31 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
 
 ## 4. Políticas
 
-1. **Una sola fuente de código.**
-   - `main` es exactamente lo que está en producción.
-   - El trabajo va en ramas: rama → pruebas → revisión → «a producción» → `main` → producción, con el mismo commit.
-   - Pruebas nunca corre una rama que no contenga `main`.
+1. **Una rama de GitHub por entorno, y una sola fuente de código.**
+
+   | Rama | Entorno | Qué tiene |
+   |---|---|---|
+   | `main` | Producción (`simplialeads.com`, `imfgvtcqisknzuyzhsur`, `n8n-padre`) | Exactamente lo que está en producción |
+   | `staging` | Pruebas (`pruebas.simplialeads.com`, el proyecto de pruebas, `n8n-pruebas`) | Exactamente lo que está en pruebas: `main` más lo que se está probando |
+   | `feat/…`, `fix/…` | Ninguno | El trabajo en curso. Nunca se publica directo |
+
+   - **El camino de todo cambio:**
+     1. rama de trabajo;
+     2. pull request a `staging`;
+     3. se publica en pruebas y se revisa;
+     4. «a producción»;
+     5. pull request de `staging` a `main`;
+     6. se publica en producción.
+   - **La rama no cambia sola la base ni el n8n:** el código es el mismo en las dos ramas. Lo que apunta a un entorno es el comando:
+     - `npm run deploy:staging` o `--env=pruebas`, con las llaves y la configuración de pruebas;
+     - `scripts/deploy-production.mjs` o `--env=produccion --confirmar-produccion`, con las de producción.
+   - **Cada comando que publica o escribe exige la rama de su entorno.** Además pide que no haya cambios sin confirmar y que el commit sea el mismo que está en GitHub, así que hay que hacer push antes de publicar.
+     - Pruebas exige además contener `origin/main`.
+     - La regla vive en un solo lugar: `branchProblems` de `scripts/lib/environment.mjs`. Desde `feat/…` no se puede publicar en ningún entorno.
+   - Así, lo que corre en cada entorno es siempre un commit de su rama, visible en GitHub, y `/version.json` dice cuál.
 2. **Arreglo urgente** (una falla que afecta a un cliente real):
-   - va directo a producción, con `npm run check` en verde;
-   - después se integra a `main` y a la rama de trabajo, para que pruebas no se quede atrás.
+   - rama `fix/…` desde `main` → pull request a `main` → se publica en producción, con `npm run check` en verde;
+   - enseguida se integra `main` en `staging`. Si no, pruebas se niega a publicar, porque `staging` ya no contiene `origin/main`.
 3. **Aislamiento.**
    - Cada entorno tiene sus propias llaves, Vault, secretos, credenciales de n8n, tokens de webhook, destinos de cron y usuario SMTP.
    - Un Chatwoot nunca está conectado a los dos entornos.
@@ -122,7 +140,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
    - PayPhone solo en modo prueba;
    - las campañas copiadas quedan en pausa;
    - las alertas no salen.
-6. **Los scripts piden el entorno.** Todo script que escribe exige `--env=pruebas|produccion`, y producción además exige `--confirmar-produccion`.
+6. **Los scripts piden el entorno.** Todo script que escribe exige `--env=pruebas|produccion`, y producción además `--confirmar-produccion`. También exige la rama del entorno (política 1).
 7. **Migraciones.**
    - Primero en pruebas y después en producción. Una comparación de esquemas entre los dos detecta la deriva.
    - Si un arreglo urgente dejó en producción una migración más nueva, al promover se usa `db push --include-all`. Por eso cada migración debe poder aplicarse en cualquier orden respecto de las urgentes.
@@ -135,7 +153,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
     - **El servidor de Vultr nunca se apaga**: ahí vive el n8n de los clientes reales.
     - Solo se prende lo que se va a usar: `n8n-pruebas` y el Chatwoot del negocio que se prueba.
 11. **Documentación:** lo que vive solo en pruebas lleva la marca «(solo en pruebas)» hasta que sube.
-12. **«A producción»** sigue siempre la misma lista:
+12. **«A producción»** sigue siempre la misma lista, desde `main` después de fusionar el pull request de `staging` a `main`:
     1. migraciones (`db push --remote --yes`);
     2. funciones, con su `verify_jwt` vivo;
     3. n8n (`n8n_guarded_deploy`, `verify:n8n` y la exportación);
@@ -229,8 +247,8 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 ### Fase 2 — Lo que hace o paga el dueño (pendiente)
 
 1. **Supabase → Billing:**
-   - pasar la organización a **Pro** con el tope de gasto encendido;
-   - crear el proyecto «Simplia Leads SaaS Pruebas» en us-east-2, con su contraseña en `INFRA_CREDENTIALS.md`, sección «Pruebas»;
+   - ~~pasar la organización a **Pro**~~: hecho, pagado el 2026-12-09 (la organización «Simplia Leads SaaS» figura en `pro`). Falta comprobar que el tope de gasto esté encendido;
+   - crear el proyecto «Simplia Leads SaaS Pruebas» en us-east-2, con su contraseña en `INFRA_CREDENTIALS.md`, sección «Pruebas». El 2026-12-09 se intentó desde la sesión y la confirmación de costo volvió rechazada: se reintenta cuando el dueño acepte el formulario (US$10 al mes de cómputo Micro), o lo crea él en el panel;
    - revisar si aparecen las «Legacy API keys»;
    - subir **producción de Nano a Micro** en un horario tranquilo.
 2. **Vultr y Coolify:**
@@ -667,8 +685,8 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 
 ### 13.3 Publicar (`scripts/deploy-staging.mjs`)
 
-1. Rechaza cambios sin confirmar: lo publicado es exactamente un commit.
-2. Exige que la rama contenga `origin/main` (política 1).
+1. Exige la rama `staging`, sin cambios sin confirmar, igual a `origin/staging` y conteniendo `origin/main` (política 1). Lo publicado es exactamente un commit que está en GitHub. El ensayo (`--dry-run`) avisa en vez de detenerse.
+2. Usa la misma regla que los scripts (`branchProblems`, §14.1).
 3. Corre `npm run check`, igual que producción.
 4. Compila con `npm run build:staging`.
 5. Revisa el build: noindex, «[PRUEBAS]», el `robots.txt`, y que el JavaScript lleve el Supabase de pruebas y no el de producción.
@@ -711,6 +729,7 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 
 - **Un script que escribe exige `--env=pruebas` o `--env=produccion`.** Escribe en n8n, en Supabase o en un Chatwoot. Sin `--env` no hace nada y lo dice.
 - **Escribir en producción exige además `--confirmar-produccion`.** Esa bandera junto a `--env=pruebas` es un error.
+- **Escribir exige la rama del entorno** (política 1 de §4): `main` para producción y `staging` para pruebas, sin cambios sin confirmar y con el commit ya subido a GitHub. Pruebas además debe contener `origin/main`. Leer no mira la rama.
 - **Un script que solo lee, sin `--env`, lee producción.** Lo avisa en la primera línea: «Entorno: producción … (por defecto, solo lectura; para pruebas: --env=pruebas)».
 - **De dónde sale cada cosa:**
 
@@ -854,4 +873,5 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 | 1.2 | 2026-12-09 | §11: identidad del entorno, direcciones fuera del código, correo filtrado, Meta CAPI con código de prueba y alertas sin respaldo en pruebas (Fase 1, puntos 1 a 3), construido en la rama |
 | 1.3 | 2026-12-09 | §12: migraciones repetibles sobre una base vacía (Fase 1, punto 5), construido en la rama, con la evidencia en Postgres y lo revisado sin cambios |
 | 1.4 | 2026-12-09 | §13: la app de pruebas (Fase 1, punto 6), construida en la rama: Worker propio, regla del build, despliegue y revisión de los dos builds. Faro se suma a la lista del dueño |
+| 1.6 | 2026-12-09 | §4: una rama de GitHub por entorno (`main` = producción, `staging` = pruebas); publicar o escribir exige la rama del entorno, limpia y subida (`branchProblems`), también en `deploy:staging`. Supabase Pro pagado |
 | 1.5 | 2026-12-09 | §14: scripts y n8n por entorno (Fase 1, puntos 7 y 8), construidos en la rama: regla `--env`, llaves de pruebas, ratchet de direcciones, scripts fechados marcados, variante de n8n con su mapa y `--crear`, y el DRIFT falso de `export --check` en Windows |

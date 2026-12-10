@@ -254,9 +254,12 @@ test("package.json: pruebas compila y publica por su propio camino", () => {
     assert.equal(scripts.build, "vite build", "el build de producción no cambia");
 });
 
-test("deploy-staging: exige origin/main, pasa por check y publica solo con su configuración", () => {
+test("deploy-staging: exige la rama staging (con origin/main), pasa por check y publica solo con su configuración", () => {
     const source = read("scripts/deploy-staging.mjs");
-    assert.ok(source.includes('["merge-base", "--is-ancestor", "origin/main", "HEAD"]'));
+    // La regla de rama es la de scripts/lib/environment.mjs (probada en scriptsEnvironment.test.mjs):
+    // rama staging, sin cambios sin confirmar, igual a origin/staging y conteniendo origin/main.
+    assert.match(source, /branchProblems\(STAGING, readGitState\(STAGING, root\)\)/);
+    assert.match(source, /if \(!dryRun\) throw new Error/);
     assert.match(source, /run\("npm run check"\)/);
     assert.match(source, /run\("npm run build:staging"\)/);
     assert.match(source, /stagingBundleProblems\(/);

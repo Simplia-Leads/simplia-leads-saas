@@ -8,9 +8,10 @@
  * Reglas:
  * - nunca toca producción: compila en dist-staging/ y publica con
  *   `wrangler deploy --config wrangler.staging.jsonc`;
- * - solo publica un commit que contiene origin/main: pruebas nunca corre una
- *   rama que no tenga lo que ya está en producción (política 1 del plan);
- * - sin cambios versionados sin confirmar: lo publicado es exactamente un commit;
+ * - solo publica desde la rama `staging`, sin cambios sin confirmar, igual a
+ *   origin/staging y conteniendo origin/main: lo publicado es exactamente un
+ *   commit que está en GitHub, y pruebas nunca corre algo sin lo que ya está en
+ *   producción (política 1 del plan; regla única en scripts/lib/environment.mjs);
  * - pasa por `npm run check`, igual que producción;
  * - anota el commit en /version.json y en la versión del Worker (--tag, --message).
  */
@@ -31,23 +32,17 @@ import {
     stagingBundleProblems,
     supabaseHostOf,
 } from "./lib/build-environment.mjs";
+import { branchProblems, readGitState, STAGING } from "./lib/environment.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dryRun = process.argv.includes("--dry-run");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const run = (command) => execSync(command, { cwd: root, stdio: "inherit" });
 
-if (git("status", "--porcelain", "-uno")) {
-    if (!dryRun) throw new Error("Hay cambios versionados sin confirmar. Pruebas publica exactamente un commit: haz commit primero.");
-    console.warn("Aviso: hay cambios sin confirmar. El ensayo los compila, pero así no se podría publicar.");
-}
-run("git fetch origin main");
-try {
-    execFileSync("git", ["merge-base", "--is-ancestor", "origin/main", "HEAD"], { cwd: root, stdio: "ignore" });
-} catch {
-    throw new Error(
-        "Esta rama no contiene origin/main: pruebas nunca corre algo que no tenga lo que ya está en producción. Integra main primero (git merge origin/main).",
-    );
+const branchIssues = branchProblems(STAGING, readGitState(STAGING, root));
+if (branchIssues.length) {
+    if (!dryRun) throw new Error(`Pruebas no se publica:\n- ${branchIssues.join("\n- ")}`);
+    console.warn(`Aviso: así no se podría publicar (el ensayo sigue):\n- ${branchIssues.join("\n- ")}`);
 }
 
 const commit = git("rev-parse", "HEAD");

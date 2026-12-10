@@ -359,6 +359,12 @@ Reglas:
   - se publica con `npm run deploy:staging`: Worker `simplia-leads-saas-pruebas` en `pruebas.simplialeads.com`;
   - `vite.config.ts` frena un build de pruebas con el Supabase de producción y uno de producción con `VITE_APP_ENV=staging` (`scripts/lib/build-environment.mjs`);
   - **una variable `VITE_*` nueva va en `.env.production` y en `.env.staging`**, o falla `stagingApp.test.mjs`.
+- **Una rama de GitHub por entorno** (`ENTORNO_DE_PRUEBAS.md` §4, política 1): `main` = producción, `staging` = pruebas, y el trabajo va en `feat/…`/`fix/…`.
+  - Camino: rama → pull request a `staging` → pruebas → «a producción» → pull request `staging` → `main` → producción.
+  - Un arreglo urgente va `fix/…` → `main`, y después se integra `main` en `staging`.
+  - **Publicar o escribir en un entorno exige su rama**, sin cambios sin confirmar e igual a `origin/<rama>`; pruebas además debe contener `origin/main`.
+  - La regla es una sola, `branchProblems` en `scripts/lib/environment.mjs`, y la usan los scripts y `deploy:staging`. `deploy-production.mjs` ya exigía `main`.
+  - La rama no cambia la configuración: el comando (`--env`, `deploy:staging`) elige el entorno.
 - **Scripts** (`scripts/lib/environment.mjs`, `ENTORNO_DE_PRUEBAS.md` §14):
   - **escribir exige `--env=pruebas|produccion`, y producción además `--confirmar-produccion`**; leer sin `--env` es producción, y lo dice;
   - las llaves de pruebas salen **solo** de `.env.pruebas.local` (ignorado; plantilla `.env.pruebas.example`), nunca de la terminal, y se rechazan si son las de producción;
