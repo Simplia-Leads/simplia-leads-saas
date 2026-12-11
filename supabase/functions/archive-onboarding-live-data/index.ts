@@ -278,8 +278,16 @@ serve(async (req) => {
             }
         }
 
-        const heartbeatSuccess = results.length === 0 || results.some((result) => result.status !== "error");
-        await recordCronHeartbeat(admin, "archive-onboarding-live-data", 60, heartbeatSuccess, heartbeatSuccess ? null : "todos los negocios fallaron", {
+        // Un negocio que falla ya es un fallo del job. Hasta 2026-12-11 bastaba con que UNO archivara para dar
+        // «éxito», y así el archivo de citas falló 2922 veces en 30 días sin que nadie se enterara (PGRST204:
+        // al espejo cw.scheduled_appointments le faltaba lead_payment_intent_id). Tres fallos seguidos avisan.
+        const failures = results.filter((result) => result.status === "error");
+        const heartbeatSuccess = failures.length === 0;
+        const failureSummary = failures
+            .slice(0, 3)
+            .map((result) => `${result.organizationId}: ${(result.error ?? "error").slice(0, 200)}`)
+            .join(" | ");
+        await recordCronHeartbeat(admin, "archive-onboarding-live-data", 60, heartbeatSuccess, heartbeatSuccess ? null : `${failures.length} negocio(s) fallaron. ${failureSummary}`, {
             processed: results.length,
             archived: results.filter((result) => result.status === "archived").length,
             failed: results.filter((result) => result.status === "error").length,
