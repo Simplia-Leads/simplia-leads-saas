@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-05). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Mapa de la conversación, fase 3 (citas y reuniones). El correo que avisa al negocio de una reserva gana un
 // botón «Ver datos del lead», que abre esa conversación en la app con la ficha a la derecha. Sin correos nuevos.
 //

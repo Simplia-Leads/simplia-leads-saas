@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -13,8 +14,8 @@ const hexSha256 = async (bytes: Uint8Array) => Array.from(new Uint8Array(
 serve(async (req) => {
     if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
     const url = Deno.env.get("SUPABASE_URL") || "";
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-    if (!url || !key || !isServiceRoleRequest(req.headers.get("authorization"), key)) {
+    const key = supabaseServiceKey();
+    if (!url || !key || !(await verifyServiceCaller(req)).trusted) {
         return json({ error: "No autorizado." }, 401);
     }
     const db = createClient(url, key, { auth: { persistSession: false } });

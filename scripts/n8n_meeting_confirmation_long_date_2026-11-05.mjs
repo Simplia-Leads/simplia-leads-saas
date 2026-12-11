@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-05). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Una reunión confirmada al cliente no se guardaba si el modelo escribía su fecha en palabras.
 //
 // Visto en vivo (testpayhone/VISIT360, sin correo conectado, conversación 25): «jueves, 5 de noviembre

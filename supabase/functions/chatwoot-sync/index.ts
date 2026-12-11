@@ -2,14 +2,24 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
-import { rotateSyncTargets, shouldStartNextAccount } from "../_shared/sync-run-budget.ts";
+import { orderSyncTargets, shouldStartNextAccount } from "../_shared/sync-run-budget.ts";
+import {
+    asUntypedRpcClient,
+    loadTestInstanceAccounts,
+    recordTestInstanceProbe,
+    startTestInstanceProbes,
+    syncHeartbeatOutcome,
+    TEST_INSTANCE_RUN_DEADLINE_MS,
+    testInstanceRequestSignal,
+} from "../_shared/chatwoot-test-instances.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { dualUpsertCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
-import { N8N_BOT_WEBHOOK_BASE_URLS } from "../_shared/n8n-bot-webhook.ts";
+import { n8nBotWebhookBaseUrls } from "../_shared/n8n-bot-webhook.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -31,15 +41,16 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 const resolveAuthorizedOrganizationFilter = async (
     req: Request,
     supabase: ReturnType<typeof createClient<Database>>,
-    serviceRoleKey: string,
     requestedOrganizationId?: string,
 ) => {
-    const authorization = req.headers.get("authorization");
-    if (!authorization) throw new Error("Authorization header is required.");
-
-    if (isServiceRoleRequest(authorization, serviceRoleKey)) {
+    // Primero la llave de servicio (cron u otra función): una llave nueva llega solo en `apikey`, sin
+    // `Authorization`. Después, el usuario con su sesión, que verifica Supabase Auth.
+    if ((await verifyServiceCaller(req)).trusted) {
         return requestedOrganizationId;
     }
+
+    const authorization = req.headers.get("authorization");
+    if (!authorization) throw new Error("Authorization header is required.");
 
     const jwt = authorization.replace(/^Bearer\s+/i, "").trim();
     const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
@@ -479,6 +490,17 @@ type SkippedAccount = {
     reason: string;
 };
 
+/** Una cuenta de la corrida. testInstance: está en un Chatwoot de prueba; skippedUnreachable: su sonda falló. */
+type SyncRunResult = {
+    success: boolean;
+    testInstance: boolean;
+    skippedUnreachable?: boolean;
+    organizationId: string;
+    chatwootAccountId: number;
+    error?: string;
+    [detail: string]: unknown;
+};
+
 // Chatwoot credentials and instance URL are per-organization (multi-tenant),
 // never global: account id + base URL live in
 // public.organization_chatwoot_accounts and the API token is resolved from
@@ -550,6 +572,8 @@ const syncAccount = async (params: {
     windowHours: number;
     syncMessages: "none" | "recent" | "all";
     maxPages: number;
+    /** Solo para un Chatwoot de prueba: límite por pedido y corte de la corrida. Un negocio real no lo lleva. */
+    requestSignal?: () => AbortSignal;
 }) => {
     const {
         supabase,
@@ -561,6 +585,7 @@ const syncAccount = async (params: {
         windowHours,
         syncMessages,
         maxPages,
+        requestSignal,
     } = params;
     const cwV2 = supabase.schema("cw") as any;
 
@@ -579,6 +604,7 @@ const syncAccount = async (params: {
 
         const response = await fetch(url.toString(), {
             headers: { api_access_token: apiToken },
+            signal: requestSignal?.(),
         });
 
         if (!response.ok) {
@@ -1091,7 +1117,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         const fallbackChatwootBase = Deno.env.get("VITE_CHATWOOT_BASE_URL")
             ?? Deno.env.get("CHATWOOT_BASE_URL")
             ?? "https://app.chatwoot.com";
@@ -1113,7 +1139,6 @@ serve(async (req) => {
         const organizationIdFilter = await resolveAuthorizedOrganizationFilter(
             req,
             supabase,
-            serviceRoleKey,
             requestedOrganizationId,
         );
 
@@ -1123,14 +1148,40 @@ serve(async (req) => {
             organizationIdFilter,
         );
 
-        const results = [];
+        // Chatwoot de prueba (chatwoot-test1 a chatwoot-test5): se sondean todos a la vez sin esperar, van
+        // al final de la fila, sus pedidos tienen límite y sus fallas no cuentan en el latido. Ningún otro
+        // Chatwoot queda exento (_shared/chatwoot-test-instances.ts, docs/operacion/ENTORNO_DE_PRUEBAS.md §10).
+        const rpcClient = asUntypedRpcClient(supabase);
+        const testHostByOrganization = await loadTestInstanceAccounts(rpcClient);
+        const isTestTarget = (target: AccountTarget) => testHostByOrganization.has(target.organizationId);
+        const testProbes = startTestInstanceProbes(targets.filter(isTestTarget), testHostByOrganization);
+
+        const results: SyncRunResult[] = [];
         // Sin presupuesto, la plataforma corta la función a los 150 s y no queda latido.
         const runStartedAt = Date.now();
+        const testRunDeadline = AbortSignal.timeout(TEST_INSTANCE_RUN_DEADLINE_MS);
         const deferredAccounts: string[] = [];
-        for (const target of rotateSyncTargets(targets, runStartedAt)) {
+        const unreachableTestAccounts: Array<{ organization_id: string; host: string; error: string | null }> = [];
+        for (const target of orderSyncTargets(targets, isTestTarget, runStartedAt)) {
             if (!shouldStartNextAccount(runStartedAt, Date.now(), results.length)) {
                 deferredAccounts.push(target.organizationId);
                 continue;
+            }
+            const testHost = testHostByOrganization.get(target.organizationId) ?? null;
+            if (testHost) {
+                const probe = await testProbes.get(testHost);
+                if (probe && !probe.reachable) {
+                    unreachableTestAccounts.push({ organization_id: target.organizationId, host: testHost, error: probe.error });
+                    results.push({
+                        success: false,
+                        testInstance: true,
+                        skippedUnreachable: true,
+                        organizationId: target.organizationId,
+                        chatwootAccountId: target.chatwootAccountId,
+                        error: `El Chatwoot de prueba ${testHost} está apagado o no responde (${probe.error}).`,
+                    });
+                    continue;
+                }
             }
             try {
                 let webhookRouting: { migrated: boolean; warning?: string } = { migrated: false };
@@ -1177,7 +1228,7 @@ serve(async (req) => {
                             target.chatwootBaseUrl,
                             target.chatwootAccountId,
                             target.apiToken,
-                            [`${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`, ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS)],
+                            [`${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`, ...Object.values(n8nBotWebhookBaseUrls())],
                             target.webhookRouteToken,
                         );
                         if (removed) console.log(`chatwoot-sync: retirados ${removed} webhook(s) de otro negocio`, { organizationId: target.organizationId });
@@ -1195,11 +1246,13 @@ serve(async (req) => {
                     windowHours,
                     syncMessages,
                     maxPages,
+                    requestSignal: testHost ? () => testInstanceRequestSignal(testRunDeadline) : undefined,
                 });
-                results.push({ ...result, webhookRouting });
+                results.push({ ...result, webhookRouting, testInstance: Boolean(testHost) });
             } catch (accountError) {
                 results.push({
                     success: false,
+                    testInstance: Boolean(testHost),
                     organizationId: target.organizationId,
                     chatwootAccountId: target.chatwootAccountId,
                     error: errorMessage(accountError),
@@ -1207,33 +1260,43 @@ serve(async (req) => {
             }
         }
 
-        // Dead man's switch (ver 20260829130000_cron_heartbeat_monitor.sql):
-        // se cuenta como heartbeat exitoso si corrió y al menos una cuenta
-        // sincronizó bien (o no había cuentas que sincronizar) — un fallo
-        // total en todas las cuentas SÍ debe alertar, un fallo puntual de un
-        // negocio no debe ahogar la señal de "esto sigue funcionando".
-        const heartbeatSuccess = results.length === 0 || results.some((result) => result.success !== false);
+        // Cada sonda pone o quita unreachable_since; la leen las funciones de reparto. Nunca lanza.
+        await Promise.all(
+            [...testProbes].map(async ([host, probe]) => recordTestInstanceProbe(rpcClient, host, await probe)),
+        );
+
+        // Dead man's switch (ver 20260829130000_cron_heartbeat_monitor.sql): falla solo si fallaron TODAS
+        // las cuentas reales; sin cuentas reales que sincronizar, éxito. Un fallo puntual de un negocio no
+        // debe ahogar la señal de "esto sigue funcionando", y un Chatwoot de prueba nunca cuenta.
+        const heartbeat = syncHeartbeatOutcome(results);
+        const ranResults = results.filter((result) => !result.skippedUnreachable);
         if (cronHeartbeatTarget) {
             await recordCronHeartbeat(
                 supabase,
                 cronHeartbeatTarget.jobName,
                 cronHeartbeatTarget.intervalMinutes,
-                heartbeatSuccess,
-                heartbeatSuccess ? null : "todas las cuentas fallaron",
+                heartbeat.success,
+                heartbeat.error,
                 {
-                    synced_accounts: results.length,
+                    synced_accounts: ranResults.length,
                     skipped_accounts: skipped,
-                    failed_accounts: results.filter((result) => result.success === false).length,
+                    failed_accounts: ranResults.filter((result) => !result.testInstance && result.success === false).length,
+                    test_instance_failed_accounts: ranResults.filter((result) => result.testInstance && result.success === false).length,
+                    test_instances_unreachable: unreachableTestAccounts.map((account) => account.host),
                     deferred_accounts: deferredAccounts.length,
                 },
             );
         }
 
+        const success = results.every((result) => result.success !== false);
         return new Response(JSON.stringify({
-            success: results.every((result) => result.success !== false),
-            synced_accounts: results.length,
+            success,
+            // SyncService.ts muestra este texto cuando una sincronización manual no termina bien.
+            error: success ? undefined : results.find((result) => result.success === false)?.error,
+            synced_accounts: ranResults.length,
             skipped_accounts: skipped,
             deferred_accounts: deferredAccounts,
+            test_instances_unreachable: unreachableTestAccounts,
             results,
         }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -1242,7 +1305,7 @@ serve(async (req) => {
     } catch (error) {
         try {
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+            const serviceRoleKey = supabaseServiceKey();
             // undefined (nunca se resolvió, ej. faltan env vars) se trata como el
             // cron diario por ser la señal más conservadora; null (invocación
             // manual confirmada) deliberadamente no escribe heartbeat.

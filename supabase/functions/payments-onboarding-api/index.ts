@@ -23,6 +23,8 @@ import { logAuditEvent } from "../_shared/audit-log.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveIncludedLeads, resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey, supabasePublicKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -161,12 +163,14 @@ const asNumber = (value: unknown, fallback = 0) => {
     return Number.isFinite(numeric) ? numeric : fallback;
 };
 const money = (value: number) => Math.round(value * 100) / 100;
-const publicOrigin = (req?: Request) => (Deno.env.get("APP_BASE_URL") || req?.headers.get("origin") || "").replace(/\/$/, "");
+// La app de este entorno (_shared/environment.ts). El origen del navegador ya
+// no decide a dónde vuelve PayPhone: en pruebas tiene que ser la app de pruebas.
+const publicOrigin = (_req?: Request) => resolveAppBaseUrl();
 
 const serviceClient = (): SupabaseClient => {
     const url = Deno.env.get("SUPABASE_URL");
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !key) throw new Error("SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY son obligatorios.");
+    const key = supabaseServiceKey();
+    if (!url || !key) throw new Error("SUPABASE_URL y la llave de servicio son obligatorios.");
     return createClient(url, key, { auth: { persistSession: false } });
 };
 
@@ -626,7 +630,7 @@ const sendBillingBestEffort = async (params: {
             organizationName: params.organizationName,
             amountUsd: params.amountUsd,
             visibleComment: params.visibleComment,
-            appBaseUrl: cleanText(Deno.env.get("APP_BASE_URL")),
+            appBaseUrl: resolveAppBaseUrl(),
         });
         return await sendAuditedBillingEmail({
             supabase: params.supabase,
@@ -2716,7 +2720,7 @@ const requireOrganizationMember = async (supabase: SupabaseClient, req: Request)
 
 const authenticatedClient = (req: Request): SupabaseClient => {
     const url = cleanText(Deno.env.get("SUPABASE_URL"));
-    const anonKey = cleanText(Deno.env.get("SUPABASE_ANON_KEY"));
+    const anonKey = supabasePublicKey();
     const authorization = cleanText(req.headers.get("authorization"));
     if (!url || !anonKey || !authorization) {
         throw Object.assign(new Error("No se pudo resolver la sesión autenticada."), { status: 401 });
@@ -3772,7 +3776,7 @@ const adminGetInvoicePdf = async (supabase: SupabaseClient, body: UnknownRecord)
 const generatePendingInvoices = async (supabase: SupabaseClient, body: UnknownRecord) => {
     const limit = Math.min(100, Math.max(1, asNumber(body.limit, 25)));
     const dryRun = body.dryRun === true;
-    const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL"));
+    const appBaseUrl = resolveAppBaseUrl();
 
     const { data: pendingDocs, error } = await supabase
         .from("tax_documents")

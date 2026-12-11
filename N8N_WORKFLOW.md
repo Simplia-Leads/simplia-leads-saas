@@ -10,7 +10,11 @@ Cómo funciona hoy el bot de cada negocio. La fuente de verdad son los flujos ve
 ## 0. Acceso y cómo editar
 
 - **Instancia:** `https://n8n-padre.simpliaconsulting.com`, en el servidor de Vultr que comparte con los Chatwoot de prueba ([capacidad](docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14).
-- **API:** `/api/v1/`, con el header `X-N8N-API-KEY`. La clave está en `.env.qa` como `N8N_API_KEY`; `verify:n8n` la lee como `N8N_API_TOKEN`.
+- **API:** `/api/v1/`, con el header `X-N8N-API-KEY`. La clave está en `.env.qa` como `N8N_API_KEY`, y los scripts la leen de ahí (o de `N8N_API_KEY`/`N8N_API_TOKEN` del proceso) con `scripts/lib/environment.mjs`.
+- **Entornos** (`docs/operacion/ENTORNO_DE_PRUEBAS.md` §14): todo script que escribe en n8n exige `--env=pruebas` o `--env=produccion --confirmar-produccion`. Sin `--env`, solo lee producción.
+  - **Pruebas usa este mismo n8n** (decisión del dueño, 2026-12-10): sus 4 flujos son la variante de estos mismos archivos, en la carpeta «Simplia Leads SaaS Pruebas», con « - Entorno Pruebas» en el nombre, sus propias rutas de webhook (`webhookPaths` de `n8n/environments/pruebas.json` = `BOT_WEBHOOK_PATHS.staging`) y sus credenciales de Postgres, Supabase y cobros. Redis, Gmail y WhatsApp son compartidos.
+  - **Un flujo « - Entorno Pruebas» nunca se edita a mano ni con un parche de producción:** se toca con `--env=pruebas`, que usa solo los ids del mapa. Los ids de la tabla de abajo son los de producción.
+  - La API de pruebas es una segunda clave de este n8n, en `.env.pruebas.local`.
 
 | Flujo | Id | Archivo |
 |---|---|---|
@@ -23,13 +27,15 @@ Cómo funciona hoy el bot de cada negocio. La fuente de verdad son los flujos ve
 
 ```sh
 node scripts/<parche>.mjs --write-local                  # aplica sobre n8n/workflows/*.json
-node scripts/n8n_guarded_deploy.mjs --patch=scripts/<parche>.mjs          # simula: lo vivo + el parche debe dar lo versionado
-node scripts/n8n_guarded_deploy.mjs --patch=scripts/<parche>.mjs --apply  # guarda respaldo y publica
+node scripts/n8n_guarded_deploy.mjs --patch=scripts/<parche>.mjs --env=pruebas          # simula en pruebas
+node scripts/n8n_guarded_deploy.mjs --patch=scripts/<parche>.mjs --env=pruebas --apply  # guarda respaldo y publica en pruebas
+npm run verify:n8n -- --env=pruebas
+# «a producción»: lo mismo con --env=produccion --confirmar-produccion, y después
 npm run verify:n8n
 node scripts/n8n_export_workflows.mjs                    # y luego --check
 ```
 
-El despliegue se detiene si lo vivo más el parche no da lo versionado o si tocaría sticky notes, y `--restore=<respaldo> --apply` revierte. El parche exporta `patchWorkflow(workflow)`, comprueba que cada texto a reemplazar exista exactamente una vez y usa una función como reemplazo.
+El despliegue se detiene si lo vivo más el parche no da lo versionado o si tocaría sticky notes, y `--restore=<respaldo> --env=<entorno> --apply` revierte. En pruebas, el parche se escribe igual, contra la forma de producción: el script pasa lo vivo por la inversa de la variante antes de aplicarlo. El parche exporta `patchWorkflow(workflow)`, comprueba que cada texto a reemplazar exista exactamente una vez y usa una función como reemplazo.
 
 **Reglas de la API:**
 
@@ -324,7 +330,14 @@ Solo se cambian con `scripts/n8n_email_brand_v2.mjs`, que no toca credenciales, 
 3. Lee los datos con `.item`, no con `.first()`.
 4. `claim_due_followups` **no es de solo lectura**: para inspeccionar, usa `begin; … rollback;`.
 
-**Errores técnicos:** es el único flujo de errores; un flujo nuevo solo apunta `settings.errorWorkflow` aquí. Escribe en `public.n8n_error_logs`, con `organization_id` y `bre_project_id` nulos, y avisa por correo y WhatsApp a `public.n8n_alert_targets()`, configurable en `/admin` → Operación. **Nunca se queda sin destinatarios:** una lista vacía cae a los valores por defecto. Sus nodos usan `continueRegularOutput`, así que una ejecución en verde no prueba que el aviso salió: confirma con la fila y el correo real.
+**Errores técnicos:** es el único flujo de errores; un flujo nuevo solo apunta `settings.errorWorkflow` aquí. Escribe en `public.n8n_error_logs`, con `organization_id` y `bre_project_id` nulos, y el payload entero del Error Trigger: si falló un nodo HTTP, trae el pedido con sus encabezados (`api_access_token`, `Authorization`, `x-bot-runtime-secret`). **La base los tapa al guardar** con el disparador `redact_secrets` (migración `20261209140000`, en su rama hasta subir; `docs/operacion/INCIDENTE_CREDENCIALES_EN_ERRORES_N8N_2026-12-09.md`): un nodo nuevo que mande otro encabezado con credencial debe quedar cubierto por `is_sensitive_log_key`, y `n8nErrorLogRedaction.test.mjs` lo exige. Avisa por correo y WhatsApp a `public.n8n_alert_targets()`, configurable en `/admin` → Operación. **Nunca se queda sin destinatarios:** una lista vacía cae a los valores por defecto. Sus nodos usan `continueRegularOutput`, así que una ejecución en verde no prueba que el aviso salió: confirma con la fila y el correo real.
+
+**Chatwoot de prueba apagado (construido el 2026-12-09, pendiente de «a producción»):**
+- Después de registrar, si el pedido que falló iba a uno de los 5 hosts de `public.chatwoot_test_instances` (`request_url`, sacado de `error.context.request.uri`), el flujo sondea `GET /api` en ese momento.
+- Solo calla el aviso si no responde. Cualquier otro destino avisa como siempre, y si la base o la sonda fallan, el aviso sale.
+- No es el filtro por texto que §79 descartó: decide por el destino del pedido y una sonda, nunca por el mensaje.
+- Se despliega con `node scripts/n8n_technical_support_workflow.mjs --env=produccion --confirmar-produccion --apply`, que se detiene si lo vivo no es igual a `n8n/workflows/soporte-tecnico.json`, conserva las sticky notes y guarda un respaldo para `--restore`.
+- Detalle: `docs/operacion/ENTORNO_DE_PRUEBAS.md` §10.
 
 ---
 

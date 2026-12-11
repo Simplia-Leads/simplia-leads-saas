@@ -19,6 +19,8 @@ import { resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { buildAvailabilityRequestEmail } from "../_shared/availability-request-email.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const serve = Deno.serve;
 
@@ -146,7 +148,7 @@ const notifyManagers = async (
             advisorName,
             note,
             pendingLeads,
-            dashboardUrl: Deno.env.get("APP_PUBLIC_URL") || "https://simplialeads.com",
+            dashboardUrl: resolveAppBaseUrl(),
         });
         await sendSimpliaEmail({ role: "operations", to, subject: email.subject, html: email.html, text: email.text });
     } catch (error) {
@@ -160,7 +162,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 

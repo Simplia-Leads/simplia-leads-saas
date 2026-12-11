@@ -1,0 +1,4 @@
+# Archivos que una herramienta del repo reescribe byte a byte con "\n": se sacan siempre con LF, aunque
+# core.autocrlf=true. Si no, en Windows llegan con CRLF y la herramienta (o su prueba) ve un cambio que no existe.
+# scripts/n8n/environment-variant.mjs → writeEnvironmentConfig (--crear); prueba: tests/features/n8nEnvironmentVariant.test.mjs.
+n8n/environments/*.json text eol=lf

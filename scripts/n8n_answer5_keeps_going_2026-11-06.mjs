@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-06). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Answer 5 (citas y reuniones): quien manda solo un enlace o menciona en una historia recibía «¡Hola! Muchas gracias por compartir
 // su contenido… ¡Hasta pronto!», aunque estuviera a mitad de una conversación. Ahora dice qué pasa y deja la puerta abierta:
 // su siguiente mensaje retoma donde iba, porque esta rama no toca el motor de calificación.

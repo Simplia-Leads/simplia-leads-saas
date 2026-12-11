@@ -11,7 +11,7 @@ Este ajuste es común a los objetivos **citas** y **reuniones**. Cambia de inmed
 - `bre.projects.response_wait_seconds`: entero `NOT NULL DEFAULT 90`, con restricción `10..180`. Cada negocio usa su proyecto activo; los existentes quedan en 90 al aplicar la migración.
 - `onboarding-bre-api`: `get_bot_settings` devuelve `responseWaitSeconds`; `update_response_wait` exige administrador del negocio, valida el rango y registra `response_wait_updated` en `bre.audit_logs`. Es un ajuste de ejecución, por lo que no crea versión de prompt.
 - En **ambos** workflows de n8n, `Resolve Business` selecciona el valor del proyecto resuelto a partir de la integración y cuenta Chatwoot del webhook. `Wait_0s` evalúa ese valor para esa ejecución. Si faltara un valor, usa 90; el rango también está protegido en la expresión.
-- El script `scripts/n8n_set_business_response_wait.mjs` inspecciona, respalda y aplica únicamente las modificaciones necesarias en citas y reuniones. `scripts/n8n_set_wait_seconds.mjs --produccion` conserva la expresión por negocio al restaurar otros tiempos operativos.
+- El script `scripts/n8n_set_business_response_wait.mjs` inspecciona, respalda y aplica únicamente las modificaciones necesarias en citas y reuniones. `scripts/n8n_set_wait_seconds.mjs --perfil-normal` conserva la expresión por negocio al restaurar otros tiempos operativos.
 
 ## Verificación operativa
 

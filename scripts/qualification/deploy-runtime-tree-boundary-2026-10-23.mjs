@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-23). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Deploys only the three qualification nodes changed by the runtime-tree boundary.
 // It refuses to overwrite live drift: each remote node must match git HEAD first.
 // Usage: node --env-file=.env.qa scripts/qualification/deploy-runtime-tree-boundary-2026-10-23.mjs [--apply]

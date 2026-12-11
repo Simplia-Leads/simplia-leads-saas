@@ -8,6 +8,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { buildCapiPayload, cleanText, normalizeChannel } from "../_shared/meta-capi-payload.ts";
 import { normalizeAccessToken, sendPayloadToMeta } from "../_shared/meta-capi-transport.ts";
 import { getMetaAccessToken } from "../_shared/meta-secrets.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type UnknownRecord = Record<string, any>;
 const asObject = (value: unknown): UnknownRecord =>
@@ -21,7 +22,7 @@ const numericConversation = (value: unknown) => /^\d+$/.test(cleanText(value));
 serve(async (req) => {
     if (req.method !== "POST") return response({ ok: false, error: "Método no permitido." }, 405);
     const url = Deno.env.get("SUPABASE_URL");
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const key = supabaseServiceKey();
     if (!url || !key) return response({ ok: false, error: "Servicio no configurado." }, 500);
     const db = createClient<Database>(url, key, { auth: { persistSession: false } });
 

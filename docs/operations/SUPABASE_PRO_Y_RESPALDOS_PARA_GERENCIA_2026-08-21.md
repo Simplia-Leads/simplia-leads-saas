@@ -1,6 +1,6 @@
 # Solicitud gerencial: Supabase Pro para SimpliaLeads
 
-**Versión:** 2.0 · **Fecha:** 9 de diciembre de 2026
+**Versión:** 2.1 · **Fecha:** 9 de diciembre de 2026
 **Pedido:** aprobar el plan Pro de Supabase, **US$35 al mes**.
 **Para qué:** respaldos, capacidad y un entorno de pruebas.
 
@@ -77,9 +77,13 @@ Supabase permite hasta dos proyectos gratis por persona, contando todas las orga
 
 ## 7. Pasos después de aprobar
 
-1. **El dueño pasa la organización a Pro** (Billing → plan), con la tarjeta y el tope de gasto encendido.
+1. **Quien paga pasa la organización «Simplia Leads SaaS» a Pro:** *Billing → Change subscription plan → Pro*, con la tarjeta. Son US$25 al mes, y Supabase muestra el monto antes de confirmar. El tope de gasto (*Spend Cap*) viene encendido y se deja así.
+   - Solo un *Owner* o un *Administrator* de la organización puede cambiar el plan o la tarjeta. A quien no tenga acceso, se le invita como *Administrator*.
 2. **Comprobar los respaldos:** en *Database → Backups* ya deben aparecer los respaldos diarios.
 3. **Crear el proyecto de pruebas** ([`ENTORNO_DE_PRUEBAS.md`](../operacion/ENTORNO_DE_PRUEBAS.md) §7, Fase 2).
+   - La tarjeta queda guardada en la organización, y los US$10 de su servidor se le cobran solos.
+   - En una organización Pro no puede haber proyectos gratis, por eso este cuesta.
+   - Los 25 del plan se cobran al mejorar; los servidores, en la factura siguiente. Por eso el primer mes puede salir distinto de 35.
 4. **Producción, de Nano a Micro**, de noche (*Project Settings → Compute and Disk*): mismo precio y unos minutos de reinicio.
 5. **Subir `database_limit_mb` a 8 GB**, para que el monitor de capacidad avise contra el tope nuevo ([retención y capacidad](../operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md)).
 
@@ -99,3 +103,4 @@ También se consultó producción en vivo el mismo día.
 |---|---|---|
 | 1.0 | 2026-08-21 | Pedido de Supabase Pro por los respaldos (US$25 al mes) |
 | 2.0 | 2026-12-09 | US$35 al mes: suma la capacidad (incidente del 2026-12-01) y el proyecto de pruebas, por qué no hacerlo gratis y el estado comprobado de los respaldos |
+| 2.1 | 2026-12-09 | Pasos: quién puede pagar (*Owner* o *Administrator*), la tarjeta guardada que paga el proyecto de pruebas y por qué el primer mes puede salir distinto |

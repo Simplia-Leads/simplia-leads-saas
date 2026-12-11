@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-28). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Disponibilidad a 30 días: el cliente puede pedir cualquier fecha libre del próximo mes (2026-10-28).
 //
 // Visto en el QA por el widget (Coriesgos, hoy 28/10): el asistente solo conocía los SEIS primeros días

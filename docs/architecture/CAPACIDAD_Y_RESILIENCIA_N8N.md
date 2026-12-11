@@ -1,6 +1,6 @@
 # Capacidad, límites y resiliencia de n8n (asistente conversacional)
 
-**Fecha:** 2026-11-06 (§15: 2026-11-09)
+**Fecha:** 2026-11-06 (§15: 2026-11-09; §14.2: 2026-12-10)
 **Estado:** n8n corre en Vultr. El uso de CPU y memoria de ese servidor **no se ha medido** (§14). Las cifras de capacidad de aquí son cálculos, y están marcadas como tales.
 
 ## 0. Resumen
@@ -8,7 +8,7 @@
 - Todos los negocios entran al mismo flujo: un cambio malo los afecta a todos a la vez. Ese es el riesgo real, no el rendimiento.
 - **No se migra fuera de n8n por ahora**, con umbrales para reabrirlo (§4).
 - Los mensajes ya no se pierden si n8n cae un rato: la entrega es durable (§7).
-- **Lo que sí frena hoy al asistente es compartir servidor con los Chatwoot de prueba** (§14).
+- **Lo que sí frena hoy al asistente es compartir servidor con los Chatwoot de prueba** (§14). Se quedan en ese servidor y se apagan cuando no se usan. Los flujos del entorno de pruebas corren en este mismo `n8n-padre`, en su propia carpeta (§14.2).
 - **Las campañas puntuales no usan n8n** (§15): el envío masivo corre en una Edge Function para no competir con el bot.
 
 ## 1. Infraestructura
@@ -16,7 +16,7 @@
 | Pieza | Dónde |
 |---|---|
 | n8n (`n8n-padre.simpliaconsulting.com`) | Vultr, 149.28.111.219 |
-| `chatwoot-test1` a `chatwoot-test5` | El mismo servidor |
+| `chatwoot-test1` a `chatwoot-test5` | El mismo servidor; apagables (§14.2) |
 | Chatwoot de cada negocio real | Chatwoot Cloud |
 
 **No verificado en esta instancia:** modo cola, réplicas, concurrencia por worker, `EXECUTIONS_TIMEOUT` y purga de ejecuciones. El acceso a Vultr y a Coolify no está en el archivo local de credenciales. Lo primero al tener acceso es leer esas variables y el plan real.
@@ -85,7 +85,7 @@ El argumento para salir de n8n nunca fue el rendimiento, sino la seguridad del c
 ## 8. Runbook: si n8n falla
 
 1. **Confirma qué falló:** `GET https://n8n-padre.simpliaconsulting.com/healthz`, y en Coolify el estado del servicio y su último despliegue.
-2. **Si está en bucle de reinicio:** lee los logs antes de reintentar. Si lo causó un cambio de flujo, `node scripts/n8n_guarded_deploy.mjs --restore=scripts/.n8n_backups/<respaldo>.json --apply`.
+2. **Si está en bucle de reinicio:** lee los logs antes de reintentar. Si lo causó un cambio de flujo, `node scripts/n8n_guarded_deploy.mjs --restore=scripts/.n8n_backups/<respaldo>.json --env=produccion --confirmar-produccion --apply` (un flujo de pruebas: `--env=pruebas` y un respaldo `pruebas_…`).
 3. **Mientras esté caído:** los mensajes quedan en `bot_event_deliveries` y la cola los entrega al volver. Compruébalo con `select status, count(*) from public.bot_event_deliveries group by 1`.
 4. **Al volver:** prueba con un negocio de prueba, nunca con un cliente real, sin ninguna ejecución huérfana (`GET /api/v1/executions?status=running`).
 5. **Revisa duplicados:** si una conversación estaba activa durante la caída, comprueba a mano que no tenga dos eventos ni dos correos.
@@ -157,7 +157,7 @@ No comparte nada con este n8n: tiene sus propios flujos, credenciales, webhooks 
 
 **Lo que no se sabe:** el plan actual del servidor. La última cifra que consta es `vc2-2c-4gb`, 2 vCPU y 4 GB, del 16-sep ([decisión técnica](./Decision_Tecnica_Vultr_Coolify_para_Onboarding_BRE_Worker_2026-09-16.md)), y esa misma decisión registra que Chatwoot pide 4 GB por instancia como mínimo. No se midió CPU ni memoria.
 
-**Por ahora no se mueve nada.** Mientras solo nuestras pruebas carguen esos Chatwoot, basta con correrlas de a un negocio, sin la app abierta y fuera del horario de los clientes.
+**Decisión del dueño (2026-12-08): los Chatwoot de prueba se quedan en este servidor y se apagan cuando no se usan** (§14.2). Mientras estén prendidos, las pruebas se corren de a un negocio, sin la app abierta y fuera del horario de los clientes.
 
 **Hay que revisarlo si:**
 
@@ -165,7 +165,7 @@ No comparte nada con este n8n: tiene sus propios flujos, credenciales, webhooks 
 - Hay que correr baterías grandes en horario de clientes.
 - Entran varios negocios reales activos, porque entonces el que crece es n8n.
 
-**Las opciones serían** sacar los Chatwoot de prueba a otro servidor, que es lo que aísla de verdad a los clientes reales, o agrandar este. Antes hay que ver en Vultr el plan y el uso real de memoria.
+**Las opciones serían** sacar los Chatwoot de prueba a otro servidor, que es lo que aísla de verdad a los clientes reales, o agrandar este. Antes hay que medir la memoria (§14.2).
 
 ### 14.1 La base interna de n8n deja de responder unos minutos (2026-12-05 y 2026-12-07)
 
@@ -208,6 +208,37 @@ Cada reentrega deja `last_error = 'Reentregado: n8n aceptó el evento y nunca em
 - **La API de Coolify devuelve la contraseña de Postgres en texto plano** (`internal_db_url`): un script que la lea tiene que enmascararla.
 
 Las alertas de estos cortes se mantienen a propósito: son la única señal de que el servidor se está degradando.
+
+### 14.2 El entorno de pruebas en este mismo n8n (2026-12-10)
+
+Decisiones del dueño (2026-12-08 y 2026-12-10), con el detalle en [`ENTORNO_DE_PRUEBAS.md`](../operacion/ENTORNO_DE_PRUEBAS.md) §1 y §14.2:
+
+- **El entorno de pruebas usa este mismo `n8n-padre`.** Sus 4 flujos van en la carpeta «Simplia Leads SaaS Pruebas», con el nombre de producción más « - Entorno Pruebas», sus propias rutas de webhook y sus propias credenciales de Postgres, Supabase y cobros. Redis, Gmail y WhatsApp son los de producción. La carpeta existe desde el 2026-12-10; los flujos se crean cuando exista el proyecto de Supabase de pruebas.
+- **Cada Chatwoot de prueba queda conectado a un solo entorno:**
+
+  | Chatwoot | Negocio | Entorno |
+  |---|---|---|
+  | `chatwoot-test1` | Test 3 | Producción (flujos de «Simplia Leads SaaS») |
+  | `chatwoot-test2` | Test 4 | Pruebas (flujos « - Entorno Pruebas») |
+  | `chatwoot-test3` | Prodeseg Test | Pruebas |
+  | `chatwoot-test4` | testpayhone | Pruebas |
+  | `chatwoot-test5` | Test 100 | Pruebas |
+
+- **Se apaga y se prende contenedor por contenedor en Coolify; el servidor nunca se apaga**, porque aquí vive `n8n-padre`, el asistente de los clientes reales. Solo se prende el Chatwoot del negocio que se prueba.
+- **Apagar uno de los 5 Chatwoot de prueba no avisa ni pierde nada** (`ENTORNO_DE_PRUEBAS.md` §10). Ningún otro Chatwoot queda exento. Está construido y espera «a producción»: hasta entonces, apagar uno sigue mandando el correo «sin latido: reconcile-chatwoot-inventory».
+
+**Lo que comparten los dos entornos, y se acepta:**
+
+| Qué | Consecuencia |
+|---|---|
+| Proceso, cola y memoria de `n8n-padre` | Un flujo de pruebas en bucle o una prueba pesada frena también a los clientes. Por eso las pruebas con el asistente se hacen de una en una, como hoy (§14.1) |
+| La versión de n8n | `n8n-padre` usa `latest` (§14.1): una versión nueva no se puede probar antes en pruebas. Fijarla sigue pendiente |
+| Redis | La llave del búfer es `project_id::conversation_id`. Un cliente real nunca comparte llave con pruebas; los 4 negocios que se mudan sí con su pasado en producción, y por eso sus webhooks de producción se retiran antes de probar |
+| Gmail y WhatsApp de los avisos | El aviso de un flujo de pruebas llega al dueño, reconocible por el sufijo del nombre del flujo |
+
+**Lo que no arregla:** los Chatwoot siguen sin límite de memoria. Un Chatwoot de prueba prendido compite con el asistente real igual que antes. Lo que sí cambia es que, apagados, dejan de ocupar memoria, que es la causa probable de §14.1.
+
+**Antes de prender nada para pruebas, medir la memoria** con lo que corre hoy. Si con un Chatwoot de prueba prendido pasa de ~85 %, hay que agrandar el servidor, y eso cambia el costo del entorno de pruebas (`ENTORNO_DE_PRUEBAS.md` §3).
 
 ## 15. Campañas: qué corre en n8n y qué no (2026-11-09)
 

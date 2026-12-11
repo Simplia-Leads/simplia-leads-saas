@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-05). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Cambiar de idea sobre una respuesta ya dada (citas y reuniones). La decisión es del motor
 // (planRouteChange, _shared/qualification-turn-policy.ts); aquí solo:
 //

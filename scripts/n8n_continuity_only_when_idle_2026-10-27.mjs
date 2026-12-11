@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-27). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // El CTA «¿Desea que avancemos para coordinar una cita/reunión?» solo cuando la
 // conversación no tiene otro siguiente paso (2026-10-27).
 //

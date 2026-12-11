@@ -23,3 +23,13 @@ export const rotateSyncTargets = <T>(targets: T[], nowMs: number): T[] => {
     const offset = (Math.floor(nowMs / 86_400_000) + Math.floor(nowMs / 300_000)) % targets.length;
     return [...targets.slice(offset), ...targets.slice(0, offset)];
 };
+
+/**
+ * Orden de la corrida: los negocios reales primero y los Chatwoot de prueba al final, cada grupo rotado.
+ * Un Chatwoot de prueba lento o apagado nunca retrasa a un negocio real
+ * (_shared/chatwoot-test-instances.ts; docs/operacion/ENTORNO_DE_PRUEBAS.md §10).
+ */
+export const orderSyncTargets = <T>(targets: T[], isTestInstance: (target: T) => boolean, nowMs: number): T[] => [
+    ...rotateSyncTargets(targets.filter((target) => !isTestInstance(target)), nowMs),
+    ...rotateSyncTargets(targets.filter((target) => isTestInstance(target)), nowMs),
+];

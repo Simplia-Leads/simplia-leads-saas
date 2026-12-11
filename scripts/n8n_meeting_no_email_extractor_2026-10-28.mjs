@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-28). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Reuniones sin correo/calendario: la reunión confirmada al cliente SÍ se guarda (2026-10-28).
 //
 // Visto en vivo (QA por el widget, VISIT360 / 360world, negocio de pago sin Google ni Microsoft

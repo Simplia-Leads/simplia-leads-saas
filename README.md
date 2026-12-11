@@ -346,10 +346,14 @@ onboarding BRE: hoy local/Docker, con Google Cloud Run Jobs listo para activar
 (ver [PROJECT_STATUS.md, sección 6.5](PROJECT_STATUS.md#65-worker-de-scraping)).
 
 ```sh
-npm run check
-npx wrangler deploy --dry-run
-npx wrangler deploy
+npm run deploy:prod                    # producción: solo desde main sincronizado; corre check, revisa el build y comprueba simplialeads.com
+npm run deploy:staging                 # pruebas: Worker simplia-leads-saas-pruebas en pruebas.simplialeads.com
+npm run deploy:staging -- --dry-run    # ensayo de pruebas: compila y revisa, sin publicar
 ```
+
+Pruebas compila con `.env.staging` en su propia carpeta (`dist-staging/`), así que nunca
+pisa el build ni el Worker de producción. Reglas y evidencia en
+[docs/operacion/ENTORNO_DE_PRUEBAS.md §13](docs/operacion/ENTORNO_DE_PRUEBAS.md).
 
 El manual completo de monitoreo de proveedores, incluido su runbook de
 producción, vive en

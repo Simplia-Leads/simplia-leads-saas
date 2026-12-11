@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-04). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Segundo parche del 2026-11-04 (citas y reuniones), tras la primera conversación en vivo.
 //
 //   BOT_PARSE_RESPONSE  con una pregunta pendiente, el modelo no puede escribir preguntas propias: en

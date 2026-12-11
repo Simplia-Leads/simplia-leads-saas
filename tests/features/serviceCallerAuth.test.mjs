@@ -1,10 +1,12 @@
-// Quién entra como «servicio» a una Edge Function (2026-12-09).
+// Quién entra como «servicio» a una Edge Function (2026-12-09; Fase 4, 2026-12-11).
 //
-// Seis funciones corren con verify_jwt = false y autorizaban su camino de cron con un JWT que solo
+// Seis funciones corrían con verify_jwt = false y autorizaban su camino de cron con un JWT que solo
 // DECÍA role = "service_role": nadie comprobaba la firma, así que cualquiera entraba como el cron
-// (en cleanup-expired-trials, hasta borrar un negocio en prueba con su id). Ahora usan
-// verifyServiceCaller: la llave exacta del entorno, o un JWT que Supabase Auth acepta como
-// administrador. Doc: docs/operacion/ENTORNO_DE_PRUEBAS.md, «Seguridad: quién entra como servicio».
+// (en cleanup-expired-trials, hasta borrar un negocio en prueba con su id). Y cuatro con verify_jwt
+// encendido no comprobaban nada: la llave pública del navegador las abría. Ahora las 17 funciones que
+// llaman los cron (SERVICE_CALLER_FUNCTIONS) usan verifyServiceCaller: la llave exacta del entorno
+// (también la `sb_secret_…` nueva), o un JWT que Supabase Auth acepta como administrador.
+// Doc: docs/operacion/ENTORNO_DE_PRUEBAS.md, «Seguridad: quién entra como servicio» y «Fase 4».
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -23,7 +25,8 @@ const {
     trustedServiceKeys,
     verifyServiceCaller,
 } = jiti("../../supabase/functions/_shared/service-caller.ts");
-const { isServiceRoleRequest, readJwtRole } = jiti("../../supabase/functions/_shared/service-role-auth.ts");
+const { SERVICE_CALLER_FUNCTIONS } = await import("../../scripts/pruebas/project-setup-plan.mjs");
+const { forgedServiceToken, PROBE_TARGETS } = await import("../../scripts/ops/probe-service-caller-auth.mjs");
 
 const REF = "abcdefghijklmnopqrst";
 const SUPABASE_URL = `https://${REF}.supabase.co`;
@@ -64,11 +67,6 @@ const fakeAuth = (genuineKeys = [CRON_VAULT_KEY]) => {
 };
 
 const verify = (headers, deps = {}) => verifyServiceCaller(requestWith(headers), { env: productionLikeEnv, ...deps });
-
-test("el helper viejo acepta un JWT inventado: por eso solo vale con verify_jwt = true", () => {
-    assert.equal(readJwtRole(FORGED_SERVICE_KEY), "service_role");
-    assert.equal(isServiceRoleRequest(`Bearer ${FORGED_SERVICE_KEY}`, RUNTIME_SERVICE_KEY), true);
-});
 
 test("la llave exacta entra sin preguntarle a Auth: Bearer, apikey o sb_secret", async () => {
     resetVerifiedServiceKeys();
@@ -130,6 +128,36 @@ test("si Auth falla o responde algo raro, se rechaza (falla cerrado)", async () 
         resetVerifiedServiceKeys();
         assert.deepEqual(await verify(cron, { fetchImpl }), { trusted: false, via: null });
     }
+});
+
+test("la llave pública del navegador nunca entra como servicio: anon ni sb_publishable", async () => {
+    resetVerifiedServiceKeys();
+    const auth = fakeAuth([]);
+    const publishable = `sb_publishable_${"p".repeat(32)}`;
+    const env = envOf({
+        SUPABASE_URL,
+        SUPABASE_SERVICE_ROLE_KEY: RUNTIME_SERVICE_KEY,
+        SUPABASE_SECRET_KEYS: JSON.stringify({ default: SB_SECRET }),
+        SUPABASE_ANON_KEY: jwt({ iss: "supabase", ref: REF, role: "anon", iat: 1, exp: 4102444800 }, "firma-anon"),
+        SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: publishable }),
+    });
+    for (const headers of [
+        { apikey: publishable },
+        { apikey: publishable, Authorization: `Bearer ${publishable}` },
+        { apikey: env.get("SUPABASE_ANON_KEY"), Authorization: `Bearer ${env.get("SUPABASE_ANON_KEY")}` },
+    ]) {
+        assert.deepEqual(await verifyServiceCaller(requestWith(headers), { env, fetchImpl: auth.fetchImpl }), { trusted: false, via: null });
+    }
+    assert.equal(auth.calls.length, 0, "ni siquiera se le pregunta a Auth");
+});
+
+test("el token inventado de la sonda es justo lo que se rechaza: dice ser service_role del proyecto", async () => {
+    resetVerifiedServiceKeys();
+    const forged = forgedServiceToken(REF);
+    assert.equal(claimsProjectServiceRole(forged, REF), true);
+    const auth = fakeAuth();
+    assert.deepEqual(await verify({ Authorization: `Bearer ${forged}`, apikey: forged }, { fetchImpl: auth.fetchImpl }), { trusted: false, via: null });
+    assert.equal(auth.calls.length, 1);
 });
 
 test("ni siquiera se le pregunta a Auth si el token no dice ser service_role de ESTE proyecto", async () => {
@@ -216,29 +244,14 @@ const sources = walk(functionsRoot).map((file) => ({
 }));
 const codeLines = (code) => code.split(/\r?\n/).filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line));
 
-// Banderas vivas del 2026-12-09 (GET /v1/projects/{ref}/functions → verify_jwt). Antes de tocar
-// estas listas, vuelve a consultarlas: nunca de memoria.
-const VERIFY_JWT_OFF_SERVICE_PATHS = [
-    "cleanup-expired-trials",
-    "marketing-api",
-    "meta-capi-sweeper",
-    "partners-api",
-    "payments-onboarding-api",
-    "qualification-handoff-dispatcher",
-];
-// Leen claims de un JWT sin verificar la firma: seguro SOLO porque el gateway ya la verificó.
+// Leen claims de un JWT sin verificar la firma: seguro SOLO porque el gateway ya la verificó (verify_jwt = true,
+// consultado en vivo el 2026-12-11 con GET /v1/projects/{ref}/functions). Antes de tocar esta lista, vuelve a
+// consultarlo: nunca de memoria. Ninguna función que llamen los cron puede estar aquí.
 const VERIFY_JWT_ON_CLAIM_READERS = new Set([
-    "bot-delivery-worker",
-    "campaign-dispatch-worker",
     "chatwoot-repair-conversations",
-    "chatwoot-sync",
-    "cron-heartbeat-monitor",
     "internal-admin-api",
-    "lead-file-maintenance-api",
-    "provider-status-api",
-    "support-api",
 ]);
-const SHARED_CLAIM_MODULES = new Set(["_shared/service-caller.ts", "_shared/service-role-auth.ts", "_shared/step-up.ts"]);
+const SHARED_CLAIM_MODULES = new Set(["_shared/service-caller.ts", "_shared/step-up.ts"]);
 const CLAIM_READING = [
     /service-role-auth\.ts/,
     /\breadJwtRole\(/,
@@ -249,8 +262,9 @@ const CLAIM_READING = [
     /[!=]==?\s*["']service_role["']|["']service_role["']\s*[!=]==?/,
 ];
 
-test("las seis funciones con verify_jwt = false autorizan su camino de servicio con verifyServiceCaller", () => {
-    for (const name of VERIFY_JWT_OFF_SERVICE_PATHS) {
+test("las funciones que llaman los cron autorizan su camino de servicio con verifyServiceCaller", () => {
+    assert.equal(SERVICE_CALLER_FUNCTIONS.length, 17);
+    for (const name of SERVICE_CALLER_FUNCTIONS) {
         const source = sources.find((file) => file.rel === `${name}/index.ts`)?.code ?? "";
         assert.match(source, /import \{ verifyServiceCaller \} from "\.\.\/_shared\/service-caller\.ts";/, name);
         assert.match(source, /\(await verifyServiceCaller\(req\)\)\.trusted/, name);
@@ -289,12 +303,87 @@ test("solo leen claims sin verificar las funciones con verify_jwt = true (lista 
     );
 });
 
-test("la sonda de después del despliegue cubre exactamente las seis funciones", async () => {
-    const { PROBE_TARGETS } = await import("../../scripts/ops/probe-service-caller-auth.mjs");
-    assert.deepEqual(PROBE_TARGETS.map(([name]) => name).sort(), [...VERIFY_JWT_OFF_SERVICE_PATHS].sort());
+test("la sonda de después del despliegue cubre exactamente las funciones que llaman los cron", () => {
+    assert.deepEqual(PROBE_TARGETS.map(([name]) => name).sort(), [...SERVICE_CALLER_FUNCTIONS].sort());
+    for (const [name, body] of PROBE_TARGETS) assert.equal(typeof body, "object", `${name}: decide un cuerpo seguro`);
 });
 
-test("el helper de claims de pagos, marketing y partners ya no existe", () => {
-    assert.equal(existsSync(join(functionsRoot, "_shared", "service-role-jwt.ts")), false);
-    assert.deepEqual(sources.filter(({ code }) => code.includes("service-role-jwt")).map(({ rel }) => rel), []);
+test("los helpers que confiaban en claims ya no existen", () => {
+    for (const file of ["service-role-jwt.ts", "service-role-auth.ts"]) {
+        assert.equal(existsSync(join(functionsRoot, "_shared", file)), false, file);
+        assert.deepEqual(sources.filter(({ code }) => code.includes(file.replace(/\.ts$/, ""))).map(({ rel }) => rel), [], file);
+    }
+});
+
+// ── Los cron ─────────────────────────────────────────────────────────────────────────────────────────
+
+const migrationsRoot = fileURLToPath(new URL("../../supabase/migrations/", import.meta.url));
+const CRON_KEY_MIGRATION = "20261211120000_cron_service_key.sql";
+const migrationFiles = readdirSync(migrationsRoot).filter((name) => name.endsWith(".sql")).sort();
+
+test("cada cron HTTP llama a una función de la lista, con los encabezados de cron_service_headers", () => {
+    const text = readFileSync(join(migrationsRoot, CRON_KEY_MIGRATION), "utf8");
+    const rows = [...text.matchAll(/^\s*\('([a-z0-9-]+)', '([a-z0-9-]+)', '[^']*'::jsonb, \d+, '([a-z_]+)'\)/gm)];
+    assert.equal(rows.length, 19, "los 19 jobs HTTP vivos del 2026-12-11");
+    const slugs = new Set(rows.map((row) => row[2]));
+    assert.deepEqual([...slugs].sort(), [...SERVICE_CALLER_FUNCTIONS].sort(), "toda función que llama un cron está en la lista, y nada más");
+    assert.match(text, /headers := public\.cron_service_headers\(%L\)/);
+    assert.match(text, /headers := public\.cron_service_headers\('provider_status_cron_jwt'\)/);
+});
+
+test("un cron HTTP nuevo usa cron_service_headers y llama a una función de la lista", () => {
+    const offenders = [];
+    for (const file of migrationFiles.filter((name) => name > CRON_KEY_MIGRATION)) {
+        const text = readFileSync(join(migrationsRoot, file), "utf8");
+        for (const match of text.matchAll(/\/functions\/v1\/([a-z0-9-]+)/g)) {
+            if (!SERVICE_CALLER_FUNCTIONS.includes(match[1])) offenders.push(`${file}: ${match[1]} no está en SERVICE_CALLER_FUNCTIONS`);
+        }
+        if (/net\.http_post/.test(text) && /\/functions\/v1\//.test(text) && !/cron_service_headers\(/.test(text)) {
+            offenders.push(`${file}: llama a una función sin public.cron_service_headers()`);
+        }
+        if (/'Authorization',\s*'Bearer '\s*\|\|/.test(text)) offenders.push(`${file}: arma un Bearer a mano`);
+    }
+    assert.deepEqual(offenders, []);
+});
+
+// Cuatro funciones de cron con verify_jwt = true no comprobaban nada más (2026-12-11): el portón
+// deja pasar la llave pública del navegador (es un JWT válido de rol anon), así que cualquiera
+// disparaba el barrido. send-scheduled-reports con {"force": true} reenviaba los reportes de
+// todos los negocios. verify_jwt = true, solo, no protege a una función de cron.
+const VERIFY_JWT_ON_SERVICE_ONLY = [
+    "archive-onboarding-live-data",
+    "operational-reminders-sweep",
+    "send-billing-reminders",
+    "send-scheduled-reports",
+];
+
+test("las cuatro funciones de cron sin otra defensa exigen verifyServiceCaller antes de hacer nada", () => {
+    for (const name of VERIFY_JWT_ON_SERVICE_ONLY) {
+        const source = sources.find((file) => file.rel === `${name}/index.ts`)?.code ?? "";
+        assert.match(source, /import \{ verifyServiceCaller \} from "\.\.\/_shared\/service-caller\.ts";/, name);
+        const serveAt = source.indexOf("serve(async (req)");
+        const checkAt = source.indexOf("(await verifyServiceCaller(req)).trusted", serveAt);
+        const workAt = source.indexOf("try {", serveAt);
+        assert.ok(serveAt >= 0 && checkAt > serveAt && checkAt < workAt, `${name}: la comprobación va antes de cualquier trabajo`);
+    }
+});
+
+test("toda función que llama un cron comprueba quién la llama", () => {
+    const migrationsRoot = fileURLToPath(new URL("../../supabase/migrations/", import.meta.url));
+    const targets = new Set();
+    for (const file of readdirSync(migrationsRoot).filter((name) => name.endsWith(".sql"))) {
+        for (const match of readFileSync(join(migrationsRoot, file), "utf8").matchAll(/functions\/v1\/([a-z0-9-]+)/g)) {
+            targets.add(match[1]);
+        }
+    }
+    const callerCheck = [/\(await verifyServiceCaller\(req\)\)\.trusted/, ...CLAIM_READING];
+    const unchecked = [];
+    for (const name of [...targets].sort()) {
+        const files = sources.filter((file) => file.rel.startsWith(`${name}/`));
+        if (!files.length) continue;
+        const lines = files.flatMap((file) => codeLines(file.code));
+        if (!lines.some((line) => callerCheck.some((pattern) => pattern.test(line)))) unchecked.push(name);
+    }
+    assert.ok(targets.size >= 17, `se esperaban al menos 17 funciones llamadas por cron, hay ${targets.size}`);
+    assert.deepEqual(unchecked, [], "Estas funciones las llama un cron y no comprueban quién las llama: usa verifyServiceCaller.");
 });

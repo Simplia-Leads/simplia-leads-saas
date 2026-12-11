@@ -1,5 +1,7 @@
 import { getWebInstrumentations, initializeFaro as initFaro } from "@grafana/faro-web-sdk";
 import { TracingInstrumentation } from "@grafana/faro-web-tracing";
+import { telemetryEnvironmentLabel } from "@/domain/environment/appEnvironment";
+import { APP_ENVIRONMENT } from "@/lib/appEnvironment";
 
 // Observabilidad real del navegador (errores de React, Core Web Vitals,
 // sesiones, fetch/XHR) — lo que Workers Logs y las trazas OTLP del propio
@@ -21,7 +23,8 @@ export const initializeFaro = () => {
         url,
         app: {
             name: "simplialeads-frontend",
-            environment: import.meta.env.MODE,
+            // Producción sigue reportando el modo de Vite; el build de pruebas, «pruebas».
+            environment: telemetryEnvironmentLabel(APP_ENVIRONMENT, import.meta.env.MODE),
         },
         instrumentations: [
             ...getWebInstrumentations(),

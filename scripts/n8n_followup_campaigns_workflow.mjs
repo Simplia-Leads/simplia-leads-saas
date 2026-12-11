@@ -13,15 +13,20 @@
  * recorre lo que esa función devuelve, comprueba en Chatwoot que el lead siga
  * siendo elegible, envía y cierra el reclamo.
  *
- * Uso:
- *   N8N_API_TOKEN=... node scripts/n8n_followup_campaigns_workflow.mjs --dry-run
- *   N8N_API_TOKEN=... node scripts/n8n_followup_campaigns_workflow.mjs --apply
+ * Entornos (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): lo que se genera tiene la forma de producción;
+ * en pruebas se arma con scripts/n8n/environment-variant.mjs (credencial y flujo de errores de pruebas).
+ *
+ * Uso (la llave: N8N_API_KEY o N8N_API_TOKEN del proceso, o N8N_API_KEY de .env.qa; en pruebas, de
+ * .env.pruebas.local):
+ *   node scripts/n8n_followup_campaigns_workflow.mjs                    resumen, no escribe
+ *   node scripts/n8n_followup_campaigns_workflow.mjs --env=pruebas --apply
+ *   node scripts/n8n_followup_campaigns_workflow.mjs --env=produccion --confirmar-produccion --apply
  *
  * Se crea SIEMPRE desactivado: activarlo es una decisión aparte y manual.
  */
 
-const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
-const TOKEN = process.env.N8N_API_TOKEN;
+import { resolveScriptEnvironment } from "./lib/environment.mjs";
+import { loadVariant, productionLeftovers, toEnvironment } from "./n8n/environment-variant.mjs";
 
 export const WORKFLOW_NAME = "Follow-up Campaigns";
 
@@ -449,26 +454,34 @@ export const buildWorkflow = () => ({
 
 // --- despliegue -------------------------------------------------------------
 
-const api = async (path, init = {}) => {
-    const response = await fetch(`${BASE}/api/v1${path}`, {
-        ...init,
-        headers: { "X-N8N-API-KEY": TOKEN, "Content-Type": "application/json", ...(init.headers || {}) },
-    });
-    const text = await response.text();
-    if (!response.ok) throw new Error(`${init.method || "GET"} ${path} -> ${response.status}: ${text.slice(0, 500)}`);
-    return text ? JSON.parse(text) : null;
+const makeApi = (environment) => {
+    const token = environment.n8nApiKey();
+    return async (path, init = {}) => {
+        const response = await fetch(`${environment.n8nBaseUrl}/api/v1${path}`, {
+            ...init,
+            headers: { "X-N8N-API-KEY": token, "Content-Type": "application/json", ...(init.headers || {}) },
+        });
+        const text = await response.text();
+        if (!response.ok) throw new Error(`${init.method || "GET"} ${path} -> ${response.status}: ${text.slice(0, 500)}`);
+        return text ? JSON.parse(text) : null;
+    };
 };
 
 const main = async () => {
-    const workflow = buildWorkflow();
     const apply = process.argv.includes("--apply");
+    const environment = resolveScriptEnvironment({ writes: apply });
+    const variant = loadVariant(environment);
+    // En producción, tal cual; en otro entorno, con su credencial y su flujo de errores.
+    const workflow = toEnvironment(buildWorkflow(), variant, "campanas");
+    const leftovers = productionLeftovers(workflow, variant);
+    if (leftovers.length) throw new Error(`Quedaría con cosas de producción en ${environment.label}:\n  ${leftovers.join("\n  ")}`);
 
     if (!apply) {
-        console.log(`[dry-run] "${workflow.name}": ${workflow.nodes.length} nodos, ${Object.keys(workflow.connections).length} orígenes de conexión.`);
-        console.log("Añade --apply para crearlo/actualizarlo en n8n.");
+        console.log(`[dry-run] "${workflow.name}" (${environment.label}): ${workflow.nodes.length} nodos, ${Object.keys(workflow.connections).length} orígenes de conexión.`);
+        console.log("Añade --apply (con --env) para crearlo/actualizarlo en n8n.");
         return;
     }
-    if (!TOKEN) throw new Error("Falta N8N_API_TOKEN.");
+    const api = makeApi(environment);
 
     const { data: existing } = await api("/workflows?limit=250");
     const match = existing.find((item) => item.name === workflow.name);
@@ -478,7 +491,8 @@ const main = async () => {
         const before = await api(`/workflows/${match.id}`);
         const { writeFileSync, mkdirSync } = await import("node:fs");
         mkdirSync("scripts/.n8n_backups", { recursive: true });
-        const backup = `scripts/.n8n_backups/${workflow.name.replace(/\s+/g, "_")}_${Date.now()}.json`;
+        const prefix = environment.isProduction ? "" : `${environment.name}_`;
+        const backup = `scripts/.n8n_backups/${workflow.name.replace(/\s+/g, "_")}_${prefix}${Date.now()}.json`;
         writeFileSync(backup, JSON.stringify(before, null, 2));
         console.log(`Respaldo en ${backup} (${before.nodes.length} nodos, active=${before.active}).`);
 

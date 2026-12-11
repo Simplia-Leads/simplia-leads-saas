@@ -25,6 +25,7 @@ import {
     leadMessageChunks, parseLeadExtraction, phoneCandidates, splitsLeadRequest,
     type GroupableLeadField,
 } from "../_shared/lead-field-grouping.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 // Solo lo llama n8n con x-bot-runtime-secret. La regla «Marcar SQL» se quitó el 2026-12-08 (SQL v2).
 const corsHeaders = {
@@ -190,7 +191,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
     const url = Deno.env.get("SUPABASE_URL") || "";
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    const key = supabaseServiceKey();
     if (!url || !key) return json({ error: "Runtime no configurado." }, 503);
     const db = createClient(url, key, { auth: { persistSession: false } });
     let body: Record<string, unknown>;

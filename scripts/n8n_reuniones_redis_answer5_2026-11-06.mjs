@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-06). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Dos diferencias de reuniones frente a citas, encontradas al reescribir N8N_WORKFLOW.md (2026-11-06).
 //
 //   Save, Get_Messages, Delete storage

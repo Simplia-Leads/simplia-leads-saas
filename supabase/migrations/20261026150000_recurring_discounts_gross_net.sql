@@ -466,6 +466,13 @@ declare
     v_code text;
     v_issued integer;
 begin
+    -- Base nueva (un entorno armado desde cero, docs/operacion/ENTORNO_DE_PRUEBAS.md §12):
+    -- sin negocios no hay historial que reescribir ni códigos que asignar.
+    if not exists (select 1 from public.organizations) then
+        raise notice 'Base sin negocios: no hay historial que reescribir.';
+        return;
+    end if;
+
     select id into v_prodeseg from public.organizations where name = 'Prodeseg';
     if v_prodeseg is null then
         raise exception 'No se encontró la organización Prodeseg; se aborta la reescritura.';

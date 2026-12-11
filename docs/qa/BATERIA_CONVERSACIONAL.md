@@ -120,12 +120,12 @@ cualquiera de las últimas tres líneas.
 **El perfil rápido es obligatorio mientras se prueba**, o cada turno tarda 90 s:
 
 ```sh
-node scripts/n8n_set_wait_seconds.mjs --pruebas --apply
+node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --apply
 # ... correr la batería ...
-node scripts/n8n_set_wait_seconds.mjs --produccion --apply   # SIEMPRE al terminar
+node scripts/n8n_set_wait_seconds.mjs --perfil-normal --env=pruebas --apply   # SIEMPRE al terminar
 ```
 
-Dejarlo en `--pruebas` degrada el agrupado de mensajes de los clientes reales.
+Sobre un negocio que sigue en producción (Test 3), el entorno es `--env=produccion --confirmar-produccion`. Sin `--apply` es un ensayo. Los nombres viejos `--pruebas` y `--produccion` eran el perfil, no el entorno; siguen valiendo con un aviso (`docs/operacion/ENTORNO_DE_PRUEBAS.md` §14.3). Dejar el perfil rápido degrada el agrupado de mensajes de los clientes reales del mismo n8n.
 
 ## Principio rector
 
@@ -210,7 +210,7 @@ mano antes de darlo por fallo de memoria.
 
 > **⚠️ Esta batería no llega al asistente desde el endurecimiento por negocio (comprobado el 2026-11-19).** `scripts/qa/bot-conversation.mjs` (`turno`) llama directo al webhook de n8n sin `?integration=<webhook_route_token>`, sin firma HMAC y sin `x-simplia-delivery-id`. n8n lo descarta en `Resolve Business` («Webhook del bot sin negocio identificable: integration=(sin token)») y no responde, en cualquier negocio: el 2026-11-19 los dos primeros turnos de una corrida en Prodeseg Test quedaron sin respuesta y sin costo. **Hasta repararla, la prueba en vivo se hace con el arnés del widget** (abajo), que entra por Chatwoot y recorre el camino real. Repararla significa inyectar por el widget o firmar como `chatwoot-sync`, no saltarse la guarda.
 
-**Bajar la espera para una prueba:** **por negocio** (`response_wait_seconds`, mínimo 10 s), no con `n8n_set_wait_seconds.mjs --pruebas`, que cambia los `Wait` de los dos flujos para todos los negocios, PRODESEG incluido.
+**Bajar la espera para una prueba:** **por negocio** (`response_wait_seconds`, mínimo 10 s), no con `n8n_set_wait_seconds.mjs --perfil-rapido`, que cambia los `Wait` de los dos flujos para todos los negocios, PRODESEG incluido.
 
 ## Cobertura: qué caso prueba cada requisito
 
@@ -351,7 +351,7 @@ Reglas que costó aprender:
 - **Un mensaje repetido en un Chatwoot de prueba no es un fallo del flujo:** es el reintento de `Answer N` (`docs/qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md`, hallazgo 2).
 - **Las fechas del guion deben caer dentro de la ventana que se quiere probar.** El arnés reancla toda fecha «día D de mes» a los próximos 7 días; los escenarios que piden una fecha lejana llevan `keepDates: true` (la ventana de disponibilidad es de 30 días desde el 2026-10-28).
 - **Limpiar las citas de la corrida antes de repetir** (cupo 1 por horario; el 2026-11-05 una reserva de la corrida anterior ocupó el horario y la primera prueba de un modelo quedó sin concluir) y no fiarse de la columna de citas: la evidencia se busca por `conversation_id` y los Chatwoot de prueba reinician su numeración, así que aparecen filas viejas de otras corridas.
-- **Cambiar la clave del bot y el Wait deja al negocio en modo prueba.** Hacerlo siempre desde un solo proceso con `trap` que restaure (claves originales desde un respaldo, `node scripts/n8n_set_wait_seconds.mjs --produccion --apply`) y comprobar al final que ninguna clave es la de QA.
+- **Cambiar la clave del bot y el Wait deja al negocio en modo prueba.** Hacerlo siempre desde un solo proceso con `trap` que restaure (claves originales desde un respaldo, `node scripts/n8n_set_wait_seconds.mjs --perfil-normal --env=<entorno> --apply`) y comprobar al final que ninguna clave es la de QA.
 - **Que el asistente diga «registrada» no prueba nada**: comprobar siempre que hay fila en `scheduled_appointments`. Así se encontró que las reuniones sin correo conectado no se guardaban.
 
 ### Modo silencioso: obligatorio en un negocio real (2026-12-10)

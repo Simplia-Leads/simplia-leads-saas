@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PublicUpdate, asInsert } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { withPostgrestRetry } from "../_shared/postgrest-retry.ts";
 import { isAllowedHelpVideoUrl, HELP_VIDEO_URL_ERROR_MESSAGE } from "../_shared/help-video-url.ts";
@@ -16,6 +16,7 @@ import {
 } from "../_shared/support-sla.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 // Fase D del RBAC interno: support_lead administra contenido/canales/ajustes;
 // support_lead o support_agent atienden tickets. Ver
@@ -1228,17 +1229,17 @@ Deno.serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Faltan variables de entorno de Supabase.");
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = await req.json().catch(() => ({} as UnknownRecord));
         const action = cleanText(body.action);
 
-        // pg_cron invoca esta acción con el JWT de service_role — nunca hay un
-        // usuario que resolver, así que se atiende ANTES de getAuthProfile (que
-        // devolvería "Sesión no válida" para ese JWT).
+        // pg_cron invoca esta acción con la llave de servicio (public.cron_service_headers()) — nunca
+        // hay un usuario que resolver, así que se atiende ANTES de getAuthProfile (que devolvería
+        // "Sesión no válida" para esa llave).
         if (action === "support_sla_sweep") {
-            if (!isServiceRoleRequest(req.headers.get("Authorization"), serviceRoleKey)) {
+            if (!(await verifyServiceCaller(req)).trusted) {
                 return jsonResponse({ ok: false, error: "No autorizado." }, { status: 401 });
             }
             // Dead man's switch (20260829130000_cron_heartbeat_monitor.sql).

@@ -6,6 +6,7 @@
 
 import { AD_ATTRIBUTION_CHANNELS, cleanText } from "./meta-capi-payload.ts";
 import { describeMetaCapiError } from "./meta-capi-errors.ts";
+import { resolveStagingMetaTestEventCode } from "./environment.ts";
 
 type UnknownRecord = Record<string, any>;
 
@@ -29,6 +30,12 @@ export const isTooOldMetaError = (value: unknown) => {
     return text.includes(String(META_TOO_OLD_SUBCODE)) || /demasiado antigua|too old/i.test(text);
 };
 
+// En el entorno de pruebas todo evento sale con codigo de prueba: los negocios copiados
+// traen pixeles reales, y un evento sin codigo contaria como conversion real del negocio.
+// Uno que ya trae su codigo (el boton «Probar test») lo conserva. En produccion, igual que siempre.
+export const withStagingTestEventCode = (payload: UnknownRecord, stagingCode: string | null): UnknownRecord =>
+    stagingCode && !cleanText(payload.test_event_code) ? { ...payload, test_event_code: stagingCode } : payload;
+
 // `datasetOverride` existe porque los eventos de mensajeria van al dataset vinculado a la
 // cuenta de WhatsApp Business, que no es el mismo que el dataset web de la configuracion.
 export const sendPayloadToMeta = async (
@@ -42,11 +49,12 @@ export const sendPayloadToMeta = async (
     const token = normalizeAccessToken(config.access_token);
     const url = new URL(`https://graph.facebook.com/${version}/${datasetId}/events`);
     url.searchParams.set("access_token", token);
+    const outgoing = withStagingTestEventCode(payload, resolveStagingMetaTestEventCode());
 
     const response = await fetch(url.toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(outgoing),
     });
 
     const text = await response.text();

@@ -1,46 +1,63 @@
 #!/usr/bin/env node
 /**
- * Sonda tras desplegar alguna de las funciones que aceptan al cron con verify_jwt = false
- * (docs/operacion/ENTORNO_DE_PRUEBAS.md §9.6):
+ * Sonda tras desplegar las funciones que llaman los cron (SERVICE_CALLER_FUNCTIONS de
+ * scripts/pruebas/project-setup-plan.mjs; docs/operacion/ENTORNO_DE_PRUEBAS.md §9.6 y «Fase 4»):
  *
- * - un token inventado (los claims de la llave del cron con otra firma) debe recibir 401 en cada una;
- * - la llave real del cron (Vault `chatwoot_sync_jwt`, la misma que SUPABASE_SERVICE_ROLE de .env.qa) debe entrar en
- *   un ensayo de meta-capi-sweeper, que no tiene efectos.
+ * - token-inventado: un JWT con los claims de `service_role` del proyecto y otra firma → 401 en cada una;
+ * - llave-publica: la llave pública del navegador (`anon` o `sb_publishable_…`), que cualquiera saca del sitio → 401
+ *   en cada una. Hasta el 2026-12-11 cuatro funciones de cron la aceptaban (send-scheduled-reports con
+ *   `{"force": true}` reenviaba los reportes de todos los negocios);
+ * - llave-de-servicio: la llave de servicio del entorno entra en un ensayo de meta-capi-sweeper, que no tiene efectos.
  *
- * El proyecto sale del claim `ref` de la llave: no hay ninguna dirección fija. Solo imprime códigos HTTP y el texto de
- * error, nunca llaves ni datos. Si una función aceptara el token por error, su cuerpo haría a lo sumo lo que su cron ya
- * hace solo: facturas y Meta van en ensayo (`dryRun`), y la limpieza solo audita un negocio que no existe.
+ * Sin --env lee producción; con --env=pruebas, el proyecto de pruebas (scripts/lib/environment.mjs). Las llaves van
+ * como las manda cada quien: una `sb_…` solo en `apikey`, un JWT en `apikey` y `Authorization`. Solo imprime códigos
+ * HTTP y el texto de error, nunca llaves ni datos. Cada cuerpo es seguro aunque una función lo aceptara por error: a lo
+ * sumo hace lo que su cron ya hace solo, en ensayo (`dryRun`) o sobre un id que no existe.
  * Sale con código 1 si alguna respuesta no es la esperada.
  *
- * Uso: node scripts/ops/probe-service-caller-auth.mjs [--env-file=.env.qa] [--solo=<función>] [--sin-positivo]
+ * Uso: node scripts/ops/probe-service-caller-auth.mjs [--env=pruebas] [--solo=<función>] [--sin-positivo]
  */
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { resolveScriptEnvironment, supabaseKeyHeaders } from "../lib/environment.mjs";
+
 const NO_ORG = "00000000-0000-0000-0000-000000000000";
 
-/** Una entrada por cada función de VERIFY_JWT_OFF_SERVICE_PATHS (tests/features/serviceCallerAuth.test.mjs lo exige). */
+/** Una entrada por cada función de SERVICE_CALLER_FUNCTIONS (tests/features/serviceCallerAuth.test.mjs lo exige). */
 export const PROBE_TARGETS = [
+    ["archive-onboarding-live-data", {}],
+    ["bot-delivery-worker", { deliveryId: NO_ORG }],
+    ["campaign-dispatch-worker", {}],
+    ["chatwoot-sync", { organization_id: NO_ORG }],
     ["cleanup-expired-trials", { audit_only: true, organization_id: NO_ORG }],
+    ["cron-heartbeat-monitor", {}],
+    ["lead-file-maintenance-api", {}],
     ["marketing-api", { action: "sweep_scheduled_campaigns" }],
     ["meta-capi-sweeper", { dryRun: true, organizationId: NO_ORG }],
+    ["operational-reminders-sweep", {}],
     ["partners-api", { action: "cron_flag_third_paid_period" }],
     ["payments-onboarding-api", { action: "generate_pending_invoices", dryRun: true, limit: 1 }],
+    ["provider-status-api", { action: "sync" }],
     ["qualification-handoff-dispatcher", { requestId: NO_ORG }],
+    ["send-billing-reminders", { dryRun: true }],
+    ["send-scheduled-reports", { ids: [NO_ORG] }],
+    ["support-api", { action: "support_sla_sweep", dryRun: true }],
 ];
 
 const b64url = (value) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
 
-const readCronKey = (envFile) => {
-    const line = readFileSync(envFile, "utf8").split(/\r?\n/).find((l) => l.startsWith("SUPABASE_SERVICE_ROLE=")) ?? "";
-    return line.slice("SUPABASE_SERVICE_ROLE=".length).trim().replace(/^["']|["']$/g, "");
+/** Un JWT que dice ser la `service_role` del proyecto, con una firma inventada. */
+export const forgedServiceToken = (supabaseRef, now = Date.now()) => {
+    const iat = Math.floor(now / 1000);
+    const claims = { iss: "supabase", ref: supabaseRef, role: "service_role", iat, exp: iat + 3600 };
+    return `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url(claims)}.${b64url("firma-inventada")}`;
 };
 
-const call = async (base, name, token, body) => {
+const call = async (base, name, headers, body) => {
     const response = await fetch(`${base}/${name}`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, apikey: token, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(30_000),
     });
@@ -48,7 +65,7 @@ const call = async (base, name, token, body) => {
     let summary;
     try {
         const json = JSON.parse(text);
-        summary = JSON.stringify({ ok: json.ok ?? json.success, error: json.error, skipped: json.skipped, reason: json.reason });
+        summary = JSON.stringify({ ok: json.ok ?? json.success, error: json.error ?? json.message ?? json.msg, skipped: json.skipped, reason: json.reason });
     } catch {
         summary = text.slice(0, 80);
     }
@@ -58,14 +75,14 @@ const call = async (base, name, token, body) => {
 const main = async (args) => {
     const option = (name, fallback) => (args.find((arg) => arg.startsWith(`--${name}=`)) ?? `--${name}=${fallback}`).slice(name.length + 3);
     const only = option("solo", "");
-    const cronKey = readCronKey(option("env-file", ".env.qa"));
-    const claims = JSON.parse(Buffer.from(cronKey.split(".")[1] ?? "", "base64url").toString("utf8") || "{}");
-    if (claims.role !== "service_role" || !/^[a-z0-9]{20}$/.test(String(claims.ref ?? ""))) {
-        console.error("SUPABASE_SERVICE_ROLE no es una llave de servicio legacy con ref de proyecto.");
+    if (only && !PROBE_TARGETS.some(([name]) => name === only)) {
+        console.error(`--solo=${only} no es una de las funciones que llaman los cron.`);
         return 1;
     }
-    const base = `https://${claims.ref}.supabase.co/functions/v1`;
-    const forged = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ ...claims, iat: Math.floor(Date.now() / 1000) })}.${b64url("firma-inventada")}`;
+    const environment = resolveScriptEnvironment({ argv: args, writes: false });
+    const base = `${environment.requireSupabaseUrl()}/functions/v1`;
+    const forged = forgedServiceToken(environment.supabaseRef);
+    const publicKey = environment.publicKey();
 
     let failures = 0;
     const report = (probe, name, expected, result) => {
@@ -73,11 +90,13 @@ const main = async (args) => {
         console.log(JSON.stringify({ probe, name, expected, ...result, ok: result.status === expected }));
     };
     for (const [name, body] of PROBE_TARGETS.filter(([name]) => !only || name === only)) {
-        report("token-inventado", name, 401, await call(base, name, forged, body));
+        report("token-inventado", name, 401, await call(base, name, { Authorization: `Bearer ${forged}`, apikey: forged }, body));
+        report("llave-publica", name, 401, await call(base, name, supabaseKeyHeaders(publicKey), body));
     }
     if (!args.includes("--sin-positivo") && (!only || only === "meta-capi-sweeper")) {
         const body = { dryRun: true, organizationId: NO_ORG };
-        report("llave-del-cron-ensayo", "meta-capi-sweeper", 200, await call(base, "meta-capi-sweeper", cronKey, body));
+        const headers = supabaseKeyHeaders(environment.serviceRoleKey());
+        report("llave-de-servicio-ensayo", "meta-capi-sweeper", 200, await call(base, "meta-capi-sweeper", headers, body));
     }
     return failures === 0 ? 0 : 1;
 };

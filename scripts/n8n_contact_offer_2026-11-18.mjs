@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-18). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // «Ofrecer contacto con un asesor sin agendar» (citas y reuniones, 2026-11-18). Opción de cada negocio:
 // el runtime decide si ofrecer y entrega la línea una sola vez por solicitud en `offerContact`
 // (qualification-runtime-api → presentLeadStep). n8n solo la agrega en código, nunca la redacta el modelo:

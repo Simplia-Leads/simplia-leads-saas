@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { N8N_BOT_WEBHOOK_BASE_URLS, withIntegrationToken } from "./n8n-bot-webhook.ts";
+import { n8nBotWebhookBaseUrls, withIntegrationToken } from "./n8n-bot-webhook.ts";
 
 type DeliveryRow = {
     id: string;
@@ -82,7 +82,7 @@ export const drainBotEventDeliveries = async (
             if (!mapping?.webhook_route_token) throw new Error("El negocio no tiene webhook_route_token.");
             if (!botSecret) throw new Error("El negocio no tiene chatwoot_bot_webhook_secret.");
 
-            const baseUrl = N8N_BOT_WEBHOOK_BASE_URLS[row.workflow_key];
+            const baseUrl = n8nBotWebhookBaseUrls()[row.workflow_key];
             if (!baseUrl) throw new Error(`Workflow desconocido: ${row.workflow_key}`);
 
             const rawBody = JSON.stringify(row.payload);

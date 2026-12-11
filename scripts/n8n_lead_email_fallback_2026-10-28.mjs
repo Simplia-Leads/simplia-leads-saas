@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-28). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // La reserva guarda el correo que el cliente dio aunque la confirmación no lo traiga (2026-10-28).
 //
 // Visto en el QA por el widget (VISIT360, sin Google ni Microsoft conectados): el cliente dio su correo,
