@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.5 · 2026-12-11.**
+**Versión 2.6 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -291,26 +291,27 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
      - tipo «Postgres», no OrioleDB;
      - **nació con los dos tipos de llave:** las antiguas («Legacy API keys», `anon` y `service_role` JWT) y las nuevas (`sb_publishable_…`, `sb_secret_…`). Por decisión del dueño (2026-12-11) se arma con las nuevas y las antiguas se apagan al comprobarlo (Fase 4);
      - la contraseña de la base está en `INFRA_CREDENTIALS.md`, sección «Supabase — proyecto de PRUEBAS». La conexión (session pooler `aws-1-us-east-2.pooler.supabase.com:5432`, usuario `postgres.fhbprhcqynsqfafceuxk`), la llave de servicio y el token de la cuenta están en `.env.pruebas.local`, y la URL y la llave publicable (`sb_publishable_…`) en `.env.staging`. En `.env.pruebas.local`, `SUPABASE_SERVICE_ROLE_KEY` pasa a la `sb_secret_…` en la Fase 3. Se comprobó que los scripts los aceptan y que la base responde;
-   - subir **producción de Nano a Micro** en un horario tranquilo.
+   - ~~subir producción de Nano a Micro~~: **hecho el 2026-12-11** por el dueño. Después del reinicio, producción quedó `ACTIVE_HEALTHY` y sus 19 cron frecuentes al día, sin fallas seguidas. Los dos proyectos están en Micro.
 2. **Vultr y `n8n-padre`:**
    - medir la memoria usada del servidor;
    - ~~segunda clave de API de `n8n-padre`~~: **hecha el 2026-12-11** («Simplia Leads SaaS Entorno Pruebas»), guardada en `.env.pruebas.local` (`N8N_API_KEY`) y en `INFRA_CREDENTIALS.md`. Comprobado: el cargador la acepta (no es la de producción) y `n8n-padre` responde 200. La de producción no se usa desde pruebas (§14.1).
 3. **Cloudflare:** nada que crear para n8n. `pruebas.simplialeads.com` lo conecta `wrangler` al publicar la app (§13.3).
-4. **OpenAI:** proyecto «SimpliaLeads Pruebas» con presupuesto mensual y alerta, una clave global de pruebas y una clave QA para los 4 negocios. Todas «Owned by: Service account».
+4. ~~**OpenAI**~~: **hecho el 2026-12-11.** Proyecto «SimpliaLeads Pruebas» con una clave de cuenta de servicio (`sk-svcacct-…`), guardada en `.env.pruebas.local` (`OPENAI_API_KEY`). Se comprobó con `GET /v1/models` (200), que no llama a ningún modelo ni cuesta. Es la clave global de las funciones de pruebas (onboarding, catálogo y reportes con IA) y sirve también como clave QA de los 4 negocios, que se carga en su `/admin` (punto 10). Falta confirmar en el panel de OpenAI que ese proyecto tenga presupuesto mensual y alerta.
 5. ~~**AWS SES**~~: **resuelto el 2026-12-11** sin crear nada: pruebas usa el mismo usuario SMTP que producción (§«Políticas», 3), ya en `.env.pruebas.local`. El host y el puerto son los del código (`email-smtp.us-east-2.amazonaws.com:587`).
 6. ~~**PayPhone Developer**~~: **hecho el 2026-12-10.** App «SimpliaLeads - Pruebas Checkout», en modo «Prueba» y **de tipo «Web»**, con dominio `https://pruebas.simplialeads.com`, respuesta en `https://pruebas.simplialeads.com/checkout/status` y un probador. Su token y su store id ya están en `.env.pruebas.local` (`PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`). El store id es el de producción, porque es el de la tienda, no el de la app. El proxy no hace falta, porque la cobranza corre en ensayo.
    - **No sirve «SimpliaLeads - Pruebas Cobros»** (revisado el 2026-12-10). Se creó con `docs/cobros/GUIA_PAYPHONE_PARA_NEGOCIOS.md`, que la hace de tipo «Api» para los links de Cobros en el chat. La Cajita y el Botón del checkout exigen tipo «Web»: una app «Api» responde 401 (SL-PMO-002 §30). Además, Test 3, que se queda en producción, la usa en su Vault (`payphone_link_token`), así que cambiarle dominio o respuesta tocaría producción.
    - Para probar Cobros en el chat en pruebas, el negocio de pruebas carga en su Vault el token de esa app «Api» u otra nueva. Esos links no usan dominio ni respuesta.
 7. **Turnstile y Grafana Faro:**
    - ~~Turnstile~~: **hecho el 2026-12-11 por la API de Cloudflare**: el widget «SimpliaLeads Free Trial» (la misma llave del sitio de `.env.staging` y `.env.production`) incluye `pruebas.simplialeads.com`. Se comprobó después que los 9 hosts de antes siguen, y que el modo, la llave del sitio y el secreto no cambiaron. El secreto ya está en `.env.pruebas.local`;
-   - Faro: agregar `https://pruebas.simplialeads.com` a los orígenes permitidos. Sin eso, la telemetría de pruebas falla en silencio (§13.5).
+   - ~~Faro~~: **hecho el 2026-12-11** por el dueño: `https://pruebas.simplialeads.com` está en los orígenes permitidos de la app `simplialeads-frontend` de Grafana, junto con los de producción.
 8. **`.env.pruebas.local`:** copiarlo de `.env.pruebas.example` y llenarlo:
    - la segunda clave de API de `n8n-padre` (punto 2): ya está. La llave secreta de pruebas (`sb_secret_…`, §14.1) también: se leyó de la Management API el 2026-12-11, sin imprimirla, y abre el proyecto (200 en Auth admin; la publicable da 401);
    - la conexión de Postgres de pruebas, `SUPABASE_DB_URL` (§15.4);
    - un token de la cuenta de Supabase, `SUPABASE_ACCESS_TOKEN` (§16.3);
-   - los secretos de las funciones (§16.1). Ya están el usuario SMTP, Turnstile y PayPhone. Faltan la clave global de OpenAI (punto 4) y los correos permitidos (`EMAIL_ALLOWED_RECIPIENTS`). El código de prueba de Meta, solo si se va a probar CAPI.
-9. **Vault de pruebas:** correr el SQL que imprime `preparar-proyecto.mjs`, con la llave secreta de pruebas (`sb_secret_…`) pegada donde lo indica (§16.5).
-   - **2026-12-11:** ya están `chatwoot_sync_project_url` y el job `provider-status-chatwoot`. Pero `cron_service_key` quedó con el texto de ejemplo, porque el SQL de entonces guardaba lo que hubiera entre comillas. Ahora el SQL lo rechaza, y la herramienta detecta un valor que no sirve e imprime el bloque que lo reemplaza (§16.5). Falta volver a correrlo con la llave pegada.
+   - los secretos de las funciones (§16.1): **todos los obligatorios están desde el 2026-12-11.** `EMAIL_ALLOWED_RECIPIENTS` sigue la regla del plan, «Simplia y los usuarios copiados»: el equipo de Simplia (`platform_admin`) y los miembros de los 4 negocios que se mudan, los mismos usuarios que crea la copia (§15). Son 9 correos, y ninguno es miembro de otro negocio (comprobado en producción el 2026-12-11). Un usuario que se copie después se suma a la lista. El código de prueba de Meta, solo si se va a probar CAPI.
+9. ~~**Vault de pruebas**~~ (**hecho el 2026-12-11**): correr el SQL que imprime `preparar-proyecto.mjs`, con la llave secreta de pruebas (`sb_secret_…`) pegada donde lo indica (§16.5).
+   - La primera vez, `cron_service_key` quedó con el texto de ejemplo, porque el SQL de entonces guardaba lo que hubiera entre comillas. Ahora el SQL lo rechaza, y la herramienta detecta un valor que no sirve e imprime el bloque que lo reemplaza (§16.5).
+   - **El dueño lo volvió a correr el mismo día.** `cron_service_key` es la `sb_secret_…` de `.env.pruebas.local` (se compararon sus huellas SHA-256, sin leer el valor), el job `provider-status-chatwoot` se reprogramó y el paso `vault` de la herramienta dice «completo».
 10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
 11. **`n8n-padre`:** crear las 3 credenciales de pruebas con los nombres de §14.2 (Postgres de pruebas por el pooler, Supabase de pruebas y el secreto de cobros de pruebas) y pasar sus ids para el mapa `n8n/environments/pruebas.json`. Redis, Gmail y WhatsApp no se crean: son las de producción.
 
@@ -980,7 +981,6 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 
 ### 13.5 Pendiente y límites
 
-- **Fase 2, el dueño:** Grafana Faro: agregar `https://pruebas.simplialeads.com` a los orígenes permitidos, o la telemetría de pruebas falla en silencio. Turnstile ya incluye el host de pruebas (2026-12-11).
 - **Fase 3:**
   - llenar `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en `.env.staging`;
   - publicar. La primera vez, wrangler crea el DNS y el certificado de `pruebas.simplialeads.com`, que pueden tardar unos minutos en servir.
@@ -1311,7 +1311,7 @@ Cinco pasos, siempre en este orden: **secretos → funciones → auth → datos 
    | **Apagada** | `HEALTHCHECKS_PING_URL`, `GCP_*` (el worker de scraping no corre en pruebas), `LEAD_FILE_*` (archivos de leads deshabilitados) |
 
    - Lo derivado y lo local se escriben en cada corrida. Lo generado **solo si falta**: reescribirlo invalidaría enlaces de baja, estados de OAuth y la memoria antiabuso.
-   - Nada derivado puede apuntar a producción (se compara con `productionAddressPattern`), y nunca se fija un `SUPABASE_*`.
+   - Nada derivado puede apuntar a producción (se compara con `productionAddressPattern`), y nunca se fija un `SUPABASE_*`. La única excepción es `N8N_BASE_URL` = `n8n-padre`, con el host exacto: el n8n es uno solo (§1), y `_shared/environment.ts` acepta lo mismo (`SHARED_N8N_HOST`). Ese host en otra variable, o uno parecido, se rechaza.
    - El informe dice qué define producción y pruebas no (lo apagado y lo que vale el código), **solo por nombre**.
 2. **Funciones.** Despliega cada carpeta de `supabase/functions/` con `index.ts`, con el `verify_jwt` que tiene **viva en producción** (GET a la Management API, nunca de memoria).
    - Una función que producción aún no tiene toma el de pruebas, si ya está ahí. Si no está en ninguno, se decide a mano con `--verificar-jwt=<slug>` o `--sin-verificar-jwt=<slug>`; sin eso, no se escribe nada.
@@ -1387,7 +1387,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 - **Los secretos:**
   - ningún `SUPABASE_*`;
   - lo generado, solo si falta;
-  - nada derivado apunta a producción.
+  - nada derivado apunta a producción, salvo `N8N_BASE_URL` = `n8n-padre`. Otro host de producción en esa variable, uno parecido o `n8n-padre` en otra variable se rechazan.
 - **El gancho:** el secreto generado se verifica con el verificador real de `auth-email-hook` (`_shared/standard-webhooks.ts`), y uno distinto se rechaza.
 - **Auth:** solo claves permitidas, ningún secreto de producción en el cambio, y nada apunta a producción.
 - **El despliegue:**
@@ -1418,6 +1418,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 - **Sin `supabase/config.toml`, `verify_jwt` queda encendido** salvo con `--no-verify-jwt`. Por eso la herramienta pasa la bandera en cada tanda; no hay otra fuente que pueda contradecirla.
 - **`BILLING_REPLY_DOMAIN` es un host sin esquema:** la comprobación contra producción le pone uno antes de comparar, o un host de producción escrito así habría pasado.
 - **La cuenta pública para transferencias se lee con dos nombres** (`account_holder` o `holder`; `tax_id` o `holder_id`) en `BillingPeriodsSection.tsx` y `_shared/billing-emails.ts`: la ficticia trae los dos.
+- **Hasta el 2026-12-11 la preparación se detenía con el n8n compartido.** Rechazaba `N8N_BASE_URL` = `n8n-padre`, porque la comprobación era anterior a la decisión del 2026-12-10. La prueba no lo veía: usaba un host ficticio (`n8n-pruebas`) y exigía que `n8n-padre` fallara. Apareció en el primer ensayo real del paso de secretos. Ahora la prueba usa el mismo valor que la herramienta (`STAGING_N8N_BASE_URL`).
 - **Las plantillas de Auth traen el logo desde la app de producción** (`supabase/templates/email/auth-email-templates.mjs`). Es una imagen pública, y en pruebas los correos los arma el gancho, así que no se cambió.
 
 ---
@@ -1442,3 +1443,4 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.3 | 2026-12-11 | Fase 3, paso 2: reproducción completa de las migraciones en el proyecto de pruebas (§12) y comparación de esquemas con producción (§12.1). Deriva corregida con `20261211130000` (historial del asistente, citas, RLS y `ensure_rls`); fallo de producción del archivo `cw.*` (citas sin archivar desde 2026-08-26) y su latido que no avisaba; migraciones siempre con LF |
 | 2.4 | 2026-12-11 | §9.7: evidencia del despliegue en producción (versiones vivas, 401 con la llave pública, latidos de los cinco cron), desde `main`. §12.1: la base de pruebas rehecha desde archivos LF con `db reset`, sus datos otra vez, y una segunda comparación sin deriva |
 | 2.5 | 2026-12-11 | Fase 2: clave de API de `n8n-padre` para pruebas, Turnstile con el host de pruebas (por la API) y SES con el mismo usuario SMTP (decisión del dueño). §16.5: el SQL de Vault rechaza el texto de ejemplo y reemplaza un valor que no sirve, después de que `cron_service_key` quedara guardada con ese texto |
+| 2.6 | 2026-12-11 | Fase 2: clave de OpenAI de pruebas, `EMAIL_ALLOWED_RECIPIENTS` (Simplia y los usuarios copiados), Faro, Vault comprobado y producción en Micro. §16: la preparación acepta `N8N_BASE_URL` = `n8n-padre`, y su prueba usa el valor real (§16.7) |
