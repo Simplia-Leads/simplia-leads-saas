@@ -16,6 +16,7 @@ import {
 } from "../_shared/ai-reporting.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1885,6 +1886,15 @@ const processReport = async (supabase: any, report: any, now: Date, force = fals
 
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+    // Solo el cron, con la llave de servicio. Hasta 2026-12-11 no se comprobaba nada aquí: el portón
+    // verify_jwt dejaba pasar cualquier JWT, también la llave pública del navegador, y con
+    // {"force": true} cualquiera forzaba el envío de los reportes (y sus corridas de IA).
+    if (!(await verifyServiceCaller(req)).trusted) {
+        return new Response(JSON.stringify({ ok: false, error: "No autorizado." }), {
+            status: 401,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+    }
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL");

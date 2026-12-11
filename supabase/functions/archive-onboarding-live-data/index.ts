@@ -11,6 +11,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { resolveAppointmentTimezone } from "../_shared/timezone.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -70,6 +71,9 @@ const localDateAndHour = (date: Date, timezone: string) => {
 
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+    // Solo el cron, con la llave de servicio. Hasta 2026-12-11 no se comprobaba nada aquí: el portón
+    // verify_jwt dejaba pasar cualquier JWT, también la llave pública del navegador.
+    if (!(await verifyServiceCaller(req)).trusted) return jsonResponse({ ok: false, error: "No autorizado." }, { status: 401 });
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
