@@ -14,9 +14,9 @@
   - Punto 10 (preparación del proyecto, §16): construido; se usa en la Fase 3.
   - Punto 11 (el resto de la documentación): hecho.
   - Punto 12 (qué sube a producción de esta fase): la exención de los 5 Chatwoot y el límite de capacidad de Pro, con «a producción».
-- **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3, cuando exista el proyecto de Supabase.
-- **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro (punto 1) y la app de PayPhone (punto 6).
-- **Fases 3 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
+- **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
+- **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
+- **Fases 3 a 5:** pendientes. El proyecto de pruebas existe pero está **vacío**: sin migraciones, funciones ni negocios.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -51,7 +51,7 @@
 | Pieza | Producción (no cambia) | Pruebas |
 |---|---|---|
 | App | `simplialeads.com` (Worker `simplia-leads-saas`) | **`pruebas.simplialeads.com`** (Worker `simplia-leads-saas-pruebas`), con la banda «ENTORNO DE PRUEBAS» y sin indexar |
-| Supabase | `imfgvtcqisknzuyzhsur` | «Simplia Leads SaaS Pruebas»: misma organización, us-east-2, cómputo Micro |
+| Supabase | `imfgvtcqisknzuyzhsur` | «Simplia Leads SaaS Pruebas», `fhbprhcqynsqfafceuxk`: misma organización, us-east-2, cómputo Micro, Postgres 17 |
 | n8n | `n8n-padre`, carpeta «Simplia Leads SaaS» | El mismo `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas»: los 4 flujos con « - Entorno Pruebas», sus rutas de webhook y sus credenciales de base de datos |
 | Chatwoot | Cloud (Prodeseg, Metrovalores) y `chatwoot-test1` (Test 3) | `chatwoot-test2` a `chatwoot-test5`, apagables |
 | Negocios | Prodeseg, Metrovalores, Test 3 y las 2 demos | Prodeseg Test (test3), Test 100 (test5), Test 4 (test2) y testpayhone (test4) |
@@ -281,13 +281,12 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 
 1. **Supabase → Billing:**
    - ~~pasar la organización a **Pro**~~: hecho, pagado el 2026-12-09 (la organización «Simplia Leads SaaS» figura en `pro`). Falta comprobar que el tope de gasto esté encendido;
-   - crear el proyecto «Simplia Leads SaaS Pruebas» en us-east-2, cómputo Micro, con su contraseña en `INFRA_CREDENTIALS.md`, sección «Pruebas». Se intentó desde la sesión el 2026-12-09 (dos veces) y el 2026-12-10, con el perfil ya corregido: la API de Supabase lo rechaza sin mostrar la confirmación de costo. Lo crea el dueño en el panel:
-     - organización «Simplia Leads SaaS», región East US (Ohio), cómputo Micro;
-     - «Generate a password», guardada en `INFRA_CREDENTIALS.md`;
-     - Data API encendida y «Automatically expose new tables» marcado, igual que producción (los permisos los fija cada migración, §12);
-     - «Enable automatic RLS» sin marcar: las migraciones activan la RLS tabla por tabla, como en producción;
-     - después, pasar el ref del proyecto;
-   - revisar si aparecen las «Legacy API keys»;
+   - ~~crear el proyecto de pruebas~~: **hecho el 2026-12-11** por el dueño en el panel, porque la API de Supabase rechaza crearlo desde la sesión (se intentó el 2026-12-09 y el 2026-12-10). «Simplia Leads SaaS Pruebas», ref `fhbprhcqynsqfafceuxk`, us-east-2, Micro, Postgres 17.12:
+     - Data API encendida y «Grant API access to new tables automatically» marcado, igual que producción: varias migraciones viejas cuentan con ese permiso, y las nuevas empiezan con `revoke all` (§12);
+     - «Enable RLS on new tables automatically» sin marcar: las migraciones activan la RLS tabla por tabla, como en producción;
+     - tipo «Postgres», no OrioleDB;
+     - **nació con las «Legacy API keys»** (`anon` y `service_role` JWT), así que la Fase 4 no tiene que ir antes de la Fase 3;
+     - la contraseña de la base está en `INFRA_CREDENTIALS.md`, sección «Supabase — proyecto de PRUEBAS». La conexión (session pooler `aws-1-us-east-2.pooler.supabase.com:5432`, usuario `postgres.fhbprhcqynsqfafceuxk`), la `service_role` y el token de la cuenta están en `.env.pruebas.local`, y la URL y la `anon` en `.env.staging`. Se comprobó que los scripts los aceptan y que la base responde;
    - subir **producción de Nano a Micro** en un horario tranquilo.
 2. **Vultr y `n8n-padre`:**
    - medir la memoria usada del servidor;
@@ -310,7 +309,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 
 ### Fase 3 — Levantar pruebas y mudar los 4 negocios (pendiente)
 
-1. Hacer la Fase 4, si el proyecto nació sin las llaves antiguas.
+1. ~~Hacer la Fase 4 antes~~: no hace falta, porque el proyecto nació con las llaves antiguas (Fase 2, punto 1).
 2. `db push` de todas las migraciones. Después, comparar esquemas con producción: toda diferencia es deriva y se corrige.
 3. Preparar el proyecto con `preparar-proyecto.mjs` (§16.3): primero el ensayo, después `--apply` desde la rama `staging`, que ya contiene `main` y la Fase 1. Las funciones que despliega son las de esa rama. El dueño corre el SQL de Vault que imprime. La app: llenar la URL y la llave pública del proyecto en `.env.staging` y publicar con `npm run deploy:staging` (§13).
 4. En `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas» (§14.2):
