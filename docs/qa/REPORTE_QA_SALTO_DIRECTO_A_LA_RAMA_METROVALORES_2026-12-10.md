@@ -51,7 +51,8 @@ Ningún escenario deriva, califica ni pide datos: nadie contesta la pregunta de 
 crédito» comprando (deriva) y nadie pide un asesor.
 
 **Huecos que quedan, comprobados en el simulador:** la negación anula todo el mensaje. «No quiero comprar, quiero papel
-comercial» y «Quiero papel comercial, no acciones» preguntan desde P1 sin deducir nada.
+comercial» y «Quiero papel comercial, no acciones» preguntan desde P1 sin deducir nada. El dueño decidió no tocarlo sin un caso
+real: en 60 días, ninguno de los 28 mensajes de clientes que nombraban una opción traía un «no» (`PROJECT_STATUS.md`).
 
 ## Prueba en vivo
 
