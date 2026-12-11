@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.4 · 2026-12-11.**
+**Versión 2.5 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -58,7 +58,7 @@
 | n8n | `n8n-padre`, carpeta «Simplia Leads SaaS» | El mismo `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas»: los 4 flujos con « - Entorno Pruebas», sus rutas de webhook y sus credenciales de base de datos |
 | Chatwoot | Cloud (Prodeseg, Metrovalores) y `chatwoot-test1` (Test 3) | `chatwoot-test2` a `chatwoot-test5`, apagables |
 | Negocios | Prodeseg, Metrovalores, Test 3 y las 2 demos | Prodeseg Test (test3), Test 100 (test5), Test 4 (test2) y testpayhone (test4) |
-| Correo | SES | SES con su propio usuario SMTP, solo a destinatarios permitidos y con «[PRUEBAS]» en el asunto |
+| Correo | SES | SES con el mismo usuario SMTP que producción (decisión del dueño, 2026-12-11), solo a destinatarios permitidos y con «[PRUEBAS]» en el asunto |
 | OpenAI | La clave de cada negocio | Proyecto «SimpliaLeads Pruebas», con presupuesto mensual |
 | PayPhone | App en producción | App nueva en modo «Prueba» |
 | Alertas | Como hoy para todo Chatwoot. **Excepción: los 5 de prueba**, cuya caída solo se registra | Las de la base (cron) solo se registran. Las de n8n salen al dueño marcadas con « - Entorno Pruebas» en el nombre del flujo (§11.5) |
@@ -144,7 +144,8 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
    - rama `fix/…` desde `main` → pull request a `main` → se publica en producción, con `npm run check` en verde;
    - enseguida se integra `main` en `staging`. Si no, pruebas se niega a publicar, porque `staging` ya no contiene `origin/main`.
 3. **Aislamiento.**
-   - Cada entorno tiene sus propias llaves, Vault, secretos, credenciales de n8n, tokens de webhook, destinos de cron y usuario SMTP.
+   - Cada entorno tiene sus propias llaves, Vault, secretos, credenciales de n8n, tokens de webhook y destinos de cron.
+   - **Excepción: el usuario SMTP de SES es el mismo** (decisión del dueño, 2026-12-11). Lo que sale de pruebas ya pasa por `guardOutgoingEmail`, y uno propio solo serviría para revocarlo por separado. Si se rota su contraseña, se cambia en los dos entornos.
    - Un Chatwoot nunca está conectado a los dos entornos.
 4. **Datos.**
    - En pruebas solo hay negocios de prueba, y la copia rechaza cualquier negocio fuera de su lista.
@@ -293,20 +294,23 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - subir **producción de Nano a Micro** en un horario tranquilo.
 2. **Vultr y `n8n-padre`:**
    - medir la memoria usada del servidor;
-   - en `n8n-padre` (Settings → n8n API), crear una **segunda clave de API**, «Simplia Leads SaaS Pruebas», solo para pruebas, y guardarla en `INFRA_CREDENTIALS.md` y en `.env.pruebas.local` (`N8N_API_KEY`). La de producción no se usa desde pruebas (§14.1).
+   - ~~segunda clave de API de `n8n-padre`~~: **hecha el 2026-12-11** («Simplia Leads SaaS Entorno Pruebas»), guardada en `.env.pruebas.local` (`N8N_API_KEY`) y en `INFRA_CREDENTIALS.md`. Comprobado: el cargador la acepta (no es la de producción) y `n8n-padre` responde 200. La de producción no se usa desde pruebas (§14.1).
 3. **Cloudflare:** nada que crear para n8n. `pruebas.simplialeads.com` lo conecta `wrangler` al publicar la app (§13.3).
 4. **OpenAI:** proyecto «SimpliaLeads Pruebas» con presupuesto mensual y alerta, una clave global de pruebas y una clave QA para los 4 negocios. Todas «Owned by: Service account».
-5. **AWS SES:** un usuario SMTP propio para pruebas.
+5. ~~**AWS SES**~~: **resuelto el 2026-12-11** sin crear nada: pruebas usa el mismo usuario SMTP que producción (§«Políticas», 3), ya en `.env.pruebas.local`. El host y el puerto son los del código (`email-smtp.us-east-2.amazonaws.com:587`).
 6. ~~**PayPhone Developer**~~: **hecho el 2026-12-10.** App «SimpliaLeads - Pruebas Checkout», en modo «Prueba» y **de tipo «Web»**, con dominio `https://pruebas.simplialeads.com`, respuesta en `https://pruebas.simplialeads.com/checkout/status` y un probador. Su token y su store id ya están en `.env.pruebas.local` (`PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`). El store id es el de producción, porque es el de la tienda, no el de la app. El proxy no hace falta, porque la cobranza corre en ensayo.
    - **No sirve «SimpliaLeads - Pruebas Cobros»** (revisado el 2026-12-10). Se creó con `docs/cobros/GUIA_PAYPHONE_PARA_NEGOCIOS.md`, que la hace de tipo «Api» para los links de Cobros en el chat. La Cajita y el Botón del checkout exigen tipo «Web»: una app «Api» responde 401 (SL-PMO-002 §30). Además, Test 3, que se queda en producción, la usa en su Vault (`payphone_link_token`), así que cambiarle dominio o respuesta tocaría producción.
    - Para probar Cobros en el chat en pruebas, el negocio de pruebas carga en su Vault el token de esa app «Api» u otra nueva. Esos links no usan dominio ni respuesta.
-7. **Turnstile y Grafana Faro:** agregar `pruebas.simplialeads.com` al widget de Turnstile y `https://pruebas.simplialeads.com` a los orígenes permitidos de Faro. Sin ellos, el registro y la telemetría de pruebas fallan en silencio (§13.5).
+7. **Turnstile y Grafana Faro:**
+   - ~~Turnstile~~: **hecho el 2026-12-11 por la API de Cloudflare**: el widget «SimpliaLeads Free Trial» (la misma llave del sitio de `.env.staging` y `.env.production`) incluye `pruebas.simplialeads.com`. Se comprobó después que los 9 hosts de antes siguen, y que el modo, la llave del sitio y el secreto no cambiaron. El secreto ya está en `.env.pruebas.local`;
+   - Faro: agregar `https://pruebas.simplialeads.com` a los orígenes permitidos. Sin eso, la telemetría de pruebas falla en silencio (§13.5).
 8. **`.env.pruebas.local`:** copiarlo de `.env.pruebas.example` y llenarlo:
-   - la segunda clave de API de `n8n-padre` (punto 2). La llave secreta de pruebas (`sb_secret_…`, §14.1) ya está: se leyó de la Management API el 2026-12-11, sin imprimirla, y abre el proyecto (200 en Auth admin; la publicable da 401);
+   - la segunda clave de API de `n8n-padre` (punto 2): ya está. La llave secreta de pruebas (`sb_secret_…`, §14.1) también: se leyó de la Management API el 2026-12-11, sin imprimirla, y abre el proyecto (200 en Auth admin; la publicable da 401);
    - la conexión de Postgres de pruebas, `SUPABASE_DB_URL` (§15.4);
    - un token de la cuenta de Supabase, `SUPABASE_ACCESS_TOKEN` (§16.3);
-   - los secretos de las funciones: OpenAI, el usuario SMTP, Turnstile, los correos permitidos y, si se van a probar, PayPhone y el código de prueba de Meta (§16.1).
+   - los secretos de las funciones (§16.1). Ya están el usuario SMTP, Turnstile y PayPhone. Faltan la clave global de OpenAI (punto 4) y los correos permitidos (`EMAIL_ALLOWED_RECIPIENTS`). El código de prueba de Meta, solo si se va a probar CAPI.
 9. **Vault de pruebas:** correr el SQL que imprime `preparar-proyecto.mjs`, con la llave secreta de pruebas (`sb_secret_…`) pegada donde lo indica (§16.5).
+   - **2026-12-11:** ya están `chatwoot_sync_project_url` y el job `provider-status-chatwoot`. Pero `cron_service_key` quedó con el texto de ejemplo, porque el SQL de entonces guardaba lo que hubiera entre comillas. Ahora el SQL lo rechaza, y la herramienta detecta un valor que no sirve e imprime el bloque que lo reemplaza (§16.5). Falta volver a correrlo con la llave pegada.
 10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
 11. **`n8n-padre`:** crear las 3 credenciales de pruebas con los nombres de §14.2 (Postgres de pruebas por el pooler, Supabase de pruebas y el secreto de cobros de pruebas) y pasar sus ids para el mapa `n8n/environments/pruebas.json`. Redis, Gmail y WhatsApp no se crean: son las de producción.
 
@@ -976,9 +980,7 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 
 ### 13.5 Pendiente y límites
 
-- **Fase 2, el dueño:**
-  - Turnstile: agregar `pruebas.simplialeads.com` al widget;
-  - Grafana Faro: agregar `https://pruebas.simplialeads.com` a los orígenes permitidos, o la telemetría de pruebas falla en silencio.
+- **Fase 2, el dueño:** Grafana Faro: agregar `https://pruebas.simplialeads.com` a los orígenes permitidos, o la telemetría de pruebas falla en silencio. Turnstile ya incluye el host de pruebas (2026-12-11).
 - **Fase 3:**
   - llenar `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en `.env.staging`;
   - publicar. La primera vez, wrangler crea el DNS y el certificado de `pruebas.simplialeads.com`, que pueden tardar unos minutos en servir.
@@ -1360,13 +1362,17 @@ Cinco pasos, siempre en este orden: **secretos → funciones → auth → datos 
 
 ### 16.5 Vault (lo corre el dueño)
 
-La herramienta imprime, solo con lo que falta:
+La herramienta imprime, solo con lo que falta o no sirve:
 
 | Nombre | Valor | Para qué |
 |---|---|---|
 | `chatwoot_sync_project_url` | la URL del proyecto de pruebas (ya puesta) | a qué proyecto llaman los cron |
 | `cron_service_key` | **la llave secreta (`sb_secret_…`) de pruebas**, se pega a mano | con qué entran los cron a las funciones. Después se corre `select public.schedule_provider_status_cron();`, que el SQL ya trae |
 
+- **Cada secreto va en un bloque `do $vault$ … $vault$;` que lo crea o lo reemplaza**, así que el mismo SQL arregla un valor mal pegado.
+  - Lo pegado se comprueba antes de guardar: si `cron_service_key` no empieza con `sb_secret_`, el bloque falla con «pega la llave que empieza con sb_secret_…» y no guarda nada.
+  - La herramienta lee `vault.decrypted_secrets` solo para saber si cada valor sirve (`vaultStatusSql`: la URL es la de pruebas; la llave empieza con `sb_secret_`). Nunca imprime un valor. Si uno existe pero no sirve, lo dice y vuelve a imprimir su bloque.
+  - Motivo: el 2026-12-11 el SQL era un `select vault.create_secret('<PEGA AQUÍ …>', …)` y se corrió sin reemplazar el texto. Quedó guardado tal cual, y `cron_service_headers()` habría mandado `Bearer <PEGA AQUÍ…>` en cada cron.
 - **Es la `sb_secret_…`, no la `service_role` JWT:** pruebas apaga las llaves antiguas (Fase 4). `public.cron_service_headers()` la manda en `apikey`, y las funciones que llaman los cron la comprueban con `verifyServiceCaller`.
 - **No se cargan:**
   - `chatwoot_sync_jwt` y `provider_status_cron_jwt`: son la llave antigua de respaldo, que usa producción hasta cargar `cron_service_key`;
@@ -1375,7 +1381,7 @@ La herramienta imprime, solo con lo que falta:
 
 ### 16.6 Guardas
 
-**`tests/features/stagingProjectSetup.test.mjs`** (19 pruebas), en `npm run test:features`. Comprueba:
+**`tests/features/stagingProjectSetup.test.mjs`** (20 pruebas), en `npm run test:features`. Comprueba:
 - **Las variables:** cada una que leen las funciones está en `FUNCTION_SECRET_PLAN`, y el plan no tiene ninguna que ya nadie lea. Una variable nueva en una función hace fallar la prueba hasta decidir de dónde sale en pruebas.
 - **La plantilla:** `.env.pruebas.example` trae, vacía, cada variable local.
 - **Los secretos:**
@@ -1389,7 +1395,9 @@ La herramienta imprime, solo con lo que falta:
   - `--remote=` con el ref de pruebas, sin `--project-ref`;
   - nombres y ref validados antes de llegar a la shell.
 - **La Management API:** con un `fetch` falso, a producción solo GET.
-- **Vault:** cada nombre que leen las migraciones (`vault.decrypted_secrets … name = '…'`) o las funciones (`getPartnerNetworkSecret`) está cargado o descartado con su motivo.
+- **Vault:**
+  - cada nombre que leen las migraciones (`vault.decrypted_secrets … name = '…'`) o las funciones (`getPartnerNetworkSecret`) está cargado o descartado con su motivo;
+  - el SQL del dueño, corrido en PGlite sobre una Vault con las mismas firmas: con el texto de ejemplo falla y no guarda la llave; un valor mal pegado (el caso del 2026-12-11) se detecta y se reemplaza sin duplicarlo; una URL de otro proyecto también se reemplaza; y con todo bien no imprime nada.
 - **Los datos, en PGlite,** sobre las tablas copiadas del texto de sus migraciones:
   - dos corridas dejan lo mismo, con pg_cron y sin él;
   - se conserva lo demás de cada ajuste;
@@ -1433,3 +1441,4 @@ La herramienta imprime, solo con lo que falta:
 | 2.2 | 2026-12-11 | §9.7: cuatro funciones de cron con `verify_jwt = true` sin otra defensa; arreglo urgente con `verifyServiceCaller`, desplegado en producción (rama `fix/cron-funciones-sin-autorizacion`, integrada aquí) |
 | 2.3 | 2026-12-11 | Fase 3, paso 2: reproducción completa de las migraciones en el proyecto de pruebas (§12) y comparación de esquemas con producción (§12.1). Deriva corregida con `20261211130000` (historial del asistente, citas, RLS y `ensure_rls`); fallo de producción del archivo `cw.*` (citas sin archivar desde 2026-08-26) y su latido que no avisaba; migraciones siempre con LF |
 | 2.4 | 2026-12-11 | §9.7: evidencia del despliegue en producción (versiones vivas, 401 con la llave pública, latidos de los cinco cron), desde `main`. §12.1: la base de pruebas rehecha desde archivos LF con `db reset`, sus datos otra vez, y una segunda comparación sin deriva |
+| 2.5 | 2026-12-11 | Fase 2: clave de API de `n8n-padre` para pruebas, Turnstile con el host de pruebas (por la API) y SES con el mismo usuario SMTP (decisión del dueño). §16.5: el SQL de Vault rechaza el texto de ejemplo y reemplaza un valor que no sirve, después de que `cron_service_key` quedara guardada con ese texto |

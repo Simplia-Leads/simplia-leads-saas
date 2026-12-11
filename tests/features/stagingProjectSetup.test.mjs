@@ -68,6 +68,7 @@ import {
     vaultNamesInFunctions,
     vaultNamesInMigrations,
     vaultSql,
+    vaultStatusSql,
 } from "../../scripts/pruebas/project-setup-plan.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -408,23 +409,74 @@ test("Vault: cada nombre que leen las migraciones o las funciones está cubierto
     assert.deepEqual([...covered].filter((name) => !read.has(name)).sort(), [], "ya nadie lee estos nombres");
 });
 
-test("Vault: el SQL del dueño trae solo lo que falta, con la URL de pruebas y lo secreto por pegar", () => {
+test("Vault: el SQL del dueño trae solo lo que falta o no sirve, con la URL de pruebas y lo secreto por pegar", () => {
     const sql = vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL });
-    assert.match(sql, /vault\.create_secret\('https:\/\/stagingfakeref000000\.supabase\.co', 'chatwoot_sync_project_url'/);
+    assert.match(sql, /v_value text := 'https:\/\/stagingfakeref000000\.supabase\.co';[\s\S]*?'chatwoot_sync_project_url'/);
     // Los cron de pruebas entran con la llave secreta nueva; las antiguas (JWT) no existen allá.
-    assert.match(sql, /vault\.create_secret\('<PEGA AQUÍ la llave secreta \(sb_secret_…\)[^']*>', 'cron_service_key'/);
+    assert.match(sql, /v_value text := '<PEGA AQUÍ la llave secreta \(sb_secret_…\)[^']*>';[\s\S]*?'cron_service_key'/);
+    assert.match(sql, /if left\(v_value, 10\) <> 'sb_secret_' then\s+raise exception/, "lo pegado se comprueba antes de guardar");
     assert.doesNotMatch(sql, /'chatwoot_sync_jwt'|'provider_status_cron_jwt'/);
     assert.ok(!sql.includes(PRODUCTION_REF));
     // El job del monitor de proveedores se agenda después de cargar la llave, y solo entonces.
     assert.ok(sql.trimEnd().endsWith("select public.schedule_provider_status_cron();"));
-    const onlyUrlMissing = vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL, existingNames: new Set(["cron_service_key"]) });
-    assert.match(onlyUrlMissing, /'chatwoot_sync_project_url'/);
-    assert.doesNotMatch(onlyUrlMissing, /schedule_provider_status_cron|'cron_service_key'/);
+    const onlyUrlPending = vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL, usableNames: new Set(["cron_service_key"]) });
+    assert.match(onlyUrlPending, /'chatwoot_sync_project_url'/);
+    assert.doesNotMatch(onlyUrlPending, /schedule_provider_status_cron|'cron_service_key'/);
     assert.equal(vaultSql({
         supabaseRef: STAGING_REF,
         supabaseUrl: STAGING_SUPABASE_URL,
-        existingNames: new Set(STAGING_VAULT_SECRETS.map((secret) => secret.name)),
+        usableNames: new Set(STAGING_VAULT_SECRETS.map((secret) => secret.name)),
     }), null);
+});
+
+// La Vault de Supabase, reducida a lo que usa el SQL del dueño: las mismas firmas de create/update_secret.
+const VAULT_STUB = `
+create schema vault;
+create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text, description text);
+create view vault.decrypted_secrets as select id, name, secret as decrypted_secret, description from vault.secrets;
+create function vault.create_secret(new_secret text, new_name text default null, new_description text default '')
+    returns uuid language sql as $$ insert into vault.secrets (name, secret, description) values (new_name, new_secret, new_description) returning id $$;
+create function vault.update_secret(secret_id uuid, new_secret text default null)
+    returns void language sql as $$ update vault.secrets set secret = coalesce(new_secret, secret) where id = secret_id $$;`;
+
+test("Vault: el SQL del dueño no guarda el texto de ejemplo y reemplaza un valor mal pegado (incidente del 2026-12-11)", async () => {
+    const db = new PGlite();
+    try {
+        await db.exec(`${VAULT_STUB}
+            create function public.schedule_provider_status_cron() returns bigint language sql as $$ select 34::bigint $$;`);
+        const status = async () => Object.fromEntries((await db.query(vaultStatusSql({ supabaseUrl: STAGING_SUPABASE_URL }))).rows
+            .map((row) => [row.name, row.usable]));
+        const stored = async (name) => (await db.query(`select secret from vault.secrets where name = '${name}'`)).rows[0]?.secret;
+        const pasted = (sql, key) => sql.replace(/<PEGA AQUÍ[^>]*>/, key);
+
+        // 1. Tal cual se imprime, con el texto de ejemplo: falla y no guarda la llave.
+        const first = vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL });
+        await assert.rejects(db.exec(first), /cron_service_key: pega la llave que empieza con sb_secret_/);
+        assert.equal(await stored("cron_service_key"), undefined);
+
+        // 2. Lo que pasó en pruebas: el texto de ejemplo quedó guardado. La consulta lo ve y el SQL lo reemplaza.
+        await db.exec(`select vault.create_secret('${STAGING_SUPABASE_URL}', 'chatwoot_sync_project_url', 'x');
+            select vault.create_secret('<PEGA AQUÍ la llave secreta (sb_secret_…) del proyecto de PRUEBAS>', 'cron_service_key', 'x');`);
+        assert.deepEqual(await status(), { chatwoot_sync_project_url: true, cron_service_key: false });
+        const usableNames = new Set(Object.entries(await status()).filter(([, usable]) => usable).map(([name]) => name));
+        const repair = vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL, usableNames });
+        assert.doesNotMatch(repair, /'chatwoot_sync_project_url'/, "lo que ya sirve no se vuelve a pedir");
+        await db.exec(pasted(repair, "sb_secret_FALSA_DE_PRUEBA"));
+        assert.equal(await stored("cron_service_key"), "sb_secret_FALSA_DE_PRUEBA");
+        assert.equal((await db.query("select count(*)::int as n from vault.secrets where name = 'cron_service_key'")).rows[0].n, 1);
+        assert.deepEqual(await status(), { chatwoot_sync_project_url: true, cron_service_key: true });
+
+        // 3. Todo sirve: no hay nada que correr.
+        assert.equal(vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL, usableNames: new Set(["chatwoot_sync_project_url", "cron_service_key"]) }), null);
+
+        // 4. Una URL de otro proyecto tampoco sirve: se reemplaza por la de pruebas.
+        await db.exec("update vault.secrets set secret = 'https://otro.supabase.co' where name = 'chatwoot_sync_project_url'");
+        assert.equal((await status()).chatwoot_sync_project_url, false);
+        await db.exec(vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL, usableNames: new Set(["cron_service_key"]) }));
+        assert.equal(await stored("chatwoot_sync_project_url"), STAGING_SUPABASE_URL);
+    } finally {
+        await db.close();
+    }
 });
 
 // ── 6. Datos propios de pruebas, en PGlite ───────────────────────────────────────────────────────────
@@ -479,7 +531,7 @@ const dataSchema = ({ withCron }) => [
     createTableFrom("20260806030000_n8n_alert_recipients.sql", "public.n8n_alert_recipients"),
     "create table public.provider_status_sources (id uuid primary key default gen_random_uuid());",
     createTableFrom("20260729120000_provider_status_monitoring.sql", "public.provider_status_notification_recipients"),
-    "create schema vault; create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique);",
+    VAULT_STUB,
     withCron ? CRON_STUB : "",
     SEED,
 ].join("\n");
@@ -680,7 +732,7 @@ test("ensayo: lee y explica, pero no escribe nada (ni secretos, ni funciones, ni
     assert.doesNotMatch(run.output, /^\s+(SUPABASE_URL|OPENAI_API_KEY) — .*(código|apagado|no la leen)/m);
     assert.match(run.output, /no copiado .*external_google_enabled/);
     assert.match(run.output, /environment: production → staging/);
-    assert.match(run.output, /vault\.create_secret\('https:\/\/stagingfakeref000000\.supabase\.co', 'chatwoot_sync_project_url'/);
+    assert.match(run.output, /v_value text := 'https:\/\/stagingfakeref000000\.supabase\.co';[\s\S]*?'chatwoot_sync_project_url'/);
     assert.doesNotMatch(run.output, /<!doctype/i, "las plantillas no se imprimen");
     assertNoSecretPrinted(run.output, [...Object.values(REQUIRED_LOCAL).filter((value) => value.includes("SECRETO")), "NUNCA-SE-COPIA"]);
 });
