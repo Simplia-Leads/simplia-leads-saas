@@ -345,3 +345,45 @@ test("un cron HTTP nuevo usa cron_service_headers y llama a una función de la l
     }
     assert.deepEqual(offenders, []);
 });
+
+// Cuatro funciones de cron con verify_jwt = true no comprobaban nada más (2026-12-11): el portón
+// deja pasar la llave pública del navegador (es un JWT válido de rol anon), así que cualquiera
+// disparaba el barrido. send-scheduled-reports con {"force": true} reenviaba los reportes de
+// todos los negocios. verify_jwt = true, solo, no protege a una función de cron.
+const VERIFY_JWT_ON_SERVICE_ONLY = [
+    "archive-onboarding-live-data",
+    "operational-reminders-sweep",
+    "send-billing-reminders",
+    "send-scheduled-reports",
+];
+
+test("las cuatro funciones de cron sin otra defensa exigen verifyServiceCaller antes de hacer nada", () => {
+    for (const name of VERIFY_JWT_ON_SERVICE_ONLY) {
+        const source = sources.find((file) => file.rel === `${name}/index.ts`)?.code ?? "";
+        assert.match(source, /import \{ verifyServiceCaller \} from "\.\.\/_shared\/service-caller\.ts";/, name);
+        const serveAt = source.indexOf("serve(async (req)");
+        const checkAt = source.indexOf("(await verifyServiceCaller(req)).trusted", serveAt);
+        const workAt = source.indexOf("try {", serveAt);
+        assert.ok(serveAt >= 0 && checkAt > serveAt && checkAt < workAt, `${name}: la comprobación va antes de cualquier trabajo`);
+    }
+});
+
+test("toda función que llama un cron comprueba quién la llama", () => {
+    const migrationsRoot = fileURLToPath(new URL("../../supabase/migrations/", import.meta.url));
+    const targets = new Set();
+    for (const file of readdirSync(migrationsRoot).filter((name) => name.endsWith(".sql"))) {
+        for (const match of readFileSync(join(migrationsRoot, file), "utf8").matchAll(/functions\/v1\/([a-z0-9-]+)/g)) {
+            targets.add(match[1]);
+        }
+    }
+    const callerCheck = [/\(await verifyServiceCaller\(req\)\)\.trusted/, ...CLAIM_READING];
+    const unchecked = [];
+    for (const name of [...targets].sort()) {
+        const files = sources.filter((file) => file.rel.startsWith(`${name}/`));
+        if (!files.length) continue;
+        const lines = files.flatMap((file) => codeLines(file.code));
+        if (!lines.some((line) => callerCheck.some((pattern) => pattern.test(line)))) unchecked.push(name);
+    }
+    assert.ok(targets.size >= 17, `se esperaban al menos 17 funciones llamadas por cron, hay ${targets.size}`);
+    assert.deepEqual(unchecked, [], "Estas funciones las llama un cron y no comprueban quién las llama: usa verifyServiceCaller.");
+});

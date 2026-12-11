@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.1 · 2026-12-11.**
+**Versión 2.2 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -375,8 +375,7 @@ El gateway valida toda llave `sb_…`, aunque la función tenga `verify_jwt = fa
 **Hallazgo de seguridad (producción, 2026-12-11).** Cuatro funciones de cron no comprobaban a quién atendían: `archive-onboarding-live-data`, `send-billing-reminders`, `operational-reminders-sweep` y `send-scheduled-reports`.
 - Solo las protegía `verify_jwt = true`, y la llave pública del navegador (`anon`, un JWT que viaja en el sitio) pasa ese chequeo.
 - Cualquiera podía dispararlas. Por ejemplo, `send-scheduled-reports` con `{"force": true}` reenvía los reportes programados de todos los negocios, con sus corridas de IA.
-- No se probó en vivo, porque mandaría correos reales.
-- La rama lo cierra con `verifyServiceCaller`. **Subirlo como arreglo urgente lo decide el dueño.**
+- Se cerró en producción como arreglo urgente el 2026-12-11 (§9.7). La Fase 4 lo conserva: las cuatro autorizan con `verifyServiceCaller`.
 
 **Lo construido en la rama:**
 - **Llaves en las funciones:** `_shared/supabase-keys.ts`, con tres helpers:
@@ -549,6 +548,25 @@ Hasta la Fase 4, nueve funciones leían claims de un JWT sin verificar su firma.
 - **Si se rota la llave de servicio, se actualiza Vault, o los cron dejan de entrar.** Eso lo hace el dueño. Qué secreto depende de la llave:
   - con la Fase 4 en el proyecto, `cron_service_key` (la `sb_secret_…`);
   - antes, `chatwoot_sync_jwt` y `provider_status_cron_jwt` (la `service_role` antigua).
+
+### 9.7 Segundo hueco: cron con `verify_jwt = true` y nada más (cerrado el 2026-12-11)
+
+**Qué pasaba:** cuatro funciones que solo llaman los cron no comprobaban quién las llamaba. Las cubría solo `verify_jwt = true`, y ese portón acepta cualquier JWT válido del proyecto, también la llave pública del navegador (rol `anon`), que está en el código de la app. Con ella, cualquiera podía:
+
+| Función | Cron | Qué permitía la llave pública |
+|---|---|---|
+| `send-scheduled-reports` | `send-scheduled-reports` (cada 5 min) | Con `{"force": true}`, reenviar los reportes programados de todos los negocios, con sus corridas de IA |
+| `send-billing-reminders` | `billing-send-reminders` (diario) y `usage-alerts-sweep` (15 min) | Disparar los recordatorios de cobro y los avisos de uso |
+| `operational-reminders-sweep` | `operational-reminders-sweep` | Disparar los recordatorios internos de activaciones y pagos atascados |
+| `archive-onboarding-live-data` | `archive-onboarding-live-data` | Disparar el archivado de datos vivos |
+
+Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No hay registro de que alguien lo usara.
+
+**El arreglo:** las cuatro llaman a `verifyServiceCaller` antes de cualquier trabajo y responden 401 «No autorizado.» si no es el cron. Su `verify_jwt` sigue en `true` en producción; con la Fase 4 pasan a `false`, como las otras funciones de los cron. Los cron entran por el camino 2 de §9.2, el mismo de las seis de §9.1.
+
+**La guarda:** `serviceCallerAuth.test.mjs` exige que **toda función que aparece como destino de un cron en una migración** compruebe quién la llama (`verifyServiceCaller` o, con `verify_jwt = true`, los helpers de claims de §9.5). Con el código anterior, esa prueba falla con estas cuatro.
+
+**Cómo se comprueba sin correr el barrido:** con la llave pública se espera 401. Solo se manda después de confirmar que la versión nueva está viva, porque con la anterior esa misma llamada corre el barrido y manda correos reales. El token inventado no sirve aquí: el portón lo rechaza antes del código, con la versión vieja y con la nueva.
 
 ---
 
@@ -1310,3 +1328,4 @@ La herramienta imprime, solo con lo que falta:
 | 1.9 | 2026-12-10 | Fase 1, punto 11: el resto de la documentación (capacidad de n8n §14.2, plan de pruebas de pagos, retención con Pro, `.env.example`). Punto 12: qué sube a producción de esta fase. El límite de capacidad de Pro pasa de los datos de §16 a la migración `20261210120000` |
 | 2.0 | 2026-12-10 | Decisión del dueño: **n8n compartido**. Los flujos de pruebas van en `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas», con « - Entorno Pruebas» en el nombre, sus rutas de webhook y sus credenciales de base de datos; Redis, Gmail y WhatsApp compartidos; los avisos de n8n de pruebas salen marcados por el nombre del flujo (§1, §2, §11, §14.2). La copia de negocios no trae la credencial de Google de producción y lleva la fila `n8n` a la ruta de pruebas (§15.2). Fase 2: segunda clave de API de `n8n-padre` en vez de `n8n-pruebas`, y los valores para crear el proyecto de Supabase a mano |
 | 2.1 | 2026-12-11 | Fase 4 (llaves nuevas de Supabase) construida en la rama, por decisión del dueño de hacerla primero en pruebas: llaves de las funciones por `_shared/supabase-keys.ts`, las 17 funciones de los cron con `verifyServiceCaller` y sin `verify_jwt`, cron con `public.cron_service_headers()` y Vault `cron_service_key`, navegador con la `sb_publishable_…` de pruebas, scripts y sonda. Hallazgo de seguridad: cuatro funciones de cron se abrían con la llave pública. Vault de pruebas y §9.5 al día |
+| 2.2 | 2026-12-11 | §9.7: cuatro funciones de cron con `verify_jwt = true` sin otra defensa; arreglo urgente con `verifyServiceCaller`, desplegado en producción (rama `fix/cron-funciones-sin-autorizacion`, integrada aquí) |
