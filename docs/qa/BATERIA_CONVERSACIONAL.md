@@ -372,7 +372,34 @@ Pedido del dueño: una prueba en un cliente real no le avisa nada al negocio, co
 
 **Lo que no se puede esconder:** mientras dura la corrida, un administrador del negocio que abra Chatwoot o la app puede ver la bandeja temporal y sus conversaciones, y el Dashboard las cuenta. Desaparecen al borrarlas; la reconciliación las retira en unos 10 minutos. Quedan filas de prueba en `qualification_requests`/`qualification_turns`, sin cobro: sus ids van en el informe.
 
-La clave del bot sigue siendo la de QA durante la corrida, con el cambio en Vault hecho por el dueño.
+**La clave de OpenAI: así se cambia (primera corrida, 2026-12-10, [informe](./REPORTE_QA_SALTO_DIRECTO_A_LA_RAMA_METROVALORES_2026-12-10.md)).**
+
+1. **Probarla antes.** Se manda un embedding de un token con la clave de pruebas que se va a usar. Hoy es la fila del Vault de
+   Prodeseg Test. Cada negocio de prueba tiene una clave distinta: se elige la que se usó hace menos tiempo sin fallos.
+
+   Si falla durante el cambio, los clientes reales del negocio verían el aviso de falla del asistente.
+2. **Mover solo el puntero.** El dueño, en el SQL Editor, cambia `organization_integration_secrets.vault_secret_id` del
+   negocio a esa fila existente:
+   - con `where … and vault_secret_id = '<el original>'`;
+   - con `returning`;
+   - sin crear ni borrar nada en el Vault.
+
+   Desde la sesión no se puede: ni por el MCP ni por la Management API, porque la regla de permisos lo bloquea. No hay que
+   buscar otro camino.
+3. **Comprobar con una lectura.** Se compara `left(md5(get_organization_secret(org, 'openai_api_key_bot')), 8)` con la huella
+   de la clave de pruebas, sin imprimir la clave. n8n la lee en cada mensaje (`Resolve Business`), así que el cambio aplica al
+   mensaje siguiente.
+4. **Restaurar apenas termine el último turno.** El silencio y la limpieza no usan modelo. Se comprueba que la huella vuelve a
+   ser la original.
+
+**Lo que solo puede hacer el dueño:** publicar en Ajustes, por ejemplo sinónimos entre dos lotes. Lo hace en «Entrar como
+administrador», que exige MFA.
+
+La otra vía sería iniciar sesión como el dueño del negocio con un enlace de `service_role`, como hace `scripts/qa/lib/ajustes.mjs`
+con los negocios de prueba. **No se usa en un cliente real:** su bitácora de actividad atribuiría el cambio a su dueño.
+
+**El costo real** se lee una sola vez al final, de las ejecuciones de n8n en la ventana: se suma el `usage` de cada respuesta
+de OpenAI. Esa lectura dice también si algún cliente real escribió mientras estaba la clave de pruebas.
 
 ## Ver también
 
