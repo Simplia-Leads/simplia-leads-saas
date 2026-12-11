@@ -320,6 +320,45 @@ export const describeAuthValue = (key, value) => {
 };
 
 // ---------------------------------------------------------------------------------------------------------
+// API de datos (PostgREST)
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * Ajustes de la API de datos que se copian de producción. Un proyecto nuevo expone solo `public` y
+ * `graphql_public`, y el código lee `cw` y `bre` por PostgREST: sin copiar `db_schema`, toda función que toca
+ * `cw.*` falla con «Invalid schema: cw» (encontrado el 2026-12-11 con la sonda de los cron).
+ * Lista blanca: la misma respuesta de la Management API trae `jwt_secret`, que nunca se lee ni se imprime.
+ */
+export const POSTGREST_COPIED_KEYS = Object.freeze(["db_schema", "db_extra_search_path", "max_rows"]);
+
+/** Solo los ajustes copiables de una respuesta de `/postgrest`; lo demás (con `jwt_secret`) se descarta aquí. */
+export const pickPostgrestSettings = (config) => Object.fromEntries(
+    POSTGREST_COPIED_KEYS
+        .filter((key) => config?.[key] !== undefined && config?.[key] !== null)
+        .map((key) => [key, config[key]]),
+);
+
+/** `"public, cw"` y `"public,cw"` son lo mismo para PostgREST. */
+const normalizeSetting = (value) => (typeof value === "string"
+    ? value.split(",").map((item) => item.trim()).filter(Boolean).join(",")
+    : value);
+
+/** Lo que hay que cambiar en pruebas para que su API de datos quede como la de producción. */
+export const postgrestPatch = ({ productionApi, stagingApi }) => {
+    const wanted = pickPostgrestSettings(productionApi);
+    const current = pickPostgrestSettings(stagingApi);
+    return Object.fromEntries(
+        Object.entries(wanted).filter(([key, value]) => normalizeSetting(current[key]) !== normalizeSetting(value)),
+    );
+};
+
+/** Claves de `patch` que la API de pruebas todavía no tiene así. */
+export const postgrestPending = (patch, stagingApi) => {
+    const current = pickPostgrestSettings(stagingApi);
+    return Object.keys(patch).filter((key) => normalizeSetting(current[key]) !== normalizeSetting(patch[key])).sort();
+};
+
+// ---------------------------------------------------------------------------------------------------------
 // Funciones
 // ---------------------------------------------------------------------------------------------------------
 
