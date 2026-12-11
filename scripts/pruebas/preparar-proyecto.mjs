@@ -52,6 +52,7 @@ import {
     STAGING_DATA_SQL,
     unclassifiedEnvNames,
     vaultSql,
+    vaultStatusSql,
 } from "./project-setup-plan.mjs";
 
 export const STEPS = Object.freeze(["secretos", "funciones", "auth", "datos", "vault"]);
@@ -178,8 +179,6 @@ const connectStagingDatabase = async (environment) => {
     await client.connect();
     return client;
 };
-
-const VAULT_NAMES_SQL = "select name from vault.secrets where name is not null order by name";
 
 // ---------------------------------------------------------------------------------------------------------
 // Principal
@@ -376,8 +375,13 @@ export const main = async (argv = process.argv.slice(2), deps = {}) => {
         }
 
         if (has("vault") && client) {
-            const existing = new Set((await client.query(VAULT_NAMES_SQL)).rows.map((row) => row.name));
-            const sql = vaultSql({ supabaseRef: stagingRef, supabaseUrl, existingNames: existing });
+            const status = (await client.query(vaultStatusSql({ supabaseUrl }))).rows;
+            const usable = new Set(status.filter((row) => row.usable === true).map((row) => row.name));
+            const unusable = status.filter((row) => row.usable !== true).map((row) => row.name);
+            if (unusable.length) {
+                log(`\n[vault] ${unusable.join(", ")} existe, pero su valor no sirve (¿quedó el texto de ejemplo?): el SQL lo reemplaza.`);
+            }
+            const sql = vaultSql({ supabaseRef: stagingRef, supabaseUrl, usableNames: usable });
             log(sql
                 ? `\n[vault] lo corre el dueño en el SQL Editor de PRUEBAS (esta herramienta no escribe en Vault):\n\n${sql}\n`
                 : "\n[vault] completo: los secretos que leen los cron ya están.");

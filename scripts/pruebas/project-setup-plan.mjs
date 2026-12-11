@@ -64,7 +64,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     // --- Las pone el dueño en .env.pruebas.local -----------------------------------------------------------
     N8N_API_KEY: local(true, "una segunda clave de API de n8n-padre solo para pruebas (se revoca sin tocar producción), la misma de los scripts"),
     OPENAI_API_KEY: local(true, "la clave global del proyecto «SimpliaLeads Pruebas» de OpenAI (Service account)"),
-    SMTP_USERNAME: local(true, "el usuario SMTP de SES propio de pruebas"),
+    SMTP_USERNAME: local(true, "el usuario SMTP de SES; el mismo de producción (decisión del dueño, 2026-12-11)"),
     SMTP_PASSWORD: local(true, "la contraseña de ese usuario"),
     SMTP_HOST: local(false, "sin él, el host de SES del código"),
     SMTP_PORT: local(false, "sin él, el puerto del código"),
@@ -505,6 +505,9 @@ export const STAGING_VAULT_SECRETS = Object.freeze([
     Object.freeze({
         name: "cron_service_key",
         placeholder: "PEGA AQUÍ la llave secreta (sb_secret_…) del proyecto de PRUEBAS",
+        // Lo pegado tiene que empezar así, o el SQL no guarda nada. El 2026-12-11 se guardó el texto de ejemplo
+        // tal cual, y cron_service_headers() habría mandado «Bearer <PEGA AQUÍ…>» en cada cron.
+        prefix: "sb_secret_",
         why: "con qué entran los cron a las funciones",
         // El job de provider-status-chatwoot solo se agenda con la llave ya cargada (§12).
         after: "select public.schedule_provider_status_cron();",
@@ -531,19 +534,54 @@ export const vaultNamesInFunctions = (sources) => {
 
 const sqlLiteral = (value) => `'${String(value).replaceAll("'", "''")}'`;
 
-/** El SQL de Vault para el dueño: solo lo que falta, con el valor público ya puesto y el resto por pegar. */
-export const vaultSql = ({ supabaseRef, supabaseUrl, existingNames = new Set() }) => {
-    const missing = STAGING_VAULT_SECRETS.filter((secret) => !existingNames.has(secret.name));
-    if (!missing.length) return null;
+/**
+ * Qué secretos de Vault de pruebas ya sirven: el valor conocido es igual, o lo pegado empieza con su prefijo.
+ * Devuelve solo `name` y `usable`, nunca un valor.
+ */
+export const vaultStatusSql = ({ supabaseUrl }) => {
+    const cases = STAGING_VAULT_SECRETS.map((secret) => (secret.value
+        ? `when ${sqlLiteral(secret.name)} then decrypted_secret = ${sqlLiteral(secret.value({ supabaseUrl }))}`
+        : `when ${sqlLiteral(secret.name)} then left(decrypted_secret, ${secret.prefix.length}) = ${sqlLiteral(secret.prefix)}`));
+    const names = STAGING_VAULT_SECRETS.map((secret) => sqlLiteral(secret.name)).join(", ");
+    return `select name, coalesce(case name ${cases.join(" ")} end, false) as usable
+from vault.decrypted_secrets where name in (${names}) order by name`;
+};
+
+/**
+ * El SQL de Vault para el dueño: solo lo que falta o no sirve, con el valor público ya puesto y el resto por
+ * pegar. Cada secreto va en un bloque que lo crea o lo reemplaza, así el mismo SQL arregla un valor mal
+ * pegado. Si lo pegado no empieza con su prefijo, el bloque falla y no se guarda nada.
+ */
+export const vaultSql = ({ supabaseRef, supabaseUrl, usableNames = new Set() }) => {
+    const pending = STAGING_VAULT_SECRETS.filter((secret) => !usableNames.has(secret.name));
+    if (!pending.length) return null;
     const lines = [
         `-- Vault del proyecto de PRUEBAS (${supabaseRef}). Córrelo en su SQL Editor, nunca en producción.`,
         "-- docs/operacion/ENTORNO_DE_PRUEBAS.md §16.5",
     ];
-    for (const secret of missing) {
+    for (const secret of pending) {
         const value = secret.value ? sqlLiteral(secret.value({ supabaseUrl })) : sqlLiteral(`<${secret.placeholder}>`);
-        lines.push(`select vault.create_secret(${value}, ${sqlLiteral(secret.name)}, ${sqlLiteral(secret.why)});`);
+        const name = sqlLiteral(secret.name);
+        const guard = secret.prefix ? [
+            `    if left(v_value, ${secret.prefix.length}) <> ${sqlLiteral(secret.prefix)} then`,
+            `        raise exception ${sqlLiteral(`${secret.name}: pega la llave que empieza con ${secret.prefix} en lugar del texto de ejemplo. No se guardó nada.`)};`,
+            "    end if;",
+        ] : [];
+        lines.push(
+            "do $vault$",
+            `declare v_value text := ${value};`,
+            "begin",
+            ...guard,
+            `    if exists (select 1 from vault.secrets where name = ${name}) then`,
+            `        perform vault.update_secret((select id from vault.secrets where name = ${name}), v_value);`,
+            "    else",
+            `        perform vault.create_secret(v_value, ${name}, ${sqlLiteral(secret.why)});`,
+            "    end if;",
+            "end",
+            "$vault$;",
+        );
     }
-    for (const secret of missing) if (secret.after) lines.push(secret.after);
+    for (const secret of pending) if (secret.after) lines.push(secret.after);
     return lines.join("\n");
 };
 
