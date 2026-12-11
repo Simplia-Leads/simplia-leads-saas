@@ -53,7 +53,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     // --- Se derivan del entorno (públicos) ----------------------------------------------------------------
     APP_ENV: derived(() => "staging", "el código sabe que corre en pruebas (_shared/environment.ts)"),
     APP_BASE_URL: derived((context) => context.appBaseUrl, "enlaces de los correos y regreso de OAuth"),
-    N8N_BASE_URL: derived((context) => context.n8nBaseUrl, "webhooks del asistente hacia n8n-pruebas"),
+    N8N_BASE_URL: derived((context) => context.n8nBaseUrl, "webhooks del asistente: n8n-padre, el mismo de producción, con las rutas de pruebas (_shared/n8n-bot-webhook.ts)"),
     BILLING_REPLY_DOMAIN: derived(
         (context) => new URL(context.appBaseUrl).hostname,
         "Reply-To de la cobranza; la recepción de comprobantes por correo está apagada, así que una respuesta rebota",
@@ -62,7 +62,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     VITE_CHATWOOT_BASE_URL: derived((context) => context.chatwootBaseUrl, "respaldo de CHATWOOT_BASE_URL que leen algunas funciones"),
 
     // --- Las pone el dueño en .env.pruebas.local -----------------------------------------------------------
-    N8N_API_KEY: local(true, "la clave de API de n8n-pruebas, la misma de los scripts"),
+    N8N_API_KEY: local(true, "una segunda clave de API de n8n-padre solo para pruebas (se revoca sin tocar producción), la misma de los scripts"),
     OPENAI_API_KEY: local(true, "la clave global del proyecto «SimpliaLeads Pruebas» de OpenAI (Service account)"),
     SMTP_USERNAME: local(true, "el usuario SMTP de SES propio de pruebas"),
     SMTP_PASSWORD: local(true, "la contraseña de ese usuario"),
@@ -75,7 +75,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     PAYPHONE_STORE_ID: local(false, "el store id de esa app"),
     PAYPHONE_PROXY_URL: local(false, "el proxy hacia PayPhone, si pruebas lo usa"),
     PAYPHONE_PROXY_SECRET: local(false, "el secreto de ese proxy"),
-    LEAD_PAYMENTS_WORKER_SECRET: local(false, "el mismo valor que la credencial «Lead Payments Worker Secret (pruebas)» de n8n-pruebas"),
+    LEAD_PAYMENTS_WORKER_SECRET: local(false, "el mismo valor que la credencial «Lead Payments Worker Secret (pruebas)» de n8n-padre"),
 
     // --- Se generan una vez y no se reescriben ---------------------------------------------------------------
     [AUTH_HOOK_SECRET_NAME]: generated("se genera junto con el gancho de correo de Auth, con el mismo valor en los dos"),
@@ -429,7 +429,9 @@ values (
 on conflict (country_code, bank_name, account_number) do update
    set is_active = true, instructions = excluded.instructions;
 
--- 5. Ningún aviso de pruebas llega a una persona: los destinatarios que siembran las migraciones se apagan.
+-- 5. Los destinatarios que siembran las migraciones se apagan: los avisos de la base de pruebas (cron y estado
+--    de proveedores) no llegan a nadie. Los de n8n sí: Soporte Técnico de pruebas cae a su respaldo fijo y el aviso
+--    lleva « - Entorno Pruebas» en el nombre del flujo (decisión del dueño, 2026-12-10).
 update public.n8n_alert_recipients set enabled = false where enabled;
 update public.provider_status_notification_recipients set is_active = false where is_active;
 

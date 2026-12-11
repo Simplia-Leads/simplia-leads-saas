@@ -13,6 +13,8 @@
 //     así que la integridad la garantiza enforceIntegrity antes de escribir: una referencia opcional a algo
 //     que no se copió queda en null y una obligatoria hace que la fila no se copie. Todo queda en el informe.
 
+import { readFileSync } from "node:fs";
+
 export const CLONE_ORGANIZATIONS = Object.freeze({
     "c4db1264-cb2a-4abe-ad25-df2381ba3dd4": "Prodeseg Test",
     "d63c8c91-2886-4cde-bf2e-5ab654491e8e": "Test 100",
@@ -43,8 +45,36 @@ const byUser = (column) => ({ by: "user", column });
 const copy = (scope, extra = {}) => Object.freeze({ mode: "copy", scope: Object.freeze(scope), ...extra });
 const skip = (reason) => Object.freeze({ mode: "skip", reason });
 
-/** Cambios de una tabla al copiarla: columnas que no viajan (toman su valor por defecto) y valores fijos. */
-const transform = (why, { omit = [], set = () => ({}) } = {}) => ({ transform: Object.freeze({ why, omit, set }) });
+/**
+ * Cambios de una tabla al copiarla: filas que no viajan (`keep` devuelve false), columnas que no viajan
+ * (toman su valor por defecto) y valores fijos.
+ */
+const transform = (why, { keep = () => true, omit = [], set = () => ({}) } = {}) => (
+    { transform: Object.freeze({ why, keep, omit, set }) }
+);
+
+// n8n es el mismo en los dos entornos (decisión del dueño, 2026-12-10): lo que separa a pruebas son sus
+// propias rutas de webhook y sus propios flujos. El mapa ruta de producción → ruta de pruebas es el de
+// n8n/environments/pruebas.json, que n8nEnvironmentVariant.test.mjs compara con BOT_WEBHOOK_PATHS.
+const STAGING_N8N_MAP = JSON.parse(readFileSync(new URL("../../n8n/environments/pruebas.json", import.meta.url), "utf8"));
+export const STAGING_WEBHOOK_PATHS = Object.freeze({ ...STAGING_N8N_MAP.webhookPaths });
+
+/** La fila `n8n` de integration_project_ids, con la ruta de pruebas. Una ruta desconocida detiene la copia. */
+export const toStagingN8nMapping = (row, paths = STAGING_WEBHOOK_PATHS) => {
+    if (row.integration !== "n8n") return {};
+    const stagingPath = paths[row.external_project_id];
+    if (!stagingPath) {
+        throw new ClonePlanError(
+            `integration_project_ids: la ruta de n8n «${row.external_project_id}» no está en n8n/environments/pruebas.json. ` +
+            "Copiarla dejaría a pruebas apuntando al flujo de producción.",
+        );
+    }
+    const metadata = row.metadata && typeof row.metadata === "object" ? { ...row.metadata } : {};
+    if (typeof metadata.webhookUrl === "string") {
+        metadata.webhookUrl = metadata.webhookUrl.replace(`/webhook/${row.external_project_id}`, () => `/webhook/${stagingPath}`);
+    }
+    return { external_project_id: stagingPath, metadata };
+};
 
 const PAUSABLE_CAMPAIGN_STATUSES = new Set(["scheduled", "sending"]);
 
@@ -75,7 +105,12 @@ export const TABLE_PLAN = Object.freeze({
     "public.organization_notification_settings": copy(byOrganization),
     "public.organization_payment_settings": copy(byOrganization),
     "public.organization_email_sending_state": copy(byOrganization),
-    "public.integration_project_ids": copy(byOrganization),
+    "public.integration_project_ids": copy(byOrganization, transform(
+        "n8n es el mismo en los dos entornos: la fila google_calendar_oauth guarda el id de una credencial de producción"
+        + " en n8n-padre (guardar Google en pruebas la sobrescribiría), así que no viaja y pruebas crea la suya al reconectar;"
+        + " la fila n8n pasa a la ruta de webhook de pruebas",
+        { keep: (row) => row.integration !== "google_calendar_oauth", set: (row) => toStagingN8nMapping(row) },
+    )),
     "cw.meta_ads_configs": copy(byOrganization, transform(
         "sin token y apagado: Meta se reconecta en pruebas",
         { set: () => ({ access_token: null, enabled: false }) },
@@ -405,7 +440,7 @@ export const readOrder = (plan = TABLE_PLAN) => {
 export const applyTransform = (table, rows, now, plan = TABLE_PLAN) => {
     const spec = plan[table]?.transform;
     if (!spec) return rows;
-    return rows.map((row) => {
+    return rows.filter((row) => spec.keep(row)).map((row) => {
         const next = { ...row, ...spec.set(row, now) };
         for (const column of spec.omit) delete next[column];
         return next;

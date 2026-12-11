@@ -12,10 +12,11 @@
 -- Primer uso: `n8n_alert_targets()`. En producción, sin destinatarios
 -- configurados, cae a los valores sembrados (correo y WhatsApp del dueño) para
 -- que los avisos nunca queden mudos; eso no cambia. En pruebas ya no cae: sin
--- destinatarios devuelve vacío, porque un aviso de pruebas nunca debe llegar al
--- dueño. `cron-heartbeat-monitor` ya trata la lista vacía (registra y no
--- envía). El flujo de Soporte Técnico de n8n tiene su propio respaldo fijo en
--- el código del nodo, así que en pruebas corre una variante que solo registra.
+-- destinatarios devuelve vacío, así `cron-heartbeat-monitor` de pruebas
+-- registra y no envía. El Soporte Técnico de n8n de pruebas sí avisa (decisión
+-- del dueño, 2026-12-10): con la lista vacía, el nodo «Fan Out WhatsApp
+-- Recipients» cae a su respaldo fijo, y el aviso se reconoce porque el nombre
+-- del flujo que falló termina en « - Entorno Pruebas».
 
 alter table public.billing_settings drop constraint if exists billing_settings_environment_valid;
 alter table public.billing_settings add constraint billing_settings_environment_valid

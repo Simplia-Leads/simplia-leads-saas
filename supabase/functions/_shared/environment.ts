@@ -6,8 +6,11 @@
  *   valor de producción, así que producción no necesita ninguna variable nueva.
  * - `APP_ENV=staging`: entorno de pruebas. Cada dirección es obligatoria y no
  *   puede ser un host de producción. Si falta, la acción falla en vez de caer
- *   en la de producción: desde pruebas saldrían mensajes, credenciales y
- *   webhooks hacia el n8n y la app reales.
+ *   en la de producción: desde pruebas saldrían mensajes y webhooks hacia la
+ *   app real. La única excepción es n8n: los dos entornos usan n8n-padre
+ *   (decisión del dueño, 2026-12-10), así que `N8N_BASE_URL` acepta ese host y
+ *   lo que separa a pruebas son sus rutas de webhook (_shared/n8n-bot-webhook.ts),
+ *   sus flujos y el sufijo de nombre de lo que crea ahí (`n8nObjectName`).
  * - Cualquier otro valor es un error: un typo no convierte pruebas en producción.
  *
  * Se lee en cada llamada, no al cargar el módulo: un valor faltante en pruebas
@@ -57,6 +60,17 @@ export const appEnvironment = (): AppEnvironment => {
 
 export const isStagingEnvironment = (): boolean => appEnvironment() === "staging";
 
+/**
+ * Sufijo de todo lo que pruebas crea en n8n-padre (flujos y credenciales), para que en la lista de n8n
+ * se vea de qué entorno es. Igual a `nameSuffix` de n8n/environments/pruebas.json
+ * (lo comprueba tests/features/environmentIsolation.test.mjs).
+ */
+export const STAGING_N8N_NAME_SUFFIX = " - Entorno Pruebas";
+
+/** Nombre de algo que una función crea en n8n: en pruebas lleva el sufijo, una sola vez. */
+export const n8nObjectName = (name: string): string =>
+    !isStagingEnvironment() || name.endsWith(STAGING_N8N_NAME_SUFFIX) ? name : `${name}${STAGING_N8N_NAME_SUFFIX}`;
+
 const hostOf = (value: string): string => {
     try {
         const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
@@ -72,12 +86,20 @@ export const isProductionHost = (value: string): boolean => {
     return host !== "" && PRODUCTION_HOSTS.includes(host);
 };
 
-const requireStagingValue = (name: string, value: string): string => {
+/**
+ * El n8n es uno solo para los dos entornos (decisión del dueño, 2026-12-10): los flujos de pruebas viven en
+ * n8n-padre, en su propia carpeta, con otras rutas de webhook (`_shared/n8n-bot-webhook.ts`) y otras
+ * credenciales de base. Por eso es el único host de producción que pruebas puede usar, y solo en N8N_BASE_URL.
+ */
+export const SHARED_N8N_HOST = "n8n-padre.simpliaconsulting.com";
+
+const requireStagingValue = (name: string, value: string, sharedHost = ""): string => {
     if (!value) {
         throw new EnvironmentConfigError(
             `Falta ${name} en el entorno de pruebas. Sin ella se usaría la de producción, así que la acción no sigue.`,
         );
     }
+    if (sharedHost && hostOf(value) === sharedHost) return value;
     if (isProductionHost(value)) {
         throw new EnvironmentConfigError(`${name} apunta a producción (${hostOf(value)}) en el entorno de pruebas.`);
     }
@@ -102,7 +124,8 @@ const stripTrailingSlashes = (value: string): string => value.replace(/\/+$/, ""
 const environmentUrl = (name: "APP_BASE_URL" | "N8N_BASE_URL"): string => {
     const configured = stripTrailingSlashes(readEnv(name));
     if (!isStagingEnvironment()) return configured || PRODUCTION_DEFAULTS[name];
-    return requireHttpsUrl(name, requireStagingValue(name, configured));
+    const sharedHost = name === "N8N_BASE_URL" ? SHARED_N8N_HOST : "";
+    return requireHttpsUrl(name, requireStagingValue(name, configured, sharedHost));
 };
 
 /** La app de este entorno: enlaces de los correos y regreso de OAuth. Sin barra final. */

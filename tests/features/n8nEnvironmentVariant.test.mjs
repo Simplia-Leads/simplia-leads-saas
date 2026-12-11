@@ -1,7 +1,10 @@
 /**
- * Flujos de n8n por entorno (docs/operacion/ENTORNO_DE_PRUEBAS.md §14), sobre los 4 flujos reales:
- * - la variante de pruebas no trae nada de producción fuera de las sticky notes;
- * - las sticky notes y las rutas de los webhooks no cambian;
+ * Flujos de n8n por entorno (docs/operacion/ENTORNO_DE_PRUEBAS.md §14), sobre los 4 flujos reales. Los dos
+ * entornos comparten n8n-padre (decisión del dueño, 2026-12-10):
+ * - la variante de pruebas no trae nada de producción fuera de las sticky notes, salvo lo compartido
+ *   (la dirección de n8n y las credenciales de Redis, Gmail y WhatsApp);
+ * - el nombre lleva « - Entorno Pruebas» y el webhook su propia ruta, la misma que usa el código;
+ * - las sticky notes no cambian;
  * - la inversa devuelve exactamente lo versionado (salvo lo que la variante quita);
  * - un parche escrito para producción da lo mismo aplicado en pruebas;
  * - sin los datos de pruebas, no arma nada a medias.
@@ -11,6 +14,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import createJiti from "jiti";
 
 import { loadEnvironment, PRODUCTION, STAGING } from "../../scripts/lib/environment.mjs";
 import {
@@ -59,6 +63,10 @@ const completeConfig = {
 };
 const variant = buildVariant({ environment: staging, production, config: completeConfig, versioned, root });
 const productionVariant = buildVariant({ environment: production, production, config: null, versioned, root });
+const SHARED_IDS = new Set(realConfig.credentials.filter((entry) => entry.shared).map((entry) => entry.productionId));
+const SUFFIX = realConfig.nameSuffix;
+const { BOT_WEBHOOK_PATHS } = createJiti(import.meta.url)("../../supabase/functions/_shared/n8n-bot-webhook.ts");
+const webhookNodes = (nodes) => (nodes ?? []).filter((node) => node.type === "n8n-nodes-base.webhook");
 
 /** El flujo sin lo que la variante quita a propósito. */
 const withoutRemoved = (workflow, key) => {
@@ -85,9 +93,10 @@ test("los 4 flujos versionados tienen la forma de producción y ninguno trae alg
     assert.deepEqual(Object.keys(versioned).sort(), [...WORKFLOW_KEYS].sort());
     for (const [key, workflow] of Object.entries(versioned)) {
         const text = JSON.stringify(workflow);
-        for (const stagingValue of ["pruebas.simplialeads.com", "n8n-pruebas.simpliaconsulting.com"]) {
+        for (const stagingValue of ["pruebas.simplialeads.com", ...Object.values(realConfig.webhookPaths)]) {
             assert.ok(!text.includes(stagingValue), `${key} ya trae ${stagingValue}: la inversa dejaría de ser exacta`);
         }
+        assert.ok(!workflow.name.endsWith(SUFFIX), `${key}: el nombre versionado no lleva el sufijo de pruebas`);
         assert.equal(productionVariant.workflowIds[key], workflow.id);
     }
 });
@@ -107,12 +116,21 @@ test("la variante de pruebas no trae nada de producción fuera de las sticky not
         assert.deepEqual(productionLeftovers(result, variant), [], key);
         assert.equal(result.pinData, undefined, `${key}: sin pinData`);
         assert.equal(result.id, FAKE_IDS[key]);
+        assert.equal(result.name, `${workflow.name}${SUFFIX}`, `${key}: el nombre dice que es de pruebas`);
         if (key !== SUPPORT_KEY) assert.equal(result.settings.errorWorkflow, FAKE_IDS[SUPPORT_KEY], `${key}: errorWorkflow de pruebas`);
         for (const node of [...result.nodes, ...(result.activeVersion?.nodes ?? [])]) {
             if (node.type === STICKY_TYPE) continue;
-            for (const ref of Object.values(node.credentials ?? {})) {
+            for (const [type, ref] of Object.entries(node.credentials ?? {})) {
+                if (SHARED_IDS.has(ref.id)) {
+                    assert.ok(["redis", "gmailOAuth2", "whatsAppApi"].includes(type), `${key} «${node.name}»: solo se comparten Redis, Gmail y WhatsApp (${type})`);
+                    continue;
+                }
                 assert.match(ref.id, /^stgCred/, `${key} «${node.name}» usa una credencial de pruebas`);
             }
+        }
+        const nonSticky = JSON.stringify(result.nodes.filter((node) => node.type !== STICKY_TYPE));
+        for (const productionPath of Object.keys(realConfig.webhookPaths)) {
+            assert.ok(!nonSticky.includes(productionPath), `${key}: sin la ruta de webhook de producción ${productionPath}`);
         }
         if (key === "citas" || key === "reuniones") {
             assert.ok(stats.Supabase >= 15, `${key}: cambió las URL de Supabase (${stats.Supabase})`);
@@ -124,30 +142,66 @@ test("la variante de pruebas no trae nada de producción fuera de las sticky not
     }
 });
 
-test("las sticky notes y los webhooks quedan exactamente iguales", () => {
+test("las sticky notes no cambian; el webhook del asistente cambia a su ruta de pruebas y los Wait no", () => {
     for (const [key, workflow] of Object.entries(versioned)) {
         const result = toEnvironment(workflow, variant, key);
         assert.equal(stickies(result.nodes), stickies(workflow.nodes), `${key}: sticky notes`);
         assert.equal(stickies(result.activeVersion?.nodes), stickies(workflow.activeVersion?.nodes), `${key}: sticky notes de la versión activa`);
-        const hooks = (nodes) => canonical(nodes.filter((node) => /webhook/i.test(node.type))
-            .map((node) => ({ name: node.name, path: node.parameters?.path, webhookId: node.webhookId })));
-        assert.equal(hooks(result.nodes), hooks(workflow.nodes), `${key}: rutas de webhook`);
+        for (const node of webhookNodes(workflow.nodes)) {
+            const staged = result.nodes.find((item) => item.name === node.name);
+            const expected = realConfig.webhookPaths[node.parameters.path];
+            assert.ok(expected, `${key} «${node.name}»: su ruta tiene una de pruebas`);
+            assert.equal(staged.parameters.path, expected, `${key} «${node.name}»: ruta`);
+            assert.equal(staged.webhookId, expected, `${key} «${node.name}»: webhookId`);
+        }
+        // Los Wait reanudan por ejecución, no por ruta: producción ya tiene citas y reuniones activos con los mismos.
+        const waits = (nodes) => canonical(nodes.filter((node) => node.type === "n8n-nodes-base.wait").map((node) => [node.name, node.webhookId]));
+        assert.equal(waits(result.nodes), waits(workflow.nodes), `${key}: Wait`);
     }
 });
 
-test("Soporte Técnico de pruebas solo registra: sin correo, sin WhatsApp y sin los destinatarios de producción", () => {
+test("las rutas de pruebas del mapa son las que usa el código, y ninguna choca con producción", () => {
+    const routeOf = (url) => url.replace(/^\/webhook\//, "");
+    const routes = Object.fromEntries(Object.entries(BOT_WEBHOOK_PATHS.production).map(([objective, url]) => [routeOf(url), objective]));
+    assert.deepEqual(Object.keys(realConfig.webhookPaths).sort(), Object.keys(routes).sort(), "cada ruta de producción del código está en el mapa");
+    for (const [productionRoute, stagingRoute] of Object.entries(realConfig.webhookPaths)) {
+        assert.equal(`/webhook/${stagingRoute}`, BOT_WEBHOOK_PATHS.staging[routes[productionRoute]], `${routes[productionRoute]}: misma ruta de pruebas`);
+        assert.ok(!Object.keys(realConfig.webhookPaths).includes(stagingRoute));
+    }
+    const flows = { appointments: "citas", meetings: "reuniones" };
+    for (const [objective, key] of Object.entries(flows)) {
+        assert.equal(`/webhook/${webhookNodes(versioned[key].nodes)[0].parameters.path}`, BOT_WEBHOOK_PATHS.production[objective], `${key}: ruta viva = código`);
+    }
+});
+
+test("un webhook de producción sin ruta de pruebas no arma nada: n8n no activaría dos flujos en la misma ruta", () => {
+    const [first] = Object.keys(realConfig.webhookPaths);
+    const missing = { ...completeConfig, webhookPaths: Object.fromEntries(Object.entries(realConfig.webhookPaths).filter(([from]) => from !== first)) };
+    assert.throws(() => buildVariant({ environment: staging, production, config: missing, versioned, root }), /no tiene ruta de pruebas/);
+    const withoutSuffix = { ...completeConfig, nameSuffix: "" };
+    assert.throws(() => buildVariant({ environment: staging, production, config: withoutSuffix, versioned, root }), /nameSuffix/);
+});
+
+test("Soporte Técnico de pruebas avisa igual que producción, y el aviso se reconoce por el nombre del flujo", () => {
     const result = toEnvironment(versioned[SUPPORT_KEY], variant, SUPPORT_KEY);
     const types = result.nodes.map((node) => node.type);
-    assert.ok(!types.includes("n8n-nodes-base.gmail") && !types.includes("n8n-nodes-base.whatsApp"));
+    assert.ok(types.includes("n8n-nodes-base.gmail") && types.includes("n8n-nodes-base.whatsApp"), "correo y WhatsApp siguen");
     assert.ok(result.nodes.some((node) => node.name === "Log Error"), "el registro sigue");
-    const text = JSON.stringify(result.nodes.filter((node) => node.type !== STICKY_TYPE));
-    assert.ok(!/@simpliaconsulting\.com|\+593/.test(text), "sin el correo ni el teléfono del dueño");
-    for (const links of Object.values(result.connections).flatMap((byType) => Object.values(byType)).flat(2)) {
-        assert.ok(result.nodes.some((node) => node.name === links.node), `conexión a un nodo quitado: ${links.node}`);
-    }
-    for (const name of realConfig.dropNodes[SUPPORT_KEY]) {
-        assert.ok(versioned[SUPPORT_KEY].nodes.some((node) => node.name === name), `«${name}» existe en lo versionado`);
-    }
+    assert.deepEqual(realConfig.dropNodes, {}, "pruebas no quita nodos");
+    // El correo y el WhatsApp muestran el nombre del flujo que falló, que en pruebas termina en el sufijo.
+    const whatsapp = JSON.stringify(versioned[SUPPORT_KEY].nodes.find((node) => node.type === "n8n-nodes-base.whatsApp").parameters);
+    assert.match(whatsapp, /\$json\.workflow_name/);
+    const email = JSON.stringify(versioned[SUPPORT_KEY].nodes.find((node) => node.type === "n8n-nodes-base.gmail").parameters);
+    assert.match(email, /workflow_name/);
+    for (const key of WORKFLOW_KEYS) assert.ok(toEnvironment(versioned[key], variant, key).name.endsWith(" - Entorno Pruebas"), key);
+});
+
+test("el nombre: el sufijo se pone al armar, se quita al leer, y un flujo sin él no se lee como de pruebas", () => {
+    const stagingCitas = toEnvironment(versioned.citas, variant, "citas");
+    assert.equal(fromEnvironment(stagingCitas, variant, "citas").name, versioned.citas.name);
+    const productionNamed = { ...clone(stagingCitas), name: versioned.citas.name };
+    assert.ok(productionLeftovers(productionNamed, variant).some((item) => item.includes("sin «- Entorno Pruebas»")));
+    assert.throws(() => fromEnvironment(productionNamed, variant, "citas"), /trae cosas de producción/);
 });
 
 test("la inversa devuelve exactamente lo versionado (sin lo que la variante quita)", () => {
@@ -198,6 +252,20 @@ test("lo que ya es de pruebas no se vuelve a armar, y lo vivo con cosas de produ
     const withCredential = productionCredential.nodes.find((node) => node.credentials?.postgres);
     withCredential.credentials.postgres = { id: "0bbeSrwCut57D5Gb", name: "x" };
     assert.ok(productionLeftovers(productionCredential, variant).some((item) => item.includes("credencial postgres")));
+    // Redis es compartido: su id de producción no es un resto.
+    assert.ok(!productionLeftovers(stagingCitas, variant).some((item) => item.includes("credencial redis")));
+    assert.ok(JSON.stringify(stagingCitas.nodes).includes("IqPbGnXkW8ColeTy"), "citas de pruebas usa el mismo Redis");
+
+    // La ruta de webhook de producción en un flujo de pruebas sí es un resto: chocaría con el flujo real.
+    const productionRoute = clone(stagingCitas);
+    const hook = webhookNodes(productionRoute.nodes)[0];
+    hook.parameters.path = Object.keys(realConfig.webhookPaths)[0];
+    assert.ok(productionLeftovers(productionRoute, variant).some((item) => item.includes("ruta de webhook de producción")));
+
+    // La dirección de n8n es la misma en los dos entornos: no es un resto.
+    const n8nLink = clone(stagingCitas);
+    n8nLink.nodes.find((node) => node.type === "n8n-nodes-base.code").parameters.jsCode += `\n// ${production.n8nBaseUrl}/workflow/x`;
+    assert.deepEqual(productionLeftovers(n8nLink, variant), []);
 
     // Las imágenes de marca (/brand/) pueden seguir saliendo del host viejo: son públicas.
     const brand = clone(stagingCitas);
@@ -232,7 +300,9 @@ test("el mapa de pruebas cubre toda credencial que usan los flujos y no trae nad
             }
         }
     }
-    for (const entry of realConfig.credentials) assert.ok(!/production|producci/i.test(entry.name), entry.name);
+    for (const entry of realConfig.credentials.filter((item) => !item.shared)) assert.ok(!/production|producci/i.test(entry.name), entry.name);
+    // Solo Redis, Gmail y WhatsApp se comparten: la base, Supabase y el secreto de cobros son de pruebas.
+    assert.deepEqual(realConfig.credentials.filter((item) => item.shared).map((item) => item.type).sort(), ["gmailOAuth2", "redis", "whatsAppApi"]);
     assert.equal(readFileSync(path.join(root, "n8n/environments/pruebas.json"), "utf8"), `${JSON.stringify(realConfig, null, 2)}\n`,
         "formato canónico: --crear lo reescribe sin ensuciar el diff");
 });
@@ -253,9 +323,13 @@ test("--crear: Soporte Técnico primero, cada id anotado al momento y nunca en p
     const calls = [];
     const saved = [];
     let next = 0;
+    // El n8n compartido ya tiene los flujos de producción (y de otros productos), en más de una página.
+    const productionFlows = WORKFLOW_KEYS.map((key) => ({ id: versioned[key].id, name: versioned[key].name }));
     const api = async (method, route, body) => {
         calls.push({ method, route, body });
-        if (method === "GET") return { data: [] };
+        if (method === "GET") {
+            return route.includes("cursor=") ? { data: productionFlows.slice(2), nextCursor: null } : { data: productionFlows.slice(0, 2), nextCursor: "p2" };
+        }
         next += 1;
         return { id: `created${String(next).padStart(9, "0")}` };
     };
@@ -274,9 +348,17 @@ test("--crear: Soporte Técnico primero, cada id anotado al momento y nunca en p
     }
     assert.equal(saved.length, 4, "anota cada id apenas se crea");
     assert.equal(final.workflows.citas, created.find((item) => item.key === "citas").id);
+    assert.equal(calls.filter((call) => call.method === "GET").length, 2, "lee todas las páginas");
+    for (const post of posts) assert.ok(post.body.name.endsWith(SUFFIX), `${post.body.name}: nombre de pruebas`);
 
+    // Un flujo de pruebas con el mismo nombre (en la segunda página) sí detiene la creación.
     await assert.rejects(createMissingWorkflows({
-        api: async (method) => (method === "GET" ? { data: [{ id: "x", name: versioned[SUPPORT_KEY].name }] } : { id: "y" }),
+        api: async (method, route) => {
+            if (method !== "GET") return { id: "y" };
+            return route.includes("cursor=")
+                ? { data: [{ id: "x", name: `${versioned[SUPPORT_KEY].name}${SUFFIX}` }] }
+                : { data: productionFlows, nextCursor: "p2" };
+        },
         environment: staging, production, config, versioned, root, saveConfig: () => {}, log: () => {},
     }), /Ya hay un flujo/);
     await assert.rejects(createMissingWorkflows({

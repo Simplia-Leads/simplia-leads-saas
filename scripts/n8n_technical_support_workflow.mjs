@@ -26,8 +26,9 @@
  *     momento (ver TEST_CHATWOOT_NODES y docs/operacion/ENTORNO_DE_PRUEBAS.md §10).
  *
  * Entornos (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): lo que se genera tiene la forma de producción.
- * En pruebas se arma con scripts/n8n/environment-variant.mjs, que además quita el aviso por correo y por
- * WhatsApp: la copia de pruebas solo registra.
+ * En pruebas se arma con scripts/n8n/environment-variant.mjs, en el mismo n8n-padre: la copia de pruebas
+ * escribe en la base de pruebas y sí avisa, y el aviso se reconoce porque el nombre del flujo que falló
+ * termina en « - Entorno Pruebas» (decisión del dueño, 2026-12-10).
  *
  * Uso (la llave: N8N_API_KEY o N8N_API_TOKEN del proceso, o N8N_API_KEY de .env.qa; en pruebas, de
  * .env.pruebas.local):

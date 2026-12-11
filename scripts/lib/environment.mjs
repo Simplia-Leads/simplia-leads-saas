@@ -45,7 +45,13 @@ const STAGING_PUBLIC_ENV_FILE = ".env.staging";
 // (resolveAppBaseUrl, resolveN8nBaseUrl): la prueba los compara.
 export const PRODUCTION_APP_BASE_URL = "https://simplialeads.com";
 export const PRODUCTION_N8N_BASE_URL = "https://n8n-padre.simpliaconsulting.com";
-export const STAGING_N8N_BASE_URL = "https://n8n-pruebas.simpliaconsulting.com";
+// El n8n es uno solo para los dos entornos (decisión del dueño, 2026-12-10; SHARED_N8N_HOST en
+// _shared/environment.ts). Los flujos de pruebas viven en n8n-padre con su sufijo, sus rutas de webhook y sus
+// credenciales de base (n8n/environments/pruebas.json). La frontera entre entornos no es el host: son los ids
+// de los flujos, que cada script toma de la variante de su entorno (scripts/n8n/environment-variant.mjs).
+// La clave de API de pruebas es una segunda clave de n8n-padre, para poder revocarla sola.
+export const SHARED_N8N_BASE_URL = PRODUCTION_N8N_BASE_URL;
+export const STAGING_N8N_BASE_URL = SHARED_N8N_BASE_URL;
 // Hosts viejos que siguen llevando a producción (redirección 301 y el host de recepción).
 const LEGACY_PRODUCTION_HOSTS = ["leads.simpliaconsulting.com", "recepcion.simplialeads.com"];
 

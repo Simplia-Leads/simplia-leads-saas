@@ -46,6 +46,7 @@ import {
     readOrder,
     remapGlobalReferences,
     requiredUsers,
+    STAGING_WEBHOOK_PATHS,
     resolveCloneTargets,
     scanForSecrets,
     STORAGE_REFS,
@@ -155,6 +156,31 @@ test("lo que se copia y podría actuar solo queda apagado, sin token o en pausa"
     assert.equal(original[0].status, "sending", "nunca muta lo leído");
 });
 
+// n8n es el mismo en los dos entornos (decisión del dueño, 2026-12-10). La fila google_calendar_oauth guarda el id
+// de una credencial de n8n-padre: copiada, guardar Google en pruebas sobrescribiría la de producción. La fila n8n
+// guarda la ruta del webhook: copiada tal cual, cleanup-expired-trials borraría el webhook de producción.
+test("integration_project_ids: sin la credencial de Google de producción y con la ruta de n8n de pruebas", () => {
+    const now = "2026-12-10T12:00:00.000Z";
+    const [[productionPath, stagingPath]] = Object.entries(STAGING_WEBHOOK_PATHS);
+    const rows = applyTransform("public.integration_project_ids", [
+        { id: "g", integration: "google_calendar_oauth", external_project_id: "lz9jfGOfGasyFLM7", metadata: {} },
+        { id: "m", integration: "microsoft_graph_oauth", external_project_id: "app-client-id", metadata: { tenantId: "t" } },
+        {
+            id: "n", integration: "n8n", external_project_id: productionPath,
+            metadata: { objective: "meetings", webhookUrl: `https://n8n-padre.simpliaconsulting.com/webhook/${productionPath}` },
+        },
+    ], now);
+    assert.deepEqual(rows.map((row) => row.id), ["m", "n"], "la credencial de Google de producción no viaja");
+    assert.equal(rows[0].external_project_id, "app-client-id", "Microsoft guarda el id de su app, no algo de n8n");
+    assert.equal(rows[1].external_project_id, stagingPath);
+    assert.equal(rows[1].metadata.webhookUrl, `https://n8n-padre.simpliaconsulting.com/webhook/${stagingPath}`);
+    assert.equal(rows[1].metadata.objective, "meetings");
+    assert.throws(
+        () => applyTransform("public.integration_project_ids", [{ integration: "n8n", external_project_id: "ruta-vieja", metadata: {} }], now),
+        /no está en n8n\/environments\/pruebas\.json/,
+        "una ruta desconocida detiene la copia: pruebas quedaría apuntando al flujo de producción",
+    );
+});
 test("cada columna de Storage de una tabla copiada tiene su bucket", () => {
     const expected = [
         "bre.catalog_documents.storage_path",

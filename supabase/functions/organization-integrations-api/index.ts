@@ -5,7 +5,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { n8nBotWebhookBaseUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
-import { resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
+import { n8nObjectName, resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
 import { ensureBotDeliverySigningSecret } from "../_shared/bot-delivery-secret.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
@@ -644,7 +644,7 @@ const saveGoogleCalendarCredentialForOrg = async (
         .maybeSingle();
     const existingCredentialId = cleanText((existingRow as UnknownRecord | null)?.external_project_id) || null;
 
-    const credentialName = `${breInfo.calendarEmail || "sin-correo"} - ${breInfo.projectName}`;
+    const credentialName = n8nObjectName(`${breInfo.calendarEmail || "sin-correo"} - ${breInfo.projectName}`);
     const { credentialId } = await createOrUpdateN8nGoogleCalendarCredential(
         resolveN8nBaseUrl(), n8nApiKey, credentialName, clientId, clientSecret, existingCredentialId,
     );

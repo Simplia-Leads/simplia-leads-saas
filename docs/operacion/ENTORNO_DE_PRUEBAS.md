@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.9 · 2026-12-10.**
+**Versión 2.0 · 2026-12-10.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -14,17 +14,18 @@
   - Punto 10 (preparación del proyecto, §16): construido; se usa en la Fase 3.
   - Punto 11 (el resto de la documentación): hecho.
   - Punto 12 (qué sube a producción de esta fase): la exención de los 5 Chatwoot y el límite de capacidad de Pro, con «a producción».
+- **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3, cuando exista el proyecto de Supabase.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro (punto 1) y la app de PayPhone (punto 6).
 - **Fases 3 a 5:** pendientes. El entorno de pruebas **todavía no existe**.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
-- los cambios grandes, empezando por los de los TXT del dueño (etiqueta única, bandejas, aprobaciones), se construyen y se prueban en un entorno aparte, con su propia base, su propio n8n y su propia URL;
+- los cambios grandes, empezando por los de los TXT del dueño (etiqueta única, bandejas, aprobaciones), se construyen y se prueban en un entorno aparte, con su propia base, sus propios flujos de n8n y su propia URL;
 - suben a producción solo cuando el dueño dice **«a producción»**.
 
 ---
 
-## 1. Decisiones del dueño (2026-12-08 y 2026-12-09)
+## 1. Decisiones del dueño (2026-12-08 a 2026-12-10)
 
 - **Producción se queda como está.** Solo los **arreglos urgentes** van directo a producción: una falla que afecta a un cliente real, con `npm run check` en verde. Todo lo demás pasa primero por pruebas.
 - **Negocios que se mudan a pruebas:** todos los de «Empresas → Suscripciones → Clientes» menos Test 3 Leads SaaS, Prodeseg y Metrovalores. Son **Prodeseg Test, Test 100, Test 4 y testpayhone**.
@@ -32,7 +33,15 @@
 - **Mismo servidor de Vultr.** Los 5 Chatwoot de prueba (`chatwoot-test1` a `chatwoot-test5`) se apagan cuando no se usan.
   - **Solo esos 5 quedan exentos de avisos:** si se caen, no llega ningún correo ni alerta, y al prenderlos todo vuelve a funcionar solo.
   - **Cualquier otro Chatwoot, Cloud o autoalojado, que se caiga sigue avisando** como hoy.
-- **n8n de pruebas aparte:** `n8n-pruebas`, en el mismo servidor y apagable. No se usa el mismo n8n de los clientes.
+- **El mismo n8n (`n8n-padre`), con una carpeta para pruebas** (2026-12-10). Un n8n aparte para pruebas se descartó; lo que el compartido no aísla, y se acepta, está en §14.2:
+  - la carpeta «Simplia Leads SaaS Pruebas» tiene los mismos 4 flujos, con el nombre de producción más « - Entorno Pruebas»;
+  - **cambian los webhooks:** pruebas tiene sus propias rutas, y los webhooks viejos de `chatwoot-test2` a `chatwoot-test5` se borran por API y se crean los nuevos;
+  - la base de datos de los flujos de pruebas es la de pruebas: Postgres, Supabase y el secreto de cobros tienen credenciales propias;
+  - Redis, Gmail y WhatsApp usan las mismas credenciales que producción;
+  - el flujo de errores de pruebas es la copia de pruebas, y su aviso por WhatsApp dice que es de pruebas: lleva el nombre del flujo que falló, con su sufijo;
+  - el onboarding sigue pidiendo la clave de OpenAI del negocio y usando la de Simplia, igual que hoy.
+
+  Por qué esto alcanza y qué no aísla: §14.2.
 - **Supabase:** un segundo proyecto en la misma organización, que pasa a plan Pro.
 
 ---
@@ -43,13 +52,13 @@
 |---|---|---|
 | App | `simplialeads.com` (Worker `simplia-leads-saas`) | **`pruebas.simplialeads.com`** (Worker `simplia-leads-saas-pruebas`), con la banda «ENTORNO DE PRUEBAS» y sin indexar |
 | Supabase | `imfgvtcqisknzuyzhsur` | «Simplia Leads SaaS Pruebas»: misma organización, us-east-2, cómputo Micro |
-| n8n | `n8n-padre`, siempre prendido | `n8n-pruebas.simpliaconsulting.com`: mismo servidor, apagable, misma versión que producción, con límite de memoria |
+| n8n | `n8n-padre`, carpeta «Simplia Leads SaaS» | El mismo `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas»: los 4 flujos con « - Entorno Pruebas», sus rutas de webhook y sus credenciales de base de datos |
 | Chatwoot | Cloud (Prodeseg, Metrovalores) y `chatwoot-test1` (Test 3) | `chatwoot-test2` a `chatwoot-test5`, apagables |
 | Negocios | Prodeseg, Metrovalores, Test 3 y las 2 demos | Prodeseg Test (test3), Test 100 (test5), Test 4 (test2) y testpayhone (test4) |
 | Correo | SES | SES con su propio usuario SMTP, solo a destinatarios permitidos y con «[PRUEBAS]» en el asunto |
 | OpenAI | La clave de cada negocio | Proyecto «SimpliaLeads Pruebas», con presupuesto mensual |
 | PayPhone | App en producción | App nueva en modo «Prueba» |
-| Alertas | Como hoy para todo Chatwoot. **Excepción: los 5 de prueba**, cuya caída solo se registra | Se registran, nunca salen al correo ni al WhatsApp del dueño |
+| Alertas | Como hoy para todo Chatwoot. **Excepción: los 5 de prueba**, cuya caída solo se registra | Las de la base (cron) solo se registran. Las de n8n salen al dueño marcadas con « - Entorno Pruebas» en el nombre del flujo (§11.5) |
 | healthchecks.io y Partners | Sí | No |
 | Worker de scraping | Cloud Run | No por ahora: los 4 negocios ya terminaron su onboarding |
 
@@ -100,7 +109,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
 **Avisos:**
 - **Producción está en Nano.** En Pro, Nano se cobra igual que Micro. Conviene subirla a Micro: mismo precio y el doble de memoria. El cambio reinicia la base unos minutos, así que se hace en un horario tranquilo.
 - **Small es opcional.** Lo recomienda [`ESCALABILIDAD_Y_CAPACIDAD.md`](../architecture/ESCALABILIDAD_Y_CAPACIDAD.md) §4 tras la caída del 2026-12-01.
-- **La memoria del servidor de Vultr nunca se ha medido** ([capacidad](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14). Si con `n8n-pruebas` y un Chatwoot prendidos pasa de ~85 %, habrá que agrandar el servidor, y eso sí cambia el costo. Se mide antes de prender nada.
+- **La memoria del servidor de Vultr nunca se ha medido** ([capacidad](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14). Con n8n compartido, pruebas no suma un n8n; suma la carga de sus flujos y el Chatwoot que se prenda. Si pasa de ~85 %, habrá que agrandar el servidor, y eso sí cambia el costo. Se mide antes de prender nada.
 
 ---
 
@@ -111,7 +120,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
    | Rama | Entorno | Qué tiene |
    |---|---|---|
    | `main` | Producción (`simplialeads.com`, `imfgvtcqisknzuyzhsur`, `n8n-padre`) | Exactamente lo que está en producción |
-   | `staging` | Pruebas (`pruebas.simplialeads.com`, el proyecto de pruebas, `n8n-pruebas`) | Exactamente lo que está en pruebas: `main` más lo que se está probando |
+   | `staging` | Pruebas (`pruebas.simplialeads.com`, el proyecto de pruebas, los flujos « - Entorno Pruebas» de `n8n-padre`) | Exactamente lo que está en pruebas: `main` más lo que se está probando |
    | `feat/…`, `fix/…` | Ninguno | El trabajo en curso. Nunca se publica directo |
 
    - **El camino de todo cambio:**
@@ -152,10 +161,10 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
 9. **Siempre se nota en qué entorno estás:**
    - la app muestra una banda fija, el título lleva «[PRUEBAS]» y tiene `noindex`;
    - los correos llevan «[PRUEBAS]» en el asunto;
-   - los hosts de n8n y de la app dicen «pruebas».
+   - el host de la app dice «pruebas», y en n8n los flujos y las credenciales de pruebas llevan « - Entorno Pruebas».
 10. **Encender y apagar** se hace contenedor por contenedor en Coolify.
     - **El servidor de Vultr nunca se apaga**: ahí vive el n8n de los clientes reales.
-    - Solo se prende lo que se va a usar: `n8n-pruebas` y el Chatwoot del negocio que se prueba.
+    - Solo se prende lo que se va a usar: el Chatwoot del negocio que se prueba. `n8n-padre` está siempre prendido, porque es el de los clientes.
 11. **Documentación:** lo que vive solo en pruebas lleva la marca «(solo en pruebas)» hasta que sube.
 12. **«A producción»** sigue siempre la misma lista, desde `main` después de fusionar el pull request de `staging` a `main`:
     1. migraciones (`db push --remote --yes`);
@@ -175,7 +184,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
 | **Dashboard de Prodeseg Test** | Su dueño y su asesor ven sus conversaciones con el historial copiado. Lo nuevo entra cuando `chatwoot-test3` está prendido. Igual para Test 100, Test 4 y testpayhone |
 | **PayPhone** | App de Developer en modo «Prueba», con las tarjetas de prueba del portal. La transferencia manual se prueba completa con una cuenta bancaria ficticia |
 | **Chatwoot** | Se prende en Coolify el contenedor del negocio. En 5 minutos o menos el sistema lo vuelve a ver |
-| **El asistente** | Responde solo con `n8n-pruebas` prendido y la clave de OpenAI de pruebas. Cada conversación que llama al modelo pide antes la plantilla de costo |
+| **El asistente** | Responde con los flujos « - Entorno Pruebas» activos y la clave de OpenAI de pruebas. Cada conversación que llama al modelo pide antes la plantilla de costo |
 | **Correo de la plataforma** | Por SES, solo a la lista permitida y con «[PRUEBAS]». Lo demás se bloquea y queda registrado |
 | **Correo y calendario del negocio** | Se reconectan en pruebas, después de registrar el callback de pruebas en la app OAuth del negocio de prueba |
 | **Meta Ads y CAPI** | Sin píxeles reales: solo con `test_event_code` |
@@ -241,7 +250,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - `n8n_set_wait_seconds.mjs` pasa a `--perfil-rapido|--perfil-normal`, y es un ensayo sin `--apply`.
 8. **n8n por entorno. Construido; detalle en §14.** `scripts/n8n/environment-variant.mjs` arma la versión de pruebas a partir del JSON versionado, con el mapa sin secretos `n8n/environments/pruebas.json`.
    - Tiene su inversa, así que los mismos parches y `verify:n8n` sirven en pruebas.
-   - `--crear` levanta los flujos en `n8n-pruebas`.
+   - `--crear` crea en `n8n-padre` los 4 flujos de pruebas, con « - Entorno Pruebas» en el nombre y sus propias rutas de webhook.
 9. **Copia de negocios. Construido; detalle en §15.** `scripts/pruebas/clonar-negocios.mjs`:
    - lee producción solo con GET y escribe en pruebas por Postgres, en una transacción en modo replica;
    - corre en ensayo salvo con `--apply`, y solo acepta los 4 ids;
@@ -256,7 +265,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
     - aplica los datos propios de pruebas (entorno, emisor y cuenta ficticios, cobranza en ensayo, avisos y Partners apagados);
     - imprime el SQL de Vault para el dueño.
 11. **El resto de la documentación. Hecho (2026-12-10):**
-    - `CAPACIDAD_Y_RESILIENCIA_N8N.md` §14.2: `n8n-pruebas` en el mismo servidor, qué Chatwoot va a cada entorno, cómo se configura y qué no arregla el límite de memoria;
+    - `CAPACIDAD_Y_RESILIENCIA_N8N.md` §14.2: n8n compartido, con la carpeta de pruebas, qué Chatwoot va a cada entorno y qué no aísla;
     - `BILLING_PAYMENTS_TEST_PLAN.md`: los pagos se prueban en pruebas (PayPhone en modo «Prueba», cuenta y emisor ficticios, cobranza en ensayo);
     - `RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md` §4.1: Pro, 8 GB por proyecto y el tope de gasto;
     - `.env.example`: qué archivo usa cada entorno, y que los secretos de pruebas los carga `preparar-proyecto.mjs`;
@@ -272,14 +281,18 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 
 1. **Supabase → Billing:**
    - ~~pasar la organización a **Pro**~~: hecho, pagado el 2026-12-09 (la organización «Simplia Leads SaaS» figura en `pro`). Falta comprobar que el tope de gasto esté encendido;
-   - crear el proyecto «Simplia Leads SaaS Pruebas» en us-east-2, cómputo Micro, con su contraseña en `INFRA_CREDENTIALS.md`, sección «Pruebas». El 2026-12-09 se intentó dos veces desde la sesión y las dos la confirmación de costo volvió rechazada sin llegar a mostrarse: lo crea el dueño en el panel;
+   - crear el proyecto «Simplia Leads SaaS Pruebas» en us-east-2, cómputo Micro, con su contraseña en `INFRA_CREDENTIALS.md`, sección «Pruebas». Se intentó desde la sesión el 2026-12-09 (dos veces) y el 2026-12-10, con el perfil ya corregido: la API de Supabase lo rechaza sin mostrar la confirmación de costo. Lo crea el dueño en el panel:
+     - organización «Simplia Leads SaaS», región East US (Ohio), cómputo Micro;
+     - «Generate a password», guardada en `INFRA_CREDENTIALS.md`;
+     - Data API encendida y «Automatically expose new tables» marcado, igual que producción (los permisos los fija cada migración, §12);
+     - «Enable automatic RLS» sin marcar: las migraciones activan la RLS tabla por tabla, como en producción;
+     - después, pasar el ref del proyecto;
    - revisar si aparecen las «Legacy API keys»;
    - subir **producción de Nano a Micro** en un horario tranquilo.
-2. **Vultr y Coolify:**
-   - primero, medir la memoria usada;
-   - después, crear `n8n-pruebas`: misma versión que `n8n-padre`, SQLite, sin cola, límite de memoria (por ejemplo 768 MB) y un Redis pequeño;
-   - guardar su clave de API y su clave de cifrado en `INFRA_CREDENTIALS.md`.
-3. **Cloudflare:** registro DNS de `n8n-pruebas`.
+2. **Vultr y `n8n-padre`:**
+   - medir la memoria usada del servidor;
+   - en `n8n-padre` (Settings → n8n API), crear una **segunda clave de API**, «Simplia Leads SaaS Pruebas», solo para pruebas, y guardarla en `INFRA_CREDENTIALS.md` y en `.env.pruebas.local` (`N8N_API_KEY`). La de producción no se usa desde pruebas (§14.1).
+3. **Cloudflare:** nada que crear para n8n. `pruebas.simplialeads.com` lo conecta `wrangler` al publicar la app (§13.3).
 4. **OpenAI:** proyecto «SimpliaLeads Pruebas» con presupuesto mensual y alerta, una clave global de pruebas y una clave QA para los 4 negocios. Todas «Owned by: Service account».
 5. **AWS SES:** un usuario SMTP propio para pruebas.
 6. ~~**PayPhone Developer**~~: **hecho el 2026-12-10.** App «SimpliaLeads - Pruebas Checkout», en modo «Prueba» y **de tipo «Web»**, con dominio `https://pruebas.simplialeads.com`, respuesta en `https://pruebas.simplialeads.com/checkout/status` y un probador. Su token y su store id ya están en `.env.pruebas.local` (`PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`). El store id es el de producción, porque es el de la tienda, no el de la app. El proxy no hace falta, porque la cobranza corre en ensayo.
@@ -287,21 +300,22 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - Para probar Cobros en el chat en pruebas, el negocio de pruebas carga en su Vault el token de esa app «Api» u otra nueva. Esos links no usan dominio ni respuesta.
 7. **Turnstile y Grafana Faro:** agregar `pruebas.simplialeads.com` al widget de Turnstile y `https://pruebas.simplialeads.com` a los orígenes permitidos de Faro. Sin ellos, el registro y la telemetría de pruebas fallan en silencio (§13.5).
 8. **`.env.pruebas.local`:** copiarlo de `.env.pruebas.example` y llenarlo:
-   - la clave de API de `n8n-pruebas` y la `service_role` de pruebas (§14.1);
+   - la segunda clave de API de `n8n-padre` (punto 2) y la `service_role` de pruebas (§14.1);
    - la conexión de Postgres de pruebas, `SUPABASE_DB_URL` (§15.4);
    - un token de la cuenta de Supabase, `SUPABASE_ACCESS_TOKEN` (§16.3);
    - los secretos de las funciones: OpenAI, el usuario SMTP, Turnstile, los correos permitidos y, si se van a probar, PayPhone y el código de prueba de Meta (§16.1).
 9. **Vault de pruebas:** correr el SQL que imprime `preparar-proyecto.mjs`, con la llave `service_role` (JWT) pegada donde lo indica (§16.5).
 10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
-11. **`n8n-pruebas`:** crear las 4 credenciales con los nombres de §14.2 (Postgres de pruebas por el pooler, Redis, Supabase y el secreto de cobros) y pasar sus ids para el mapa `n8n/environments/pruebas.json`.
+11. **`n8n-padre`:** crear las 3 credenciales de pruebas con los nombres de §14.2 (Postgres de pruebas por el pooler, Supabase de pruebas y el secreto de cobros de pruebas) y pasar sus ids para el mapa `n8n/environments/pruebas.json`. Redis, Gmail y WhatsApp no se crean: son las de producción.
 
 ### Fase 3 — Levantar pruebas y mudar los 4 negocios (pendiente)
 
 1. Hacer la Fase 4, si el proyecto nació sin las llaves antiguas.
 2. `db push` de todas las migraciones. Después, comparar esquemas con producción: toda diferencia es deriva y se corrige.
 3. Preparar el proyecto con `preparar-proyecto.mjs` (§16.3): primero el ensayo, después `--apply` desde la rama `staging`, que ya contiene `main` y la Fase 1. Las funciones que despliega son las de esa rama. El dueño corre el SQL de Vault que imprime. La app: llenar la URL y la llave pública del proyecto en `.env.staging` y publicar con `npm run deploy:staging` (§13).
-4. En `n8n-pruebas` (§14.2):
+4. En `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas» (§14.2):
    - crear los flujos con `node scripts/n8n/environment-variant.mjs --env=pruebas --crear` y commitear el mapa;
+   - comprobar que quedaron en la carpeta y, si no, moverlos ahí;
    - comprobar con `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --env=pruebas --check`;
    - activar citas y reuniones;
    - dejar campañas apagadas hasta verificarlas.
@@ -309,7 +323,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 6. **En producción**, los 4 negocios quedan desconectados:
    - asistente apagado;
    - campañas apagadas;
-   - webhooks de test2 a test5 retirados, con ensayo primero.
+   - en `chatwoot-test2` a `chatwoot-test5`, borrar por API (con el token de cada uno) los webhooks de producción: el de sincronización con el token de ruta de producción y cualquier directo a las rutas de n8n de producción. Primero el ensayo, que se le muestra al dueño. El barrido de cada entorno nunca borra los del otro (§14.2), así que esto no se hace solo.
 
    **Borrarlos de producción solo con OK explícito del dueño**, y después de que pruebas funcione.
 7. Humo, sin modelo:
@@ -318,7 +332,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - apagar y prender `chatwoot-test3` sin avisos;
    - un pago de prueba y una transferencia;
    - un correo bloqueado;
-   - todo habla solo con `n8n-pruebas`.
+   - las ejecuciones de los flujos de pruebas solo escriben en la base de pruebas, y ninguna ejecución de producción viene de un negocio de pruebas.
 
 ### Fase 4 — Llaves nuevas de Supabase (pendiente; obligatoria en producción antes de 2027)
 
@@ -560,7 +574,7 @@ Puntos clave:
 |---|---|---|---|
 | `APP_ENV` | Funciones | Sin definir (o `production`) | `staging`. Cualquier otro valor es un error: un typo no convierte pruebas en producción |
 | `APP_BASE_URL` | Funciones | Sin definir: `https://simplialeads.com` | Obligatoria, https y fuera de los hosts de producción (`https://pruebas.simplialeads.com`) |
-| `N8N_BASE_URL` | Funciones | Sin definir: `https://n8n-padre.simpliaconsulting.com` | Obligatoria, igual (`https://n8n-pruebas.simpliaconsulting.com`) |
+| `N8N_BASE_URL` | Funciones | Sin definir: `https://n8n-padre.simpliaconsulting.com` | Obligatoria y https: `https://n8n-padre.simpliaconsulting.com`, el mismo n8n. Es el único host de producción que pruebas acepta, y solo en esta variable (`SHARED_N8N_HOST`) |
 | `EMAIL_ASSET_BASE_URL` | Funciones | Sin definir: `https://simplialeads.com` | Opcional: sin definir, la `APP_BASE_URL` de pruebas |
 | `BILLING_REPLY_DOMAIN` | Funciones | Sin definir: `recepcion.simplialeads.com` | Obligatoria y fuera de producción |
 | `EMAIL_ALLOWED_RECIPIENTS` | Funciones | Se ignora | A quién puede salir un correo (§11.3). Vacía = no sale ninguno |
@@ -575,9 +589,17 @@ Puntos clave:
 
 ### 11.2 Los webhooks del asistente y de Chatwoot
 
-- **Las rutas de n8n son las mismas en los dos entornos** (`n8nBotWebhookBaseUrls()`); solo cambia el host, que sale de `N8N_BASE_URL`. Pasar un flujo a producción es desplegar el mismo archivo.
-- **Cada entorno borra solo sus propios webhooks.** `deleteForeignSimpliaWebhooks` compara la URL base completa, con el host. Producción nunca borra los de pruebas, ni al revés.
-- Por eso, **en la Fase 3 hay que retirar a mano los webhooks de producción de test2 a test5**, con ensayo primero (§6, punto 7). Mientras existan, un mensaje de esos Chatwoot llegaría a los dos entornos.
+- **Cada entorno tiene sus propias rutas de n8n** (`BOT_WEBHOOK_PATHS` en `_shared/n8n-bot-webhook.ts`), porque el host es el mismo `n8n-padre`:
+
+  | Flujo | Producción | Pruebas |
+  |---|---|---|
+  | Citas | `/webhook/a78de2b5-…` | `/webhook/9b02205a-…` |
+  | Reuniones | `/webhook/d0a94982-…` | `/webhook/461f9f54-…` |
+
+  La variante de n8n cambia la ruta del nodo Webhook con el mismo mapa (`webhookPaths` de `n8n/environments/pruebas.json`), y `n8nEnvironmentVariant.test.mjs` compara los dos. Los nodos Wait no cambian: n8n ya los comparte entre citas y reuniones.
+- **Cada entorno borra solo sus propios webhooks.** `deleteForeignSimpliaWebhooks` solo borra las URL cuya base está en su lista (su webhook de sincronización y sus rutas de n8n). Como las rutas son distintas, producción nunca borra las de pruebas, ni al revés (`n8nBotWebhookUrl.test.mjs`).
+- Por eso, **en la Fase 3 hay que retirar los webhooks de producción de test2 a test5** por API, con ensayo primero (§7, Fase 3, punto 6). Mientras existan, un mensaje de esos Chatwoot llegaría a los dos entornos.
+- **La copia de negocios lleva la fila `n8n` de `integration_project_ids` a la ruta de pruebas** y no copia la de `google_calendar_oauth` (§15.2).
 
 ### 11.3 El correo en pruebas
 
@@ -599,7 +621,11 @@ Puntos clave:
   - el Gmail de `lead-payments-api`.
 
   `stagingEmailGuard.test.mjs` falla si aparece un cuarto camino sin el filtro.
-- **n8n manda sus propios correos:** eso lo cubre `n8n-pruebas`, con sus credenciales (Fase 1, punto 8).
+- **n8n manda sus propios correos** y no pasan por este filtro:
+  - las confirmaciones al lead salen del buzón que el negocio conecte en pruebas;
+  - los avisos de Soporte Técnico salen con la credencial de Gmail de los avisos, que es la de producción (§11.5).
+
+  Por eso en los negocios de pruebas solo conversan contactos de QA.
 
 ### 11.4 Meta CAPI en pruebas
 
@@ -613,17 +639,18 @@ Puntos clave:
 - **`public.n8n_alert_targets()`** (migración `20261209160000`): con `app_environment() = 'staging'` y sin destinatarios cargados, devuelve vacío en lugar de caer en el correo y el WhatsApp sembrados del dueño.
   - En producción devuelve lo mismo que antes.
   - Con la lista vacía, `cron-heartbeat-monitor` no envía el aviso.
-- **Pendiente para el punto 8 (variante de n8n):** el flujo «Technical Support» trae sus propios respaldos fijos, fuera de la base:
-  - el WhatsApp del dueño en el nodo «Fan Out WhatsApp Recipients»;
-  - su correo en la expresión de «Notify by Email».
-
-  La copia de `n8n-pruebas` debe ser una que solo registra, sin esos nodos de aviso.
+- **Los avisos de n8n sí salen, marcados como de pruebas** (decisión del dueño, 2026-12-10). La copia «Technical Support Simplia Leads - Entorno Pruebas» conserva sus nodos de aviso:
+  - los flujos de pruebas la nombran en `errorWorkflow`, así que solo recibe errores de pruebas;
+  - escribe en `n8n_error_logs` de la base de pruebas;
+  - `n8n_alert_targets()` de pruebas devuelve vacío, y el aviso cae en los respaldos fijos del flujo: el WhatsApp del dueño en «Fan Out WhatsApp Recipients» y su correo en «Notify by Email»;
+  - el mensaje (plantilla `aviso_crash`) lleva el nombre del flujo que falló, que en pruebas termina en « - Entorno Pruebas». Así el dueño sabe que es de pruebas sin cambiar la plantilla de WhatsApp.
+- **`cron-heartbeat-monitor` de pruebas no avisa:** usa `n8n_alert_targets()`, vacío, y no tiene respaldos fijos.
 
 ### 11.6 Pruebas y evidencia
 
 - **Pruebas automáticas:**
-  - `tests/features/environmentIsolation.test.mjs`
-  - `n8nBotWebhookUrl.test.mjs`
+  - `tests/features/environmentIsolation.test.mjs`, que además fija que `n8n-padre` solo vale en `N8N_BASE_URL` y que lo que pruebas crea en n8n lleva el sufijo (`n8nObjectName`)
+  - `n8nBotWebhookUrl.test.mjs`, con las rutas de cada entorno
   - `durableBotDelivery.test.mjs`
   - `stagingEmailGuard.test.mjs`
   - `tests/domain/appEnvironment.test.mjs`
@@ -771,10 +798,11 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
   |---|---|---|
   | Supabase | `.env.production` | `VITE_SUPABASE_URL` de `.env.staging`; vacío hasta la Fase 3, y entonces el script lo dice |
   | App | `https://simplialeads.com` | `wrangler.staging.jsonc` |
-  | n8n | `n8n-padre` | `n8n-pruebas` |
+  | n8n | `n8n-padre` | `n8n-padre`, el mismo (`SHARED_N8N_BASE_URL`): lo que separa a pruebas son los ids de sus flujos, del mapa |
   | Llaves | Del proceso (`N8N_API_KEY`/`N8N_API_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`) o de `.env.qa` (`N8N_API_KEY`, `SUPABASE_SERVICE_ROLE`) | **Solo** de `.env.pruebas.local` (`N8N_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), nunca del proceso |
 
 - **Las llaves de pruebas no salen de la terminal:** así, una llave de producción exportada en la terminal no puede terminar escribiendo en pruebas, ni al revés.
+- **La `N8N_API_KEY` de pruebas es una segunda clave de API de `n8n-padre`**, distinta de la de producción (se rechaza si es igual). Las dos llegan al mismo n8n: lo que impide que un script de pruebas toque un flujo de producción es que solo usa los ids del mapa, y `productionLeftovers` se detiene ante cualquier id de producción.
 - **Postgres directo existe solo en pruebas** (`databaseUrl()`, `SUPABASE_DB_URL` de `.env.pruebas.local`). Lo usa la copia de negocios (§15). Se rechaza una conexión de producción o de otro proyecto que el de `.env.staging`. **En producción, `databaseUrl()` siempre da error:** producción se lee por PostgREST y se cambia con una migración.
 - **El token de la Management API (`managementToken()`, `SUPABASE_ACCESS_TOKEN`) y los secretos de las funciones (`stagingLocalValue()`) existen solo en pruebas** y salen solo de `.env.pruebas.local`. Los usa la preparación del proyecto (§16). En producción, los dos dan error.
 - **`.env.pruebas.local` está en `.gitignore`. Lo llena el dueño** a partir de `.env.pruebas.example`, que se versiona vacío. El script se niega en tres casos:
@@ -792,40 +820,53 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 
 **Los archivos de `n8n/workflows/` siguen teniendo la forma de producción.** La versión de pruebas no se guarda: se arma desde ellos cada vez.
 
+**Un solo n8n para los dos entornos** (decisión del dueño, 2026-12-10). Los flujos de pruebas viven en `n8n-padre`, en la carpeta «Simplia Leads SaaS Pruebas» (`folder` del mapa, id `mhtxLF0OBOlYfn6T`, creada por la API el 2026-12-10), junto a la de producción, «Simplia Leads SaaS».
+
+- **Por qué alcanza:** cada flujo de pruebas es otro flujo, con otro id, otro nombre, otras rutas de webhook y otras credenciales de base de datos. Una edición o un despliegue de pruebas nunca toca un flujo de producción, porque los scripts solo usan los ids del mapa.
+- **Qué no aísla, y se acepta:**
+  - comparten proceso, cola y memoria: un flujo de pruebas en bucle puede frenar a los clientes. Por eso solo se prende el Chatwoot que se prueba y se mide la memoria antes (§3);
+  - comparten versión de n8n: una actualización no se puede probar antes en pruebas;
+  - comparten Redis, Gmail y WhatsApp. La llave de Redis (el búfer de mensajes, nodos `Get_Messages`, `Save` y `Delete storage`) es `project_id::conversation_id`:
+    - un cliente real nunca comparte llave con pruebas, porque su `project_id` es otro;
+    - los 4 negocios que se mudan conservan su `project_id` en la copia (§15), así que en pruebas usan las mismas llaves que usaban en producción. No se pisan solo porque cada negocio está activo en un único entorno: por eso, en la Fase 3, sus webhooks de producción se retiran antes de probar (punto 6). Mientras sigan ahí, un mensaje entraría dos veces al mismo búfer.
+
 - **Qué cambia:**
-  - la URL de Supabase, la de la app y la de n8n. Se reemplaza cada una entera: un host nunca se toca dentro de otro más largo. El cambio llega a los nodos, al código de los nodos Code y a la versión activa;
-  - las credenciales, por id;
-  - los ids de los flujos, entre ellos `settings.errorWorkflow`;
-  - **la copia de Soporte Técnico de pruebas solo registra.** No lleva los 4 nodos que avisan por correo y por WhatsApp.
-  - Además se quitan `pinData` y el historial de publicación del n8n de producción (`activeVersion.workflowPublishHistory`).
+  - el nombre: el de producción más `nameSuffix` (« - Entorno Pruebas»), así que en la lista de n8n se ve de qué entorno es cada flujo. La inversa se lo quita, y un flujo de pruebas sin el sufijo cuenta como resto de producción;
+  - **la ruta del nodo Webhook de citas y de reuniones**, con `webhookPaths` del mapa (§11.2). Los nodos Wait no cambian;
+  - la URL de Supabase y la de la app. Se reemplaza cada una entera: un host nunca se toca dentro de otro más largo. El cambio llega a los nodos, al código de los nodos Code y a la versión activa. La de n8n no cambia, porque es el mismo;
+  - las credenciales de la base (Postgres, Supabase y el secreto de cobros), por id. Las marcadas `shared` (Redis, Gmail y WhatsApp) quedan las de producción;
+  - los ids de los flujos, entre ellos `settings.errorWorkflow`: los flujos de pruebas mandan sus errores a la copia de Soporte Técnico de pruebas, que sí avisa (§11.5);
+  - además se quitan `pinData` y el historial de publicación de producción (`activeVersion.workflowPublishHistory`).
 - **Qué no cambia:**
-  - las rutas de los webhooks;
   - las imágenes de marca de los correos (`/brand/`), que son archivos públicos sin datos;
-  - **las sticky notes, que se copian tal cual.** Nunca se editan (decisión del dueño), así que `n8n-pruebas` tendrá en ellas el mismo texto que producción.
+  - **las sticky notes, que se copian tal cual.** Nunca se editan (decisión del dueño), así que los flujos de pruebas tendrán en ellas el mismo texto que producción.
 - **La inversa (`fromEnvironment`) es exacta**, salvo lo que se quita. Gracias a ella, un parche escrito contra la forma de producción se aplica igual en pruebas.
-- **Aislamiento:** antes de escribir en pruebas, y en `verify:n8n`, `productionLeftovers` busca cualquier resto de producción. Cuenta como resto una dirección (salvo `/brand/`), un id de flujo o un id de credencial de producción. Uno solo detiene todo.
+- **Aislamiento:** antes de escribir en pruebas, y en `verify:n8n`, `productionLeftovers` busca cualquier resto de producción. Cuenta como resto una dirección (salvo `/brand/` y el host de n8n, que es el mismo), un id de flujo, un id de credencial que no sea `shared`, una ruta de webhook de producción o un nombre sin el sufijo. Uno solo detiene todo.
 - **El mapa `n8n/environments/pruebas.json` no guarda secretos.** Solo lleva:
-  - los ids de los 4 flujos en `n8n-pruebas`;
-  - los ids de las credenciales;
+  - `nameSuffix`, `folder` y `webhookPaths`;
+  - los ids de los 4 flujos de pruebas;
+  - los ids de las credenciales, y cuáles son compartidas;
   - el nombre con que el dueño crea cada credencial;
-  - los nodos que se quitan.
+  - los nodos que se quitan (hoy ninguno).
 
-  `null` significa que todavía no existe. Las credenciales que crea el dueño en `n8n-pruebas` (Fase 2, punto 11):
+  `null` significa que todavía no existe. Las credenciales que crea el dueño en `n8n-padre` (Fase 2, punto 11):
 
-  | Tipo | Nombre en `n8n-pruebas` | Reemplaza a la de producción |
+  | Tipo | Nombre en `n8n-padre` | Reemplaza a la de producción |
   |---|---|---|
   | Postgres (pooler del proyecto de pruebas) | «Simplia Leads SaaS Pruebas» | `0bbeSrwCut57D5Gb` |
-  | Redis (el Redis pequeño de pruebas) | «Redis pruebas» | `IqPbGnXkW8ColeTy` |
   | Supabase API | «Simplia Leads SaaS Pruebas» | `RfnT0Jyory1JVv2b` |
   | Header Auth (secreto de cobros de pruebas) | «Lead Payments Worker Secret (pruebas)» | `s7d9eNWL1e8IyO49` |
+
+  Compartidas, sin crear nada: Redis (`IqPbGnXkW8ColeTy`), Gmail de los avisos (`cP4ocxbIzELoCphX`) y WhatsApp de los avisos (`fjbYosqmvz5gRehX`). Una compartida que ningún flujo usa es un error del mapa.
+- **Lo que crean las funciones de pruebas en `n8n-padre`** (la credencial de Google de cada negocio) lleva el mismo sufijo (`n8nObjectName`, `_shared/environment.ts`), y la copia de negocios no trae el id de la credencial de producción (§15.2).
 
   Al crearlas, su id (el que muestra n8n en la dirección de la credencial) se anota en el mapa y se commitea.
 - **Comandos:**
   - `node scripts/n8n/environment-variant.mjs --env=pruebas`: dice, sin red, qué falta para armar cada flujo.
-  - `--env=pruebas --crear`: crea en `n8n-pruebas` los flujos que falten, desactivados y en orden (Soporte Técnico primero, porque los demás lo nombran en `errorWorkflow`). Anota cada id en el mapa apenas lo crea.
+  - `--env=pruebas --crear`: crea en `n8n-padre` los flujos de pruebas que falten, con su sufijo, desactivados y en orden (Soporte Técnico primero, porque los demás lo nombran en `errorWorkflow`). Anota cada id en el mapa apenas lo crea.
     - Se niega en producción.
-    - Se niega si ya hay un flujo con el mismo nombre.
-    - Después hay que commitear el mapa y activar a mano citas y reuniones (Fase 3, punto 4).
+    - Se niega si ya hay un flujo con el mismo nombre con sufijo (lee todas las páginas de la lista de n8n).
+    - Después hay que commitear el mapa, comprobar que quedaron en la carpeta de pruebas y activar a mano citas y reuniones (Fase 3, punto 4).
 
 ### 14.3 Cada script de n8n
 
@@ -834,7 +875,7 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 | `n8n_guarded_deploy.mjs` | Igual que antes. Escribir exige `--env=produccion --confirmar-produccion --apply` | Lo vivo pasa por la inversa, después el parche y después la variante, y se compara con la variante de lo versionado. Los respaldos llevan el prefijo `pruebas_` |
 | `n8n_export_workflows.mjs` | Exporta y `--check`, como antes | **Solo `--check`.** Compara comportamiento (nodos, conexiones, `errorWorkflow`) con la variante y lista los restos de producción. Los archivos versionados solo se escriben desde producción |
 | `verify-n8n.mjs` (`npm run verify:n8n -- --env=pruebas`) | Como antes | Primero el aislamiento («FALLA Aislamiento» si queda algo de producción); después, las mismas reglas sobre la inversa |
-| `n8n_technical_support_workflow.mjs` | Como antes | Arma la copia que solo registra |
+| `n8n_technical_support_workflow.mjs` | Como antes | Arma la copia de pruebas, que avisa con el nombre del flujo marcado (§11.5) |
 | `n8n_followup_campaigns_workflow.mjs` | Como antes | Arma la variante del generador |
 | `n8n_set_wait_seconds.mjs` | Ver abajo | Ver abajo |
 
@@ -848,27 +889,28 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 
 ### 14.4 Guardas
 
-- **`tests/features/scriptsEnvironment.test.mjs`** (22 pruebas). Cubre:
+- **`tests/features/scriptsEnvironment.test.mjs`** (23 pruebas). Cubre:
   - las banderas y las fuentes de las llaves;
   - los rechazos de pruebas;
   - la rama del entorno (§4);
   - Postgres directo solo en pruebas;
-  - las direcciones iguales a las de `_shared/environment.ts`;
+  - las direcciones iguales a las de `_shared/environment.ts`, y que el n8n de pruebas sea el de producción;
   - el ratchet de los 137;
   - las 39 marcas;
   - que los 7 scripts adoptados importen la regla y declaren si escriben;
   - los perfiles de `set_wait`;
   - el CRLF del export (§14.6).
-- **`tests/features/n8nEnvironmentVariant.test.mjs`** (13 pruebas, sobre los 4 JSON reales). Comprueba que:
+- **`tests/features/n8nEnvironmentVariant.test.mjs`** (16 pruebas, sobre los 4 JSON reales). Comprueba que:
   - en producción, la variante deja todo igual;
-  - en pruebas, no quedan restos de producción;
-  - sticky notes y webhooks no cambian;
-  - la copia de soporte solo registra;
+  - en pruebas, no quedan restos de producción, y Redis compartido ni el host de n8n cuentan como resto;
+  - cambian las rutas de los Webhook y no las de los Wait, y el mapa de rutas es el del código;
+  - las sticky notes no cambian;
+  - la copia de soporte conserva sus avisos y el nombre lleva el sufijo;
   - la ida y vuelta es exacta;
   - un parche da la misma forma en los dos entornos;
   - una doble transformación se rechaza;
   - el mapa es completo y no lleva nombres «Production»;
-  - `--crear` respeta su orden y sus rechazos.
+  - `--crear` respeta su orden y sus rechazos, pagina la lista de n8n y usa los nombres con sufijo.
 
 ### 14.5 Evidencia (2026-12-09)
 
@@ -965,6 +1007,7 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 | `organization_campaign_settings` | Seguimiento automático apagado | Nada sale solo |
 | `cw.automated_reports` | Apagados | No salen correos programados |
 | `cw.meta_ads_configs` y `cw.meta_capi_configs` | Sin token y apagados | Meta se reconecta en pruebas, y CAPI solo con código de prueba |
+| `integration_project_ids` | La fila `n8n` pasa a la ruta de webhook de pruebas (`external_project_id` y `metadata.webhookUrl`). La fila `google_calendar_oauth` no se copia. Una ruta que no está en el mapa detiene la copia | n8n es el mismo en los dos entornos (§14.2). Esa fila de Google guarda el id de la credencial de producción en `n8n-padre`: al guardar Google en pruebas, `organization-integrations-api` la habría sobrescrito con los datos de pruebas. Sin la fila, pruebas crea la suya, con sufijo, al reconectar. Con la ruta de producción, `cleanup-expired-trials` de pruebas borraría el webhook de producción. La fila de Microsoft guarda el id de la app de Azure, no algo de n8n, y viaja igual. Foto del 2026-12-10: Prodeseg Test tiene una fila de Google; las 4 filas `n8n` usan rutas del mapa |
 
 ### 15.3 Usuarios
 
@@ -1009,11 +1052,12 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 
 ### 15.5 Guardas
 
-- **`tests/features/cloneOrganizationsPlan.test.mjs`** (21 pruebas). Cubre:
+- **`tests/features/cloneOrganizationsPlan.test.mjs`** (22 pruebas). Cubre:
   - la lista de negocios y el destino;
   - toda tabla decidida, contra la foto `tests/features/cloneCatalog.2026-12-09.json`;
   - las tablas que nunca se copian;
   - las transformaciones, Storage y el orden de lectura;
+  - `integration_project_ids`: sin la credencial de Google de producción, con la ruta de n8n de pruebas, y una ruta desconocida detiene la copia (falla con el plan anterior);
   - la integridad: `null`, omitir, la cascada, la llave compuesta, y un id que llega como número o como texto;
   - los usuarios que una columna obligatoria exige y la traducción de planes;
   - que las credenciales se informen sin su valor;
@@ -1176,3 +1220,4 @@ La herramienta imprime, solo con lo que falta:
 | 1.7 | 2026-12-09 | §15: copia de negocios (Fase 1, punto 9), construida en la rama: lectura de producción solo con GET, escritura en pruebas por Postgres en una transacción en modo replica, plan con cada tabla decidida, usuarios sin contraseña, y la prueba en PGlite. §14.1: Postgres directo solo en pruebas (`SUPABASE_DB_URL`) |
 | 1.8 | 2026-12-10 | §16: preparación del proyecto (Fase 1, punto 10), construida en la rama: secretos con cada variable clasificada, funciones con el `verify_jwt` vivo de producción, Auth sin secretos de producción y con el gancho de correo, datos propios de pruebas idempotentes y el SQL de Vault para el dueño. `.env.pruebas.example` suma el token de la Management API y los secretos de las funciones |
 | 1.9 | 2026-12-10 | Fase 1, punto 11: el resto de la documentación (capacidad de n8n §14.2, plan de pruebas de pagos, retención con Pro, `.env.example`). Punto 12: qué sube a producción de esta fase. El límite de capacidad de Pro pasa de los datos de §16 a la migración `20261210120000` |
+| 2.0 | 2026-12-10 | Decisión del dueño: **n8n compartido**. Los flujos de pruebas van en `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas», con « - Entorno Pruebas» en el nombre, sus rutas de webhook y sus credenciales de base de datos; Redis, Gmail y WhatsApp compartidos; los avisos de n8n de pruebas salen marcados por el nombre del flujo (§1, §2, §11, §14.2). La copia de negocios no trae la credencial de Google de producción y lleva la fila `n8n` a la ruta de pruebas (§15.2). Fase 2: segunda clave de API de `n8n-padre` en vez de `n8n-pruebas`, y los valores para crear el proyecto de Supabase a mano |

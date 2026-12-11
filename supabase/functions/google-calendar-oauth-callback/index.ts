@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
 import { attachN8nGoogleCalendarOAuthToken } from "../_shared/n8n.ts";
-import { resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
+import { n8nObjectName, resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, verifyGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 import { isOrganizationActivated, oauthReturnUrl } from "../_shared/oauth-return.ts";
 
@@ -80,7 +80,7 @@ serve(async (req) => {
         const breProjectId = cleanText((mapping as UnknownRecord | null)?.bre_project_id) || null;
         const credentialId = cleanText((mapping as UnknownRecord | null)?.external_project_id) || null;
         const existingMetadata = ((mapping as UnknownRecord | null)?.metadata ?? {}) as UnknownRecord;
-        const credentialName = cleanText(existingMetadata.credentialName) || "Google Calendar";
+        const credentialName = n8nObjectName(cleanText(existingMetadata.credentialName) || "Google Calendar");
         debugBaseMetadata = existingMetadata;
 
         // El negocio canceló en la pantalla de consentimiento de Google, o no

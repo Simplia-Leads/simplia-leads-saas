@@ -11,7 +11,10 @@ Cómo funciona hoy el bot de cada negocio. La fuente de verdad son los flujos ve
 
 - **Instancia:** `https://n8n-padre.simpliaconsulting.com`, en el servidor de Vultr que comparte con los Chatwoot de prueba ([capacidad](docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14).
 - **API:** `/api/v1/`, con el header `X-N8N-API-KEY`. La clave está en `.env.qa` como `N8N_API_KEY`, y los scripts la leen de ahí (o de `N8N_API_KEY`/`N8N_API_TOKEN` del proceso) con `scripts/lib/environment.mjs`.
-- **Entornos** (`docs/operacion/ENTORNO_DE_PRUEBAS.md` §14): todo script que escribe en n8n exige `--env=pruebas` o `--env=produccion --confirmar-produccion`. Sin `--env`, solo lee producción. `n8n-pruebas` recibe la variante de estos mismos archivos.
+- **Entornos** (`docs/operacion/ENTORNO_DE_PRUEBAS.md` §14): todo script que escribe en n8n exige `--env=pruebas` o `--env=produccion --confirmar-produccion`. Sin `--env`, solo lee producción.
+  - **Pruebas usa este mismo n8n** (decisión del dueño, 2026-12-10): sus 4 flujos son la variante de estos mismos archivos, en la carpeta «Simplia Leads SaaS Pruebas», con « - Entorno Pruebas» en el nombre, sus propias rutas de webhook (`webhookPaths` de `n8n/environments/pruebas.json` = `BOT_WEBHOOK_PATHS.staging`) y sus credenciales de Postgres, Supabase y cobros. Redis, Gmail y WhatsApp son compartidos.
+  - **Un flujo « - Entorno Pruebas» nunca se edita a mano ni con un parche de producción:** se toca con `--env=pruebas`, que usa solo los ids del mapa. Los ids de la tabla de abajo son los de producción.
+  - La API de pruebas es una segunda clave de este n8n, en `.env.pruebas.local`.
 
 | Flujo | Id | Archivo |
 |---|---|---|

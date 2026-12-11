@@ -4,12 +4,19 @@
 // toEnvironment(flujo, variante, clave)   producción → entorno
 // fromEnvironment(flujo, variante, clave) entorno → producción (la inversa)
 //
-// Qué cambia: la URL de Supabase, la de la app y la de n8n (en los nodos, en el código y en la versión
-// activa), las credenciales (por id, con el mapa de n8n/environments/<entorno>.json), los ids de los
-// flujos (settings.errorWorkflow) y los nodos que ese entorno no lleva (la copia de Soporte Técnico de
-// pruebas solo registra: no avisa por correo ni por WhatsApp). También se quitan pinData y el historial
-// de publicación del n8n de producción (activeVersion.workflowPublishHistory).
-// Qué no cambia: las sticky notes (nunca se tocan), las rutas de los webhooks y las imágenes de marca
+// Los dos entornos comparten el mismo n8n (n8n-padre; decisión del dueño, 2026-12-10). Los flujos de pruebas
+// son copias de los de producción, en su propia carpeta, y se distinguen por:
+//   - el nombre, con el sufijo `nameSuffix` (« - Entorno Pruebas»). Los avisos de Soporte Técnico muestran el
+//     nombre del flujo que falló, así que un aviso de pruebas se reconoce solo;
+//   - las rutas de los webhooks (`webhookPaths`): n8n no activa dos flujos en la misma ruta. Son las mismas que
+//     BOT_WEBHOOK_PATHS.staging de supabase/functions/_shared/n8n-bot-webhook.ts;
+//   - las credenciales de la base (Postgres, Supabase y el secreto de cobros apuntan al proyecto de pruebas).
+//     Redis, Gmail y WhatsApp se comparten (`shared: true`): las llaves de Redis empiezan por el project_id, y
+//     cada negocio vive en un solo entorno a la vez;
+//   - la URL de Supabase y la de la app, y los ids de los flujos (settings.errorWorkflow).
+// También se quitan pinData y el historial de publicación (activeVersion.workflowPublishHistory), y los nodos
+// de `dropNodes`, si el mapa los pide.
+// Qué no cambia: las sticky notes (nunca se tocan), la dirección de n8n (es la misma) y las imágenes de marca
 // de los correos (/brand/, archivos públicos sin datos).
 //
 // La inversa es exacta salvo lo que se quita: con ella un parche escrito contra la forma de producción
@@ -17,8 +24,8 @@
 //
 // Uso:
 //   node scripts/n8n/environment-variant.mjs --env=pruebas            qué cambiaría y qué falta (sin red)
-//   node scripts/n8n/environment-variant.mjs --env=pruebas --crear    crea en n8n-pruebas los flujos que
-//                                                                      falten (desactivados) y anota sus ids
+//   node scripts/n8n/environment-variant.mjs --env=pruebas --crear    crea en n8n-padre los flujos de pruebas
+//                                                                      que falten (desactivados) y anota sus ids
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -31,6 +38,8 @@ import {
 } from "../lib/environment.mjs";
 
 export const STICKY_TYPE = "n8n-nodes-base.stickyNote";
+const WEBHOOK_TYPE = "n8n-nodes-base.webhook";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SUPPORT_KEY = "soporte-tecnico";
 export const WORKFLOW_KEYS = Object.freeze(["citas", "reuniones", "campanas", SUPPORT_KEY]);
 // En un n8n vacío, Soporte Técnico va primero: los demás lo nombran en settings.errorWorkflow.
@@ -93,7 +102,19 @@ export const buildVariant = ({ environment, production, config, versioned, root 
     const configFile = environmentConfigFile(environment.name);
     const credentialRefs = productionCredentialRefs(versioned);
     const workflowIds = Object.fromEntries(WORKFLOW_KEYS.map((key) => [key, config?.workflows?.[key] || null]));
-    const entries = (config?.credentials ?? []).map((entry) => ({ ...entry, id: entry.id || null }));
+    // Una credencial compartida usa la misma de producción: su id en el entorno es el de producción.
+    const entries = (config?.credentials ?? []).map((entry) => ({
+        ...entry,
+        shared: entry.shared === true,
+        id: entry.shared === true ? entry.productionId : (entry.id || null),
+        name: entry.shared === true ? (credentialRefs.get(entry.productionId)?.name ?? entry.name) : entry.name,
+    }));
+    // El mismo n8n en los dos entornos: su dirección no se reemplaza ni cuenta como resto de producción.
+    const sharedN8nHost = environment.n8nBaseUrl && environment.n8nBaseUrl === production.n8nBaseUrl
+        ? new URL(environment.n8nBaseUrl).hostname.toLowerCase()
+        : null;
+    const nameSuffix = typeof config?.nameSuffix === "string" ? config.nameSuffix : "";
+    const webhookPaths = Object.entries(config?.webhookPaths ?? {});
 
     const problems = [];
     for (const key of WORKFLOW_KEYS) {
@@ -104,12 +125,38 @@ export const buildVariant = ({ environment, production, config, versioned, root 
     const seen = new Set();
     for (const entry of entries) {
         if (!entry.id) continue;
-        if (credentialRefs.has(entry.id)) problems.push(`La credencial «${entry.name}» de ${configFile} trae un id de producción.`);
+        if (entry.shared) {
+            if (!credentialRefs.has(entry.productionId)) {
+                problems.push(`La credencial compartida ${entry.type} (${entry.productionId}) de ${configFile} no la usa ningún flujo.`);
+            }
+        } else if (credentialRefs.has(entry.id)) {
+            problems.push(`La credencial «${entry.name}» de ${configFile} trae un id de producción.`);
+        }
         if (seen.has(entry.id)) problems.push(`El id de credencial ${entry.id} se repite en ${configFile}.`);
         seen.add(entry.id);
     }
+    if (sharedN8nHost && !nameSuffix.trim()) {
+        problems.push(`Con el mismo n8n que producción, ${configFile} necesita nameSuffix: si no, los flujos se llamarían igual.`);
+    }
+    if (sharedN8nHost) {
+        // Toda ruta de webhook de producción necesita la suya: dos flujos activos no comparten ruta.
+        for (const [key, workflow] of Object.entries(versioned)) {
+            for (const node of workflow?.nodes ?? []) {
+                if (node.type !== WEBHOOK_TYPE || !node.parameters?.path) continue;
+                if (!(config?.webhookPaths ?? {})[node.parameters.path]) {
+                    problems.push(`El webhook «${node.name}» de «${key}» (${node.parameters.path}) no tiene ruta de ${environment.label} en webhookPaths de ${configFile}.`);
+                }
+            }
+        }
+    }
+    const targets = new Set();
+    for (const [from, to] of webhookPaths) {
+        if (!UUID.test(from) || !UUID.test(to)) problems.push(`webhookPaths de ${configFile}: «${from}» → «${to}» no son rutas válidas.`);
+        if (from === to || targets.has(to)) problems.push(`webhookPaths de ${configFile}: la ruta ${to} se repite o es la de producción.`);
+        targets.add(to);
+    }
     const pattern = productionAddressPattern(root);
-    for (const [what, value] of [["app", environment.appBaseUrl], ["n8n", environment.n8nBaseUrl], ["Supabase", environment.supabaseUrl]]) {
+    for (const [what, value] of [["app", environment.appBaseUrl], ["n8n", sharedN8nHost ? "" : environment.n8nBaseUrl], ["Supabase", environment.supabaseUrl]]) {
         if (value && matches(new RegExp(pattern.source, "gi"), value)) problems.push(`La dirección de ${what} de ${environment.label} es de producción.`);
     }
     if (problems.length) throw new N8nVariantError(problems.join("\n"));
@@ -122,7 +169,8 @@ export const buildVariant = ({ environment, production, config, versioned, root 
             missing: `Falta la URL de Supabase de ${environment.label}: VITE_SUPABASE_URL en .env.staging (Fase 3).`,
         },
         { what: "app", from: production.appBaseUrl, to: environment.appBaseUrl, missing: "" },
-        { what: "n8n", from: production.n8nBaseUrl, to: environment.n8nBaseUrl, missing: "" },
+        ...(sharedN8nHost ? [] : [{ what: "n8n", from: production.n8nBaseUrl, to: environment.n8nBaseUrl, missing: "" }]),
+        ...webhookPaths.map(([from, to]) => ({ what: "ruta de webhook", from, to, missing: "" })),
         ...WORKFLOW_KEYS.map((key) => ({
             what: `flujo ${key}`,
             from: productionIds[key],
@@ -143,8 +191,12 @@ export const buildVariant = ({ environment, production, config, versioned, root 
         productionIds,
         workflowIds,
         pairs,
+        nameSuffix,
+        sharedN8nHost,
+        productionWebhookPaths: webhookPaths.map(([from]) => from),
         credentialsByProductionId: new Map(entries.map((entry) => [entry.productionId, entry])),
         credentialsById: new Map(entries.filter((entry) => entry.id).map((entry) => [entry.id, entry])),
+        sharedCredentialIds: new Set(entries.filter((entry) => entry.shared).map((entry) => entry.id)),
         credentialRefs,
         dropNodes: config?.dropNodes ?? {},
         productionPattern: new RegExp(pattern.source, "gi"),
@@ -276,8 +328,13 @@ export const toEnvironment = (workflow, variant, key, { stats } = {}) => {
             if (pair.toPattern && matches(pair.toPattern, text)) problems.add(`${where} ya trae ${pair.what} de ${variant.label}.`);
         }
     }, (type, ref, where) => {
-        if (variant.credentialsById.has(ref?.id)) problems.add(`${where} ya usa una credencial de ${variant.label}.`);
+        if (variant.credentialsById.has(ref?.id) && !variant.sharedCredentialIds.has(ref?.id)) {
+            problems.add(`${where} ya usa una credencial de ${variant.label}.`);
+        }
     });
+    if (variant.nameSuffix && String(workflow.name ?? "").endsWith(variant.nameSuffix)) {
+        problems.add(`el nombre ya lleva «${variant.nameSuffix.trim()}».`);
+    }
     if (problems.size) fail(`«${key}» no tiene la forma de producción:`, problems);
 
     const source = clone(workflow);
@@ -322,6 +379,7 @@ export const toEnvironment = (workflow, variant, key, { stats } = {}) => {
         keepPinData: false,
     });
     if (problems.size) fail(`No se puede armar «${key}» de ${variant.label}:`, problems);
+    if (variant.nameSuffix) result.name = `${result.name}${variant.nameSuffix}`;
     return result;
 };
 
@@ -352,6 +410,10 @@ export const fromEnvironment = (workflow, variant, key) => {
         return [type, { id: original.id, name: original.name }];
     }));
     const result = mapWorkflow(workflow, { mapString, mapCredentials, keepPinData: true });
+    if (variant.nameSuffix && typeof result.name === "string") {
+        if (result.name.endsWith(variant.nameSuffix)) result.name = result.name.slice(0, -variant.nameSuffix.length);
+        else problems.add(`el nombre «${result.name}» no lleva «${variant.nameSuffix.trim()}»: ¿es un flujo de producción?`);
+    }
     if (problems.size) fail(`No se puede leer «${key}» de ${variant.label} con la forma de producción:`, problems);
     return result;
 };
@@ -364,17 +426,25 @@ export const productionLeftovers = (workflow, variant) => {
     if (variant.identity) return [];
     const found = new Set();
     const productionIds = Object.values(variant.productionIds).filter(Boolean).map(tokenPattern);
+    const productionPaths = (variant.productionWebhookPaths ?? []).map(tokenPattern);
     forEachContent(workflow, (text, where) => {
         variant.productionPattern.lastIndex = 0;
         for (const match of text.matchAll(variant.productionPattern)) {
             const rest = text.slice(match.index + match[0].length);
             if (rest.startsWith(SHARED_ASSET_PREFIX)) continue;
+            if (variant.sharedN8nHost && match[0].toLowerCase() === variant.sharedN8nHost) continue;
             found.add(`${where}: ${match[0]}`);
         }
         if (productionIds.some((pattern) => matches(pattern, text))) found.add(`${where}: id de un flujo de producción`);
+        if (productionPaths.some((pattern) => matches(pattern, text))) found.add(`${where}: ruta de webhook de producción`);
     }, (type, ref, where) => {
-        if (variant.credentialRefs.has(ref?.id)) found.add(`${where}: credencial ${type} de producción «${ref?.name}»`);
+        if (variant.credentialRefs.has(ref?.id) && !variant.sharedCredentialIds?.has(ref?.id)) {
+            found.add(`${where}: credencial ${type} de producción «${ref?.name}»`);
+        }
     });
+    if (variant.nameSuffix && typeof workflow.name === "string" && !workflow.name.endsWith(variant.nameSuffix)) {
+        found.add(`nombre «${workflow.name}» sin «${variant.nameSuffix.trim()}»`);
+    }
     return [...found].sort();
 };
 
@@ -396,7 +466,14 @@ export const writablePayload = (workflow) => {
 export const createMissingWorkflows = async ({ api, environment, production, config, versioned, root = REPO_ROOT, saveConfig, log = console.log }) => {
     if (environment.isProduction) throw new N8nVariantError("--crear es solo para pruebas: producción ya tiene sus flujos.");
     let current = clone(config);
-    const existing = (await api("GET", "/workflows?limit=250"))?.data ?? [];
+    // El n8n compartido tiene los flujos de otros productos: se leen todas las páginas, no solo la primera.
+    const existing = [];
+    let cursor = "";
+    do {
+        const page = await api("GET", `/workflows?limit=250${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+        existing.push(...(page?.data ?? []));
+        cursor = page?.nextCursor ?? "";
+    } while (cursor);
     const created = [];
     for (const key of CREATION_ORDER) {
         if (current.workflows?.[key]) {
@@ -479,7 +556,7 @@ const main = async () => {
         saveConfig: (next) => writeEnvironmentConfig(environment.name, next),
     });
     console.log(created.length
-        ? `\nAnotados en ${environmentConfigFile(environment.name)}: commitea ese archivo. Activa citas y reuniones a mano; campañas queda apagada hasta verificarla.`
+        ? `\nAnotados en ${environmentConfigFile(environment.name)}: commitea ese archivo. En n8n, comprueba que quedaron en la carpeta «${config.folder?.name ?? "de pruebas"}» y, si no, muévelos ahí (la API pública de n8n no garantiza la carpeta al crear). Activa citas y reuniones a mano; campañas queda apagada hasta verificarla.`
         : "\nNada que crear.");
 };
 

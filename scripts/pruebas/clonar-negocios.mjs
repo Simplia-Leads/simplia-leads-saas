@@ -205,7 +205,12 @@ export const main = async (argv = process.argv.slice(2)) => {
         }
 
         const now = new Date().toISOString();
-        for (const [table, rows] of rowsByTable) rowsByTable.set(table, applyTransform(table, rows, now));
+        const planDropped = [];
+        for (const [table, rows] of rowsByTable) {
+            const kept = applyTransform(table, rows, now);
+            if (kept.length < rows.length) planDropped.push({ table, dropped: rows.length - kept.length, why: TABLE_PLAN[table].transform.why });
+            rowsByTable.set(table, kept);
+        }
 
         // 4. Usuarios: miembros, el equipo de Simplia y quien una columna obligatoria nombre.
         const members = (rowsByTable.get("public.organization_members") ?? []).map((row) => row.user_id);
@@ -282,6 +287,10 @@ export const main = async (argv = process.argv.slice(2)) => {
         console.log(`Negocios: ${targets.map((id) => CLONE_ORGANIZATIONS[id]).join(", ")}`);
         console.log("\nFilas por tabla:");
         for (const table of order) console.log(`  ${pad(table, 52)}${(rowsByTable.get(table) ?? []).length}`);
+        if (planDropped.length) {
+            console.log("\nFilas que el plan no copia:");
+            for (const item of planDropped) console.log(`  ${pad(item.table, 52)}${item.dropped} (${item.why})`);
+        }
         if (remaps.length) {
             console.log("\nIds de tablas globales traducidos por su llave natural:");
             for (const item of remaps) {

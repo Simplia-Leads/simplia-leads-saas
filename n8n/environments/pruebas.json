@@ -1,16 +1,27 @@
 {
   "_comentario": [
     "Lo que cambia en los flujos de n8n de pruebas respecto de los versionados en n8n/workflows/ (forma de producción).",
-    "Sin secretos: solo ids de flujos y de credenciales de n8n-pruebas. null = todavía no existe (se llena en la Fase 3).",
+    "Los dos entornos usan el mismo n8n (n8n-padre; decisión del dueño, 2026-12-10). Los flujos de pruebas van en la carpeta «Simplia Leads SaaS Pruebas», con nameSuffix en el nombre y sus propias rutas de webhook.",
+    "webhookPaths: ruta de producción → ruta de pruebas. Deben ser las mismas que BOT_WEBHOOK_PATHS.staging de supabase/functions/_shared/n8n-bot-webhook.ts.",
+    "credentials: las de la base (Postgres, Supabase, secreto de cobros) son propias de pruebas; las de shared: true son las mismas de producción (Redis, Gmail y WhatsApp de los avisos).",
+    "Sin secretos: solo ids de flujos, de credenciales y de la carpeta. null = todavía no existe (se llena en la Fase 3).",
     "Las direcciones no van aquí: Supabase sale de .env.staging, la app de wrangler.staging.jsonc y n8n de scripts/lib/environment.mjs.",
-    "Los nombres de las credenciales son los que hay que usar al crearlas en n8n-pruebas.",
     "Detalle: docs/operacion/ENTORNO_DE_PRUEBAS.md §14."
   ],
+  "nameSuffix": " - Entorno Pruebas",
+  "folder": {
+    "id": "mhtxLF0OBOlYfn6T",
+    "name": "Simplia Leads SaaS Pruebas"
+  },
   "workflows": {
     "citas": null,
     "reuniones": null,
     "campanas": null,
     "soporte-tecnico": null
+  },
+  "webhookPaths": {
+    "a78de2b5-d79a-458d-a7aa-29e6f7ad12be": "9b02205a-8100-4f1f-84a9-32b07d816d82",
+    "d0a94982-0199-4cf8-9a10-fc517a470caa": "461f9f54-c012-4304-b284-b0629b96ee6a"
   },
   "credentials": [
     {
@@ -18,12 +29,6 @@
       "productionId": "0bbeSrwCut57D5Gb",
       "id": null,
       "name": "Simplia Leads SaaS Pruebas"
-    },
-    {
-      "type": "redis",
-      "productionId": "IqPbGnXkW8ColeTy",
-      "id": null,
-      "name": "Redis pruebas"
     },
     {
       "type": "supabaseApi",
@@ -36,14 +41,22 @@
       "productionId": "s7d9eNWL1e8IyO49",
       "id": null,
       "name": "Lead Payments Worker Secret (pruebas)"
+    },
+    {
+      "type": "redis",
+      "productionId": "IqPbGnXkW8ColeTy",
+      "shared": true
+    },
+    {
+      "type": "gmailOAuth2",
+      "productionId": "cP4ocxbIzELoCphX",
+      "shared": true
+    },
+    {
+      "type": "whatsAppApi",
+      "productionId": "fjbYosqmvz5gRehX",
+      "shared": true
     }
   ],
-  "dropNodes": {
-    "soporte-tecnico": [
-      "Load Alert Recipients",
-      "Notify by Email",
-      "Fan Out WhatsApp Recipients",
-      "Notify by WhatsApp"
-    ]
-  }
+  "dropNodes": {}
 }

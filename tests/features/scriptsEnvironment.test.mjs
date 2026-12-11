@@ -345,11 +345,13 @@ test("el patrón reconoce producción y deja pasar pruebas", () => {
     ]) assert.ok(pattern.test(sample), sample);
     for (const sample of [
         "https://pruebas.simplialeads.com",
-        STAGING_N8N_BASE_URL,
         `https://${FAKE_STAGING_REF}.supabase.co`,
         "https://app.chatwoot.com",
         "soporte@simplialeads.com",
     ]) assert.ok(!pattern.test(sample), sample);
+    // El n8n es el mismo en los dos entornos (decisión del dueño, 2026-12-10): sigue contando como dirección de
+    // producción (ningún script la fija), y la frontera entre entornos son los ids de los flujos.
+    assert.equal(STAGING_N8N_BASE_URL, PRODUCTION_N8N_BASE_URL);
 });
 
 // ── 4. Ratchet: ningún script nuevo con direcciones de producción ────────────────────────────────────

@@ -32,7 +32,7 @@
  * ENTORNOS
  * --------
  * Los archivos versionados tienen la forma de PRODUCCIÓN y solo se escriben desde producción. En
- * pruebas solo existe --check: compara lo vivo de n8n-pruebas con la variante de lo versionado
+ * pruebas solo existe --check: compara lo vivo de los flujos de pruebas (en n8n-padre) con la variante de lo versionado
  * (scripts/n8n/environment-variant.mjs; nodos, conexiones y flujo de errores) y avisa si trae algo
  * de producción. Detalle: docs/operacion/ENTORNO_DE_PRUEBAS.md §14.
  *
