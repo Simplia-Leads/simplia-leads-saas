@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.5 |
-| **Fecha** | 2026-12-10 (1.5: ir directo a la rama de las preguntas filtro cuando un solo camino lleva ahí) |
+| **Versión** | 1.6 |
+| **Fecha** | 2026-12-10 (1.6: la negación no se corrige sin un caso real; 1.5: ir directo a la rama de las preguntas filtro cuando un solo camino lleva ahí) |
 | **Alcance** | Todos los negocios, citas y reuniones. Motor de calificación y nodos directos de n8n |
 | **Dónde se comprueba** | `tests/conversation/matrix.test.mjs`, dentro de `npm run check`. Sin modelo y sin costo |
 | **Relacionado** | [Manual del asistente](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) · [Contrato conversacional](../qa/CONTRATO_CONVERSACIONAL.md) · `N8N_WORKFLOW.md` §79 |
@@ -290,7 +290,7 @@ npm run test:conversation      # incluye matrix.test.mjs
 - **Hay fallos que no se le pueden avisar al cliente.** Solo llega la alerta a Simplia si falla algo antes de saber de qué negocio se trata (la firma o `Resolve Business`), si el problema es de la infraestructura de n8n («Driver not Connected» el 28-oct, sin nodo asociado) o si es Chatwoot quien no acepta el mensaje.
 - **Lo que falla después de la primera respuesta** (etiquetas, puntaje) tampoco avisa: el cliente ya tiene su respuesta. La reserva tiene su propio manejo.
 - **Dos mensajes en el mismo instante** fuera de horario pueden recibir dos avisos. No se agregó un candado porque el costo de ese caso es un mensaje repetido.
-- **La negación anula el mensaje entero.** «No quiero comprar, quiero papel comercial» no deduce nada: con una negación no se guarda ni se deduce ninguna opción, y se hace la pregunta.
+- **La negación anula el mensaje entero.** «No quiero comprar, quiero papel comercial» no deduce nada: con una negación no se guarda ni se deduce ninguna opción, y se hace la pregunta. **No se corrige sin un caso real** (decisión del dueño, 2026-12-10). En 60 días, 0 de 28 mensajes de clientes que nombraban una opción traían un «no». Leer mal a qué se refiere un «no» llevaría a la rama equivocada, que es peor que una pregunta de más. Detalle en `PROJECT_STATUS.md`.
 - **Un nombre suelto durante una derivación no se guarda.** «Marta Gil» se agradece, pero al llegar a los datos se le vuelve a pedir: «Ana Pérez» a secas no se distingue de «Toyota Corolla».
 - **Si n8n cae justo después de marcar una entrega** y antes de responder, el reintento ya no la procesa. Es muy poco probable, porque la cola de n8n reanuda sus propias ejecuciones.
 - **Lo que dice sin datos, corregido el 2026-11-06 ([reporte](../qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md#lo-que-dice-sin-datos-corregido-2026-11-06)):** usa lo que el negocio configuró; si no lo tiene, no lo deduce y el equipo lo confirma. Es redacción del modelo: el riesgo baja mucho sin desaparecer.
