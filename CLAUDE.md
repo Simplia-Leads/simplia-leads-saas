@@ -349,7 +349,7 @@ Lee `N8N_WORKFLOW.md` antes de responder sobre un flujo o auditar un JSON. Insta
 **Decisión del dueño (2026-12-08):**
 - A producción van directo **solo los arreglos urgentes**: una falla que afecta a un cliente real, con `npm run check` en verde.
 - Lo demás pasa por el **entorno de pruebas** y sube cuando el dueño dice «a producción».
-- **El entorno de pruebas todavía no funciona** (su proyecto de Supabase existe, vacío): mientras tanto, lo no urgente espera en su rama.
+- **El entorno de pruebas todavía no funciona** (su proyecto de Supabase tiene el esquema, pero no las funciones, n8n, la app ni los negocios): mientras tanto, lo no urgente espera en su rama.
 - Ahí se mudarán Prodeseg Test, Test 100, Test 4 y testpayhone. Test 3, Prodeseg, Metrovalores y las dos demos se quedan en producción.
 - **Solo `chatwoot-test1` a `chatwoot-test5` quedan exentos de avisos al caerse**; todo otro Chatwoot sigue avisando. Lista fija en `public.chatwoot_test_instances` (migración `20261209150000`); construido en `feat/entorno-de-pruebas`, pendiente de «a producción» (`ENTORNO_DE_PRUEBAS.md` §10).
 
