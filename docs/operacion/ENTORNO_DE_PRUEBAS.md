@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.3 · 2026-12-11.**
+**Versión 2.4 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -569,6 +569,28 @@ Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No 
 
 **Cómo se comprueba sin correr el barrido:** con la llave pública se espera 401. Solo se manda después de confirmar que la versión nueva está viva, porque con la anterior esa misma llamada corre el barrido y manda correos reales. El token inventado no sirve aquí: el portón lo rechaza antes del código, con la versión vieja y con la nueva.
 
+**Despliegue (2026-12-11, 16:17–16:20 UTC):** las cuatro, con su bandera viva (`verify_jwt = true`).
+
+| Función | Versión viva |
+|---|---|
+| `send-scheduled-reports` | 71 |
+| `send-billing-reminders` | 53 |
+| `operational-reminders-sweep` | 19 |
+| `archive-onboarding-live-data` | 57 |
+
+**Comprobado después:**
+- **Llave pública:** 401 «No autorizado.» en las cuatro, enviada después de leer las versiones vivas. Los cuerpos fueron los más inofensivos de cada una: un id inexistente para `send-scheduled-reports`, un ensayo de solo avisos de uso para `send-billing-reminders` y `{}` para las otras dos.
+- **Latidos:** cada función anota el suyo solo después de pasar la comprobación, así que un latido nuevo prueba que el cron entró. Revisados a las 18:15 UTC, todos con éxito y sin fallas desde el despliegue (`consecutive_failures` 0; la última falla de cada uno es de septiembre u octubre):
+
+  | Cron | Corridas después del despliegue |
+  |---|---|
+  | `send-scheduled-reports` | Cada 5 min, la última a las 18:13 |
+  | `usage-alerts-sweep` | Cada 15 min, la última a las 18:04 |
+  | `operational-reminders-sweep` | 17:13 y 18:13 |
+  | `archive-onboarding-live-data` | 16:59 y 17:59 |
+
+- **`billing-send-reminders`** corre una vez al día, a las 13:00 UTC; la de hoy fue antes del despliegue. Llama a la misma función con la misma llave de Vault (`chatwoot_sync_jwt`) que `usage-alerts-sweep`, que ya entró, así que su corrida de mañana solo lo confirma. Si falla, avisa `cron-heartbeat-monitor`.
+
 ---
 
 ## 10. Los 5 Chatwoot de prueba pueden estar apagados
@@ -865,8 +887,19 @@ La migración agrega esas columnas al espejo (sin llaves foráneas: el archivo s
   ```
 
   Hasta hacerlo, `npm run check` falla y lo dice. Un `git checkout -- supabase/migrations` solo no basta: git no reescribe un archivo que da por igual.
-- **Pruebas se rehace** desde archivos LF: `supabase db reset` contra el proyecto de pruebas, `db push` y los datos de §16.
+- **Pruebas se rehízo** desde archivos LF (abajo).
 - **Producción no se rehace.** Sus 12 funciones con `\r` funcionan igual; se limpian solas cuando una migración futura las reemplace desde un archivo LF.
+
+**Rehecha desde LF y comparada otra vez (2026-12-11).** Con la convergencia ya en `staging`:
+- `supabase db reset --remote` borró la base de pruebas (estaba vacía: sin usuarios, negocios ni filas de chat o citas) y aplicó las 284 migraciones desde archivos LF.
+- Después: `\r` en 0 de 215 funciones, en 0 de 26 comandos de cron y en 0 textos legales; `ensure_rls` existe; Vault conserva su única entrada.
+- Se volvieron a aplicar los datos de pruebas (§16, paso `datos`): `environment = staging`, cobranza en ensayo, emisor y cuenta bancaria ficticios, sin destinatarios de alertas ni de proveedores, y Partners apagado.
+
+**Resultado de la segunda comparación: no queda deriva.** Solo quedan:
+- las diferencias esperadas de arriba (lo que solo tiene la rama, la plataforma, los datos de pruebas y las siete funciones que solo difieren en comentarios);
+- el bloque del espejo `cw.*` de la convergencia (`cw.scheduled_appointments.lead_payment_intent_id` con su CHECK, y las tres columnas de `cw.n8n_followups_sent`), que producción recibe con «a producción».
+
+Los cron tienen los mismos horarios; los que no llaman por HTTP son idénticos, y los HTTP solo difieren en `cron_service_headers()`. Funciones de `bre` y `cw`, políticas, vistas y buckets, que antes solo diferían por `\r`, ahora son idénticos.
 
 **Guarda:** `tests/features/schemaConvergence.test.mjs`. Falla si:
 - `.gitattributes` pierde la regla o una migración en disco tiene CRLF;
@@ -1399,3 +1432,4 @@ La herramienta imprime, solo con lo que falta:
 | 2.1 | 2026-12-11 | Fase 4 (llaves nuevas de Supabase) construida en la rama, por decisión del dueño de hacerla primero en pruebas: llaves de las funciones por `_shared/supabase-keys.ts`, las 17 funciones de los cron con `verifyServiceCaller` y sin `verify_jwt`, cron con `public.cron_service_headers()` y Vault `cron_service_key`, navegador con la `sb_publishable_…` de pruebas, scripts y sonda. Hallazgo de seguridad: cuatro funciones de cron se abrían con la llave pública. Vault de pruebas y §9.5 al día |
 | 2.2 | 2026-12-11 | §9.7: cuatro funciones de cron con `verify_jwt = true` sin otra defensa; arreglo urgente con `verifyServiceCaller`, desplegado en producción (rama `fix/cron-funciones-sin-autorizacion`, integrada aquí) |
 | 2.3 | 2026-12-11 | Fase 3, paso 2: reproducción completa de las migraciones en el proyecto de pruebas (§12) y comparación de esquemas con producción (§12.1). Deriva corregida con `20261211130000` (historial del asistente, citas, RLS y `ensure_rls`); fallo de producción del archivo `cw.*` (citas sin archivar desde 2026-08-26) y su latido que no avisaba; migraciones siempre con LF |
+| 2.4 | 2026-12-11 | §9.7: evidencia del despliegue en producción (versiones vivas, 401 con la llave pública, latidos de los cinco cron), desde `main`. §12.1: la base de pruebas rehecha desde archivos LF con `db reset`, sus datos otra vez, y una segunda comparación sin deriva |
