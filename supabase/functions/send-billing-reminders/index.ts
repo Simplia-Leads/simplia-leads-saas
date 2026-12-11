@@ -12,6 +12,7 @@ import type { Database, Json } from "../_shared/database.types.ts";
 import { renderBillingDunningEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -231,6 +232,14 @@ const sendInternalCollectionCaseAlerts = async (
 
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+    // Solo los dos cron, con la llave de servicio. Hasta 2026-12-11 no se comprobaba nada aquí: el
+    // portón verify_jwt dejaba pasar cualquier JWT, también la llave pública del navegador.
+    if (!(await verifyServiceCaller(req)).trusted) {
+        return new Response(JSON.stringify({ ok: false, error: "No autorizado." }), {
+            status: 401,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+    }
     // Dos crons distintos disparan esta misma función (billing-send-reminders,
     // diario, y usage-alerts-sweep, cada 15 min — CLAUDE.md "pg_cron jobs"),
     // distinguidos por body.onlyUsageAlerts. undefined = todavía no se resolvió

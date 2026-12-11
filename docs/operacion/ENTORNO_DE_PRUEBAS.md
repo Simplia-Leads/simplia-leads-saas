@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.0 · 2026-12-09.**
+**Versión 1.1 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -400,6 +400,25 @@ Nueve funciones leen claims de un JWT sin verificar su firma. Hoy es seguro, por
   - **Los diarios** (`billing-generate-invoices` a las 05:29 UTC y `partner-rewards-third-period-scan` a las 06:30 UTC) se confirman en su siguiente corrida. Usan el mismo helper y la misma llave de Vault. Si alguno falla, avisa `cron-heartbeat-monitor`.
 - **Si se rota la llave de servicio legacy,** hay que actualizar en Vault `chatwoot_sync_jwt` y `provider_status_cron_jwt`, o los cron dejan de entrar. Eso lo hace el dueño.
 
+### 9.7 Segundo hueco: cron con `verify_jwt = true` y nada más (cerrado el 2026-12-11)
+
+**Qué pasaba:** cuatro funciones que solo llaman los cron no comprobaban quién las llamaba. Las cubría solo `verify_jwt = true`, y ese portón acepta cualquier JWT válido del proyecto, también la llave pública del navegador (rol `anon`), que está en el código de la app. Con ella, cualquiera podía:
+
+| Función | Cron | Qué permitía la llave pública |
+|---|---|---|
+| `send-scheduled-reports` | `send-scheduled-reports` (cada 5 min) | Con `{"force": true}`, reenviar los reportes programados de todos los negocios, con sus corridas de IA |
+| `send-billing-reminders` | `billing-send-reminders` (diario) y `usage-alerts-sweep` (15 min) | Disparar los recordatorios de cobro y los avisos de uso |
+| `operational-reminders-sweep` | `operational-reminders-sweep` | Disparar los recordatorios internos de activaciones y pagos atascados |
+| `archive-onboarding-live-data` | `archive-onboarding-live-data` | Disparar el archivado de datos vivos |
+
+Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No hay registro de que alguien lo usara.
+
+**El arreglo:** las cuatro llaman a `verifyServiceCaller` antes de cualquier trabajo y responden 401 «No autorizado.» si no es el cron. Su `verify_jwt` sigue en `true`. Los cron entran por el camino 2 de §9.2, el mismo de las seis de §9.1.
+
+**La guarda:** `serviceCallerAuth.test.mjs` exige que **toda función que aparece como destino de un cron en una migración** compruebe quién la llama (`verifyServiceCaller` o, con `verify_jwt = true`, los helpers de claims de §9.5). Con el código anterior, esa prueba falla con estas cuatro.
+
+**Cómo se comprueba sin correr el barrido:** con la llave pública se espera 401. Solo se manda después de confirmar que la versión nueva está viva, porque con la anterior esa misma llamada corre el barrido y manda correos reales. El token inventado no sirve aquí: el portón lo rechaza antes del código, con la versión vieja y con la nueva.
+
 ---
 
 ## Control del documento
@@ -407,3 +426,4 @@ Nueve funciones leen claims de un JWT sin verificar su firma. Hoy es seguro, por
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-12-09 | Plan del entorno de pruebas aprobado por el dueño; Fase 0 (seguridad) construida y desplegada |
+| 1.1 | 2026-12-11 | §9.7: cuatro funciones de cron con `verify_jwt = true` sin otra defensa; arreglo urgente con `verifyServiceCaller` |
