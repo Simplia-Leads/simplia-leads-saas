@@ -344,7 +344,7 @@ Lee `N8N_WORKFLOW.md` antes de responder sobre un flujo o auditar un JSON. Insta
 
 ## Entornos
 
-**Hoy solo funciona producción:** `imfgvtcqisknzuyzhsur`, `simplialeads.com` y `n8n-padre`. El proyecto de Supabase de pruebas ya existe (`fhbprhcqynsqfafceuxk`, 2026-12-11) y tiene todas las migraciones y sus datos propios; faltan Vault, funciones, n8n, la app y los negocios (Fase 3).
+**Hoy solo funciona producción:** `imfgvtcqisknzuyzhsur`, `simplialeads.com` y `n8n-padre`. El proyecto de Supabase de pruebas ya existe (`fhbprhcqynsqfafceuxk`, 2026-12-11) y tiene todas las migraciones, sus datos propios y Vault; faltan funciones, n8n, la app y los negocios (Fase 3).
 
 **Decisión del dueño (2026-12-08):**
 - A producción van directo **solo los arreglos urgentes**: una falla que afecta a un cliente real, con `npm run check` en verde.

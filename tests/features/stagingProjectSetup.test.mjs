@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import createJiti from "jiti";
 
-import { productionAddressPattern, ScriptEnvironmentError, STAGING_SECRETS_TEMPLATE } from "../../scripts/lib/environment.mjs";
+import { productionAddressPattern, ScriptEnvironmentError, STAGING_N8N_BASE_URL, STAGING_SECRETS_TEMPLATE } from "../../scripts/lib/environment.mjs";
 import {
     createManagementClient,
     functionSources,
@@ -84,7 +84,8 @@ const STAGING_APP_URL = "https://pruebas.simplialeads.com";
 const PRODUCTION_PATTERN = productionAddressPattern(ROOT);
 const CONTEXT = Object.freeze({
     appBaseUrl: STAGING_APP_URL,
-    n8nBaseUrl: "https://n8n-pruebas.simpliaconsulting.com",
+    // El mismo que pasa preparar-proyecto.mjs (environment.n8nBaseUrl): n8n-padre, compartido con producción.
+    n8nBaseUrl: STAGING_N8N_BASE_URL,
     chatwootBaseUrl: "https://app.chatwoot.com",
     supabaseUrl: STAGING_SUPABASE_URL,
 });
@@ -163,7 +164,14 @@ test("secretos: nunca SUPABASE_*, lo generado una sola vez, lo obligatorio que f
         productionPattern: PRODUCTION_PATTERN,
     });
     assert.throws(withContext({ ...CONTEXT, appBaseUrl: "https://simplialeads.com" }), /APP_BASE_URL apunta a producción/);
-    assert.throws(withContext({ ...CONTEXT, n8nBaseUrl: "https://n8n-padre.simpliaconsulting.com" }), /N8N_BASE_URL apunta a producción/);
+    // n8n-padre es el único host de producción permitido, y solo en N8N_BASE_URL (decisión del dueño, 2026-12-10;
+    // SHARED_N8N_HOST en _shared/environment.ts). Hasta el 2026-12-11 la preparación lo rechazaba y no seguía.
+    assert.equal(new URL(CONTEXT.n8nBaseUrl).hostname, "n8n-padre.simpliaconsulting.com");
+    assert.throws(withContext({ ...CONTEXT, n8nBaseUrl: "https://simplialeads.com" }), /N8N_BASE_URL apunta a producción/);
+    assert.throws(withContext({ ...CONTEXT, n8nBaseUrl: `https://${PRODUCTION_REF}.supabase.co` }), /N8N_BASE_URL apunta a producción/);
+    assert.throws(withContext({ ...CONTEXT, n8nBaseUrl: "https://n8n-padre.simpliaconsulting.com.example.org" }), /N8N_BASE_URL apunta a producción/);
+    assert.throws(withContext({ ...CONTEXT, appBaseUrl: STAGING_N8N_BASE_URL }), /APP_BASE_URL apunta a producción/);
+    assert.throws(withContext({ ...CONTEXT, chatwootBaseUrl: STAGING_N8N_BASE_URL }), /CHATWOOT_BASE_URL apunta a producción/);
     assert.throws(withContext({ ...CONTEXT, chatwootBaseUrl: `https://${PRODUCTION_REF}.supabase.co` }), /CHATWOOT_BASE_URL apunta a producción/);
     assert.doesNotThrow(withContext(CONTEXT));
 

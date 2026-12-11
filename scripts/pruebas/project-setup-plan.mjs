@@ -15,6 +15,7 @@
 //     son un solo SQL idempotente.
 //   - Vault lo carga el dueño: aquí solo se arma el SQL, con los nombres que leen las migraciones.
 import { randomBytes } from "node:crypto";
+import { SHARED_N8N_BASE_URL } from "../lib/environment.mjs";
 
 export class ProjectSetupError extends Error {
     constructor(message) {
@@ -151,6 +152,20 @@ export const generateSecret = () => randomBytes(32).toString("base64url");
 export const generateHookSecret = () => `v1,whsec_${randomBytes(32).toString("base64")}`;
 
 const looksLikeUrl = (value) => /^https?:\/\//i.test(value);
+const hostOfUrl = (value) => {
+    try {
+        return new URL(value).hostname.toLowerCase();
+    } catch {
+        return "";
+    }
+};
+
+/**
+ * El único host de producción que pruebas puede usar, y solo en N8N_BASE_URL: el n8n es uno solo (decisión del
+ * dueño, 2026-12-10). Es la misma excepción que SHARED_N8N_HOST en supabase/functions/_shared/environment.ts,
+ * que la función acepta al leer la variable. Host exacto: un parecido sigue chocando con el patrón.
+ */
+const SHARED_PRODUCTION_HOSTS = Object.freeze({ N8N_BASE_URL: hostOfUrl(SHARED_N8N_BASE_URL) });
 
 /** Un secreto que no puede apuntar a producción: se comprueban las URL y todo lo derivado. */
 const assertNotProduction = ({ name, value, source }, productionPattern) => {
@@ -159,6 +174,7 @@ const assertNotProduction = ({ name, value, source }, productionPattern) => {
     // BILLING_REPLY_DOMAIN es un host sin esquema: se le pone uno para compararlo con el patrón.
     const checked = source === "derived" || looksLikeUrl(value);
     const asUrl = looksLikeUrl(value) ? value : `https://${value}`;
+    if (SHARED_PRODUCTION_HOSTS[name] && hostOfUrl(asUrl) === SHARED_PRODUCTION_HOSTS[name]) return;
     if (checked && productionPattern.test(asUrl)) {
         throw new ProjectSetupError(`${name} apunta a producción: la preparación no sigue.`);
     }
