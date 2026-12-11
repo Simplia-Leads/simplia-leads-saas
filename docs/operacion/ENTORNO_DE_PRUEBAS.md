@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 1.1 · 2026-12-11.**
+**Versión 1.2 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -419,6 +419,28 @@ Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No 
 
 **Cómo se comprueba sin correr el barrido:** con la llave pública se espera 401. Solo se manda después de confirmar que la versión nueva está viva, porque con la anterior esa misma llamada corre el barrido y manda correos reales. El token inventado no sirve aquí: el portón lo rechaza antes del código, con la versión vieja y con la nueva.
 
+**Despliegue (2026-12-11, 16:17–16:20 UTC):** las cuatro, con su bandera viva (`verify_jwt = true`).
+
+| Función | Versión viva |
+|---|---|
+| `send-scheduled-reports` | 71 |
+| `send-billing-reminders` | 53 |
+| `operational-reminders-sweep` | 19 |
+| `archive-onboarding-live-data` | 57 |
+
+**Comprobado después:**
+- **Llave pública:** 401 «No autorizado.» en las cuatro, enviada después de leer las versiones vivas. Los cuerpos fueron los más inofensivos de cada una: un id inexistente para `send-scheduled-reports`, un ensayo de solo avisos de uso para `send-billing-reminders` y `{}` para las otras dos.
+- **Latidos:** cada función anota el suyo solo después de pasar la comprobación, así que un latido nuevo prueba que el cron entró. Revisados a las 18:15 UTC, todos con éxito y sin fallas desde el despliegue (`consecutive_failures` 0; la última falla de cada uno es de septiembre u octubre):
+
+  | Cron | Corridas después del despliegue |
+  |---|---|
+  | `send-scheduled-reports` | Cada 5 min, la última a las 18:13 |
+  | `usage-alerts-sweep` | Cada 15 min, la última a las 18:04 |
+  | `operational-reminders-sweep` | 17:13 y 18:13 |
+  | `archive-onboarding-live-data` | 16:59 y 17:59 |
+
+- **`billing-send-reminders`** corre una vez al día, a las 13:00 UTC; la de hoy fue antes del despliegue. Llama a la misma función con la misma llave de Vault (`chatwoot_sync_jwt`) que `usage-alerts-sweep`, que ya entró, así que su corrida de mañana solo lo confirma. Si falla, avisa `cron-heartbeat-monitor`.
+
 ---
 
 ## Control del documento
@@ -427,3 +449,4 @@ Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No 
 |---|---|---|
 | 1.0 | 2026-12-09 | Plan del entorno de pruebas aprobado por el dueño; Fase 0 (seguridad) construida y desplegada |
 | 1.1 | 2026-12-11 | §9.7: cuatro funciones de cron con `verify_jwt = true` sin otra defensa; arreglo urgente con `verifyServiceCaller` |
+| 1.2 | 2026-12-11 | §9.7: evidencia del despliegue (versiones vivas, 401 con la llave pública, latidos de los cinco cron) |
