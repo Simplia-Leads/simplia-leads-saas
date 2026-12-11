@@ -15,6 +15,9 @@ import {
 import { assignLeadOnHandoff, resolveHandoffProduct } from "../_shared/lead-assignment.ts";
 import { accountFailureFromNoticeDetail } from "../_shared/openai-account-failure.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { isSilentTestContact, SILENT_TEST_STATUS } from "../_shared/silent-test-conversation.ts";
+
+const SILENT_TEST_NOTE = "Conversación de prueba silenciosa: no se avisó a nadie ni se asignó asesor.";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8" },
@@ -161,6 +164,14 @@ serve(async (req) => {
         const notificationSettings = settings as NotificationSettings;
         const conversationId = String(job.conversation_id);
         const conversation = await loadConversation(db, job.organization_id, conversationId);
+        // Prueba silenciosa (2026-12-10): ni asesor ni correo. Va antes de asignar, para no dejarle el lead a nadie.
+        if (isSilentTestContact(conversation?.contact_custom_attributes)) {
+          await db.from("qualification_handoff_notifications").update({
+            status: SILENT_TEST_STATUS, lease_until: null, last_error: SILENT_TEST_NOTE,
+          }).eq("request_id", job.request_id).eq("status", "processing");
+          results.push({ requestId: job.request_id, status: SILENT_TEST_STATUS });
+          continue;
+        }
         const captures = record(request.state?.captures);
 
         // The assignment goes BEFORE choosing recipients: the advisor it picks is the one who must hear
@@ -339,6 +350,13 @@ serve(async (req) => {
         const notificationSettings = settings as NotificationSettings;
         const conversationId = String(notice.conversation_id);
         const conversation = await loadConversation(db, notice.organization_id, conversationId);
+        if (isSilentTestContact(conversation?.contact_custom_attributes)) {
+          await db.from("lead_team_notices").update({
+            status: SILENT_TEST_STATUS, lease_until: null, last_error: SILENT_TEST_NOTE,
+          }).eq("id", notice.id).eq("status", "processing");
+          noticeResults.push({ noticeId: notice.id, status: SILENT_TEST_STATUS });
+          continue;
+        }
         const product = resolveHandoffProduct({
           contactAttributes: record(conversation?.contact_custom_attributes),
           conversationAttributes: {

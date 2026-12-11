@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.8 |
-| **Fecha** | 2026-11-19 |
+| **Versión** | 1.9 |
+| **Fecha** | 2026-12-10 (1.9: ir directo a la rama de las preguntas filtro) |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
 
@@ -90,16 +90,49 @@ se repite.
   que usa el modelo del bot y solo cuenta si responde con confianza alta, **y solo en la
   pregunta que está en pantalla**. Una opción redactada como negación («No estoy seguro») solo
   se elige con su texto exacto.
-- **Una pregunta que el cliente no ha visto no se elige por él.** Solo la consumen sus propias
-  palabras («quiero cotizar»). Un número no elige nada y el modelo ni se consulta: se muestra la
-  pregunta.
+- **Una pregunta que el cliente no ha visto solo la contestan sus propias palabras** («quiero
+  cotizar»), o la deducción de la regla siguiente. Un número no elige nada y el modelo ni se
+  consulta: se muestra la pregunta.
+- **Ir directo a la rama (decisión del dueño, 2026-12-10).** Si el cliente nombra una opción de una
+  pregunta posterior, el asistente no empieza desde arriba. **Deduce lo de arriba solo si un único
+  camino lleva hasta esa opción**, y sigue en la pregunta que viene después. Caso real de
+  Metrovalores (conversación 26): «quiero invertir en papel comercial AAA o AA+» → «Papel Comercial»
+  solo existe en la rama Comprar, así que pregunta el monto sin preguntar «¿comprar o vender?».
+  - **Si la opción está en dos ramas** («acciones», que está en Comprar y en Vender), pregunta solo
+    lo que falta para decidir y guarda lo que dijo para usarlo al bajar: «Vender» lleva directo a la
+    pregunta de Acciones de Vender.
+  - **Funciona en tres momentos:** en el primer mensaje; con una pregunta en pantalla («papel
+    comercial» cuando se le preguntó «¿comprar o vender?»); y cuando el cliente pregunta algo
+    («¿cuál es la rentabilidad del papel comercial?» se responde y el asistente queda ya en el
+    monto).
+  - **Límites:**
+    - lo nombrado se lee igual de estricto que «ya lo dijo» (abajo): nombre completo de la opción o
+      un sinónimo, sin número, sin negación y una sola coincidencia;
+    - solo se deduce en preguntas de una opción, y solo a través de opciones que siguen a otra
+      pregunta;
+    - una salida final (agenda, equipo, no aplica) nunca se deduce: el cliente tiene que nombrarla;
+    - en una pregunta de texto libre o de varias opciones se detiene y la hace.
+  - **Por qué antes no se hacía:** podía calificar, y cobrar, sin que el cliente lo dijera. Con el
+    SQL v2 (2026-12-08) el cobro es la cita que agenda el asistente, y la deducción nunca toma una
+    salida final.
+  - **Dónde se ve:** el paso deducido queda con `path[].source = "inferred"` en la solicitud.
+  - **Con un negocio de ejemplo:** [Preguntas filtro en acción](./PREGUNTAS_FILTRO_EN_ACCION.html), 27 conversaciones
+    sacadas del simulador (ábrelo en el navegador).
+  - **Código:** `inferOptionToward` y `positionForQuestion` en `_shared/qualifying-runtime.ts`
+    (copia en `src/domain/bre/qualifyingRuntime.ts`); pruebas en `tests/conversation/goldens.test.mjs`
+    (bloque Metrovalores) y en la invariante «va a su rama si solo una lleva ahí».
 - **Lo que el cliente ya dijo no se vuelve a preguntar.** Si nombra una opción de una pregunta
-  posterior («seguro médico» antes de decir si quiere cotizar o asesoría), se guarda y se usa al
-  llegar allí, sin contar como intento fallido. «Quiero cotizar un seguro médico» responde dos
-  preguntas de una vez. Solo cuenta la etiqueta completa, sin negación y sin opciones tipo «Otro».
-- **Una pregunta concreta no es una respuesta.** «¿Qué incluye el seguro médico?»
-  con P1 pendiente se responde (con la ficha del producto) y P1 se repite una sola
-  vez. Una respuesta corta («médico», «el médico») sí elige la opción.
+  posterior y no hay un solo camino hasta ella, se guarda (`state.mentions`) y se usa al llegar
+  allí, sin contar como intento fallido. «Quiero cotizar un seguro médico» responde dos preguntas
+  de una vez. Solo cuenta la etiqueta completa o un sinónimo, sin negación y sin opciones tipo
+  «Otro». Lo que nombra **dentro de una pregunta suya** («¿cuánto pagan por las acciones?») se
+  guarda aparte (`state.questionMentions`) y solo sirve para deducir y para tomar opciones que
+  siguen a otra pregunta: preguntar no es elegir una salida.
+- **Una pregunta concreta no es una respuesta.** «¿Qué incluye el seguro médico?» con P1 pendiente
+  se responde (con la ficha del producto). Si un solo camino lleva a esa opción, el asistente queda
+  en la pregunta siguiente; si no, P1 se repite una sola vez. Preguntar qué es una opción **de la
+  pregunta en pantalla** («¿qué son las obligaciones?») no la elige. Una respuesta corta («médico»,
+  «el médico») sí elige la opción.
 - El modelo no puede adelantar otra pregunta del árbol: si lo intenta, se corta y
   solo sale la pendiente.
 - Respuesta ajena: se reformula una vez y luego va al destino que el negocio configuró en esa
@@ -128,7 +161,12 @@ se repite.
   completo de otra opción de una pregunta ya respondida, la ruta lo
   sigue, también mientras da sus datos: «Perfecto, cambiamos a …», hace las preguntas de
   esa opción y borra los datos que solo aplicaban a la anterior. Dos cambios como máximo
-  por solicitud. Una opción suelta, una pregunta sobre ella o una negación no cambian nada.
+  por solicitud.
+  - **Desde el 2026-12-10, ese cambio gana aunque el mensaje también responda la pregunta en
+    pantalla:** «mejor quiero vender acciones» mientras elige qué comprar va a Vender → Acciones,
+    aunque «Acciones» también sea una opción de Comprar.
+  - **También cambia si nombra una opción que solo existe en otra rama** (se deduce igual que al
+    entrar). Ese cambio deducido no le gana a una respuesta directa a la pregunta en pantalla. Una opción suelta, una pregunta sobre ella o una negación no cambian nada.
   La reserva guarda el producto que eligió, no el que redactó el modelo.
 - **Pedir una persona gana en cualquier etapa (2026-11-05),** también mientras da su
   nombre o sus datos: deriva y avisa al equipo. Si después pide agendar, vuelve a los datos

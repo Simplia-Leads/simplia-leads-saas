@@ -1084,3 +1084,80 @@ for (const flow of FLOWS) {
         assert.equal(after.action, 'disabled');
     });
 }
+
+// Ir directo a la rama (2026-12-10, pedido del dueño por Metrovalores). Lo que el cliente dice que solo cabe
+// en una rama la elige sola; lo que cabe en dos (Acciones, Notas de crédito) se pregunta, y lo dicho se guarda.
+const metrovalores = loadFixture('real/metrovalores-casa-de-valores');
+const steps = (reply) => reply.path.map((step) => `${step.nodeKey}=${step.optionKeys.join('+') || step.exit}:${step.source ?? 'code'}`);
+
+for (const flow of FLOWS) {
+    test(`${flow}: Metrovalores conv. 26, «invertir en papel comercial» va directo a la rama Comprar`, async () => {
+        const conversation = createConversation({ fixture: metrovalores, flow, model: models.none });
+        const direct = await conversation.send('Buen día, por favor quiero invertir en papel comercial AAA o AA+');
+        assert.equal(direct.nodeKey, 'pregunta_6', 'pregunta el monto, no «¿comprar o vender?»');
+        assert.deepEqual(steps(direct), ['pregunta_1=opcion_1:inferred', 'pregunta_5=opcion_1:mention']);
+        assert.equal(conversation.modelCalls, 0);
+    });
+
+    test(`${flow}: Metrovalores conv. 25, «nota de crédito» cabe en las dos ramas: pregunta y no lo olvida`, async () => {
+        const conversation = createConversation({ fixture: metrovalores, flow, model: models.none });
+        assert.equal((await conversation.send('Hola buenas tardes !')).action, 'welcome');
+        const asked = await conversation.send('Tengo una nota de crédito de $392 que me gustaría negociar');
+        assert.equal(asked.nodeKey, 'pregunta_1');
+        assert.deepEqual(asked.path, []);
+        const sold = await conversation.send('Vender');
+        assert.equal(sold.nodeKey, 'pregunta_10_2', 'no vuelve a preguntar qué instrumento');
+        assert.deepEqual(steps(sold), ['pregunta_1=opcion_2:code', 'pregunta_8_2=opcion_2:mention']);
+    });
+
+    test(`${flow}: Metrovalores, con «¿comprar o vender?» en pantalla, «papel comercial» salta a su rama`, async () => {
+        const conversation = createConversation({ fixture: metrovalores, flow, model: models.none });
+        assert.equal((await conversation.send('Quiero acciones')).nodeKey, 'pregunta_1');
+        const jumped = await conversation.send('Papel comercial');
+        assert.equal(jumped.nodeKey, 'pregunta_6');
+        assert.deepEqual(steps(jumped), ['pregunta_1=opcion_1:inferred', 'pregunta_5=opcion_1:mention']);
+    });
+
+    test(`${flow}: Metrovalores, «mejor quiero vender acciones» estando en Comprar cambia de rama`, async () => {
+        const conversation = createConversation({ fixture: metrovalores, flow, model: models.none });
+        assert.equal((await conversation.send('Quiero comprar')).nodeKey, 'pregunta_5');
+        const changed = await conversation.send('Mejor quiero vender acciones');
+        assert.equal(changed.nodeKey, 'pregunta_9_2', 'no toma «Acciones» como respuesta de la rama Comprar');
+        assert.deepEqual(steps(changed), ['pregunta_1=opcion_2:code', 'pregunta_8_2=opcion_1:mention']);
+    });
+
+    test(`${flow}: Metrovalores, preguntar por un producto de una sola rama lo ubica en esa rama`, async () => {
+        const conversation = createConversation({ fixture: metrovalores, flow, model: models.none });
+        const answer = await conversation.send('¿Cuál es la rentabilidad del papel comercial?');
+        assert.equal(answer.action, 'answer_catalog');
+        assert.equal(answer.nodeKey, 'pregunta_6');
+        assert.deepEqual(steps(answer), ['pregunta_1=opcion_1:inferred', 'pregunta_5=opcion_1:mention']);
+    });
+
+    test(`${flow}: Metrovalores, preguntar por algo de las dos ramas pregunta, y lo usa al responder`, async () => {
+        const conversation = createConversation({ fixture: metrovalores, flow, model: models.none });
+        const answer = await conversation.send('¿Cuánto pagan por las acciones?');
+        assert.equal(answer.action, 'answer_catalog');
+        assert.equal(answer.nodeKey, 'pregunta_1');
+        const sold = await conversation.send('Vender');
+        assert.equal(sold.nodeKey, 'pregunta_9_2', 'recuerda que preguntó por acciones');
+    });
+
+    test(`${flow}: Metrovalores, preguntar qué es una opción de la pregunta en pantalla no la elige`, async () => {
+        const conversation = createConversation({ fixture: metrovalores, flow, model: models.none });
+        assert.equal((await conversation.send('Quiero comprar')).nodeKey, 'pregunta_5');
+        const answer = await conversation.send('¿Qué son las obligaciones?');
+        assert.equal(answer.action, 'answer_catalog');
+        assert.equal(answer.nodeKey, 'pregunta_5');
+        assert.deepEqual(steps(answer), ['pregunta_1=opcion_1:code']);
+    });
+
+    test(`${flow}: Metrovalores, «papel comercial del mercado secundario» cabe en las dos ramas: pregunta`, async () => {
+        const conversation = createConversation({ fixture: metrovalores, flow, model: models.none });
+        const asked = await conversation.send('Quiero cotizar papel comercial del mercado secundario');
+        assert.equal(asked.nodeKey, 'pregunta_1');
+        assert.deepEqual(asked.path, []);
+        const sold = await conversation.send('Vender');
+        assert.equal(sold.nodeKey, 'pregunta_13');
+    });
+}

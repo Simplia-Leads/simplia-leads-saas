@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.4 |
-| **Fecha** | 2026-12-01 (1.4: «Leads por atender» pasa a Conversaciones, con asesor, prioridad y «Sin responder»; «Dónde se quedan» se oculta) |
+| **Versión** | 1.6 |
+| **Fecha** | 2026-12-10 (1.6: la negación no se corrige sin un caso real; 1.5: ir directo a la rama de las preguntas filtro cuando un solo camino lleva ahí) |
 | **Alcance** | Todos los negocios, citas y reuniones. Motor de calificación y nodos directos de n8n |
 | **Dónde se comprueba** | `tests/conversation/matrix.test.mjs`, dentro de `npm run check`. Sin modelo y sin costo |
 | **Relacionado** | [Manual del asistente](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) · [Contrato conversacional](../qa/CONTRATO_CONVERSACIONAL.md) · `N8N_WORKFLOW.md` §79 |
@@ -48,16 +48,39 @@ También se reconocen fuera de ese módulo: pedir agendar (`wantsToBook`), una d
 | Gestiona una reserva | «No veo reservas» y repite | «No veo reservas» y repite | «No veo reservas» y vuelve a pedir | «No veo reservas» | «No veo reservas» | Asistente normal |
 | Pide agendar | La guarda y repite | Repite la pregunta | Vuelve a pedir el dato | Retoma | Retoma si hay camino | Solicitud nueva |
 | Pide algo concreto | Sigue esa ruta | Sigue esa ruta | Sigue esa ruta | Retoma por esa ruta | Retoma por esa ruta | Solicitud nueva |
-| Nombra una opción suelta | La guarda, o es la respuesta | Es la respuesta | La lee como el dato | La guarda. Retoma si no pidió una persona | Retoma | Asistente normal |
+| Nombra una opción suelta | Es la respuesta; si es de más abajo, va a su rama o la guarda (ver «Ir directo a la rama») | Es la respuesta | La lee como el dato | La guarda. Retoma si no pidió una persona | Retoma | Asistente normal |
 | Duda o queja sola | Ofrece una persona | Ofrece una persona | Ofrece una persona | Responde | Ofrece una persona | Ofrece una persona |
 | No entiende | Explica la pregunta | Explica la pregunta | Ofrece una persona | Responde | Ofrece una persona | Ofrece una persona |
 | Pide una persona | Deriva | Deriva | Deriva | «Ya le avisé» | Deriva | Solicitud nueva y deriva |
-| Pregunta | Responde y repite | Responde y repite | Responde y vuelve a pedir | Responde | Responde | Asistente normal |
+| Pregunta | Responde y repite, o queda en su rama si un solo camino lleva ahí | Responde y repite | Responde y vuelve a pedir | Responde | Responde | Asistente normal |
 | Otra cosa | Reformula, luego al destino configurado | Es la respuesta | La lee como el dato | Responde | Responde | Asistente normal |
 
 **Ninguna de estas salidas gasta intentos ni cambia lo ya respondido, salvo «Otra cosa» en una pregunta con opciones.** Solo ahí cuenta como intento fallido.
 
 Con reserva activa en esa conversación, gestionarla pasa al asistente normal, que lleva la cancelación y el cambio de hora. Mientras elige horario sin reservar todavía, «cambiar la hora» sigue siendo parte de esa conversación y lo atiende el modelo.
+
+## Ir directo a la rama
+
+Decisión del dueño del 2026-12-10, a partir de Metrovalores: su cliente escribió «quiero invertir en papel comercial AAA o AA+» y el asistente le preguntó «¿comprar o vender?», aunque «Papel Comercial» solo existe comprando.
+
+**La regla: se deduce solo lo que es igual en todas las formas de leer al cliente.** En cada pregunta pendiente:
+
+1. Si el mensaje, o lo que el cliente dijo antes, nombra una opción de esa pregunta, la toma.
+2. Si no, mira qué opciones de esa pregunta llevan a alguna pregunta de más abajo donde el mensaje sí nombra una opción. Si es **exactamente una**, la elige sola, guarda su captura y sigue bajando.
+3. Si son dos o más, se detiene y hace esa pregunta, con lo que dijo guardado para más abajo.
+
+| Momento | Ejemplo (árbol real de Metrovalores) | Qué hace |
+|---|---|---|
+| Primer mensaje | «quiero invertir en papel comercial AAA o AA+» | Comprar (deducido) → Papel Comercial → pregunta el monto |
+| Primer mensaje, opción de dos ramas | «tengo una nota de crédito que quiero negociar» | Pregunta «¿comprar o vender?». Con «Vender», va directo a la pregunta de la nota |
+| Pregunta en pantalla | «¿comprar o vender?» → «papel comercial» | Salta al monto |
+| Pregunta del cliente | «¿cuál es la rentabilidad del papel comercial?» | Responde y queda en el monto |
+| Pregunta sobre una opción en pantalla | «¿qué son las obligaciones?» con los instrumentos en pantalla | Responde y repite: preguntar qué es algo no es elegirlo |
+| Cambio de rama | eligiendo qué comprar: «mejor quiero vender acciones» | Vender → Acciones |
+
+**Límites:** se lee igual de estricto que «ya lo dijo» (nombre completo o sinónimo, sin número ni negación, una sola coincidencia). Solo deduce en preguntas de una opción y solo por opciones que siguen a otra pregunta. Una salida final (agenda, equipo, no aplica) nunca se deduce. Lo nombrado dentro de una pregunta del cliente se guarda aparte (`state.questionMentions`) y solo sirve para deducir. El paso deducido queda con `source: "inferred"`.
+
+**Lo comprueban** los goldens literales de Metrovalores (`tests/conversation/goldens.test.mjs`) y la invariante «va a su rama si solo una lleva ahí; si no, pregunta sin gastar intentos», sobre los árboles reales de todos los negocios.
 
 ## Retomar
 
@@ -267,6 +290,7 @@ npm run test:conversation      # incluye matrix.test.mjs
 - **Hay fallos que no se le pueden avisar al cliente.** Solo llega la alerta a Simplia si falla algo antes de saber de qué negocio se trata (la firma o `Resolve Business`), si el problema es de la infraestructura de n8n («Driver not Connected» el 28-oct, sin nodo asociado) o si es Chatwoot quien no acepta el mensaje.
 - **Lo que falla después de la primera respuesta** (etiquetas, puntaje) tampoco avisa: el cliente ya tiene su respuesta. La reserva tiene su propio manejo.
 - **Dos mensajes en el mismo instante** fuera de horario pueden recibir dos avisos. No se agregó un candado porque el costo de ese caso es un mensaje repetido.
+- **La negación anula el mensaje entero.** «No quiero comprar, quiero papel comercial» no deduce nada: con una negación no se guarda ni se deduce ninguna opción, y se hace la pregunta. **No se corrige sin un caso real** (decisión del dueño, 2026-12-10). En 60 días, 0 de 28 mensajes de clientes que nombraban una opción traían un «no». Leer mal a qué se refiere un «no» llevaría a la rama equivocada, que es peor que una pregunta de más. Detalle en `PROJECT_STATUS.md`.
 - **Un nombre suelto durante una derivación no se guarda.** «Marta Gil» se agradece, pero al llegar a los datos se le vuelve a pedir: «Ana Pérez» a secas no se distingue de «Toyota Corolla».
 - **Si n8n cae justo después de marcar una entrega** y antes de responder, el reintento ya no la procesa. Es muy poco probable, porque la cola de n8n reanuda sus propias ejecuciones.
 - **Lo que dice sin datos, corregido el 2026-11-06 ([reporte](../qa/REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md#lo-que-dice-sin-datos-corregido-2026-11-06)):** usa lo que el negocio configuró; si no lo tiene, no lo deduce y el equipo lo confirma. Es redacción del modelo: el riesgo baja mucho sin desaparecer.

@@ -354,6 +354,53 @@ Reglas que costó aprender:
 - **Cambiar la clave del bot y el Wait deja al negocio en modo prueba.** Hacerlo siempre desde un solo proceso con `trap` que restaure (claves originales desde un respaldo, `node scripts/n8n_set_wait_seconds.mjs --perfil-normal --env=<entorno> --apply`) y comprobar al final que ninguna clave es la de QA.
 - **Que el asistente diga «registrada» no prueba nada**: comprobar siempre que hay fila en `scheduled_appointments`. Así se encontró que las reuniones sin correo conectado no se guardaban.
 
+### Modo silencioso: obligatorio en un negocio real (2026-12-10)
+
+Pedido del dueño: una prueba en un cliente real no le avisa nada al negocio, como si nadie hubiera probado ahí. Una suite con `silentTest: true` (hoy `metrovalores` y `metrovalores_sinonimos`) **no arranca sin `--bandeja-temporal`**. Las capas:
+
+1. **Bandeja web temporal sin agentes** (`--bandeja-temporal`). El arnés la crea en el Chatwoot del negocio («Pruebas Simplia (temporal)»), le quita todos los miembros y comprueba que quedó vacía antes de escribir. Chatwoot solo avisa y asigna a los agentes de la bandeja. No se registra en `organization_channels`.
+2. **Marca de prueba en cada contacto.** Antes del primer mensaje, el arnés pone `simplia_prueba = silenciosa` por la API del widget y la comprueba por la API de administración; si no quedó, aborta toda la corrida sin enviar nada. Después del primer turno comprueba que la marca llegó a `cw.conversations_current_v2`, que es lo que lee el freno.
+3. **Freno en el servidor** (`supabase/functions/_shared/silent-test-conversation.ts`):
+   - `qualification-handoff-dispatcher` no manda correo ni asigna asesor, en derivaciones y en avisos al equipo. La fila queda con el estado `test_silenced` (migración `20261208200000`).
+   - `record_assistant_incident` no crea el aviso en la app ni el correo.
+   - Si la lectura falla, la conversación se trata como real: un aviso de más es mejor que uno de menos.
+4. **Guiones que no terminan una rama**, comprobados antes en el simulador, con `stopOnEffect` y `expectNode` (la pregunta en la que debe quedar el motor).
+
+**Al terminar** (`--limpiar`): espera 90 s para que pase el despachador, guarda la evidencia de silencio en el informe (filas de `qualification_handoff_notifications`, `lead_team_notices`, `assistant_incidents` y `lead_assignments` de esas conversaciones: solo vale `test_silenced`), borra los contactos de prueba (con sus conversaciones) y la bandeja temporal.
+
+**Antes de la corrida, sin mensajes ni modelo:** `--solo-preflight --bandeja-temporal --limpiar` crea la bandeja y un contacto marcado, comprueba la marca y lo borra todo.
+
+**Lo que no se puede esconder:** mientras dura la corrida, un administrador del negocio que abra Chatwoot o la app puede ver la bandeja temporal y sus conversaciones, y el Dashboard las cuenta. Desaparecen al borrarlas; la reconciliación las retira en unos 10 minutos. Quedan filas de prueba en `qualification_requests`/`qualification_turns`, sin cobro: sus ids van en el informe.
+
+**La clave de OpenAI: así se cambia (primera corrida, 2026-12-10, [informe](./REPORTE_QA_SALTO_DIRECTO_A_LA_RAMA_METROVALORES_2026-12-10.md)).**
+
+1. **Probarla antes.** Se manda un embedding de un token con la clave de pruebas que se va a usar. Hoy es la fila del Vault de
+   Prodeseg Test. Cada negocio de prueba tiene una clave distinta: se elige la que se usó hace menos tiempo sin fallos.
+
+   Si falla durante el cambio, los clientes reales del negocio verían el aviso de falla del asistente.
+2. **Mover solo el puntero.** El dueño, en el SQL Editor, cambia `organization_integration_secrets.vault_secret_id` del
+   negocio a esa fila existente:
+   - con `where … and vault_secret_id = '<el original>'`;
+   - con `returning`;
+   - sin crear ni borrar nada en el Vault.
+
+   Desde la sesión no se puede: ni por el MCP ni por la Management API, porque la regla de permisos lo bloquea. No hay que
+   buscar otro camino.
+3. **Comprobar con una lectura.** Se compara `left(md5(get_organization_secret(org, 'openai_api_key_bot')), 8)` con la huella
+   de la clave de pruebas, sin imprimir la clave. n8n la lee en cada mensaje (`Resolve Business`), así que el cambio aplica al
+   mensaje siguiente.
+4. **Restaurar apenas termine el último turno.** El silencio y la limpieza no usan modelo. Se comprueba que la huella vuelve a
+   ser la original.
+
+**Lo que solo puede hacer el dueño:** publicar en Ajustes, por ejemplo sinónimos entre dos lotes. Lo hace en «Entrar como
+administrador», que exige MFA.
+
+La otra vía sería iniciar sesión como el dueño del negocio con un enlace de `service_role`, como hace `scripts/qa/lib/ajustes.mjs`
+con los negocios de prueba. **No se usa en un cliente real:** su bitácora de actividad atribuiría el cambio a su dueño.
+
+**El costo real** se lee una sola vez al final, de las ejecuciones de n8n en la ventana: se suma el `usage` de cada respuesta
+de OpenAI. Esa lectura dice también si algún cliente real escribió mientras estaba la clave de pruebas.
+
 ## Ver también
 
 - `N8N_WORKFLOW.md` §22-§36 — los defectos que encontró y cómo se arreglaron.

@@ -95,7 +95,8 @@ test("la migración: tabla cerrada al navegador y seguimiento automático sin ca
     assert.match(body, /cv\.chatwoot_conversation_id::text = cs\.conversation_id/);
     assert.match(body, /cw\.conversation_source_tombstones/, "conserva la exclusión de conversaciones borradas");
     // El comentario de la función nombra el casteo prohibido; se mira solo el código.
-    const code = body.split("\n").map((line) => line.replace(/--.*$/, "")).join("\n");
+    // Con CRLF (checkout en Windows) el `.` no consume el \r y el comentario no se quitaba: se parte por \r?\n.
+    const code = body.split(/\r?\n/).map((line) => line.replace(/--.*$/, "")).join("\n");
     assert.doesNotMatch(code, /conversation_id::bigint/, "nunca castear el text libre a bigint");
     assert.match(body, /#variable_conflict use_column/);
 });

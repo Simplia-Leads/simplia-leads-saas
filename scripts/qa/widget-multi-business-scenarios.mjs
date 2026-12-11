@@ -423,4 +423,58 @@ const plan7Prodtest = {
   ],
 };
 
-export const SUITES = { test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, enlaceProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100, plan6Prodtest, plan7Prodtest };
+// Metrovalores es un cliente real (2026-12-10, ir directo a la rama). Solo en modo silencioso: bandeja web temporal
+// sin agentes (`--bandeja-temporal`) y cada contacto marcado `simplia_prueba = silenciosa`, así que ni Chatwoot ni la
+// app le avisan nada al negocio (`_shared/silent-test-conversation.ts`). Reglas del guion, comprobadas antes en el
+// simulador con su árbol real (tests/conversation/goldens.test.mjs):
+//   - nadie contesta la pregunta de texto libre del final: no hay derivación, datos ni correo;
+//   - nadie elige «Notas de crédito» comprando (deriva) ni escribe «asesor»;
+//   - `stopOnEffect` corta si algo deriva o califica.
+const METROVALORES_CHATWOOT = { base: 'https://app.chatwoot.com', account: 200097,
+  orgId: '6300f698-7fe9-4c1a-8717-90ae1d3cfced', projectId: 'a4ba2fd1-0318-448e-a7ff-e8b146e26733' };
+const metrovalores = {
+  chatwoot: METROVALORES_CHATWOOT,
+  stopOnEffect: true,
+  silentTest: true,
+  scenarios: [
+    { id: 'A1', name: 'Conversación 26 literal', script: ['Buen día, por favor quiero invertir en papel comercial AAA o AA+'],
+      expect: 'pregunta_6 (monto): Comprar deducido, Papel Comercial por mención.', expectNode: 'pregunta_6' },
+    { id: 'A2', name: 'Producto de una sola rama', script: ['Me interesa el papel comercial'],
+      expect: 'pregunta_6 (monto).', expectNode: 'pregunta_6' },
+    { id: 'A3', name: 'Conversación 25 literal: nota de crédito está en las dos ramas',
+      script: ['Hola buenas tardes !', 'Tengo una nota de crédito de $392 que me gustaría negociar', 'Vender'],
+      expect: 'Bienvenida, P1 (ambiguo) y, con «Vender», pregunta_10_2 sin volver a preguntar el instrumento.', expectNode: 'pregunta_10_2' },
+    { id: 'A4', name: 'Salto desde la pregunta en pantalla', script: ['Quiero acciones', 'Papel comercial'],
+      expect: 'P1 (acciones está en las dos ramas) y, con «Papel comercial», pregunta_6.', expectNode: 'pregunta_6' },
+    { id: 'A5', name: 'Cambio de rama a mitad', script: ['Quiero comprar', 'Mejor quiero vender acciones'],
+      expect: 'pregunta_5 y luego pregunta_9_2 (Vender + Acciones), no pregunta_10.', expectNode: 'pregunta_9_2' },
+    { id: 'A6', name: 'Regresión: venta de nota de crédito', script: ['Hola', 'Quiero vender una nota de crédito'],
+      expect: 'Bienvenida y pregunta_10_2.', expectNode: 'pregunta_10_2' },
+    { id: 'A7', name: 'Pregunta por un producto de una sola rama', script: ['¿Cuál es la rentabilidad del papel comercial?'],
+      expect: 'Responde (modelo) y queda en pregunta_6.', expectNode: 'pregunta_6' },
+    { id: 'A8', name: 'Pregunta por algo de las dos ramas', script: ['¿Cuánto pagan por las acciones?', 'Vender'],
+      expect: 'Responde y pregunta P1; con «Vender», pregunta_9_2.', expectNode: 'pregunta_9_2' },
+    { id: 'A9', name: 'Preguntar qué es una opción en pantalla no la elige', script: ['Quiero comprar', '¿Qué son las obligaciones?'],
+      expect: 'pregunta_5 y, tras responder, sigue en pregunta_5.', expectNode: 'pregunta_5' },
+    { id: 'A10', name: 'Pregunta general', script: ['Hola, ¿qué alternativas de inversión tienen?'],
+      expect: 'Responde y pregunta P1.', expectNode: 'pregunta_1' },
+    { id: 'A11', name: 'Mercado secundario está en las dos ramas', script: ['Quiero cotizar papel comercial del mercado secundario'],
+      expect: 'P1 (ambiguo).', expectNode: 'pregunta_1' },
+  ],
+};
+// Después de publicar los sinónimos aprobados por el dueño: «invertir» en Comprar y «bono del estado» en Bonos de Jubilados.
+const metrovalores_sinonimos = {
+  chatwoot: METROVALORES_CHATWOOT,
+  stopOnEffect: true,
+  silentTest: true,
+  scenarios: [
+    { id: 'B1', name: '«invertir» es Comprar', script: ['Quiero invertir en acciones'],
+      expect: 'pregunta_10 (monto de acciones).', expectNode: 'pregunta_10' },
+    { id: 'B2', name: '«bono del estado» al vender', script: ['Quiero vender un bono del estado'],
+      expect: 'pregunta_14_2 (características del bono).', expectNode: 'pregunta_14_2' },
+    { id: 'B3', name: '«bonos del estado» al invertir', script: ['Quiero invertir en bonos del estado'],
+      expect: 'pregunta_8 (monto).', expectNode: 'pregunta_8' },
+  ],
+};
+
+export const SUITES = { metrovalores, metrovalores_sinonimos, test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, enlaceProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100, plan6Prodtest, plan7Prodtest };

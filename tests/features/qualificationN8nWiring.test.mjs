@@ -49,7 +49,8 @@ test('el clasificador semántico no contiene ejemplos de un sector específico',
 
 test('una consulta informativa inicial abre y persiste el siguiente paso comercial', () => {
     assert.match(runtimeApi, /An informational answer must never leave the commercial flow/);
-    assert.match(runtimeApi, /advanceQualifyingTurn\(request\.tree_snapshot, null,[\s\S]*intent: "advance"/);
+    // GO_STRAIGHT_TO_BRANCH_2026_12_10: la pregunta lo ubica en su rama, sin elegir por él.
+    assert.match(runtimeApi, /positionForQuestion\(request\.tree_snapshot, null, turn\.text\)/);
     assert.match(runtimeApi, /p_action: "answer_catalog"/);
     assert.match(runtimeApi, /continueToBooking: next\.action === "ready_to_book"/);
 });
