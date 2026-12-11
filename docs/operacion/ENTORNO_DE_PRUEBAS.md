@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.2 · 2026-12-11.**
+**Versión 2.3 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -17,7 +17,8 @@
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
 - **Fase 4 (llaves nuevas de Supabase):** construida en la rama (decisión del dueño, 2026-12-11: primero en pruebas). Pruebas se arma con las llaves nuevas y apaga las antiguas al comprobarlo; producción cambia con «a producción».
-- **Fases 3 y 5:** pendientes. El proyecto de pruebas existe pero está **vacío**: sin migraciones, funciones ni negocios.
+- **Fase 3:** en curso. La base de pruebas tiene todas las migraciones y los datos propios de pruebas (§16), y su esquema se comparó con el de producción (§12.1). Faltan Vault (lo corre el dueño), los secretos y las funciones, n8n, la app y los negocios.
+- **Fase 5:** pendiente.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -316,7 +317,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - el navegador usa la `sb_publishable_…`, y Vault y los scripts la `sb_secret_…`.
 
    Las llaves antiguas de pruebas se apagan después del humo de la Fase 4.
-2. `db push` de todas las migraciones. Después, comparar esquemas con producción: toda diferencia es deriva y se corrige.
+2. `db push` de todas las migraciones. Después, comparar esquemas con producción: toda diferencia es deriva y se corrige. **Hecho el 2026-12-11** (§12 y §12.1): dos migraciones reparadas, la deriva corregida con `20261211130000` y la base rehecha desde archivos LF.
 3. Preparar el proyecto con `preparar-proyecto.mjs` (§16.3): primero el ensayo, después `--apply` desde la rama `staging`, que ya contiene `main` y la Fase 1. Las funciones que despliega son las de esa rama. El dueño corre el SQL de Vault que imprime. La app: llenar la URL y la llave pública del proyecto en `.env.staging` y publicar con `npm run deploy:staging` (§13).
 4. En `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas» (§14.2):
    - crear los flujos con `node scripts/n8n/environment-variant.mjs --env=pruebas --crear` y commitear el mapa;
@@ -817,7 +818,62 @@ Con las dos corregidas, el ensayo pasa las 239 pendientes sin fallas. `202607081
 
 **`20260709171217` sigue vacía, a propósito:** en el historial de producción tiene el mismo nombre que `20260709170000` y hace lo mismo. Es la única migración vacía, y la prueba lo exige.
 
-**Pasar el ensayo no prueba que el esquema sea igual al de producción.** Producción tiene objetos creados fuera de las migraciones. El primero visto: `public.n8n_chat_histories`, que en producción tiene la forma que le dio n8n (`id bigint`, `session_id`, `message`, `pipeline_stage`, `archive_changed_at`…), mientras que en una base nueva la crea `20260630120000` con otras columnas. Por eso, después del `db push`, se compara el esquema completo con producción (Fase 3, paso 2) y toda diferencia se corrige.
+**Pasar el ensayo no prueba que el esquema sea igual al de producción**, porque producción tiene objetos creados fuera de las migraciones. Por eso, después del `db push`, se compara el esquema completo con producción (Fase 3, paso 2) y toda diferencia se corrige.
+
+### 12.1 Comparación de esquemas con producción (2026-12-11)
+
+**Cómo se compara, sin escribir en ninguno de los dos:**
+- Una consulta al catálogo saca una huella MD5 por objeto: columnas, restricciones, índices, disparadores, políticas, permisos y RLS de cada tabla, vistas, funciones (cuerpo, `security definer` y permisos), enums, extensiones, cron y buckets.
+- Las huellas de pruebas se leen por Postgres directo. Viajan como una lista `values` dentro de una consulta de solo lectura a producción, que devuelve únicamente las diferencias.
+- Se baja por niveles: primero por tipo de objeto y esquema, después por tabla y al final por objeto.
+- Antes de comparar se quita `chr(13)` de los dos lados (ver «Fin de línea»).
+
+**Diferencias esperadas** (no son deriva):
+- **Lo que solo tiene la rama:** 17 funciones (`app_environment`, `cron_service_headers`, `redact_*`, `chatwoot_test_instance_*`, …), la tabla `chatwoot_test_instances`, el CHECK `billing_settings_environment_valid`, los disparadores `redact_secrets` y los comandos de cron con `cron_service_headers()`. Producción los recibe con «a producción».
+- **De la plataforma:** versiones de `pg_net` (0.20.3 frente a 0.20.4) y `supabase_vault` (0.3.1 frente a 0.3.2), y la publicación `supabase_realtime_messages_publication`.
+- **De los datos de pruebas:** el cron de Partners apagado, y `provider-status-chatwoot`, que se agenda después de cargar Vault.
+- **Siete funciones solo difieren en comentarios.** Producción perdió los `--` de su cuerpo: `claim_billing_notification_deliveries`, `claim_due_lead_payments`, `enqueue_billing_dunning_events`, `enqueue_usage_alerts`, `is_valid_ec_ruc`, `register_payment_proof` y `suspend_overdue_subscriptions`. Sin comentarios son idénticas.
+
+**Deriva encontrada y corregida** con la migración `20261211130000_converge_schema_with_production.sql`:
+
+| Objeto | Producción | Base nueva | La migración |
+|---|---|---|---|
+| `public.n8n_chat_histories` | La forma que crea el nodo «Postgres Chat Memory» de n8n: `id bigint` identity, `session_id`, `message`, `pipeline_stage`, datos del contacto, y `conversation_id`/`role`/`content` opcionales. Más dos índices por `session_id` | La forma de `20260630120000` (`id uuid`, columnas obligatorias). n8n no puede escribir ahí, y el archivo a `cw.*` falla (`uuid` contra `bigint`) | La reconstruye **solo si no tiene `session_id`**. En producción no hace nada |
+| `public.scheduled_appointments` | 11 columnas que puso n8n o el editor (`agency`, `meeting_link`, `product`, recordatorios, `meeting_id`, `identification`, `age`, `city`) y sin `location_name` | Sin esas 11, con `location_name` (nadie la lee) | `add column if not exists` y `drop column if exists`. En producción no hace nada |
+| `public.n8n_lead_payments_sent` | RLS encendida | Sin RLS | La enciende |
+| Disparador de eventos `ensure_rls` → `public.rls_auto_enable()` | Existe: es la opción «auto-enable RLS» del panel de Supabase y enciende la RLS de toda tabla nueva de `public` | No existe | Los crea con la misma definición y los mismos permisos, solo si faltan |
+
+**Ensayo de la migración** contra la base de pruebas, aplicada dos veces dentro de una transacción que se deshace al final:
+- La primera pasada deja las dos tablas con las columnas de producción, la secuencia `n8n_chat_histories_id_seq`, la RLS y `ensure_rls`. Los permisos de `rls_auto_enable` quedan como en producción: `{postgres=X/postgres,service_role=X/postgres}`.
+- La segunda pasada, que simula producción, deja exactamente lo mismo.
+- Una tabla nueva de `public` creada después nace con RLS.
+
+**Fallo de producción que salió de la comparación:** `archive-onboarding-live-data` copia `select *` de cada tabla de `public` a su espejo en `cw` (`n8n_error_logs`, `n8n_chat_histories`, `n8n_followups_sent`, `scheduled_appointments`).
+- **Citas:** a `cw.scheduled_appointments` le falta `lead_payment_intent_id`, porque `20260910130000` solo la puso en `public`. Su CHECK de estado tampoco acepta `pending_payment`. El archivo de citas falla en cada corrida: 2922 corridas con `PGRST204` en 30 días. La última copia buena de citas es del 2026-08-26: 12 filas en `cw` contra 34 en `public`.
+- **Seguimientos:** a `cw.n8n_followups_sent` le faltan `status`, `skip_reason` y `error_message`. Hoy no falla solo porque `public.n8n_followups_sent` está vacía; la primera fila lo habría roto igual.
+- **Nada se perdió:** `public.*` nunca se purga y sigue teniendo todo. Al llegar las columnas, el siguiente archivo copia lo atrasado desde su marca de agua.
+- **Por qué no avisó:** el latido daba «éxito» si al menos un negocio archivaba. Ahora falla si falla cualquier negocio, y su mensaje nombra los primeros tres con su error. `cron-heartbeat-monitor` avisa a los tres fallos seguidos.
+
+La migración agrega esas columnas al espejo (sin llaves foráneas: el archivo sobrevive a lo que se borre en vivo) y amplía su CHECK. **No es urgente:** espera «a producción». Al subir, va primero la migración y después la función, para que el latido nuevo no avise por un hueco que la migración ya cerró. Después hay que regenerar `database.types.ts` (`node scripts/gen-database-types.mjs`), porque cambian dos tablas de `cw`.
+
+**Fin de línea.** Con `core.autocrlf=true`, un checkout nuevo en Windows sacaba las migraciones con CRLF, y `supabase db push` manda el archivo tal cual. Resultado en pruebas: `\r` en 214 de 214 funciones, en 18 comandos de cron y en 6 de los 10 textos legales sembrados. En producción hay `\r` en 12 funciones y 2 comandos de cron, por migraciones aplicadas desde una copia con CRLF.
+- **Arreglo de raíz:** `.gitattributes` fija `supabase/migrations/*.sql text eol=lf`. El contenido del repositorio ya era LF; solo cambian las copias de trabajo.
+- **Una copia que ya tenía las migraciones con CRLF sigue igual hasta reescribirlas.** Sin cambios pendientes en esa carpeta:
+
+  ```sh
+  git ls-files -z supabase/migrations | xargs -0 rm -f && git checkout -- supabase/migrations
+  ```
+
+  Hasta hacerlo, `npm run check` falla y lo dice. Un `git checkout -- supabase/migrations` solo no basta: git no reescribe un archivo que da por igual.
+- **Pruebas se rehace** desde archivos LF: `supabase db reset` contra el proyecto de pruebas, `db push` y los datos de §16.
+- **Producción no se rehace.** Sus 12 funciones con `\r` funcionan igual; se limpian solas cuando una migración futura las reemplace desde un archivo LF.
+
+**Guarda:** `tests/features/schemaConvergence.test.mjs`. Falla si:
+- `.gitattributes` pierde la regla o una migración en disco tiene CRLF;
+- una tabla de `public`, `cw` o `bre` que dejan las migraciones no tiene `enable row level security` en ninguna migración (directo o en un bucle con `%I`). Sin la convergencia, encuentra `public.n8n_lead_payments_sent`;
+- a un espejo `cw.*` del archivo le falta una columna de su tabla de `public`, o su CHECK no acepta un valor que `public` sí acepta. Lee las tablas de `SOURCE_TABLES` de la función. Sin la convergencia, encuentra los huecos de arriba;
+- la convergencia deja de saltarse en producción;
+- el latido de un job vuelve a darse por bueno con que un solo elemento salga bien (`heartbeat… = ….some(`).
 
 **Guarda:** `tests/features/migrationsReplayGuards.test.mjs`. Falla si una migración nueva:
 - trae fija la URL de un proyecto;
@@ -1342,3 +1398,4 @@ La herramienta imprime, solo con lo que falta:
 | 2.0 | 2026-12-10 | Decisión del dueño: **n8n compartido**. Los flujos de pruebas van en `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas», con « - Entorno Pruebas» en el nombre, sus rutas de webhook y sus credenciales de base de datos; Redis, Gmail y WhatsApp compartidos; los avisos de n8n de pruebas salen marcados por el nombre del flujo (§1, §2, §11, §14.2). La copia de negocios no trae la credencial de Google de producción y lleva la fila `n8n` a la ruta de pruebas (§15.2). Fase 2: segunda clave de API de `n8n-padre` en vez de `n8n-pruebas`, y los valores para crear el proyecto de Supabase a mano |
 | 2.1 | 2026-12-11 | Fase 4 (llaves nuevas de Supabase) construida en la rama, por decisión del dueño de hacerla primero en pruebas: llaves de las funciones por `_shared/supabase-keys.ts`, las 17 funciones de los cron con `verifyServiceCaller` y sin `verify_jwt`, cron con `public.cron_service_headers()` y Vault `cron_service_key`, navegador con la `sb_publishable_…` de pruebas, scripts y sonda. Hallazgo de seguridad: cuatro funciones de cron se abrían con la llave pública. Vault de pruebas y §9.5 al día |
 | 2.2 | 2026-12-11 | §9.7: cuatro funciones de cron con `verify_jwt = true` sin otra defensa; arreglo urgente con `verifyServiceCaller`, desplegado en producción (rama `fix/cron-funciones-sin-autorizacion`, integrada aquí) |
+| 2.3 | 2026-12-11 | Fase 3, paso 2: reproducción completa de las migraciones en el proyecto de pruebas (§12) y comparación de esquemas con producción (§12.1). Deriva corregida con `20261211130000` (historial del asistente, citas, RLS y `ensure_rls`); fallo de producción del archivo `cw.*` (citas sin archivar desde 2026-08-26) y su latido que no avisaba; migraciones siempre con LF |

@@ -2,3 +2,9 @@
 # core.autocrlf=true. Si no, en Windows llegan con CRLF y la herramienta (o su prueba) ve un cambio que no existe.
 # scripts/n8n/environment-variant.mjs → writeEnvironmentConfig (--crear); prueba: tests/features/n8nEnvironmentVariant.test.mjs.
 n8n/environments/*.json text eol=lf
+
+# Las migraciones se mandan a la base tal como están en el disco. Con core.autocrlf=true, un checkout nuevo en Windows
+# las sacaba con CRLF y `supabase db push` metía "\r" en el cuerpo de cada función, cada comando de cron y cada texto
+# legal sembrado (pasó al armar el entorno de pruebas, 2026-12-11: 214 de 214 funciones). Producción, en cambio, tiene
+# "\r" solo en 12 funciones. Prueba: tests/features/schemaConvergence.test.mjs.
+supabase/migrations/*.sql text eol=lf
