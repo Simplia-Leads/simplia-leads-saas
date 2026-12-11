@@ -806,12 +806,25 @@ El proyecto de pruebas se arma aplicando todas las migraciones sobre una base va
 
 Pueden crearse antes o después del primer `db push`: los cron los leen en cada corrida.
 
-**Lo que no se prueba hasta la Fase 3:** la reproducción completa de las 280 migraciones. Se ve recién en el primer `db push` contra pruebas, y lo que falle ahí recibe su guarda, con la misma regla.
+**La reproducción completa, en el proyecto de pruebas (2026-12-11).** El primer `db push` aplicó 45 de las 283 migraciones y se detuvo en `20260709170000`. Para ver todas las fallas de una vez sin dejar nada escrito, se ensayaron las pendientes contra la base de pruebas **dentro de una transacción que se deshace al final**, con un savepoint por migración (así una falla no tapa a las siguientes). Las cinco migraciones con su propio `begin;`/`commit;` se ensayan sin esas líneas. Fallaron dos:
+
+| Migración | Qué pasaba en una base nueva | Ahora |
+|---|---|---|
+| `20260708185417` | Era un archivo vacío («placeholder»): la migración se aplicó en producción el 2026-07-08 fuera del repositorio. Creaba `public.set_n8n_chat_history_tenant_columns()` y su disparador, y sin ellos `20260709170000` aborta al revocarle permisos | El SQL se recuperó del historial de producción (`supabase_migrations.schema_migrations`, «n8n_chat_histories_tenant_backfill») y el archivo lleva ese nombre. El relleno de filas viejas solo corre si la tabla tiene `session_id` |
+| `20261022162000` | Abortaba: «No se encontró la referencia esperada a public.meta_capi_events». La migración base ya trae `cw.meta_capi_events` en una instalación nueva | Si ya usa `cw.meta_capi_events`, no hay nada que corregir y sale. Sin ninguna de las dos referencias sigue abortando |
+
+Con las dos corregidas, el ensayo pasa las 239 pendientes sin fallas. `20260708185417` ya había quedado registrada en pruebas como aplicada (vacía), así que se marca como no aplicada (`supabase migration repair --status reverted`, solo metadatos de pruebas) antes del siguiente `db push`.
+
+**`20260709171217` sigue vacía, a propósito:** en el historial de producción tiene el mismo nombre que `20260709170000` y hace lo mismo. Es la única migración vacía, y la prueba lo exige.
+
+**Pasar el ensayo no prueba que el esquema sea igual al de producción.** Producción tiene objetos creados fuera de las migraciones. El primero visto: `public.n8n_chat_histories`, que en producción tiene la forma que le dio n8n (`id bigint`, `session_id`, `message`, `pipeline_stage`, `archive_changed_at`…), mientras que en una base nueva la crea `20260630120000` con otras columnas. Por eso, después del `db push`, se compara el esquema completo con producción (Fase 3, paso 2) y toda diferencia se corrige.
 
 **Guarda:** `tests/features/migrationsReplayGuards.test.mjs`. Falla si una migración nueva:
 - trae fija la URL de un proyecto;
 - llama a `cron.alter_job` con un id que podría no existir;
-- llama a `cron.unschedule` por nombre sin protección.
+- llama a `cron.unschedule` por nombre sin protección;
+- revoca, concede o altera una función que ninguna migración anterior crea (salvo con `to_regprocedure`);
+- queda vacía (solo `20260709171217` lo está, a propósito).
 
 ---
 

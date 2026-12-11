@@ -70,6 +70,45 @@ test("20260426190000 ya no siembra la URL del proyecto: sin ella, solo avisa", (
     assert.match(text, /if not exists \(select 1 from vault\.secrets where name = 'chatwoot_sync_project_url'\) then\s+raise notice/);
 });
 
+// 2026-12-11, primer db push a pruebas: 20260709170000 abortó porque revocaba permisos sobre una
+// función que solo creaba 20260708185417, que en el repositorio era un archivo vacío («placeholder»)
+// de una migración aplicada en producción fuera del repo. Su SQL se recuperó del historial de
+// producción (supabase_migrations.schema_migrations).
+test("toda función que una migración revoca, concede o altera la crea una migración anterior o la misma", () => {
+    const created = new Set();
+    const missing = [];
+    for (const { name, text } of migrations) {
+        const body = code(text);
+        for (const match of body.matchAll(/create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?"?([a-z0-9_]+)"?\s*\(/gi)) created.add(match[1].toLowerCase());
+        for (const match of body.matchAll(/\brename\s+to\s+([a-z0-9_]+)/gi)) created.add(match[1].toLowerCase());
+        for (const match of body.matchAll(/(?:revoke|grant)\s+[a-z, ]+\s+on\s+function\s+public\.([a-z0-9_]+)\s*\(|alter\s+function\s+public\.([a-z0-9_]+)\s*\(/gi)) {
+            const fn = (match[1] ?? match[2]).toLowerCase();
+            const guarded = new RegExp(`to_regprocedure\\(\\s*'public\\.${fn}\\(`, "i").test(body);
+            if (!created.has(fn) && !guarded) missing.push(`${name}: ${fn}`);
+        }
+    }
+    assert.deepEqual(missing, []);
+});
+
+test("20260708185417 ya no es un archivo vacío: trae la función y el disparador que corrió producción", () => {
+    const text = migration("20260708185417");
+    assert.match(text, /create or replace function public\.set_n8n_chat_history_tenant_columns\(\)/);
+    assert.match(text, /create trigger n8n_chat_histories_set_tenant_columns/);
+    // El relleno de filas viejas solo corre si la tabla ya tiene session_id (en una base nueva, no).
+    assert.match(text, /column_name = 'session_id'/);
+    const empty = migrations.filter(({ text: sql }) => !code(sql).trim()).map(({ name }) => name);
+    // 20260709171217 repite 20260709170000 (mismo nombre en el historial de producción): vacío no rompe nada.
+    assert.deepEqual(empty, ["20260709171217_remote_history_placeholder.sql"]);
+});
+
+test("20261022162000: si la función ya usa cw.meta_capi_events no hay nada que corregir; sin ninguna de las dos, aborta", () => {
+    const text = migration("20261022162000");
+    const already = text.indexOf("if position('cw.meta_capi_events' in v_definition) > 0 then");
+    const abort = text.indexOf("raise exception 'No se encontró la referencia esperada a public.meta_capi_events'");
+    assert.ok(already > 0 && abort > already, "la guarda de base nueva va antes de abortar");
+    assert.match(text.slice(already, abort), /return;/);
+});
+
 test("20261026150000: en una base sin negocios no hay historial que reescribir; con negocios, Prodeseg sigue siendo obligatorio", () => {
     const text = migration("20261026150000");
     const guard = text.indexOf("if not exists (select 1 from public.organizations) then");
