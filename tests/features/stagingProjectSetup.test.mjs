@@ -8,6 +8,8 @@
  *   - Nunca se fija un SUPABASE_*, nunca se reescribe un secreto generado y nada derivado apunta a producción.
  *   - De Auth de producción solo se copian ajustes sin secreto. El gancho de correo usa el formato que verifica
  *     auth-email-hook, y el mismo secreto va a la función y a Auth.
+ *   - La API de datos de pruebas expone los mismos esquemas que producción, y su jwt_secret nunca sale del cliente.
+ *   - Auth y la API aplican un cambio segundos después: se relee antes de dar algo por no aplicado.
  *   - Cada función se despliega con su verify_jwt vivo, contra el ref de pruebas escrito explícito.
  *   - A producción solo se le hace GET.
  *   - Los datos propios de pruebas se aplican dos veces sin cambiar nada (PGlite, sobre las tablas tal como las
@@ -35,6 +37,7 @@ import {
     parseJwtOverrides,
     parseSteps,
     STEPS,
+    waitForSettings,
 } from "../../scripts/pruebas/preparar-proyecto.mjs";
 import {
     assertStagingProject,
@@ -58,6 +61,10 @@ import {
     hookNeedsSetup,
     hookSecretPlan,
     LOCAL_SECRET_NAMES,
+    pickPostgrestSettings,
+    POSTGREST_COPIED_KEYS,
+    postgrestPatch,
+    postgrestPending,
     productionOnlySecretNames,
     secretPlanFor,
     STAGING_DATA_CHECK_SQL,
@@ -373,16 +380,23 @@ test("Management API: a producción solo GET; toda escritura al ref de pruebas",
         calls.push({ url, method: init.method, authorization: init.headers.Authorization, body: init.body });
         const body = url.endsWith("/secrets")
             ? [{ name: "OPENAI_API_KEY", value: "resumen-que-nunca-sale" }]
-            : url.endsWith("/functions") ? [{ slug: "x", verify_jwt: true }] : {};
+            : url.endsWith("/functions") ? [{ slug: "x", verify_jwt: true }]
+                : url.endsWith("/postgrest") ? { db_schema: "public,cw", max_rows: 1000, jwt_secret: "JWT-QUE-NUNCA-SALE" } : {};
         return new Response(JSON.stringify(body), { status: 200 });
     };
     const client = createManagementClient({ token: "sbp_falso", stagingRef: STAGING_REF, productionRef: PRODUCTION_REF, fetchImpl });
-    assert.deepEqual(Object.keys(client.production).sort(), ["auth", "functions", "secretNames"], "producción no sabe escribir");
+    assert.deepEqual(Object.keys(client.production).sort(), ["auth", "functions", "postgrest", "secretNames"], "producción no sabe escribir");
     await client.production.functions();
     await client.production.auth();
     assert.deepEqual([...await client.production.secretNames()], ["OPENAI_API_KEY"]);
+    // /postgrest trae jwt_secret: el cliente devuelve solo la lista blanca, también al escribir.
+    assert.deepEqual(await client.production.postgrest(), { db_schema: "public,cw", max_rows: 1000 });
     await client.staging.setSecrets([{ name: "X", value: "v", source: "local" }]);
     await client.staging.patchAuth({ site_url: STAGING_APP_URL });
+    assert.equal(await client.staging.patchPostgrest({ db_schema: "public,cw" }), undefined);
+    const postgrestWrite = calls.find((call) => call.method === "PATCH" && call.url.endsWith("/postgrest"));
+    assert.ok(postgrestWrite.url.includes(`/projects/${STAGING_REF}/`));
+    assert.deepEqual(JSON.parse(postgrestWrite.body), { db_schema: "public,cw" });
 
     for (const call of calls) {
         assert.equal(call.authorization, "Bearer sbp_falso");
@@ -656,15 +670,34 @@ const pgliteClient = (db) => ({
     end: async () => {},
 });
 
-const runTool = async ({ local = REQUIRED_LOCAL, apply = false, argv = ["--sin-verificar-jwt=funcion-nueva"] } = {}) => {
+const PRODUCTION_API = Object.freeze({
+    db_schema: "public,cw,bre,graphql_public",
+    db_extra_search_path: "public, extensions",
+    max_rows: 1000,
+    jwt_secret: "JWT-SECRETO-DE-PRODUCCION",
+});
+
+const runTool = async ({
+    local = REQUIRED_LOCAL,
+    apply = false,
+    argv = ["--sin-verificar-jwt=funcion-nueva"],
+    authLagReads = 0,
+    authNeverApplies = false,
+} = {}) => {
     const db = new PGlite();
     await db.exec(dataSchema({ withCron: true }));
     const events = [];
     const secretWrites = [];
     const authWrites = [];
+    const apiWrites = [];
     const deploys = [];
+    const sleeps = [];
     let stagingFunctions = [{ slug: "chatwoot-sync", verify_jwt: true }];
     let stagingAuth = { site_url: "http://localhost:3000", hook_send_email_enabled: false };
+    // Auth real: acepta el PATCH y lo aplica unas lecturas después.
+    let pendingAuth = null;
+    let lagLeft = 0;
+    let stagingApi = { db_schema: "public,graphql_public", db_extra_search_path: "public,extensions", max_rows: 1000, jwt_secret: "JWT-SECRETO-DE-PRUEBAS" };
     const stagingSecretNames = new Set(["BRE_WORKER_SECRET"]);
     const management = {
         production: {
@@ -676,10 +709,27 @@ const runTool = async ({ local = REQUIRED_LOCAL, apply = false, argv = ["--sin-v
             ],
             auth: async () => ({ password_min_length: 12, mfa_totp_enroll_enabled: true, smtp_pass: "NUNCA-SE-COPIA", external_google_enabled: true }),
             secretNames: async () => new Set(["HEALTHCHECKS_PING_URL", "SUPABASE_URL", "OPENAI_API_KEY"]),
+            // Sin filtrar, a propósito: la herramienta tampoco debe imprimir jwt_secret si el cliente fallara.
+            postgrest: async () => ({ ...PRODUCTION_API }),
         },
         staging: {
             functions: async () => stagingFunctions,
-            auth: async () => stagingAuth,
+            auth: async () => {
+                if (pendingAuth && !authNeverApplies) {
+                    if (lagLeft > 0) lagLeft -= 1;
+                    else {
+                        stagingAuth = { ...stagingAuth, ...pendingAuth };
+                        pendingAuth = null;
+                    }
+                }
+                return stagingAuth;
+            },
+            postgrest: async () => ({ ...stagingApi }),
+            patchPostgrest: async (patch) => {
+                events.push("api");
+                apiWrites.push(patch);
+                stagingApi = { ...stagingApi, ...patch };
+            },
             secretNames: async () => new Set(stagingSecretNames),
             setSecrets: async (list) => {
                 events.push("secretos");
@@ -690,7 +740,8 @@ const runTool = async ({ local = REQUIRED_LOCAL, apply = false, argv = ["--sin-v
                 events.push("auth");
                 authWrites.push(patch);
                 const { hook_send_email_secrets: _secret, ...visible } = patch;
-                stagingAuth = { ...stagingAuth, ...visible };
+                pendingAuth = visible;
+                lagLeft = authLagReads;
             },
         },
     };
@@ -714,9 +765,12 @@ const runTool = async ({ local = REQUIRED_LOCAL, apply = false, argv = ["--sin-v
             localSlugs: ["auth-email-hook", "chatwoot-proxy", "chatwoot-sync", "cleanup-expired-trials", "funcion-nueva"],
             chatwootBaseUrl: CONTEXT.chatwootBaseUrl,
             productionPattern: PRODUCTION_PATTERN,
+            sleep: async (ms) => {
+                sleeps.push(ms);
+            },
         });
         const state = (await db.query(STAGING_DATA_CHECK_SQL)).rows[0];
-        return { code, output: lines.join("\n"), events, secretWrites, authWrites, deploys, state };
+        return { code, output: lines.join("\n"), events, secretWrites, authWrites, apiWrites, deploys, sleeps, state };
     } finally {
         await db.close();
     }
@@ -739,16 +793,19 @@ test("ensayo: lee y explica, pero no escribe nada (ni secretos, ni funciones, ni
     assert.match(run.output, /HEALTHCHECKS_PING_URL — healthchecks\.io vigila solo producción/);
     assert.doesNotMatch(run.output, /^\s+(SUPABASE_URL|OPENAI_API_KEY) — .*(código|apagado|no la leen)/m);
     assert.match(run.output, /no copiado .*external_google_enabled/);
+    assert.match(run.output, /\[api\] 1 ajustes cambian \(como en producción\):\n  db_schema = "public,cw,bre,graphql_public"/);
+    assert.doesNotMatch(run.output, /db_extra_search_path =/, "\"public, extensions\" y \"public,extensions\" son lo mismo");
     assert.match(run.output, /environment: production → staging/);
     assert.match(run.output, /v_value text := 'https:\/\/stagingfakeref000000\.supabase\.co';[\s\S]*?'chatwoot_sync_project_url'/);
     assert.doesNotMatch(run.output, /<!doctype/i, "las plantillas no se imprimen");
-    assertNoSecretPrinted(run.output, [...Object.values(REQUIRED_LOCAL).filter((value) => value.includes("SECRETO")), "NUNCA-SE-COPIA"]);
+    assertNoSecretPrinted(run.output, [...Object.values(REQUIRED_LOCAL).filter((value) => value.includes("SECRETO")), "NUNCA-SE-COPIA", "JWT-SECRETO"]);
 });
 
 test("--apply: secretos → funciones → gancho y Auth → datos, todo en pruebas, sin imprimir un secreto", async () => {
     const run = await runTool({ apply: true });
     assert.equal(run.code, 0, run.output);
-    assert.deepEqual(run.events, ["secretos", "funciones", "funciones", "secretos", "auth"]);
+    assert.deepEqual(run.events, ["secretos", "funciones", "funciones", "secretos", "auth", "api"]);
+    assert.deepEqual(run.apiWrites, [{ db_schema: "public,cw,bre,graphql_public" }], "solo lo que difiere, nunca jwt_secret");
 
     const [functionSecrets, hookSecrets] = run.secretWrites;
     const names = functionSecrets.map((secret) => secret.name);
@@ -780,12 +837,49 @@ test("--apply: secretos → funciones → gancho y Auth → datos, todo en prueb
     assert.equal(run.state.collection_dry_run, "true");
     assert.match(run.output, /\[funciones\] comprobado en pruebas: 5 de 5/);
     assert.match(run.output, /\[auth\] aplicado y comprobado/);
+    assert.match(run.output, /\[api\] aplicado y comprobado/);
     const generated = functionSecrets.filter((secret) => secret.source === "generated").map((secret) => secret.value);
     assertNoSecretPrinted(run.output, [
         ...Object.values(REQUIRED_LOCAL).filter((value) => value.includes("SECRETO")),
         hookSecrets[0].value,
         ...generated,
+        "JWT-SECRETO",
     ]);
+});
+
+test("Auth aplica el cambio segundos después: se relee antes de darlo por no aplicado (2026-12-11)", async () => {
+    // El caso real: el PATCH respondió bien y la lectura inmediata devolvió lo de antes en los 33 ajustes.
+    const lagging = await runTool({ apply: true, authLagReads: 3 });
+    assert.equal(lagging.code, 0, lagging.output);
+    assert.match(lagging.output, /\[auth\] aplicado y comprobado/);
+    assert.equal(lagging.sleeps.length, 3, "esperó solo lo necesario");
+
+    const never = await runTool({ apply: true, authNeverApplies: true });
+    assert.equal(never.code, 1);
+    assert.match(never.output, /Auth no quedó como se pidió en: .*site_url/);
+    assert.equal(never.sleeps.length, 11, "doce lecturas como máximo, no un ciclo sin fin");
+
+    const reads = [];
+    const left = await waitForSettings({
+        read: async () => reads.push(1),
+        pending: () => (reads.length < 2 ? ["x"] : []),
+        sleep: async () => {},
+    });
+    assert.deepEqual(left, []);
+    assert.equal(reads.length, 2);
+});
+
+test("API de datos: los esquemas expuestos de producción, sin jwt_secret y sin cambios de formato", () => {
+    assert.deepEqual([...POSTGREST_COPIED_KEYS], ["db_schema", "db_extra_search_path", "max_rows"]);
+    assert.deepEqual(pickPostgrestSettings({ db_schema: "public", jwt_secret: "x", db_pool: 5 }), { db_schema: "public" });
+    assert.deepEqual(pickPostgrestSettings(null), {});
+    const productionApi = { db_schema: "public,cw,bre,graphql_public", db_extra_search_path: "public, extensions", max_rows: 1000, jwt_secret: "a" };
+    // Un proyecto nuevo expone solo public y graphql_public: así estaba pruebas el 2026-12-11.
+    const patch = postgrestPatch({ productionApi, stagingApi: { db_schema: "public,graphql_public", db_extra_search_path: "public,extensions", max_rows: 1000, jwt_secret: "b" } });
+    assert.deepEqual(patch, { db_schema: "public,cw,bre,graphql_public" });
+    assert.deepEqual(postgrestPending(patch, { db_schema: "public, cw, bre, graphql_public" }), []);
+    assert.deepEqual(postgrestPending(patch, { db_schema: "public,graphql_public" }), ["db_schema"]);
+    assert.deepEqual(postgrestPatch({ productionApi, stagingApi: productionApi }), {});
 });
 
 test("--apply con algo que falta: no escribe nada", async () => {

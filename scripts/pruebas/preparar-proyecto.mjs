@@ -3,13 +3,14 @@
 // Uso:
 //   node scripts/pruebas/preparar-proyecto.mjs --env=pruebas              ensayo: lee todo y dice qué cambiaría
 //   node scripts/pruebas/preparar-proyecto.mjs --env=pruebas --apply      aplica (exige la rama staging, §4)
-//     --pasos=secretos,funciones,auth,datos,vault   solo esos (siempre en ese orden); sin él, todos
+//     --pasos=secretos,funciones,auth,api,datos,vault   solo esos (siempre en ese orden); sin él, todos
 //     --funciones=<slug>,<slug>                      solo esas en el paso «funciones»
 //     --verificar-jwt=<slug>,…  --sin-verificar-jwt=<slug>,…   para una función que producción aún no tiene
 //     --rotar-gancho                                 secreto nuevo para el gancho de correo de Auth
 //
 // A producción solo se le hace GET por la Management API: la lista de funciones (su verify_jwt), los ajustes
-// de Auth (de los que se copian solo AUTH_COPIED_KEYS, ninguno secreto) y los NOMBRES de sus secretos. Toda
+// de Auth (de los que se copian solo AUTH_COPIED_KEYS, ninguno secreto), los de la API de datos (solo
+// POSTGREST_COPIED_KEYS: la respuesta trae jwt_secret y se filtra en el cliente) y los NOMBRES de sus secretos. Toda
 // escritura va al ref de pruebas: el cliente se niega a otro método contra otro ref. Ningún secreto se
 // imprime. Vault no se escribe nunca: se imprime el SQL que corre el dueño. Qué se configura y por qué:
 // scripts/pruebas/project-setup-plan.mjs.
@@ -45,6 +46,9 @@ import {
     functionDeployPlan,
     functionEnvNames,
     hookSecretPlan,
+    pickPostgrestSettings,
+    postgrestPatch,
+    postgrestPending,
     ProjectSetupError,
     productionOnlySecretNames,
     SERVICE_CALLER_FUNCTIONS,
@@ -55,7 +59,7 @@ import {
     vaultStatusSql,
 } from "./project-setup-plan.mjs";
 
-export const STEPS = Object.freeze(["secretos", "funciones", "auth", "datos", "vault"]);
+export const STEPS = Object.freeze(["secretos", "funciones", "auth", "api", "datos", "vault"]);
 const MANAGEMENT_API = "https://api.supabase.com/v1";
 const FUNCTIONS_DIR = path.join(REPO_ROOT, "supabase", "functions");
 const AUTH_HOOK_FUNCTION = "auth-email-hook";
@@ -94,6 +98,8 @@ export const createManagementClient = ({ token, stagingRef, productionRef, fetch
     const reader = (ref) => ({
         functions: async () => (await request(ref, "GET", "/functions")) ?? [],
         auth: () => request(ref, "GET", "/config/auth"),
+        // La respuesta trae jwt_secret: aquí mismo se queda solo con la lista blanca, y nada más sale del cliente.
+        postgrest: async () => pickPostgrestSettings(await request(ref, "GET", "/postgrest")),
         // Solo los nombres: el valor que devuelve la API (un resumen) nunca sale de aquí.
         secretNames: async () => new Set(((await request(ref, "GET", "/secrets")) ?? []).map((secret) => secret.name)),
     });
@@ -103,6 +109,10 @@ export const createManagementClient = ({ token, stagingRef, productionRef, fetch
             ...reader(stagingRef),
             setSecrets: (secrets) => request(stagingRef, "POST", "/secrets", secrets.map(({ name, value }) => ({ name, value }))),
             patchAuth: (patch) => request(stagingRef, "PATCH", "/config/auth", patch),
+            // La respuesta del PATCH también trae jwt_secret: no se devuelve.
+            patchPostgrest: async (patch) => {
+                await request(stagingRef, "PATCH", "/postgrest", patch);
+            },
         }),
     });
 };
@@ -142,6 +152,22 @@ export const parseSteps = (requested) => {
     if (unknown.length) throw new ProjectSetupError(`Pasos desconocidos: ${unknown.join(", ")}. Usa ${STEPS.join(",")}.`);
     return STEPS.filter((step) => requested.includes(step));
 };
+
+/**
+ * Auth y la API de datos aceptan un cambio y lo aplican segundos después (se reinician): una lectura inmediata
+ * todavía da lo de antes. El 2026-12-11 eso hizo reportar 33 ajustes de Auth «sin aplicar» que sí se aplicaron.
+ * Se relee hasta `attempts` veces; devuelve lo que sigue pendiente.
+ */
+export const SETTINGS_WAIT = Object.freeze({ attempts: 12, delayMs: 5000 });
+export const waitForSettings = async ({ read, pending, sleep, attempts = SETTINGS_WAIT.attempts, delayMs = SETTINGS_WAIT.delayMs }) => {
+    let left = pending(await read());
+    for (let attempt = 1; left.length && attempt < attempts; attempt += 1) {
+        await sleep(delayMs);
+        left = pending(await read());
+    }
+    return left;
+};
+const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** --verificar-jwt / --sin-verificar-jwt, sin una función en las dos. */
 export const parseJwtOverrides = (argv) => {
@@ -209,6 +235,7 @@ export const main = async (argv = process.argv.slice(2), deps = {}) => {
     const management = deps.management
         ?? createManagementClient({ token, stagingRef, productionRef: production.supabaseRef });
     const runDeploy = deps.runDeploy ?? ((args) => runNpx(args, token));
+    const sleep = deps.sleep ?? realSleep;
     const connect = deps.connectDatabase ?? (() => connectStagingDatabase(environment));
 
     // Ninguna variable que lean las funciones queda sin decidir.
@@ -300,6 +327,19 @@ export const main = async (argv = process.argv.slice(2), deps = {}) => {
         if (skipped.length) log(`  Encendido en producción y no copiado (necesita su propio secreto o proveedor): ${skipped.join(", ")}`);
     }
 
+    // --- Plan: API de datos ---------------------------------------------------------------------------------
+    let apiPlan = null;
+    if (has("api")) {
+        const patch = postgrestPatch({
+            productionApi: await management.production.postgrest(),
+            stagingApi: await management.staging.postgrest(),
+        });
+        apiPlan = { patch };
+        const keys = Object.keys(patch);
+        log(`\n[api] ${keys.length ? `${keys.length} ajustes cambian (como en producción):` : "igual que producción"}`);
+        for (const key of keys) log(`  ${key} = ${JSON.stringify(patch[key])}`);
+    }
+
     // --- Base de pruebas: datos y Vault ---------------------------------------------------------------------
     let client = null;
     if (has("datos") || has("vault")) {
@@ -349,12 +389,26 @@ export const main = async (argv = process.argv.slice(2), deps = {}) => {
                     + "corre otra vez con --pasos=auth --rotar-gancho.",
                 );
             }
-            const live = await management.staging.auth();
-            const notApplied = Object.keys(authPlan.patch)
-                .filter((key) => key !== "hook_send_email_secrets")
-                .filter((key) => JSON.stringify(live?.[key] ?? null) !== JSON.stringify(authPlan.patch[key]));
+            const notApplied = await waitForSettings({
+                read: () => management.staging.auth(),
+                pending: (live) => Object.keys(authPlan.patch)
+                    .filter((key) => key !== "hook_send_email_secrets")
+                    .filter((key) => JSON.stringify(live?.[key] ?? null) !== JSON.stringify(authPlan.patch[key])),
+                sleep,
+            });
             if (notApplied.length) failures.push(`Auth no quedó como se pidió en: ${notApplied.join(", ")}.`);
             log(`\n[auth] aplicado${notApplied.length ? " con diferencias" : " y comprobado"}.`);
+        }
+
+        if (apiPlan && apply && Object.keys(apiPlan.patch).length) {
+            await management.staging.patchPostgrest(apiPlan.patch);
+            const notApplied = await waitForSettings({
+                read: () => management.staging.postgrest(),
+                pending: (live) => postgrestPending(apiPlan.patch, live),
+                sleep,
+            });
+            if (notApplied.length) failures.push(`La API de datos no quedó como se pidió en: ${notApplied.join(", ")}.`);
+            log(`\n[api] aplicado${notApplied.length ? " con diferencias" : " y comprobado"}.`);
         }
 
         if (has("datos") && client) {

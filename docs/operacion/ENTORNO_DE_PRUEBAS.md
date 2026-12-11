@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.6 · 2026-12-11.**
+**Versión 2.7 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -324,6 +324,11 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    Las llaves antiguas de pruebas se apagan después del humo de la Fase 4.
 2. `db push` de todas las migraciones. Después, comparar esquemas con producción: toda diferencia es deriva y se corrige. **Hecho el 2026-12-11** (§12 y §12.1): dos migraciones reparadas, la deriva corregida con `20261211130000` y la base rehecha desde archivos LF.
 3. Preparar el proyecto con `preparar-proyecto.mjs` (§16.3): primero el ensayo, después `--apply` desde la rama `staging`, que ya contiene `main` y la Fase 1. Las funciones que despliega son las de esa rama. El dueño corre el SQL de Vault que imprime. La app: llenar la URL y la llave pública del proyecto en `.env.staging` y publicar con `npm run deploy:staging` (§13).
+   - **2026-12-11, hechos:** Vault (el dueño), 22 secretos, las 38 funciones (comprobado el `verify_jwt` de cada una) y Auth (gancho de correo y plantillas).
+   - **La sonda de los cron** (`--env=pruebas`) dio 401 con token inventado y con la publicable en 16 de las 17. Encontró tres cosas:
+     - la API de pruebas no exponía `cw` ni `bre`, y por eso `meta-capi-sweeper` y `send-scheduled-reports` fallaban. Lo arregla el paso `api` (§16.1);
+     - `chatwoot-sync` respondía 400, y además anotaba fallas del cron con cada pedido no autorizado (§9.8);
+     - los cron ya entran con `cron_service_key`: `reconcile-chatwoot-inventory`, `campaign-dispatch-worker` y los demás anotan éxitos.
 4. En `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas» (§14.2):
    - crear los flujos con `node scripts/n8n/environment-variant.mjs --env=pruebas --crear` y commitear el mapa;
    - comprobar que quedaron en la carpeta y, si no, moverlos ahí;
@@ -427,7 +432,8 @@ El gateway valida toda llave `sb_…`, aunque la función tenga `verify_jwt = fa
 5. **Navegador:** `.env.production` pasa a la `sb_publishable_…` de producción, y se publica.
 6. **El resto de llaves:** la credencial «Supabase API» de n8n de producción, `.env.qa` y el respaldo de GitHub.
 7. **Apagar las antiguas en producción,** que es reversible, y vigilar.
-8. **Borrar el respaldo:** el camino «confirmado por Auth» y la llave antigua de `cron_service_headers()`.
+8. **Revocar el secreto JWT antiguo** (Settings → JWT Keys: pasar a llaves de firma y revocar la antigua). Apagar las llaves antiguas no basta: ese secreto firma JWT que el proyecto sigue aceptando. El de producción quedó en el registro local de una sesión de trabajo el 2026-12-11, porque `GET /postgrest` de la Management API lo trae (§16.7). Por eso este paso no es opcional.
+9. **Borrar el respaldo:** el camino «confirmado por Auth» y la llave antigua de `cron_service_headers()`.
 
 ### Fase 5 — El gran cambio, en pruebas (pendiente)
 
@@ -595,6 +601,23 @@ Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No 
   | `archive-onboarding-live-data` | 16:59 y 17:59 |
 
 - **`billing-send-reminders`** corre una vez al día, a las 13:00 UTC; la de hoy fue antes del despliegue. Llama a la misma función con la misma llave de Vault (`chatwoot_sync_jwt`) que `usage-alerts-sweep`, que ya entró, así que su corrida de mañana solo lo confirma. Si falla, avisa `cron-heartbeat-monitor`.
+
+### 9.8 `chatwoot-sync` anotaba latidos de cron que no eran del cron (en la rama, 2026-12-11)
+
+**Qué pasaba:** `chatwoot-sync` decidía qué latido anotar con el `purpose` del cuerpo, **antes** de saber quién llamaba. Cualquier error caía en el mismo `catch`, que anotaba una falla de ese cron, también el rechazo de un pedido sin autorización. Por eso:
+- **Quien tuviera la llave pública del sitio podía hacer fallar los latidos.** Con el cuerpo `{}` anotaba fallas de `sync-chatwoot-diario`, y con `{"purpose": "inventory_reconciliation"}` del cron de 5 minutos. A las 3 seguidas, `cron-heartbeat-monitor` avisa: alarmas falsas. No entraba a nada; respondía 400 «Invalid authenticated user.».
+- **Una sincronización puntual anotaba un éxito del cron diario.** `organization-integrations-api` sincroniza un negocio al conectar su Chatwoot (`organization_id`, sin `purpose`) y anotaba `sync-chatwoot-diario` aunque el barrido no hubiera corrido. Va contra la regla de `CLAUDE.md`: un job que también se llama de forma puntual solo deja latido en el barrido del cron.
+
+**Evidencia:** la sonda de los cron en pruebas mandó 2 pedidos no autorizados a las 21:40 UTC. Minutos después, `sync-chatwoot-diario` tenía 2 fallas seguidas con «Authorization header is required.». Las otras 16 funciones rechazaron sin anotar nada.
+
+**El arreglo** (`_shared/sync-cron-heartbeat.ts`):
+- el latido se decide **después** de saber quién llama: solo la llave de servicio sin `organization_id` (el barrido) deja latido (`syncCronHeartbeatTarget`);
+- un rechazo es `SyncAuthorizationError`: 401 sin credencial válida, 403 si la tiene y no le toca. Responde antes de tocar cualquier latido;
+- si es el cron el que ya no entra (una llave mal cargada en Vault), su latido deja de llegar y el monitor avisa igual, por atraso.
+
+**La guarda:** `tests/features/syncCronHeartbeat.test.mjs`. Con el código anterior fallan 2 de sus 3 pruebas.
+
+**A producción:** con «a producción», redesplegar `chatwoot-sync` con su `verify_jwt` vivo. No es urgente: no afecta a ningún cliente, solo puede causar alarmas falsas. Después, la sonda espera 401 en `chatwoot-sync` como en las otras.
 
 ---
 
@@ -1296,7 +1319,7 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 
 ### 16.1 Qué hace
 
-Cinco pasos, siempre en este orden: **secretos → funciones → auth → datos → vault**.
+Seis pasos, siempre en este orden: **secretos → funciones → auth → api → datos → vault**.
 
 1. **Secretos de las funciones.** Cada variable que lee el código de `supabase/functions/` está clasificada en `FUNCTION_SECRET_PLAN` (`scripts/pruebas/project-setup-plan.mjs`). Hoy son 51:
 
@@ -1322,7 +1345,12 @@ Cinco pasos, siempre en este orden: **secretos → funciones → auth → datos 
    - **Lo propio de pruebas:** `site_url` y `uri_allow_list` = la app de pruebas, y el gancho de correo apuntando a `auth-email-hook` de pruebas.
    - **El secreto del gancho** (`v1,whsec_<base64>`) se genera solo si falta en la función, si Auth no apunta a ella o con `--rotar-gancho`. El mismo valor va a `AUTH_EMAIL_HOOK_SECRET` y a Auth, en esa corrida. Lo maneja solo este paso, porque la API nunca devuelve el valor para compararlo.
    - Si `auth-email-hook` no está desplegada en pruebas (ni en este despliegue), no se enciende el gancho.
-4. **Datos propios de pruebas** (`STAGING_DATA_SQL`, por Postgres, en una transacción, idempotente):
+   - **Auth aplica un cambio segundos después de aceptarlo:** la herramienta relee hasta 12 veces, cada 5 s, antes de dar un ajuste por no aplicado (`waitForSettings`).
+4. **API de datos.** Copia de producción solo `POSTGREST_COPIED_KEYS`: `db_schema` (los esquemas expuestos), `db_extra_search_path` y `max_rows`.
+   - Un proyecto nuevo expone solo `public` y `graphql_public`, y las funciones leen `cw` y `bre` por PostgREST.
+   - La respuesta de `GET /postgrest` trae `jwt_secret`: el cliente se queda con la lista blanca ahí mismo, y el PATCH no devuelve nada.
+   - Se comprueba igual que Auth, releyendo.
+5. **Datos propios de pruebas** (`STAGING_DATA_SQL`, por Postgres, en una transacción, idempotente):
    - `billing_settings.environment = "staging"`: desde aquí `public.app_environment()` dice `staging`;
    - la cobranza en ensayo (`billing_collection_features.dry_run`);
    - el emisor de facturas ficticio («SIMPLIA PRUEBAS (FICTICIO)», RUC 9999999999999);
@@ -1333,11 +1361,11 @@ Cinco pasos, siempre en este orden: **secretos → funciones → auth → datos 
    El límite de capacidad de Pro (`log_retention.database_limit_mb = 8192`) no está aquí: lo pone la migración `20261210120000`, igual en los dos proyectos.
 
    En el ensayo se aplica y se deshace (`rollback`), y el informe muestra cada valor antes → después.
-5. **Vault.** Nunca escribe. Lee los nombres de `vault.secrets` de pruebas e imprime el SQL que corre el dueño, solo con lo que falta (§16.5).
+6. **Vault.** Nunca escribe. Lee los nombres de `vault.secrets` de pruebas e imprime el SQL que corre el dueño, solo con lo que falta (§16.5).
 
 ### 16.2 A producción solo se le lee
 
-- El cliente de la Management API tiene, para producción, solo tres lecturas: funciones, ajustes de Auth y **nombres** de secretos. Toda escritura va al ref de pruebas, y el cliente se niega a otro método contra otro ref.
+- El cliente de la Management API tiene, para producción, solo cuatro lecturas: funciones, ajustes de Auth, los de la API de datos (solo `POSTGREST_COPIED_KEYS`) y **nombres** de secretos. Toda escritura va al ref de pruebas, y el cliente se niega a otro método contra otro ref.
 - Los ajustes de Auth de producción se leen enteros, porque la API no deja pedir solo algunos. Quedan en memoria: de ellos salen las 28 claves copiadas y los nombres de lo no copiado, y nunca se imprimen.
 - **Ningún secreto se imprime:** ni los de `.env.pruebas.local`, ni los generados, ni el del gancho. Las plantillas tampoco: el informe dice «(plantilla del repo)».
 
@@ -1381,7 +1409,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 
 ### 16.6 Guardas
 
-**`tests/features/stagingProjectSetup.test.mjs`** (20 pruebas), en `npm run test:features`. Comprueba:
+**`tests/features/stagingProjectSetup.test.mjs`** (22 pruebas), en `npm run test:features`. Comprueba:
 - **Las variables:** cada una que leen las funciones está en `FUNCTION_SECRET_PLAN`, y el plan no tiene ninguna que ya nadie lea. Una variable nueva en una función hace fallar la prueba hasta decidir de dónde sale en pruebas.
 - **La plantilla:** `.env.pruebas.example` trae, vacía, cada variable local.
 - **Los secretos:**
@@ -1394,7 +1422,9 @@ La herramienta imprime, solo con lo que falta o no sirve:
   - el orden de precedencia de `verify_jwt`: a mano, después las funciones de los cron (`SERVICE_CALLER_FUNCTIONS`, siempre sin `verify_jwt`), producción y pruebas;
   - `--remote=` con el ref de pruebas, sin `--project-ref`;
   - nombres y ref validados antes de llegar a la shell.
-- **La Management API:** con un `fetch` falso, a producción solo GET.
+- **La Management API:** con un `fetch` falso, a producción solo GET, y de `/postgrest` el cliente devuelve solo la lista blanca, sin `jwt_secret`.
+- **La API de datos:** se pide solo lo que difiere de producción (`"public, extensions"` y `"public,extensions"` son lo mismo), y `jwt_secret` nunca aparece en el cambio ni en la salida.
+- **La espera:** un Auth que aplica tres lecturas después queda «aplicado y comprobado»; uno que nunca aplica falla tras 12 lecturas, sin un ciclo sin fin.
 - **Vault:**
   - cada nombre que leen las migraciones (`vault.decrypted_secrets … name = '…'`) o las funciones (`getPartnerNetworkSecret`) está cargado o descartado con su motivo;
   - el SQL del dueño, corrido en PGlite sobre una Vault con las mismas firmas: con el texto de ejemplo falla y no guarda la llave; un valor mal pegado (el caso del 2026-12-11) se detecta y se reemplaza sin duplicarlo; una URL de otro proyecto también se reemplaza; y con todo bien no imprime nada.
@@ -1418,6 +1448,9 @@ La herramienta imprime, solo con lo que falta o no sirve:
 - **Sin `supabase/config.toml`, `verify_jwt` queda encendido** salvo con `--no-verify-jwt`. Por eso la herramienta pasa la bandera en cada tanda; no hay otra fuente que pueda contradecirla.
 - **`BILLING_REPLY_DOMAIN` es un host sin esquema:** la comprobación contra producción le pone uno antes de comparar, o un host de producción escrito así habría pasado.
 - **La cuenta pública para transferencias se lee con dos nombres** (`account_holder` o `holder`; `tax_id` o `holder_id`) en `BillingPeriodsSection.tsx` y `_shared/billing-emails.ts`: la ficticia trae los dos.
+- **Auth tarda en aplicar un cambio (2026-12-11):** el PATCH respondió bien y la lectura inmediata devolvió lo de antes en los 33 ajustes. La herramienta reportó «Auth no quedó como se pidió», y un ensayo minutos después decía «nada que cambiar». Por eso ahora relee antes de comparar.
+- **Un proyecto nuevo no expone `cw` ni `bre` (2026-12-11):** las migraciones crean los esquemas, pero exponerlos es un ajuste del proyecto. Sin él, las funciones fallan con `PGRST106 Invalid schema: cw`. Lo encontró la sonda de los cron, en el ensayo de `meta-capi-sweeper`.
+- **`GET /v1/projects/{ref}/postgrest` trae `jwt_secret`** junto con los esquemas. Una comparación hecha a mano el 2026-12-11 lo imprimió, el de producción incluido; por eso la Fase 4 en producción revoca ese secreto (paso 8). Toda lectura de la Management API pasa por una lista blanca de campos.
 - **Hasta el 2026-12-11 la preparación se detenía con el n8n compartido.** Rechazaba `N8N_BASE_URL` = `n8n-padre`, porque la comprobación era anterior a la decisión del 2026-12-10. La prueba no lo veía: usaba un host ficticio (`n8n-pruebas`) y exigía que `n8n-padre` fallara. Apareció en el primer ensayo real del paso de secretos. Ahora la prueba usa el mismo valor que la herramienta (`STAGING_N8N_BASE_URL`).
 - **Las plantillas de Auth traen el logo desde la app de producción** (`supabase/templates/email/auth-email-templates.mjs`). Es una imagen pública, y en pruebas los correos los arma el gancho, así que no se cambió.
 
@@ -1444,3 +1477,4 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.4 | 2026-12-11 | §9.7: evidencia del despliegue en producción (versiones vivas, 401 con la llave pública, latidos de los cinco cron), desde `main`. §12.1: la base de pruebas rehecha desde archivos LF con `db reset`, sus datos otra vez, y una segunda comparación sin deriva |
 | 2.5 | 2026-12-11 | Fase 2: clave de API de `n8n-padre` para pruebas, Turnstile con el host de pruebas (por la API) y SES con el mismo usuario SMTP (decisión del dueño). §16.5: el SQL de Vault rechaza el texto de ejemplo y reemplaza un valor que no sirve, después de que `cron_service_key` quedara guardada con ese texto |
 | 2.6 | 2026-12-11 | Fase 2: clave de OpenAI de pruebas, `EMAIL_ALLOWED_RECIPIENTS` (Simplia y los usuarios copiados), Faro, Vault comprobado y producción en Micro. §16: la preparación acepta `N8N_BASE_URL` = `n8n-padre`, y su prueba usa el valor real (§16.7) |
+| 2.7 | 2026-12-11 | Fase 3: secretos, funciones y Auth en pruebas; resultado de la sonda de los cron. §16: paso `api` (esquemas expuestos, sin `jwt_secret`) y espera antes de comprobar Auth. §9.8: `chatwoot-sync` y los latidos de pedidos no autorizados. Fase 4 en producción: revocar el secreto JWT antiguo (paso 8) |
