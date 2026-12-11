@@ -39,10 +39,11 @@ test("las activaciones nuevas eliminan el webhook directo y habilitan durable", 
     }
 });
 
-test("el worker exige service_role del proyecto y no un JWT cualquiera", async () => {
+test("el worker exige la llave de servicio comprobada, no un JWT que solo diga service_role", async () => {
     const worker = await read("supabase/functions/bot-delivery-worker/index.ts");
-    assert.match(worker, /claims\.role === "service_role"/);
-    assert.match(worker, /claims\.ref === projectRef \|\| issuer\.includes\(projectRef\)/);
+    // Fase 4 (2026-12-11): la llave exacta del entorno (también la sb_secret_… nueva) o una que Auth confirma.
+    assert.match(worker, /\(await verifyServiceCaller\(req\)\)\.trusted/);
+    assert.doesNotMatch(worker, /claims\.role|decodeJwtPayload|readJwtRole/);
 });
 
 test("citas y reuniones ignoran el webhook directo cuando el negocio ya usa la cola", async () => {

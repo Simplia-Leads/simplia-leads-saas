@@ -24,6 +24,7 @@ import { auditedAction } from "../_shared/organization-action-log.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveIncludedLeads, resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey, supabasePublicKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -168,8 +169,8 @@ const publicOrigin = (_req?: Request) => resolveAppBaseUrl();
 
 const serviceClient = (): SupabaseClient => {
     const url = Deno.env.get("SUPABASE_URL");
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !key) throw new Error("SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY son obligatorios.");
+    const key = supabaseServiceKey();
+    if (!url || !key) throw new Error("SUPABASE_URL y la llave de servicio son obligatorios.");
     return createClient(url, key, { auth: { persistSession: false } });
 };
 
@@ -2719,7 +2720,7 @@ const requireOrganizationMember = async (supabase: SupabaseClient, req: Request)
 
 const authenticatedClient = (req: Request): SupabaseClient => {
     const url = cleanText(Deno.env.get("SUPABASE_URL"));
-    const anonKey = cleanText(Deno.env.get("SUPABASE_ANON_KEY"));
+    const anonKey = supabasePublicKey();
     const authorization = cleanText(req.headers.get("authorization"));
     if (!url || !anonKey || !authorization) {
         throw Object.assign(new Error("No se pudo resolver la sesión autenticada."), { status: 401 });

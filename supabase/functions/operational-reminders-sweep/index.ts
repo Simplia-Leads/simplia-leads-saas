@@ -28,6 +28,8 @@ import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_s
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -214,10 +216,18 @@ async function sweepStuckPaymentReviews(
 
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+    // Solo el cron, con la llave de servicio. Hasta 2026-12-11 no se comprobaba nada aquí: el portón
+    // verify_jwt dejaba pasar cualquier JWT, también la llave pública del navegador.
+    if (!(await verifyServiceCaller(req)).trusted) {
+        return new Response(JSON.stringify({ ok: false, error: "No autorizado." }), {
+            status: 401,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+    }
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
@@ -266,7 +276,7 @@ serve(async (req) => {
     } catch (error) {
         try {
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+            const serviceRoleKey = supabaseServiceKey();
             if (supabaseUrl && serviceRoleKey) {
                 await recordCronHeartbeat(
                     createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } }),

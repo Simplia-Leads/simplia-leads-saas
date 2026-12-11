@@ -61,7 +61,7 @@ Reutiliza el motor maker/checker de la Fase C (`_shared/approvals.ts`) tal cual,
 
 ## 5. Envío programado
 
-`request_campaign_send` acepta un `scheduledAt` opcional. Si la campaña NO es masiva y `scheduledAt` es futuro, queda `status: 'scheduled'`. Un barrido de `pg_cron` (`marketing-campaign-sender`, cada 5 min, migración `20260828160000`) invoca `marketing-api` con `action: "sweep_scheduled_campaigns"`, autenticado con la llave de servicio de Vault (`chatwoot_sync_jwt`), la misma de los demás cron. Como `marketing-api` corre con `verify_jwt = false`, la llave se comprueba en el código con `verifyServiceCaller` (`_shared/service-caller.ts`): tiene que ser la llave exacta del entorno o una que Supabase Auth confirme como administrador. Un JWT que solo diga `service_role` no basta ([seguridad](../operacion/ENTORNO_DE_PRUEBAS.md) §9).
+`request_campaign_send` acepta un `scheduledAt` opcional. Si la campaña NO es masiva y `scheduledAt` es futuro, queda `status: 'scheduled'`. Un barrido de `pg_cron` (`marketing-campaign-sender`, cada 5 min, migración `20260828160000`) invoca `marketing-api` con `action: "sweep_scheduled_campaigns"`, autenticado con la llave de servicio de Vault, la misma de los demás cron (`public.cron_service_headers()`: `cron_service_key` o, sin ella, `chatwoot_sync_jwt`). Como `marketing-api` corre con `verify_jwt = false`, la llave se comprueba en el código con `verifyServiceCaller` (`_shared/service-caller.ts`): tiene que ser la llave exacta del entorno o una que Supabase Auth confirme como administrador. Un JWT que solo diga `service_role` no basta ([seguridad](../operacion/ENTORNO_DE_PRUEBAS.md) §9).
 
 ## 6. Proveedor de email
 

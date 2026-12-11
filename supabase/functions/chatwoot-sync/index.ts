@@ -16,9 +16,10 @@ import type { Database } from "../_shared/database.types.ts";
 import { toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { dualUpsertCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { n8nBotWebhookBaseUrls } from "../_shared/n8n-bot-webhook.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -40,15 +41,16 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 const resolveAuthorizedOrganizationFilter = async (
     req: Request,
     supabase: ReturnType<typeof createClient<Database>>,
-    serviceRoleKey: string,
     requestedOrganizationId?: string,
 ) => {
-    const authorization = req.headers.get("authorization");
-    if (!authorization) throw new Error("Authorization header is required.");
-
-    if (isServiceRoleRequest(authorization, serviceRoleKey)) {
+    // Primero la llave de servicio (cron u otra función): una llave nueva llega solo en `apikey`, sin
+    // `Authorization`. Después, el usuario con su sesión, que verifica Supabase Auth.
+    if ((await verifyServiceCaller(req)).trusted) {
         return requestedOrganizationId;
     }
+
+    const authorization = req.headers.get("authorization");
+    if (!authorization) throw new Error("Authorization header is required.");
 
     const jwt = authorization.replace(/^Bearer\s+/i, "").trim();
     const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
@@ -1115,7 +1117,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         const fallbackChatwootBase = Deno.env.get("VITE_CHATWOOT_BASE_URL")
             ?? Deno.env.get("CHATWOOT_BASE_URL")
             ?? "https://app.chatwoot.com";
@@ -1137,7 +1139,6 @@ serve(async (req) => {
         const organizationIdFilter = await resolveAuthorizedOrganizationFilter(
             req,
             supabase,
-            serviceRoleKey,
             requestedOrganizationId,
         );
 
@@ -1304,7 +1305,7 @@ serve(async (req) => {
     } catch (error) {
         try {
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+            const serviceRoleKey = supabaseServiceKey();
             // undefined (nunca se resolvió, ej. faltan env vars) se trata como el
             // cron diario por ser la señal más conservadora; null (invocación
             // manual confirmada) deliberadamente no escribe heartbeat.

@@ -17,6 +17,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { verifyCampaignUnsubscribeToken } from "../_shared/campaign-unsubscribe.ts";
 import { maskEmailAddress } from "../_shared/email-address.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -43,7 +44,7 @@ serve(async (req) => {
     try {
         const secret = cleanText(Deno.env.get("CAMPAIGN_UNSUBSCRIBE_SECRET"));
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!secret || !supabaseUrl || !serviceRoleKey) return json({ ok: false, error: "La baja no está disponible en este momento." }, 503);
 
         let token = queryToken;

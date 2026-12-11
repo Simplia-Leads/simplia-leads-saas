@@ -6,6 +6,7 @@ import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -271,7 +272,7 @@ serve(async (req) => {
     if (req.method !== "POST") return jsonResponse({ ok: false, error: "Método no permitido." }, 405);
 
     const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
-    const serviceRoleKey = cleanText(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+    const serviceRoleKey = supabaseServiceKey();
     if (!supabaseUrl || !serviceRoleKey) {
         return jsonResponse({ ok: false, error: "Falta configuración de Supabase." }, 500);
     }

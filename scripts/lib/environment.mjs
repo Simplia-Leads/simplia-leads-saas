@@ -68,6 +68,17 @@ const LABELS = { [PRODUCTION]: "producción", [STAGING]: "pruebas" };
 const clean = (value) => (typeof value === "string" ? value.trim() : "");
 
 /**
+ * Encabezados para hablarle a Supabase con una llave a mano (copia de supabaseKeyHeaders en
+ * supabase/functions/_shared/supabase-keys.ts). Una llave nueva (`sb_publishable_…`, `sb_secret_…`) va solo
+ * en `apikey`: no es un JWT, y en `Authorization: Bearer` la plataforma la intenta leer como uno. La antigua
+ * (JWT) sigue yendo en los dos.
+ */
+export const supabaseKeyHeaders = (key) => {
+    const value = clean(key);
+    return value.startsWith("sb_") ? { apikey: value } : { apikey: value, Authorization: `Bearer ${value}` };
+};
+
+/**
  * El ref del proyecto de Supabase de una cadena de conexión de Postgres: la directa
  * (`db.<ref>.supabase.co`) o la del pooler (usuario `postgres.<ref>` en `*.pooler.supabase.com`).
  * `null` si no es de Supabase o no se puede leer.
@@ -148,7 +159,7 @@ const SECRET_HINTS = {
     },
     [STAGING]: {
         n8nApiKey: `N8N_API_KEY en ${STAGING_SECRETS_FILE}`,
-        serviceRoleKey: `SUPABASE_SERVICE_ROLE_KEY en ${STAGING_SECRETS_FILE}`,
+        serviceRoleKey: `SUPABASE_SERVICE_ROLE_KEY en ${STAGING_SECRETS_FILE} (la llave secreta sb_secret_… de pruebas)`,
         databaseUrl: `SUPABASE_DB_URL en ${STAGING_SECRETS_FILE} (Supabase de pruebas → Connect → Session pooler)`,
         managementToken: `SUPABASE_ACCESS_TOKEN en ${STAGING_SECRETS_FILE} (supabase.com → Account → Access Tokens)`,
     },
@@ -176,6 +187,7 @@ export const loadEnvironment = (name, { root = REPO_ROOT, processEnv = process.e
             supabaseHost: production.supabaseHost,
             supabaseRef: production.supabaseRef,
             supabaseMissing: "",
+            publicKey: clean(production.anonKey),
         };
         secrets = productionSecretSources(root, processEnv);
     } else {
@@ -195,6 +207,7 @@ export const loadEnvironment = (name, { root = REPO_ROOT, processEnv = process.e
             supabaseMissing: supabaseHost
                 ? ""
                 : `Falta VITE_SUPABASE_URL en ${STAGING_PUBLIC_ENV_FILE}: el proyecto de pruebas se llena en la Fase 3.`,
+            publicKey: clean(publicEnv.VITE_SUPABASE_ANON_KEY),
         };
         let local;
         const fromLocal = (key) => {
@@ -295,6 +308,11 @@ export const loadEnvironment = (name, { root = REPO_ROOT, processEnv = process.e
         n8nApiKey: () => secret("n8nApiKey"),
         hasN8nApiKey: () => hasSecret("n8nApiKey"),
         serviceRoleKey: () => secret("serviceRoleKey"),
+        /** La llave pública del navegador (VITE_SUPABASE_ANON_KEY, versionada): la `anon` o la `sb_publishable_…`. */
+        publicKey() {
+            if (!base.publicKey) throw new ScriptEnvironmentError(`Falta VITE_SUPABASE_ANON_KEY de ${LABELS[name]}.`);
+            return base.publicKey;
+        },
         /** Cadena de conexión de Postgres. Solo pruebas: en producción lanza, siempre. */
         databaseUrl() {
             if (name === PRODUCTION) throw new ScriptEnvironmentError(NO_PRODUCTION_DATABASE);

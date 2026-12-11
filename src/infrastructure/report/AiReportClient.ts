@@ -53,14 +53,15 @@ export const readableAiReportError = (body: AiReportDownloadResponse | null, fal
 
 export const invokeAiReportFunction = async (payload: AiReportFunctionPayload): Promise<AiReportDownloadResponse> => {
     const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token || config.supabase.anonKey;
+    const publicKey = config.supabase.anonKey;
+    // La llave pública nueva (sb_publishable_…) no es un JWT: va solo en apikey. Sin sesión, la antigua (anon)
+    // sigue yendo también en Authorization, como siempre.
+    const token = session?.access_token || (publicKey.startsWith("sb_") ? "" : publicKey);
+    const headers: Record<string, string> = { "Content-Type": "application/json", apikey: publicKey };
+    if (token) headers.Authorization = `Bearer ${token}`;
     const response = await fetch(`${config.supabase.url}/functions/v1/generate-ai-report`, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            apikey: config.supabase.anonKey,
-            Authorization: `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify(payload),
     });
     const text = await response.text();

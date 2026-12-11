@@ -6,7 +6,6 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const {
     classifyIncidentNotification,
-    hasExpectedServiceRoleClaims,
     nextMonitorFailureState,
     normalizeProviderStatus,
     parseBetterStackStatus,
@@ -181,36 +180,10 @@ test("RLS cierra datos internos y el cron exige el bearer de servicio exacto", (
         assert.match(migration, new RegExp(`alter table public\\.${table} enable row level security`, "i"));
         assert.match(migration, new RegExp(`revoke all on table public\\.${table} from anon, authenticated`, "i"));
     }
-    assert.match(edgeFunction, /hasExpectedServiceRoleClaims/);
+    // El cron entra con la llave de servicio comprobada (tests/features/serviceCallerAuth.test.mjs), no por claims.
+    assert.match(edgeFunction, /\(await verifyServiceCaller\(req\)\)\.trusted/);
+    assert.doesNotMatch(edgeFunction, /hasExpectedServiceRoleClaims/);
     assert.match(edgeFunction, /paragraphsHtml:/);
     assert.match(cronMigration, /provider_status_cron_jwt/);
     assert.match(edgeFunction, /allowedSelected\.has/);
-});
-
-test("el cron acepta solo claims service_role del proyecto esperado", () => {
-    const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    const header = encode({ alg: "HS256", typ: "JWT" });
-    const signature = "gateway-validates-signature";
-    const expectedIssuer = "https://imfgvtcqisknzuyzhsur.supabase.co/auth/v1";
-    const expectedProjectRef = "imfgvtcqisknzuyzhsur";
-    const serviceJwt = `${header}.${encode({ role: "service_role", iss: expectedIssuer })}.${signature}`;
-    const legacyServiceJwt = `${header}.${encode({
-        role: "service_role",
-        iss: "supabase",
-        ref: expectedProjectRef,
-    })}.${signature}`;
-    const userJwt = `${header}.${encode({ role: "authenticated", iss: expectedIssuer })}.${signature}`;
-    const foreignJwt = `${header}.${encode({ role: "service_role", iss: "https://otro.supabase.co/auth/v1" })}.${signature}`;
-    const foreignLegacyJwt = `${header}.${encode({
-        role: "service_role",
-        iss: "supabase",
-        ref: "otro",
-    })}.${signature}`;
-
-    assert.equal(hasExpectedServiceRoleClaims(serviceJwt, expectedIssuer, expectedProjectRef), true);
-    assert.equal(hasExpectedServiceRoleClaims(legacyServiceJwt, expectedIssuer, expectedProjectRef), true);
-    assert.equal(hasExpectedServiceRoleClaims(userJwt, expectedIssuer, expectedProjectRef), false);
-    assert.equal(hasExpectedServiceRoleClaims(foreignJwt, expectedIssuer, expectedProjectRef), false);
-    assert.equal(hasExpectedServiceRoleClaims(foreignLegacyJwt, expectedIssuer, expectedProjectRef), false);
-    assert.equal(hasExpectedServiceRoleClaims("not-a-jwt", expectedIssuer, expectedProjectRef), false);
 });

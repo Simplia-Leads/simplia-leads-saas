@@ -33,6 +33,7 @@ import {
 import { renderLeadSaleDocumentPdf } from "../_shared/pdf/leadSaleDocumentPdf.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { guardOutgoingEmail } from "../_shared/staging-email-guard.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1103,7 +1104,7 @@ serve(async (req) => {
         const action = cleanText(body.action);
 
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw httpError(500, "Faltan variables de entorno de Supabase.");
         const supabase = createServiceClient(supabaseUrl, serviceRoleKey);
 

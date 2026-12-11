@@ -23,8 +23,9 @@ import { detectUsedVariables, interpolateMarketingTemplate, type MarketingContac
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { hasEmailCredentials, probeEmailSenderIdentity } from "../_shared/ses-email.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
-/** Único action de pg_cron — autenticado por JWT de service_role real, nunca por sesión de usuario (ver más abajo). */
+/** Único action de pg_cron — autenticado con la llave de servicio comprobada (verifyServiceCaller), nunca por sesión de usuario (ver más abajo). */
 const CRON_ACTIONS = new Set(["sweep_scheduled_campaigns"]);
 
 // deno-lint-ignore no-explicit-any
@@ -360,7 +361,7 @@ Deno.serve(async (req) => {
                 return htmlResponse("<p>Enlace de baja inválido o vencido.</p>", { status: 400 });
             }
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+            const serviceRoleKey = supabaseServiceKey();
             const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
             const { data: contact } = await supabase.from("mkt_contacts").select("email").eq("id", contactId).maybeSingle();
             if (contact) {
@@ -410,7 +411,7 @@ Deno.serve(async (req) => {
             if (!mappedType || !providerMessageId) return jsonResponse({ ok: true, ignored: true });
 
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+            const serviceRoleKey = supabaseServiceKey();
             const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 
             const { data: message } = await supabase.from("mkt_campaign_messages").select("id, contact_id").eq("provider_message_id", providerMessageId).maybeSingle();
@@ -442,7 +443,7 @@ Deno.serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Faltan variables de entorno de Supabase.");
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 

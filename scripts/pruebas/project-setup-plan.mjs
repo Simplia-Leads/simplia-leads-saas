@@ -92,6 +92,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     SUPABASE_URL: PLATFORM,
     SUPABASE_ANON_KEY: PLATFORM,
     SUPABASE_SERVICE_ROLE_KEY: PLATFORM,
+    SUPABASE_PUBLISHABLE_KEYS: PLATFORM,
     SUPABASE_SECRET_KEYS: PLATFORM,
 
     // --- Valen lo que trae el código ------------------------------------------------------------------------
@@ -307,16 +308,45 @@ export const describeAuthValue = (key, value) => {
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * Con qué verify_jwt se despliega cada función del repo: lo que se pida a mano, si no lo vivo de producción,
- * si no lo vivo de pruebas (una función que aún no sube). Sin ninguno, es un problema: se decide a mano.
+ * Las funciones que llaman los cron (supabase/migrations/20261211120000_cron_service_key.sql). Autorizan al cron en
+ * su código con verifyServiceCaller (_shared/service-caller.ts) y corren con verify_jwt = false: la llave secreta
+ * nueva (`sb_secret_…`) no es un JWT y el portón verify_jwt la rechazaría. Fuente única para el despliegue, la sonda
+ * (scripts/ops/probe-service-caller-auth.mjs) y tests/features/serviceCallerAuth.test.mjs.
  */
-export const functionDeployPlan = ({ localSlugs, productionFunctions, stagingFunctions = [], overrides = {} }) => {
+export const SERVICE_CALLER_FUNCTIONS = Object.freeze([
+    "archive-onboarding-live-data",
+    "bot-delivery-worker",
+    "campaign-dispatch-worker",
+    "chatwoot-sync",
+    "cleanup-expired-trials",
+    "cron-heartbeat-monitor",
+    "lead-file-maintenance-api",
+    "marketing-api",
+    "meta-capi-sweeper",
+    "operational-reminders-sweep",
+    "partners-api",
+    "payments-onboarding-api",
+    "provider-status-api",
+    "qualification-handoff-dispatcher",
+    "send-billing-reminders",
+    "send-scheduled-reports",
+    "support-api",
+]);
+
+/**
+ * Con qué verify_jwt se despliega cada función del repo: lo que se pida a mano; si no, apagado para las que llaman
+ * los cron (`serviceCallers`, Fase 4); si no, lo vivo de producción; si no, lo vivo de pruebas (una función que aún
+ * no sube). Sin ninguno, es un problema: se decide a mano.
+ */
+export const functionDeployPlan = ({ localSlugs, productionFunctions, stagingFunctions = [], overrides = {}, serviceCallers = [] }) => {
     const production = new Map(productionFunctions.map((fn) => [fn.slug, Boolean(fn.verify_jwt)]));
     const staging = new Map(stagingFunctions.map((fn) => [fn.slug, Boolean(fn.verify_jwt)]));
+    const callers = new Set(serviceCallers);
     const deploys = [];
     const problems = [];
     for (const slug of [...localSlugs].sort()) {
         if (Object.hasOwn(overrides, slug)) deploys.push({ slug, verifyJwt: overrides[slug], from: "a mano" });
+        else if (callers.has(slug)) deploys.push({ slug, verifyJwt: false, from: "cron con llave nueva" });
         else if (production.has(slug)) deploys.push({ slug, verifyJwt: production.get(slug), from: "producción" });
         else if (staging.has(slug)) deploys.push({ slug, verifyJwt: staging.get(slug), from: "pruebas" });
         else problems.push(`${slug}: ni producción ni pruebas la tienen. Decide con --verificar-jwt=${slug} o --sin-verificar-jwt=${slug}.`);
@@ -462,9 +492,9 @@ select
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * Lo que leen las migraciones de Vault y hay que cargar en pruebas. Las llaves son la `service_role` (JWT)
- * del proyecto de pruebas: los cron llaman a funciones con verify_jwt encendido, cuyo portón solo deja
- * pasar un JWT, y provider-status-api la compara byte a byte. Una `sb_secret_…` sirve recién con la Fase 4.
+ * Lo que leen las migraciones de Vault y hay que cargar en pruebas. Los cron entran con la llave secreta nueva
+ * (`sb_secret_…`) del proyecto de pruebas, que `public.cron_service_headers()` manda en `apikey` y cada función
+ * comprueba con verifyServiceCaller (migración 20261211120000, Fase 4). Pruebas no tiene llaves antiguas.
  */
 export const STAGING_VAULT_SECRETS = Object.freeze([
     Object.freeze({
@@ -473,21 +503,18 @@ export const STAGING_VAULT_SECRETS = Object.freeze([
         why: "a qué proyecto llaman los cron",
     }),
     Object.freeze({
-        name: "chatwoot_sync_jwt",
-        placeholder: "PEGA AQUÍ la llave service_role (JWT) del proyecto de PRUEBAS",
+        name: "cron_service_key",
+        placeholder: "PEGA AQUÍ la llave secreta (sb_secret_…) del proyecto de PRUEBAS",
         why: "con qué entran los cron a las funciones",
-    }),
-    Object.freeze({
-        name: "provider_status_cron_jwt",
-        placeholder: "PEGA AQUÍ la misma llave service_role (JWT) de PRUEBAS",
-        why: "con qué entra el cron del monitor de proveedores",
-        // El job de provider-status-chatwoot solo se agenda con este secreto ya cargado (§12).
+        // El job de provider-status-chatwoot solo se agenda con la llave ya cargada (§12).
         after: "select public.schedule_provider_status_cron();",
     }),
 ]);
 
 /** Nombres de Vault que leen las migraciones o las funciones y no carga nadie en pruebas, con el motivo. */
 export const VAULT_NOT_LOADED = Object.freeze({
+    chatwoot_sync_jwt: "llave antigua (JWT) de respaldo de los cron: la usa producción hasta cargar cron_service_key; pruebas no tiene llaves antiguas",
+    provider_status_cron_jwt: "llave antigua del monitor de proveedores, igual que la anterior",
     qualification_runtime_shared_secret: "lo genera su propia migración (20261011170000) en una base nueva",
     partner_network_supabase_url: "Partners está apagado en pruebas: sin ella, partners-api dice que falta y nunca toca la red de partners real",
     partner_network_supabase_service_role_key: "Partners está apagado en pruebas (igual que la anterior)",

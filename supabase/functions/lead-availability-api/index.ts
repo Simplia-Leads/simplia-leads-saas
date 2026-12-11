@@ -20,6 +20,7 @@ import { auditedAction } from "../_shared/organization-action-log.ts";
 import { sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { buildAvailabilityRequestEmail } from "../_shared/availability-request-email.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const serve = Deno.serve;
 
@@ -161,7 +162,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 

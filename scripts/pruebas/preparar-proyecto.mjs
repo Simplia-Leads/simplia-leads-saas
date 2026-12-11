@@ -47,6 +47,7 @@ import {
     hookSecretPlan,
     ProjectSetupError,
     productionOnlySecretNames,
+    SERVICE_CALLER_FUNCTIONS,
     STAGING_DATA_CHECK_SQL,
     STAGING_DATA_SQL,
     unclassifiedEnvNames,
@@ -265,6 +266,7 @@ export const main = async (argv = process.argv.slice(2), deps = {}) => {
             productionFunctions: await management.production.functions(),
             stagingFunctions,
             overrides: parseJwtOverrides(argv),
+            serviceCallers: SERVICE_CALLER_FUNCTIONS,
         });
         problems.push(...deployPlan.problems);
         log(`\n[funciones] ${deployPlan.deploys.length} a desplegar:`);

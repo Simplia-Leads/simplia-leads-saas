@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.0 · 2026-12-10.**
+**Versión 2.1 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -16,7 +16,8 @@
   - Punto 12 (qué sube a producción de esta fase): la exención de los 5 Chatwoot y el límite de capacidad de Pro, con «a producción».
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
-- **Fases 3 a 5:** pendientes. El proyecto de pruebas existe pero está **vacío**: sin migraciones, funciones ni negocios.
+- **Fase 4 (llaves nuevas de Supabase):** construida en la rama (decisión del dueño, 2026-12-11: primero en pruebas). Pruebas se arma con las llaves nuevas y apaga las antiguas al comprobarlo; producción cambia con «a producción».
+- **Fases 3 y 5:** pendientes. El proyecto de pruebas existe pero está **vacío**: sin migraciones, funciones ni negocios.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -25,7 +26,7 @@
 
 ---
 
-## 1. Decisiones del dueño (2026-12-08 a 2026-12-10)
+## 1. Decisiones del dueño (2026-12-08 a 2026-12-11)
 
 - **Producción se queda como está.** Solo los **arreglos urgentes** van directo a producción: una falla que afecta a un cliente real, con `npm run check` en verde. Todo lo demás pasa primero por pruebas.
 - **Negocios que se mudan a pruebas:** todos los de «Empresas → Suscripciones → Clientes» menos Test 3 Leads SaaS, Prodeseg y Metrovalores. Son **Prodeseg Test, Test 100, Test 4 y testpayhone**.
@@ -43,6 +44,7 @@
 
   Por qué esto alcanza y qué no aísla: §14.2.
 - **Supabase:** un segundo proyecto en la misma organización, que pasa a plan Pro.
+- **Llaves nuevas de Supabase, primero en pruebas** (2026-12-11). El código ya las usa en la rama. Pruebas se arma con ellas y apaga las antiguas desde el principio; producción cambia con «a producción», antes de que Supabase retire las antiguas (Fase 4).
 
 ---
 
@@ -207,7 +209,7 @@ Verificado en el repo y en producción, solo en lectura, el 2026-12-08 y el 2026
    - en las funciones: `APP_BASE_URL`/`APP_PUBLIC_URL` (dos nombres para lo mismo), `N8N_BASE_URL`, `EMAIL_ASSET_BASE_URL` y `BILLING_REPLY_DOMAIN`. Resuelto en la rama, §11;
    - en los scripts: unos 100 apuntan a producción;
    - `wrangler.jsonc` tenía un solo Worker. Resuelto en la rama, §13.
-6. **Llaves de Supabase:** los proyectos nuevos nacen sin las llaves antiguas (`anon`/`service_role` JWT), de las que hoy dependen los cron, el navegador y las funciones. Ver la Fase 4.
+6. **Llaves de Supabase:** Supabase retira las llaves antiguas (`anon`/`service_role` JWT) a inicios de 2027, y los cron, el navegador y las funciones dependían de ellas. Ver la Fase 4.
 7. **`chatwoot-sync` crea su webhook en Chatwoot una sola vez**, cuando `webhook_routed_at` está vacío. Retirar los webhooks de producción de test2 a test5 no se deshace solo.
 8. **Apagar un Chatwoot no borra nada:** la reconciliación solo corre con el inventario completo.
 
@@ -285,8 +287,8 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
      - Data API encendida y «Grant API access to new tables automatically» marcado, igual que producción: varias migraciones viejas cuentan con ese permiso, y las nuevas empiezan con `revoke all` (§12);
      - «Enable RLS on new tables automatically» sin marcar: las migraciones activan la RLS tabla por tabla, como en producción;
      - tipo «Postgres», no OrioleDB;
-     - **nació con las «Legacy API keys»** (`anon` y `service_role` JWT), así que la Fase 4 no tiene que ir antes de la Fase 3;
-     - la contraseña de la base está en `INFRA_CREDENTIALS.md`, sección «Supabase — proyecto de PRUEBAS». La conexión (session pooler `aws-1-us-east-2.pooler.supabase.com:5432`, usuario `postgres.fhbprhcqynsqfafceuxk`), la `service_role` y el token de la cuenta están en `.env.pruebas.local`, y la URL y la `anon` en `.env.staging`. Se comprobó que los scripts los aceptan y que la base responde;
+     - **nació con los dos tipos de llave:** las antiguas («Legacy API keys», `anon` y `service_role` JWT) y las nuevas (`sb_publishable_…`, `sb_secret_…`). Por decisión del dueño (2026-12-11) se arma con las nuevas y las antiguas se apagan al comprobarlo (Fase 4);
+     - la contraseña de la base está en `INFRA_CREDENTIALS.md`, sección «Supabase — proyecto de PRUEBAS». La conexión (session pooler `aws-1-us-east-2.pooler.supabase.com:5432`, usuario `postgres.fhbprhcqynsqfafceuxk`), la llave de servicio y el token de la cuenta están en `.env.pruebas.local`, y la URL y la llave publicable (`sb_publishable_…`) en `.env.staging`. En `.env.pruebas.local`, `SUPABASE_SERVICE_ROLE_KEY` pasa a la `sb_secret_…` en la Fase 3. Se comprobó que los scripts los aceptan y que la base responde;
    - subir **producción de Nano a Micro** en un horario tranquilo.
 2. **Vultr y `n8n-padre`:**
    - medir la memoria usada del servidor;
@@ -299,17 +301,21 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - Para probar Cobros en el chat en pruebas, el negocio de pruebas carga en su Vault el token de esa app «Api» u otra nueva. Esos links no usan dominio ni respuesta.
 7. **Turnstile y Grafana Faro:** agregar `pruebas.simplialeads.com` al widget de Turnstile y `https://pruebas.simplialeads.com` a los orígenes permitidos de Faro. Sin ellos, el registro y la telemetría de pruebas fallan en silencio (§13.5).
 8. **`.env.pruebas.local`:** copiarlo de `.env.pruebas.example` y llenarlo:
-   - la segunda clave de API de `n8n-padre` (punto 2) y la `service_role` de pruebas (§14.1);
+   - la segunda clave de API de `n8n-padre` (punto 2). La llave secreta de pruebas (`sb_secret_…`, §14.1) ya está: se leyó de la Management API el 2026-12-11, sin imprimirla, y abre el proyecto (200 en Auth admin; la publicable da 401);
    - la conexión de Postgres de pruebas, `SUPABASE_DB_URL` (§15.4);
    - un token de la cuenta de Supabase, `SUPABASE_ACCESS_TOKEN` (§16.3);
    - los secretos de las funciones: OpenAI, el usuario SMTP, Turnstile, los correos permitidos y, si se van a probar, PayPhone y el código de prueba de Meta (§16.1).
-9. **Vault de pruebas:** correr el SQL que imprime `preparar-proyecto.mjs`, con la llave `service_role` (JWT) pegada donde lo indica (§16.5).
+9. **Vault de pruebas:** correr el SQL que imprime `preparar-proyecto.mjs`, con la llave secreta de pruebas (`sb_secret_…`) pegada donde lo indica (§16.5).
 10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
 11. **`n8n-padre`:** crear las 3 credenciales de pruebas con los nombres de §14.2 (Postgres de pruebas por el pooler, Supabase de pruebas y el secreto de cobros de pruebas) y pasar sus ids para el mapa `n8n/environments/pruebas.json`. Redis, Gmail y WhatsApp no se crean: son las de producción.
 
 ### Fase 3 — Levantar pruebas y mudar los 4 negocios (pendiente)
 
-1. ~~Hacer la Fase 4 antes~~: no hace falta, porque el proyecto nació con las llaves antiguas (Fase 2, punto 1).
+1. **La Fase 4 va primero** (decisión del dueño, 2026-12-11), y su código ya está en la rama. Al preparar el proyecto:
+   - las 17 funciones de los cron se despliegan sin `verify_jwt`;
+   - el navegador usa la `sb_publishable_…`, y Vault y los scripts la `sb_secret_…`.
+
+   Las llaves antiguas de pruebas se apagan después del humo de la Fase 4.
 2. `db push` de todas las migraciones. Después, comparar esquemas con producción: toda diferencia es deriva y se corrige.
 3. Preparar el proyecto con `preparar-proyecto.mjs` (§16.3): primero el ensayo, después `--apply` desde la rama `staging`, que ya contiene `main` y la Fase 1. Las funciones que despliega son las de esa rama. El dueño corre el SQL de Vault que imprime. La app: llenar la URL y la llave pública del proyecto en `.env.staging` y publicar con `npm run deploy:staging` (§13).
 4. En `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas» (§14.2):
@@ -333,37 +339,90 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - un correo bloqueado;
    - las ejecuciones de los flujos de pruebas solo escriben en la base de pruebas, y ninguna ejecución de producción viene de un negocio de pruebas.
 
-### Fase 4 — Llaves nuevas de Supabase (pendiente; en producción antes de que Supabase retire las antiguas)
+### Fase 4 — Llaves nuevas de Supabase (construida en la rama; se comprueba en pruebas y sube con «a producción»)
+
+**Decisión del dueño (2026-12-11): hacerla ya, primero en pruebas.** Pruebas se arma con las llaves nuevas y apaga las antiguas. Producción cambia con «a producción», sin esperar al aviso con la fecha.
 
 **Qué dice Supabase** (revisado el 2026-12-11):
-- **Su guía** ([migrating-to-new-api-keys](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys)) dice que `anon` y `service_role` se retiran «a inicios de 2027», **sin fecha exacta**.
-- **Su anuncio** ([discusión 29260](https://github.com/orgs/supabase/discussions/29260), actualizado el 2025-06-17) decía «finales de 2026, por confirmar», con «tienes que migrar antes o tu app se romperá». También decía que los proyectos nuevos ya no las tendrían desde noviembre de 2025, y el de pruebas nació con ellas el 2026-12-11: el calendario se ha movido.
-- **Hasta que se desactivan, siguen funcionando.** Desactivarlas es un botón en Settings → API Keys, y **se puede revertir**.
+- **La fecha:** su guía ([migrating-to-new-api-keys](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys)) y su página de llaves ([api-keys](https://supabase.com/docs/guides/api/api-keys)) dicen lo mismo: «Supabase is deprecating the `anon` and `service_role` keys in early 2027». No dan fecha exacta de retiro.
+  - El anuncio viejo ([discusión 29260](https://github.com/orgs/supabase/discussions/29260), actualizado el 2025-06-17) decía «finales de 2026, por confirmar», y que los proyectos nuevos nacerían sin ellas desde noviembre de 2025. El de pruebas nació con ellas el 2026-12-11: el calendario se ha movido.
+- **Apagarlas:** siguen valiendo hasta que se apagan en Settings → API Keys, y eso **se puede revertir**. Ninguna de las dos páginas documenta un endpoint de la Management API para hacerlo: es un botón del panel.
 - **Las llaves nuevas no son JWT:**
-  - `sb_secret_…` actúa como `service_role` y se salta la RLS. Va **solo en el encabezado `apikey`**: en `Authorization: Bearer` se rechaza;
+  - `sb_secret_…` actúa como `service_role` y se salta la RLS;
   - `sb_publishable_…` tiene los mismos permisos que `anon`;
-  - el `verify_jwt` de la plataforma solo entiende JWT, así que una función llamada sin usuario debe pasar a `verify_jwt = false` y autorizar en su código.
-- **No cambia:** el inicio de sesión de los usuarios (sus sesiones siguen siendo JWT; pasar a llaves de firma asimétricas es otra migración, aparte y opcional) ni las conexiones por Postgres con contraseña (la credencial Postgres de n8n, la copia de negocios).
+  - las dos van **solo en el encabezado `apikey`**.
+- **Lo que dice de `Authorization: Bearer`:**
+  - «si también va en `Authorization: Bearer` (lo que hacen por defecto muchos clientes), la plataforma la intenta leer como JWT y responde `Invalid JWT`»;
+  - pero también: «por compatibilidad, el chequeo `verify_jwt` las acepta en cualquiera de los dos encabezados, aunque pasarlo no autentica a nadie».
 
-**Lo que se rompería hoy si se apagaran las antiguas** (inventario del 2026-12-11):
-- **El navegador:** `VITE_SUPABASE_ANON_KEY` de `.env.production` y `.env.staging` es la `anon` JWT.
-- **Los cron:** 21 migraciones mandan el secreto de Vault `chatwoot_sync_jwt` (la `service_role` JWT) en `Authorization: Bearer`.
-- **6 funciones** leen los claims del JWT (`isServiceRoleRequest`, `readJwtRole`, `hasExpectedServiceRoleClaims`). Una llave nueva no tiene claims. `verifyServiceCaller` ya acepta `SUPABASE_SECRET_KEYS` en `apikey` (Fase 0).
-- **Las funciones con `verify_jwt = true` que se llaman sin usuario** (cron, n8n, otras funciones).
-- **n8n:** la credencial «Supabase API» de citas y reuniones, y las llamadas HTTP que mandan la `service_role`.
-- **Scripts:** `.env.qa`, `.env.pruebas.local` y el respaldo de GitHub.
+  Por eso, una función que se llama con una llave (sin usuario) corre con `verify_jwt = false` y autoriza en su código.
+- **Webhooks de base de datos y `pg_net`:** una llave secreta en `Authorization: Bearer` se rechaza. Va en `apikey`.
+- **No cambia:**
+  - el inicio de sesión de los usuarios: sus sesiones siguen siendo JWT. Los dos proyectos **ya las firman con ES256** (Management API, `GET …/config/auth/signing-keys`, 2026-12-11: ES256 `in_use`, HS256 `previously_used`). Las funciones de usuario con `verify_jwt = true` funcionan cada día en producción, así que el gateway acepta ES256 y **las funciones de usuario no cambian**. La guía de llaves de firma advierte que rotarlas «puede romper» las funciones con `verify_jwt`, pero esa rotación ya ocurrió sin romper nada;
+  - las conexiones por Postgres con contraseña: la credencial Postgres de n8n y la copia de negocios.
 
-**Cómo se prueba:** el proyecto de pruebas tiene los dos tipos de llave. Ahí se migra todo, se apagan las antiguas y se comprueba que nada se rompe; como se puede revertir, es seguro. Después va a producción con «a producción», sin esperar al aviso con la fecha.
+**Sondeo en producción (2026-12-11, sin efectos):**
 
-**El plan:**
+| Llamada | Resultado |
+|---|---|
+| Una `sb_publishable_…` inventada en `Authorization: Bearer`, a una función con `verify_jwt = false` | 401 «Invalid API key», del gateway |
+| Una `sb_secret_…` inventada en `apikey`, a la misma función | 401 «Invalid API key» |
+| Una `sb_secret_…` inventada en `apikey`, a una función con `verify_jwt = true` | 401 «Invalid API key» |
+| Sin llave | llega a la función |
 
-- **Cron:** mandan una llave secreta (`sb_secret_…`) desde Vault. Toda función que llaman autoriza con `verifyServiceCaller` y corre con `verify_jwt = false`.
-  - Esto cierra la raíz: ninguna función autoriza por claim.
-  - Se borran `_shared/service-role-auth.ts` y el camino «confirmado por Auth» de `_shared/service-caller.ts`.
-- **Funciones de usuario:** verifican en código el JWT del usuario con las llaves públicas del proyecto.
-- **Navegador:** usa la llave «publishable».
-- **También:** las credenciales de n8n, `.env.qa` y el respaldo de GitHub.
-- **Orden:** primero en pruebas; después, con «a producción».
+El gateway valida toda llave `sb_…`, aunque la función tenga `verify_jwt = false`. Una válida pasa, y la función decide: `verifyServiceCaller` distingue la secreta de la publicable con `SUPABASE_SECRET_KEYS`.
+
+**Hallazgo de seguridad (producción, 2026-12-11).** Cuatro funciones de cron no comprobaban a quién atendían: `archive-onboarding-live-data`, `send-billing-reminders`, `operational-reminders-sweep` y `send-scheduled-reports`.
+- Solo las protegía `verify_jwt = true`, y la llave pública del navegador (`anon`, un JWT que viaja en el sitio) pasa ese chequeo.
+- Cualquiera podía dispararlas. Por ejemplo, `send-scheduled-reports` con `{"force": true}` reenvía los reportes programados de todos los negocios, con sus corridas de IA.
+- No se probó en vivo, porque mandaría correos reales.
+- La rama lo cierra con `verifyServiceCaller`. **Subirlo como arreglo urgente lo decide el dueño.**
+
+**Lo construido en la rama:**
+- **Llaves en las funciones:** `_shared/supabase-keys.ts`, con tres helpers:
+  - `supabaseServiceKey()`: la `sb_secret_…` de `SUPABASE_SECRET_KEYS` si existe, si no la `service_role` antigua;
+  - `supabasePublicKey()`: lo mismo con la publicable;
+  - `supabaseKeyHeaders(key)`: una `sb_…` solo en `apikey`, un JWT en los dos encabezados.
+
+  Las 37 funciones que usaban `SUPABASE_SERVICE_ROLE_KEY` (y `payments-onboarding-api`, la `anon`) leen ahora por ahí. Ninguna lee la variable directo (`supabaseKeys.test.mjs`).
+- **Las 17 funciones que llaman los cron** (`SERVICE_CALLER_FUNCTIONS`, en `scripts/pruebas/project-setup-plan.mjs`) autorizan con `verifyServiceCaller` y se despliegan con `verify_jwt = false`.
+  - En producción, 11 de ellas lo tienen encendido: `archive-onboarding-live-data`, `bot-delivery-worker`, `campaign-dispatch-worker`, `chatwoot-sync`, `cron-heartbeat-monitor`, `lead-file-maintenance-api`, `operational-reminders-sweep`, `provider-status-api`, `send-billing-reminders`, `send-scheduled-reports` y `support-api`.
+  - `preparar-proyecto.mjs` las despliega sin `verify_jwt` en pruebas, aunque producción aún lo tenga encendido.
+  - Nada en el camino del cron lee claims (§9.5).
+- **Llamadas de función a función:** `organization-integrations-api` llama a `chatwoot-sync` y a `cleanup-expired-trials` con `supabaseKeyHeaders`.
+- **Los cron:** migración `20261211120000_cron_service_key.sql`, con `public.cron_service_headers(legado)`. Según lo que tenga Vault `cron_service_key`, el cron manda:
+  - una `sb_…`: en `apikey`;
+  - un JWT: en `Authorization: Bearer`;
+  - nada: la llave antigua de siempre (`chatwoot_sync_jwt`, o `provider_status_cron_jwt` para el monitor de proveedores) en `Authorization: Bearer`. Es byte a byte lo que se mandaba antes, así que **en producción la migración no cambia nada hasta que el dueño carga `cron_service_key`**.
+
+  La migración reescribe solo el comando de los 19 jobs HTTP vivos, sin tocar horario ni encendido. `schedule_provider_status_cron()` acepta `cron_service_key` y usa el horario escalonado `1-59/5`. La función solo la ejecuta `postgres`.
+- **Navegador:** `.env.staging` lleva la `sb_publishable_…` de pruebas. La variable conserva el nombre `VITE_SUPABASE_ANON_KEY`. `AiReportClient.ts` ya no manda una llave `sb_…` en `Authorization`.
+- **Scripts:**
+  - `scripts/lib/environment.mjs` suma `supabaseKeyHeaders` y `publicKey()`, y `clonar-negocios.mjs` los usa;
+  - en `.env.pruebas.local`, `SUPABASE_SERVICE_ROLE_KEY` es la `sb_secret_…` de pruebas;
+  - la sonda (`scripts/ops/probe-service-caller-auth.mjs`) cubre las 17, suma la llave pública y acepta `--env=pruebas` (§9.6).
+- **Vault de pruebas:** solo `chatwoot_sync_project_url` y `cron_service_key` (§16.5).
+
+**Lo que falta, en pruebas (Fase 3), antes de apagar las antiguas allá.** Comprobarlo en vivo:
+- los cron con `cron_service_key`: latidos en `cron_job_heartbeats`;
+- la sonda con `--env=pruebas`: 401 con token inventado y con la publicable en las 17, y 200 en el ensayo;
+- el navegador con la publicable: inicio de sesión (con su sesión ES256 contra una función con `verify_jwt = true`, por ejemplo `chatwoot-proxy`), lecturas, Realtime y `functions.invoke` **sin sesión**. supabase-js manda la llave en `Authorization: Bearer` cuando no hay usuario, y la guía dice que eso puede dar `Invalid JWT`. Se mira, por ejemplo, la acción pública de `payments-onboarding-api` y el registro de la prueba gratuita;
+- la credencial «Supabase API» de n8n de pruebas con la `sb_secret_…`;
+- recién entonces, apagar las antiguas en Settings → API Keys de pruebas y repetir el humo.
+
+**Pendiente también:**
+- **El camino «confirmado por Auth» de `verifyServiceCaller`** se borra cuando producción ya use `cron_service_key`: hoy lo necesita, porque la llave antigua de Vault no es igual byte a byte a la del runtime (§9.2).
+- `.env.qa` y el respaldo de GitHub con la llave nueva de producción.
+
+**«A producción», en este orden:**
+1. **Desplegar las funciones de la rama.** Las 11 de arriba van con `--no-verify-jwt`, y la lista viva pasa de 18 a 29 apagadas. Los cron siguen entrando con la llave antigua, que ahora confirma `verifyServiceCaller`.
+2. **`db push`.** Los cron pasan a `cron_service_headers()` y mandan exactamente lo mismo que antes.
+3. **Sonda** (`node scripts/ops/probe-service-caller-auth.mjs`): 401 en las 17 con token inventado y con la `anon`, y 200 en el ensayo.
+4. **El dueño carga Vault `cron_service_key`** con la `sb_secret_…` de producción. Después, comprobar los latidos de los cron en 30 minutos.
+5. **Navegador:** `.env.production` pasa a la `sb_publishable_…` de producción, y se publica.
+6. **El resto de llaves:** la credencial «Supabase API» de n8n de producción, `.env.qa` y el respaldo de GitHub.
+7. **Apagar las antiguas en producción,** que es reversible, y vigilar.
+8. **Borrar el respaldo:** el camino «confirmado por Auth» y la llave antigua de `cron_service_headers()`.
 
 ### Fase 5 — El gran cambio, en pruebas (pendiente)
 
@@ -412,7 +471,7 @@ Entra como servicio solo quien trae una llave de servicio **comprobada**. Hay do
 1. **La llave exacta del entorno de la función:** `SUPABASE_SERVICE_ROLE_KEY` o una de `SUPABASE_SECRET_KEYS`, en `Authorization: Bearer` o en `apikey`. La comparación es en tiempo constante. Es lo que manda otra función con supabase-js, por ejemplo `/admin → borrar prueba`.
 2. **Un JWT que dice ser `service_role` de este proyecto y que Supabase Auth acepta como administrador.**
    - Se comprueba con `GET /auth/v1/admin/users?per_page=1`, que solo responde 200 con firma válida.
-   - Es el camino de los cron, que mandan el secreto de Vault `chatwoot_sync_jwt`.
+   - Es el camino de los cron mientras manden la llave antigua de Vault (`chatwoot_sync_jwt`). Con la Fase 4 mandan `cron_service_key` (la `sb_secret_…`), que entra por el camino 1, y este camino se borra cuando producción también cambie.
    - Un acierto se recuerda 10 minutos por aislado. Si Auth no responde, se rechaza.
 
 Además:
@@ -450,18 +509,17 @@ Además:
   - `payments-onboarding-api`, `marketing-api` y `partners-api` tienen acciones públicas;
   - `qualification-handoff-dispatcher` recibe a n8n con su propio secreto.
 
-### 9.5 Lo que queda, con la verificación encendida y sin exposición hoy
+### 9.5 Quién lee claims sin verificar la firma
 
-Nueve funciones leen claims de un JWT sin verificar su firma. Hoy es seguro, porque corren con `verify_jwt = true` y el gateway la verifica antes:
+Hasta la Fase 4, nueve funciones leían claims de un JWT sin verificar su firma. Eran seguras solo porque corrían con `verify_jwt = true`, y el gateway verificaba la firma antes. En la rama ya no queda ninguna en el camino del cron:
 
-- `chatwoot-sync`, `campaign-dispatch-worker`, `cron-heartbeat-monitor`, `lead-file-maintenance-api` y `support-api` usan `isServiceRoleRequest`;
-- `provider-status-api` y `bot-delivery-worker` tienen su propia comprobación;
-- `chatwoot-repair-conversations` lee `sub`;
-- `internal-admin-api` lee `aal`/`amr` para el step-up.
+- **Las siete que llaman los cron usan `verifyServiceCaller`:** `chatwoot-sync`, `campaign-dispatch-worker`, `cron-heartbeat-monitor`, `lead-file-maintenance-api`, `support-api`, `provider-status-api` y `bot-delivery-worker`.
+- **Se borraron** `_shared/service-role-auth.ts` (`isServiceRoleRequest`, `readJwtRole`), `hasExpectedServiceRoleClaims` (`provider-status-api/providerStatusModel.ts`) y la comprobación propia de `bot-delivery-worker`.
+- **Quedan dos funciones de usuario,** con `verify_jwt = true`:
+  - `chatwoot-repair-conversations` lee `sub`;
+  - `internal-admin-api` lee `aal`/`amr` para el step-up.
 
-**Reglas:**
-- **Ninguna de ellas puede redesplegarse con `--no-verify-jwt`** sin pasar antes a `verifyServiceCaller` o a `auth.getUser`. La prueba lo recuerda con su lista fechada.
-- El arreglo de raíz, que ninguna autorice por claim, llega con la Fase 4.
+**Regla:** ninguna de esas dos puede redesplegarse con `--no-verify-jwt` sin pasar antes a `auth.getUser`. `serviceCallerAuth.test.mjs` lo recuerda con su lista fechada.
 
 ### 9.6 Despliegue y rotación de la llave
 
@@ -476,7 +534,11 @@ Nueve funciones leen claims de un JWT sin verificar su firma. Hoy es seguro, por
   | `partners-api` | 23 |
   | `payments-onboarding-api` | 107 |
 
-- **Comprobado después** con `node scripts/ops/probe-service-caller-auth.mjs`, que se vuelve a correr después de redesplegar cualquiera de las seis. Lee la llave de `.env.qa`, solo imprime códigos HTTP y sale con 1 si algo no es lo esperado. La prueba exige que cubra las seis funciones:
+- **Comprobado después** con `node scripts/ops/probe-service-caller-auth.mjs`. Solo imprime códigos HTTP y sale con 1 si algo no es lo esperado. Desde la Fase 4 se vuelve a correr después de redesplegar cualquiera de las 17 funciones de los cron. La prueba exige que las cubra todas (eran seis en la Fase 0), y la sonda:
+  - suma la llave pública del navegador, que debe recibir 401;
+  - con `--env=pruebas`, mide el proyecto de pruebas.
+
+  Lo medido en la Fase 0:
   - **Token inventado** (los claims de la llave del cron con otra firma): **401 en las seis**.
   - **La llave del cron**, en un ensayo de `meta-capi-sweeper` (`dryRun`), recibe 200. Entra por la confirmación de Auth, el mismo camino que usan los cron.
   - **Latidos después del despliegue:** `qualification-handoff-notifications` (06:44 y 06:50), `cleanup-expired-trials` (06:49), `marketing-campaign-sender` (06:50) y `meta-capi-sweeper` (06:58). Cada función anota el latido solo después de pasar la comprobación, así que un latido nuevo prueba que el cron entró.
@@ -484,7 +546,9 @@ Nueve funciones leen claims de un JWT sin verificar su firma. Hoy es seguro, por
     - `billing-generate-invoices`: confirmado el 2026-12-10 a las 05:29 UTC.
     - `partner-rewards-third-period-scan`: su última corrida (2026-12-09 06:30 UTC) fue antes del despliegue; se confirma con la del 2026-12-10 a las 06:30 UTC.
   - **Revisión del 2026-12-10 (05:46 UTC):** los seis latidos con 0 fallas seguidas, y la última falla de cualquiera es de septiembre.
-- **Si se rota la llave de servicio legacy,** hay que actualizar en Vault `chatwoot_sync_jwt` y `provider_status_cron_jwt`, o los cron dejan de entrar. Eso lo hace el dueño.
+- **Si se rota la llave de servicio, se actualiza Vault, o los cron dejan de entrar.** Eso lo hace el dueño. Qué secreto depende de la llave:
+  - con la Fase 4 en el proyecto, `cron_service_key` (la `sb_secret_…`);
+  - antes, `chatwoot_sync_jwt` y `provider_status_cron_jwt` (la `service_role` antigua).
 
 ---
 
@@ -720,8 +784,7 @@ El proyecto de pruebas se arma aplicando todas las migraciones sobre una base va
 
 **En pruebas, Vault** (lo imprime `preparar-proyecto.mjs`, §16.5; lo corre el dueño):
 - `chatwoot_sync_project_url` con la URL del proyecto de pruebas;
-- `chatwoot_sync_jwt` con su llave `service_role` (JWT);
-- `provider_status_cron_jwt` con la misma llave, seguido de `select public.schedule_provider_status_cron();`.
+- `cron_service_key` con su llave secreta (`sb_secret_…`, Fase 4), seguido de `select public.schedule_provider_status_cron();`.
 
 Pueden crearse antes o después del primer `db push`: los cron los leen en cada corrida.
 
@@ -828,8 +891,10 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 - **El token de la Management API (`managementToken()`, `SUPABASE_ACCESS_TOKEN`) y los secretos de las funciones (`stagingLocalValue()`) existen solo en pruebas** y salen solo de `.env.pruebas.local`. Los usa la preparación del proyecto (§16). En producción, los dos dan error.
 - **`.env.pruebas.local` está en `.gitignore`. Lo llena el dueño** a partir de `.env.pruebas.example`, que se versiona vacío. El script se niega en tres casos:
   - una llave es igual a la de producción;
-  - la `service_role` es de producción;
-  - la `service_role` es de otro proyecto que el de `.env.staging`.
+  - la llave de servicio es de producción;
+  - la llave de servicio es de otro proyecto que el de `.env.staging`.
+
+  Las dos últimas solo se pueden comprobar con una llave antigua (JWT), que trae el ref del proyecto. Desde la Fase 4, la de pruebas es la `sb_secret_…`, que no lo trae; para ella vale la primera.
 - **Las direcciones de producción de los scripts son las mismas que las de las funciones** (`_shared/environment.ts`); la prueba las compara.
 - **Ningún script nuevo trae fija una dirección de producción.** Los 137 que ya la traían están en `tests/features/scriptsEnvironment.baseline.json`, y esa lista solo se achica: al adoptar el entorno en uno, sale de la lista.
 - **Los 39 scripts fechados** (cambios de una sola vez de octubre a diciembre) llevan en la primera línea «SOLO PRODUCCIÓN, NO REUTILIZAR».
@@ -1180,11 +1245,13 @@ La herramienta imprime, solo con lo que falta:
 | Nombre | Valor | Para qué |
 |---|---|---|
 | `chatwoot_sync_project_url` | la URL del proyecto de pruebas (ya puesta) | a qué proyecto llaman los cron |
-| `chatwoot_sync_jwt` | **la llave `service_role` (JWT) de pruebas**, se pega a mano | con qué entran los cron a las funciones |
-| `provider_status_cron_jwt` | la misma llave | el monitor de proveedores; después se corre `select public.schedule_provider_status_cron();`, que el SQL ya trae |
+| `cron_service_key` | **la llave secreta (`sb_secret_…`) de pruebas**, se pega a mano | con qué entran los cron a las funciones. Después se corre `select public.schedule_provider_status_cron();`, que el SQL ya trae |
 
-- **Tiene que ser el JWT `service_role`, no una `sb_secret_…`:** los cron llaman a funciones con `verify_jwt` encendido, y su portón solo deja pasar un JWT; `provider-status-api` además la compara byte a byte. Si el proyecto nació sin llaves antiguas, esto espera la Fase 4.
-- **No se cargan:** `qualification_runtime_shared_secret` (lo genera su propia migración en una base nueva, y n8n lo lee de la base en cada turno con su credencial de Postgres: no se copia a ningún lado) y los dos `partner_network_*` (Partners está apagado en pruebas: `partners-api` dice que faltan y nunca toca la red real).
+- **Es la `sb_secret_…`, no la `service_role` JWT:** pruebas apaga las llaves antiguas (Fase 4). `public.cron_service_headers()` la manda en `apikey`, y las funciones que llaman los cron la comprueban con `verifyServiceCaller`.
+- **No se cargan:**
+  - `chatwoot_sync_jwt` y `provider_status_cron_jwt`: son la llave antigua de respaldo, que usa producción hasta cargar `cron_service_key`;
+  - `qualification_runtime_shared_secret`: lo genera su propia migración en una base nueva, y n8n lo lee de la base en cada turno con su credencial de Postgres, así que no se copia a ningún lado;
+  - los dos `partner_network_*`: Partners está apagado en pruebas, y `partners-api` dice que faltan y nunca toca la red real.
 
 ### 16.6 Guardas
 
@@ -1198,7 +1265,7 @@ La herramienta imprime, solo con lo que falta:
 - **El gancho:** el secreto generado se verifica con el verificador real de `auth-email-hook` (`_shared/standard-webhooks.ts`), y uno distinto se rechaza.
 - **Auth:** solo claves permitidas, ningún secreto de producción en el cambio, y nada apunta a producción.
 - **El despliegue:**
-  - el orden de precedencia de `verify_jwt`;
+  - el orden de precedencia de `verify_jwt`: a mano, después las funciones de los cron (`SERVICE_CALLER_FUNCTIONS`, siempre sin `verify_jwt`), producción y pruebas;
   - `--remote=` con el ref de pruebas, sin `--project-ref`;
   - nombres y ref validados antes de llegar a la shell.
 - **La Management API:** con un `fetch` falso, a producción solo GET.
@@ -1242,3 +1309,4 @@ La herramienta imprime, solo con lo que falta:
 | 1.8 | 2026-12-10 | §16: preparación del proyecto (Fase 1, punto 10), construida en la rama: secretos con cada variable clasificada, funciones con el `verify_jwt` vivo de producción, Auth sin secretos de producción y con el gancho de correo, datos propios de pruebas idempotentes y el SQL de Vault para el dueño. `.env.pruebas.example` suma el token de la Management API y los secretos de las funciones |
 | 1.9 | 2026-12-10 | Fase 1, punto 11: el resto de la documentación (capacidad de n8n §14.2, plan de pruebas de pagos, retención con Pro, `.env.example`). Punto 12: qué sube a producción de esta fase. El límite de capacidad de Pro pasa de los datos de §16 a la migración `20261210120000` |
 | 2.0 | 2026-12-10 | Decisión del dueño: **n8n compartido**. Los flujos de pruebas van en `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas», con « - Entorno Pruebas» en el nombre, sus rutas de webhook y sus credenciales de base de datos; Redis, Gmail y WhatsApp compartidos; los avisos de n8n de pruebas salen marcados por el nombre del flujo (§1, §2, §11, §14.2). La copia de negocios no trae la credencial de Google de producción y lleva la fila `n8n` a la ruta de pruebas (§15.2). Fase 2: segunda clave de API de `n8n-padre` en vez de `n8n-pruebas`, y los valores para crear el proyecto de Supabase a mano |
+| 2.1 | 2026-12-11 | Fase 4 (llaves nuevas de Supabase) construida en la rama, por decisión del dueño de hacerla primero en pruebas: llaves de las funciones por `_shared/supabase-keys.ts`, las 17 funciones de los cron con `verifyServiceCaller` y sin `verify_jwt`, cron con `public.cron_service_headers()` y Vault `cron_service_key`, navegador con la `sb_publishable_…` de pruebas, scripts y sonda. Hallazgo de seguridad: cuatro funciones de cron se abrían con la llave pública. Vault de pruebas y §9.5 al día |

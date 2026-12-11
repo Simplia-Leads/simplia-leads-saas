@@ -32,6 +32,7 @@ import { computePayloadHash, hasFreshStepUpAssurance, requireVerifiedStepUp } fr
 import { createApprovalRequest, decideApprovalRequest, isSoleActiveApprover, listApprovalRequests, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 /** Capacidades que break-glass puede conceder — jamás las que controlan quién tiene poder sobre el propio sistema. */
 const BREAK_GLASS_ELIGIBLE_CAPABILITIES: InternalCapability[] = [
@@ -703,7 +704,7 @@ Deno.serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Faltan variables de entorno de Supabase.");
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 

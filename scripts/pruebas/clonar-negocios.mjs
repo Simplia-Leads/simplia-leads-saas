@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import pg from "pg";
 
-import { loadEnvironment, PRODUCTION, resolveScriptEnvironment } from "../lib/environment.mjs";
+import { loadEnvironment, PRODUCTION, resolveScriptEnvironment, supabaseKeyHeaders } from "../lib/environment.mjs";
 import {
     existingKeys,
     existingOrganizations,
@@ -61,7 +61,7 @@ const encodeStoragePath = (value) => value.split("/").map(encodeURIComponent).jo
 export const createProductionReader = ({ baseUrl, key, fetchImpl = fetch }) => {
     const get = (pathAndQuery, headers = {}) => fetchImpl(`${baseUrl}${pathAndQuery}`, {
         method: "GET",
-        headers: { apikey: key, Authorization: `Bearer ${key}`, ...headers },
+        headers: { ...supabaseKeyHeaders(key), ...headers },
     });
     const fail = async (what, response) => {
         const body = (await response.text()).slice(0, 300);
@@ -114,7 +114,7 @@ export const createProductionReader = ({ baseUrl, key, fetchImpl = fetch }) => {
 const uploadToStaging = async ({ baseUrl, key, bucket, objectPath, file, fetchImpl = fetch }) => {
     const response = await fetchImpl(`${baseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeStoragePath(objectPath)}`, {
         method: "POST",
-        headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": file.contentType, "x-upsert": "true" },
+        headers: { ...supabaseKeyHeaders(key), "content-type": file.contentType, "x-upsert": "true" },
         body: file.body,
     });
     if (!response.ok) throw new Error(`HTTP ${response.status} ${(await response.text()).slice(0, 200)}`);

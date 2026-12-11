@@ -6,6 +6,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { buildOAuthCallbackUrl, verifyOAuthState } from "../_shared/oauth-state.ts";
 import { isOrganizationActivated, oauthReturnUrl } from "../_shared/oauth-return.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
@@ -23,7 +24,7 @@ serve(async (req) => {
         const appBaseUrl = resolveAppBaseUrl();
         const stateSecret = Deno.env.get("OAUTH_STATE_SECRET") ?? Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "";
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!stateSecret || !supabaseUrl || !serviceRoleKey) {
             return new Response("Missing backend configuration.", { status: 500 });
         }

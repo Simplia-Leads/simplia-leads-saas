@@ -8,6 +8,7 @@ import { HUMAN_QUEUE_LABEL, syncLeadAssignment } from "../_shared/lead-assignmen
 import { type ChatwootAccess, reconcileDuplicateOpenConversation } from "../_shared/conversation-dedup.ts";
 import { drainBotEventDeliveries } from "../_shared/bot-event-delivery.ts";
 import { incomingMessageInboxId, isChannelBotDisabled } from "../_shared/channel-bot.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -461,7 +462,7 @@ serve(async (req) => {
         const body = JSON.parse(rawBody || "{}");
 
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) {
             throw new Error("Missing Supabase environment variables.");
         }

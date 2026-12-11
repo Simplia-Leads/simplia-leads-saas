@@ -303,6 +303,18 @@ test("verify_jwt: a mano, si no producción, si no pruebas; sin ninguno es un pr
         functionDeployPlan({ localSlugs: ["a"], productionFunctions: [{ slug: "a", verify_jwt: true }], overrides: { z: false } }).problems[0],
         /z: no es una función del repo/,
     );
+    // Las que llaman los cron van sin verify_jwt aunque producción aún lo tenga encendido (Fase 4); a mano manda.
+    const callers = functionDeployPlan({
+        localSlugs: ["a", "b", "c"],
+        productionFunctions: [{ slug: "a", verify_jwt: true }, { slug: "b", verify_jwt: true }, { slug: "c", verify_jwt: true }],
+        overrides: { b: true },
+        serviceCallers: ["a", "b"],
+    });
+    assert.deepEqual(callers.deploys, [
+        { slug: "a", verifyJwt: false, from: "cron con llave nueva" },
+        { slug: "b", verifyJwt: true, from: "a mano" },
+        { slug: "c", verifyJwt: true, from: "producción" },
+    ]);
     assert.deepEqual(parseJwtOverrides(["--verificar-jwt=a,b", "--sin-verificar-jwt=c"]), { a: true, b: true, c: false });
     assert.throws(() => parseJwtOverrides(["--verificar-jwt=a", "--sin-verificar-jwt=a"]), /a la vez: a/);
 });
@@ -397,17 +409,17 @@ test("Vault: cada nombre que leen las migraciones o las funciones está cubierto
 });
 
 test("Vault: el SQL del dueño trae solo lo que falta, con la URL de pruebas y lo secreto por pegar", () => {
-    const sql = vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL, existingNames: new Set(["chatwoot_sync_jwt"]) });
+    const sql = vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL });
     assert.match(sql, /vault\.create_secret\('https:\/\/stagingfakeref000000\.supabase\.co', 'chatwoot_sync_project_url'/);
-    assert.match(sql, /vault\.create_secret\('<PEGA AQUÍ la misma llave service_role \(JWT\)[^']*>', 'provider_status_cron_jwt'/);
-    assert.doesNotMatch(sql, /'chatwoot_sync_jwt'/);
+    // Los cron de pruebas entran con la llave secreta nueva; las antiguas (JWT) no existen allá.
+    assert.match(sql, /vault\.create_secret\('<PEGA AQUÍ la llave secreta \(sb_secret_…\)[^']*>', 'cron_service_key'/);
+    assert.doesNotMatch(sql, /'chatwoot_sync_jwt'|'provider_status_cron_jwt'/);
     assert.ok(!sql.includes(PRODUCTION_REF));
-    // El job del monitor de proveedores se agenda después de cargar su secreto, y solo entonces.
+    // El job del monitor de proveedores se agenda después de cargar la llave, y solo entonces.
     assert.ok(sql.trimEnd().endsWith("select public.schedule_provider_status_cron();"));
-    assert.doesNotMatch(
-        vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL, existingNames: new Set(["provider_status_cron_jwt"]) }),
-        /schedule_provider_status_cron/,
-    );
+    const onlyUrlMissing = vaultSql({ supabaseRef: STAGING_REF, supabaseUrl: STAGING_SUPABASE_URL, existingNames: new Set(["cron_service_key"]) });
+    assert.match(onlyUrlMissing, /'chatwoot_sync_project_url'/);
+    assert.doesNotMatch(onlyUrlMissing, /schedule_provider_status_cron|'cron_service_key'/);
     assert.equal(vaultSql({
         supabaseRef: STAGING_REF,
         supabaseUrl: STAGING_SUPABASE_URL,
@@ -598,6 +610,7 @@ const runTool = async ({ local = REQUIRED_LOCAL, apply = false, argv = ["--sin-v
         production: {
             functions: async () => [
                 { slug: "auth-email-hook", verify_jwt: false },
+                { slug: "chatwoot-proxy", verify_jwt: true },
                 { slug: "chatwoot-sync", verify_jwt: true },
                 { slug: "cleanup-expired-trials", verify_jwt: false },
             ],
@@ -638,7 +651,7 @@ const runTool = async ({ local = REQUIRED_LOCAL, apply = false, argv = ["--sin-v
             management,
             runDeploy,
             connectDatabase: async () => pgliteClient(db),
-            localSlugs: ["auth-email-hook", "chatwoot-sync", "cleanup-expired-trials", "funcion-nueva"],
+            localSlugs: ["auth-email-hook", "chatwoot-proxy", "chatwoot-sync", "cleanup-expired-trials", "funcion-nueva"],
             chatwootBaseUrl: CONTEXT.chatwootBaseUrl,
             productionPattern: PRODUCTION_PATTERN,
         });
@@ -661,6 +674,8 @@ test("ensayo: lee y explica, pero no escribe nada (ni secretos, ni funciones, ni
     assert.match(run.output, /\[ENSAYO\]/);
     assert.match(run.output, /funcion-nueva — verify_jwt=false \(de a mano\)/);
     assert.match(run.output, /auth-email-hook — verify_jwt=false \(de producción\)/);
+    assert.match(run.output, /chatwoot-sync — verify_jwt=false \(de cron con llave nueva\)/);
+    assert.match(run.output, /chatwoot-proxy — verify_jwt=true \(de producción\)/);
     assert.match(run.output, /HEALTHCHECKS_PING_URL — healthchecks\.io vigila solo producción/);
     assert.doesNotMatch(run.output, /^\s+(SUPABASE_URL|OPENAI_API_KEY) — .*(código|apagado|no la leen)/m);
     assert.match(run.output, /no copiado .*external_google_enabled/);
@@ -698,10 +713,12 @@ test("--apply: secretos → funciones → gancho y Auth → datos, todo en prueb
         assert.ok(!args.join(" ").includes(PRODUCTION_REF));
     }
     assert.ok(run.deploys[1].includes("--no-verify-jwt") && run.deploys[1].includes("auth-email-hook"));
+    assert.ok(run.deploys[1].includes("chatwoot-sync"), "la llama un cron: va sin verify_jwt");
+    assert.ok(!run.deploys[0].includes("--no-verify-jwt") && run.deploys[0].includes("chatwoot-proxy"));
 
     assert.equal(run.state.environment, "staging");
     assert.equal(run.state.collection_dry_run, "true");
-    assert.match(run.output, /\[funciones\] comprobado en pruebas: 4 de 4/);
+    assert.match(run.output, /\[funciones\] comprobado en pruebas: 5 de 5/);
     assert.match(run.output, /\[auth\] aplicado y comprobado/);
     const generated = functionSecrets.filter((secret) => secret.source === "generated").map((secret) => secret.value);
     assertNoSecretPrinted(run.output, [

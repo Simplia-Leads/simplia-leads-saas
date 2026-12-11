@@ -17,6 +17,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { parseSesEventMessage, verifySnsEnvelope, type SesEventMessage } from "../_shared/aws-sns.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -117,7 +118,7 @@ serve(async (req) => {
         if (envelope.Type !== "Notification") return json({ ok: true, ignored: true });
 
         const supabaseUrl = cleanText(Deno.env.get("SUPABASE_URL"));
-        const serviceRoleKey = cleanText(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 

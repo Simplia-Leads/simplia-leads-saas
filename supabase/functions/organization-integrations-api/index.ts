@@ -75,6 +75,7 @@ import {
     computeTaxDocumentStatus,
 } from "../_shared/finance-metrics.ts";
 import { resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
+import { supabaseKeyHeaders, supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1317,8 +1318,7 @@ const syncAndStartTrial = async (
     const syncResponse = await fetch(`${supabaseUrl}/functions/v1/chatwoot-sync`, {
         method: "POST",
         headers: {
-            Authorization: `Bearer ${serviceRoleKey}`,
-            apikey: serviceRoleKey,
+            ...supabaseKeyHeaders(serviceRoleKey),
             "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -1924,7 +1924,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
@@ -3414,8 +3414,7 @@ serve(async (req) => {
             const cleanupResponse = await fetch(`${supabaseUrl}/functions/v1/cleanup-expired-trials`, {
                 method: "POST",
                 headers: {
-                    Authorization: `Bearer ${serviceRoleKey}`,
-                    apikey: serviceRoleKey,
+                    ...supabaseKeyHeaders(serviceRoleKey),
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({

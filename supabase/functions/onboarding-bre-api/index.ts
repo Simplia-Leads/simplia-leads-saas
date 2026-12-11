@@ -53,6 +53,7 @@ import { resolveAdminNotificationEmails } from "../_shared/admin-notification-em
 import { ACTING_FOR_HEADER, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
 import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 /**
  * Lineas de la plantilla de confirmacion para las capturas del arbol.
@@ -5797,7 +5798,7 @@ serve(async (req) => {
     try {
         assert(req.method === "POST", "Método no permitido.", 405);
         const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+        const serviceRoleKey = supabaseServiceKey();
         assert(supabaseUrl && serviceRoleKey, "Configuración de Supabase incompleta.", 500);
         const admin = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const bre = admin.schema("bre");

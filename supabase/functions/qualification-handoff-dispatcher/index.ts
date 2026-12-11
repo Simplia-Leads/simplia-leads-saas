@@ -16,6 +16,7 @@ import { assignLeadOnHandoff, resolveHandoffProduct } from "../_shared/lead-assi
 import { accountFailureFromNoticeDetail } from "../_shared/openai-account-failure.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import { isSilentTestContact, SILENT_TEST_STATUS } from "../_shared/silent-test-conversation.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const SILENT_TEST_NOTE = "Conversación de prueba silenciosa: no se avisó a nadie ni se asignó asesor.";
 
@@ -115,7 +116,7 @@ const sendWithFallback = async (
 serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
   const url = Deno.env.get("SUPABASE_URL") || "";
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const key = supabaseServiceKey();
   if (!url || !key) return json({ error: "No configurado." }, 503);
   const db = createClient(url, key, { auth: { persistSession: false } });
   let body: Record<string, unknown> = {};

@@ -7,6 +7,7 @@ import { attachN8nGoogleCalendarOAuthToken } from "../_shared/n8n.ts";
 import { n8nObjectName, resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, verifyGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 import { isOrganizationActivated, oauthReturnUrl } from "../_shared/oauth-return.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
@@ -23,7 +24,7 @@ serve(async (req) => {
         const appBaseUrl = resolveAppBaseUrl();
         const stateSecret = Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "";
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         const n8nApiKey = Deno.env.get("N8N_API_KEY") ?? "";
         if (!stateSecret || !supabaseUrl || !serviceRoleKey || !n8nApiKey) {
             return new Response("Missing backend configuration.", { status: 500 });
