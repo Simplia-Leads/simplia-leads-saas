@@ -333,7 +333,29 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - un correo bloqueado;
    - las ejecuciones de los flujos de pruebas solo escriben en la base de pruebas, y ninguna ejecución de producción viene de un negocio de pruebas.
 
-### Fase 4 — Llaves nuevas de Supabase (pendiente; obligatoria en producción antes de 2027)
+### Fase 4 — Llaves nuevas de Supabase (pendiente; en producción antes de que Supabase retire las antiguas)
+
+**Qué dice Supabase** (revisado el 2026-12-11):
+- **Su guía** ([migrating-to-new-api-keys](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys)) dice que `anon` y `service_role` se retiran «a inicios de 2027», **sin fecha exacta**.
+- **Su anuncio** ([discusión 29260](https://github.com/orgs/supabase/discussions/29260), actualizado el 2025-06-17) decía «finales de 2026, por confirmar», con «tienes que migrar antes o tu app se romperá». También decía que los proyectos nuevos ya no las tendrían desde noviembre de 2025, y el de pruebas nació con ellas el 2026-12-11: el calendario se ha movido.
+- **Hasta que se desactivan, siguen funcionando.** Desactivarlas es un botón en Settings → API Keys, y **se puede revertir**.
+- **Las llaves nuevas no son JWT:**
+  - `sb_secret_…` actúa como `service_role` y se salta la RLS. Va **solo en el encabezado `apikey`**: en `Authorization: Bearer` se rechaza;
+  - `sb_publishable_…` tiene los mismos permisos que `anon`;
+  - el `verify_jwt` de la plataforma solo entiende JWT, así que una función llamada sin usuario debe pasar a `verify_jwt = false` y autorizar en su código.
+- **No cambia:** el inicio de sesión de los usuarios (sus sesiones siguen siendo JWT; pasar a llaves de firma asimétricas es otra migración, aparte y opcional) ni las conexiones por Postgres con contraseña (la credencial Postgres de n8n, la copia de negocios).
+
+**Lo que se rompería hoy si se apagaran las antiguas** (inventario del 2026-12-11):
+- **El navegador:** `VITE_SUPABASE_ANON_KEY` de `.env.production` y `.env.staging` es la `anon` JWT.
+- **Los cron:** 21 migraciones mandan el secreto de Vault `chatwoot_sync_jwt` (la `service_role` JWT) en `Authorization: Bearer`.
+- **6 funciones** leen los claims del JWT (`isServiceRoleRequest`, `readJwtRole`, `hasExpectedServiceRoleClaims`). Una llave nueva no tiene claims. `verifyServiceCaller` ya acepta `SUPABASE_SECRET_KEYS` en `apikey` (Fase 0).
+- **Las funciones con `verify_jwt = true` que se llaman sin usuario** (cron, n8n, otras funciones).
+- **n8n:** la credencial «Supabase API» de citas y reuniones, y las llamadas HTTP que mandan la `service_role`.
+- **Scripts:** `.env.qa`, `.env.pruebas.local` y el respaldo de GitHub.
+
+**Cómo se prueba:** el proyecto de pruebas tiene los dos tipos de llave. Ahí se migra todo, se apagan las antiguas y se comprueba que nada se rompe; como se puede revertir, es seguro. Después va a producción con «a producción», sin esperar al aviso con la fecha.
+
+**El plan:**
 
 - **Cron:** mandan una llave secreta (`sb_secret_…`) desde Vault. Toda función que llaman autoriza con `verifyServiceCaller` y corre con `verify_jwt = false`.
   - Esto cierra la raíz: ninguna función autoriza por claim.
