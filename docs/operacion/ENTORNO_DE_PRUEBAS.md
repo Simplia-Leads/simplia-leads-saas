@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.10 · 2026-12-12.**
+**Versión 2.11 · 2026-12-12.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -350,6 +350,10 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - **Ensayo del 2026-12-11:** 4 negocios, 10 usuarios (5 miembros, 4 de Simplia y uno que exige `bre.section_answers.answered_by`) y 12 archivos de Storage. Encontró dos cosas, ya resueltas:
      - `service_role` no puede leer `cw.import_batches` ni `cw.import_batch_errors` en producción, y eso detenía la lectura. Se omiten (§15.2);
      - `cw.inboxes_v2.raw_payload` guardaba secretos de Chatwoot (token de WhatsApp Cloud, `hmac_token`, `secret`) que leía todo el equipo de cada negocio. Arreglado en la raíz, en pruebas y en producción (arreglo urgente del 2026-12-12, [`INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md`](INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md)), y la copia los quita (§15.2).
+   - **Primer `--apply`, el 2026-12-12: falló y no escribió nada.** Dos checkouts, de Test 4 y testpayhone, se hicieron antes de crear el negocio y tienen `organization_id` vacío. Leídos solo por negocio, no viajaban, `enforceIntegrity` dejaba en `null` el `checkout_intent_id` de sus pagos, y Postgres rechazó la fila por `payment_intents_single_origin_check`.
+     - El ensayo no lo vio: no escribía, y un `CHECK` solo se comprueba al escribir.
+     - Arreglado de dos formas: `checkout_intents` trae también los checkouts que apuntan las filas copiadas (§15.2), y el ensayo ahora escribe de verdad dentro de una transacción que deshace (§15.4).
+     - El ensayo nuevo pasó: 10 874 filas en 88 tablas, y pruebas siguió vacío.
 
    Antes, los correos de los usuarios copiados van a `EMAIL_ALLOWED_RECIPIENTS`, o no les llega el correo para poner contraseña. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
 6. **En producción**, los 4 negocios quedan desconectados:
@@ -924,6 +928,7 @@ La migración agrega esas columnas al espejo (sin llaves foráneas: el archivo s
 
 **Fin de línea.** Con `core.autocrlf=true`, un checkout nuevo en Windows sacaba las migraciones con CRLF, y `supabase db push` manda el archivo tal cual. Resultado en pruebas: `\r` en 214 de 214 funciones, en 18 comandos de cron y en 6 de los 10 textos legales sembrados. En producción hay `\r` en 12 funciones y 2 comandos de cron, por migraciones aplicadas desde una copia con CRLF.
 - **Arreglo de raíz:** `.gitattributes` fija `supabase/migrations/*.sql text eol=lf`. El contenido del repositorio ya era LF; solo cambian las copias de trabajo.
+- **`main` no tenía `.gitattributes` hasta el 2026-12-12.** Ese día, el arreglo urgente de las bandejas subió `20261211140000` desde un checkout de `main` con CRLF. No pasó nada: esa migración no tiene textos de varias líneas ni bloques `$$`, así que el `\r` quedó solo como espacio entre palabras del SQL. Desde entonces `main` tiene el mismo `.gitattributes`, porque un arreglo urgente con una función habría guardado `\r` en su cuerpo.
 - **Una copia que ya tenía las migraciones con CRLF sigue igual hasta reescribirlas.** Sin cambios pendientes en esa carpeta:
 
   ```sh
@@ -1263,6 +1268,7 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 | `organization_campaign_settings` | Seguimiento automático apagado | Nada sale solo |
 | `cw.automated_reports` | Apagados | No salen correos programados |
 | `cw.meta_ads_configs` y `cw.meta_capi_configs` | Sin token y apagados | Meta se reconecta en pruebas, y CAPI solo con código de prueba |
+| `checkout_intents` | Los del negocio y, además, los que apuntan las filas copiadas (`payment_intents`, `payment_proofs`, `payment_reviews`, `tax_documents` y `organization_subscriptions.source_checkout_intent_id`), aunque no tengan negocio (`referencedBy` en el plan, `referencedIds`) | Un checkout hecho antes de crear el negocio tiene `organization_id` vacío. Sin él, el pago quedaba sin origen y violaba `payment_intents_single_origin_check`. Toda tabla copiada que apunte a `checkout_intents` tiene que estar en esa lista: la prueba la compara con la foto del catálogo |
 | `cw.inboxes_v2` | `raw_payload` sin los secretos de Chatwoot (`redactChatwootSecrets`, el mismo helper de `chatwoot-sync`) | Producción los guardó hasta la migración `20261211140000` ([`INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md`](INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md)) |
 | `integration_project_ids` | La fila `n8n` pasa a la ruta de webhook de pruebas (`external_project_id` y `metadata.webhookUrl`). La fila `google_calendar_oauth` no se copia. Una ruta que no está en el mapa detiene la copia | n8n es el mismo en los dos entornos (§14.2). Esa fila de Google guarda el id de la credencial de producción en `n8n-padre`: al guardar Google en pruebas, `organization-integrations-api` la habría sobrescrito con los datos de pruebas. Sin la fila, pruebas crea la suya, con sufijo, al reconectar. Con la ruta de producción, `cleanup-expired-trials` de pruebas borraría el webhook de producción. La fila de Microsoft guarda el id de la app de Azure, no algo de n8n, y viaja igual. Foto del 2026-12-10: Prodeseg Test tiene una fila de Google; las 4 filas `n8n` usan rutas del mapa |
 
@@ -1287,7 +1293,7 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
    - opcional, `SUPABASE_DB_CA_FILE`, el certificado de Supabase. Sin él, la conexión va cifrada pero no verifica el certificado, y la herramienta lo avisa.
 
    Producción se lee con su llave de siempre, del proceso o de `.env.qa`.
-3. **Ensayo:** `node scripts/pruebas/clonar-negocios.mjs --env=pruebas`. Lee todo y no escribe nada. Informa:
+3. **Ensayo:** `node scripts/pruebas/clonar-negocios.mjs --env=pruebas`. Lee todo y **prueba la escritura completa en pruebas, dentro de una transacción que deshace** (`writeClone` con `dryRun`). Así ve lo que solo Postgres comprueba al escribir (`CHECK`, únicos, `NOT NULL`) y que `enforceIntegrity` no conoce. No toca las secuencias, porque `setval` no se deshace. Si la escritura falla, termina con error y no queda nada. Informa:
    - filas por tabla;
    - ids traducidos;
    - referencias a lo que no se copia (cuántas quedan en `null` y cuántas filas no se copian);
@@ -1508,3 +1514,4 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.8 | 2026-12-11 | Fase 3: la sonda de los cron da 35 de 35 y el ensayo de la copia corre limpio. §15.2: se omiten las dos tablas de importación (sin permiso para `service_role`) y `cw.inboxes_v2` se copia sin secretos. §16.1: `--funciones=` ya no lista las demás como «solo en producción» |
 | 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
+| 2.11 | 2026-12-12 | Fase 3, paso 5: el primer `--apply` de la copia falló sin escribir nada (checkouts sin negocio, `payment_intents_single_origin_check`). `checkout_intents` trae los checkouts referenciados, y el ensayo prueba la escritura dentro de una transacción que deshace |

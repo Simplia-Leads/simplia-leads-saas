@@ -45,6 +45,16 @@ const byOrganization = { by: "organization", column: "organization_id" };
 const byProject = { by: "project", column: "project_id" };
 const byParent = (column, parent, parentColumn = "id") => ({ by: "parent", column, parent, parentColumn });
 const byUser = (column) => ({ by: "user", column });
+/**
+ * Por negocio y, además, las filas que apuntan las tablas copiadas de `referencedBy` ([tabla, columna]),
+ * aunque no tengan negocio. Caso real (2026-12-12): un checkout hecho antes de crear el negocio tiene
+ * organization_id vacío; leído solo por negocio no viajaba, enforceIntegrity dejaba en null el
+ * checkout_intent_id de sus pagos y la escritura chocaba con payment_intents_single_origin_check.
+ */
+const byOrganizationOrReferenced = (referencedBy) => ({
+    ...byOrganization,
+    referencedBy: Object.freeze(referencedBy.map(([table, column]) => Object.freeze({ table, column }))),
+});
 
 const copy = (scope, extra = {}) => Object.freeze({ mode: "copy", scope: Object.freeze(scope), ...extra });
 const skip = (reason) => Object.freeze({ mode: "skip", reason });
@@ -132,7 +142,13 @@ export const TABLE_PLAN = Object.freeze({
     "public.organization_billing_profiles": copy(byOrganization),
     "public.organization_billing_profile_audit": copy(byOrganization),
     "public.organization_assigned_discounts": copy(byOrganization),
-    "public.checkout_intents": copy(byOrganization),
+    "public.checkout_intents": copy(byOrganizationOrReferenced([
+        ["public.organization_subscriptions", "source_checkout_intent_id"],
+        ["public.payment_intents", "checkout_intent_id"],
+        ["public.payment_proofs", "checkout_intent_id"],
+        ["public.payment_reviews", "checkout_intent_id"],
+        ["public.tax_documents", "checkout_intent_id"],
+    ])),
     "public.checkout_access_tokens": skip("tokens de acceso al checkout"),
     "public.payment_intents": copy(byOrganization),
     "public.payment_proofs": copy(byOrganization),
@@ -419,19 +435,19 @@ export const planProblems = (catalog, plan = TABLE_PLAN) => {
  */
 export const readOrder = (plan = TABLE_PLAN) => {
     const copied = Object.keys(plan).filter((table) => plan[table].mode === "copy").sort();
-    const dependency = (table) => {
+    const dependencies = (table) => {
         const { scope } = plan[table];
-        if (scope.by === "project") return "bre.projects";
-        if (scope.by === "parent") return scope.parent;
-        return null;
+        const found = (scope.referencedBy ?? []).map((ref) => ref.table);
+        if (scope.by === "project") found.push("bre.projects");
+        if (scope.by === "parent") found.push(scope.parent);
+        return found;
     };
     const ordered = [];
     const placed = new Set();
     const visit = (table, trail = []) => {
         if (placed.has(table)) return;
         if (trail.includes(table)) throw new ClonePlanError(`Ciclo en el plan: ${[...trail, table].join(" → ")}.`);
-        const dep = dependency(table);
-        if (dep) {
+        for (const dep of dependencies(table)) {
             if (plan[dep]?.mode !== "copy") throw new ClonePlanError(`${table} se filtra por ${dep}, que no se copia.`);
             visit(dep, [...trail, table]);
         }
@@ -446,6 +462,23 @@ export const readOrder = (plan = TABLE_PLAN) => {
 // ---------------------------------------------------------------------------------------------------------
 // Filas
 // ---------------------------------------------------------------------------------------------------------
+
+/**
+ * Ids que una tabla con `referencedBy` debe leer además de las filas de su negocio: los que apuntan las tablas
+ * ya leídas y que todavía no están en `alreadyRead`. Ordenados y sin repetir.
+ */
+export const referencedIds = (scope, rowsByTable, alreadyRead = []) => {
+    const have = new Set(alreadyRead.map((row) => String(row.id)));
+    const ids = new Set();
+    for (const { table, column } of scope.referencedBy ?? []) {
+        for (const row of rowsByTable.get(table) ?? []) {
+            const value = row[column];
+            if (value === null || value === undefined || value === "") continue;
+            if (!have.has(String(value))) ids.add(String(value));
+        }
+    }
+    return [...ids].sort();
+};
 
 /** Aplica la transformación del plan. Devuelve filas nuevas; nunca muta las leídas. */
 export const applyTransform = (table, rows, now, plan = TABLE_PLAN) => {
