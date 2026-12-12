@@ -26,6 +26,9 @@
 //   node scripts/n8n/environment-variant.mjs --env=pruebas            qué cambiaría y qué falta (sin red)
 //   node scripts/n8n/environment-variant.mjs --env=pruebas --crear    crea en n8n-padre los flujos de pruebas
 //                                                                      que falten (desactivados) y anota sus ids
+//   node scripts/n8n/environment-variant.mjs --env=pruebas --adoptar=citas:<id>[,reuniones:<id>]
+//        pone la variante sobre una copia hecha con «Duplicate» en la interfaz de n8n (trae binaryMode, que la API
+//        pública descarta al crear), la deja en lugar del flujo de pruebas anterior y borra el anterior
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -500,12 +503,106 @@ export const createMissingWorkflows = async ({ api, environment, production, con
     return { created, config: current };
 };
 
+/** `--adoptar=citas:<id>,reuniones:<id>` → [{ key, copyId }]. Una clave repetida o sin id se rechaza. */
+export const parseAdoptions = (argv) => {
+    const values = argv.filter((arg) => arg.startsWith("--adoptar=")).flatMap((arg) => arg.slice("--adoptar=".length).split(","));
+    const adoptions = values.map((value) => value.trim()).filter(Boolean).map((value) => {
+        const [key, copyId, ...rest] = value.split(":");
+        if (!key || !copyId || rest.length) throw new N8nVariantError(`--adoptar espera clave:id, no «${value}».`);
+        return { key: key.trim(), copyId: copyId.trim() };
+    });
+    const keys = adoptions.map((item) => item.key);
+    if (new Set(keys).size !== keys.length) throw new N8nVariantError("--adoptar: cada flujo una sola vez.");
+    return adoptions;
+};
+
+/**
+ * Pone la variante de `key` sobre una copia hecha con «Duplicate» en la interfaz de n8n y la deja en lugar del
+ * flujo de pruebas anterior.
+ *
+ * Existe porque la API pública descarta settings.binaryMode al crear (POST), y un PUT lo conserva: la copia de un
+ * flujo de producción ya trae su binaryMode, y el PUT solo cambia nombre, nodos, conexiones y el resto de settings.
+ *
+ * Orden, para que la ruta de pruebas nunca tenga dos flujos activos (n8n no lo permite) y no quede sin ninguno si
+ * algo falla: comprobar la copia → apagar el anterior → PUT → comprobar → prender la copia (si el anterior estaba
+ * prendido) → anotar el id → borrar el anterior. Si algo falla antes de anotar, vuelve a prender el anterior.
+ */
+export const adoptWorkflowCopy = async ({
+    api, environment, production, config, versioned, key, copyId, root = REPO_ROOT, saveConfig, log = console.log,
+}) => {
+    if (environment.isProduction) throw new N8nVariantError("--adoptar es solo para pruebas: producción usa sus propios flujos.");
+    if (!WORKFLOW_KEYS.includes(key)) throw new N8nVariantError(`Flujo desconocido «${key}»: usa ${WORKFLOW_KEYS.join(", ")}.`);
+    if (!copyId) throw new N8nVariantError(`Falta el id de la copia de «${key}».`);
+    const productionIds = new Set(WORKFLOW_KEYS.map((item) => versioned[item]?.id).filter(Boolean));
+    if (productionIds.has(copyId)) throw new N8nVariantError(`${copyId} es un flujo de producción: --adoptar solo reemplaza una copia.`);
+    const previousId = config.workflows?.[key] ?? null;
+    if (previousId === copyId) throw new N8nVariantError(`«${key}» ya es ${copyId}: nada que adoptar.`);
+
+    const copy = await api("GET", `/workflows/${copyId}`);
+    if (!copy?.id) throw new N8nVariantError(`No existe el flujo ${copyId}.`);
+    if (copy.active) throw new N8nVariantError(`La copia ${copyId} está activa: tiene que estar apagada.`);
+    if (copy.isArchived) throw new N8nVariantError(`La copia ${copyId} está archivada.`);
+    const expectedMode = versioned[key].settings?.binaryMode ?? null;
+    const copyMode = copy.settings?.binaryMode ?? null;
+    if (copyMode !== expectedMode) {
+        throw new N8nVariantError(
+            `La copia ${copyId} tiene binaryMode «${copyMode ?? "ninguno"}» y «${key}» necesita «${expectedMode ?? "ninguno"}»: duplica en n8n el flujo de producción.`,
+        );
+    }
+
+    const variant = buildVariant({ environment, production, config, versioned, root });
+    const workflow = toEnvironment(versioned[key], variant, key);
+    const leftovers = productionLeftovers(workflow, variant);
+    if (leftovers.length) fail(`«${key}» de ${variant.label} quedaría con cosas de producción:`, leftovers);
+
+    const previous = previousId ? await api("GET", `/workflows/${previousId}`) : null;
+    const wasActive = Boolean(previous?.active);
+    if (wasActive) {
+        await api("POST", `/workflows/${previousId}/deactivate`);
+        log(`${key}: apagado el anterior ${previousId}.`);
+    }
+    try {
+        await api("PUT", `/workflows/${copyId}`, writablePayload(workflow));
+        const after = await api("GET", `/workflows/${copyId}`);
+        const problems = [];
+        if (after?.name !== workflow.name) problems.push(`nombre «${after?.name}»`);
+        if ((after?.settings?.binaryMode ?? null) !== expectedMode) problems.push(`binaryMode «${after?.settings?.binaryMode ?? "ninguno"}»`);
+        if ((after?.nodes?.length ?? 0) !== workflow.nodes.length) problems.push(`${after?.nodes?.length ?? 0} nodos en vez de ${workflow.nodes.length}`);
+        if (problems.length) fail(`La copia ${copyId} no quedó como «${key}» de ${variant.label}:`, problems);
+        if (wasActive) await api("POST", `/workflows/${copyId}/activate`);
+    } catch (error) {
+        if (wasActive) {
+            await api("POST", `/workflows/${previousId}/activate`)
+                .then(() => log(`${key}: vuelto a prender el anterior ${previousId}.`))
+                .catch((reactivateError) => log(`${key}: NO se pudo volver a prender ${previousId}: ${reactivateError.message}`));
+        }
+        throw error;
+    }
+    const next = { ...config, workflows: { ...config.workflows, [key]: copyId } };
+    saveConfig(next);
+    log(`${key}: ${copyId} adoptado${wasActive ? " y activo" : ""}, binaryMode «${expectedMode ?? "ninguno"}».`);
+
+    let previousDeleted = false;
+    if (previousId) {
+        try {
+            await api("DELETE", `/workflows/${previousId}`);
+            previousDeleted = true;
+            log(`${key}: borrado el anterior ${previousId}.`);
+        } catch (error) {
+            log(`${key}: no se pudo borrar el anterior ${previousId} (${error.message}): queda apagado, bórralo en n8n.`);
+        }
+    }
+    return { key, copyId, previousId, activated: wasActive, previousDeleted, config: next };
+};
+
 // --- uso por consola --------------------------------------------------------------------------------
 
 const main = async () => {
     const argv = process.argv.slice(2);
     const create = argv.includes("--crear");
-    const environment = resolveScriptEnvironment({ argv, writes: create });
+    const adoptions = parseAdoptions(argv);
+    if (create && adoptions.length) throw new N8nVariantError("--crear y --adoptar van por separado.");
+    const environment = resolveScriptEnvironment({ argv, writes: create || adoptions.length > 0 });
     if (environment.isProduction) {
         console.log("Producción es la forma versionada: no hay variante que armar.");
         return;
@@ -514,7 +611,7 @@ const main = async () => {
     const config = readEnvironmentConfig(environment.name);
     const production = loadEnvironment(PRODUCTION);
 
-    if (!create) {
+    if (!create && !adoptions.length) {
         let pending = 0;
         for (const key of WORKFLOW_KEYS) {
             const variant = buildVariant({ environment, production, config, versioned });
@@ -547,6 +644,24 @@ const main = async () => {
         if (!response.ok) throw new Error(`${method} ${route}: HTTP ${response.status} ${text.slice(0, 300)}`);
         return text ? JSON.parse(text) : null;
     };
+    if (adoptions.length) {
+        let current = config;
+        for (const { key, copyId } of adoptions) {
+            const result = await adoptWorkflowCopy({
+                api,
+                environment,
+                production,
+                config: current,
+                versioned,
+                key,
+                copyId,
+                saveConfig: (next) => writeEnvironmentConfig(environment.name, next),
+            });
+            current = result.config;
+        }
+        console.log(`\nAnotados en ${environmentConfigFile(environment.name)}: commitea ese archivo. Comprueba con npm run verify:n8n -- --env=pruebas y node scripts/n8n_export_workflows.mjs --env=pruebas --check.`);
+        return;
+    }
     const { created } = await createMissingWorkflows({
         api,
         environment,
@@ -556,7 +671,7 @@ const main = async () => {
         saveConfig: (next) => writeEnvironmentConfig(environment.name, next),
     });
     console.log(created.length
-        ? `\nAnotados en ${environmentConfigFile(environment.name)}: commitea ese archivo. En n8n, comprueba que quedaron en la carpeta «${config.folder?.name ?? "de pruebas"}» y, si no, muévelos ahí (la API pública de n8n no garantiza la carpeta al crear). Activa citas y reuniones a mano; campañas queda apagada hasta verificarla. La API pública descarta settings.binaryMode al crear: citas y reuniones quedan sin «separate» (verify:n8n lo marca) hasta que se ponga fuera de la API (ENTORNO_DE_PRUEBAS.md §14.2).`
+        ? `\nAnotados en ${environmentConfigFile(environment.name)}: commitea ese archivo. En n8n, comprueba que quedaron en la carpeta «${config.folder?.name ?? "de pruebas"}» y, si no, muévelos ahí (la API pública de n8n no garantiza la carpeta al crear). Activa citas y reuniones a mano; campañas queda apagada hasta verificarla. La API pública descarta settings.binaryMode al crear: citas y reuniones quedan sin «separate» (verify:n8n lo marca). Duplica en n8n cada flujo de producción y pon encima la variante con --adoptar=citas:<id>,reuniones:<id> (ENTORNO_DE_PRUEBAS.md §14.2).`
         : "\nNada que crear.");
 };
 

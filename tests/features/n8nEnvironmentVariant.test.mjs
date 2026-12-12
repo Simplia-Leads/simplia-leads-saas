@@ -18,12 +18,14 @@ import createJiti from "jiti";
 
 import { loadEnvironment, PRODUCTION, STAGING } from "../../scripts/lib/environment.mjs";
 import {
+    adoptWorkflowCopy,
     buildVariant,
     CREATION_ORDER,
     createMissingWorkflows,
     environmentWorkflowId,
     fromEnvironment,
     N8nVariantError,
+    parseAdoptions,
     productionLeftovers,
     readEnvironmentConfig,
     readVersionedWorkflows,
@@ -377,6 +379,118 @@ test("--crear: Soporte Técnico primero, cada id anotado al momento y nunca en p
     await assert.rejects(createMissingWorkflows({
         api, environment: production, production, config, versioned, root, saveConfig: () => {}, log: () => {},
     }), /solo para pruebas/);
+});
+
+/**
+ * Un n8n de mentira con lo que importa del real: un PUT con binaryMode da 400 y uno sin él lo conserva, y no
+ * activa dos flujos con la misma ruta de webhook.
+ */
+const fakeN8n = (store, { failPut = false } = {}) => {
+    const calls = [];
+    const pathsOf = (workflow) => webhookNodes(workflow.nodes).map((node) => node.parameters?.path);
+    const api = async (method, route, body) => {
+        calls.push(`${method} ${route}`);
+        const [, , id, action] = route.split("/");
+        const current = store[id];
+        if (!current) throw new Error(`${method} ${route}: HTTP 404`);
+        if (method === "GET") return clone(current);
+        if (method === "PUT") {
+            if (failPut) throw new Error(`PUT ${route}: HTTP 500`);
+            if ("binaryMode" in (body.settings ?? {})) throw new Error(`PUT ${route}: HTTP 400`);
+            store[id] = { ...current, name: body.name, nodes: body.nodes, connections: body.connections,
+                settings: { ...body.settings, ...(current.settings?.binaryMode ? { binaryMode: current.settings.binaryMode } : {}) } };
+            return clone(store[id]);
+        }
+        if (method === "POST" && action === "activate") {
+            const busy = Object.values(store).find((other) => other.id !== id && other.active
+                && pathsOf(other).some((item) => pathsOf(current).includes(item)));
+            if (busy) throw new Error(`activate ${id}: la ruta ya la usa ${busy.id}`);
+            store[id] = { ...current, active: true };
+            return clone(store[id]);
+        }
+        if (method === "POST" && action === "deactivate") {
+            store[id] = { ...current, active: false };
+            return clone(store[id]);
+        }
+        if (method === "DELETE") {
+            delete store[id];
+            return clone(current);
+        }
+        throw new Error(`${method} ${route}: no simulado`);
+    };
+    return { api, calls };
+};
+
+test("--adoptar: la variante va sobre la copia, que conserva binaryMode; el anterior se apaga antes y se borra al final", async () => {
+    const copyId = "copyCitas0000001";
+    const previous = toEnvironment(versioned.citas, variant, "citas");
+    const store = {
+        [FAKE_IDS.citas]: { ...clone(previous), id: FAKE_IDS.citas, active: true, settings: { ...previous.settings } },
+        [copyId]: { ...clone(versioned.citas), id: copyId, name: `${versioned.citas.name} copy`, active: false, isArchived: false },
+    };
+    delete store[FAKE_IDS.citas].settings.binaryMode;
+    const saved = [];
+    const { api, calls } = fakeN8n(store);
+    const result = await adoptWorkflowCopy({
+        api, environment: staging, production, config: completeConfig, versioned, key: "citas", copyId, root,
+        saveConfig: (value) => saved.push(clone(value)), log: () => {},
+    });
+    assert.equal(result.activated, true);
+    assert.equal(result.previousDeleted, true);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].workflows.citas, copyId);
+    assert.equal(saved[0].workflows.reuniones, FAKE_IDS.reuniones, "los demás no cambian");
+    assert.ok(!(FAKE_IDS.citas in store), "el anterior se borra");
+    const adopted = store[copyId];
+    assert.equal(adopted.active, true);
+    assert.equal(adopted.settings.binaryMode, versioned.citas.settings.binaryMode);
+    assert.ok(adopted.name.endsWith(SUFFIX));
+    assert.deepEqual(webhookNodes(adopted.nodes).map((node) => `/webhook/${node.parameters.path}`), [BOT_WEBHOOK_PATHS.staging.appointments]);
+    assert.equal(canonical(adopted.nodes), canonical(previous.nodes), "los mismos nodos que arma la variante");
+    const at = (call) => calls.indexOf(call);
+    assert.ok(at(`POST /workflows/${FAKE_IDS.citas}/deactivate`) < at(`PUT /workflows/${copyId}`));
+    assert.ok(at(`PUT /workflows/${copyId}`) < at(`POST /workflows/${copyId}/activate`));
+    assert.ok(at(`POST /workflows/${copyId}/activate`) < at(`DELETE /workflows/${FAKE_IDS.citas}`));
+});
+
+test("--adoptar: si el PUT falla, el anterior vuelve a quedar activo y no se anota ni se borra nada", async () => {
+    const copyId = "copyCitas0000002";
+    const store = {
+        [FAKE_IDS.citas]: { ...toEnvironment(versioned.citas, variant, "citas"), id: FAKE_IDS.citas, active: true },
+        [copyId]: { ...clone(versioned.citas), id: copyId, active: false },
+    };
+    const saved = [];
+    const { api, calls } = fakeN8n(store, { failPut: true });
+    await assert.rejects(adoptWorkflowCopy({
+        api, environment: staging, production, config: completeConfig, versioned, key: "citas", copyId, root,
+        saveConfig: (value) => saved.push(value), log: () => {},
+    }), /HTTP 500/);
+    assert.equal(store[FAKE_IDS.citas].active, true);
+    assert.equal(store[copyId].active, false);
+    assert.equal(saved.length, 0);
+    assert.ok(!calls.some((call) => call.startsWith("DELETE")));
+});
+
+test("--adoptar: rechaza un flujo de producción, una copia activa o sin binaryMode, y producción", async () => {
+    const adopt = (store, overrides = {}) => adoptWorkflowCopy({
+        api: fakeN8n(store).api, environment: staging, production, config: completeConfig, versioned, key: "citas", root,
+        saveConfig: () => {}, log: () => {}, copyId: "copyCitas0000003", ...overrides,
+    });
+    const copy = (extra) => ({ copyCitas0000003: { ...clone(versioned.citas), id: "copyCitas0000003", active: false, ...extra } });
+    await assert.rejects(adopt(copy(), { copyId: versioned.citas.id }), /flujo de producción/);
+    await assert.rejects(adopt(copy({ active: true })), /está activa/);
+    await assert.rejects(adopt(copy({ settings: { executionOrder: "v1" } })), /binaryMode/);
+    await assert.rejects(adopt(copy(), { copyId: FAKE_IDS.citas }), /ya es/);
+    await assert.rejects(adopt(copy(), { key: "otro" }), /Flujo desconocido/);
+    await assert.rejects(adopt(copy(), { environment: production }), /solo para pruebas/);
+});
+
+test("--adoptar=clave:id, separados por coma; una clave repetida o sin id no sirve", () => {
+    assert.deepEqual(parseAdoptions(["--env=pruebas", "--adoptar=citas:abc,reuniones:def"]),
+        [{ key: "citas", copyId: "abc" }, { key: "reuniones", copyId: "def" }]);
+    assert.deepEqual(parseAdoptions(["--env=pruebas"]), []);
+    assert.throws(() => parseAdoptions(["--adoptar=citas"]), /clave:id/);
+    assert.throws(() => parseAdoptions(["--adoptar=citas:a,citas:b"]), /una sola vez/);
 });
 
 test("writablePayload: lo que la API pública acepta", () => {
