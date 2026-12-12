@@ -10,6 +10,7 @@ import { dualUpsertCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { N8N_BOT_WEBHOOK_BASE_URLS } from "../_shared/n8n-bot-webhook.ts";
+import { redactChatwootSecrets } from "../_shared/chatwoot-secrets.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -659,7 +660,9 @@ const syncAccount = async (params: {
                     welcome_title: inbox.welcome_title,
                     welcome_tagline: inbox.welcome_tagline,
                     greeting_enabled: inbox.greeting_enabled,
-                    raw_payload: inbox,
+                    // Sin los secretos que Chatwoot le da a un administrador (token de WhatsApp Cloud,
+                    // hmac_token, secret): esta tabla la lee todo el equipo del negocio.
+                    raw_payload: redactChatwootSecrets(inbox),
                     updated_at: new Date().toISOString(),
                 }));
 

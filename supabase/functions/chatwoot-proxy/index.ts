@@ -6,6 +6,7 @@ import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance
 import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
 import { describeLeadAction, leadAttendOutcome, type LeadActionDescriptor } from "./leadActions.ts";
 import { ACTING_FOR_HEADER, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
+import { redactChatwootSecrets } from "../_shared/chatwoot-secrets.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -358,7 +359,9 @@ serve(async (req) => {
             await auditLeadAction(supabase, organizationId, authContext, actor, descriptor);
         }
 
-        return jsonResponse({ data: responseData }, { status: chatwootResponse.status });
+        // El token es de administrador, así que Chatwoot incluye secretos (el token de WhatsApp Cloud en
+        // GET /inboxes, entre otros). Nunca llegan al navegador, sea cual sea el rol de quien pregunta.
+        return jsonResponse({ data: redactChatwootSecrets(responseData) }, { status: chatwootResponse.status });
     } catch (error) {
         return jsonResponse({ error: errorMessage(error) }, { status: 500 });
     }
