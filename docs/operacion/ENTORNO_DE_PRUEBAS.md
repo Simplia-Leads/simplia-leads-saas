@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.11 · 2026-12-12.**
+**Versión 2.12 · 2026-12-12.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -354,6 +354,10 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
      - El ensayo no lo vio: no escribía, y un `CHECK` solo se comprueba al escribir.
      - Arreglado de dos formas: `checkout_intents` trae también los checkouts que apuntan las filas copiadas (§15.2), y el ensayo ahora escribe de verdad dentro de una transacción que deshace (§15.4).
      - El ensayo nuevo pasó: 10 874 filas en 88 tablas, y pruebas siguió vacío.
+   - **Segundo `--apply`, el 2026-12-12: falló al final y no escribió nada.** Las filas entraron; lo que falló fue llevar las secuencias detrás de lo copiado, con «COALESCE types text and integer cannot be matched».
+     - `tax_documents.invoice_number` y `support_tickets.ticket_number` son texto con un folio por defecto (`'INV-' || lpad(nextval(...)::text, 6, '0')`), y la sincronización hacía `max(texto)` contra `0`.
+     - El ensayo no lo vio: no corría esa consulta, porque `setval` no se deshace con un rollback.
+     - Arreglado de dos formas: un folio de texto lleva su secuencia detrás del número del final (`INV-000045` → 46; un número del SRI no cuenta), y el ensayo calcula el valor de cada secuencia sin moverla, así que una consulta rota falla ahí (§15.4). Además comprueba que existan los buckets de los archivos.
 
    Antes, los correos de los usuarios copiados van a `EMAIL_ALLOWED_RECIPIENTS`, o no les llega el correo para poner contraseña. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
 6. **En producción**, los 4 negocios quedan desconectados:
@@ -1293,7 +1297,7 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
    - opcional, `SUPABASE_DB_CA_FILE`, el certificado de Supabase. Sin él, la conexión va cifrada pero no verifica el certificado, y la herramienta lo avisa.
 
    Producción se lee con su llave de siempre, del proceso o de `.env.qa`.
-3. **Ensayo:** `node scripts/pruebas/clonar-negocios.mjs --env=pruebas`. Lee todo y **prueba la escritura completa en pruebas, dentro de una transacción que deshace** (`writeClone` con `dryRun`). Así ve lo que solo Postgres comprueba al escribir (`CHECK`, únicos, `NOT NULL`) y que `enforceIntegrity` no conoce. No toca las secuencias, porque `setval` no se deshace. Si la escritura falla, termina con error y no queda nada. Informa:
+3. **Ensayo:** `node scripts/pruebas/clonar-negocios.mjs --env=pruebas`. Lee todo y **prueba la escritura completa en pruebas, dentro de una transacción que deshace** (`writeClone` con `dryRun`). Así ve lo que solo Postgres comprueba al escribir (`CHECK`, únicos, `NOT NULL`) y que `enforceIntegrity` no conoce. Las secuencias no se mueven, porque `setval` no se deshace, pero su consulta corre igual y calcula a qué valor quedarían. Comprueba también que existan en pruebas los buckets de los archivos, que suben recién con `--apply`. Si algo falla, termina con error y no queda nada. Informa:
    - filas por tabla;
    - ids traducidos;
    - referencias a lo que no se copia (cuántas quedan en `null` y cuántas filas no se copian);
@@ -1514,4 +1518,5 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.8 | 2026-12-11 | Fase 3: la sonda de los cron da 35 de 35 y el ensayo de la copia corre limpio. §15.2: se omiten las dos tablas de importación (sin permiso para `service_role`) y `cw.inboxes_v2` se copia sin secretos. §16.1: `--funciones=` ya no lista las demás como «solo en producción» |
 | 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
+| 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
 | 2.11 | 2026-12-12 | Fase 3, paso 5: el primer `--apply` de la copia falló sin escribir nada (checkouts sin negocio, `payment_intents_single_origin_check`). `checkout_intents` trae los checkouts referenciados, y el ensayo prueba la escritura dentro de una transacción que deshace |

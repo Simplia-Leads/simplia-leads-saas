@@ -318,6 +318,15 @@ export const main = async (argv = process.argv.slice(2)) => {
         const perBucket = files.reduce((acc, file) => acc.set(file.bucket, (acc.get(file.bucket) ?? 0) + 1), new Map());
         const bucketSummary = [...perBucket].map(([bucket, count]) => `${bucket}: ${count}`).join(", ");
         console.log(`\nArchivos de Storage: ${files.length}${files.length ? ` (${bucketSummary})` : ""}`);
+        // Los archivos suben recién con --apply: el ensayo ya comprueba que sus buckets existan en pruebas.
+        const buckets = [...perBucket.keys()];
+        const presentBuckets = new Set((await client.query("select id from storage.buckets where id = any($1::text[])", [buckets]))
+            .rows.map((row) => row.id));
+        const missingBuckets = buckets.filter((bucket) => !presentBuckets.has(bucket));
+        if (missingBuckets.length) {
+            console.error(`\nFaltan buckets en pruebas (los crea su migración): ${missingBuckets.join(", ")}. No se escribió nada.`);
+            return 1;
+        }
         if (credentials.length) {
             console.log("\nCon forma de credencial (no se muestra el valor; revísalo en producción antes de copiar):");
             for (const item of credentials) console.log(`  ${item.table}.${item.column}: ${item.kind} en ${item.rows} filas`);

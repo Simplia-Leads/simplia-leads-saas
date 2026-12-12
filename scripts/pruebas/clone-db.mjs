@@ -23,6 +23,7 @@ select n.nspname || '.' || c.relname as table,
       'notNull', a.attnotnull,
       'generated', a.attgenerated::text <> '',
       'identity', a.attidentity::text,
+      'integer', a.atttypid = any (array['int2', 'int4', 'int8']::regtype[]),
       -- La propia (serial o identidad) o, si la tabla se clonó con LIKE ... INCLUDING DEFAULTS, la que su
       -- valor por defecto usa sin ser dueña: los ids copiados tienen que quedar detrás de las dos.
       'sequence', coalesce(
@@ -124,8 +125,9 @@ const insertRows = async (client, table, rows, catalog, options) => {
  * garantizó. Si algo falla, no queda nada escrito.
  *
  * Con `dryRun` hace lo mismo y termina con rollback: es el ensayo de escritura. Ve lo que solo Postgres
- * comprueba al escribir (CHECK, únicos, NOT NULL), que enforceIntegrity no conoce. No sincroniza las
- * secuencias, porque setval no se deshace con rollback.
+ * comprueba al escribir (CHECK, únicos, NOT NULL), que enforceIntegrity no conoce. Las secuencias no se
+ * mueven, porque setval no se deshace con rollback, pero su consulta corre igual: calcula el valor al que
+ * quedarían (la primera copia real falló justo ahí, con un folio de texto que el ensayo no probaba).
  *
  * `tables`: [{ table, rows, catalog, onConflictDoNothing }] en orden; `authUsers`/`authIdentities`: filas.
  * Devuelve cuántas filas escribió (o probó) cada tabla.
@@ -144,8 +146,10 @@ export const writeClone = async (client, { tables, authUsers = [], authIdentitie
         for (const { table, rows, catalog, onConflictDoNothing } of tables) {
             if (!rows.length) continue;
             await insertRows(client, table, rows, catalog, { onConflictDoNothing });
-            for (const column of dryRun ? [] : catalog.columns) {
-                if (column.sequence) await client.query(buildSequenceSyncSql(table, column.name), [column.sequence]);
+            for (const column of catalog.columns) {
+                if (!column.sequence) continue;
+                const sql = buildSequenceSyncSql(table, column.name, { integer: column.integer !== false, dryRun });
+                await client.query(sql, [column.sequence]);
             }
             written.push({ table, rows: rows.length });
         }
