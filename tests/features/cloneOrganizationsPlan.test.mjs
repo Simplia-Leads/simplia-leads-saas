@@ -44,6 +44,7 @@ import {
     parseSignatureLine,
     planProblems,
     readOrder,
+    referencedIds,
     remapGlobalReferences,
     requiredUsers,
     STAGING_WEBHOOK_PATHS,
@@ -224,6 +225,30 @@ test("orden de lectura: cada tabla después de la que la filtra; las de usuario 
     assert.equal(order.length, Object.values(TABLE_PLAN).filter((entry) => entry.mode === "copy").length);
 });
 
+test("checkout_intents trae también los checkouts que apuntan las filas copiadas, aunque no tengan negocio", () => {
+    // 2026-12-12: dos checkouts de Test 4 y testpayhone se hicieron antes de crear el negocio (organization_id
+    // vacío). Leídos solo por negocio, no viajaban, enforceIntegrity dejaba en null el checkout_intent_id de sus
+    // pagos y el --apply chocaba con payment_intents_single_origin_check (el ensayo no lo veía).
+    const { scope } = TABLE_PLAN["public.checkout_intents"];
+    const declared = new Set((scope.referencedBy ?? []).map((ref) => ref.table));
+    const copiedChildren = PRODUCTION_SIGNATURES
+        .filter((signature) => signature.parents.includes("public.checkout_intents"))
+        .map((signature) => signature.table)
+        .filter((table) => TABLE_PLAN[table]?.mode === "copy");
+    assert.ok(copiedChildren.includes("public.payment_intents"), "la foto conoce el caso");
+    assert.deepEqual(copiedChildren.filter((table) => !declared.has(table)), [], "cada tabla copiada que apunta a un checkout está declarada");
+
+    const order = readOrder();
+    for (const table of declared) assert.ok(order.indexOf(table) < order.indexOf("public.checkout_intents"), `${table} se lee antes`);
+
+    const rowsByTable = new Map([
+        ["public.payment_intents", [{ id: "p1", checkout_intent_id: "sin-negocio" }, { id: "p2", checkout_intent_id: "del-negocio" }, { id: "p3", checkout_intent_id: null }]],
+        ["public.organization_subscriptions", [{ id: "s1", source_checkout_intent_id: "sin-negocio" }]],
+    ]);
+    assert.deepEqual(referencedIds(scope, rowsByTable, [{ id: "del-negocio" }]), ["sin-negocio"], "solo lo que falta, sin repetir");
+    assert.deepEqual(referencedIds({ by: "organization", column: "organization_id" }, rowsByTable, []), [], "un alcance sin referencias no lee nada más");
+});
+
 // ── 3. Integridad sin llaves foráneas ───────────────────────────────────────────────────────────────────
 
 const catalogOf = (entries) => new Map(entries.map((entry) => [entry.table, entry]));
@@ -394,6 +419,7 @@ test("la herramienta: escribe solo con --apply, nunca toca Postgres de producci�
     const source = readFileSync(join(ROOT, "scripts", "pruebas", "clonar-negocios.mjs"), "utf8");
     assert.match(source, /resolveScriptEnvironment\(\{ argv, writes: apply \}\)/);
     assert.match(source, /assertStagingDestination\(environment\)/);
+    assert.match(source, /writeClone\(client, \{ \.\.\.writePlan, dryRun: true \}\)/, "el ensayo prueba la escritura y la deshace");
     assert.doesNotMatch(source, /production\.databaseUrl/);
     assert.equal(
         withoutSslParams("postgresql://u:p@aws-0-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require&application_name=x"),
@@ -621,6 +647,54 @@ test("PGlite: la copia entra completa, sin disparadores, y una falla no deja nad
         await assert.rejects(writeClone(db, plan));
         assert.equal(Number((await one("select count(*) as n from public.qualification_turns")).n), before);
         assert.equal(Number((await one("select count(*) as n from public.organizations")).n), 1);
+    } finally {
+        await db.close();
+    }
+});
+
+test("PGlite: el ensayo escribe de verdad y lo deshace; un CHECK que solo Postgres ve falla en el ensayo", async () => {
+    const db = new PGlite();
+    try {
+        await db.exec(`
+            create table public.checkout_intents (id text primary key, organization_id text);
+            create table public.payment_intents (
+                id text primary key,
+                organization_id text,
+                checkout_intent_id text references public.checkout_intents(id),
+                billing_period_id text,
+                constraint payment_intents_single_origin_check check (num_nonnulls(checkout_intent_id, billing_period_id) = 1)
+            );
+            create table public.counters (id bigserial primary key, note text);
+        `);
+        const catalogByTable = catalogOf(await readCatalog(db));
+        const writePlanFor = (rowsByTable) => ({
+            tables: ["public.checkout_intents", "public.payment_intents", "public.counters"].map((table) => ({
+                table, rows: rowsByTable.get(table) ?? [], catalog: catalogByTable.get(table), onConflictDoNothing: false,
+            })),
+            authColumns: { catalog: [] },
+        });
+        const count = async (table) => Number((await db.query(`select count(*) as n from ${table}`)).rows[0].n);
+
+        // El caso real: el checkout del pago no tiene negocio, así que no se leyó, y la referencia queda en null.
+        const broken = new Map([
+            ["public.checkout_intents", []],
+            ["public.payment_intents", [{ id: "p1", organization_id: "org", checkout_intent_id: "sin-negocio", billing_period_id: null }]],
+        ]);
+        enforceIntegrity({ rowsByTable: broken, catalogByTable, outsideKeys: () => new Set(), userIds: [] });
+        assert.equal(broken.get("public.payment_intents")[0].checkout_intent_id, null, "enforceIntegrity no conoce el CHECK");
+        await assert.rejects(writeClone(db, { ...writePlanFor(broken), dryRun: true }), /payment_intents_single_origin_check/);
+
+        // Con el checkout referenciado en la copia, el ensayo pasa y no deja nada, ni mueve una secuencia.
+        const fixed = new Map([
+            ["public.checkout_intents", [{ id: "sin-negocio", organization_id: null }]],
+            ["public.payment_intents", [{ id: "p1", organization_id: "org", checkout_intent_id: "sin-negocio", billing_period_id: null }]],
+            ["public.counters", [{ id: 500, note: "copiado" }]],
+        ]);
+        const tried = await writeClone(db, { ...writePlanFor(fixed), dryRun: true });
+        assert.deepEqual(tried.map((item) => [item.table, item.rows]), [["public.checkout_intents", 1], ["public.payment_intents", 1], ["public.counters", 1]]);
+        for (const table of ["public.checkout_intents", "public.payment_intents", "public.counters"]) assert.equal(await count(table), 0, `${table} quedó vacía`);
+        const next = Number((await db.query("insert into public.counters (note) values ('nuevo') returning id")).rows[0].id);
+        assert.equal(next, 1, "el ensayo no adelanta la secuencia (setval no se deshace con rollback)");
     } finally {
         await db.close();
     }

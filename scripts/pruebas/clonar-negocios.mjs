@@ -39,6 +39,7 @@ import {
     maskEmail,
     planProblems,
     readOrder,
+    referencedIds,
     remapGlobalReferences,
     requiredUsers,
     resolveCloneTargets,
@@ -200,7 +201,11 @@ export const main = async (argv = process.argv.slice(2)) => {
         for (const table of order) {
             const { scope } = TABLE_PLAN[table];
             if (scope.by === "user") continue;
-            rowsByTable.set(table, await readTable(table, scopeValues(scope)));
+            const rows = [...await readTable(table, scopeValues(scope))];
+            // Lo que apuntan las tablas ya leídas aunque no tenga negocio (checkouts hechos antes de crearlo).
+            const extra = referencedIds(scope, rowsByTable, rows);
+            if (extra.length) rows.push(...await reader.rows(table, { column: "id", values: extra, order: catalogByTable.get(table).primaryKey }));
+            rowsByTable.set(table, rows);
             if (table === "bre.projects") projectIds = rowsByTable.get(table).map((row) => row.id);
         }
 
@@ -318,7 +323,31 @@ export const main = async (argv = process.argv.slice(2)) => {
             for (const item of credentials) console.log(`  ${item.table}.${item.column}: ${item.kind} en ${item.rows} filas`);
         }
 
+        const writePlan = {
+            tables: order.map((table) => ({
+                table,
+                rows: rowsByTable.get(table) ?? [],
+                catalog: catalogByTable.get(table),
+                onConflictDoNothing: TABLE_PLAN[table].scope.by === "user",
+            })),
+            authUsers: newUsers.map((user) => authUserRow(user, authColumns.users)),
+            authIdentities: newUsers.map((user) => authIdentityRow(user, authColumns.identities)),
+            authColumns,
+        };
         if (!apply) {
+            if (!filesOnly) {
+                // El ensayo escribe de verdad en pruebas, dentro de una transacción que deshace: así ve lo que solo
+                // Postgres comprueba al escribir (CHECK, únicos, NOT NULL). Hasta el 2026-12-12 no escribía, y un
+                // CHECK de payment_intents falló recién con --apply.
+                try {
+                    const tried = await writeClone(client, { ...writePlan, dryRun: true });
+                    const total = tried.reduce((sum, item) => sum + item.rows, 0);
+                    console.log(`\nEnsayo de escritura: ${total} filas en ${tried.length} tablas entraron en pruebas dentro de una transacción, que se deshizo.`);
+                } catch (error) {
+                    console.error(`\nEl ensayo de escritura falló y no quedó nada escrito: ${error.message}`);
+                    return 1;
+                }
+            }
             console.log("\nEnsayo: no se escribió nada. Para copiar: --apply, desde la rama staging.");
             return 0;
         }
@@ -329,17 +358,7 @@ export const main = async (argv = process.argv.slice(2)) => {
 
         // 8. Escritura.
         if (!filesOnly) {
-            const written = await writeClone(client, {
-                tables: order.map((table) => ({
-                    table,
-                    rows: rowsByTable.get(table) ?? [],
-                    catalog: catalogByTable.get(table),
-                    onConflictDoNothing: TABLE_PLAN[table].scope.by === "user",
-                })),
-                authUsers: newUsers.map((user) => authUserRow(user, authColumns.users)),
-                authIdentities: newUsers.map((user) => authIdentityRow(user, authColumns.identities)),
-                authColumns,
-            });
+            const written = await writeClone(client, writePlan);
             console.log(`\nEscrito en pruebas: ${written.reduce((sum, item) => sum + item.rows, 0)} filas en ${written.length} tablas.`);
         }
         const failedFiles = [];

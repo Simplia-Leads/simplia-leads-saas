@@ -123,10 +123,14 @@ const insertRows = async (client, table, rows, catalog, options) => {
  * handle_new_user, ni auditoría, ni marcas de tiempo) y sin llaves foráneas, que enforceIntegrity ya
  * garantizó. Si algo falla, no queda nada escrito.
  *
+ * Con `dryRun` hace lo mismo y termina con rollback: es el ensayo de escritura. Ve lo que solo Postgres
+ * comprueba al escribir (CHECK, únicos, NOT NULL), que enforceIntegrity no conoce. No sincroniza las
+ * secuencias, porque setval no se deshace con rollback.
+ *
  * `tables`: [{ table, rows, catalog, onConflictDoNothing }] en orden; `authUsers`/`authIdentities`: filas.
- * Devuelve cuántas filas escribió cada tabla.
+ * Devuelve cuántas filas escribió (o probó) cada tabla.
  */
-export const writeClone = async (client, { tables, authUsers = [], authIdentities = [], authColumns }) => {
+export const writeClone = async (client, { tables, authUsers = [], authIdentities = [], authColumns, dryRun = false }) => {
     const written = [];
     await client.query("begin");
     try {
@@ -140,12 +144,12 @@ export const writeClone = async (client, { tables, authUsers = [], authIdentitie
         for (const { table, rows, catalog, onConflictDoNothing } of tables) {
             if (!rows.length) continue;
             await insertRows(client, table, rows, catalog, { onConflictDoNothing });
-            for (const column of catalog.columns) {
+            for (const column of dryRun ? [] : catalog.columns) {
                 if (column.sequence) await client.query(buildSequenceSyncSql(table, column.name), [column.sequence]);
             }
             written.push({ table, rows: rows.length });
         }
-        await client.query("commit");
+        await client.query(dryRun ? "rollback" : "commit");
     } catch (error) {
         await client.query("rollback");
         throw error;
