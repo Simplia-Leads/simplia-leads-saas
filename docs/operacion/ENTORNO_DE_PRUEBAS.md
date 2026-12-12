@@ -349,7 +349,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 5. Copiar los negocios (§15.4): primero el ensayo, que se le muestra al dueño, y después `--apply` desde la rama `staging`.
    - **Ensayo del 2026-12-11:** 4 negocios, 10 usuarios (5 miembros, 4 de Simplia y uno que exige `bre.section_answers.answered_by`) y 12 archivos de Storage. Encontró dos cosas, ya resueltas:
      - `service_role` no puede leer `cw.import_batches` ni `cw.import_batch_errors` en producción, y eso detenía la lectura. Se omiten (§15.2);
-     - `cw.inboxes_v2.raw_payload` guardaba secretos de Chatwoot (token de WhatsApp Cloud, `hmac_token`, `secret`) que leía todo el equipo de cada negocio. Arreglado en la raíz ([`INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md`](INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md)), y la copia los quita (§15.2).
+     - `cw.inboxes_v2.raw_payload` guardaba secretos de Chatwoot (token de WhatsApp Cloud, `hmac_token`, `secret`) que leía todo el equipo de cada negocio. Arreglado en la raíz, en pruebas y en producción (arreglo urgente del 2026-12-12, [`INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md`](INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md)), y la copia los quita (§15.2).
 
    Antes, los correos de los usuarios copiados van a `EMAIL_ALLOWED_RECIPIENTS`, o no les llega el correo para poner contraseña. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
 6. **En producción**, los 4 negocios quedan desconectados:
