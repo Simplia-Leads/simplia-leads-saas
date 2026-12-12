@@ -165,7 +165,7 @@ No comparte nada con este n8n: tiene sus propios flujos, credenciales, webhooks 
 - Hay que correr baterías grandes en horario de clientes.
 - Entran varios negocios reales activos, porque entonces el que crece es n8n.
 
-**Las opciones serían** sacar los Chatwoot de prueba a otro servidor, que es lo que aísla de verdad a los clientes reales, o agrandar este. Antes hay que medir la memoria (§14.2).
+**Las opciones serían** sacar los Chatwoot de prueba a otro servidor, que es lo que aísla de verdad a los clientes reales, o agrandar este. La medición previa de la memoria se descartó (decisión del dueño, 2026-12-12): la señal para decidir es las alertas «timeout exceeded when trying to connect» de §14.1.
 
 ### 14.1 La base interna de n8n deja de responder unos minutos (2026-12-05 y 2026-12-07)
 
@@ -238,7 +238,7 @@ Decisiones del dueño (2026-12-08 y 2026-12-10), con el detalle en [`ENTORNO_DE_
 
 **Lo que no arregla:** los Chatwoot siguen sin límite de memoria. Un Chatwoot de prueba prendido compite con el asistente real igual que antes. Lo que sí cambia es que, apagados, dejan de ocupar memoria, que es la causa probable de §14.1.
 
-**Antes de prender nada para pruebas, medir la memoria** con lo que corre hoy. Si con un Chatwoot de prueba prendido pasa de ~85 %, hay que agrandar el servidor, y eso cambia el costo del entorno de pruebas (`ENTORNO_DE_PRUEBAS.md` §3).
+**La memoria no se mide antes de prender algo para pruebas** (decisión del dueño, 2026-12-12). La señal a vigilar con un Chatwoot de prueba prendido son las alertas «timeout exceeded when trying to connect» de §14.1. Si aparecen, hay que agrandar el servidor o sacar los Chatwoot de prueba, y eso cambia el costo del entorno de pruebas (`ENTORNO_DE_PRUEBAS.md` §3).
 
 ## 15. Campañas: qué corre en n8n y qué no (2026-11-09)
 

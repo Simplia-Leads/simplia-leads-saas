@@ -112,7 +112,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
 **Avisos:**
 - **Producción está en Nano.** En Pro, Nano se cobra igual que Micro. Conviene subirla a Micro: mismo precio y el doble de memoria. El cambio reinicia la base unos minutos, así que se hace en un horario tranquilo.
 - **Small es opcional.** Lo recomienda [`ESCALABILIDAD_Y_CAPACIDAD.md`](../architecture/ESCALABILIDAD_Y_CAPACIDAD.md) §4 tras la caída del 2026-12-01.
-- **La memoria del servidor de Vultr nunca se ha medido** ([capacidad](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14). Con n8n compartido, pruebas no suma un n8n; suma la carga de sus flujos y el Chatwoot que se prenda. Si pasa de ~85 %, habrá que agrandar el servidor, y eso sí cambia el costo. Se mide antes de prender nada.
+- **La memoria del servidor de Vultr no se mide** (decisión del dueño, 2026-12-12; [capacidad](../architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md) §14). Con n8n compartido, pruebas no suma un n8n; suma la carga de sus flujos y el Chatwoot que se prenda. Si con uno prendido aparecen las alertas `timeout exceeded when trying to connect`, habrá que agrandar el servidor o sacar los Chatwoot de prueba, y eso sí cambia el costo.
 
 ---
 
@@ -293,7 +293,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
      - la contraseña de la base está en `INFRA_CREDENTIALS.md`, sección «Supabase — proyecto de PRUEBAS». La conexión (session pooler `aws-1-us-east-2.pooler.supabase.com:5432`, usuario `postgres.fhbprhcqynsqfafceuxk`), la llave de servicio y el token de la cuenta están en `.env.pruebas.local`, y la URL y la llave publicable (`sb_publishable_…`) en `.env.staging`. En `.env.pruebas.local`, `SUPABASE_SERVICE_ROLE_KEY` pasa a la `sb_secret_…` en la Fase 3. Se comprobó que los scripts los aceptan y que la base responde;
    - ~~subir producción de Nano a Micro~~: **hecho el 2026-12-11** por el dueño. Después del reinicio, producción quedó `ACTIVE_HEALTHY` y sus 19 cron frecuentes al día, sin fallas seguidas. Los dos proyectos están en Micro.
 2. **Vultr y `n8n-padre`:**
-   - medir la memoria usada del servidor;
+   - ~~medir la memoria usada del servidor~~: **descartado por el dueño el 2026-12-12** (§3);
    - ~~segunda clave de API de `n8n-padre`~~: **hecha el 2026-12-11** («Simplia Leads SaaS Entorno Pruebas»), guardada en `.env.pruebas.local` (`N8N_API_KEY`) y en `INFRA_CREDENTIALS.md`. Comprobado: el cargador la acepta (no es la de producción) y `n8n-padre` responde 200. La de producción no se usa desde pruebas (§14.1).
 3. **Cloudflare:** nada que crear para n8n. `pruebas.simplialeads.com` lo conecta `wrangler` al publicar la app (§13.3).
 4. ~~**OpenAI**~~: **hecho el 2026-12-11.** Proyecto «SimpliaLeads Pruebas» con una clave de cuenta de servicio (`sk-svcacct-…`), guardada en `.env.pruebas.local` (`OPENAI_API_KEY`). Se comprobó con `GET /v1/models` (200), que no llama a ningún modelo ni cuesta. Es la clave global de las funciones de pruebas (onboarding, catálogo y reportes con IA) y sirve también como clave QA de los 4 negocios, que se carga en su `/admin` (punto 10). Falta confirmar en el panel de OpenAI que ese proyecto tenga presupuesto mensual y alerta.
