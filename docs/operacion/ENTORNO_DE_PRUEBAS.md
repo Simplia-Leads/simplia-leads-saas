@@ -358,6 +358,14 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
      - `tax_documents.invoice_number` y `support_tickets.ticket_number` son texto con un folio por defecto (`'INV-' || lpad(nextval(...)::text, 6, '0')`), y la sincronización hacía `max(texto)` contra `0`.
      - El ensayo no lo vio: no corría esa consulta, porque `setval` no se deshace con un rollback.
      - Arreglado de dos formas: un folio de texto lleva su secuencia detrás del número del final (`INV-000045` → 46; un número del SRI no cuenta), y el ensayo calcula el valor de cada secuencia sin moverla, así que una consulta rota falla ahí (§15.4). Además comprueba que existan los buckets de los archivos.
+   - **Tercer `--apply`, el 2026-12-12: entró completo.** 10 874 filas en 88 tablas y 12 de 12 archivos. Comprobado en pruebas:
+     - las conversaciones de cada negocio (86 de Prodeseg Test);
+     - ningún secreto ni webhook (`webhook_routed_at` vacío en los 4);
+     - 10 usuarios sin contraseña ni MFA;
+     - ningún pago sin origen;
+     - el folio de factura detrás del mayor copiado (`INV-000034` → la siguiente es `INV-000035`);
+     - ninguna campaña viva ni destinatarios;
+     - 9 de los 10 usuarios están en `EMAIL_ALLOWED_RECIPIENTS`. El décimo es una persona real de Prodeseg que viaja solo porque la exige `bre.section_answers.answered_by`: no debe recibir correos de pruebas, y queda fuera a propósito.
 
    Antes, los correos de los usuarios copiados van a `EMAIL_ALLOWED_RECIPIENTS`, o no les llega el correo para poner contraseña. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
 6. **En producción**, los 4 negocios quedan desconectados:
