@@ -21,6 +21,7 @@ import { SyncAuthorizationError, syncCronHeartbeatTarget } from "../_shared/sync
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { n8nBotWebhookBaseUrls } from "../_shared/n8n-bot-webhook.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { redactChatwootSecrets } from "../_shared/chatwoot-secrets.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -693,7 +694,9 @@ const syncAccount = async (params: {
                     welcome_title: inbox.welcome_title,
                     welcome_tagline: inbox.welcome_tagline,
                     greeting_enabled: inbox.greeting_enabled,
-                    raw_payload: inbox,
+                    // Sin los secretos que Chatwoot le da a un administrador (token de WhatsApp Cloud,
+                    // hmac_token, secret): esta tabla la lee todo el equipo del negocio.
+                    raw_payload: redactChatwootSecrets(inbox),
                     updated_at: new Date().toISOString(),
                 }));
 
