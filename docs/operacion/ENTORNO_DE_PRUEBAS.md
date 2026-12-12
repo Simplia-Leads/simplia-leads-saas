@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.8 · 2026-12-11.**
+**Versión 2.9 · 2026-12-12.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -17,7 +17,7 @@
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
 - **Fase 4 (llaves nuevas de Supabase):** construida en la rama (decisión del dueño, 2026-12-11: primero en pruebas). Pruebas se arma con las llaves nuevas y apaga las antiguas al comprobarlo; producción cambia con «a producción».
-- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). El ensayo de la copia de negocios ya corre limpio (§15). Faltan n8n, la app, copiar los negocios y desconectarlos de producción.
+- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). El ensayo de la copia de negocios ya corre limpio (§15), la app está publicada en `pruebas.simplialeads.com` (§13.4) y las 3 credenciales de pruebas existen en `n8n-padre` (§14.2). Faltan los flujos de n8n, copiar los negocios y desconectarlos de producción.
 - **Fase 5:** pendiente.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -313,7 +313,10 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - La primera vez, `cron_service_key` quedó con el texto de ejemplo, porque el SQL de entonces guardaba lo que hubiera entre comillas. Ahora el SQL lo rechaza, y la herramienta detecta un valor que no sirve e imprime el bloque que lo reemplaza (§16.5).
    - **El dueño lo volvió a correr el mismo día.** `cron_service_key` es la `sb_secret_…` de `.env.pruebas.local` (se compararon sus huellas SHA-256, sin leer el valor), el job `provider-status-chatwoot` se reprogramó y el paso `vault` de la herramienta dice «completo».
 10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
-11. **`n8n-padre`:** crear las 3 credenciales de pruebas con los nombres de §14.2 (Postgres de pruebas por el pooler, Supabase de pruebas y el secreto de cobros de pruebas) y pasar sus ids para el mapa `n8n/environments/pruebas.json`. Redis, Gmail y WhatsApp no se crean: son las de producción.
+11. ~~**`n8n-padre`: las 3 credenciales de pruebas**~~: **hechas el 2026-12-12 desde la sesión**, por la API de `n8n-padre` con la clave de pruebas (punto 2), para que ningún secreto pasara por pantalla. Sus valores salen de `.env.pruebas.local`, y los ids ya están en el mapa (§14.2). Redis, Gmail y WhatsApp no se crean: son las de producción.
+    - **Postgres:** el session pooler, `ssl: require` con el certificado sin verificar (como la copia de negocios) y 5 conexiones como máximo, para no gastar las del pooler de un Micro.
+    - **Supabase API:** la `sb_secret_…`. La credencial manda la llave en `apikey` y en `Authorization: Bearer`, y PostgREST de pruebas acepta las dos formas (comprobado el 2026-12-12: 200).
+    - **Secreto de cobros:** encabezado `x-lead-payments-secret`, con un valor nuevo que se escribió en `.env.pruebas.local` (`LEAD_PAYMENTS_WORKER_SECRET`) y se cargó en las funciones (`--pasos=secretos`).
 
 ### Fase 3 — Levantar pruebas y mudar los 4 negocios (pendiente)
 
@@ -990,7 +993,7 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 4. Compila con `npm run build:staging`.
 5. Revisa el build: noindex, «[PRUEBAS]», el `robots.txt`, y que el JavaScript lleve el Supabase de pruebas y no el de producción.
 6. Escribe `/version.json` (commit, rama y hora) y publica con `--tag` y `--message` del commit.
-7. Comprueba lo servido: `/version.json` con ese commit y el `robots.txt` de pruebas.
+7. Comprueba lo servido: `/version.json` con ese commit y el `robots.txt` de pruebas. Reintenta hasta 3 minutos (`waitForServed`): la primera publicación crea el dominio, y hasta que el DNS lo resuelve la consulta falla con `ENOTFOUND`. Si se agota, el error dice que el Worker sí se publicó. En Windows, una consulta fallida queda en la caché del sistema (`ipconfig /flushdns`).
 
 `deploy:prod` hace la revisión inversa: un build con noindex, con «[PRUEBAS]», con el `robots.txt` de pruebas o sin el Supabase de producción no se publica. Y comprueba `https://simplialeads.com`. Antes pedía `leads.simpliaconsulting.com`, que solo redirige: pasaba siguiendo el 301.
 
@@ -1005,6 +1008,14 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
   - `dist/` no se tocó.
 - **El build de producción de `npm run check`:** la revisión de producción no le encuentra problemas.
 - **`wrangler deploy --config wrangler.staging.jsonc --dry-run`:** lee los 165 archivos y no sube nada.
+
+**Primera publicación (2026-12-12, commit `29864733`):**
+- `wrangler` subió 163 archivos y creó el dominio propio `pruebas.simplialeads.com` (versión `7cb83e31`).
+- La comprobación del paso 7 falló con `ENOTFOUND`: consultó el dominio segundos después de crearlo, y la caché DNS de Windows guardó la respuesta negativa. El DNS público (1.1.1.1) ya lo resolvía. Desde entonces el paso 7 reintenta.
+- Comprobado por DNS sobre HTTPS:
+  - `/` responde 200 con «[PRUEBAS] SimpliaLeads» y `noindex, nofollow`;
+  - `robots.txt` tiene `Disallow: /`;
+  - el JavaScript lleva el Supabase de pruebas, la llave `sb_publishable_` y Faro, y ninguna referencia a producción.
 - **`tsc -p tsconfig.node.json`:** sin errores. `build-environment.d.mts` da los tipos a `vite.config.ts`.
 - **Revisado y sin cambios:** lo único que el código del navegador trae fijo de producción son textos de ejemplo, la vista previa del enlace de baja de las plantillas de correo y servicios compartidos (videos, partners). Los enlaces de las guías hacia `simplialeads.com` se muestran como texto, no como enlaces (`GuideRichText.tsx`). Nada lleva a un usuario de pruebas a producción.
 
@@ -1086,13 +1097,13 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
   - el nombre con que el dueño crea cada credencial;
   - los nodos que se quitan (hoy ninguno).
 
-  `null` significa que todavía no existe. Las credenciales que crea el dueño en `n8n-padre` (Fase 2, punto 11):
+  `null` significa que todavía no existe. Las credenciales propias de pruebas en `n8n-padre` (Fase 2, punto 11; creadas el 2026-12-12):
 
-  | Tipo | Nombre en `n8n-padre` | Reemplaza a la de producción |
-  |---|---|---|
-  | Postgres (pooler del proyecto de pruebas) | «Simplia Leads SaaS Pruebas» | `0bbeSrwCut57D5Gb` |
-  | Supabase API | «Simplia Leads SaaS Pruebas» | `RfnT0Jyory1JVv2b` |
-  | Header Auth (secreto de cobros de pruebas) | «Lead Payments Worker Secret (pruebas)» | `s7d9eNWL1e8IyO49` |
+  | Tipo | Nombre en `n8n-padre` | Id en pruebas | Reemplaza a la de producción |
+  |---|---|---|---|
+  | Postgres (pooler del proyecto de pruebas) | «Simplia Leads SaaS Pruebas» | `dupc5LVjXsI5v1u6` | `0bbeSrwCut57D5Gb` |
+  | Supabase API | «Simplia Leads SaaS Pruebas» | `k5CFVw2tStbEpwyU` | `RfnT0Jyory1JVv2b` |
+  | Header Auth (secreto de cobros de pruebas) | «Lead Payments Worker Secret (pruebas)» | `UB0HLEG5l4OrmbBe` | `s7d9eNWL1e8IyO49` |
 
   Compartidas, sin crear nada: Redis (`IqPbGnXkW8ColeTy`), Gmail de los avisos (`cP4ocxbIzELoCphX`) y WhatsApp de los avisos (`fjbYosqmvz5gRehX`). Una compartida que ningún flujo usa es un error del mapa.
 - **Lo que crean las funciones de pruebas en `n8n-padre`** (la credencial de Google de cada negocio) lleva el mismo sufijo (`n8nObjectName`, `_shared/environment.ts`), y la copia de negocios no trae el id de la credencial de producción (§15.2).
@@ -1488,3 +1499,4 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.6 | 2026-12-11 | Fase 2: clave de OpenAI de pruebas, `EMAIL_ALLOWED_RECIPIENTS` (Simplia y los usuarios copiados), Faro, Vault comprobado y producción en Micro. §16: la preparación acepta `N8N_BASE_URL` = `n8n-padre`, y su prueba usa el valor real (§16.7) |
 | 2.7 | 2026-12-11 | Fase 3: secretos, funciones y Auth en pruebas; resultado de la sonda de los cron. §16: paso `api` (esquemas expuestos, sin `jwt_secret`) y espera antes de comprobar Auth. §9.8: `chatwoot-sync` y los latidos de pedidos no autorizados. Fase 4 en producción: revocar el secreto JWT antiguo (paso 8) |
 | 2.8 | 2026-12-11 | Fase 3: la sonda de los cron da 35 de 35 y el ensayo de la copia corre limpio. §15.2: se omiten las dos tablas de importación (sin permiso para `service_role`) y `cw.inboxes_v2` se copia sin secretos. §16.1: `--funciones=` ya no lista las demás como «solo en producción» |
+| 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |

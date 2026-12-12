@@ -30,6 +30,7 @@ import {
     stagingBundleProblems,
     stagingIndexHtml,
     supabaseHostOf,
+    waitForServed,
 } from "../../scripts/lib/build-environment.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -264,6 +265,7 @@ test("deploy-staging: exige la rama staging (con origin/main), pasa por check y 
     assert.match(source, /run\("npm run build:staging"\)/);
     assert.match(source, /stagingBundleProblems\(/);
     assert.match(source, /version\.json/);
+    assert.match(source, /waitForServed\(\{ url: `\$\{appUrl\}\/version\.json`/, "comprueba con reintentos, no con un fetch suelto");
     const deployLines = source.split("\n").filter((line) => line.includes("wrangler deploy"));
     assert.ok(deployLines.length > 0);
     for (const line of deployLines) assert.match(line, /--config/, `sin --config publicaría en producción: ${line.trim()}`);
@@ -281,4 +283,38 @@ test(".gitignore versiona .env.staging e ignora el build de pruebas", () => {
     assert.ok(lines.includes("!.env.staging"));
     assert.ok(lines.indexOf("!.env.staging") > lines.indexOf(".env.*"), "la excepción va después de .env.*");
     assert.ok(lines.includes("dist-staging"));
+});
+
+test("waitForServed: espera a que el dominio nuevo resuelva y no lanza si nunca lo hace (2026-12-12)", async () => {
+    const dnsError = Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
+    const sleeps = [];
+    const sleep = async (ms) => { sleeps.push(ms); };
+
+    // La primera publicación: dos consultas sin DNS, una con la versión anterior y después la nueva.
+    const answers = [dnsError, dnsError, { ok: true, text: '{"commit":"viejo"}' }, { ok: true, text: '{"commit":"nuevo"}' }];
+    const served = await waitForServed({
+        url: "https://pruebas.example/version.json",
+        accept: (text) => text.includes("nuevo"),
+        fetchText: async () => { const next = answers.shift(); if (next instanceof Error) throw next; return next; },
+        sleep,
+        delayMs: 5,
+    });
+    assert.equal(served.ok, true);
+    assert.equal(served.attempts, 4);
+    assert.deepEqual(sleeps, [5, 5, 5]);
+
+    // Nunca resuelve: devuelve el error para el mensaje, sin lanzar y sin dormir después del último intento.
+    sleeps.length = 0;
+    const never = await waitForServed({
+        url: "https://pruebas.example/version.json",
+        accept: () => true,
+        fetchText: async () => { throw dnsError; },
+        sleep,
+        attempts: 3,
+        delayMs: 5,
+    });
+    assert.equal(never.ok, false);
+    assert.equal(never.error.cause.code, "ENOTFOUND");
+    assert.equal(never.attempts, 3);
+    assert.equal(sleeps.length, 2);
 });
