@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.13 · 2026-12-12.**
+**Versión 2.14 · 2026-12-12.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -17,7 +17,7 @@
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
 - **Fase 4 (llaves nuevas de Supabase):** construida en la rama (decisión del dueño, 2026-12-11: primero en pruebas). Pruebas se arma con las llaves nuevas y apaga las antiguas al comprobarlo; producción cambia con «a producción».
-- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). El ensayo de la copia de negocios ya corre limpio (§15), la app está publicada en `pruebas.simplialeads.com` (§13.4) y las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas (paso 4; les falta `binaryMode`). Faltan copiar los negocios y desconectarlos de producción.
+- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Faltan desconectarlos de producción y conectarlos en pruebas (pasos 5 y 6).
 - **Fase 5:** pendiente.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -341,12 +341,12 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - activar citas y reuniones;
    - dejar campañas apagadas hasta verificarlas.
 
-   **Hecho el 2026-12-12**, salvo la carpeta y `binaryMode`:
-   - creados por `--crear`: soporte técnico `ChZpznvMMLoevyDH`, campañas `BfQRVzHHHIgcBdvi`, citas `mB8yK9qQwmN8xXDp` y reuniones `DaRA28SDTaXIxMzx`, con los mismos nodos que los versionados (192, 194, 16 y 8);
+   **Hecho el 2026-12-12:**
+   - creados por `--crear`: soporte técnico `ChZpznvMMLoevyDH` y campañas `BfQRVzHHHIgcBdvi`, con los mismos nodos que los versionados (16 y 8). Citas y reuniones también se crearon así, pero sin `binaryMode`, y las reemplazaron las copias (abajo);
    - `export --env=pruebas --check` da «igual» en los 4, y el `--check` de producción también;
    - citas y reuniones, activas por API (solo tienen el disparador webhook, en las rutas de pruebas). Campañas sigue apagada, porque es programada. Soporte técnico no necesita estar activo: n8n ejecuta el flujo de errores aunque esté apagado;
-   - **la carpeta no se puede comprobar por la API pública:** el dueño mira en n8n que los 4 estén en «Simplia Leads SaaS Pruebas»;
-   - **`verify:n8n -- --env=pruebas` falla en 2 comprobaciones, «settings intactos (binaryMode)», una en citas y otra en reuniones.** La API pública descarta `settings.binaryMode` al crear (`N8N_WORKFLOW.md` §0), así que los flujos de pruebas nacieron sin `"separate"`, que producción tiene y que `verify:n8n` exige por los audios. Hay que ponerlo fuera de la API: desde la interfaz de n8n, si su configuración lo ofrece, o importando el JSON de pruebas con `n8n import:workflow` dentro del contenedor (lo hace el dueño en Coolify). Hasta entonces, el humo prueba un audio.
+   - **la carpeta no se puede comprobar por la API pública:** el dueño los puso en «Simplia Leads SaaS Pruebas» (2026-12-12);
+   - **`binaryMode`:** la API pública lo descarta al crear (`N8N_WORKFLOW.md` §0), y `verify:n8n -- --env=pruebas` fallaba en «settings intactos (binaryMode)» en citas y reuniones. El dueño duplicó en n8n los dos flujos de producción y los movió a la carpeta, y `--adoptar` (§14.2) les puso encima la variante: citas `RIl40Uu1ACNeKWH4` y reuniones `Iu971mi0ZTPIXYcw`, activas y con `"separate"`. Los dos de `--crear` se apagaron antes y se borraron después. Comprobado: `verify:n8n -- --env=pruebas` da 146 OK y ninguna falla, y `export --check` da «igual» en los 4, en pruebas y en producción. Los flujos de producción no cambiaron (su última edición sigue siendo del 2026-12-02).
 5. Copiar los negocios (§15.4): primero el ensayo, que se le muestra al dueño, y después `--apply` desde la rama `staging`.
    - **Ensayo del 2026-12-11:** 4 negocios, 10 usuarios (5 miembros, 4 de Simplia y uno que exige `bre.section_answers.answered_by`) y 12 archivos de Storage. Encontró dos cosas, ya resueltas:
      - `service_role` no puede leer `cw.import_batches` ni `cw.import_batch_errors` en producción, y eso detenía la lectura. Se omiten (§15.2);
@@ -370,9 +370,22 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 
    Antes, los correos de los usuarios copiados van a `EMAIL_ALLOWED_RECIPIENTS`, o no les llega el correo para poner contraseña. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
 6. **En producción**, los 4 negocios quedan desconectados:
-   - asistente apagado;
-   - campañas apagadas;
-   - en `chatwoot-test2` a `chatwoot-test5`, borrar por API (con el token de cada uno) los webhooks de producción: el de sincronización con el token de ruta de producción y cualquier directo a las rutas de n8n de producción. Primero el ensayo, que se le muestra al dueño. El barrido de cada entorno nunca borra los del otro (§14.2), así que esto no se hace solo.
+   - en `chatwoot-test2` a `chatwoot-test5`, borrar por API (con el token de cada uno) los webhooks de producción: el de sincronización con el token de ruta de producción y cualquier directo a las rutas de n8n de producción. Primero el ensayo, que se le muestra al dueño. El barrido de cada entorno nunca borra los del otro (§14.2), así que esto no se hace solo. **Va antes de conectar en pruebas:** con los dos webhooks vivos, cada mensaje llegaría a los dos entornos y el cliente recibiría dos respuestas;
+   - campañas y seguimiento automático: ya estaban apagados en producción (comprobado el 2026-12-12);
+   - el asistente: sin webhooks no le llega ningún mensaje, así que apagarlo en producción (Disponibilidad) es solo una segunda barrera.
+
+   **Ensayo del 2026-12-12** (test2 a test5 prendidos; solo lectura, con el token de producción de cada negocio): 5 webhooks, todos de producción, ninguno de pruebas ni ajeno.
+
+   | Negocio | Chatwoot | Webhooks de producción |
+   |---|---|---|
+   | Prodeseg Test | `chatwoot-test3`, cuenta 1 | #3 «SimpliaLeads Sync» → `chatwoot-label-webhook` de producción, con su token de ruta |
+   | Test 100 | `chatwoot-test5`, cuenta 1 | #1 «SimpliaLeads Sync», igual |
+   | Test 4 | `chatwoot-test2`, cuenta 2 | #3 «SimpliaLeads Sync», igual, y #4 «SimpliaLeads Bot» directo a la ruta de reuniones de producción en n8n (un resto de antes de la entrega durable; `DURABLE_DELIVERY_SOURCE` ya lo descartaba) |
+   | testpayhone | `chatwoot-test4`, cuenta 1 | #3 «SimpliaLeads Sync», igual |
+
+   Se borran con el OK del dueño, con un script de un solo uso que solo borra lo de producción y vuelve a listar.
+
+   **Después de retirarlos, producción sigue leyendo esos 4 Chatwoot** cada 5 minutos (la sincronización tira, no espera webhooks), hasta que se borren los 4 negocios de producción. Mientras estén apagados, producción manda el correo «sin latido» como hoy, hasta que la Fase 1 suba con «a producción».
 
    **Borrarlos de producción solo con OK explícito del dueño**, y después de que pruebas funcione.
 7. Humo, sin modelo:
@@ -1539,5 +1552,6 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
+| 2.14 | 2026-12-12 | Fase 3, paso 4: citas y reuniones de pruebas con `binaryMode` (copias del dueño + `--adoptar`); `verify:n8n` de pruebas sin fallas. Paso 6: ensayo de los webhooks de producción en test2 a test5 (5, todos de producción) y el orden: retirarlos antes de conectar en pruebas |
 | 2.13 | 2026-12-12 | §14.2: `environment-variant.mjs --adoptar` pone la variante sobre una copia hecha con «Duplicate» en n8n, que conserva `binaryMode` (la API pública lo descarta al crear) |
 | 2.11 | 2026-12-12 | Fase 3, paso 5: el primer `--apply` de la copia falló sin escribir nada (checkouts sin negocio, `payment_intents_single_origin_check`). `checkout_intents` trae los checkouts referenciados, y el ensayo prueba la escritura dentro de una transacción que deshace |
