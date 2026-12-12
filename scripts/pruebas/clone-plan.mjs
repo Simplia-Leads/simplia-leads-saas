@@ -14,6 +14,10 @@
 //     que no se copió queda en null y una obligatoria hace que la fila no se copie. Todo queda en el informe.
 
 import { readFileSync } from "node:fs";
+import createJiti from "jiti";
+
+// La misma lista de secretos que chatwoot-sync quita al guardar una bandeja (una sola fuente).
+const { redactChatwootSecrets } = createJiti(import.meta.url)("../../supabase/functions/_shared/chatwoot-secrets.ts");
 
 export const CLONE_ORGANIZATIONS = Object.freeze({
     "c4db1264-cb2a-4abe-ad25-df2381ba3dd4": "Prodeseg Test",
@@ -193,7 +197,11 @@ export const TABLE_PLAN = Object.freeze({
     "bre.validation_runs": copy(byProject),
 
     // --- Conversaciones (cw) ------------------------------------------------------------------------------
-    "cw.inboxes_v2": copy(byOrganization),
+    "cw.inboxes_v2": copy(byOrganization, transform(
+        "sin los secretos que Chatwoot da a un administrador (token de WhatsApp Cloud, hmac_token, secret):"
+        + " producción los guardó en raw_payload hasta la migración 20261211140000",
+        { set: (row) => ({ raw_payload: redactChatwootSecrets(row.raw_payload) }) },
+    )),
     "cw.teams_v2": copy(byOrganization),
     "cw.label_catalog_v2": copy(byOrganization),
     "cw.attribute_definitions_v2": copy(byOrganization),
@@ -207,8 +215,11 @@ export const TABLE_PLAN = Object.freeze({
     "cw.reporting_events_v2": copy(byOrganization),
     "cw.conversation_source_tombstones": copy(byOrganization),
     "cw.contact_purge_tombstones": copy(byOrganization),
-    "cw.import_batches": copy(byOrganization),
-    "cw.import_batch_errors": copy(byOrganization),
+    // La migración 20260504190000 solo concedió estas dos a authenticated: service_role (la llave con que
+    // se lee producción) recibe 403. Tienen 0 filas en producción (2026-12-11) y son el registro de una
+    // importación de Excel ya hecha, no datos que pruebas necesite.
+    "cw.import_batches": skip("registro de importaciones de Excel: service_role no puede leerlo en producción y tiene 0 filas"),
+    "cw.import_batch_errors": skip("errores de esas importaciones: misma razón que cw.import_batches"),
     "cw.qa_conversation_fixtures": copy(byOrganization),
     "cw.automated_reports": copy(byOrganization, transform(
         "los reportes programados quedan apagados en pruebas",
