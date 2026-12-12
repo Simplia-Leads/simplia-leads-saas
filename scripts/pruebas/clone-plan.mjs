@@ -649,10 +649,21 @@ export const buildInsertSql = (table, tableCatalog, columns, { onConflictDoNothi
         + (onConflictDoNothing ? " on conflict do nothing" : "");
 };
 
-/** Lleva la secuencia de una columna por encima del máximo copiado (los ids explícitos no la mueven). */
-export const buildSequenceSyncSql = (table, column) => "select setval($1::regclass, greatest("
-    + `coalesce((select max(${quoteIdent(column)}) from ${qualifiedName(table)}), 0), `
-    + "coalesce(pg_sequence_last_value($1::regclass), 0), 1), true)";
+/**
+ * Lleva la secuencia de una columna por encima de lo copiado (los valores explícitos no la mueven).
+ * Una columna entera aporta su máximo. Una de texto con folio ('INV-' || lpad(nextval(...)::text, 6, '0'),
+ * en tax_documents y support_tickets) aporta el número del final de cada valor con la forma prefijo + número;
+ * lo demás (un número del SRI, 001-001-000000123) no cuenta.
+ * Con `dryRun` solo calcula el valor, sin moverla: setval no se deshace con rollback, pero la consulta queda probada.
+ */
+export const buildSequenceSyncSql = (table, column, { integer = true, dryRun = false } = {}) => {
+    const copied = integer
+        ? `max(${quoteIdent(column)})`
+        : `max((regexp_match(${quoteIdent(column)}::text, '^[^0-9]*([0-9]{1,18})$'))[1]::bigint)`;
+    const target = `greatest(coalesce((select ${copied} from ${qualifiedName(table)}), 0), `
+        + "coalesce(pg_sequence_last_value($1::regclass), 0), 1)";
+    return dryRun ? `select ${target} as target` : `select setval($1::regclass, ${target}, true)`;
+};
 
 /** Parte las filas en lotes por cantidad y por tamaño del JSON. */
 export const chunkRows = (rows, { maxRows = 500, maxBytes = 4_000_000 } = {}) => {

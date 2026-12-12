@@ -420,6 +420,7 @@ test("la herramienta: escribe solo con --apply, nunca toca Postgres de producci�
     assert.match(source, /resolveScriptEnvironment\(\{ argv, writes: apply \}\)/);
     assert.match(source, /assertStagingDestination\(environment\)/);
     assert.match(source, /writeClone\(client, \{ \.\.\.writePlan, dryRun: true \}\)/, "el ensayo prueba la escritura y la deshace");
+    assert.match(source, /from storage\.buckets where id = any/, "el ensayo comprueba los buckets de los archivos, que suben recién con --apply");
     assert.doesNotMatch(source, /production\.databaseUrl/);
     assert.equal(
         withoutSslParams("postgresql://u:p@aws-0-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require&application_name=x"),
@@ -695,6 +696,50 @@ test("PGlite: el ensayo escribe de verdad y lo deshace; un CHECK que solo Postgr
         for (const table of ["public.checkout_intents", "public.payment_intents", "public.counters"]) assert.equal(await count(table), 0, `${table} quedó vacía`);
         const next = Number((await db.query("insert into public.counters (note) values ('nuevo') returning id")).rows[0].id);
         assert.equal(next, 1, "el ensayo no adelanta la secuencia (setval no se deshace con rollback)");
+    } finally {
+        await db.close();
+    }
+});
+
+test("PGlite: un folio de texto con nextval (INV-000045) deja su secuencia detrás del número, y el ensayo prueba esa consulta", async () => {
+    // La primera copia real (2026-12-12) falló al final con «COALESCE types text and integer cannot be matched»:
+    // tax_documents.invoice_number y support_tickets.ticket_number son texto, con valor por defecto
+    // 'INV-' || lpad(nextval(...)::text, 6, '0'), y la sincronización hacía max(texto) contra 0. El ensayo no lo vio
+    // porque no corría esa consulta.
+    const db = new PGlite();
+    try {
+        await db.exec(`
+            create sequence public.tax_document_number_seq;
+            create table public.tax_documents (
+                id text primary key,
+                invoice_number text not null default ('INV-' || lpad(nextval('public.tax_document_number_seq')::text, 6, '0'))
+            );
+        `);
+        const catalogByTable = catalogOf(await readCatalog(db));
+        const invoices = catalogByTable.get("public.tax_documents");
+        assert.equal(invoices.columns.find((c) => c.name === "invoice_number").sequence, "tax_document_number_seq");
+        const planFor = (catalog) => ({
+            tables: [{
+                table: "public.tax_documents",
+                // El número del SRI (001-001-…) no tiene la forma prefijo + número: no empuja la secuencia.
+                rows: [{ id: "a", invoice_number: "INV-000045" }, { id: "b", invoice_number: "001-001-000000123" }],
+                catalog,
+                onConflictDoNothing: false,
+            }],
+            authColumns: { catalog: [] },
+        });
+        const one = async (sql) => (await db.query(sql)).rows[0];
+
+        // El ensayo corre la consulta de cada secuencia sin moverla: una secuencia que no existe falla ahí.
+        const broken = { ...invoices, columns: invoices.columns.map((c) => (c.sequence ? { ...c, sequence: "public.no_existe_seq" } : c)) };
+        await assert.rejects(writeClone(db, { ...planFor(broken), dryRun: true }), /no_existe_seq/);
+        await writeClone(db, { ...planFor(invoices), dryRun: true });
+        assert.equal(Number((await one("select count(*) as n from public.tax_documents")).n), 0);
+        assert.equal((await one("select is_called from public.tax_document_number_seq")).is_called, false, "el ensayo no movió la secuencia");
+
+        await writeClone(db, planFor(invoices));
+        const next = await one("insert into public.tax_documents (id) values ('c') returning invoice_number");
+        assert.equal(next.invoice_number, "INV-000046");
     } finally {
         await db.close();
     }
