@@ -556,7 +556,7 @@ const main = async () => {
         saveConfig: (next) => writeEnvironmentConfig(environment.name, next),
     });
     console.log(created.length
-        ? `\nAnotados en ${environmentConfigFile(environment.name)}: commitea ese archivo. En n8n, comprueba que quedaron en la carpeta «${config.folder?.name ?? "de pruebas"}» y, si no, muévelos ahí (la API pública de n8n no garantiza la carpeta al crear). Activa citas y reuniones a mano; campañas queda apagada hasta verificarla.`
+        ? `\nAnotados en ${environmentConfigFile(environment.name)}: commitea ese archivo. En n8n, comprueba que quedaron en la carpeta «${config.folder?.name ?? "de pruebas"}» y, si no, muévelos ahí (la API pública de n8n no garantiza la carpeta al crear). Activa citas y reuniones a mano; campañas queda apagada hasta verificarla. La API pública descarta settings.binaryMode al crear: citas y reuniones quedan sin «separate» (verify:n8n lo marca) hasta que se ponga fuera de la API (ENTORNO_DE_PRUEBAS.md §14.2).`
         : "\nNada que crear.");
 };
 
