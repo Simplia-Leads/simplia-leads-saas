@@ -315,6 +315,15 @@ test("verify_jwt: a mano, si no producción, si no pruebas; sin ninguno es un pr
     assert.equal(plan.problems.length, 1);
     assert.match(plan.problems[0], /^e: ni producción ni pruebas/);
     assert.deepEqual(plan.productionOnly, ["vieja"]);
+    // Con --funciones=a, b y c siguen en el repo: no se listan como «viven en producción y no en el repo».
+    assert.deepEqual(
+        functionDeployPlan({
+            localSlugs: ["a"],
+            repoSlugs: ["a", "b", "c"],
+            productionFunctions: [{ slug: "a", verify_jwt: true }, { slug: "b", verify_jwt: false }, { slug: "vieja", verify_jwt: true }],
+        }).productionOnly,
+        ["vieja"],
+    );
     assert.match(
         functionDeployPlan({ localSlugs: ["a"], productionFunctions: [{ slug: "a", verify_jwt: true }], overrides: { z: false } }).problems[0],
         /z: no es una función del repo/,

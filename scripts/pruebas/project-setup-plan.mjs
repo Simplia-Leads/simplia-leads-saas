@@ -393,7 +393,10 @@ export const SERVICE_CALLER_FUNCTIONS = Object.freeze([
  * los cron (`serviceCallers`, Fase 4); si no, lo vivo de producción; si no, lo vivo de pruebas (una función que aún
  * no sube). Sin ninguno, es un problema: se decide a mano.
  */
-export const functionDeployPlan = ({ localSlugs, productionFunctions, stagingFunctions = [], overrides = {}, serviceCallers = [] }) => {
+// `localSlugs` son las que se despliegan (con --funciones=, solo esas); `repoSlugs`, todas las del repo: con ellas se
+// dice qué vive en producción y ya no en el repo. Hasta el 2026-12-11 se usaba `localSlugs`, y --funciones=chatwoot-sync
+// listaba las otras 37 como «no están en el repo».
+export const functionDeployPlan = ({ localSlugs, repoSlugs = localSlugs, productionFunctions, stagingFunctions = [], overrides = {}, serviceCallers = [] }) => {
     const production = new Map(productionFunctions.map((fn) => [fn.slug, Boolean(fn.verify_jwt)]));
     const staging = new Map(stagingFunctions.map((fn) => [fn.slug, Boolean(fn.verify_jwt)]));
     const callers = new Set(serviceCallers);
@@ -408,7 +411,7 @@ export const functionDeployPlan = ({ localSlugs, productionFunctions, stagingFun
     }
     const unknownOverrides = Object.keys(overrides).filter((slug) => !localSlugs.includes(slug));
     for (const slug of unknownOverrides) problems.push(`${slug}: no es una función del repo.`);
-    const productionOnly = [...production.keys()].filter((slug) => !localSlugs.includes(slug)).sort();
+    const productionOnly = [...production.keys()].filter((slug) => !repoSlugs.includes(slug)).sort();
     return { deploys, problems, productionOnly };
 };
 

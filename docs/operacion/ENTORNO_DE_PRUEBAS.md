@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.7 · 2026-12-11.**
+**Versión 2.8 · 2026-12-11.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -17,7 +17,7 @@
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
 - **Fase 4 (llaves nuevas de Supabase):** construida en la rama (decisión del dueño, 2026-12-11: primero en pruebas). Pruebas se arma con las llaves nuevas y apaga las antiguas al comprobarlo; producción cambia con «a producción».
-- **Fase 3:** en curso. La base de pruebas tiene todas las migraciones y los datos propios de pruebas (§16), y su esquema se comparó con el de producción (§12.1). Faltan Vault (lo corre el dueño), los secretos y las funciones, n8n, la app y los negocios.
+- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). El ensayo de la copia de negocios ya corre limpio (§15). Faltan n8n, la app, copiar los negocios y desconectarlos de producción.
 - **Fase 5:** pendiente.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -329,13 +329,19 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
      - la API de pruebas no exponía `cw` ni `bre`, y por eso `meta-capi-sweeper` y `send-scheduled-reports` fallaban. Lo arregla el paso `api` (§16.1);
      - `chatwoot-sync` respondía 400, y además anotaba fallas del cron con cada pedido no autorizado (§9.8);
      - los cron ya entran con `cron_service_key`: `reconcile-chatwoot-inventory`, `campaign-dispatch-worker` y los demás anotan éxitos.
+   - **Después de los arreglos, la sonda dio 35 de 35.**
 4. En `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas» (§14.2):
    - crear los flujos con `node scripts/n8n/environment-variant.mjs --env=pruebas --crear` y commitear el mapa;
    - comprobar que quedaron en la carpeta y, si no, moverlos ahí;
    - comprobar con `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --env=pruebas --check`;
    - activar citas y reuniones;
    - dejar campañas apagadas hasta verificarlas.
-5. Copiar los negocios (§15.4): primero el ensayo, que se le muestra al dueño, y después `--apply` desde la rama `staging`. Antes, los correos de los usuarios copiados van a `EMAIL_ALLOWED_RECIPIENTS`, o no les llega el correo para poner contraseña. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
+5. Copiar los negocios (§15.4): primero el ensayo, que se le muestra al dueño, y después `--apply` desde la rama `staging`.
+   - **Ensayo del 2026-12-11:** 4 negocios, 10 usuarios (5 miembros, 4 de Simplia y uno que exige `bre.section_answers.answered_by`) y 12 archivos de Storage. Encontró dos cosas, ya resueltas:
+     - `service_role` no puede leer `cw.import_batches` ni `cw.import_batch_errors` en producción, y eso detenía la lectura. Se omiten (§15.2);
+     - `cw.inboxes_v2.raw_payload` guardaba secretos de Chatwoot (token de WhatsApp Cloud, `hmac_token`, `secret`) que leía todo el equipo de cada negocio. Arreglado en la raíz ([`INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md`](INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md)), y la copia los quita (§15.2).
+
+   Antes, los correos de los usuarios copiados van a `EMAIL_ALLOWED_RECIPIENTS`, o no les llega el correo para poner contraseña. El dueño carga los secretos, y al conectar se crean los webhooks de Chatwoot hacia pruebas.
 6. **En producción**, los 4 negocios quedan desconectados:
    - asistente apagado;
    - campañas apagadas;
@@ -1228,6 +1234,7 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 | Cobranza: intentos, casos, bloqueos y mensajes | En pruebas corre en ensayo y empieza de cero |
 | Registros de producción: errores de n8n, webhooks crudos, sincronizaciones, archivado, webhooks de PayPhone, prueba gratuita, aceptaciones legales y auditoría del equipo | Son evidencia de producción, y los errores viejos pueden guardar credenciales |
 | Partners y el marketing interno de Simplia | Partners está apagado en pruebas; el marketing es de Simplia, no del negocio |
+| Registro de importaciones de Excel (`cw.import_batches`, `cw.import_batch_errors`) | La migración `20260504190000` solo se las concedió a `authenticated`, así que `service_role` (con la que se lee producción) recibe 403. Tienen 0 filas en producción (2026-12-11) |
 
 **Se copia cambiado:**
 
@@ -1238,6 +1245,7 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 | `organization_campaign_settings` | Seguimiento automático apagado | Nada sale solo |
 | `cw.automated_reports` | Apagados | No salen correos programados |
 | `cw.meta_ads_configs` y `cw.meta_capi_configs` | Sin token y apagados | Meta se reconecta en pruebas, y CAPI solo con código de prueba |
+| `cw.inboxes_v2` | `raw_payload` sin los secretos de Chatwoot (`redactChatwootSecrets`, el mismo helper de `chatwoot-sync`) | Producción los guardó hasta la migración `20261211140000` ([`INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md`](INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md)) |
 | `integration_project_ids` | La fila `n8n` pasa a la ruta de webhook de pruebas (`external_project_id` y `metadata.webhookUrl`). La fila `google_calendar_oauth` no se copia. Una ruta que no está en el mapa detiene la copia | n8n es el mismo en los dos entornos (§14.2). Esa fila de Google guarda el id de la credencial de producción en `n8n-padre`: al guardar Google en pruebas, `organization-integrations-api` la habría sobrescrito con los datos de pruebas. Sin la fila, pruebas crea la suya, con sufijo, al reconectar. Con la ruta de producción, `cleanup-expired-trials` de pruebas borraría el webhook de producción. La fila de Microsoft guarda el id de la app de Azure, no algo de n8n, y viaja igual. Foto del 2026-12-10: Prodeseg Test tiene una fila de Google; las 4 filas `n8n` usan rutas del mapa |
 
 ### 15.3 Usuarios
@@ -1339,6 +1347,7 @@ Seis pasos, siempre en este orden: **secretos → funciones → auth → api →
 2. **Funciones.** Despliega cada carpeta de `supabase/functions/` con `index.ts`, con el `verify_jwt` que tiene **viva en producción** (GET a la Management API, nunca de memoria).
    - Una función que producción aún no tiene toma el de pruebas, si ya está ahí. Si no está en ninguno, se decide a mano con `--verificar-jwt=<slug>` o `--sin-verificar-jwt=<slug>`; sin eso, no se escribe nada.
    - Son dos llamadas al CLI, una por valor de `verify_jwt`, con `--remote=<ref de pruebas> --use-api --jobs=4 --yes`. Al terminar, lee la lista viva de pruebas y compara función por función.
+   - El informe nombra las funciones que viven en producción y ya no están en el repo, comparando con **todas** las del repo, aunque `--funciones=` despliegue solo algunas (`repoSlugs`).
 3. **Auth.**
    - **De producción se copian solo 28 ajustes sin secreto** (`AUTH_COPIED_KEYS`): registro, contraseña, MFA, sesiones, OTP y límites. Nunca SMTP propio, captcha, otros ganchos ni proveedores externos: el informe los nombra («Encendido en producción y no copiado»).
    - **Las plantillas** salen del repo (`buildAuthMailerPatch`, las mismas que publica `deploy-auth-email-brand-v2.mjs`).
@@ -1478,3 +1487,4 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.5 | 2026-12-11 | Fase 2: clave de API de `n8n-padre` para pruebas, Turnstile con el host de pruebas (por la API) y SES con el mismo usuario SMTP (decisión del dueño). §16.5: el SQL de Vault rechaza el texto de ejemplo y reemplaza un valor que no sirve, después de que `cron_service_key` quedara guardada con ese texto |
 | 2.6 | 2026-12-11 | Fase 2: clave de OpenAI de pruebas, `EMAIL_ALLOWED_RECIPIENTS` (Simplia y los usuarios copiados), Faro, Vault comprobado y producción en Micro. §16: la preparación acepta `N8N_BASE_URL` = `n8n-padre`, y su prueba usa el valor real (§16.7) |
 | 2.7 | 2026-12-11 | Fase 3: secretos, funciones y Auth en pruebas; resultado de la sonda de los cron. §16: paso `api` (esquemas expuestos, sin `jwt_secret`) y espera antes de comprobar Auth. §9.8: `chatwoot-sync` y los latidos de pedidos no autorizados. Fase 4 en producción: revocar el secreto JWT antiguo (paso 8) |
+| 2.8 | 2026-12-11 | Fase 3: la sonda de los cron da 35 de 35 y el ensayo de la copia corre limpio. §15.2: se omiten las dos tablas de importación (sin permiso para `service_role`) y `cw.inboxes_v2` se copia sin secretos. §16.1: `--funciones=` ya no lista las demás como «solo en producción» |
