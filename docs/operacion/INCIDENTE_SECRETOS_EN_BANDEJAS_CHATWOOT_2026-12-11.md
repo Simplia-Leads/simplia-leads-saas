@@ -1,6 +1,6 @@
 # Incidente: el equipo de cada negocio podía leer los secretos de sus bandejas de Chatwoot (2026-12-11)
 
-**Estado:** corregido y desplegado en pruebas. En la rama `fix/secretos-bandejas-chatwoot`, sobre `main`, está listo como arreglo urgente: sube a producción cuando el dueño lo apruebe (§5). Queda una decisión del dueño (§6).
+**Estado:** corregido en pruebas y en producción. A producción subió como arreglo urgente el 2026-12-12 (§5). El dueño decidió no pedirle nada a Metrovalores (§6).
 
 ## 1. Qué pasó
 
@@ -59,21 +59,31 @@ Con las dos funciones viejas, 2 de sus 5 pruebas fallan.
 
 **`chatwoot-proxy` sigue siendo un passthrough sin lista de rutas.** Cualquier miembro del negocio puede pedir con el token de administrador cualquier `GET`, `POST`, `PUT` o `DELETE` bajo `/api/v1/accounts/{cuenta}`, también uno que no sea de su rol (por ejemplo, borrar una bandeja). La UI no ofrece esas acciones, pero el servidor no las frena. Cerrarlo exige una lista de rutas permitidas por rol, y conocer antes cada ruta que usa la app. Queda en `PROJECT_STATUS.md` §«Pendiente y planeado».
 
-## 5. Cómo sube a producción
+## 5. Cómo subió a producción (2026-12-12, arreglo urgente)
 
-Con «a producción», o como arreglo urgente si el dueño lo decide:
-1. `npx supabase db push --remote --yes`, que aplica la migración de limpieza.
-2. Redesplegar `chatwoot-proxy` y `chatwoot-sync` con su `verify_jwt` vivo.
-3. Comprobar con una lectura que ninguna fila de `cw.inboxes_v2` tenga esas claves.
+Subió desde `main` (PR #57), sin la regla de `clone-plan.mjs`, que vive solo en la rama de pruebas.
 
-Si se sube como urgente desde `main`, este cambio viaja solo: helper, dos funciones, migración y prueba. La regla de `clone-plan.mjs` vive solo en la rama de pruebas.
+1. **Migración.** `npx supabase db push --remote --yes`, desde un checkout de `main` vinculado a producción. El ensayo (`--dry-run`) mostró una sola migración pendiente, `20261211140000`.
+   - **Cuidado:** el worktree de pruebas está vinculado al proyecto de pruebas (`supabase/.temp`). Antes de un `db push`, mira a qué proyecto apunta la carpeta; el CLI lo imprime en `Target:`.
+2. **Funciones.** Se redesplegaron `chatwoot-proxy` (v65) y `chatwoot-sync` (v70) con `verify_jwt` encendido, que era su valor vivo.
+3. **Comprobación.** Antes de la migración, 23 de las 48 filas de `cw.inboxes_v2` tenían alguna de esas claves; después, 0. `website_token` sigue en las 48.
 
-## 6. Decisión del dueño
+**Hallazgo al desplegar.** `chatwoot-sync` no se redesplegaba desde el 2026-11-24, y `main` tenía un cambio suyo sin publicar: desde `706e9e6c` (2026-11-23, Meta CAPI para Messenger e Instagram) guarda `contact_source_id`, el PSID o IGSID de la persona. Salió con este despliegue. Hasta entonces la columna estaba vacía en producción, en 0 filas. Lo leen `meta-capi`, `meta-capi-bot` y `meta-capi-sweeper` (`docs/integraciones/META_ADS_Y_CAPI.md` §9). El otro cambio pendiente era un comentario.
 
-**¿Rotar el token de WhatsApp Cloud de Metrovalores?** Tres de sus asesores podían leerlo desde su sesión, y llegaba a la memoria de sus navegadores al cargar el dashboard. No hay indicio de que alguien lo haya usado. Rotarlo es trabajo del negocio en su Business Manager. Después hay que guardar el token nuevo en su bandeja de Chatwoot y en Simplia (reconectar WhatsApp en Integraciones). Los tokens de los negocios de prueba no cambian nada.
+**Regla:** al redesplegar una función, compara antes la fecha de su despliegue vivo con `git log` de su carpeta y de cada `_shared/` que importa. Así sabes qué más sale con ella.
+
+## 6. Decisión del dueño (2026-12-12)
+
+**No se le pide a Metrovalores que rote su token de WhatsApp Cloud ni que reconecte nada.**
+- Tres de sus asesores podían leerlo desde su sesión, pero no hay indicio de que alguien lo haya usado.
+- El arreglo no desconecta ningún canal: solo deja de mostrar esos valores. Chatwoot conserva el token y el canal sigue funcionando igual.
+- Si algún día se sospecha que alguien lo usó, rotarlo es trabajo del negocio en su Business Manager. Después hay que guardar el token nuevo en su bandeja de Chatwoot y en Simplia (reconectar WhatsApp en Integraciones).
+
+**Por qué solo Metrovalores.** Es el único negocio real con un token de WhatsApp en sus bandejas y con asesores en su equipo. Prodeseg (real) tenía solo un `hmac_token`, y en su equipo solo está el dueño. Los demás son negocios de prueba.
 
 ## Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-12-11 | Hallazgo, corrección y pendientes |
+| 1.1 | 2026-12-12 | En producción como arreglo urgente (§5, con el hallazgo de `contact_source_id`). Decisión del dueño: Metrovalores no rota su token (§6) |
