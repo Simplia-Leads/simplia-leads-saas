@@ -59,7 +59,7 @@
 | Chatwoot | Cloud (Prodeseg, Metrovalores) y `chatwoot-test1` (Test 3) | `chatwoot-test2` a `chatwoot-test5`, apagables |
 | Negocios | Prodeseg, Metrovalores, Test 3 y las 2 demos | Prodeseg Test (test3), Test 100 (test5), Test 4 (test2) y testpayhone (test4) |
 | Correo | SES | SES con el mismo usuario SMTP que producción (decisión del dueño, 2026-12-11), solo a destinatarios permitidos y con «[PRUEBAS]» en el asunto |
-| OpenAI | La clave de cada negocio | Proyecto «SimpliaLeads Pruebas», con presupuesto mensual |
+| OpenAI | La clave de cada negocio | Proyecto «SimpliaLeads Pruebas», sin presupuesto en OpenAI: el gasto lo frena la regla de costo y aprobación (decisión del dueño, 2026-12-12) |
 | PayPhone | App en producción | App nueva en modo «Prueba» |
 | Alertas | Como hoy para todo Chatwoot. **Excepción: los 5 de prueba**, cuya caída solo se registra | Las de la base (cron) solo se registran. Las de n8n salen al dueño marcadas con « - Entorno Pruebas» en el nombre del flujo (§11.5) |
 | healthchecks.io y Partners | Sí | No |
@@ -92,7 +92,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
 
 **Otros costos:**
 - n8n y Chatwoot de pruebas: US$0, porque van en el mismo servidor.
-- OpenAI de pruebas: según uso, en su propio proyecto con presupuesto (por ejemplo, US$20 al mes).
+- OpenAI de pruebas: según uso, en su propio proyecto. Sin presupuesto en el panel de OpenAI (decisión del dueño, 2026-12-12): toda llamada al modelo ya exige la plantilla de costo y su «aprobado».
 - Cloudflare, Turnstile, Faro, SES y PayPhone en modo prueba: US$0 o centavos.
 
 **¿Es fijo todos los meses?** Casi: solo varía según los días del mes (744 h en uno de 31 días, 672 h en febrero).
@@ -297,7 +297,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - ~~medir la memoria usada del servidor~~: **descartado por el dueño el 2026-12-12** (§3);
    - ~~segunda clave de API de `n8n-padre`~~: **hecha el 2026-12-11** («Simplia Leads SaaS Entorno Pruebas»), guardada en `.env.pruebas.local` (`N8N_API_KEY`) y en `INFRA_CREDENTIALS.md`. Comprobado: el cargador la acepta (no es la de producción) y `n8n-padre` responde 200. La de producción no se usa desde pruebas (§14.1).
 3. **Cloudflare:** nada que crear para n8n. `pruebas.simplialeads.com` lo conecta `wrangler` al publicar la app (§13.3).
-4. ~~**OpenAI**~~: **hecho el 2026-12-11.** Proyecto «SimpliaLeads Pruebas» con una clave de cuenta de servicio (`sk-svcacct-…`), guardada en `.env.pruebas.local` (`OPENAI_API_KEY`). Se comprobó con `GET /v1/models` (200), que no llama a ningún modelo ni cuesta. Es la clave global de las funciones de pruebas (onboarding, catálogo y reportes con IA) y sirve también como clave QA de los 4 negocios, que se carga en su `/admin` (punto 10). Falta confirmar en el panel de OpenAI que ese proyecto tenga presupuesto mensual y alerta.
+4. ~~**OpenAI**~~: **hecho el 2026-12-11.** Proyecto «SimpliaLeads Pruebas» con una clave de cuenta de servicio (`sk-svcacct-…`), guardada en `.env.pruebas.local` (`OPENAI_API_KEY`). Se comprobó con `GET /v1/models` (200), que no llama a ningún modelo ni cuesta. Es la clave global de las funciones de pruebas (onboarding, catálogo y reportes con IA) y sirve también como clave de los 4 negocios: en pruebas, sus dos campos de siempre llevan esta clave, «OpenAI de Simplia» en `/admin` y la del negocio en Asistente de Ventas → Cuenta y objetivo. Se cargan cuando se pruebe el asistente (punto 10). **Sin presupuesto ni alerta en OpenAI** (decisión del dueño, 2026-12-12): la regla de costo y aprobación ya frena cada llamada al modelo.
 5. ~~**AWS SES**~~: **resuelto el 2026-12-11** sin crear nada: pruebas usa el mismo usuario SMTP que producción (§«Políticas», 3), ya en `.env.pruebas.local`. El host y el puerto son los del código (`email-smtp.us-east-2.amazonaws.com:587`).
 6. ~~**PayPhone Developer**~~: **hecho el 2026-12-10.** App «SimpliaLeads - Pruebas Checkout», en modo «Prueba» y **de tipo «Web»**, con dominio `https://pruebas.simplialeads.com`, respuesta en `https://pruebas.simplialeads.com/checkout/status` y un probador. Su token y su store id ya están en `.env.pruebas.local` (`PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`). El store id es el de producción, porque es el de la tienda, no el de la app. El proxy no hace falta, porque la cobranza corre en ensayo.
    - **No sirve «SimpliaLeads - Pruebas Cobros»** (revisado el 2026-12-10). Se creó con `docs/cobros/GUIA_PAYPHONE_PARA_NEGOCIOS.md`, que la hace de tipo «Api» para los links de Cobros en el chat. La Cajita y el Botón del checkout exigen tipo «Web»: una app «Api» responde 401 (SL-PMO-002 §30). Además, Test 3, que se queda en producción, la usa en su Vault (`payphone_link_token`), así que cambiarle dominio o respuesta tocaría producción.
@@ -313,7 +313,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 9. ~~**Vault de pruebas**~~ (**hecho el 2026-12-11**): correr el SQL que imprime `preparar-proyecto.mjs`, con la llave secreta de pruebas (`sb_secret_…`) pegada donde lo indica (§16.5).
    - La primera vez, `cron_service_key` quedó con el texto de ejemplo, porque el SQL de entonces guardaba lo que hubiera entre comillas. Ahora el SQL lo rechaza, y la herramienta detecta un valor que no sirve e imprime el bloque que lo reemplaza (§16.5).
    - **El dueño lo volvió a correr el mismo día.** `cron_service_key` es la `sb_secret_…` de `.env.pruebas.local` (se compararon sus huellas SHA-256, sin leer el valor), el job `provider-status-chatwoot` se reprogramó y el paso `vault` de la herramienta dice «completo».
-10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5 y la clave QA de OpenAI de cada negocio.
+10. **`/admin` de pruebas:** cargar los tokens de Chatwoot de test2 a test5, después de retirar los webhooks de producción (Fase 3, paso 6). La clave de OpenAI de pruebas va en los dos campos de siempre de cada negocio cuando se pruebe el asistente (punto 4).
 11. ~~**`n8n-padre`: las 3 credenciales de pruebas**~~: **hechas el 2026-12-12 desde la sesión**, por la API de `n8n-padre` con la clave de pruebas (punto 2), para que ningún secreto pasara por pantalla. Sus valores salen de `.env.pruebas.local`, y los ids ya están en el mapa (§14.2). Redis, Gmail y WhatsApp no se crean: son las de producción.
     - **Postgres:** el session pooler, `ssl: require` con el certificado sin verificar (como la copia de negocios) y 5 conexiones como máximo, para no gastar las del pooler de un Micro.
     - **Supabase API:** la `sb_secret_…`. La credencial manda la llave en `apikey` y en `Authorization: Bearer`, y PostgREST de pruebas acepta las dos formas (comprobado el 2026-12-12: 200).
@@ -1342,7 +1342,7 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
    - `--negocios=<id>,<id>` copia solo algunos de los 4.
    - Un negocio que ya está en pruebas se rechaza. Para copiarlo otra vez, se borra antes desde `/admin` de pruebas. `--solo-archivos` vuelve a subir solo sus archivos.
 5. **Al terminar**, imprime para cada negocio los nombres de sus secretos de producción, nunca los valores.
-   - El dueño los carga en pruebas: el token de Chatwoot desde `/admin` y la clave QA de OpenAI.
+   - El dueño los carga en pruebas: el token de Chatwoot desde `/admin`, y la clave de OpenAI de pruebas en los dos campos de siempre cuando se pruebe el asistente.
    - Al conectar Chatwoot, `chatwoot-sync` crea el webhook hacia pruebas.
 
 **Salida:**
