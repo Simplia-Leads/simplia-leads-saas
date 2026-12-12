@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.12 · 2026-12-12.**
+**Versión 2.13 · 2026-12-12.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -255,6 +255,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 8. **n8n por entorno. Construido; detalle en §14.** `scripts/n8n/environment-variant.mjs` arma la versión de pruebas a partir del JSON versionado, con el mapa sin secretos `n8n/environments/pruebas.json`.
    - Tiene su inversa, así que los mismos parches y `verify:n8n` sirven en pruebas.
    - `--crear` crea en `n8n-padre` los 4 flujos de pruebas, con « - Entorno Pruebas» en el nombre y sus propias rutas de webhook.
+   - `--adoptar` pone la variante sobre una copia hecha con «Duplicate» en la interfaz de n8n, que conserva `binaryMode` (la API pública lo descarta al crear, §14.2).
 9. **Copia de negocios. Construido; detalle en §15.** `scripts/pruebas/clonar-negocios.mjs`:
    - lee producción solo con GET y escribe en pruebas por Postgres, en una transacción en modo replica;
    - corre en ensayo salvo con `--apply`, y solo acepta los 4 ids;
@@ -1139,6 +1140,12 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
     - Se niega en producción.
     - Se niega si ya hay un flujo con el mismo nombre con sufijo (lee todas las páginas de la lista de n8n).
     - Después hay que commitear el mapa, comprobar que quedaron en la carpeta de pruebas y activar a mano citas y reuniones (Fase 3, punto 4).
+  - `--env=pruebas --adoptar=citas:<id>,reuniones:<id>`: pone la variante sobre una copia hecha con «Duplicate» en la interfaz de n8n y la deja en lugar del flujo anotado en el mapa. Existe porque la API pública descarta `settings.binaryMode` al crear (`N8N_WORKFLOW.md` §0), y un `PUT` lo conserva: la copia de un flujo de producción ya trae `"separate"`, que `verify:n8n` exige en citas y reuniones por los audios.
+    - Comprueba la copia: apagada, sin archivar, con el `binaryMode` del versionado y que no sea un flujo de producción.
+    - Orden: apaga el anterior (n8n no activa dos flujos en la misma ruta), hace el `PUT` y comprueba nombre, `binaryMode` y nodos. Después prende la copia si el anterior estaba prendido, anota el id y borra el anterior.
+    - Si algo falla antes de anotar, vuelve a prender el anterior: la ruta de pruebas nunca queda sin flujo.
+    - Se niega en producción. Después hay que commitear el mapa.
+    - **En un entorno nuevo:** `--crear`, y después, en la interfaz de n8n, duplicar citas y reuniones de producción, moverlas a la carpeta de pruebas y `--adoptar`. Campañas y soporte técnico también nacen sin `binaryMode`, pero no reciben audios y `verify:n8n` no lo exige en ellos.
 
 ### 14.3 Cada script de n8n
 
@@ -1183,6 +1190,11 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
   - una doble transformación se rechaza;
   - el mapa es completo y no lleva nombres «Production»;
   - `--crear` respeta su orden y sus rechazos, pagina la lista de n8n y usa los nombres con sufijo.
+  - `--adoptar`, contra un n8n de mentira que da 400 a un `PUT` con `binaryMode`, conserva el que ya tiene y no activa dos flujos en la misma ruta:
+    - deja la copia activa con su `binaryMode` y la variante encima;
+    - apaga el anterior antes del `PUT` y lo borra al final;
+    - si el `PUT` falla, vuelve a prender el anterior y no anota nada;
+    - rechaza un flujo de producción, una copia activa o sin `binaryMode`, y producción.
 
 ### 14.5 Evidencia (2026-12-09)
 
@@ -1527,4 +1539,5 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
+| 2.13 | 2026-12-12 | §14.2: `environment-variant.mjs --adoptar` pone la variante sobre una copia hecha con «Duplicate» en n8n, que conserva `binaryMode` (la API pública lo descarta al crear) |
 | 2.11 | 2026-12-12 | Fase 3, paso 5: el primer `--apply` de la copia falló sin escribir nada (checkouts sin negocio, `payment_intents_single_origin_check`). `checkout_intents` trae los checkouts referenciados, y el ensayo prueba la escritura dentro de una transacción que deshace |
