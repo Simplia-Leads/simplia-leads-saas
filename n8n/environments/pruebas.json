@@ -14,10 +14,10 @@
     "name": "Simplia Leads SaaS Pruebas"
   },
   "workflows": {
-    "citas": null,
-    "reuniones": null,
-    "campanas": null,
-    "soporte-tecnico": null
+    "citas": "mB8yK9qQwmN8xXDp",
+    "reuniones": "DaRA28SDTaXIxMzx",
+    "campanas": "BfQRVzHHHIgcBdvi",
+    "soporte-tecnico": "ChZpznvMMLoevyDH"
   },
   "webhookPaths": {
     "a78de2b5-d79a-458d-a7aa-29e6f7ad12be": "9b02205a-8100-4f1f-84a9-32b07d816d82",

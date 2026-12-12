@@ -41,6 +41,7 @@ El despliegue se detiene si lo vivo más el parche no da lo versionado o si toca
 
 - `PUT /workflows/{id}` solo acepta `{ name, nodes, connections, settings }`.
 - `binaryMode` y `availableInMCP` no se envían: incluirlos da 400. Omitirlos los conserva, igual que `active`.
+- **Al crear un flujo (`POST /workflows`), la API descarta `binaryMode` sin error** (comprobado el 2026-12-12: responde 200 y lo guarda sin esa clave). Un flujo creado por API queda sin `binaryMode: "separate"`, que citas y reuniones exigen (`verify:n8n`, «settings intactos»). Por la API pública no hay forma de ponerlo; hay que hacerlo fuera de ella (`ENTORNO_DE_PRUEBAS.md` §14.2).
 - Enviar `settings` con `executionOrder` y `errorWorkflow`.
 
 **Otra instancia:** `primary-production-e5a3d8.up.railway.app` tiene flujos anteriores al SaaS, sin relación con este proyecto.

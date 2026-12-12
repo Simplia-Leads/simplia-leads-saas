@@ -276,17 +276,30 @@ test("lo que ya es de pruebas no se vuelve a armar, y lo vivo con cosas de produ
     assert.equal(productionLeftovers(deepLink, variant).length, 1);
 });
 
-test("sin los datos de pruebas (hoy) no arma nada a medias y dice qué falta", () => {
+test("el mapa real de pruebas está completo: los 4 flujos se arman sin restos de producción (2026-12-12)", () => {
     const today = buildVariant({ environment: realStaging, production, config: realConfig, versioned, root });
-    assert.throws(() => toEnvironment(versioned.citas, today, "citas"), (error) => {
+    for (const key of WORKFLOW_KEYS) {
+        const result = toEnvironment(versioned[key], today, key);
+        assert.deepEqual(productionLeftovers(result, today), [], key);
+        assert.match(environmentWorkflowId(today, key), /^[A-Za-z0-9]{16}$/, key);
+    }
+});
+
+test("con un dato de pruebas faltante no arma nada a medias y dice qué falta", () => {
+    const missing = {
+        ...realConfig,
+        workflows: { ...realConfig.workflows, [SUPPORT_KEY]: null },
+        credentials: realConfig.credentials.map((entry) => (entry.type === "postgres" ? { ...entry, id: null } : entry)),
+    };
+    const partial = buildVariant({ environment: realStaging, production, config: missing, versioned, root });
+    assert.throws(() => toEnvironment(versioned.citas, partial, "citas"), (error) => {
         assert.ok(error instanceof N8nVariantError);
-        assert.ok(!/VITE_SUPABASE_URL/.test(error.message), "la URL del proyecto de pruebas ya está en .env.staging (2026-12-11)");
-        assert.ok(!/credencial/.test(error.message), "las 3 credenciales de pruebas existen en n8n-padre desde el 2026-12-12");
+        assert.match(error.message, /credencial postgres «Simplia Leads SaaS Pruebas»/);
         assert.match(error.message, /flujo «soporte-tecnico»/);
         assert.ok(!/flujo «citas»/.test(error.message), "su propio id lo pone n8n al crearlo");
         return true;
     });
-    assert.throws(() => environmentWorkflowId(today, "citas"), /n8n\/environments\/pruebas\.json/);
+    assert.throws(() => environmentWorkflowId(partial, SUPPORT_KEY), /n8n\/environments\/pruebas\.json/);
 });
 
 test("el mapa de pruebas cubre toda credencial que usan los flujos y no trae nada de producción", () => {

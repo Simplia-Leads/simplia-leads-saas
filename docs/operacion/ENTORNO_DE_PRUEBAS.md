@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.9 · 2026-12-12.**
+**Versión 2.10 · 2026-12-12.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -17,7 +17,7 @@
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
 - **Fase 4 (llaves nuevas de Supabase):** construida en la rama (decisión del dueño, 2026-12-11: primero en pruebas). Pruebas se arma con las llaves nuevas y apaga las antiguas al comprobarlo; producción cambia con «a producción».
-- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). El ensayo de la copia de negocios ya corre limpio (§15), la app está publicada en `pruebas.simplialeads.com` (§13.4) y las 3 credenciales de pruebas existen en `n8n-padre` (§14.2). Faltan los flujos de n8n, copiar los negocios y desconectarlos de producción.
+- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). El ensayo de la copia de negocios ya corre limpio (§15), la app está publicada en `pruebas.simplialeads.com` (§13.4) y las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas (paso 4; les falta `binaryMode`). Faltan copiar los negocios y desconectarlos de producción.
 - **Fase 5:** pendiente.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -339,6 +339,13 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - comprobar con `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --env=pruebas --check`;
    - activar citas y reuniones;
    - dejar campañas apagadas hasta verificarlas.
+
+   **Hecho el 2026-12-12**, salvo la carpeta y `binaryMode`:
+   - creados por `--crear`: soporte técnico `ChZpznvMMLoevyDH`, campañas `BfQRVzHHHIgcBdvi`, citas `mB8yK9qQwmN8xXDp` y reuniones `DaRA28SDTaXIxMzx`, con los mismos nodos que los versionados (192, 194, 16 y 8);
+   - `export --env=pruebas --check` da «igual» en los 4, y el `--check` de producción también;
+   - citas y reuniones, activas por API (solo tienen el disparador webhook, en las rutas de pruebas). Campañas sigue apagada, porque es programada. Soporte técnico no necesita estar activo: n8n ejecuta el flujo de errores aunque esté apagado;
+   - **la carpeta no se puede comprobar por la API pública:** el dueño mira en n8n que los 4 estén en «Simplia Leads SaaS Pruebas»;
+   - **`verify:n8n -- --env=pruebas` falla en 2 comprobaciones, «settings intactos (binaryMode)», una en citas y otra en reuniones.** La API pública descarta `settings.binaryMode` al crear (`N8N_WORKFLOW.md` §0), así que los flujos de pruebas nacieron sin `"separate"`, que producción tiene y que `verify:n8n` exige por los audios. Hay que ponerlo fuera de la API: desde la interfaz de n8n, si su configuración lo ofrece, o importando el JSON de pruebas con `n8n import:workflow` dentro del contenedor (lo hace el dueño en Coolify). Hasta entonces, el humo prueba un audio.
 5. Copiar los negocios (§15.4): primero el ensayo, que se le muestra al dueño, y después `--apply` desde la rama `staging`.
    - **Ensayo del 2026-12-11:** 4 negocios, 10 usuarios (5 miembros, 4 de Simplia y uno que exige `bre.section_answers.answered_by`) y 12 archivos de Storage. Encontró dos cosas, ya resueltas:
      - `service_role` no puede leer `cw.import_batches` ni `cw.import_batch_errors` en producción, y eso detenía la lectura. Se omiten (§15.2);
@@ -1500,3 +1507,4 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.7 | 2026-12-11 | Fase 3: secretos, funciones y Auth en pruebas; resultado de la sonda de los cron. §16: paso `api` (esquemas expuestos, sin `jwt_secret`) y espera antes de comprobar Auth. §9.8: `chatwoot-sync` y los latidos de pedidos no autorizados. Fase 4 en producción: revocar el secreto JWT antiguo (paso 8) |
 | 2.8 | 2026-12-11 | Fase 3: la sonda de los cron da 35 de 35 y el ensayo de la copia corre limpio. §15.2: se omiten las dos tablas de importación (sin permiso para `service_role`) y `cw.inboxes_v2` se copia sin secretos. §16.1: `--funciones=` ya no lista las demás como «solo en producción» |
 | 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |
+| 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
