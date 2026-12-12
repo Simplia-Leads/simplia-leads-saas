@@ -70,7 +70,7 @@ Subió desde `main` (PR #57), sin la regla de `clone-plan.mjs`, que vive solo en
 2. **Funciones.** Se redesplegaron `chatwoot-proxy` (v65) y `chatwoot-sync` (v70) con `verify_jwt` encendido, que era su valor vivo.
 3. **Comprobación.** Antes de la migración, 23 de las 48 filas de `cw.inboxes_v2` tenían alguna de esas claves; después, 0. `website_token` sigue en las 48.
 
-**Hallazgo al desplegar.** `chatwoot-sync` no se redesplegaba desde el 2026-11-24, y `main` tenía un cambio suyo sin publicar: desde `706e9e6c` (2026-11-23, Meta CAPI para Messenger e Instagram) guarda `contact_source_id`, el PSID o IGSID de la persona. Salió con este despliegue. Hasta entonces la columna estaba vacía en producción, en 0 filas. Lo leen `meta-capi`, `meta-capi-bot` y `meta-capi-sweeper` (`docs/integraciones/META_ADS_Y_CAPI.md` §9). El otro cambio pendiente era un comentario.
+**Hallazgo al desplegar.** `chatwoot-sync` no se redesplegaba desde el 2026-11-24, y `main` tenía un cambio suyo sin publicar: desde `706e9e6c` (2026-11-23, Meta CAPI para Messenger e Instagram) guarda `contact_source_id`, el PSID o IGSID de la persona. Salió con este despliegue, pero no llena nada. La lista de conversaciones de Chatwoot no trae los campos de donde la toma, así que después de sincronizar Prodeseg y Metrovalores la columna siguió vacía. Es un pendiente de Meta CAPI (`docs/integraciones/META_ADS_Y_CAPI.md` §9). El otro cambio pendiente era un comentario.
 
 **Regla:** al redesplegar una función, compara antes la fecha de su despliegue vivo con `git log` de su carpeta y de cada `_shared/` que importa. Así sabes qué más sale con ella.
 
