@@ -289,6 +289,7 @@ export const main = async (argv = process.argv.slice(2), deps = {}) => {
         const localSlugs = only.length ? allSlugs.filter((slug) => only.includes(slug)) : allSlugs;
         deployPlan = functionDeployPlan({
             localSlugs,
+            repoSlugs: allSlugs,
             productionFunctions: await management.production.functions(),
             stagingFunctions,
             overrides: parseJwtOverrides(argv),
