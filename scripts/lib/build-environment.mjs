@@ -276,3 +276,23 @@ export const stagingAppUrlFromWrangler = (config) => {
     }
     return `https://${route.pattern}`;
 };
+
+/**
+ * Pide `url` hasta que `accept(text)` dé true. La primera publicación crea el dominio propio, y durante unos
+ * minutos el DNS no lo resuelve (`ENOTFOUND`, 2026-12-12) o el certificado no está listo: un error de red o una
+ * respuesta que no se acepta se reintentan. Devuelve `{ ok, text, error, attempts }`; nunca lanza.
+ */
+export const waitForServed = async ({ url, accept, fetchText, sleep, attempts = 18, delayMs = 10_000 }) => {
+    let last = { ok: false, text: "", error: null };
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+        try {
+            const response = await fetchText(url);
+            last = { ok: response.ok && accept(response.text), text: response.text, error: null };
+        } catch (error) {
+            last = { ok: false, text: "", error };
+        }
+        if (last.ok) return { ...last, attempts: attempt };
+        if (attempt < attempts) await sleep(delayMs);
+    }
+    return { ...last, attempts };
+};

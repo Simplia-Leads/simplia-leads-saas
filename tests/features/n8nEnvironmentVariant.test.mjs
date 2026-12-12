@@ -281,7 +281,7 @@ test("sin los datos de pruebas (hoy) no arma nada a medias y dice qué falta", (
     assert.throws(() => toEnvironment(versioned.citas, today, "citas"), (error) => {
         assert.ok(error instanceof N8nVariantError);
         assert.ok(!/VITE_SUPABASE_URL/.test(error.message), "la URL del proyecto de pruebas ya está en .env.staging (2026-12-11)");
-        assert.match(error.message, /credencial postgres «Simplia Leads SaaS Pruebas»/);
+        assert.ok(!/credencial/.test(error.message), "las 3 credenciales de pruebas existen en n8n-padre desde el 2026-12-12");
         assert.match(error.message, /flujo «soporte-tecnico»/);
         assert.ok(!/flujo «citas»/.test(error.message), "su propio id lo pone n8n al crearlo");
         return true;

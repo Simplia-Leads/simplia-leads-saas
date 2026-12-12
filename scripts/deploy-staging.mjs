@@ -31,6 +31,7 @@ import {
     stagingAppUrlFromWrangler,
     stagingBundleProblems,
     supabaseHostOf,
+    waitForServed,
 } from "./lib/build-environment.mjs";
 import { branchProblems, readGitState, STAGING } from "./lib/environment.mjs";
 
@@ -77,18 +78,23 @@ if (dryRun) {
 
 run(deploy);
 
-const fetchFresh = async (url) => {
+const fetchText = async (url) => {
     const response = await fetch(`${url}?deploy=${Date.now()}`, { headers: { "cache-control": "no-cache" } });
     return { ok: response.ok, text: await response.text() };
 };
-const served = await fetchFresh(`${appUrl}/version.json`);
-if (!served.ok || !served.text.includes(commit)) {
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Hasta 3 minutos: la primera publicación crea el dominio y el DNS tarda en resolverlo.
+const served = await waitForServed({ url: `${appUrl}/version.json`, accept: (text) => text.includes(commit), fetchText, sleep });
+if (!served.ok) {
+    const cause = served.error ? ` (${served.error.cause?.code ?? served.error.message})` : "";
     throw new Error(
-        `${appUrl} todavía no sirve ${shortCommit}. Si es la primera publicación, el certificado del dominio puede tardar unos minutos: vuelve a abrir ${appUrl}/version.json.`,
+        `El Worker se publicó, pero ${appUrl} todavía no sirve ${shortCommit}${cause}. Si es la primera publicación, el DNS`
+        + ` o el certificado del dominio pueden tardar más: abre ${appUrl}/version.json en unos minutos. En Windows, una`
+        + " consulta fallida queda en la caché del sistema: ipconfig /flushdns.",
     );
 }
-const robots = await fetchFresh(`${appUrl}/robots.txt`);
-if (!robots.ok || robots.text !== STAGING_ROBOTS_TXT) {
+const robots = await waitForServed({ url: `${appUrl}/robots.txt`, accept: (text) => text === STAGING_ROBOTS_TXT, fetchText, sleep, attempts: 3 });
+if (!robots.ok) {
     throw new Error(`${appUrl}/robots.txt no es el de pruebas: los buscadores podrían indexarla.`);
 }
 console.log(`Pruebas verificada: ${shortCommit} (${branch}) en ${appUrl}`);

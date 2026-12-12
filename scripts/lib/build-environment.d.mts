@@ -44,3 +44,11 @@ export declare const stagingBundleProblems: (
 export declare const productionBundleProblems: (input: BuiltBundle & { production: ProductionReference }) => string[];
 export declare const parseJsonc: (text: string) => unknown;
 export declare const stagingAppUrlFromWrangler: (config: { routes?: unknown[] }) => string;
+export declare const waitForServed: (options: {
+    url: string;
+    accept: (text: string) => boolean;
+    fetchText: (url: string) => Promise<{ ok: boolean; text: string }>;
+    sleep: (ms: number) => Promise<unknown>;
+    attempts?: number;
+    delayMs?: number;
+}) => Promise<{ ok: boolean; text: string; error: unknown; attempts: number }>;
