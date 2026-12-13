@@ -174,7 +174,10 @@ test("la regla vive en la base: solo los 5 hosts, y solo el dueño de la funció
     }
 });
 
-test("el despliegue conserva las sticky notes y los ids, y solo cambia lo previsto", () => {
+// Desplegado en producción el 2026-12-13 (ENTORNO_DE_PRUEBAS.md §10.6): lo versionado ya es lo vivo, así que
+// el generador no debe cambiar nada. Si un cambio nuevo del generador hace fallar esto, es lo esperado: se
+// despliega con --apply, se exporta, y esta prueba vuelve a pasar.
+test("el flujo versionado ya está desplegado: el generador lo deja igual y conserva sticky notes e ids", () => {
     const versioned = JSON.parse(read(VERSIONED_FILE));
     let next = 0;
     const desired = desiredFrom(versioned, () => `nuevo-${++next}`);
@@ -182,12 +185,9 @@ test("el despliegue conserva las sticky notes y los ids, y solo cambia lo previs
     for (const current of versioned.nodes) {
         assert.equal(desired.nodes.find((item) => item.name === current.name)?.id, current.id, `${current.name} conserva su id`);
     }
-    assert.equal(next, 5);
-    assert.deepEqual(planChanges(versioned, desired), {
-        added: Object.values(TEST_CHATWOOT_NODES),
-        removed: [],
-        // Notify by Email: el asunto del catálogo de correos y el logo de simplialeads.com, pendientes de desplegar.
-        changed: ["Build Error Report", "Notify by Email"],
-        connectionsChanged: true,
-    });
+    for (const name of Object.values(TEST_CHATWOOT_NODES)) {
+        assert.ok(versioned.nodes.some((node) => node.name === name), `${name} está desplegado`);
+    }
+    assert.equal(next, 0, "no crea nodos nuevos");
+    assert.deepEqual(planChanges(versioned, desired), { added: [], removed: [], changed: [], connectionsChanged: false });
 });
