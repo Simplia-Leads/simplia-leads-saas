@@ -21,14 +21,19 @@
  *     campos vacíos.
  *  5. El lienzo tenía una nota adhesiva con un **token de larga duración de
  *     WhatsApp en texto plano**. Fuera.
+ *  6. Un fallo cuyo pedido iba a uno de los 5 Chatwoot de prueba se registra,
+ *     pero solo avisa si ese Chatwoot responde a una sonda hecha en ese
+ *     momento (ver TEST_CHATWOOT_NODES y docs/operacion/ENTORNO_DE_PRUEBAS.md §10).
  *
- * Uso:
- *   N8N_API_TOKEN=... node scripts/n8n_technical_support_workflow.mjs --dry-run
- *   N8N_API_TOKEN=... node scripts/n8n_technical_support_workflow.mjs --apply
+ * Uso (N8N_API_TOKEN o N8N_API_KEY):
+ *   node scripts/n8n_technical_support_workflow.mjs                 sin token: plan contra lo versionado
+ *   node scripts/n8n_technical_support_workflow.mjs                 con token: compara con lo vivo, no escribe
+ *   node scripts/n8n_technical_support_workflow.mjs --apply         aplica, con respaldo y verificación
+ *   node scripts/n8n_technical_support_workflow.mjs --restore=scripts/.n8n_backups/x.json --apply
  */
 
 const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
-const TOKEN = process.env.N8N_API_TOKEN;
+const TOKEN = process.env.N8N_API_TOKEN || process.env.N8N_API_KEY;
 
 export const WORKFLOW_ID = "lwvhKbhFCKEPXJth";
 export const WORKFLOW_NAME = "Technical Support Simplia Leads";
@@ -44,6 +49,27 @@ export const WORKFLOW_NAME = "Technical Support Simplia Leads";
  */
 const TARGETS_NODE = "Load Alert Recipients";
 
+/**
+ * Los 5 Chatwoot de prueba (chatwoot-test1 a chatwoot-test5) se apagan cuando no se usan
+ * (docs/operacion/ENTORNO_DE_PRUEBAS.md §10). Un fallo cuyo pedido iba a uno de ellos se registra igual,
+ * pero solo avisa si ese Chatwoot responde en ese momento: entonces el error es de verdad. Cualquier otro
+ * destino, Cloud o autoalojado, avisa como siempre.
+ *
+ * No se usa la marca que pone chatwoot-sync: una ejecución a medias cuando se apaga el Chatwoot falla en
+ * segundos, y la marca llega hasta 5 minutos después. Cada paso falla hacia avisar: si la base o la sonda
+ * no contestan, el aviso sale.
+ */
+export const TEST_CHATWOOT_NODES = Object.freeze({
+    find: "Find Test Chatwoot Target",
+    route: "Targets Test Chatwoot?",
+    probe: "Probe Test Chatwoot",
+    record: "Record Test Chatwoot Probe",
+    gate: "Alert Needed?",
+});
+
+/** Igual que TEST_INSTANCE_PROBE_TIMEOUT_MS de _shared/chatwoot-test-instances.ts. */
+export const TEST_CHATWOOT_PROBE_TIMEOUT_MS = 5_000;
+
 /** Plantilla de utilidad ya aprobada. 3 parámetros: correo, flujo, plataforma. */
 const WHATSAPP_TEMPLATE = "aviso_crash|es";
 const WHATSAPP_PHONE_NUMBER_ID = "735363923004637";
@@ -57,7 +83,7 @@ const POSTGRES_CREDENTIAL = { id: "0bbeSrwCut57D5Gb", name: "Simplia Leads SaaS 
 const GMAIL_CREDENTIAL = { id: "cP4ocxbIzELoCphX", name: "justin.gomezcoello@simpliaconsulting.com   Oauth" };
 const WHATSAPP_CREDENTIAL = { id: "fjbYosqmvz5gRehX", name: "chatwoot facturas POINT" };
 
-const BUILD_REPORT_CODE = `// Normaliza el aviso de error, venga de donde venga.
+export const BUILD_REPORT_CODE = `// Normaliza el aviso de error, venga de donde venga.
 //
 // El Error Trigger de n8n entrega DOS formas distintas:
 //   - fallo de ejecución: $json.execution.{error,url,lastNodeExecuted}
@@ -84,6 +110,16 @@ const workflowName = text(workflow.name) || 'workflow sin nombre';
 const nodeName = text(execution.lastNodeExecuted) || text(error.node && error.node.name);
 const message = stripHtml(error.message) || stripHtml(error.description) || 'Error sin mensaje';
 
+// A dónde iba el pedido que falló. El nodo HTTP Request deja la URL en error.context.request (uri o
+// url); si no está, la primera URL del mensaje. Con ella la base decide si el destino era uno de los 5
+// Chatwoot de prueba (public.n8n_error_test_chatwoot_host), y entonces se sondea antes de avisar.
+const request = (error.context && error.context.request) || {};
+const firstUrl = (value) => {
+  const match = String(value ?? '').match(/https?:\\/\\/[^\\s"'<>]+/i);
+  return match ? match[0] : null;
+};
+const requestUrl = text(request.uri) || text(request.url) || firstUrl(error.message) || firstUrl(error.description);
+
 // La hora local de Ecuador, calculada con Intl y no restando 5 horas a mano:
 // determinista y sin suponer el desfase.
 const localTime = new Intl.DateTimeFormat('es-EC', {
@@ -103,6 +139,7 @@ return [{
     execution_id: text(execution.id),
     execution_url: text(execution.url),
     failure_kind: execution.error ? 'execution' : (trigger.error ? 'trigger' : 'unknown'),
+    request_url: requestUrl,
     local_time: localTime,
     // El payload completo se guarda tal cual para poder investigar después sin
     // depender de qué campos supimos extraer hoy.
@@ -275,12 +312,111 @@ export const buildWorkflow = () => ({
         {
             parameters: {
                 operation: "executeQuery",
+                // La lista de los 5 hosts vive solo en la base (chatwoot_test_instances), y la URL se
+                // interpreta allí con chatwoot_url_host: el flujo no repite ninguna de las dos.
+                query: "select public.n8n_error_test_chatwoot_host($1::text) as test_host;",
+                options: {
+                    queryReplacement: "={{ [$('Build Error Report').first().json.request_url] }}",
+                },
+            },
+            type: "n8n-nodes-base.postgres",
+            typeVersion: 2.6,
+            position: [840, 200],
+            name: TEST_CHATWOOT_NODES.find,
+            credentials: { postgres: POSTGRES_CREDENTIAL },
+            // Si la base no contesta, no hay host de prueba y el aviso sale como siempre.
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
+        },
+        {
+            parameters: {
+                conditions: {
+                    options: { caseSensitive: true, leftValue: "", typeValidation: "strict", version: 2 },
+                    conditions: [
+                        {
+                            id: "0d2f6f53-8f8e-4a59-9a4b-5d0b7c2e8a11",
+                            // Texto y no booleano: un valor ausente o raro cae en «avisar» sin error de tipo.
+                            leftValue: "={{ $json.test_host ? 'probar' : 'avisar' }}",
+                            rightValue: "probar",
+                            operator: { type: "string", operation: "equals" },
+                        },
+                    ],
+                    combinator: "and",
+                },
+                options: {},
+            },
+            type: "n8n-nodes-base.if",
+            typeVersion: 2.2,
+            position: [1060, 200],
+            name: TEST_CHATWOOT_NODES.route,
+        },
+        {
+            parameters: {
+                // test_host sale de la base y su CHECK no admite «/», «:», «@» ni espacios: la sonda solo
+                // puede ir a uno de los 5 hosts sembrados.
+                url: "=https://{{ $json.test_host }}/api",
+                options: {
+                    timeout: TEST_CHATWOOT_PROBE_TIMEOUT_MS,
+                    response: { response: { fullResponse: true, neverError: true, responseFormat: "autodetect" } },
+                },
+            },
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            position: [1280, 40],
+            name: TEST_CHATWOOT_NODES.probe,
+            // Sin respuesta (conexión rechazada, tiempo agotado): sigue con el error, que es la evidencia.
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
+        },
+        {
+            parameters: {
+                operation: "executeQuery",
+                query: "select public.n8n_error_record_test_chatwoot_probe($1::text, $2::integer, $3::text, $4::text) as suppress_alert;",
+                options: {
+                    queryReplacement:
+                        "={{ [$('" + TEST_CHATWOOT_NODES.find + "').first().json.test_host, $json.statusCode || null, $json.body === undefined || $json.body === null ? null : (typeof $json.body === 'string' ? $json.body : JSON.stringify($json.body)).slice(0, 4000), $json.error ? String($json.error.message || $json.error.code || $json.error).slice(0, 300) : null] }}",
+                },
+            },
+            type: "n8n-nodes-base.postgres",
+            typeVersion: 2.6,
+            position: [1500, 40],
+            name: TEST_CHATWOOT_NODES.record,
+            credentials: { postgres: POSTGRES_CREDENTIAL },
+            // Si la base no contesta, no hay suppress_alert y el aviso sale.
+            onError: "continueRegularOutput",
+            alwaysOutputData: true,
+        },
+        {
+            parameters: {
+                conditions: {
+                    options: { caseSensitive: true, leftValue: "", typeValidation: "strict", version: 2 },
+                    conditions: [
+                        {
+                            id: "6b1e3c9a-2f47-4d8e-b5a0-7c9d1e4f2a36",
+                            // Solo un true explícito de la base calla el aviso.
+                            leftValue: "={{ $json.suppress_alert === true ? 'silenciar' : 'avisar' }}",
+                            rightValue: "avisar",
+                            operator: { type: "string", operation: "equals" },
+                        },
+                    ],
+                    combinator: "and",
+                },
+                options: {},
+            },
+            type: "n8n-nodes-base.if",
+            typeVersion: 2.2,
+            position: [1720, 40],
+            name: TEST_CHATWOOT_NODES.gate,
+        },
+        {
+            parameters: {
+                operation: "executeQuery",
                 query: "select * from public.n8n_alert_targets();",
                 options: {},
             },
             type: "n8n-nodes-base.postgres",
             typeVersion: 2.6,
-            position: [840, 200],
+            position: [1940, 200],
             name: TARGETS_NODE,
             credentials: { postgres: POSTGRES_CREDENTIAL },
             // Si ni siquiera se puede leer la lista, se avisa igual: los nodos de
@@ -297,7 +433,7 @@ export const buildWorkflow = () => ({
             },
             type: "n8n-nodes-base.gmail",
             typeVersion: 2.1,
-            position: [1060, 200],
+            position: [2160, 200],
             name: "Notify by Email",
             credentials: { gmailOAuth2: GMAIL_CREDENTIAL },
             onError: "continueRegularOutput",
@@ -307,7 +443,7 @@ export const buildWorkflow = () => ({
             parameters: { jsCode: FAN_OUT_WHATSAPP_CODE },
             type: "n8n-nodes-base.code",
             typeVersion: 2,
-            position: [1280, 200],
+            position: [2380, 200],
             name: "Fan Out WhatsApp Recipients",
         },
         {
@@ -340,7 +476,7 @@ export const buildWorkflow = () => ({
             },
             type: "n8n-nodes-base.whatsApp",
             typeVersion: 1.1,
-            position: [1500, 200],
+            position: [2600, 200],
             name: "Notify by WhatsApp",
             credentials: { whatsAppApi: WHATSAPP_CREDENTIAL },
             // Un número dado de baja en Meta no debe impedir avisar al resto.
@@ -351,7 +487,20 @@ export const buildWorkflow = () => ({
     connections: {
         "Error Trigger": { main: [[{ node: "Build Error Report", type: "main", index: 0 }]] },
         "Build Error Report": { main: [[{ node: "Log Error", type: "main", index: 0 }]] },
-        "Log Error": { main: [[{ node: TARGETS_NODE, type: "main", index: 0 }]] },
+        // El registro va antes de decidir: un aviso callado igual queda en n8n_error_logs.
+        "Log Error": { main: [[{ node: TEST_CHATWOOT_NODES.find, type: "main", index: 0 }]] },
+        [TEST_CHATWOOT_NODES.find]: { main: [[{ node: TEST_CHATWOOT_NODES.route, type: "main", index: 0 }]] },
+        // Salida 0 (iba a un Chatwoot de prueba): sondear. Salida 1 (cualquier otro destino): avisar.
+        [TEST_CHATWOOT_NODES.route]: {
+            main: [
+                [{ node: TEST_CHATWOOT_NODES.probe, type: "main", index: 0 }],
+                [{ node: TARGETS_NODE, type: "main", index: 0 }],
+            ],
+        },
+        [TEST_CHATWOOT_NODES.probe]: { main: [[{ node: TEST_CHATWOOT_NODES.record, type: "main", index: 0 }]] },
+        [TEST_CHATWOOT_NODES.record]: { main: [[{ node: TEST_CHATWOOT_NODES.gate, type: "main", index: 0 }]] },
+        // Solo la salida «avisar» sigue; la otra queda sin conexión a propósito: ese aviso se calla.
+        [TEST_CHATWOOT_NODES.gate]: { main: [[{ node: TARGETS_NODE, type: "main", index: 0 }]] },
         [TARGETS_NODE]: { main: [[{ node: "Notify by Email", type: "main", index: 0 }]] },
         "Notify by Email": { main: [[{ node: "Fan Out WhatsApp Recipients", type: "main", index: 0 }]] },
         "Fan Out WhatsApp Recipients": { main: [[{ node: "Notify by WhatsApp", type: "main", index: 0 }]] },
@@ -360,6 +509,68 @@ export const buildWorkflow = () => ({
 });
 
 // --- despliegue -------------------------------------------------------------
+//
+// Mismo criterio que scripts/n8n_guarded_deploy.mjs (que solo cubre citas y reuniones): no se escribe
+// sobre algo que no se conoce. Lo vivo tiene que ser igual a n8n/workflows/soporte-tecnico.json; si no,
+// alguien lo cambió a mano o el repo está viejo, y se detiene sin tocar nada. Las sticky notes vivas se
+// conservan tal cual (nunca se editan), hay respaldo antes de escribir y --restore para volver.
+
+export const VERSIONED_FILE = "n8n/workflows/soporte-tecnico.json";
+const STICKY_TYPE = "n8n-nodes-base.stickyNote";
+
+// Solo el comportamiento: posiciones, ids, orden de claves y metadatos de n8n no cuentan.
+const BEHAVIOR_FIELDS = [
+    "type", "typeVersion", "parameters", "credentials", "onError", "alwaysOutputData",
+    "retryOnFail", "maxTries", "waitBetweenTries", "executeOnce", "disabled",
+];
+const sorted = (value) => Array.isArray(value) ? value.map(sorted)
+    : value && typeof value === "object"
+        ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]))
+        : value;
+const pickBehavior = (node) => Object.fromEntries(
+    BEHAVIOR_FIELDS.filter((field) => node[field] !== undefined).map((field) => [field, node[field]]),
+);
+const byName = (a, b) => a.name.localeCompare(b.name);
+
+export const behavior = (workflow) => JSON.stringify(sorted({
+    nodes: workflow.nodes
+        .filter((node) => node.type !== STICKY_TYPE)
+        .map((node) => ({ name: node.name, ...pickBehavior(node) }))
+        .sort(byName),
+    connections: workflow.connections,
+}));
+export const stickies = (workflow) => JSON.stringify(sorted(
+    workflow.nodes.filter((node) => node.type === STICKY_TYPE).sort(byName),
+));
+
+/** Lo que queda en n8n: los nodos del generador con el id que ya tenían, y las sticky notes vivas tal cual. */
+export const desiredFrom = (live, newId = () => crypto.randomUUID()) => {
+    const built = buildWorkflow();
+    const liveByName = new Map(live.nodes.map((node) => [node.name, node]));
+    return {
+        ...live,
+        nodes: [
+            ...live.nodes.filter((node) => node.type === STICKY_TYPE),
+            ...built.nodes
+                .filter((node) => node.type !== STICKY_TYPE)
+                .map((node) => ({ ...node, id: liveByName.get(node.name)?.id ?? newId() })),
+        ],
+        connections: built.connections,
+    };
+};
+
+export const planChanges = (live, desired) => {
+    const liveNodes = new Map(live.nodes.map((node) => [node.name, node]));
+    const desiredNodes = new Map(desired.nodes.map((node) => [node.name, node]));
+    const differs = (name) =>
+        JSON.stringify(sorted(pickBehavior(liveNodes.get(name)))) !== JSON.stringify(sorted(pickBehavior(desiredNodes.get(name))));
+    return {
+        added: [...desiredNodes.keys()].filter((name) => !liveNodes.has(name)),
+        removed: [...liveNodes.keys()].filter((name) => !desiredNodes.has(name)),
+        changed: [...desiredNodes.keys()].filter((name) => liveNodes.has(name) && differs(name)),
+        connectionsChanged: JSON.stringify(sorted(live.connections)) !== JSON.stringify(sorted(desired.connections)),
+    };
+};
 
 const api = async (path, init = {}) => {
     const response = await fetch(`${BASE}/api/v1${path}`, {
@@ -371,56 +582,80 @@ const api = async (path, init = {}) => {
     return text ? JSON.parse(text) : null;
 };
 
-const main = async () => {
-    if (!process.argv.includes("--apply")) {
-        console.log(`[dry-run] "${WORKFLOW_NAME}": actualizar únicamente el logo del nodo Notify by Email.`);
-        return;
-    }
-    if (!TOKEN) throw new Error("Falta N8N_API_TOKEN.");
-
-    const before = await api(`/workflows/${WORKFLOW_ID}`);
-    const desired = structuredClone(before);
-    const notifyNode = desired.nodes.find((node) => node.name === "Notify by Email");
-    if (!notifyNode || notifyNode.type !== "n8n-nodes-base.gmail") {
-        throw new Error("El workflow vivo ya no contiene el nodo Gmail esperado.");
-    }
-    notifyNode.parameters.message = EMAIL_HTML;
-
-    const changedNodes = desired.nodes
-        .filter((node, index) => JSON.stringify(node.parameters) !== JSON.stringify(before.nodes[index]?.parameters))
-        .map((node) => node.name);
-    if (changedNodes.length !== 1 || changedNodes[0] !== "Notify by Email") {
-        throw new Error(`Cambio fuera de allowlist: ${changedNodes.join(", ") || "ninguno"}.`);
-    }
-
-    const { writeFileSync, mkdirSync } = await import("node:fs");
-    mkdirSync("scripts/.n8n_backups", { recursive: true });
-    const backup = `scripts/.n8n_backups/technical_support_${Date.now()}.json`;
-    writeFileSync(backup, JSON.stringify(before, null, 2));
-    console.log(`Respaldo en ${backup} (${before.nodes.length} nodos, active=${before.active}).`);
-
+const put = async (workflow) => {
+    // Un PUT que omite binaryMode/availableInMCP los conserva; incluirlos da 400.
+    const settings = { ...workflow.settings };
+    delete settings.binaryMode;
+    delete settings.availableInMCP;
     await api(`/workflows/${WORKFLOW_ID}`, {
         method: "PUT",
-        body: JSON.stringify({
-            name: desired.name,
-            nodes: desired.nodes,
-            connections: desired.connections,
-            settings: {
-                executionOrder: desired.settings?.executionOrder || "v1",
-                timezone: desired.settings?.timezone || "America/Guayaquil",
-            },
-        }),
+        body: JSON.stringify({ name: workflow.name, nodes: workflow.nodes, connections: workflow.connections, settings }),
     });
-    const after = await api(`/workflows/${WORKFLOW_ID}`);
-    if (after.nodes.length !== before.nodes.length) throw new Error("Cambió el número de nodos.");
-    if (JSON.stringify(after.connections) !== JSON.stringify(before.connections)) throw new Error("Cambió el grafo de conexiones.");
-    if (after.active !== before.active) throw new Error("Cambió el estado active.");
-    const beforeCredentials = before.nodes.map((node) => [node.id, node.credentials || null]);
-    const afterCredentials = after.nodes.map((node) => [node.id, node.credentials || null]);
-    if (JSON.stringify(afterCredentials) !== JSON.stringify(beforeCredentials)) throw new Error("Cambió una referencia de credencial.");
-    const liveNotifyNode = after.nodes.find((node) => node.name === "Notify by Email");
-    if (liveNotifyNode?.parameters?.message !== EMAIL_HTML) throw new Error("El GET de verificación no contiene el logo nuevo.");
-    console.log(`Actualizado y verificado. ${after.nodes.length} nodos, active=${after.active}; solo cambió Notify by Email.`);
+    return api(`/workflows/${WORKFLOW_ID}`);
+};
+
+const backup = async (workflow, label) => {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    await mkdir("scripts/.n8n_backups", { recursive: true });
+    const file = `scripts/.n8n_backups/technical_support_pre_${label}_${Date.now()}.json`;
+    await writeFile(file, JSON.stringify(workflow, null, 2));
+    return file;
+};
+
+const verifyWritten = (after, expected, before) => {
+    if (behavior(after) !== behavior(expected)) throw new Error("Lo escrito no quedó igual a lo esperado. Revisa y usa --restore.");
+    if (stickies(after) !== stickies(before)) throw new Error("Cambió una sticky note. Usa --restore.");
+    if (after.active !== before.active) throw new Error("Cambió el estado active. Usa --restore.");
+};
+
+const main = async () => {
+    const apply = process.argv.includes("--apply");
+    const restoreFile = process.argv.find((item) => item.startsWith("--restore="))?.slice("--restore=".length);
+    const { readFile } = await import("node:fs/promises");
+
+    if (restoreFile) {
+        if (!TOKEN) throw new Error("Falta N8N_API_TOKEN o N8N_API_KEY.");
+        const saved = JSON.parse(await readFile(restoreFile, "utf8"));
+        if (saved.id !== WORKFLOW_ID) throw new Error("El respaldo no es de Technical Support Simplia Leads.");
+        const live = await api(`/workflows/${WORKFLOW_ID}`);
+        console.log(behavior(live) === behavior(saved) ? "Ya está igual al respaldo." : "Difiere del respaldo.");
+        if (!apply) return;
+        console.log(`Respaldo de lo actual en ${await backup(live, "restore")}`);
+        verifyWritten(await put(saved), saved, live);
+        console.log("Restaurado y verificado. Corre node scripts/n8n_export_workflows.mjs y commitea el resultado.");
+        return;
+    }
+
+    const versioned = JSON.parse(await readFile(VERSIONED_FILE, "utf8"));
+    if (!TOKEN) {
+        if (apply) throw new Error("Falta N8N_API_TOKEN o N8N_API_KEY.");
+        console.log(`[plan, sin token] contra ${VERSIONED_FILE}:`);
+        console.log(JSON.stringify(planChanges(versioned, desiredFrom(versioned)), null, 2));
+        return;
+    }
+
+    const live = await api(`/workflows/${WORKFLOW_ID}`);
+    if (behavior(live) !== behavior(versioned)) {
+        throw new Error(
+            `Lo vivo no coincide con ${VERSIONED_FILE}: alguien lo cambió a mano o el repo está viejo. `
+            + "Exporta con node scripts/n8n_export_workflows.mjs, revisa la diferencia y vuelve a intentar.",
+        );
+    }
+    const desired = desiredFrom(live);
+    const plan = planChanges(live, desired);
+    console.log(JSON.stringify(plan, null, 2));
+    if (plan.removed.length) throw new Error(`El generador quitaría nodos: ${plan.removed.join(", ")}.`);
+    if (!plan.added.length && !plan.changed.length && !plan.connectionsChanged) {
+        console.log("Ya está al día: nada que aplicar.");
+        return;
+    }
+    if (!apply) {
+        console.log("[dry-run] No se escribió nada. Con --apply se aplica.");
+        return;
+    }
+    console.log(`Respaldo en ${await backup(live, "deploy")} (${live.nodes.length} nodos, active=${live.active}).`);
+    verifyWritten(await put(desired), desired, live);
+    console.log("Aplicado y verificado. Corre node scripts/n8n_export_workflows.mjs y commitea n8n/workflows/soporte-tecnico.json.");
 };
 
 if (process.argv[1]?.endsWith("n8n_technical_support_workflow.mjs")) {
