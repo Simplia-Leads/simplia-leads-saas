@@ -30,6 +30,23 @@ export const resolveOrgPlanTier = async (
 };
 
 /**
+ * Igual que resolveOrgPlanTier, pero lanza si la RPC falla. Para decisiones que
+ * escriben, como activar un negocio: caer en "paid" por un error transitorio
+ * activaría un negocio en prueba sin arrancar su reloj de prueba.
+ *
+ * Nunca decidas «está en prueba» con la sola existencia de su fila en
+ * organization_trials: una fila `converted` es un negocio que ya paga.
+ */
+export const resolveOrgPlanTierOrThrow = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+): Promise<PlanTier> => {
+    const { data, error } = await supabase.rpc("organization_plan_tier", { p_organization_id: organizationId });
+    if (error) throw new Error(`No se pudo leer el plan del negocio: ${error.message}`);
+    return cleanText(data) === "trial" ? "trial" : "paid";
+};
+
+/**
  * true si la organización está en prueba gratuita y por tanto no puede tocar
  * una función que sea de plan pagado.
  */
