@@ -39,7 +39,7 @@ import {
     type ChannelSlug,
     type PlanTier,
 } from "../_shared/channel-catalog.ts";
-import { resolveOrgPlanTier } from "../_shared/plan-tier.ts";
+import { resolveOrgPlanTier, resolveOrgPlanTierOrThrow } from "../_shared/plan-tier.ts";
 import { loadDisabledBotInboxIds } from "../_shared/channel-bot.ts";
 import { probeOpenAiKey } from "../_shared/openai-key-probe.ts";
 import { isSelfHostedChatwootInstance, resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
@@ -3650,11 +3650,12 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
             }
 
-            const { data: activationTrial } = await supabase
-                .from("organization_trials")
-                .select("organization_id,status")
-                .eq("organization_id", targetOrganizationId)
-                .maybeSingle();
+            // Solo un negocio EN prueba se activa como demo: pide la clave
+            // temporal del bot y, más abajo, arranca su prueba. Una fila
+            // `converted` en organization_trials es un negocio que ya paga, y
+            // reconectar su Chatwoot no le pide nada de eso (2026-12-12: así
+            // fallaban los negocios convertidos al conectarlos en pruebas).
+            const isTrialActivation = (await resolveOrgPlanTierOrThrow(supabase, targetOrganizationId)) === "trial";
 
             if (botOpenAiKey) {
                 const { error: botKeyError } = await supabase.rpc("set_organization_secret", {
@@ -3671,7 +3672,7 @@ serve(async (req) => {
                         updated_by: profile.userId,
                     }, { onConflict: "organization_id" });
                 if (sourceError) throw new Error(`Procedencia OpenAI (bot): ${sourceError.message}`);
-            } else if (activationTrial) {
+            } else if (isTrialActivation) {
                 const { data: existingBotKey } = await supabase.rpc("get_organization_secret", {
                     p_organization_id: targetOrganizationId,
                     p_secret_key: "openai_api_key_bot",
@@ -3808,16 +3809,10 @@ serve(async (req) => {
 
             // Una prueba solo comienza después de una sincronización inicial
             // dirigida y exitosa. Guardar las credenciales por sí solo nunca
-            // consume las 120 horas.
-            const { data: trialRow, error: trialRowError } = await supabase
-                .from("organization_trials")
-                .select("organization_id,status,trial_started_at")
-                .eq("organization_id", targetOrganizationId)
-                .maybeSingle();
-            if (trialRowError) throw new Error(trialRowError.message);
-
+            // consume las 120 horas. Un negocio que ya paga (fila `converted`)
+            // no pasa por aquí: el cron lo sincroniza como a cualquier otro.
             let trialActivation: UnknownRecord | null = null;
-            if (trialRow) {
+            if (isTrialActivation) {
                 // pendingMetaComplete salió de esta condición en SL-PMO-014:
                 // Meta es opcional y su ausencia no puede impedir que arranque
                 // la prueba. metaCopySucceeded SÍ sigue: si el negocio dejó
@@ -3886,7 +3881,7 @@ serve(async (req) => {
                     chatwootConfigured: true,
                     chatwootAccountId: accountId,
                     chatwootBaseUrl,
-                    dashboardActive: trialRow ? Boolean(trialActivation?.trialStartedAt) : true,
+                    dashboardActive: isTrialActivation ? Boolean(trialActivation?.trialStartedAt) : true,
                     webhookConfigured,
                     webhookUrl: webhookConfigured ? webhookUrl : null,
                     trial: trialActivation,
