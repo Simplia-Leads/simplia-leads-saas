@@ -18,7 +18,7 @@
 | 1.7 | 2026-09-30 | Conteo corregido contra `cron.job` en vivo: después del 14-sep se sumaron `bre-scrape-stall-sweep` (2026-09-16) y `partner-rewards-second-period-scan` (2026-09-15), ambos con latido desde su creación, y hoy `log-retention-sweep`. Total: 22. Alerta de capacidad de la base agregada a `cron-heartbeat-monitor`. Hallazgo: los jobs SQL que relanzan el error en su manejador de fallo nunca llegan a guardar su latido de fallo. Ver §11. |
 | 1.8 | 2026-11-09 | `partner-rewards-second-period-scan` renombrado a `partner-rewards-third-period-scan` (migración `20261109150000_partner_referrals_third_period.sql` desagenda la fila vieja con `cron.unschedule` y agenda la nueva en el mismo despliegue, regla de esta misma guía) — el hito de recompensa de partner pasó del 2º al 3er mes pagado, alineado a la permanencia mínima de 3 meses que ahora rige todos los planes (ver `docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md` §9). El latido viejo se borró después, con `20261115120000_drop_orphan_partner_heartbeat.sql`. |
 | 1.9 | 2026-11-15 | **El monitor revisa todas las filas de `cron_job_heartbeats`, no solo las de jobs presentes en `cron.job`.** Dejar el latido viejo de `partner-rewards-second-period-scan` disparó un aviso diario «sin heartbeat exitoso». Se borró con `20261115120000_drop_orphan_partner_heartbeat.sql`. No se cambia el monitor: un job borrado por error debe seguir avisando. **Al renombrar o retirar un job, borra su fila de latido en la misma migración.** |
-| 2.0 | 2026-12-09 | §12: los latidos de `chatwoot-sync` ya no cuentan a los 5 Chatwoot de prueba, que van al final de la fila con sonda y límites propios (pendiente de «a producción»; `ENTORNO_DE_PRUEBAS.md` §10). |
+| 2.0 | 2026-12-09 | §12: los latidos de `chatwoot-sync` ya no cuentan a los 5 Chatwoot de prueba, que van al final de la fila con sonda y límites propios (en producción desde el 2026-12-13; `ENTORNO_DE_PRUEBAS.md` §10). |
 | 1.9 | 2026-11-09 | Job nuevo `campaign-dispatch-worker` (`4-59/5`, residuo 4 mod 5: el único libre de jobs HTTP de 5 min; comparte minuto con jobs de 15/30 min, mismo trade-off de §10). Envía las campañas puntuales y deja latido de 5 min desde su creación (`_shared/cron-heartbeat.ts`). Migración `20261109190000_campaigns_window_and_templates.sql`. |
 
 ## 1. Por qué existe
@@ -198,7 +198,7 @@ Todo el detalle está en [`RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`](RETENCION_DE_D
 
 **Si vuelve a pasar:** mira `last_result.deferred_accounts` del latido. Si siempre quedan cuentas diferidas, la causa de fondo es la lentitud de los Chatwoot de prueba (`docs/architecture/CAPACIDAD_Y_RESILIENCIA_N8N.md` §14), no el presupuesto.
 
-**Los 5 Chatwoot de prueba ya no cuentan (construido el 2026-12-09, pendiente de «a producción»):**
+**Los 5 Chatwoot de prueba ya no cuentan (en producción desde el 2026-12-13):**
 - Hasta el 2026-12-06 el correo seguía llegando: en 3 días, 185 sincronizaciones fallaron con 500 tras ~27 s, todas de `chatwoot-test1` a `chatwoot-test5`.
 - Ahora `chatwoot-sync` sincroniza primero las cuentas reales y deja las de prueba al final. Las sondea con `GET /api` y omite en segundos a las que no responden. A las que responden les pone 20 s por pedido y las corta a los 125 s de corrida.
 - **El latido falla solo si fallaron todas las cuentas reales.** Una falla de Cloud o de otro autoalojado sigue avisando.
