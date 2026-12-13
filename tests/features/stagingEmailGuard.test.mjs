@@ -234,3 +234,27 @@ test("Meta CAPI: en pruebas, con META_TEST_EVENT_CODE todo evento sale como prue
         sendPayloadToMeta(config, { data: [{ event_name: "Purchase" }] })));
     assert.equal("test_event_code" in bodyOf(production), false, "en producción un evento real nunca lleva código de prueba");
 });
+
+// Las invitaciones las manda Auth por `auth-email-hook`, que responde «enviado» aunque la guarda las retenga. Sin
+// este aviso, la pantalla de Equipo decía «Invitación enviada» y el correo nunca llegaba (2026-12-13, Prodeseg Test).
+test("pruebas: la invitación a un correo que no está en la lista se avisa en pantalla; en producción nunca", async () => {
+    await withFakeDenoEnv(STAGING, () => {
+        assert.equal(guard.isRetainedInStaging("nuevo.asesor@gmail.com"), true);
+        assert.equal(guard.isRetainedInStaging("Dueno.Pruebas@ejemplo.com"), false);
+        assert.equal(guard.isRetainedInStaging("asesor@simpliaconsulting.com"), false);
+    });
+    for (const vars of [{}, { APP_ENV: "production", EMAIL_ALLOWED_RECIPIENTS: "solo@ejemplo.com" }]) {
+        await withFakeDenoEnv(vars, () => assert.equal(guard.isRetainedInStaging("nuevo.asesor@gmail.com"), false));
+    }
+
+    const invite = functionSources.find((source) => source.file === "invite-organization-member/index.ts").text;
+    const flags = invite.match(/emailRetainedInStaging: isRetainedInStaging\(email\)/g) ?? [];
+    assert.equal(flags.length, 2, "«invite» y «replace_member» dicen si el correo de invitación queda retenido");
+    assert.equal((invite.match(/inviteUserByEmail\(/g) ?? []).length, 2, "un camino nuevo de invitación también debe avisarlo");
+
+    const client = readFileSync(join(ROOT, "src", "infrastructure", "supabase", "TeamClient.ts"), "utf8");
+    assert.equal((client.match(/emailRetainedInStaging: result\.emailRetainedInStaging === true/g) ?? []).length, 2);
+    const page = readFileSync(join(ROOT, "src", "pages", "Team.tsx"), "utf8");
+    assert.equal((page.match(/\.emailRetainedInStaging\)/g) ?? []).length, 2, "Equipo avisa en invitar y en «Actualizar contacto»");
+    assert.match(page, /no le llegará/);
+});

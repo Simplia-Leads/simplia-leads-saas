@@ -345,7 +345,7 @@ Lee `N8N_WORKFLOW.md` antes de responder sobre un flujo o auditar un JSON. Insta
 
 ## Entornos
 
-**Hoy solo funciona producción:** `imfgvtcqisknzuyzhsur`, `simplialeads.com` y `n8n-padre`. El proyecto de Supabase de pruebas ya existe (`fhbprhcqynsqfafceuxk`, 2026-12-11) y tiene todas las migraciones, sus datos, Vault, las 38 funciones y Auth; su app está publicada en `pruebas.simplialeads.com`, sus 4 flujos de n8n están creados, los 4 negocios copiados, sus webhooks de producción retirados de test2 a test5 (2026-12-12) y los 4 conectados en pruebas (2026-12-13). La conversación real con el asistente pasó el 2026-12-13 (Prodeseg Test, todo en pruebas); falta el humo (Fase 3). En pruebas cada negocio lleva sus dos claves de OpenAI propias, como en producción.
+**Hoy solo funciona producción:** `imfgvtcqisknzuyzhsur`, `simplialeads.com` y `n8n-padre`. El proyecto de Supabase de pruebas ya existe (`fhbprhcqynsqfafceuxk`, 2026-12-11) y tiene todas las migraciones, sus datos, Vault, las 38 funciones y Auth; su app está publicada en `pruebas.simplialeads.com`, sus 4 flujos de n8n están creados, los 4 negocios copiados, sus webhooks de producción retirados de test2 a test5 (2026-12-12) y los 4 conectados en pruebas (2026-12-13). La conversación real con el asistente y el humo pasaron el 2026-12-13 (Prodeseg Test, todo en pruebas); faltan entrar como asesor y prender `chatwoot-test3` (Fase 3, paso 7). En pruebas cada negocio lleva sus dos claves de OpenAI propias, como en producción.
 
 **Decisión del dueño (2026-12-08):**
 - A producción van directo **solo los arreglos urgentes**: una falla que afecta a un cliente real, con `npm run check` en verde.
@@ -365,7 +365,7 @@ Reglas:
   - En producción, sin definir, caen en el valor de siempre. En pruebas son obligatorias y no pueden ser hosts de producción, salvo `N8N_BASE_URL` = `n8n-padre` (`SHARED_N8N_HOST`): el n8n es el mismo.
   - **Lo que una función crea en n8n lleva `n8nObjectName()`**, que en pruebas suma « - Entorno Pruebas» (hoy, la credencial de Google de cada negocio).
   - `APP_BASE_URL` es el único nombre; `APP_PUBLIC_URL` ya no existe.
-- **Todo correo que sale de una función pasa por `guardOutgoingEmail`** (`_shared/staging-email-guard.ts`): en pruebas solo sale a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]». Un camino de envío nuevo sin él hace fallar `stagingEmailGuard.test.mjs`.
+- **Todo correo que sale de una función pasa por `guardOutgoingEmail`** (`_shared/staging-email-guard.ts`): en pruebas solo sale a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]». Un camino de envío nuevo sin él hace fallar `stagingEmailGuard.test.mjs`. **Auth (`auth-email-hook`) da por enviado un correo retenido:** una invitación nueva desde Equipo avisa con `isRetainedInStaging`; para que llegue, se suma la dirección a la lista y se reenvía.
 - **Meta CAPI en pruebas funciona como en producción** (decisión del dueño, 2026-12-13): sin `META_TEST_EVENT_CODE` los eventos llegan como reales; con él, todo evento sale como prueba.
 - **La app de pruebas** (`ENTORNO_DE_PRUEBAS.md` §13):
   - se compila con `npm run build:staging`, a `dist-staging/` y con `.env.staging`;

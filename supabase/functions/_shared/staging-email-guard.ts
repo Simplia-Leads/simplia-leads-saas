@@ -151,3 +151,13 @@ export const guardOutgoingEmail = (recipients: readonly string[], subject: strin
 };
 
 export const blockedInStagingId = (): string => `${BLOCKED_IN_STAGING_ID_PREFIX}${crypto.randomUUID()}`;
+
+/**
+ * En pruebas, si un correo a `recipient` quedaría retenido. En producción, siempre false. Para avisarlo en pantalla
+ * cuando el envío no lo hace la función: las invitaciones las manda Auth por `auth-email-hook`, que responde
+ * «enviado» aunque la guarda las retenga, y Equipo decía «Invitación enviada» a un correo que nunca llegaba.
+ */
+export const isRetainedInStaging = (recipient: string): boolean => {
+    const raw = readStagingEmailAllowList();
+    return raw !== null && !isAllowedRecipient(recipient, parseEmailAllowList(raw));
+};
