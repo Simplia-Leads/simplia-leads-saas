@@ -158,17 +158,12 @@ export const readStagingEmailAllowList = (): string | null =>
     isStagingEnvironment() ? readEnv("EMAIL_ALLOWED_RECIPIENTS") : null;
 
 /**
- * El código de evento de prueba de Meta que lleva todo evento CAPI que sale de
- * pruebas. En producción, null: un evento real nunca lleva código de prueba. En
- * pruebas es obligatorio: sin él, el evento llegaría a Meta como real.
+ * El código de evento de prueba de Meta que se agrega a todo evento CAPI que sale
+ * de pruebas, si está definido. En producción, null: un evento real nunca lleva
+ * código de prueba. En pruebas es opcional (decisión del dueño, 2026-12-13: Meta
+ * CAPI en pruebas funciona igual que en producción). Sin él, el evento sale como
+ * en producción y cuenta como real en el conjunto de datos del negocio; con él,
+ * todo evento sale como prueba.
  */
-export const resolveStagingMetaTestEventCode = (): string | null => {
-    if (!isStagingEnvironment()) return null;
-    const configured = readEnv("META_TEST_EVENT_CODE");
-    if (!configured) {
-        throw new EnvironmentConfigError(
-            "Falta META_TEST_EVENT_CODE en el entorno de pruebas. Sin él, el evento llegaría a Meta como real, así que no se envía.",
-        );
-    }
-    return configured;
-};
+export const resolveStagingMetaTestEventCode = (): string | null =>
+    isStagingEnvironment() ? readEnv("META_TEST_EVENT_CODE") || null : null;

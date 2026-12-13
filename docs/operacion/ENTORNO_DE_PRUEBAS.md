@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.17 · 2026-12-13.**
+**Versión 2.18 · 2026-12-13.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -153,7 +153,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
    - Nada viaja de pruebas a producción.
 5. **Nada de pruebas llega a gente real:**
    - el correo sale solo a direcciones permitidas;
-   - Meta CAPI solo con código de evento de prueba;
+   - Meta CAPI es la excepción: funciona como en producción (decisión del dueño, 2026-12-13, §11.4), salvo que `META_TEST_EVENT_CODE` esté cargado;
    - PayPhone solo en modo prueba;
    - las campañas copiadas quedan en pausa;
    - las alertas no salen.
@@ -191,7 +191,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
 | **El asistente** | Responde con los flujos « - Entorno Pruebas» activos y la clave de OpenAI de pruebas. Cada conversación que llama al modelo pide antes la plantilla de costo |
 | **Correo de la plataforma** | Por SES, solo a la lista permitida y con «[PRUEBAS]». Lo demás se bloquea y queda registrado |
 | **Correo y calendario del negocio** | Se reconectan en pruebas (Integraciones → Correo), después de registrar la dirección de retorno de pruebas en la app OAuth del negocio: en Google, «Authorized redirect URIs» del cliente OAuth; en Microsoft, Azure → Authentication → Redirect URI de tipo Web. Son `https://fhbprhcqynsqfafceuxk.supabase.co/functions/v1/google-calendar-oauth-callback` y `…/microsoft-oauth-callback`; la pantalla de la app las muestra («OAuth Redirect URL»). **Es distinta de la de producción** porque la recibe la función del proyecto que guarda el token en su Vault: con la de producción, el token quedaría en producción. Se agrega sin quitar la de producción. Client ID y secret son los mismos; si el secret ya no se puede ver, se crea otro en el mismo cliente |
-| **Meta Ads y CAPI** | Se conectan pegando el token, sin dirección de retorno. CAPI solo envía con `META_TEST_EVENT_CODE` en las funciones de pruebas (el código de «Eventos de prueba» del conjunto de datos, en el Administrador de eventos); sin él, ningún evento sale. Hoy no está cargado |
+| **Meta Ads y CAPI** | Se conectan pegando el token, sin dirección de retorno. CAPI funciona como en producción (decisión del dueño, 2026-12-13): los eventos llegan al conjunto de datos del negocio como reales. Con `META_TEST_EVENT_CODE` en las funciones de pruebas (el código de «Eventos de prueba» del conjunto de datos), todo evento saldría como prueba; hoy no está cargado |
 | **Turnstile y Faro** | Mismo widget con el host de pruebas agregado; Faro con `environment = pruebas` |
 
 ---
@@ -239,7 +239,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 3. **Salidas seguras en pruebas. Construido.**
    - el correo de los tres caminos (SES, buzón del negocio y `lead-payments-api`) sale solo a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]»;
    - `n8n_alert_targets()` no cae en los destinatarios sembrados;
-   - Meta CAPI exige `META_TEST_EVENT_CODE`.
+   - Meta CAPI: con `META_TEST_EVENT_CODE`, todo evento sale como prueba; sin él, como en producción (§11.4).
 4. **Los 5 Chatwoot de prueba pueden estar apagados** (en los dos entornos). Ningún otro queda exento. **Construido el 2026-12-09; espera «a producción».** Cómo funciona, la evidencia y cómo se despliega: §10. **Conviene subirlo primero:** hasta entonces, apagar uno de ellos sigue mandando el correo de hoy.
 5. **Migraciones repetibles. Construido; detalle en §12.** Guardas en las seis del §6, sin efecto en producción, que ya las corrió. `migrationsReplayGuards.test.mjs` vigila las nuevas.
 6. **App de pruebas. Construido; detalle en §13.** Se publica en la Fase 3.
@@ -399,7 +399,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - producción no recibió nada de esos 4 negocios después de conectarlos: 0 entregas al asistente y 0 mensajes nuevos;
    - los 4 tienen su clave del bot y la de la app. Prodeseg Test conectó Google (con su propia credencial en `n8n-padre`, creada desde pruebas) y Meta Ads;
    - **Test 4 desconectó Outlook** (decisión del dueño: la cuenta de Microsoft de ese negocio caducó y no se va a usar). Como es de reuniones, agenda en modo «sin correo»: guarda la reunión, sin evento ni correos;
-   - **Meta CAPI de Prodeseg Test quedó guardado pero apagado.** La copia lo trae «sin token y apagado» (§15.2), así que la casilla «Enviar eventos a Meta» aparece sin marcar, y guardar sin marcarla deja `enabled = false`. La prueba responde «Meta CAPI omitido: Meta CAPI esta desactivado». Además, en pruebas todo evento exige `META_TEST_EVENT_CODE` (§11.4), que todavía no está cargado;
+   - **Meta CAPI de Prodeseg Test:** la copia lo trae «sin token y apagado» (§15.2), así que al guardar el token la casilla «Enviar eventos a Meta» quedó sin marcar, y la prueba respondía «Meta CAPI omitido: Meta CAPI esta desactivado». Por decisión del dueño (2026-12-13) quedó igual que en producción: encendido, con el barrido de citas encendido y el de leads apagado, y sin código de prueba global (§11.4);
    - el aviso «account_id compartido entre negocios» de `chatwoot-activation` es esperado: tres Chatwoot autoalojados numeran la cuenta 1, y los separa el token de ruta.
 
    **Después de retirarlos, producción sigue leyendo esos 4 Chatwoot** cada 5 minutos (la sincronización tira, no espera webhooks), hasta que se borren los 4 negocios de producción. Mientras estén apagados, producción manda el correo «sin latido» como hoy, hasta que la Fase 1 suba con «a producción».
@@ -795,7 +795,7 @@ Puntos clave:
 | `EMAIL_ASSET_BASE_URL` | Funciones | Sin definir: `https://simplialeads.com` | Opcional: sin definir, la `APP_BASE_URL` de pruebas |
 | `BILLING_REPLY_DOMAIN` | Funciones | Sin definir: `recepcion.simplialeads.com` | Obligatoria y fuera de producción |
 | `EMAIL_ALLOWED_RECIPIENTS` | Funciones | Se ignora | A quién puede salir un correo (§11.3). Vacía = no sale ninguno |
-| `META_TEST_EVENT_CODE` | Funciones | Se ignora | Obligatoria para enviar eventos de Meta CAPI (§11.4) |
+| `META_TEST_EVENT_CODE` | Funciones | Se ignora | Opcional: con ella, todo evento de Meta CAPI sale como prueba; sin ella, como en producción (§11.4) |
 | `VITE_APP_ENV` | Navegador, horneada al compilar | Sin definir (o `production`) | `staging`: banda «Entorno de pruebas», título «[PRUEBAS]», `noindex` y Faro con `environment = pruebas` |
 | `billing_settings.environment` | Base (`public.app_environment()`) | Sin fila: `production` | Fila `"staging"`. Un CHECK solo acepta `"production"` o `"staging"` |
 
@@ -846,9 +846,10 @@ Puntos clave:
 
 ### 11.4 Meta CAPI en pruebas
 
-- **Todo evento que sale de pruebas lleva `test_event_code`** (`withStagingTestEventCode`, en `_shared/meta-capi-transport.ts`, el único lugar que envía eventos a Meta). Así Meta lo muestra en «Eventos de prueba» y no lo cuenta como conversión del negocio.
-- Uno que ya trae su código, como el del botón «Probar test», lo conserva.
-- **Sin `META_TEST_EVENT_CODE`, el evento no sale:** la llamada falla antes de llegar a Meta, y el barrido lo registra como intento fallido.
+- **Meta CAPI en pruebas funciona igual que en producción** (decisión del dueño, 2026-12-13): un evento de un negocio de pruebas llega a su conjunto de datos y Meta lo cuenta como real. La copia trae Meta «sin token y apagado» (§15.2), así que se enciende negocio por negocio, al reconectarlo.
+- **Con `META_TEST_EVENT_CODE` en las funciones de pruebas, todo evento sale como prueba** (`withStagingTestEventCode`, en `_shared/meta-capi-transport.ts`, el único lugar que envía eventos a Meta): Meta lo muestra en «Eventos de prueba» y no lo cuenta como conversión. Hoy no está cargado.
+- Uno que ya trae su código, como el del botón «Probar», lo conserva.
+- **Hallazgo:** hasta el 2026-12-13 el código global era obligatorio en pruebas. Sin él no salía ningún evento, ni siquiera el del botón «Probar», que ya trae el código del negocio; así no se podía usar CAPI como en producción.
 - **En producción, un evento real nunca lleva código de prueba**, aunque la variable exista.
 
 ### 11.5 Las alertas en pruebas
@@ -1569,6 +1570,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
+| 2.18 | 2026-12-13 | §11.4 y política 5: Meta CAPI en pruebas funciona como en producción (decisión del dueño); `META_TEST_EVENT_CODE` pasa a ser opcional. Meta CAPI de Prodeseg Test, encendido como en producción |
 | 2.17 | 2026-12-13 | Fase 3, paso 6: los 4 negocios, conectados en pruebas y comprobados (webhooks solo hacia pruebas, sincronización sin errores, nada llega a producción). Test 4 sin Outlook (modo «sin correo»). Meta CAPI de Prodeseg Test, apagado: por qué y qué falta |
 | 2.16 | 2026-12-12 | Fase 3, paso 6: Prodeseg Test y Test 100 no se podían conectar en pruebas (400, clave temporal del bot). `admin_save_chatwoot_credentials` decide «en prueba» con `organization_plan_tier` y ya no con la sola fila de `organization_trials`; la clave del bot se pone después, desde «Cuenta y objetivo» |
 | 2.15 | 2026-12-12 | Fase 3, paso 6: los 5 webhooks de producción, borrados. OpenAI: cada negocio de prueba con su clave del negocio y su clave de Simplia propias, como en producción (decisión del dueño). Direcciones de retorno de Google y Microsoft en pruebas, y por qué son distintas. CAPI sin `META_TEST_EVENT_CODE` no envía |

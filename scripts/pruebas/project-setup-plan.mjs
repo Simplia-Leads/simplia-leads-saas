@@ -71,7 +71,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     SMTP_PORT: local(false, "sin él, el puerto del código"),
     TURNSTILE_SECRET_KEY: local(true, "la del mismo widget que producción, con el host de pruebas agregado"),
     EMAIL_ALLOWED_RECIPIENTS: local(true, "los únicos correos a los que sale algo desde pruebas, separados por comas"),
-    META_TEST_EVENT_CODE: local(false, "sin él, ningún evento de Meta CAPI sale de pruebas"),
+    META_TEST_EVENT_CODE: local(false, "opcional: con él, todo evento de Meta CAPI sale de pruebas como prueba; sin él, como en producción"),
     PAYPHONE_TOKEN: local(false, "el token de la app de PayPhone en modo Prueba"),
     PAYPHONE_STORE_ID: local(false, "el store id de esa app"),
     PAYPHONE_PROXY_URL: local(false, "el proxy hacia PayPhone, si pruebas lo usa"),
