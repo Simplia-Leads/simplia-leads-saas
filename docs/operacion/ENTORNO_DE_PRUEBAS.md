@@ -1,23 +1,23 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.18 · 2026-12-13.**
+**Versión 2.19 · 2026-12-13.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
 - **Fase 1:** en curso en la rama `feat/entorno-de-pruebas`.
   - Puntos 1 a 3 (identidad del entorno, direcciones fuera del código y salidas seguras, §11): construidos.
-  - Punto 4 (los 5 Chatwoot de prueba apagados, §10): construido; espera «a producción».
+  - Punto 4 (los 5 Chatwoot de prueba apagados, §10): en producción desde el 2026-12-13, solo esa pieza (§10.6).
   - Punto 5 (migraciones repetibles, §12): construido.
   - Punto 6 (la app de pruebas, §13): construido; se publica en la Fase 3.
   - Puntos 7 y 8 (scripts y n8n por entorno, §14): construidos.
   - Punto 9 (copia de negocios, §15): construido; se usa en la Fase 3.
   - Punto 10 (preparación del proyecto, §16): construido; se usa en la Fase 3.
   - Punto 11 (el resto de la documentación): hecho.
-  - Punto 12 (qué sube a producción de esta fase): la exención de los 5 Chatwoot y el límite de capacidad de Pro, con «a producción».
+  - Punto 12 (qué sube a producción de esta fase): la exención de los 5 Chatwoot ya subió (2026-12-13); falta el límite de capacidad de Pro, con «a producción».
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
 - **Fase 4 (llaves nuevas de Supabase):** construida en la rama (decisión del dueño, 2026-12-11: primero en pruebas). Pruebas se arma con las llaves nuevas y apaga las antiguas al comprobarlo; producción cambia con «a producción».
-- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). Faltan el humo (paso 7) y una conversación real con aprobación (paso 9).
+- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). La conversación real con el asistente pasó el 2026-12-13 (paso 8). Falta el humo (paso 7).
 - **Fase 5:** pendiente.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -240,7 +240,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - el correo de los tres caminos (SES, buzón del negocio y `lead-payments-api`) sale solo a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]»;
    - `n8n_alert_targets()` no cae en los destinatarios sembrados;
    - Meta CAPI: con `META_TEST_EVENT_CODE`, todo evento sale como prueba; sin él, como en producción (§11.4).
-4. **Los 5 Chatwoot de prueba pueden estar apagados** (en los dos entornos). Ningún otro queda exento. **Construido el 2026-12-09; espera «a producción».** Cómo funciona, la evidencia y cómo se despliega: §10. **Conviene subirlo primero:** hasta entonces, apagar uno de ellos sigue mandando el correo de hoy.
+4. **Los 5 Chatwoot de prueba pueden estar apagados** (en los dos entornos). Ningún otro queda exento. **En producción desde el 2026-12-13.** Cómo funciona, la evidencia y cómo se desplegó: §10.
 5. **Migraciones repetibles. Construido; detalle en §12.** Guardas en las seis del §6, sin efecto en producción, que ya las corrió. `migrationsReplayGuards.test.mjs` vigila las nuevas.
 6. **App de pruebas. Construido; detalle en §13.** Se publica en la Fase 3.
    - `wrangler.staging.jsonc` (Worker propio) y `.env.staging`;
@@ -399,10 +399,10 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - producción no recibió nada de esos 4 negocios después de conectarlos: 0 entregas al asistente y 0 mensajes nuevos;
    - los 4 tienen su clave del bot y la de la app. Prodeseg Test conectó Google (con su propia credencial en `n8n-padre`, creada desde pruebas) y Meta Ads;
    - **Test 4 desconectó Outlook** (decisión del dueño: la cuenta de Microsoft de ese negocio caducó y no se va a usar). Como es de reuniones, agenda en modo «sin correo»: guarda la reunión, sin evento ni correos;
-   - **Meta CAPI de Prodeseg Test:** la copia lo trae «sin token y apagado» (§15.2), así que al guardar el token la casilla «Enviar eventos a Meta» quedó sin marcar, y la prueba respondía «Meta CAPI omitido: Meta CAPI esta desactivado». Por decisión del dueño (2026-12-13) quedó igual que en producción: encendido, con el barrido de citas encendido y el de leads apagado, y sin código de prueba global (§11.4);
+   - **Meta CAPI de Prodeseg Test:** la copia lo trae «sin token y apagado» (§15.2), así que al guardar el token la casilla «Enviar eventos a Meta» quedó sin marcar, y la prueba respondía «Meta CAPI omitido: Meta CAPI esta desactivado». Por decisión del dueño (2026-12-13) quedó igual que en producción: encendido, con el barrido de citas encendido y el de leads apagado, y sin código de prueba global (§11.4). Las 3 citas copiadas sin evento son del 14 y 15 de octubre: Meta rechaza eventos de más de 7 días y el barrido las marca `skipped_too_old`, así que no se reenvía nada viejo al conjunto de datos, que es el mismo de producción;
    - el aviso «account_id compartido entre negocios» de `chatwoot-activation` es esperado: tres Chatwoot autoalojados numeran la cuenta 1, y los separa el token de ruta.
 
-   **Después de retirarlos, producción sigue leyendo esos 4 Chatwoot** cada 5 minutos (la sincronización tira, no espera webhooks), hasta que se borren los 4 negocios de producción. Mientras estén apagados, producción manda el correo «sin latido» como hoy, hasta que la Fase 1 suba con «a producción».
+   **Después de retirarlos, producción sigue leyendo esos 4 Chatwoot** cada 5 minutos (la sincronización tira, no espera webhooks), hasta que se borren los 4 negocios de producción. Desde el 2026-12-13 (la exención está en producción, §10.6), apagarlos ya no manda el correo «sin latido»: producción los omite en segundos y lo registra.
 
    **Borrarlos de producción solo con OK explícito del dueño**, y después de que pruebas funcione.
 7. Humo, sin modelo:
@@ -412,6 +412,12 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - un pago de prueba y una transferencia;
    - un correo bloqueado;
    - las ejecuciones de los flujos de pruebas solo escriben en la base de pruebas, y ninguna ejecución de producción viene de un negocio de pruebas.
+8. **Una conversación real con el asistente**, con la plantilla de costo y su «aprobado». **Hecha el 2026-12-13** en Prodeseg Test, con la clave del asistente que ya tenía guardada (decisión del dueño):
+   - entró por el widget «sitio web» de `chatwoot-test3` (bandeja #2), con el contacto marcado `simplia_prueba = silenciosa`, el perfil rápido de espera solo en los flujos de pruebas y restaurado al terminar;
+   - 5 turnos: «hola» → «Prueba Simplia» → «¿qué seguros tienen?» → «¿dónde están ubicados?» → «perfecto, gracias por la información». Los 5 respondieron, entre 27 y 36 s. La bienvenida no pide el nombre, así que «Prueba Simplia» recibió la primera pregunta del árbol. Sin dirección, dijo que no la tiene y que la reunión es por Google Meet; no inventó nada;
+   - en pruebas: 5 `bot_event_deliveries` `delivered` al primer intento, 10 mensajes en la memoria, la solicitud activa en la primera pregunta, etiqueta `solicita_informacion`, ningún aviso, derivación ni incidente;
+   - en `n8n-padre` corrió solo «Onborading Meeting scheduling - Entorno Pruebas» (5 ejecuciones, todas con éxito), ninguna de los flujos de producción; en producción, 0 entregas y 0 mensajes de los 4 negocios desde el inicio.
+   El script quedó fuera del repositorio: `scripts/qa/widget-multi-business-suite.mjs` sigue siendo solo de producción, sin `--env`.
 
 ### Fase 4 — Llaves nuevas de Supabase (construida en la rama; se comprueba en pruebas y sube con «a producción»)
 
@@ -686,7 +692,12 @@ Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No 
 
 ## 10. Los 5 Chatwoot de prueba pueden estar apagados
 
-**Estado:** construido en la rama `feat/entorno-de-pruebas` (2026-12-09). Espera «a producción» (§10.6). Hasta entonces, apagar uno de ellos sigue mandando el correo de hoy.
+**Estado:** en producción desde el 2026-12-13, sola, por «a producción» del dueño: PR #74 (el commit `43e1679e` aplicado sobre `main`) y PR #75 (la exportación del flujo). Se siguió §10.6: `db push --include-all`, porque producción ya tenía `20261211140000`, más nueva; `chatwoot-sync` redesplegada con su `verify_jwt = true` vivo; el generador del flujo de errores con su comparación y `--apply`, `verify:n8n` y la exportación. El primer latido de `reconcile-chatwoot-inventory` después del despliegue trae `test_instances_unreachable` y `test_instance_failed_accounts`, con las 7 cuentas sincronizadas. Los tipos de `main` no se regeneraron: `_shared/chatwoot-test-instances.ts` usa `asUntypedRpcClient`. El arreglo de latidos de `chatwoot-sync` (§9.8) no subió: sigue en la rama.
+
+**Hallazgos de la subida:**
+- `main` no declaraba `@electric-sql/pglite`, que usa `chatwootSecretsRedaction.test.mjs` desde el arreglo de seguridad del 2026-12-11: con una instalación limpia, `npm run check` fallaba. Se agregó en el PR #74, misma versión que `staging`.
+- Un `--apply` del generador con la salida a un filtro que falla (un `grep` con un patrón inválido) se cortó después del respaldo y antes de escribir. Antes de dar algo por aplicado, se vuelve a comparar: si no hay diferencia contra lo versionado, no se escribió.
+- La exportación marca «DRIFT» en `citas.json`, `reuniones.json` y `campanas.json` solo por los finales de línea del working copy de Windows: `git diff` no les ve cambios.
 
 ### 10.1 Por qué
 
@@ -943,7 +954,7 @@ Con las dos corregidas, el ensayo pasa las 239 pendientes sin fallas. `202607081
 - Antes de comparar se quita `chr(13)` de los dos lados (ver «Fin de línea»).
 
 **Diferencias esperadas** (no son deriva):
-- **Lo que solo tiene la rama:** 17 funciones (`app_environment`, `cron_service_headers`, `redact_*`, `chatwoot_test_instance_*`, …), la tabla `chatwoot_test_instances`, el CHECK `billing_settings_environment_valid`, los disparadores `redact_secrets` y los comandos de cron con `cron_service_headers()`. Producción los recibe con «a producción».
+- **Lo que solo tiene la rama:** 17 funciones (`app_environment`, `cron_service_headers`, `redact_*`, …; las `chatwoot_test_instance_*` y la tabla `chatwoot_test_instances` ya están en producción desde el 2026-12-13), el CHECK `billing_settings_environment_valid`, los disparadores `redact_secrets` y los comandos de cron con `cron_service_headers()`. Producción los recibe con «a producción».
 - **De la plataforma:** versiones de `pg_net` (0.20.3 frente a 0.20.4) y `supabase_vault` (0.3.1 frente a 0.3.2), y la publicación `supabase_realtime_messages_publication`.
 - **De los datos de pruebas:** el cron de Partners apagado, y `provider-status-chatwoot`, que se agenda después de cargar Vault.
 - **Siete funciones solo difieren en comentarios.** Producción perdió los `--` de su cuerpo: `claim_billing_notification_deliveries`, `claim_due_lead_payments`, `enqueue_billing_dunning_events`, `enqueue_usage_alerts`, `is_valid_ec_ruc`, `register_payment_proof` y `suspend_overdue_subscriptions`. Sin comentarios son idénticas.
@@ -1236,7 +1247,7 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 | `npm run verify:n8n` | OK en citas, reuniones y campañas |
 | `n8n_export_workflows.mjs --check` | «igual» en los 4 |
 | `n8n_set_wait_seconds.mjs --perfil-normal` | «sin cambios» en los dos |
-| `n8n_technical_support_workflow.mjs` | Solo el cambio del punto 4 (§10.4), que espera «a producción» |
+| `n8n_technical_support_workflow.mjs` | Solo el cambio del punto 4 (§10.4), en producción desde el 2026-12-13 |
 | `n8n_followup_campaigns_workflow.mjs` | 16 nodos |
 | `n8n_guarded_deploy.mjs` con un parche identidad | «coincide con lo versionado» en los dos |
 
@@ -1570,6 +1581,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
+| 2.19 | 2026-12-13 | Fase 3, paso 8: la conversación real con el asistente de Prodeseg Test, toda en pruebas. §10: la exención de los 5 Chatwoot de prueba, en producción (sola, PR #74 y #75), con sus hallazgos. Meta CAPI de Prodeseg Test: las 3 citas copiadas sin evento son de octubre y Meta las rechaza por viejas |
 | 2.18 | 2026-12-13 | §11.4 y política 5: Meta CAPI en pruebas funciona como en producción (decisión del dueño); `META_TEST_EVENT_CODE` pasa a ser opcional. Meta CAPI de Prodeseg Test, encendido como en producción |
 | 2.17 | 2026-12-13 | Fase 3, paso 6: los 4 negocios, conectados en pruebas y comprobados (webhooks solo hacia pruebas, sincronización sin errores, nada llega a producción). Test 4 sin Outlook (modo «sin correo»). Meta CAPI de Prodeseg Test, apagado: por qué y qué falta |
 | 2.16 | 2026-12-12 | Fase 3, paso 6: Prodeseg Test y Test 100 no se podían conectar en pruebas (400, clave temporal del bot). `admin_save_chatwoot_credentials` decide «en prueba» con `organization_plan_tier` y ya no con la sola fila de `organization_trials`; la clave del bot se pone después, desde «Cuenta y objetivo» |
