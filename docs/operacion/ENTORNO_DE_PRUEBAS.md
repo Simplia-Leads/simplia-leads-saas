@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.16 · 2026-12-12.**
+**Versión 2.17 · 2026-12-13.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -17,7 +17,7 @@
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
 - **Fase 4 (llaves nuevas de Supabase):** construida en la rama (decisión del dueño, 2026-12-11: primero en pruebas). Pruebas se arma con las llaves nuevas y apaga las antiguas al comprobarlo; producción cambia con «a producción».
-- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Faltan desconectarlos de producción y conectarlos en pruebas (pasos 5 y 6).
+- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). Faltan el humo (paso 7) y una conversación real con aprobación (paso 9).
 - **Fase 5:** pendiente.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -392,6 +392,15 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    Arreglado en la raíz: el handler decide con `public.organization_plan_tier`, la única fuente, mediante `resolveOrgPlanTierOrThrow` (`_shared/plan-tier.ts`), que lanza si la RPC falla en vez de caer en «pagado». Lo guarda `chatwootReconnectPlanTier.test.mjs`, que fallaba con el código anterior. En pruebas, `organization_plan_tier` da `paid` en los 4. En producción no había fallado porque esos negocios ya tenían su clave del bot; el arreglo sube con «a producción».
 
    **La clave del bot se pone después de conectar,** como en producción: «Entrar como administrador» → Asistente de Ventas → «Cuenta y objetivo» → «API key de OpenAI» → «Guardar API key». Al guardarla se prueba con un embedding de un token; rechazada no se guarda.
+
+   **Conectados el 2026-12-13** por el dueño, desde `/admin` de pruebas, entre las 21:16 y las 21:19 UTC. Comprobado ese día, solo lectura:
+   - cada Chatwoot (test2 a test5) tiene un solo webhook, «SimpliaLeads Sync», hacia `chatwoot-label-webhook` de pruebas con el token de ruta de pruebas, y ninguno hacia producción;
+   - `webhook_routed_at` puesto en los 4, con entrega `durable`, y la sincronización corre sin errores: 86 conversaciones de Prodeseg Test, 27 de Test 100, 17 de Test 4 y 40 de testpayhone;
+   - producción no recibió nada de esos 4 negocios después de conectarlos: 0 entregas al asistente y 0 mensajes nuevos;
+   - los 4 tienen su clave del bot y la de la app. Prodeseg Test conectó Google (con su propia credencial en `n8n-padre`, creada desde pruebas) y Meta Ads;
+   - **Test 4 desconectó Outlook** (decisión del dueño: la cuenta de Microsoft de ese negocio caducó y no se va a usar). Como es de reuniones, agenda en modo «sin correo»: guarda la reunión, sin evento ni correos;
+   - **Meta CAPI de Prodeseg Test quedó guardado pero apagado.** La copia lo trae «sin token y apagado» (§15.2), así que la casilla «Enviar eventos a Meta» aparece sin marcar, y guardar sin marcarla deja `enabled = false`. La prueba responde «Meta CAPI omitido: Meta CAPI esta desactivado». Además, en pruebas todo evento exige `META_TEST_EVENT_CODE` (§11.4), que todavía no está cargado;
+   - el aviso «account_id compartido entre negocios» de `chatwoot-activation` es esperado: tres Chatwoot autoalojados numeran la cuenta 1, y los separa el token de ruta.
 
    **Después de retirarlos, producción sigue leyendo esos 4 Chatwoot** cada 5 minutos (la sincronización tira, no espera webhooks), hasta que se borren los 4 negocios de producción. Mientras estén apagados, producción manda el correo «sin latido» como hoy, hasta que la Fase 1 suba con «a producción».
 
@@ -1560,6 +1569,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
+| 2.17 | 2026-12-13 | Fase 3, paso 6: los 4 negocios, conectados en pruebas y comprobados (webhooks solo hacia pruebas, sincronización sin errores, nada llega a producción). Test 4 sin Outlook (modo «sin correo»). Meta CAPI de Prodeseg Test, apagado: por qué y qué falta |
 | 2.16 | 2026-12-12 | Fase 3, paso 6: Prodeseg Test y Test 100 no se podían conectar en pruebas (400, clave temporal del bot). `admin_save_chatwoot_credentials` decide «en prueba» con `organization_plan_tier` y ya no con la sola fila de `organization_trials`; la clave del bot se pone después, desde «Cuenta y objetivo» |
 | 2.15 | 2026-12-12 | Fase 3, paso 6: los 5 webhooks de producción, borrados. OpenAI: cada negocio de prueba con su clave del negocio y su clave de Simplia propias, como en producción (decisión del dueño). Direcciones de retorno de Google y Microsoft en pruebas, y por qué son distintas. CAPI sin `META_TEST_EVENT_CODE` no envía |
 | 2.14 | 2026-12-12 | Fase 3, paso 4: citas y reuniones de pruebas con `binaryMode` (copias del dueño + `--adoptar`); `verify:n8n` de pruebas sin fallas. Paso 6: ensayo de los webhooks de producción en test2 a test5 (5, todos de producción) y el orden: retirarlos antes de conectar en pruebas |

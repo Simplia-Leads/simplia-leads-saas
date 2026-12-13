@@ -345,7 +345,7 @@ Lee `N8N_WORKFLOW.md` antes de responder sobre un flujo o auditar un JSON. Insta
 
 ## Entornos
 
-**Hoy solo funciona producción:** `imfgvtcqisknzuyzhsur`, `simplialeads.com` y `n8n-padre`. El proyecto de Supabase de pruebas ya existe (`fhbprhcqynsqfafceuxk`, 2026-12-11) y tiene todas las migraciones, sus datos, Vault, las 38 funciones y Auth; su app está publicada en `pruebas.simplialeads.com`, sus 4 flujos de n8n están creados, los 4 negocios copiados y sus webhooks de producción retirados de test2 a test5 (2026-12-12). Falta conectarlos en pruebas (Fase 3). En pruebas cada negocio lleva sus dos claves de OpenAI propias, como en producción.
+**Hoy solo funciona producción:** `imfgvtcqisknzuyzhsur`, `simplialeads.com` y `n8n-padre`. El proyecto de Supabase de pruebas ya existe (`fhbprhcqynsqfafceuxk`, 2026-12-11) y tiene todas las migraciones, sus datos, Vault, las 38 funciones y Auth; su app está publicada en `pruebas.simplialeads.com`, sus 4 flujos de n8n están creados, los 4 negocios copiados, sus webhooks de producción retirados de test2 a test5 (2026-12-12) y los 4 conectados en pruebas (2026-12-13). Faltan el humo y una conversación con aprobación (Fase 3). En pruebas cada negocio lleva sus dos claves de OpenAI propias, como en producción.
 
 **Decisión del dueño (2026-12-08):**
 - A producción van directo **solo los arreglos urgentes**: una falla que afecta a un cliente real, con `npm run check` en verde.
