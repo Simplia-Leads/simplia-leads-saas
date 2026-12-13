@@ -6,8 +6,8 @@
  * píxeles de Meta reales. Por eso, con APP_ENV=staging:
  *   - el correo solo sale a EMAIL_ALLOWED_RECIPIENTS y con «[PRUEBAS] » en el
  *     asunto, por los tres caminos que entregan correo desde las funciones;
- *   - todo evento de Meta CAPI sale con código de prueba (META_TEST_EVENT_CODE,
- *     obligatorio), o no sale.
+ *   - Meta CAPI funciona como en producción (decisión del dueño, 2026-12-13), salvo
+ *     que META_TEST_EVENT_CODE esté definido: entonces todo evento sale como prueba.
  * Y producción no cambia.
  */
 import assert from "node:assert/strict";
@@ -207,7 +207,7 @@ test("buzón del negocio: en pruebas, a un permitido sale con [PRUEBAS]; en prod
     assert.match(raw, /^To: <lead\.real@gmail\.com>\r$/m);
 });
 
-test("Meta CAPI: en pruebas todo evento lleva código de prueba, y sin él no sale; en producción, igual que antes", async () => {
+test("Meta CAPI: en pruebas, con META_TEST_EVENT_CODE todo evento sale como prueba y sin él como en producción; en producción, igual que antes", async () => {
     assert.deepEqual(withStagingTestEventCode({ data: [] }, null), { data: [] });
     assert.deepEqual(withStagingTestEventCode({ data: [] }, "TEST123"), { data: [], test_event_code: "TEST123" });
     assert.deepEqual(withStagingTestEventCode({ data: [], test_event_code: "BOTON" }, "TEST123"), { data: [], test_event_code: "BOTON" });
@@ -216,9 +216,15 @@ test("Meta CAPI: en pruebas todo evento lleva código de prueba, y sin él no sa
     const reply = () => new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
     const bodyOf = (calls) => JSON.parse(calls[0].init.body);
 
-    const missing = await withFetch(reply, () => withFakeDenoEnv({ APP_ENV: "staging" }, () =>
-        assert.rejects(sendPayloadToMeta(config, { data: [{ event_name: "Purchase" }] }), /Falta META_TEST_EVENT_CODE/)));
-    assert.deepEqual(missing, [], "sin código de prueba no se llama a Meta");
+    // Decisión del dueño (2026-12-13): Meta CAPI en pruebas funciona igual que en producción.
+    const withoutCode = await withFetch(reply, () => withFakeDenoEnv({ APP_ENV: "staging" }, () =>
+        sendPayloadToMeta(config, { data: [{ event_name: "Purchase" }] })));
+    assert.equal(withoutCode.length, 1, "sin código, pruebas envía como producción");
+    assert.equal("test_event_code" in bodyOf(withoutCode), false);
+
+    const buttonCode = await withFetch(reply, () => withFakeDenoEnv({ APP_ENV: "staging" }, () =>
+        sendPayloadToMeta(config, { data: [{ event_name: "Purchase" }], test_event_code: "BOTON" })));
+    assert.equal(bodyOf(buttonCode).test_event_code, "BOTON", "el botón «Probar» conserva su código");
 
     const staging = await withFetch(reply, () => withFakeDenoEnv({ APP_ENV: "staging", META_TEST_EVENT_CODE: "TEST123" }, () =>
         sendPayloadToMeta(config, { data: [{ event_name: "Purchase" }] })));

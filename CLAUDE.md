@@ -366,7 +366,7 @@ Reglas:
   - **Lo que una función crea en n8n lleva `n8nObjectName()`**, que en pruebas suma « - Entorno Pruebas» (hoy, la credencial de Google de cada negocio).
   - `APP_BASE_URL` es el único nombre; `APP_PUBLIC_URL` ya no existe.
 - **Todo correo que sale de una función pasa por `guardOutgoingEmail`** (`_shared/staging-email-guard.ts`): en pruebas solo sale a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]». Un camino de envío nuevo sin él hace fallar `stagingEmailGuard.test.mjs`.
-- **Meta CAPI en pruebas exige `META_TEST_EVENT_CODE`**, o el evento no sale.
+- **Meta CAPI en pruebas funciona como en producción** (decisión del dueño, 2026-12-13): sin `META_TEST_EVENT_CODE` los eventos llegan como reales; con él, todo evento sale como prueba.
 - **La app de pruebas** (`ENTORNO_DE_PRUEBAS.md` §13):
   - se compila con `npm run build:staging`, a `dist-staging/` y con `.env.staging`;
   - se publica con `npm run deploy:staging`: Worker `simplia-leads-saas-pruebas` en `pruebas.simplialeads.com`;
