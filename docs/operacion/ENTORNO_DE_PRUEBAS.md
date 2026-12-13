@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.19 · 2026-12-13.**
+**Versión 2.20 · 2026-12-13.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -17,7 +17,7 @@
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
 - **Fase 4 (llaves nuevas de Supabase):** construida en la rama (decisión del dueño, 2026-12-11: primero en pruebas). Pruebas se arma con las llaves nuevas y apaga las antiguas al comprobarlo; producción cambia con «a producción».
-- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). La conversación real con el asistente pasó el 2026-12-13 (paso 8). Falta el humo (paso 7).
+- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). La conversación real con el asistente pasó el 2026-12-13 (paso 8). El humo (paso 7) pasó el 2026-12-13, salvo dos puntos que esperan al dueño: entrar como asesor y volver a prender `chatwoot-test3`.
 - **Fase 5:** pendiente.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
@@ -309,7 +309,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - la segunda clave de API de `n8n-padre` (punto 2): ya está. La llave secreta de pruebas (`sb_secret_…`, §14.1) también: se leyó de la Management API el 2026-12-11, sin imprimirla, y abre el proyecto (200 en Auth admin; la publicable da 401);
    - la conexión de Postgres de pruebas, `SUPABASE_DB_URL` (§15.4);
    - un token de la cuenta de Supabase, `SUPABASE_ACCESS_TOKEN` (§16.3);
-   - los secretos de las funciones (§16.1): **todos los obligatorios están desde el 2026-12-11.** `EMAIL_ALLOWED_RECIPIENTS` sigue la regla del plan, «Simplia y los usuarios copiados»: el equipo de Simplia (`platform_admin`) y los miembros de los 4 negocios que se mudan, los mismos usuarios que crea la copia (§15). Son 9 correos, y ninguno es miembro de otro negocio (comprobado en producción el 2026-12-11). Un usuario que se copie después se suma a la lista. El código de prueba de Meta, solo si se va a probar CAPI.
+   - los secretos de las funciones (§16.1): **todos los obligatorios están desde el 2026-12-11.** `EMAIL_ALLOWED_RECIPIENTS` sigue la regla del plan, «Simplia y los usuarios copiados»: el equipo de Simplia (`platform_admin`) y los miembros de los 4 negocios que se mudan, los mismos usuarios que crea la copia (§15). Eran 9 correos, y ninguno es miembro de otro negocio (comprobado en producción el 2026-12-11). Un usuario que se copie o se invite después se suma a la lista: el 2026-12-13 se sumó el asesor que el dueño invitó en Prodeseg Test (10 correos), con `--pasos=secretos --apply`. El código de prueba de Meta, solo si se va a probar CAPI.
 9. ~~**Vault de pruebas**~~ (**hecho el 2026-12-11**): correr el SQL que imprime `preparar-proyecto.mjs`, con la llave secreta de pruebas (`sb_secret_…`) pegada donde lo indica (§16.5).
    - La primera vez, `cron_service_key` quedó con el texto de ejemplo, porque el SQL de entonces guardaba lo que hubiera entre comillas. Ahora el SQL lo rechaza, y la herramienta detecta un valor que no sirve e imprime el bloque que lo reemplaza (§16.5).
    - **El dueño lo volvió a correr el mismo día.** `cron_service_key` es la `sb_secret_…` de `.env.pruebas.local` (se compararon sus huellas SHA-256, sin leer el valor), el job `provider-status-chatwoot` se reprogramó y el paso `vault` de la herramienta dice «completo».
@@ -405,13 +405,18 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    **Después de retirarlos, producción sigue leyendo esos 4 Chatwoot** cada 5 minutos (la sincronización tira, no espera webhooks), hasta que se borren los 4 negocios de producción. Desde el 2026-12-13 (la exención está en producción, §10.6), apagarlos ya no manda el correo «sin latido»: producción los omite en segundos y lo registra.
 
    **Borrarlos de producción solo con OK explícito del dueño**, y después de que pruebas funcione.
-7. Humo, sin modelo:
-   - entrar como dueño, como asesor y como Simplia;
-   - el dashboard;
-   - apagar y prender `chatwoot-test3` sin avisos;
-   - un pago de prueba y una transferencia;
-   - un correo bloqueado;
-   - las ejecuciones de los flujos de pruebas solo escriben en la base de pruebas, y ninguna ejecución de producción viene de un negocio de pruebas.
+7. Humo, sin modelo. **Hecho el 2026-12-13**, salvo lo marcado como pendiente:
+   - **Entrar:** el dueño entró como propietario de Prodeseg Test y como Simplia con MFA, y abrió el negocio con «Entrar como administrador». **Pendiente: entrar como asesor.** El dueño creó el grupo «Operador 2» e invitó a un asesor nuevo; el correo llegó en el segundo intento (ver «un correo bloqueado»).
+   - **El dashboard:** el dueño lo abrió. Prodeseg Test tiene 87 conversaciones: las 86 copiadas y la del paso 8.
+   - **Apagar `chatwoot-test3`:** el dueño lo apagó en Coolify (23:17 UTC). Comprobado en los dos entornos, solo lectura:
+     - producción y pruebas lo marcaron caído en `chatwoot_test_instances` en el primer ciclo (`unreachable_since` 23:17:41 y 23:17:29);
+     - `reconcile-chatwoot-inventory` siguió en verde en los dos, con 0 fallas y `test_instances_unreachable` = [test3]. Producción siguió sincronizando sus 6 cuentas (Prodeseg y Metrovalores entre ellas), sin ninguna diferida;
+     - ningún aviso: el último de `reconcile-chatwoot-inventory` en producción es del 2026-12-09, y en pruebas nunca hubo uno; 0 latidos con fallas y 0 errores de n8n.
+
+     **Pendiente: prenderlo** y comprobar que vuelve solo en 5 minutos o menos, con la marca borrada.
+   - **Un pago de prueba y una transferencia: no se probaron** (decisión del dueño, 2026-12-13). El código es el mismo de producción; en pruebas apunta a la app de PayPhone en modo «Prueba» (Fase 2, punto 6) y a la cuenta bancaria ficticia.
+   - **Un correo bloqueado:** pasó sin buscarlo. El dueño invitó a un asesor con un correo que no estaba en `EMAIL_ALLOWED_RECIPIENTS`: Auth creó el usuario y el gancho de correo registró «correo retenido para ka******@…» con el id `bloqueado-en-pruebas:…`, así que no salió. **Pero la pantalla de Equipo dijo «Invitación enviada»**, porque Auth da el correo por enviado aunque la guarda lo retenga. Arreglado: Equipo avisa que no llegará (§11.3). Después se sumó esa dirección a la lista y se reenvió la invitación por la API de Auth de pruebas (el usuario seguía sin confirmar): SES la aceptó con su id real.
+   - **n8n:** las ejecuciones de los flujos de pruebas solo escriben en la base de pruebas, y ninguna ejecución de producción viene de un negocio de pruebas. Comprobado con la conversación del paso 8.
 8. **Una conversación real con el asistente**, con la plantilla de costo y su «aprobado». **Hecha el 2026-12-13** en Prodeseg Test, con la clave del asistente que ya tenía guardada (decisión del dueño):
    - entró por el widget «sitio web» de `chatwoot-test3` (bandeja #2), con el contacto marcado `simplia_prueba = silenciosa`, el perfil rápido de espera solo en los flujos de pruebas y restaurado al terminar;
    - 5 turnos: «hola» → «Prueba Simplia» → «¿qué seguros tienen?» → «¿dónde están ubicados?» → «perfecto, gracias por la información». Los 5 respondieron, entre 27 y 36 s. La bienvenida no pide el nombre, así que «Prueba Simplia» recibió la primera pregunta del árbol. Sin dirección, dijo que no la tiene y que la reunión es por Google Meet; no inventó nada;
@@ -843,6 +848,7 @@ Puntos clave:
   - SES devuelve el id `bloqueado-en-pruebas:<uuid>`;
   - en las campañas por correo, ese id queda como `provider_message_id` de la fila;
   - la confirmación de pago de `lead-payments-api` se omite.
+- **Auth también pasa por la guarda** (invitaciones, recuperación de contraseña y confirmaciones salen por `auth-email-hook`, que usa SES), **pero da el correo por enviado aunque se retenga:** el usuario se crea y el pedido responde 200. Por eso «Invitar» y «Actualizar contacto» de Equipo devuelven `emailRetainedInStaging` (`isRetainedInStaging`), y la pantalla dice «no le llegará el correo…» en vez de «Invitación enviada». Hasta el 2026-12-13 decía «Invitación enviada» igual, y el dueño esperó un correo que nunca iba a llegar. En producción el aviso nunca aparece. Para que le llegue a esa persona: sumar su correo a la lista y reenviar la invitación (un usuario sin confirmar recibe otra). La recuperación de contraseña no avisa: responde igual exista o no la cuenta, a propósito.
 - **Pasan por ahí los tres caminos que entregan correo desde las funciones:**
   - `sendSimpliaEmail` (SES);
   - `sendBusinessEmail` (Gmail o Microsoft 365 del negocio);
@@ -1581,6 +1587,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.9 | 2026-12-12 | Fase 2, punto 11: las 3 credenciales de pruebas en `n8n-padre`, creadas por API, y sus ids en el mapa. §13: primera publicación de la app de pruebas, y la comprobación reintenta mientras el dominio nuevo se propaga |
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
+| 2.20 | 2026-12-13 | Fase 3, paso 7: el humo, salvo entrar como asesor y prender `chatwoot-test3`; PayPhone sin probar por decisión del dueño. §11.3: Auth da por enviado un correo retenido, y Equipo ahora lo avisa (`isRetainedInStaging`). Fase 2, punto 8: la lista permitida pasa a 10 correos |
 | 2.19 | 2026-12-13 | Fase 3, paso 8: la conversación real con el asistente de Prodeseg Test, toda en pruebas. §10: la exención de los 5 Chatwoot de prueba, en producción (sola, PR #74 y #75), con sus hallazgos. Meta CAPI de Prodeseg Test: las 3 citas copiadas sin evento son de octubre y Meta las rechaza por viejas |
 | 2.18 | 2026-12-13 | §11.4 y política 5: Meta CAPI en pruebas funciona como en producción (decisión del dueño); `META_TEST_EVENT_CODE` pasa a ser opcional. Meta CAPI de Prodeseg Test, encendido como en producción |
 | 2.17 | 2026-12-13 | Fase 3, paso 6: los 4 negocios, conectados en pruebas y comprobados (webhooks solo hacia pruebas, sincronización sin errores, nada llega a producción). Test 4 sin Outlook (modo «sin correo»). Meta CAPI de Prodeseg Test, apagado: por qué y qué falta |

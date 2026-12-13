@@ -43,6 +43,12 @@ import { MemberGroupDialog, type MemberGroupDialogMode } from '@/features/team/c
 import { RedistributeLeadsDialog } from '@/shared/ui/lead-redistribution/RedistributeLeadsDialog';
 import { useLeadRedistribution } from '@/hooks/useLeadAvailabilityRequests';
 
+// Solo en el entorno de pruebas: el correo sale solo a las direcciones permitidas (EMAIL_ALLOWED_RECIPIENTS), para
+// que nada de pruebas le llegue a un cliente real. Auth da la invitación por enviada igual, así que se avisa aquí.
+const RETAINED_IN_STAGING =
+    'no le llegará el correo: en el entorno de pruebas solo sale a las direcciones permitidas. '
+    + 'Pide a Simplia que agregue ese correo y vuelva a enviar la invitación.';
+
 const Team = () => {
     const { role, user } = useAuth();
     const userId = user?.id ?? null;
@@ -111,8 +117,9 @@ const Team = () => {
         }
         setInviting(true);
         try {
-            await inviteTeamMember(inviteEmail.trim().toLowerCase(), inviteRole, inviteName.trim(), inviteGroupId);
-            setSuccess(`Invitación enviada a ${inviteEmail}.`);
+            const outcome = await inviteTeamMember(inviteEmail.trim().toLowerCase(), inviteRole, inviteName.trim(), inviteGroupId);
+            if (outcome.emailRetainedInStaging) setError(`Se creó la invitación de ${inviteEmail}, pero ${RETAINED_IN_STAGING}`);
+            else setSuccess(`Invitación enviada a ${inviteEmail}.`);
             setInviteEmail('');
             setInviteName('');
             setInviteGroupId('');
@@ -168,11 +175,17 @@ const Team = () => {
     const handleReplace = async (targetUserId: string, email: string, displayName: string) => {
         setError('');
         setSuccess('');
-        const moved = await replaceTeamMember(targetUserId, email, displayName);
+        const outcome = await replaceTeamMember(targetUserId, email, displayName);
+        const moved = outcome.transferredLeads;
         setReplaceDialogMember(null);
-        setSuccess(moved > 0
-            ? `Invitación enviada a ${email}. ${moved} ${moved === 1 ? 'lead pasó' : 'leads pasaron'} a su bandeja.`
-            : `Invitación enviada a ${email}. Ya ocupa el grupo.`);
+        if (outcome.emailRetainedInStaging) {
+            const movedNote = moved > 0 ? ` y recibió ${moved} ${moved === 1 ? 'lead' : 'leads'}` : '';
+            setError(`${email} ya ocupa el grupo${movedNote}, pero ${RETAINED_IN_STAGING}`);
+        } else {
+            setSuccess(moved > 0
+                ? `Invitación enviada a ${email}. ${moved} ${moved === 1 ? 'lead pasó' : 'leads pasaron'} a su bandeja.`
+                : `Invitación enviada a ${email}. Ya ocupa el grupo.`);
+        }
         await load();
     };
 

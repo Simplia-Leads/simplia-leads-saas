@@ -124,8 +124,21 @@ export const setTeamMemberLeadSettings = async (
     return result.leadSettings ?? { ...DEFAULT_LEAD_SETTINGS, ...settings };
 };
 
+/**
+ * Lo que vuelve de invitar. `emailRetainedInStaging`: en el entorno de pruebas, la dirección no está en
+ * `EMAIL_ALLOWED_RECIPIENTS` y el correo de invitación no le llegará (en producción, siempre false).
+ */
+export interface InvitationOutcome {
+    emailRetainedInStaging: boolean;
+}
+
 /** Invita a una persona a un grupo libre. Sin grupo, el servidor rechaza la invitación (2026-12-08). */
-export const inviteTeamMember = async (email: string, role: string, displayName: string, groupId: string): Promise<void> => {
+export const inviteTeamMember = async (
+    email: string,
+    role: string,
+    displayName: string,
+    groupId: string,
+): Promise<InvitationOutcome> => {
     // Sin `redirectTo`, Supabase manda al invitado al Site URL (la raíz de la
     // app). Ahí `detectSessionInUrl` canjea el token, lo deja DENTRO con sesión
     // iniciada... y nunca le pide una contraseña. La siguiente vez que intente
@@ -136,10 +149,11 @@ export const inviteTeamMember = async (email: string, role: string, displayName:
         ? `${window.location.origin}/reset-password`
         : undefined;
 
-    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, {
+    const result = await invokeAuthenticatedFunction<ActionResponse & { emailRetainedInStaging?: boolean }>(FUNCTION_NAME, {
         action: "invite", email, role, redirectTo, displayName, groupId,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo enviar la invitación.");
+    return { emailRetainedInStaging: result.emailRetainedInStaging === true };
 };
 
 const invitationRedirect = () => (typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined);
@@ -171,12 +185,21 @@ export const setTeamMemberGroup = async (userId: string, groupId: string): Promi
  * atender» y cómo recibía leads; la anterior pierde el acceso y su historial sigue a su nombre. Devuelve cuántos
  * leads pasaron.
  */
-export const replaceTeamMember = async (userId: string, email: string, displayName: string): Promise<number> => {
-    const result = await invokeAuthenticatedFunction<ActionResponse & { transferredLeads?: number }>(FUNCTION_NAME, {
+export const replaceTeamMember = async (
+    userId: string,
+    email: string,
+    displayName: string,
+): Promise<InvitationOutcome & { transferredLeads: number }> => {
+    const result = await invokeAuthenticatedFunction<
+        ActionResponse & { transferredLeads?: number; emailRetainedInStaging?: boolean }
+    >(FUNCTION_NAME, {
         action: "replace_member", userId, email, displayName, redirectTo: invitationRedirect(),
     });
     if (!result.ok) throw new Error(result.error || "No se pudo actualizar el contacto.");
-    return result.transferredLeads ?? 0;
+    return {
+        transferredLeads: result.transferredLeads ?? 0,
+        emailRetainedInStaging: result.emailRetainedInStaging === true,
+    };
 };
 
 /**
