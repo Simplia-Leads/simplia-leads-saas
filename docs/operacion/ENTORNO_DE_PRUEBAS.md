@@ -1,24 +1,15 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.21 · 2026-12-13.**
+**Versión 2.22 · 2026-12-14.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
-- **Fase 1:** en curso en la rama `feat/entorno-de-pruebas`.
-  - Puntos 1 a 3 (identidad del entorno, direcciones fuera del código y salidas seguras, §11): construidos.
-  - Punto 4 (los 5 Chatwoot de prueba apagados, §10): en producción desde el 2026-12-13, solo esa pieza (§10.6).
-  - Punto 5 (migraciones repetibles, §12): construido.
-  - Punto 6 (la app de pruebas, §13): construido; se publica en la Fase 3.
-  - Puntos 7 y 8 (scripts y n8n por entorno, §14): construidos.
-  - Punto 9 (copia de negocios, §15): construido; se usa en la Fase 3.
-  - Punto 10 (preparación del proyecto, §16): construido; se usa en la Fase 3.
-  - Punto 11 (el resto de la documentación): hecho.
-  - Punto 12 (qué sube a producción de esta fase): la exención de los 5 Chatwoot ya subió (2026-12-13); falta el límite de capacidad de Pro, con «a producción».
-- **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
+- **Fase 1:** en producción desde el 2026-12-14, con «a producción» del dueño del 2026-12-13 (la exención de los 5 Chatwoot de prueba, §10, desde el 2026-12-13). Detalle y evidencia en el punto 12 de la Fase 1.
+- **n8n compartido (decisión del dueño, 2026-12-10, §1):** en uso. Los 4 flujos de pruebas viven en `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas».
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
-- **Fase 4 (llaves nuevas de Supabase):** en pruebas desde el 2026-12-13, con las llaves antiguas apagadas y el secreto JWT antiguo revocado (decisión del dueño, 2026-12-11: primero en pruebas). Producción cambia con «a producción».
-- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). La conversación real con el asistente pasó el 2026-12-13 (paso 8). El humo (paso 7) pasó completo el 2026-12-13; los pagos con PayPhone no se probaron, por decisión del dueño.
-- **Fase 5:** pendiente.
+- **Fase 4 (llaves nuevas de Supabase):** en pruebas desde el 2026-12-13, con las llaves antiguas apagadas y el secreto JWT antiguo revocado (decisión del dueño, 2026-12-11: primero en pruebas). **En producción, en curso desde el 2026-12-14:** pasos 1 a 3 hechos (funciones, `db push` y sonda); el paso 4 (Vault `cron_service_key`) lo hace el dueño, y el 5 (el navegador con la `sb_publishable_…`) va con el siguiente despliegue de la app (Fase 4, «A producción»).
+- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). La conversación real con el asistente pasó el 2026-12-13 (paso 8). El humo (paso 7) pasó completo el 2026-12-13; los pagos con PayPhone no se probaron, por decisión del dueño. **Meta CAPI, el botón «Probar» con y sin anuncio: sin probar**; lo prueba el dueño más adelante, en pruebas, con Prodeseg Test (§11.4). **Borrar los 4 negocios de producción:** aprobado por el dueño el 2026-12-13; lo hace el dueño en `/admin` (paso 6).
+- **Fase 5:** empieza el 2026-12-14, en pruebas (decisión del dueño del 2026-12-13: «ya empieza a hacerlo como tú pretendas»).
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -223,9 +214,9 @@ Verificado en el repo y en producción, solo en lectura, el 2026-12-08 y el 2026
 
 Seis funciones de producción dejaban entrar como el cron a cualquiera con un token inventado. Se arregló y se desplegó como urgente. El detalle está en la sección «Seguridad: quién entra como servicio».
 
-### Fase 1 — El repositorio sabe en qué entorno corre (en curso)
+### Fase 1 — El repositorio sabe en qué entorno corre (en producción desde el 2026-12-14)
 
-Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
+Se construyó en la rama `feat/entorno-de-pruebas`, que salió de `main`.
 
 1. **Identidad del entorno. Construido; detalle en §11.**
    - funciones: `_shared/environment.ts` lee `APP_ENV` (`production` por defecto, o `staging`); en pruebas, una variable faltante es un error;
@@ -276,11 +267,19 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
     - `.env.example`: qué archivo usa cada entorno, y que los secretos de pruebas los carga `preparar-proyecto.mjs`;
     - `MIGRACION_DOMINIO_SIMPLIALEADS.md` §7 ya tenía el host de pruebas.
     - `BANDEJAS_Y_APROBACIONES.md` §8 (el destino pasa a pruebas) se actualiza en la Fase 5, en `feat/una-etiqueta-y-bandejas`: ese documento solo existe en esa rama.
-12. **Qué sube a producción de esta fase, con «a producción».** Casi todo es inerte en producción (§11.6). Cambian algo:
-    - la exención de los 5 Chatwoot de prueba (§10.6), que conviene subir primero;
+12. **Qué subió a producción de esta fase.** Casi todo es inerte en producción (§11.6). Cambian algo:
+    - la exención de los 5 Chatwoot de prueba (§10.6), que subió primero, el 2026-12-13;
     - `log_retention.database_limit_mb` de 500 a 8192, con la migración `20261210120000_log_retention_pro_disk_limit.sql` (`RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md` §4.1).
 
-    El orden es el de la política 12 (§4).
+    **El resto subió el 2026-12-14** («a producción» del dueño del 2026-12-13), en el orden de la política 12 (§4), junto con la Fase 4 (pasos 1 a 3), el arreglo de §9.8, la conexión de Chatwoot a un negocio que ya pagó y el aviso de Equipo (§11.3):
+    1. `staging` → `main` (PR #80, `bc88b7ea`) y `npm run check` en verde sobre `main`.
+    2. **`db push`** (00:39 UTC): 5 migraciones, ni una más (`--dry-run` antes): `20261209140000_n8n_error_logs_redact_secrets`, `20261209160000_app_environment`, `20261210120000_log_retention_pro_disk_limit`, `20261211120000_cron_service_key` y `20261211130000_converge_schema_with_production`. Comprobado después: `app_environment()` = `production`, `database_limit_mb` = 8192, los 19 cron HTTP con `cron_service_headers()` y 0 credenciales en claro en `n8n_error_logs`.
+    3. **Las 38 funciones** (00:39 a 00:42 UTC), en dos tandas explícitas: 29 con `--no-verify-jwt` (las 18 de antes y 11 de los cron que se apagan) y 9 con él. Leído en vivo después: 29 y 9, las 38 actualizadas en esa hora, ninguna fuera de lugar.
+    4. **La sonda** (`probe-service-caller-auth.mjs`, producción): 35 de 35 (401 con token inventado y con la `anon` en las 17, y el ensayo con la llave de servicio en 200).
+    5. **Los cron siguieron entrando**, con la llave antigua de Vault por el camino «confirmado por Auth»: en los minutos siguientes, solo respuestas 200 y 7 latidos en verde (`reconcile-chatwoot-inventory` y `campaign-dispatch-worker` entre ellos), ninguno con fallas.
+    6. **La app** (`deploy-production.mjs`): `bc88b7ea` en `simplialeads.com` (`index-08uZ4bwh.js`), con Faro en el bundle.
+    7. `database.types.ts` regenerado desde producción (`gen-database-types.mjs`): solo agrega lo de esas migraciones.
+    8. **El archivo `cw.*` se puso al día** (§12.1): la corrida de `archive-onboarding-live-data` de las 00:59 UTC procesó 9 negocios, archivó 4 y no falló ninguno (la anterior, a las 23:59 con el código viejo, falló en 4 y dejó latido verde), y `cw.scheduled_appointments` pasó de 12 a 39 filas.
 
 ### Fase 2 — Lo que hace o paga el dueño (pendiente)
 
@@ -404,7 +403,14 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 
    **Después de retirarlos, producción sigue leyendo esos 4 Chatwoot** cada 5 minutos (la sincronización tira, no espera webhooks), hasta que se borren los 4 negocios de producción. Desde el 2026-12-13 (la exención está en producción, §10.6), apagarlos ya no manda el correo «sin latido»: producción los omite en segundos y lo registra.
 
-   **Borrarlos de producción solo con OK explícito del dueño**, y después de que pruebas funcione.
+   **Borrarlos de producción: aprobado por el dueño el 2026-12-13** («Borrar los 4 negocios de prueba de producción»). Lo hace el dueño:
+   - en el `/admin` de producción → Empresas → Suscripciones → el negocio → «Eliminar negocio», escribiendo su nombre;
+   - **cada borrado lo pide una cuenta y lo aprueba otra:** hay 4 `platform_owner` activos, así que nadie aprueba su propia solicitud (`approval_requests`, `_shared/approvals.ts`), y las dos con MFA y su verificación;
+   - nunca por migración: las migraciones corren primero en pruebas, que tiene esos 4 negocios con los mismos ids, y además no borrarían Storage ni los webhooks.
+
+   Qué hace (`registerApprovalExecutor("delete_organization")`, `BORRADO_DE_NEGOCIO.md`): `purge_organization_data` (datos, Vault, Storage y los usuarios de Auth de producción que solo eran de ese negocio: 2 de Prodeseg Test y 1 de cada uno de los otros), y retira de su Chatwoot solo los webhooks con la URL **y el token de ruta de producción**. Pruebas usa su propio token, así que sus webhooks en test2 a test5 no se tocan; los de producción ya se habían retirado el 2026-12-12, así que no encontrará ninguno. No toca n8n: la credencial de Google que un negocio tuviera en producción queda en `n8n-padre` sin uso.
+
+   Al terminar, comprobar: los 4 ya no están en `organizations` de producción, `reconcile-chatwoot-inventory` deja de leer test2 a test5 (en producción solo queda test1, de Test 3), y en pruebas siguen los 4 con sus conversaciones.
 7. Humo, sin modelo. **Hecho el 2026-12-13:**
    - **Entrar:** el dueño entró como propietario de Prodeseg Test, como Simplia con MFA (y abrió el negocio con «Entrar como administrador») y como asesor: creó el grupo «Operador 2», invitó a un asesor nuevo, y con el correo de invitación (llegó en el segundo intento, ver «un correo bloqueado») puso la contraseña y entró.
    - **El dashboard:** el dueño lo abrió. Prodeseg Test tiene 87 conversaciones: las 86 copiadas y la del paso 8.
@@ -510,12 +516,31 @@ Para volver atrás: `PUT …/api-keys/legacy?enabled=true`.
 - **El camino «confirmado por Auth» de `verifyServiceCaller`** se borra cuando producción ya use `cron_service_key`: hoy lo necesita, porque la llave antigua de Vault no es igual byte a byte a la del runtime (§9.2).
 - `.env.qa` y el respaldo de GitHub con la llave nueva de producción.
 
-**«A producción», en este orden:**
-1. **Desplegar las funciones de la rama.** Las 11 de arriba van con `--no-verify-jwt`, y la lista viva pasa de 18 a 29 apagadas. Los cron siguen entrando con la llave antigua, que ahora confirma `verifyServiceCaller`.
-2. **`db push`.** Los cron pasan a `cron_service_headers()` y mandan exactamente lo mismo que antes.
-3. **Sonda** (`node scripts/ops/probe-service-caller-auth.mjs`): 401 en las 17 con token inventado y con la `anon`, y 200 en el ensayo.
-4. **El dueño carga Vault `cron_service_key`** con la `sb_secret_…` de producción. Después, comprobar los latidos de los cron en 30 minutos.
-5. **Navegador:** `.env.production` pasa a la `sb_publishable_…` de producción, y se publica.
+**«A producción», en este orden** (aprobado por el dueño el 2026-12-13; estado al 2026-12-14):
+1. **Desplegar las funciones de la rama. Hecho el 2026-12-14** (Fase 1, punto 12). Las 11 de arriba van con `--no-verify-jwt`, y la lista viva pasó de 18 a 29 apagadas. Los cron siguen entrando con la llave antigua, que ahora confirma `verifyServiceCaller`.
+2. **`db push`. Hecho el 2026-12-14**, minutos antes que las funciones (da igual el orden: con Vault sin `cron_service_key`, `cron_service_headers()` manda lo mismo que antes). Los 19 cron HTTP mandan `cron_service_headers()`.
+3. **Sonda** (`node scripts/ops/probe-service-caller-auth.mjs`). **Hecha el 2026-12-14: 35 de 35.** Además, **la `sb_secret_…` de producción entra**: leída por la Management API sin imprimirla (huella `70025f7afd`), en `apikey` dio 200 en los ensayos de `meta-capi-sweeper`, `send-billing-reminders` y `support-api`.
+4. **El dueño carga Vault `cron_service_key`** con la `sb_secret_…` de producción, en el SQL Editor de producción. **Pendiente.** El bloque falla sin guardar nada si lo pegado no empieza con `sb_secret_`; no hace falta `schedule_provider_status_cron()`, porque el job del monitor de proveedores ya usa `cron_service_headers()` con su horario escalonado:
+
+   ```sql
+   -- Vault de PRODUCCIÓN (imfgvtcqisknzuyzhsur).
+   do $vault$
+   declare v_value text := '<PEGA AQUÍ la llave secreta (sb_secret_…) de PRODUCCIÓN>';
+   begin
+       if left(v_value, 10) <> 'sb_secret_' then
+           raise exception 'cron_service_key: pega la llave que empieza con sb_secret_ en lugar del texto de ejemplo. No se guardó nada.';
+       end if;
+       if exists (select 1 from vault.secrets where name = 'cron_service_key') then
+           perform vault.update_secret((select id from vault.secrets where name = 'cron_service_key'), v_value);
+       else
+           perform vault.create_secret(v_value, 'cron_service_key', 'con qué entran los cron a las funciones');
+       end if;
+   end
+   $vault$;
+   ```
+
+   Después, comprobar que su huella es la de la llave secreta (`70025f7afd`) y los latidos de los cron en 30 minutos.
+5. **Navegador:** `.env.production` pasa a la `sb_publishable_…` de producción, y se publica. **En la rama `fix/produccion-llave-publicable` (2026-12-14)**, con la regla del build que frena una llave secreta (§13.2).
 6. **El resto de llaves:** la credencial «Supabase API» de n8n de producción, `.env.qa` y el respaldo de GitHub.
 7. **Apagar las antiguas en producción,** que es reversible, y vigilar.
 8. **Revocar el secreto JWT antiguo** (Settings → JWT Keys: pasar a llaves de firma y revocar la antigua). Apagar las llaves antiguas no basta: ese secreto firma JWT que el proyecto sigue aceptando. El de producción quedó en el registro local de una sesión de trabajo el 2026-12-11, porque `GET /postgrest` de la Management API lo trae (§16.7). Por eso este paso no es opcional.
@@ -688,7 +713,7 @@ Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No 
 
 - **`billing-send-reminders`** corre una vez al día, a las 13:00 UTC; la de hoy fue antes del despliegue. Llama a la misma función con la misma llave de Vault (`chatwoot_sync_jwt`) que `usage-alerts-sweep`, que ya entró, así que su corrida siguiente solo lo confirmaba. **Confirmado:** la del 2026-12-12 a las 13:00 UTC dejó latido sano (0 fallas seguidas), y ningún otro cron de producción estaba atrasado ni fallando.
 
-### 9.8 `chatwoot-sync` anotaba latidos de cron que no eran del cron (en la rama, 2026-12-11)
+### 9.8 `chatwoot-sync` anotaba latidos de cron que no eran del cron (en producción desde el 2026-12-14)
 
 **Qué pasaba:** `chatwoot-sync` decidía qué latido anotar con el `purpose` del cuerpo, **antes** de saber quién llamaba. Cualquier error caía en el mismo `catch`, que anotaba una falla de ese cron, también el rechazo de un pedido sin autorización. Por eso:
 - **Quien tuviera la llave pública del sitio podía hacer fallar los latidos.** Con el cuerpo `{}` anotaba fallas de `sync-chatwoot-diario`, y con `{"purpose": "inventory_reconciliation"}` del cron de 5 minutos. A las 3 seguidas, `cron-heartbeat-monitor` avisa: alarmas falsas. No entraba a nada; respondía 400 «Invalid authenticated user.».
@@ -703,7 +728,7 @@ Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No 
 
 **La guarda:** `tests/features/syncCronHeartbeat.test.mjs`. Con el código anterior fallan 2 de sus 3 pruebas.
 
-**A producción:** con «a producción», redesplegar `chatwoot-sync` con su `verify_jwt` vivo. No es urgente: no afecta a ningún cliente, solo puede causar alarmas falsas. Después, la sonda espera 401 en `chatwoot-sync` como en las otras.
+**En producción desde el 2026-12-14**, con el resto de la Fase 1: `chatwoot-sync` va sin `verify_jwt` y la sonda de producción le da 401 con un token inventado y con la `anon`, como a las otras.
 
 ---
 
@@ -878,6 +903,7 @@ Puntos clave:
 - **Meta CAPI en pruebas funciona igual que en producción** (decisión del dueño, 2026-12-13): un evento de un negocio de pruebas llega a su conjunto de datos y Meta lo cuenta como real. La copia trae Meta «sin token y apagado» (§15.2), así que se enciende negocio por negocio, al reconectarlo.
 - **Con `META_TEST_EVENT_CODE` en las funciones de pruebas, todo evento sale como prueba** (`withStagingTestEventCode`, en `_shared/meta-capi-transport.ts`, el único lugar que envía eventos a Meta): Meta lo muestra en «Eventos de prueba» y no lo cuenta como conversión. Hoy no está cargado.
 - Uno que ya trae su código, como el del botón «Probar», lo conserva.
+- **Sin probar en pruebas: el botón «Probar» con un anuncio y sin él.** Lo prueba el dueño más adelante, en pruebas, con Prodeseg Test (decisión del 2026-12-13). Un evento con anuncio necesita una conversación real que llegue desde uno (`META_ADS_Y_CAPI.md` §9).
 - **Hallazgo:** hasta el 2026-12-13 el código global era obligatorio en pruebas. Sin él no salía ningún evento, ni siquiera el del botón «Probar», que ya trae el código del negocio; así no se podía usar CAPI como en producción.
 - **En producción, un evento real nunca lleva código de prueba**, aunque la variable exista.
 
@@ -1071,7 +1097,8 @@ Vite junta `.env`, `.env.local`, `.env.<modo>` y `.env.<modo>.local`, y gana el 
 
 `vite.config.ts` aplica la regla antes de compilar:
 - **modo `staging`:** exige `VITE_APP_ENV=staging`, una URL https que no sea la de producción y una llave que no sea la de producción. Si la llave es un JWT, además debe ser del mismo proyecto que la URL;
-- **modo `production`:** exige el Supabase de `.env.production` y rechaza `VITE_APP_ENV=staging`;
+- **modo `production`:** exige el Supabase de `.env.production`, exactamente la llave de `.env.production` (una `sb_publishable_…` no dice de qué proyecto es, así que solo se puede comparar) y rechaza `VITE_APP_ENV=staging`;
+- **los dos modos:** rechazan una llave secreta en `VITE_SUPABASE_ANON_KEY` (`sb_secret_…` o un JWT `service_role`): el bundle lo descarga cualquiera, y con ella se saltaría la RLS de todos los negocios. Se agregó el 2026-12-14, al pasar producción a la `sb_publishable_…`;
 - **desarrollo:** sin reglas.
 
 Los valores de producción se leen de `.env.production`: la regla no repite ninguna dirección.
@@ -1608,6 +1635,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
 | 2.21 | 2026-12-13 | Fase 3, paso 7: humo completo (asesor y `chatwoot-test3` de vuelta). Fase 4 en pruebas: comprobada, llaves antiguas apagadas y secreto JWT antiguo revocado por la Management API. §12.1: después de un `db reset --remote`, el programador de `pg_cron` sigue con la lista vieja hasta reiniciar el proyecto (el monitor de proveedores nunca había corrido en pruebas) |
+| 2.22 | 2026-12-14 | «A producción» (aprobado por el dueño el 2026-12-13): Fase 1 completa en producción (`db push` de 5 migraciones, 38 funciones con 29 sin `verify_jwt`, app `bc88b7ea`), con evidencia en el punto 12; Fase 4 en producción, pasos 1 a 3 hechos, el SQL de Vault del paso 4 para el dueño y el paso 5 en `fix/produccion-llave-publicable`; §13.2: el build rechaza una llave secreta y, en producción, otra llave que la de `.env.production`; §9.8 en producción; Fase 3, paso 6: cómo borra el dueño los 4 negocios de producción (aprobado) y qué no toca; §11.4: «Probar» de Meta CAPI con y sin anuncio, sin probar; Fase 5 empieza |
 | 2.20 | 2026-12-13 | Fase 3, paso 7: el humo, salvo entrar como asesor y prender `chatwoot-test3`; PayPhone sin probar por decisión del dueño. §11.3: Auth da por enviado un correo retenido, y Equipo ahora lo avisa (`isRetainedInStaging`). Fase 2, punto 8: la lista permitida pasa a 10 correos |
 | 2.19 | 2026-12-13 | Fase 3, paso 8: la conversación real con el asistente de Prodeseg Test, toda en pruebas. §10: la exención de los 5 Chatwoot de prueba, en producción (sola, PR #74 y #75), con sus hallazgos. Meta CAPI de Prodeseg Test: las 3 citas copiadas sin evento son de octubre y Meta las rechaza por viejas |
 | 2.18 | 2026-12-13 | §11.4 y política 5: Meta CAPI en pruebas funciona como en producción (decisión del dueño); `META_TEST_EVENT_CODE` pasa a ser opcional. Meta CAPI de Prodeseg Test, encendido como en producción |

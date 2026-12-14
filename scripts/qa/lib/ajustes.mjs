@@ -15,7 +15,7 @@
 import { SUPABASE_URL } from "../bot-conversation.mjs";
 
 const ANON = process.env.SUPABASE_ANON_KEY
-    || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltZmd2dGNxaXNrbnp1eXpoc3VyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5MDY0MTIsImV4cCI6MjA5ODQ4MjQxMn0.udeekvZ9lyygdysD1IXKRg0fjlKIUPGNqa4dcq-_CjE";
+    || "sb_publishable_Y94IlbTv2_MHHE0R2NxHJw_o6o3xHmR";
 
 /**
  * `company_admin` de cada negocio de prueba (verificado en `user_profiles`).

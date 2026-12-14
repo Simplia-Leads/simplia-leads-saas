@@ -1,13 +1,14 @@
 # Retención de datos y capacidad de la base de datos
 
-**Versión:** 1.4
-**Fecha:** 2026-12-10
+**Versión:** 1.5
+**Fecha:** 2026-12-14
 **Estado:** Desplegado en producción y verificado en vivo. La base bajó de **236 MB (47 %) a 82 MB (16 %)** (§7); los 3 pendientes del cierre inicial (jobs SQL sin latido de fallo, dato legal, tablas forenses) quedaron resueltos el mismo día (§8). La organización está en **Supabase Pro desde el 2026-12-09**: 8 GB de disco por proyecto (§4.1).
 
 ## Control de documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 1.5 | 2026-12-14 | `database_limit_mb` = 8192 en producción desde el 2026-12-14 (§4.1). |
 | 1.4 | 2026-12-10 | Supabase Pro (§4.1): `database_limit_mb` pasa de 500 a 8192 con la migración `20261210120000_log_retention_pro_disk_limit.sql`, que vale para producción y pruebas; en producción llega con «a producción». Cómo crece el disco en Pro y qué pasa con el tope de gasto. |
 | 1.3 | 2026-11-09 | Clasificadas las tarifas de WhatsApp (migración `20261109210000`): `whatsapp_message_prices` en clase D (su historial respalda el precio congelado en cada envío) y `whatsapp_pricing_countries` en clase E (el cálculo de precio la lee). `logRetentionPolicy` las protege. |
 | 1.2 | 2026-11-09 | Clasificadas las tablas de campañas puntuales (migración `20261109190000`): `campaign_recipients`, `campaigns` y `whatsapp_templates` en clase D; `campaign_suppressions` y `campaign_imports` en clase E. Ninguna se purga por antigüedad; `logRetentionPolicy` las protege. |
@@ -116,7 +117,7 @@ Pisos fijos en el código:
 
 La organización pasó a Pro el 2026-12-09, junto con el entorno de pruebas (`docs/operacion/ENTORNO_DE_PRUEBAS.md` §3). Lo que cambia para esta política (documentación de Supabase, consultada el 2026-12-10):
 
-- **Cada proyecto trae 8 GB de disco incluidos.** Por eso `database_limit_mb` pasa de 500 a **8192**, con la migración `20261210120000_log_retention_pro_disk_limit.sql`. La migración solo sube el valor, nunca lo baja, y vale para los dos proyectos: pruebas la recibe con su `db push` y **producción con «a producción»**. Hasta entonces, producción sigue midiendo contra 500 MB y avisaría de más, lejos todavía: la base pesa 167 MB (2026-12-09).
+- **Cada proyecto trae 8 GB de disco incluidos.** Por eso `database_limit_mb` pasa de 500 a **8192**, con la migración `20261210120000_log_retention_pro_disk_limit.sql`. La migración solo sube el valor, nunca lo baja, y vale para los dos proyectos. **En producción desde el 2026-12-14** (comprobado ese día: `database_limit_mb` = 8192); en pruebas, desde su `db push` del 2026-12-11.
 - **El disco crece solo, pero no con el tope de gasto encendido**, que es como está. Sin tope, al llegar al 90 % crece un 50 % (8 → 12 GB) y cada GB de más cuesta US$0,125 al mes, con un máximo de cuatro aumentos en 24 horas. Con el tope, no pasa de los 8 GB: Supabase avisa por correo, da un período de gracia y puede dejar la base en solo lectura. Para dejarlo crecer hay que apagar el tope, y eso lo decide el dueño.
 - **El porcentaje se mide con los datos (`pg_database_size`), no con el disco**, que además guarda el WAL. El disco real va algo por encima del número de la alerta; con 70 % y 85 % el margen sigue siendo amplio.
 - **La regla de esta política no cambia:** se borra solo lo que dice la §3, también con 8 GB. Más disco no es una razón para guardar logs para siempre.
