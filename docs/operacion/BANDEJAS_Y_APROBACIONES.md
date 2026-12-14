@@ -3,15 +3,16 @@
 | Campo | Valor |
 |---|---|
 | Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
-| Versión | 0.2 |
+| Versión | 0.3 |
 | Fecha | 2026-12-14 |
-| Estado | 🟡 En construcción en la rama `feat/una-etiqueta-en-pruebas`, sobre `main`. Las etiquetas (§2-§4) están hechas y probadas, sin desplegar: van a **pruebas** (§8). Las bandejas y las aprobaciones (§5-§7) son la especificación de lo que falta. |
+| Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-14 (§8, «Lo que quedó hecho»); a producción no suben solas. Las bandejas y las aprobaciones (§5-§7) son la especificación de lo que falta. |
 | Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
 
 ### Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 0.3 | 2026-12-14 | Desplegado en pruebas: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot y las 49 conversaciones de varias etiquetas (§8, «Lo que quedó hecho»). Trampa nueva: el generador de campañas buscaba su flujo por nombre y creó un duplicado. |
 | 0.2 | 2026-12-14 | La rama pasa a `feat/una-etiqueta-en-pruebas`, encima de `main` con el entorno de pruebas. §8: el despliegue es en pruebas, con `--env=pruebas` en cada paso y los Chatwoot de prueba prendidos. Los scripts de datos y el parche de n8n adoptaron el marco de entornos. |
 | 0.1 | 2026-12-08 | Política de una sola etiqueta, `gestion_humana` y `fuera_de_horario`, atributo `en_historial`, catálogo de Chatwoot y scripts de datos. Especificación de las bandejas y las aprobaciones. |
 
@@ -199,6 +200,20 @@ El orden:
 7. Script de una sola etiqueta: `node scripts/migrate_single_label_2026-12-08.mjs --env=pruebas` y después `--apply`. **Va después de n8n:** con el flujo anterior, el asistente volvería a sumar `interesado` en el siguiente turno.
 8. Frontend: `npm run deploy:staging`.
 9. El humo de §5 en `pruebas.simplialeads.com`, y una conversación real solo con la plantilla de costo aprobada.
+
+### Lo que quedó hecho en pruebas (2026-12-14)
+
+| Paso | Resultado |
+|---|---|
+| 1. `npm run check` | exit 0 |
+| 2. Migraciones | ninguna: la de los ids negativos ya estaba viva en los dos entornos |
+| 3. Funciones | las 4, con su `verify_jwt` comprobado |
+| 4. n8n | `citas` y `reuniones` de pruebas con el parche, con respaldo; `verify:n8n -- --env=pruebas` en verde y `export --check` «igual» en los dos |
+| 5. Campañas | `BfQRVzHHHIgcBdvi` actualizado y sigue desactivado; su «Lead Still Eligible?» ya excluye `tiene_dudas`, `gestion_humana`, `venta_perdida` y `en_historial` |
+| 6. Catálogo | en los 4 negocios: 2 etiquetas creadas, 10 descripciones, 1 atributo creado y 21 descripciones. Una segunda pasada no crea nada. **Ningún inbox reabre la conversación resuelta**, así que el «lead extra» funciona en los cuatro |
+| 7. Una sola etiqueta | 49 conversaciones escritas, 0 errores (32 × `cita_agendada+interesado` → `cita_agendada`, 17 × `interesado+tiene_dudas` → `tiene_dudas`). Después, cero conversaciones con más de una etiqueta de la política en los 4 negocios |
+| 8. App | `40bbaea8 (staging)` en `pruebas.simplialeads.com` |
+| 9. Humo | pendiente: §5 es de las fases 4 a 8, que no existen. Sí se comprobó, **sin modelo y sin escribir**, que `apply_bot_labels` está desplegada (una intención inválida da 400 antes de tocar Chatwoot, y un secreto falso da 401). La conversación real espera la plantilla de costo aprobada |
 
 ## 9. Decisiones del dueño (2026-12-08)
 
