@@ -15,13 +15,19 @@
 //   - Label "desinteesado" y Label "desinteesado"1 → turno solicita_informacion (sin etiqueta queda esa; con
 //     una más alta, la escalera la conserva). Antes reescribían las etiquetas del webhook tal cual.
 //
+// Como todo parche, se escribe contra la forma de producción (n8n/workflows/*.json): la URL de la función sale de
+// .env.production y la variante de pruebas la traduce (scripts/n8n/environment-variant.mjs).
+//
 // Uso: node scripts/n8n_one_label_2026-12-08.mjs --write-local
-//      node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_one_label_2026-12-08.mjs --apply
+//      node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_one_label_2026-12-08.mjs --env=pruebas [--apply]
+//      Producción, solo con «a producción»: --env=produccion --confirmar-produccion --apply (rama main).
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
+import { readProductionReference } from "./lib/build-environment.mjs";
+import { REPO_ROOT } from "./lib/environment.mjs";
 
 export const MARK = "ONE_LABEL_2026_12_08";
-export const RUNTIME_URL = "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/qualification-runtime-api";
+export const RUNTIME_URL = `https://${readProductionReference(REPO_ROOT).supabaseHost}/functions/v1/qualification-runtime-api`;
 
 // Desde el comentario de la regla vieja (describía labels_override) hasta el final del nodo.
 const MATCHER_FROM = "// ---- Etiquetas coherentes para TODOS los negocios (2026-10-13/14) ----------";

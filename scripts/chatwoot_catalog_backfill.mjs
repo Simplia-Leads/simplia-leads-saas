@@ -7,17 +7,18 @@
 // Informa además los inboxes con «lock_to_single_conversation»: en ellos una conversación resuelta se
 // REABRE al recibir otro mensaje y no nace el «lead extra» (docs/operacion/BANDEJAS_Y_APROBACIONES.md).
 //
-//   node scripts/chatwoot_catalog_backfill.mjs                 ensayo: qué cambiaría, sin escribir
-//   node scripts/chatwoot_catalog_backfill.mjs --apply         aplica
-//   node scripts/chatwoot_catalog_backfill.mjs --org=<uuid>    solo un negocio
+//   node scripts/chatwoot_catalog_backfill.mjs --env=pruebas                 ensayo: qué cambiaría, sin escribir
+//   node scripts/chatwoot_catalog_backfill.mjs --env=pruebas --apply         aplica (rama staging)
+//   node scripts/chatwoot_catalog_backfill.mjs --env=pruebas --org=<uuid>    solo un negocio
+//   Producción: --env=produccion --confirmar-produccion, solo con «a producción» (rama main).
 import createJiti from "jiti";
 import { chatwoot, organizationsWithChatwoot, requireServiceContext, withChatwootToken } from "./lib/organization-chatwoot.mjs";
 
 const jiti = createJiti(import.meta.url);
 const catalog = jiti("../supabase/functions/_shared/chatwoot-provisioning.ts");
 
-requireServiceContext();
 const apply = process.argv.includes("--apply");
+requireServiceContext({ writes: apply });
 const onlyOrg = process.argv.find((arg) => arg.startsWith("--org="))?.slice(6);
 const list = (items) => (items.length ? items.join(", ") : "—");
 

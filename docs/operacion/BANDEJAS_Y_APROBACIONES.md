@@ -3,15 +3,16 @@
 | Campo | Valor |
 |---|---|
 | Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
-| Versión | 0.1 |
-| Fecha | 2026-12-08 |
-| Estado | 🟡 En construcción en la rama `feat/una-etiqueta-y-bandejas`. Las etiquetas (§2-§4) están hechas y probadas, pero no se han desplegado. Las bandejas y las aprobaciones (§5-§8) son la especificación de lo que falta. |
+| Versión | 0.2 |
+| Fecha | 2026-12-14 |
+| Estado | 🟡 En construcción en la rama `feat/una-etiqueta-en-pruebas`, sobre `main`. Las etiquetas (§2-§4) están hechas y probadas, sin desplegar: van a **pruebas** (§8). Las bandejas y las aprobaciones (§5-§7) son la especificación de lo que falta. |
 | Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
 
 ### Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 0.2 | 2026-12-14 | La rama pasa a `feat/una-etiqueta-en-pruebas`, encima de `main` con el entorno de pruebas. §8: el despliegue es en pruebas, con `--env=pruebas` en cada paso y los Chatwoot de prueba prendidos. Los scripts de datos y el parche de n8n adoptaron el marco de entornos. |
 | 0.1 | 2026-12-08 | Política de una sola etiqueta, `gestion_humana` y `fuera_de_horario`, atributo `en_historial`, catálogo de Chatwoot y scripts de datos. Especificación de las bandejas y las aprobaciones. |
 
 ## 1. Qué cambia
@@ -77,8 +78,8 @@ Antes, n8n armaba la lista con las etiquetas del webhook y escribía unos 90 s d
 - El catálogo de `_shared/chatwoot-provisioning.ts` es la única fuente. Tiene 12 etiquetas con descripción y 21 atributos de contacto con los textos del dueño. `producto` = «producto que le interesa al lead». El atributo de conversación nuevo es `en_historial` (checkbox).
 - Al conectar un Chatwoot se crea lo que falta y **se reescribe la descripción** que no coincide (`planLabelChanges`, `planAttributeChanges`).
 - **`en_historial` es de CONVERSACIÓN, no de contacto** (el TXT proponía de contacto). Si fuera de contacto, el lead extra (una conversación nueva del mismo contacto, §6) nacería marcado como Historial. La verdad vive en Supabase (`lead_history_entries`, §5). Chatwoot guarda un espejo para que n8n lo lea del webhook sin llamadas extra.
-- **Los negocios que ya estaban conectados** se ponen al día con `node scripts/chatwoot_catalog_backfill.mjs`: ensayo por defecto, `--apply` para escribir.
-  - Ensayo del 2026-12-08 sobre los 7 negocios con Chatwoot conectado:
+- **Los negocios que ya estaban conectados** se ponen al día con `node scripts/chatwoot_catalog_backfill.mjs --env=pruebas`: ensayo por defecto, `--apply` para escribir (y la rama del entorno).
+  - Ensayo del 2026-12-08 sobre los 7 negocios de producción con Chatwoot conectado, antes de mudar los 4 a pruebas:
     - en cada uno se crearían `gestion_humana`, `fuera_de_horario` y `en_historial`;
     - se reescribirían las descripciones de 10 etiquetas y 21 atributos.
   - El mismo ensayo informa los inboxes con `lock_to_single_conversation`: en todos es `false`.
@@ -170,18 +171,30 @@ Antes, n8n armaba la lista con las etiquetas del webhook y escribía unos 90 s d
   - los `tiene_dudas` sin asesor de 30 días o menos se reparten sin correos;
   - los de más de 30 días van al Historial con origen «migración».
 
-## 8. Despliegue
+## 8. Despliegue: primero en pruebas
 
-Las fases 1, 4, 5, 6 y 8 salen **juntas**: etiquetas, bandejas y pantallas dependen unas de otras. El orden:
+**Va al entorno de pruebas, no a producción** (decisión del dueño, 2026-12-08; `docs/operacion/ENTORNO_DE_PRUEBAS.md`). A producción sube solo cuando el dueño diga «a producción», repitiendo esta misma lista con `--env=produccion --confirmar-produccion` desde `main`.
+
+Las fases 1, 4, 5, 6 y 8 salen **juntas a producción**: etiquetas, bandejas y pantallas dependen unas de otras. **En pruebas, la fase 1 va primero y sola** (plan del entorno de pruebas, Fase 5, paso 2): es el lugar para verla funcionando antes de construir las bandejas encima.
+
+**El hueco que eso deja, a propósito, mientras la fase 4 no exista:** un lead que entra a la Cola de Trabajo Diaria (`seguimiento_humano`, paso 3 del seguimiento automático o importación de Excel) **se queda sin asesor**. `chatwoot-label-webhook` ya no reparte por esa etiqueta —la Cola no tiene dueño, y quien asigna es `lead-workflow-api` (fase 4, §5)—, así que hasta que esa función exista nadie lo toma automáticamente. Cerrar sí sigue funcionando: con `seguimiento_humano` o `cita_agendada` se cierra la asignación y el asesor queda libre en el reparto. Las derivaciones del asistente se reparten igual que siempre, en `qualification-handoff-dispatcher`. **Por eso la fase 1 no sube sola a producción.**
+
+**Qué hay que saber antes:**
+- **Pruebas tiene 4 negocios** (Prodeseg Test, Test 100, Test 4 y testpayhone), con sus Chatwoot `chatwoot-test2` a `chatwoot-test5`, que hay que **prender en Coolify** (lo hace el dueño) para que el catálogo y el script de etiquetas puedan escribir en ellos.
+- **Los flujos de pruebas son los que llevan « - Entorno Pruebas»**, en `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas». El parche se escribe contra la forma de producción y `n8n_guarded_deploy` lo traduce (`ENTORNO_DE_PRUEBAS.md` §14.2).
+- **Escribir en pruebas exige la rama `staging`**, sin cambios sin confirmar, igual a `origin/staging` y conteniendo `origin/main` (`branchProblems`).
+
+El orden:
 
 1. `npm run check`.
-2. Migraciones.
-3. Funciones: `qualification-runtime-api`, `qualification-handoff-dispatcher`, `chatwoot-label-webhook`, `organization-integrations-api` y `lead-workflow-api`. Antes de cada una, lee `verify_jwt` en el proyecto vivo.
-4. n8n: `n8n_guarded_deploy.mjs --patch=scripts/n8n_one_label_2026-12-08.mjs --apply`, después `verify:n8n` y exportar.
-5. Flujo de campañas: su generador con `--apply`.
-6. Catálogo de Chatwoot (`--apply`).
-7. Script de una sola etiqueta (`--apply`).
-8. Frontend.
+2. Migraciones: `npx supabase db push --remote --yes` contra el proyecto de pruebas.
+3. Funciones: `qualification-runtime-api`, `qualification-handoff-dispatcher`, `chatwoot-label-webhook`, `organization-integrations-api` y `lead-workflow-api`, con `node scripts/pruebas/preparar-proyecto.mjs --env=pruebas --pasos=funciones --funciones=<nombres> --apply`, que usa el `verify_jwt` vivo de producción y, para las de los cron, ninguno.
+4. n8n: `node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_one_label_2026-12-08.mjs --env=pruebas` (solo compara) y después `--apply`; luego `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --check --env=pruebas`.
+5. Flujo de campañas: su generador con `--env=pruebas --apply`.
+6. Catálogo de Chatwoot: `node scripts/chatwoot_catalog_backfill.mjs --env=pruebas` (ensayo, se revisa) y después `--apply`.
+7. Script de una sola etiqueta: `node scripts/migrate_single_label_2026-12-08.mjs --env=pruebas` y después `--apply`. **Va después de n8n:** con el flujo anterior, el asistente volvería a sumar `interesado` en el siguiente turno.
+8. Frontend: `npm run deploy:staging`.
+9. El humo de §5 en `pruebas.simplialeads.com`, y una conversación real solo con la plantilla de costo aprobada.
 
 ## 9. Decisiones del dueño (2026-12-08)
 

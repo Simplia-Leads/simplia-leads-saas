@@ -1,45 +1,57 @@
 // Acceso de servicio a Supabase y al Chatwoot de cada negocio, para los scripts de operación que recorren
 // todos los negocios (chatwoot_catalog_backfill.mjs, migrate_single_label_2026-12-08.mjs).
-// Credenciales: SUPABASE_SERVICE_ROLE (env o .env.qa) y VITE_SUPABASE_URL (.env.production).
+// El entorno sale de scripts/lib/environment.mjs (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): escribir exige
+// --env=pruebas|produccion (y producción, --confirmar-produccion) y la rama del entorno; un ensayo sin --env
+// lee producción y lo dice. La llave de servicio es la de ese entorno (.env.qa o .env.pruebas.local).
 // Nunca imprime un token: los errores llevan la ruta sin query y el código HTTP.
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import createJiti from "jiti";
+import { parseEnvFile } from "./build-environment.mjs";
+import { REPO_ROOT, resolveScriptEnvironment, supabaseKeyHeaders } from "./environment.mjs";
 
 const jiti = createJiti(import.meta.url);
 const { resolveOrganizationChatwootBaseUrl } = jiti("../../supabase/functions/_shared/chatwoot-instance.ts");
 
-const readEnv = (file) => {
+let context = null;
+
+/**
+ * Resuelve el entorno de la corrida. `writes`: true si esta corrida escribe (normalmente, con --apply).
+ * Sale con código 2 si falta algo, sin tocar nada.
+ */
+export const requireServiceContext = ({ writes }) => {
     try {
-        return Object.fromEntries(readFileSync(file, "utf8").split(/\r?\n/)
-            .map((line) => line.match(/^([A-Z0-9_]+)=(.*)$/)).filter(Boolean)
-            .map(([, key, value]) => [key, value.trim().replace(/^["']|["']$/g, "")]));
-    } catch {
-        return {};
+        const environment = resolveScriptEnvironment({ writes });
+        // VITE_CHATWOOT_BASE_URL: el valor por defecto de Cloud, el mismo en los dos archivos versionados.
+        const publicFile = environment.isProduction ? ".env.production" : ".env.staging";
+        const publicEnv = parseEnvFile(readFileSync(path.join(REPO_ROOT, publicFile), "utf8"));
+        context = {
+            environment,
+            supabaseUrl: environment.requireSupabaseUrl().replace(/\/$/, ""),
+            keyHeaders: supabaseKeyHeaders(environment.serviceRoleKey()),
+            cloudFallback: publicEnv.VITE_CHATWOOT_BASE_URL,
+        };
+        return environment;
+    } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exit(2);
     }
 };
 
-const qa = readEnv(".env.qa");
-const production = readEnv(".env.production");
-const SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE || qa.SUPABASE_SERVICE_ROLE;
-const SUPABASE_URL = (process.env.SUPABASE_URL || production.VITE_SUPABASE_URL || "").replace(/\/$/, "");
-const CLOUD_FALLBACK = process.env.CHATWOOT_BASE_URL || production.VITE_CHATWOOT_BASE_URL;
-
-export const requireServiceContext = () => {
-    if (!SERVICE_ROLE || !SUPABASE_URL) {
-        console.error("Falta SUPABASE_SERVICE_ROLE (.env.qa) o VITE_SUPABASE_URL (.env.production).");
-        process.exit(2);
-    }
+const requireContext = () => {
+    if (!context) throw new Error("Llama antes a requireServiceContext({ writes }).");
+    return context;
 };
 
 const pathOnly = (path) => path.split("?")[0];
 
 /** PostgREST con service_role. `schema` elige el esquema expuesto (public, cw, bre). */
 export const rest = async (path, { schema = "public", ...init } = {}) => {
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    const { supabaseUrl, keyHeaders } = requireContext();
+    const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
         ...init,
         headers: {
-            apikey: SERVICE_ROLE,
-            Authorization: `Bearer ${SERVICE_ROLE}`,
+            ...keyHeaders,
             "Content-Type": "application/json",
             "Accept-Profile": schema,
             "Content-Profile": schema,
@@ -61,7 +73,7 @@ export const organizationsWithChatwoot = async (onlyOrg) => {
         organizationId: mapping.organization_id,
         name: nameOf.get(mapping.organization_id) || mapping.organization_id,
         accountId: Number(mapping.chatwoot_account_id),
-        baseUrl: resolveOrganizationChatwootBaseUrl(mapping.chatwoot_base_url, CLOUD_FALLBACK),
+        baseUrl: resolveOrganizationChatwootBaseUrl(mapping.chatwoot_base_url, requireContext().cloudFallback),
     }));
 };
 

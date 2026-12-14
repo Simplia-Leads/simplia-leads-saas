@@ -7,9 +7,10 @@
 // justo antes de escribir. Quitar `interesado` no borra la historia: el embudo acumulado y la tarjeta
 // «Leads calificados» leen cw.conversation_label_events_v2, que conserva que el lead pasó por ella.
 //
-//   node scripts/migrate_single_label_2026-12-08.mjs              ensayo: qué cambiaría, sin escribir
-//   node scripts/migrate_single_label_2026-12-08.mjs --apply      aplica
-//   node scripts/migrate_single_label_2026-12-08.mjs --org=<uuid> solo un negocio
+//   node scripts/migrate_single_label_2026-12-08.mjs --env=pruebas                  ensayo: qué cambiaría, sin escribir
+//   node scripts/migrate_single_label_2026-12-08.mjs --env=pruebas --apply          aplica (rama staging)
+//   node scripts/migrate_single_label_2026-12-08.mjs --env=pruebas --org=<uuid>     solo un negocio
+//   Producción: --env=produccion --confirmar-produccion, solo con «a producción» (rama main).
 //
 // Se corre DESPUÉS de desplegar el gran cambio (n8n con apply_bot_labels): con el flujo anterior, el
 // asistente volvería a sumar `interesado` en el siguiente turno.
@@ -19,8 +20,8 @@ import { chatwoot, organizationsWithChatwoot, requireServiceContext, rest, withC
 const jiti = createJiti(import.meta.url);
 const { decideBotLabels, readEnHistorial, POLICY_LABELS } = jiti("../supabase/functions/_shared/label-policy.ts");
 
-requireServiceContext();
 const apply = process.argv.includes("--apply");
+requireServiceContext({ writes: apply });
 const onlyOrg = process.argv.find((arg) => arg.startsWith("--org="))?.slice(6);
 const policyCount = (labels) => (labels || []).filter((label) => POLICY_LABELS.includes(String(label).toLowerCase())).length;
 
