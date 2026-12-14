@@ -56,22 +56,37 @@ todavía) cubre también `scripts/qa/republicar-prompts.mjs` (consume
 manual a `generate_bot_version` u otra acción de regeneración de bot, y
 `test_event` de `meta-capi`/`meta-campaign-insights` contra un negocio real.
 
-### La clave de QA del negocio (desde el 2026-12-13)
+### La clave de QA del negocio (desde el 2026-12-13; obligatoria desde el 2026-12-14)
 
-Lo de arriba describe el problema: **quien paga la corrida es el negocio**, porque
-el arnés nunca llama a OpenAI, manda el mensaje por Chatwoot. Desde el 2026-12-13
-hay una clave aparte para eso, y es la salida recomendada:
+Lo de arriba describe el problema: **quien pagaba la corrida era el negocio**, porque
+el arnés nunca llama a OpenAI, manda el mensaje por Chatwoot. Desde el 2026-12-13 hay
+una clave aparte para eso y, por decisión del dueño del 2026-12-14, **toda corrida de
+QA la paga esa clave, en pruebas y en producción, en negocios de prueba y en reales**.
 
-- En `/admin` → la empresa → **Conexiones técnicas** → **«OpenAI de QA»** se carga
-  `openai_api_key_qa`. Es **opcional** y se prueba contra OpenAI al guardarla.
-- El asistente la usa **solo** cuando la conversación está marcada
-  `simplia_prueba = silenciosa`, es decir exactamente las que crea este arnés con
-  `--bandeja-temporal`. Todo lo demás, clientes reales incluidos, sigue pagando
-  con `openai_api_key_bot`.
-- **Sin esa clave no cambia nada:** la prueba vuelve a cobrarle al negocio. Por eso
-  en un negocio REAL hay que cargarla antes de correr.
+- En `/admin` → la empresa → **Conexiones técnicas** → **«API key de QA»** se carga
+  `openai_api_key_qa`. Se prueba contra OpenAI al guardarla.
+- **Sin ella la corrida no arranca.** El arnés la lee del vault antes de crear nada y
+  aborta con el motivo, también en `--solo-preflight`. No hay manera de correr la
+  batería cobrándosela al negocio sin darse cuenta.
+- **Cada contacto que crea el arnés nace marcado**, y la marca dice las dos cosas:
+
+  | Suite | Marca | Quién paga | Avisos al negocio |
+  |---|---|---|---|
+  | Negocio real (`silentTest`) | `silenciosa` | clave de QA | ninguno |
+  | Negocio de prueba | `qa` | clave de QA | **salen normales** |
+
+  En un negocio de prueba los avisos salen a propósito: la derivación, el correo al
+  asesor y la asignación son justo lo que comprueban los escenarios de «quiero hablar
+  con una persona».
+- **El visitante simulado usa esa misma clave** (los escenarios con `persona`), así que
+  `QA_OPENAI_KEY` en el entorno ya no hace falta; si está, se respeta como anulación.
+- **Se comprueba que la marca viajó.** Tras el primer turno el arnés mira
+  `bot_event_deliveries`: si el atributo no llegó en el payload del webhook, corta la
+  corrida, porque de ahí es de donde `Resolve Business` decide qué clave cobra.
 - Quien la elige es `Resolve Business` en n8n, con la marca que trae el webhook
-  (`N8N_WORKFLOW.md` §11). Guarda: `tests/features/qaOpenAiKey.test.mjs`.
+  (`N8N_WORKFLOW.md` §11). Hay un respaldo que cae en la clave del negocio para no
+  dejar mudo al asistente si alguien escribe la marca a mano desde el widget; por eso
+  el freno de verdad es el del arnés. Guarda: `tests/features/qaOpenAiKey.test.mjs`.
 
 Esto no reemplaza la aprobación: sigue haciendo falta la plantilla y el "aprobado"
 para cada corrida. Cambia **de quién sale** el gasto, no cuánto.
@@ -350,17 +365,17 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
 1. Escribe contactos y citas de prueba en el Chatwoot y el embudo de los negocios de prueba
    reales. Los limpia al terminar (`--limpiar` los borra a mano).
 2. **Cada turno usa la clave OpenAI asignada a ese negocio** (`openai_api_key_bot`
-   de `test3` y `test4`) — por eso en negocios de prueba debe ser una dedicada a QA
-   (`OPENAI_QA_API_KEY`, ver la sección de costo arriba) y nunca la de un
-   cliente real. Ver esa sección para los límites/candados obligatorios antes de
-   correr nada real.
+   de `test3` y `test4`), porque este arnés no marca contactos: entra por n8n, no por
+   el widget. El arnés del widget sí marca, y por eso lo paga `openai_api_key_qa`
+   (ver «La clave de QA del negocio»). Los límites y candados obligatorios antes de
+   correr nada real están en la sección de costo.
 3. `ajustes/` deja versiones extra en el historial de Coriesgos. Es inevitable:
    publicar crea versión.
 4. `correo/` envía correos **de verdad** desde el Gmail del negocio.
 
 ## Arnés por el widget de Chatwoot (2026-10-28)
 
-`scripts/qa/widget-multi-business-suite.mjs` (+ `widget-multi-business-scenarios.mjs`) es un segundo arnés, **independiente de la batería de arriba**: cada turno es un mensaje real de un visitante por la API pública del widget de Chatwoot, así que recorre el webhook firmado, n8n y el motor tal como lo haría un cliente. Los escenarios abiertos usan un visitante simulado (`gpt-4.1-mini`) y la evidencia sale de `qualification_requests`, `scheduled_appointments` y las etiquetas. Resultados y lecciones: [`REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md`](./REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md).
+`scripts/qa/widget-multi-business-suite.mjs` (+ `widget-multi-business-scenarios.mjs`) es un segundo arnés, **independiente de la batería de arriba**: cada turno es un mensaje real de un visitante por la API pública del widget de Chatwoot, así que recorre el webhook firmado, n8n y el motor tal como lo haría un cliente. Los escenarios abiertos usan un visitante simulado (`gpt-4.1-mini`) y la evidencia sale de `qualification_requests`, `scheduled_appointments` y las etiquetas. Resultados y lecciones: [`REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md`](./REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md) y, en el entorno de pruebas, [`REPORTE_QA_ETIQUETA_UNICA_PRUEBAS_2026-12-14.md`](./REPORTE_QA_ETIQUETA_UNICA_PRUEBAS_2026-12-14.md).
 
 **Antes de gastar en esto, corre `npm run test:conversation`:** prueba gratis el código contra los árboles de todos los negocios ([contrato](./CONTRATO_CONVERSACIONAL.md)). Lo que no ve es lo que redacta el modelo, y para eso sirve este arnés. La suite `prodeseg` corre sobre un cliente real y solo incluye lo que no deja efectos: nadie responde la Pregunta 4.
 
@@ -394,7 +409,7 @@ Reglas que costó aprender:
 Pedido del dueño: una prueba en un cliente real no le avisa nada al negocio, como si nadie hubiera probado ahí. Una suite con `silentTest: true` (hoy `metrovalores` y `metrovalores_sinonimos`) **no arranca sin `--bandeja-temporal`**. Las capas:
 
 1. **Bandeja web temporal sin agentes** (`--bandeja-temporal`). El arnés la crea en el Chatwoot del negocio («Pruebas Simplia (temporal)»), le quita todos los miembros y comprueba que quedó vacía antes de escribir. Chatwoot solo avisa y asigna a los agentes de la bandeja. No se registra en `organization_channels`.
-2. **Marca de prueba en cada contacto.** Antes del primer mensaje, el arnés pone `simplia_prueba = silenciosa` por la API del widget y la comprueba por la API de administración; si no quedó, aborta toda la corrida sin enviar nada. Después del primer turno comprueba que la marca llegó a `cw.conversations_current_v2`, que es lo que lee el freno.
+2. **Marca de prueba en cada contacto.** Antes del primer mensaje, el arnés pone `simplia_prueba = silenciosa` por la API del widget y la comprueba por la API de administración; si no quedó, aborta toda la corrida sin enviar nada. Después del primer turno comprueba que la marca llegó a `cw.conversations_current_v2`, que es lo que lee el freno. (Desde el 2026-12-14 **toda** corrida marca sus contactos, porque la marca también elige qué clave paga; en un negocio de prueba el valor es `qa` y no silencia nada. Ver «La clave de QA del negocio».)
 3. **Freno en el servidor** (`supabase/functions/_shared/silent-test-conversation.ts`):
    - `qualification-handoff-dispatcher` no manda correo ni asigna asesor, en derivaciones y en avisos al equipo. La fila queda con el estado `test_silenced` (migración `20261208200000`).
    - `record_assistant_incident` no crea el aviso en la app ni el correo.

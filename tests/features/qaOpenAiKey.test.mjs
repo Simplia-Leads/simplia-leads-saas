@@ -1,15 +1,17 @@
 /**
- * Clave de OpenAI de QA por negocio (2026-12-13).
+ * Clave de OpenAI de QA por negocio (2026-12-13, ampliada el 2026-12-14).
  *
  * El arnés de QA no llama a OpenAI: manda el mensaje por Chatwoot y paga la clave que el negocio tiene en su
- * vault. Por eso una corrida sobre un negocio REAL le cobraba al cliente. Ahora, si la conversación está marcada
- * como prueba silenciosa y el negocio tiene `openai_api_key_qa`, paga esa.
+ * vault. Por eso una corrida se la cobraba al negocio. Ahora **toda** conversación marcada como de QA paga
+ * `openai_api_key_qa`: `silenciosa` en un negocio real (que además no recibe ningún aviso) y `qa` en uno de
+ * prueba (donde los avisos salen normales, porque son parte de lo que se comprueba).
  *
  * Lo que vigila esta prueba:
- *   - el parche de n8n deja la clave de QA SOLO en una conversación de prueba, y cae en la del negocio si no hay;
+ *   - el parche de n8n deja la clave de QA en CUALQUIERA de las dos marcas, y cae en la del negocio si no hay;
  *   - el alias de la columna no cambia, porque lo leen Variables, BOT_BUILD_REQUEST y los nodos de audio;
- *   - el tercer parámetro NUNCA manda el texto del visitante: solo 'silenciosa' o vacío (`queryReplacement` se
- *     parte por comas, y ese atributo lo escribe cualquiera desde el widget);
+ *   - el tercer parámetro NUNCA manda el texto del visitante: solo una de las dos marcas, o vacío
+ *     (`queryReplacement` se parte por comas, y ese atributo lo escribe cualquiera desde el widget);
+ *   - el arnés marca TODA corrida y aborta si el negocio no tiene clave de QA cargada;
  *   - las dos acciones nuevas están en el mapa de capacidades, o la función responde «Acción desconocida»;
  *   - el estado expone `openaiQaConfigured` de punta a punta.
  */
@@ -22,8 +24,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (relative) => readFileSync(join(ROOT, relative), "utf8");
 
-const { patchWorkflow, MARK, NEW_REPLACEMENT } = await import(
-    new URL("../../scripts/n8n_qa_openai_key_2026-12-13.mjs", import.meta.url).href
+const { patchWorkflow, MARK, PREVIOUS_MARK, NEW_REPLACEMENT } = await import(
+    new URL("../../scripts/n8n_qa_openai_key_toda_qa_2026-12-14.mjs", import.meta.url).href
 );
 
 const WORKFLOWS = ["citas", "reuniones"];
@@ -51,13 +53,19 @@ const evaluateReplacement = (contactAttributes) => {
     return new Function("$", `return (${source});`)($);
 };
 
-test("el parche usa la clave de QA solo en una conversación de prueba, y si no cae en la del negocio", () => {
+test("el parche usa la clave de QA en cualquier marca de QA, y si no cae en la del negocio", () => {
     for (const name of WORKFLOWS) {
         const query = String(resolveBusiness(name).parameters.query);
         assert(query.includes(MARK), `${name}: falta la marca del parche`);
+        assert(query.includes(PREVIOUS_MARK), `${name}: falta la marca del parche anterior`);
         assert(
-            /coalesce\(\s*case when lower\(trim\(coalesce\(\$3::text, ''\)\)\) = 'silenciosa'/.test(query),
-            `${name}: la clave de QA no está condicionada a la marca de prueba`,
+            /coalesce\(\s*case when nullif\(trim\(coalesce\(\$3::text, ''\)\), ''\) is not null/.test(query),
+            `${name}: la clave de QA no está condicionada a la marca de QA`,
+        );
+        // Si volviera a mirar solo 'silenciosa', las corridas en negocios de prueba las pagaría el negocio.
+        assert(
+            !query.includes("= 'silenciosa'"),
+            `${name}: la condición volvió a mirar solo la marca silenciosa`,
         );
         assert(
             query.includes("public.get_organization_secret(oca.organization_id, 'openai_api_key_qa')"),
@@ -76,14 +84,48 @@ test("el parche usa la clave de QA solo en una conversación de prueba, y si no 
     }
 });
 
-test("el tercer parámetro solo puede valer 'silenciosa' o vacío", () => {
+test("el tercer parámetro solo puede valer una de las dos marcas, o vacío", () => {
     assert.deepEqual(evaluateReplacement({ simplia_prueba: "silenciosa" }), ["tok", "7", "silenciosa"]);
     assert.deepEqual(evaluateReplacement({ simplia_prueba: "  SILENCIOSA  " }), ["tok", "7", "silenciosa"]);
+    assert.deepEqual(evaluateReplacement({ simplia_prueba: "qa" }), ["tok", "7", "qa"]);
+    assert.deepEqual(evaluateReplacement({ simplia_prueba: " QA " }), ["tok", "7", "qa"]);
     assert.deepEqual(evaluateReplacement({}), ["tok", "7", ""]);
     assert.deepEqual(evaluateReplacement({ simplia_prueba: "" }), ["tok", "7", ""]);
     // Lo que escriba un visitante nunca viaja: ni comas (que parten queryReplacement) ni comillas.
     assert.deepEqual(evaluateReplacement({ simplia_prueba: "silenciosa, otra" }), ["tok", "7", ""]);
     assert.deepEqual(evaluateReplacement({ simplia_prueba: "' or true --" }), ["tok", "7", ""]);
+    // Ni nada heredado del prototipo: una lista cerrada, no una búsqueda por clave en un objeto.
+    assert.deepEqual(evaluateReplacement({ simplia_prueba: "constructor" }), ["tok", "7", ""]);
+    assert.deepEqual(evaluateReplacement({ simplia_prueba: "toString" }), ["tok", "7", ""]);
+});
+
+/**
+ * La corrida del 2026-12-14 en pruebas pasó con la clave del NEGOCIO: el arnés solo marcaba los contactos en las
+ * suites de negocios reales, así que en Prodeseg Test no marcó ninguno. Esto es esa regresión.
+ */
+test("el arnés marca toda corrida y no arranca sin clave de QA cargada", () => {
+    const harness = read("scripts/qa/widget-multi-business-suite.mjs");
+    assert(
+        !/if \(!suite\.silentTest && !PREFLIGHT\) return \{ headers, contactId: null \}/.test(harness),
+        "el arnés volvió a marcar solo las suites silenciosas: una corrida en un negocio de prueba la pagaría el negocio",
+    );
+    assert(
+        harness.includes("const MARK_VALUE = suite.silentTest ? SILENT_VALUE : QA_VALUE;"),
+        "el arnés no elige la marca según el tipo de suite",
+    );
+    assert(
+        harness.includes("'openai_api_key_qa') qa_key"),
+        "el arnés no lee la clave de QA del negocio",
+    );
+    assert(
+        /if \(!qaKey\) \{\s*throw new Error/.test(harness),
+        "el arnés no aborta cuando el negocio no tiene clave de QA cargada",
+    );
+    // La prueba de que la marca viajó en el webhook, que es de donde Resolve Business decide quién paga.
+    assert(
+        harness.includes("MARCA NO LLEGÓ AL WEBHOOK"),
+        "el arnés ya no comprueba que la marca llegara al webhook",
+    );
 });
 
 test("el tercer parámetro está en la consulta y en los parámetros, no solo en uno", () => {
