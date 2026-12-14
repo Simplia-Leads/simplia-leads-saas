@@ -107,6 +107,8 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_update_chatwoot_oauth_apps_status: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_chatwoot_admin_login: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_app_openai_key: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_save_qa_openai_key: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_remove_qa_openai_key: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
     admin_remove_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
     admin_list_subscriptions: CLIENTS_READ,
@@ -381,6 +383,7 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         webhookSecretSet,
         openaiBotKeySet,
         openaiAppKeySet,
+        openaiQaKeySet,
         gcalClientIdSet,
         gcalClientSecretSet,
         microsoftClientIdSet,
@@ -399,12 +402,17 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     ] = await Promise.all([
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
-        // Dos claves de OpenAI con dueños de costo distintos (SL-PMO-010):
+        // TRES claves de OpenAI con dueños de costo distintos (SL-PMO-010):
         // _bot la crea y paga el negocio (alimenta n8n) y la carga él mismo en
         // su configuración inicial; _app la crea Simplia en un Project propio
-        // por cliente y la carga en /admin al activar Chatwoot.
+        // por cliente y la carga en /admin al activar Chatwoot; _qa la carga
+        // Simplia en /admin y solo paga las conversaciones marcadas como
+        // prueba (`simplia_prueba = silenciosa`), para que una corrida de QA
+        // sobre un negocio real nunca le cobre al cliente. Sin ella, esas
+        // conversaciones siguen cayendo en _bot, como antes.
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key_bot" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key_app" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key_qa" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_id" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_secret" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "microsoft_client_id" }),
@@ -574,6 +582,9 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         openaiBotKeySource: cleanText((openaiBotKeyStateRow.data as UnknownRecord | null)?.key_source) || null,
         // Clave de la app: la carga Simplia en /admin junto con Chatwoot.
         openaiAppConfigured: Boolean(openaiAppKeySet.data),
+        // Clave de QA: opcional. Puesta, el asistente la usa en las
+        // conversaciones de prueba silenciosa y el negocio no paga esos turnos.
+        openaiQaConfigured: Boolean(openaiQaKeySet.data),
         whatsappGroup: whatsappGroupRow.data
             ? {
                 id: cleanText((whatsappGroupRow.data as UnknownRecord).id),
@@ -3559,6 +3570,58 @@ serve(async (req) => {
                 p_secret_value: apiKey,
             });
             if (error) throw new Error(`OpenAI (app): ${error.message}`);
+            return jsonResponse({ ok: true });
+        }
+
+        // Clave de QA (2026-12-13, pedido del dueño). Opcional y por negocio. La usa el asistente SOLO en las
+        // conversaciones marcadas como prueba silenciosa (`simplia_prueba = silenciosa`, la marca que pone el arnés
+        // de QA), que es donde antes se gastaba la clave del propio negocio: una corrida sobre Prodeseg o Test 3
+        // reales le cobraba al cliente. Sin clave de QA todo sigue igual, cayendo en `openai_api_key_bot`.
+        // Quien la elige es `Resolve Business` en n8n (citas y reuniones): ver N8N_WORKFLOW.md.
+        if (action === "admin_save_qa_openai_key") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const apiKey = cleanText(body.apiKey);
+            if (!targetOrganizationId || !apiKey) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId y apiKey son obligatorios." }, { status: 400 });
+            }
+            if (!apiKey.startsWith("sk-") || apiKey.length < 20) {
+                return jsonResponse({ ok: false, error: "La API key de OpenAI no tiene el formato esperado (debe empezar con \"sk-\")." }, { status: 400 });
+            }
+            const { data: organization } = await supabase
+                .from("organizations")
+                .select("id")
+                .eq("id", targetOrganizationId)
+                .maybeSingle();
+            if (!organization) return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
+
+            // Misma prueba que la clave del bot: una clave que OpenAI rechaza no se guarda, y la anterior sigue.
+            const keyCheck = await probeOpenAiKey(apiKey);
+            if (keyCheck === "invalid_key") {
+                return jsonResponse({
+                    ok: false,
+                    keyCheck,
+                    error: "OpenAI rechazó esta API key: no existe, fue revocada o está incompleta. Cópiala de nuevo desde platform.openai.com/api-keys.",
+                }, { status: 400 });
+            }
+            const { error } = await supabase.rpc("set_organization_secret", {
+                p_organization_id: targetOrganizationId,
+                p_secret_key: "openai_api_key_qa",
+                p_secret_value: apiKey,
+            });
+            if (error) throw new Error(`OpenAI (QA): ${error.message}`);
+            return jsonResponse({ ok: true, keyCheck });
+        }
+
+        if (action === "admin_remove_qa_openai_key") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            if (!targetOrganizationId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId es obligatorio." }, { status: 400 });
+            }
+            const { error } = await supabase.rpc("delete_organization_secret", {
+                p_organization_id: targetOrganizationId,
+                p_secret_key: "openai_api_key_qa",
+            });
+            if (error) throw new Error(`OpenAI (QA): ${error.message}`);
             return jsonResponse({ ok: true });
         }
 

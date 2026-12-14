@@ -56,6 +56,26 @@ todavía) cubre también `scripts/qa/republicar-prompts.mjs` (consume
 manual a `generate_bot_version` u otra acción de regeneración de bot, y
 `test_event` de `meta-capi`/`meta-campaign-insights` contra un negocio real.
 
+### La clave de QA del negocio (desde el 2026-12-13)
+
+Lo de arriba describe el problema: **quien paga la corrida es el negocio**, porque
+el arnés nunca llama a OpenAI, manda el mensaje por Chatwoot. Desde el 2026-12-13
+hay una clave aparte para eso, y es la salida recomendada:
+
+- En `/admin` → la empresa → **Conexiones técnicas** → **«OpenAI de QA»** se carga
+  `openai_api_key_qa`. Es **opcional** y se prueba contra OpenAI al guardarla.
+- El asistente la usa **solo** cuando la conversación está marcada
+  `simplia_prueba = silenciosa`, es decir exactamente las que crea este arnés con
+  `--bandeja-temporal`. Todo lo demás, clientes reales incluidos, sigue pagando
+  con `openai_api_key_bot`.
+- **Sin esa clave no cambia nada:** la prueba vuelve a cobrarle al negocio. Por eso
+  en un negocio REAL hay que cargarla antes de correr.
+- Quien la elige es `Resolve Business` en n8n, con la marca que trae el webhook
+  (`N8N_WORKFLOW.md` §11). Guarda: `tests/features/qaOpenAiKey.test.mjs`.
+
+Esto no reemplaza la aprobación: sigue haciendo falta la plantilla y el "aprobado"
+para cada corrida. Cambia **de quién sale** el gasto, no cuánto.
+
 **Plantilla obligatoria de aprobación** (rellenar y esperar "aprobado" antes de
 correr nada real):
 

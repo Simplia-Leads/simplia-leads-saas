@@ -19,6 +19,11 @@ export interface OrganizationIntegrationsStatus {
     openaiBotKeySource: "simplia_trial" | "customer" | null;
     /** Clave de OpenAI de la APP: la crea Simplia en su Project por cliente y la carga en /admin al activar. */
     openaiAppConfigured: boolean;
+    /**
+     * Clave de OpenAI de QA: opcional, la carga Simplia en /admin. Puesta, el asistente la usa SOLO en las
+     * conversaciones marcadas como prueba silenciosa, así una corrida de QA no le cobra al negocio.
+     */
+    openaiQaConfigured: boolean;
     /** Grupo de WhatsApp interno de Simplia para este negocio. */
     whatsappGroup: {
         id: string;
