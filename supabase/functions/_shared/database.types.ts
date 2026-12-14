@@ -4142,11 +4142,14 @@ export type Database = {
           channel: string | null
           contact_id: string | null
           conversation_id: string
+          error_message: string | null
           followup_key: string
           id: string
           metadata: Json
           organization_id: string | null
           sent_at: string
+          skip_reason: string | null
+          status: string | null
         }
         Insert: {
           archive_changed_at?: string
@@ -4155,11 +4158,14 @@ export type Database = {
           channel?: string | null
           contact_id?: string | null
           conversation_id: string
+          error_message?: string | null
           followup_key: string
           id: string
           metadata?: Json
           organization_id?: string | null
           sent_at: string
+          skip_reason?: string | null
+          status?: string | null
         }
         Update: {
           archive_changed_at?: string
@@ -4168,11 +4174,14 @@ export type Database = {
           channel?: string | null
           contact_id?: string | null
           conversation_id?: string
+          error_message?: string | null
           followup_key?: string
           id?: string
           metadata?: Json
           organization_id?: string | null
           sent_at?: string
+          skip_reason?: string | null
+          status?: string | null
         }
         Relationships: []
       }
@@ -4318,6 +4327,7 @@ export type Database = {
           full_name: string | null
           id: string
           identification: string | null
+          lead_payment_intent_id: string | null
           meeting_id: string | null
           meeting_link: string | null
           metadata: Json
@@ -4351,6 +4361,7 @@ export type Database = {
           full_name?: string | null
           id: string
           identification?: string | null
+          lead_payment_intent_id?: string | null
           meeting_id?: string | null
           meeting_link?: string | null
           metadata?: Json
@@ -4384,6 +4395,7 @@ export type Database = {
           full_name?: string | null
           id?: string
           identification?: string | null
+          lead_payment_intent_id?: string | null
           meeting_id?: string | null
           meeting_link?: string | null
           metadata?: Json
@@ -5999,6 +6011,30 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      chatwoot_test_instances: {
+        Row: {
+          host: string
+          last_checked_at: string | null
+          last_error: string | null
+          unreachable_since: string | null
+          updated_at: string
+        }
+        Insert: {
+          host: string
+          last_checked_at?: string | null
+          last_error?: string | null
+          unreachable_since?: string | null
+          updated_at?: string
+        }
+        Update: {
+          host?: string
+          last_checked_at?: string | null
+          last_error?: string | null
+          unreachable_since?: string | null
+          updated_at?: string
+        }
+        Relationships: []
       }
       checkout_access_tokens: {
         Row: {
@@ -12256,6 +12292,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      app_environment: { Args: never; Returns: string }
       apply_discount_to_organization: {
         Args: { p_code: string; p_note?: string; p_organization_id: string }
         Returns: Json
@@ -12506,6 +12543,15 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: boolean
       }
+      chatwoot_test_instance_accounts: {
+        Args: never
+        Returns: {
+          host: string
+          organization_id: string
+          unreachable_since: string
+        }[]
+      }
+      chatwoot_url_host: { Args: { p_url: string }; Returns: string }
       check_cron_heartbeats: {
         Args: { p_alert_cooldown_hours?: number; p_stale_multiplier?: number }
         Returns: {
@@ -12823,6 +12869,10 @@ export type Database = {
         Args: { p_period_id: string }
         Returns: string
       }
+      cron_service_headers: {
+        Args: { p_legacy_secret?: string }
+        Returns: Json
+      }
       current_organization_id: { Args: never; Returns: string }
       customer_openai_bot_key_required: {
         Args: { p_organization_id: string }
@@ -12929,6 +12979,7 @@ export type Database = {
         Returns: boolean
       }
       is_registered_auth_email: { Args: { p_email: string }; Returns: boolean }
+      is_sensitive_log_key: { Args: { p_key: string }; Returns: boolean }
       is_valid_ec_ruc: { Args: { p_ruc: string }; Returns: boolean }
       is_valid_tax_id: {
         Args: { p_country?: string; p_tax_id: string }
@@ -13051,6 +13102,19 @@ export type Database = {
           whatsapp_numbers: string[]
         }[]
       }
+      n8n_error_record_test_chatwoot_probe: {
+        Args: {
+          p_body: string
+          p_error?: string
+          p_host: string
+          p_status: number
+        }
+        Returns: boolean
+      }
+      n8n_error_test_chatwoot_host: {
+        Args: { p_request_url: string }
+        Returns: string
+      }
       next_lead_payment_short_reference: { Args: never; Returns: number }
       open_qualification_request: {
         Args: {
@@ -13060,6 +13124,10 @@ export type Database = {
           p_project_id: string
         }
         Returns: Json
+      }
+      organization_chatwoot_available: {
+        Args: { p_organization_id: string }
+        Returns: boolean
       }
       organization_has_operational_access: {
         Args: { p_organization_id: string }
@@ -13205,6 +13273,10 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: number
       }
+      record_chatwoot_test_instance_probe: {
+        Args: { p_error?: string; p_host: string; p_reachable: boolean }
+        Returns: undefined
+      }
       record_cron_heartbeat: {
         // PARCHE A MANO — CONSERVAR AL REGENERAR (lo aplica scripts/gen-database-types.mjs):
         // p_error/p_result tienen `default null` y _shared/cron-heartbeat.ts los pasa como null.
@@ -13227,6 +13299,11 @@ export type Database = {
         }
         Returns: Json
       }
+      redact_sensitive_jsonb: {
+        Args: { p_sensitive?: boolean; p_value: Json }
+        Returns: Json
+      }
+      redact_sensitive_text: { Args: { p_text: string }; Returns: string }
       refresh_open_qualification_lead_fields: {
         Args: { p_project_id: string; p_prompt_version_id: string }
         Returns: number

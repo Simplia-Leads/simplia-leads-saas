@@ -1,6 +1,6 @@
 # Incidente: los errores de n8n guardaban tokens de Chatwoot en claro (2026-12-09)
 
-**Estado:** corregido en la rama `fix/n8n-error-logs-secretos` (migración `20261209140000_n8n_error_logs_redact_secrets.sql`). Sube a producción cuando el dueño lo decida. Quedan dos acciones del dueño (§6).
+**Estado:** en producción desde el 2026-12-14 (migración `20261209140000_n8n_error_logs_redact_secrets.sql`, §7). Quedan dos acciones del dueño (§6).
 
 ## 1. Qué pasó
 
@@ -70,14 +70,17 @@ Reglas que no se ven a simple vista:
 1. **Rotar el token de Chatwoot de Test 3 Leads SaaS** (`chatwoot-test1`, cuenta 1). Se genera otro en el perfil del usuario administrador de ese Chatwoot y se guarda en `/admin` → Empresas → Suscripciones → Test 3 → Chatwoot (`docs/admin/CONEXION_CHATWOOT_NEGOCIO_ACTIVO.md`). Prioridad baja: es un negocio de prueba y solo lo veía Simplia.
 2. **Revisar la cuenta 165009 de `app.chatwoot.com`.** Si existe y es de Simplia, se rota el token del usuario o se cierra la cuenta si ya no se usa.
 
-## 7. Cómo sube a producción
+## 7. En producción (2026-12-14)
 
-1. `npx supabase db push --remote --yes`. Aplica `20261209140000`, que va antes de `20261209150000` (exención de los Chatwoot de prueba), así que el orden de despliegue no importa.
-2. Comprobar en solo lectura que el disparador existe en las dos tablas y que `select count(*) from public.n8n_error_logs where error_payload::text ~ 'api_access_token":"[^\[]'` da 0.
-3. No hay funciones ni flujos que redesplegar. Regenerar `database.types.ts` no es obligatorio, porque no cambia columnas; las tres funciones aparecerán en la próxima regeneración.
+Subió con el «a producción» del dueño del 2026-12-13, en el `db push` del 2026-12-14 (00:39 UTC), junto con el resto de la Fase 1 del entorno de pruebas (`ENTORNO_DE_PRUEBAS.md`, punto 12). Comprobado en solo lectura minutos después:
+- el disparador `redact_secrets` existe en `public.n8n_error_logs` y en `cw.n8n_error_logs`, al insertar y al actualizar;
+- `select count(*) from public.n8n_error_logs where error_payload::text ~ 'api_access_token":"[^\[]'` da 0, y lo mismo en `cw.n8n_error_logs`.
+
+No hubo funciones ni flujos que redesplegar. `database.types.ts` se regeneró el mismo día.
 
 ## Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 1.1 | 2026-12-14 | En producción: §7 con la comprobación en vivo |
 | 1.0 | 2026-12-09 | Hallazgo, corrección, pruebas y pendientes del dueño |
