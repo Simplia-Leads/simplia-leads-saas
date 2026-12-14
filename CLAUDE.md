@@ -266,7 +266,7 @@ UI components render view models and dispatch intents; they do not own integrati
     - `cron.alter_job` y `cron.unschedule` solo si el job existe;
     - un arreglo de datos de un negocio con nombre no aborta en una base sin negocios.
 
-    Lo vigila `migrationsReplayGuards.test.mjs`.
+    Lo vigila `migrationsReplayGuards.test.mjs`. **Después de un `db reset --remote` en pruebas, reinicia el proyecto** (`POST /v1/projects/{ref}/restart`): el programador de `pg_cron` sigue corriendo la lista de jobs de antes del reset y no ve los nuevos (`ENTORNO_DE_PRUEBAS.md` §12.1).
   - **Y debe dejar lo mismo que producción** (comparación del 2026-12-11, `ENTORNO_DE_PRUEBAS.md` §12.1):
     - **Fin de línea:** las migraciones van con LF (`.gitattributes`), porque `db push` manda el archivo tal cual. Con CRLF metió `\r` en 214 funciones de pruebas. Una copia vieja con CRLF hace fallar `npm run check` hasta reescribirlas (comando en §12.1).
     - **RLS:** toda tabla nueva lleva su `enable row level security` en la migración. Producción la enciende sola con el disparador `ensure_rls` (opción del panel; desde `20261211130000` también en una base nueva), pero la regla es la migración.
@@ -345,7 +345,7 @@ Lee `N8N_WORKFLOW.md` antes de responder sobre un flujo o auditar un JSON. Insta
 
 ## Entornos
 
-**Hoy solo funciona producción:** `imfgvtcqisknzuyzhsur`, `simplialeads.com` y `n8n-padre`. El proyecto de Supabase de pruebas ya existe (`fhbprhcqynsqfafceuxk`, 2026-12-11) y tiene todas las migraciones, sus datos, Vault, las 38 funciones y Auth; su app está publicada en `pruebas.simplialeads.com`, sus 4 flujos de n8n están creados, los 4 negocios copiados, sus webhooks de producción retirados de test2 a test5 (2026-12-12) y los 4 conectados en pruebas (2026-12-13). La conversación real con el asistente y el humo pasaron el 2026-12-13 (Prodeseg Test, todo en pruebas); faltan entrar como asesor y prender `chatwoot-test3` (Fase 3, paso 7). En pruebas cada negocio lleva sus dos claves de OpenAI propias, como en producción.
+**Hoy solo funciona producción:** `imfgvtcqisknzuyzhsur`, `simplialeads.com` y `n8n-padre`. El proyecto de Supabase de pruebas ya existe (`fhbprhcqynsqfafceuxk`, 2026-12-11) y tiene todas las migraciones, sus datos, Vault, las 38 funciones y Auth; su app está publicada en `pruebas.simplialeads.com`, sus 4 flujos de n8n están creados, los 4 negocios copiados, sus webhooks de producción retirados de test2 a test5 (2026-12-12) y los 4 conectados en pruebas (2026-12-13). La conversación real con el asistente y el humo pasaron el 2026-12-13 (Prodeseg Test, todo en pruebas). Pruebas corre solo con las llaves nuevas: las antiguas están apagadas y su secreto JWT revocado (Fase 4). En pruebas cada negocio lleva sus dos claves de OpenAI propias, como en producción.
 
 **Decisión del dueño (2026-12-08):**
 - A producción van directo **solo los arreglos urgentes**: una falla que afecta a un cliente real, con `npm run check` en verde.
