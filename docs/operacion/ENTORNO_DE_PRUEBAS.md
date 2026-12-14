@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.24 · 2026-12-13.**
+**Versión 2.25 · 2026-12-14.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -9,7 +9,7 @@
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
 - **Fase 4 (llaves nuevas de Supabase):** en pruebas desde el 2026-12-13, con las llaves antiguas apagadas y el secreto JWT antiguo revocado (decisión del dueño, 2026-12-11: primero en pruebas). **En producción, en curso desde el 2026-12-13:** pasos 1 a 3 hechos (funciones, `db push` y sonda); el paso 4 (Vault `cron_service_key`) lo hace el dueño, y el 5 (el navegador con la `sb_publishable_…`) va con el siguiente despliegue de la app (Fase 4, «A producción»).
 - **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). La conversación real con el asistente pasó el 2026-12-13 (paso 8). El humo (paso 7) pasó completo el 2026-12-13; los pagos con PayPhone no se probaron, por decisión del dueño. **Meta CAPI, el botón «Probar» con y sin anuncio: sin probar**; lo prueba el dueño más adelante, en pruebas, con Prodeseg Test (§11.4). **Borrar los 4 negocios de producción:** aprobado por el dueño el 2026-12-13; lo hace el dueño en `/admin` (paso 6).
-- **Fase 5:** en curso desde el 2026-12-13, en pruebas (decisión del dueño del 2026-12-13: «ya empieza a hacerlo como tú pretendas»). La etiqueta única (fase 1 del anexo) está desplegada en pruebas y completa: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot de prueba y la migración de datos (49 conversaciones a una sola etiqueta). La batería de QA ya corre contra pruebas (§14.7). Siguen las fases 4 a 11 del anexo (`docs/operacion/BANDEJAS_Y_APROBACIONES.md` §8).
+- **Fase 5:** en curso desde el 2026-12-13, en pruebas (decisión del dueño del 2026-12-13: «ya empieza a hacerlo como tú pretendas»). La etiqueta única (fase 1 del anexo) está desplegada en pruebas y completa: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot de prueba y la migración de datos (49 conversaciones a una sola etiqueta). La batería de QA ya corre contra pruebas (§14.7) y la pagó la clave de QA del negocio desde el 2026-12-14 (§14.8); la primera corrida conversacional confirmó una sola etiqueta en los 7 escenarios. Siguen las fases 4 a 11 del anexo (`docs/operacion/BANDEJAS_Y_APROBACIONES.md` §8).
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -429,7 +429,7 @@ Se construyó en la rama `feat/entorno-de-pruebas`, que salió de `main`.
    - 5 turnos: «hola» → «Prueba Simplia» → «¿qué seguros tienen?» → «¿dónde están ubicados?» → «perfecto, gracias por la información». Los 5 respondieron, entre 27 y 36 s. La bienvenida no pide el nombre, así que «Prueba Simplia» recibió la primera pregunta del árbol. Sin dirección, dijo que no la tiene y que la reunión es por Google Meet; no inventó nada;
    - en pruebas: 5 `bot_event_deliveries` `delivered` al primer intento, 10 mensajes en la memoria, la solicitud activa en la primera pregunta, etiqueta `solicita_informacion`, ningún aviso, derivación ni incidente;
    - en `n8n-padre` corrió solo «Onborading Meeting scheduling - Entorno Pruebas» (5 ejecuciones, todas con éxito), ninguna de los flujos de producción; en producción, 0 entregas y 0 mensajes de los 4 negocios desde el inicio.
-   El script quedó fuera del repositorio: `scripts/qa/widget-multi-business-suite.mjs` sigue siendo solo de producción, sin `--env`.
+   Esa conversación se condujo a mano, porque el arnés todavía no sabía de entornos. Lo aprendió ese mismo día (§14.7).
 
 ### Fase 4 — Llaves nuevas de Supabase (en pruebas desde el 2026-12-13, con las antiguas apagadas; sube con «a producción»)
 
@@ -1345,6 +1345,7 @@ De dónde sale cada credencial:
 | Token de la Management API | `MGMT_TOKEN` del proceso | `managementToken()`, de `.env.pruebas.local` |
 | Token de Chatwoot del negocio | Vault del entorno, por `get_organization_secret` | Igual, en el proyecto de pruebas |
 | `openai_api_key_bot` | El dueño lo carga en la app del negocio | Igual, en `pruebas.simplialeads.com` |
+| `openai_api_key_qa` | El dueño lo carga en `/admin` → Conexiones técnicas | Igual, en el `/admin` de pruebas. **Obligatoria** desde el 2026-12-14 (§14.8) |
 
 Si el negocio no tiene token de Chatwoot en ese entorno, el script lo dice así —«ese negocio no vive en este entorno»— en vez de fallar más abajo con un 401 sin explicación.
 
@@ -1358,6 +1359,38 @@ Si el negocio no tiene token de Chatwoot en ese entorno, el script lo dice así 
 | `widget-multi-business-suite.mjs --business=prodtest --env=pruebas --solo-preflight --bandeja-temporal --limpiar` | «Entorno: pruebas · Supabase `fhbprhcqynsqfafceuxk` · app `pruebas.simplialeads.com`» → bandeja temporal 3 creada sin agentes → «Preflight OK: contacto 140 con `simplia_prueba=silenciosa`, sin mensajes enviados» → «Limpieza: 1 contactos, bandeja 3» |
 
 Esa última línea es la cadena completa en pruebas sin gastar un centavo: Management API → Supabase de pruebas → Chatwoot `test3` → bandeja temporal → marca silenciosa → limpieza.
+
+### 14.8 La clave de QA paga toda corrida (2026-12-14)
+
+**Qué pasó.** La primera corrida conversacional en pruebas (Prodeseg Test, 7 escenarios, 30 turnos, el 2026-12-14) salió bien —cada conversación terminó con **una sola etiqueta**, que era lo que la Fase 5 debía demostrar— pero **la pagó la clave del negocio, no la de QA**. La clave de QA del 2026-12-13 estaba atada a la marca `simplia_prueba = silenciosa`, y el arnés solo la ponía en las suites de negocios reales (`silentTest`), porque esa marca existía para callar los avisos. En un negocio de prueba no marcaba nada, así que `Resolve Business` caía en `openai_api_key_bot`. Se vio en los datos: 7 conversaciones, 0 marcadas, y el atributo ausente en el payload de `bot_event_deliveries`.
+
+**La regla del dueño:** «tanto los negocios de prueba como los de producción, las cosas que sean de QA deben cobrar el API key que está seteado en el campo de QA. Y si todavía no hay ningún valor en ese campo, debe de pedir obligatoriamente».
+
+**Cómo quedó.** Las dos cosas que la marca hacía juntas se separaron:
+
+| Marca del contacto | Quién paga | Avisos al negocio | Dónde se usa |
+|---|---|---|---|
+| `silenciosa` | clave de QA | ninguno | suites `silentTest` (Prodeseg, Test 3, Metrovalores) |
+| `qa` | clave de QA | **salen normales** | negocios de prueba |
+| sin marca | clave del negocio | normales | clientes de verdad |
+
+- **El arnés marca siempre.** `MARK_VALUE = suite.silentTest ? SILENT_VALUE : QA_VALUE`, y comprueba por la API de administración que la marca quedó antes de mandar el primer mensaje.
+- **Y exige la clave:** la lee del vault con `get_organization_secret(org,'openai_api_key_qa')` antes de crear nada y aborta con el motivo si falta, también en `--solo-preflight`. El flujo conserva el respaldo que cae en la clave del negocio, así que el freno tiene que estar en el arnés.
+- **También paga el visitante simulado**, que es la única parte que el arnés le pide a OpenAI directamente: `QA_OPENAI_KEY` en el entorno quedó como anulación opcional. Eso desbloquea los dos escenarios con `persona` (S01 y S09), que antes no corrían por falta de esa variable.
+- **Se comprueba que la marca viajó por el webhook.** Tras el primer turno el arnés mira `bot_event_deliveries`: de ahí es de donde `Resolve Business` decide la clave, y si no llegó corta la corrida. La comprobación contra `cw.conversations_current_v2` se queda solo para las suites silenciosas, porque esa copia es la que leen el despachador y el registro de incidentes.
+- **En n8n** hace falta el segundo parche, después del primero: `scripts/n8n_qa_openai_key_toda_qa_2026-12-14.mjs` (`QA_OPENAI_KEY_TODA_QA_2026_12_14`). La condición pasó de `= 'silenciosa'` a `nullif(trim(...),'') is not null`, y el tercer parámetro a una lista cerrada de dos valores comprobada con `Array.includes` —no con una búsqueda por clave en un objeto, que para `constructor` devolvería una función—.
+- Guardas: `tests/features/qaOpenAiKey.test.mjs` (incluida la regresión: falla si el arnés vuelve a marcar solo las suites silenciosas) y `tests/features/silentTestConversation.test.mjs` (la marca `qa` **no** silencia).
+
+**Lo que la corrida sí dejó probado**, con el perfil rápido de espera aplicado y restaurado:
+
+| Escenario | Etiqueta final |
+|---|---|
+| S02 Pregunta concreta primero | `interesado` |
+| S03 Pide una persona | `tiene_dudas` |
+| S04, S05, S06, S08 | `solicita_informacion` |
+| S10 | `tiene_dudas` |
+
+Ninguna con dos etiquetas, ninguna bandera de fallo, 0 citas. Los dos escenarios que piden una persona derivaron de verdad: 2 correos `sent` y 2 asesores asignados, que en un negocio de prueba es lo correcto, y en pruebas el guardián de correo solo los deja salir a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]» en el asunto.
 
 **La regla de costo no cambia en pruebas** (§4, política 8): una corrida real sigue exigiendo la plantilla de aprobación y el «aprobado» del dueño para esa corrida, con su clave y su presupuesto.
 
@@ -1675,6 +1708,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
 | 2.21 | 2026-12-13 | Fase 3, paso 7: humo completo (asesor y `chatwoot-test3` de vuelta). Fase 4 en pruebas: comprobada, llaves antiguas apagadas y secreto JWT antiguo revocado por la Management API. §12.1: después de un `db reset --remote`, el programador de `pg_cron` sigue con la lista vieja hasta reiniciar el proyecto (el monitor de proveedores nunca había corrido en pruebas) |
+| 2.25 | 2026-12-14 | §14.8: la clave de QA paga TODA corrida, en negocios de prueba y reales, y el arnés no arranca sin ella (decisión del dueño). La primera corrida en pruebas pasó con una sola etiqueta en los 7 escenarios, pero la pagó la clave del negocio: la marca `silenciosa` solo se ponía en las suites de negocios reales. Marca nueva `qa`, que cobra la clave de QA sin silenciar los avisos. Segundo parche de n8n y prueba de regresión |
 | 2.24 | 2026-12-13 | §14.7: la batería de QA por entorno. Los 4 arneses dejan de traer fijas la URL de Supabase, la llave pública y el ref de producción, y las rutas de webhook salen de la variante. El hub es perezoso a propósito, o `--plan` moría pidiendo `--env`. Evidencia: preflight completo en pruebas sobre Prodeseg Test, sin gastar modelo. **Corrección:** las fechas de la versión 2.22 y 2.23 decían 2026-12-14, un día de más por usar UTC; todo ese trabajo es del 2026-12-13 |
 | 2.23 | 2026-12-13 | Fase 5 en pruebas: la etiqueta única desplegada (4 funciones, el parche de n8n en citas y reuniones, el generador de campañas). Trampa nueva: el generador de campañas buscaba su flujo por nombre y creó un duplicado en pruebas, porque el flujo se renombró a mano el 2026-09-29; ahora va por id (`BANDEJAS_Y_APROBACIONES.md` §8). Fase 3, paso 4: `soporte-tecnico` de pruebas quedó viejo (pendiente) |
 | 2.22 | 2026-12-13 | «A producción» (aprobado por el dueño el 2026-12-13): Fase 1 completa en producción (`db push` de 5 migraciones, 38 funciones con 29 sin `verify_jwt`, app `bc88b7ea`), con evidencia en el punto 12; Fase 4 en producción, pasos 1 a 3 hechos, el SQL de Vault del paso 4 para el dueño y el paso 5 en `fix/produccion-llave-publicable`; §13.2: el build rechaza una llave secreta y, en producción, otra llave que la de `.env.production`; §9.8 en producción; Fase 3, paso 6: cómo borra el dueño los 4 negocios de producción (aprobado) y qué no toca; §11.4: «Probar» de Meta CAPI con y sin anuncio, sin probar; Fase 5 empieza |

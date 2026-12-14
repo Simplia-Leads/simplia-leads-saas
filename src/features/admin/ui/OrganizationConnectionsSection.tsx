@@ -207,10 +207,10 @@ const WhatsappGroupConnection = ({ organizationId, organizationName, onChanged }
 };
 
 /**
- * Clave de OpenAI de QA (2026-12-13, pedido del dueño). La tercera y última clave de OpenAI de un negocio, y la
- * única opcional. Existe porque una corrida de la batería conversacional sobre un negocio REAL le cobraba al
- * cliente: el arnés nunca llama a OpenAI por su cuenta, paga la clave que el negocio tiene en su vault. Con esta
- * puesta, el asistente la usa en las conversaciones marcadas como prueba silenciosa y solo en esas.
+ * Clave de OpenAI de QA (2026-12-13, pedido del dueño). La tercera y última clave de OpenAI de un negocio. Existe
+ * porque una corrida de la batería conversacional le cobraba al negocio: el arnés nunca llama a OpenAI por su
+ * cuenta, paga la clave que el negocio tiene en su vault. Desde el 2026-12-14 **toda** corrida de QA la paga esta,
+ * en negocios de prueba y en reales, y el arnés no arranca si falta (`scripts/qa/widget-multi-business-suite.mjs`).
  */
 const OpenAiQaConnection = ({ organizationId, organizationName, onChanged }: OrganizationConnectionsSectionProps) => {
     const queryClient = useQueryClient();
@@ -241,24 +241,25 @@ const OpenAiQaConnection = ({ organizationId, organizationName, onChanged }: Org
                     <div className="flex gap-3">
                         <div className="rounded-md bg-primary/10 p-2 text-primary"><FlaskConical className="h-4 w-4" /></div>
                         <div>
-                            <CardTitle className="text-sm">OpenAI de QA</CardTitle>
+                            <CardTitle className="text-sm">API key de QA</CardTitle>
                             <CardDescription>
-                                Clave para las pruebas automatizadas por código. Opcional.
+                                Clave para las pruebas automatizadas por código.
                             </CardDescription>
                         </div>
                     </div>
                     {statusQuery.data && (
-                        <Badge variant={statusQuery.data.openaiQaConfigured ? "default" : "secondary"}>
-                            {statusQuery.data.openaiQaConfigured ? "Clave configurada" : "Sin clave (opcional)"}
+                        <Badge variant={statusQuery.data.openaiQaConfigured ? "default" : "destructive"}>
+                            {statusQuery.data.openaiQaConfigured ? "Clave configurada" : "Sin clave: la QA no corre"}
                         </Badge>
                     )}
                 </div>
             </CardHeader>
             <CardContent className="space-y-3">
                 <p className="text-xs text-muted-foreground">
-                    La usa el asistente <strong>solo</strong> en las conversaciones marcadas como prueba, las que crea
-                    la batería de QA. Así una prueba sobre este negocio no le cobra su clave del asistente. Todo lo
-                    demás —clientes reales incluidos— sigue pagando con la clave del negocio.
+                    La usa el asistente en <strong>toda</strong> conversación que cree la batería de QA, así una prueba
+                    sobre este negocio nunca le cobra su clave del asistente. Todo lo demás —clientes reales
+                    incluidos— sigue pagando con la clave del negocio. <strong>Sin esta clave la batería no corre:</strong>{" "}
+                    se detiene antes de mandar el primer mensaje.
                 </p>
                 <p className="text-xs text-muted-foreground">
                     Conviene que sea de un Project propio de OpenAI, con su límite de gasto mensual. Cada corrida pide
@@ -271,7 +272,7 @@ const OpenAiQaConnection = ({ organizationId, organizationName, onChanged }: Org
                         <p className="text-xs text-muted-foreground">
                             {statusQuery.data.openaiQaConfigured
                                 ? "Ya existe una clave de QA guardada. Al guardar aquí se reemplazará por la nueva."
-                                : "Sin clave de QA, las conversaciones de prueba siguen pagando con la clave del negocio."}
+                                : "Sin clave de QA no se puede correr la batería sobre este negocio."}
                         </p>
                         <div className="space-y-2">
                             <Label htmlFor={`qa-openai-key-${organizationId}`}>Nueva API key de QA</Label>
@@ -329,7 +330,7 @@ export const OrganizationConnectionsSection = (props: OrganizationConnectionsSec
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h3 className="flex items-center gap-2 text-sm font-semibold"><Settings2 className="h-4 w-4" /> Conexiones técnicas</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">Chatwoot, OpenAI de Simplia, OpenAI de QA y grupo de WhatsApp se administran por separado.</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Chatwoot, OpenAI de Simplia, API key de QA y grupo de WhatsApp se administran por separado.</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setOpen((current) => !current)}>
                     <Link2 className="mr-2 h-4 w-4" />
