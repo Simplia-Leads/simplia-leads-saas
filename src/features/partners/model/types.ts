@@ -50,7 +50,9 @@ export type PartnerRewardStatus = "linked" | "flagged" | "pending_payment" | "pa
 
 export interface PartnerReferral {
     id: string;
-    organizationId: string;
+    // Null cuando el negocio referido se borró: la llave es `on delete set null`
+    // para que el pago al partner sobreviva al borrado (migración 20261214130000).
+    organizationId: string | null;
     organizationName: string | null;
     partnerSignupId: string;
     partnerCompany: string;

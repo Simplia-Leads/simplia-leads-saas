@@ -346,7 +346,9 @@ registerApprovalExecutor("decide_partner_reward", async (supabase, { resourceId,
 
     const { data: referralData, error: referralError } = await supabase
         .from("partner_referrals")
-        .select("id, organization_id, partner_email, partner_contact_name, organizations(name)")
+        // `organization_name` es el nombre congelado en la fila: la única fuente si el
+        // negocio ya se borró (la llave es `on delete set null`, migración 20261214130000).
+        .select("id, organization_id, organization_name, partner_email, partner_contact_name, organizations(name)")
         .eq("id", referralId)
         .maybeSingle();
     if (referralError) throw new Error(referralError.message);
@@ -380,14 +382,19 @@ registerApprovalExecutor("decide_partner_reward", async (supabase, { resourceId,
     // Plan actual del negocio — solo informativo para el cuerpo del correo,
     // nunca decide el monto (eso sigue siendo criterio manual del admin).
     let planName: string | null = null;
+    const referralOrganizationId = cleanText(referral.organization_id);
     try {
-        const { data: subData } = await supabase
-            .from("organization_subscriptions")
-            .select("subscription_plans(name)")
-            .eq("organization_id", cleanText(referral.organization_id))
-            .maybeSingle();
-        const planRecord = (subData as UnknownRecord | null)?.subscription_plans as UnknownRecord | undefined;
-        planName = cleanText(planRecord?.name) || null;
+        // Sin negocio (se borró y la llave lo dejó en null) no hay plan que consultar:
+        // un `eq` con cadena vacía sería un uuid inválido.
+        if (referralOrganizationId) {
+            const { data: subData } = await supabase
+                .from("organization_subscriptions")
+                .select("subscription_plans(name)")
+                .eq("organization_id", referralOrganizationId)
+                .maybeSingle();
+            const planRecord = (subData as UnknownRecord | null)?.subscription_plans as UnknownRecord | undefined;
+            planName = cleanText(planRecord?.name) || null;
+        }
     } catch (planError) {
         console.error("partners-api: no se pudo resolver el plan del negocio para el correo de recompensa", errorMessage(planError));
     }
@@ -397,7 +404,9 @@ registerApprovalExecutor("decide_partner_reward", async (supabase, { resourceId,
             to: cleanText(referral.partner_email),
             partnerContactName: cleanText(referral.partner_contact_name),
             rewardStatus,
-            organizationName: cleanText((referral.organizations as UnknownRecord | null)?.name) || null,
+            organizationName: cleanText((referral.organizations as UnknownRecord | null)?.name)
+                || cleanText(referral.organization_name)
+                || null,
             planName,
             rewardAmountUsd,
         });
@@ -533,7 +542,7 @@ serve(async (req) => {
                 if (signupIds.length) {
                     const { data: linkedData, error: linkedError } = await supabase
                         .from("partner_referrals")
-                        .select("partner_signup_id, organization_id")
+                        .select("partner_signup_id, organization_id, organization_name")
                         .in("partner_signup_id", signupIds);
                     if (linkedError) throw new Error(linkedError.message);
                     const linkedRows = (linkedData ?? []) as UnknownRecord[];
@@ -555,7 +564,11 @@ serve(async (req) => {
                         const organizationId = cleanText(row.organization_id);
                         linkedBysignupId.set(cleanText(row.partner_signup_id), {
                             organizationId,
-                            organizationName: organizationNames.get(organizationId) || null,
+                            // Si el negocio se borró, `organization_id` quedó null y el nombre
+                            // solo vive congelado en la fila (migración 20261214130000).
+                            organizationName: organizationNames.get(organizationId)
+                                || cleanText(row.organization_name)
+                                || null,
                         });
                     }
                 }

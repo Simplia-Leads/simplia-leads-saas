@@ -49,6 +49,8 @@ const SET_NULL_TENANT_TABLES = [
     "trial_identity_registry",
     "trial_lifecycle_events",
     "trial_registration_requests",
+    // 2026-12-14: era `on delete restrict` y bloqueaba el borrado entero (migración 20261214130000).
+    "partner_referrals",
 ];
 
 /**
@@ -65,6 +67,13 @@ const DELIBERATELY_PRESERVED = {
         "memoria antiabuso (SL-PMO-012): borrarla convertiría el purge en un reset gratuito de la prueba",
     trial_lifecycle_events:
         "rastro de auditoría indexado por huella, no por organización",
+    partner_referrals:
+        "evidencia de pago a un partner (programa de referidos): datos del partner, cuenta bancaria, monto, "
+        + "comprobante y decisión. Las dos filas vivas están en `paid`. Al borrar el negocio pierde el vínculo "
+        + "(`on delete set null`) pero conserva `organization_name`, congelado por disparador, para seguir "
+        + "diciendo a qué cliente correspondió ese pago. Hasta el 2026-12-14 la llave era `on delete restrict`: "
+        + "no dejaba huérfanos, impedía el borrado entero, y el dueño se topó con eso en producción al eliminar "
+        + "Prodeseg Test.",
     audit_events:
         "auditoría INMUTABLE de acciones de staff (RBAC interno, Fase A) — debe sobrevivir al borrado del "
         + "negocio igual que trial_lifecycle_events; encontrado en vivo el 2026-08-28 al verificar la "
@@ -127,6 +136,57 @@ test("el purge resuelve toda tabla que referencia organizations con set null", (
         `${file} no borra estas tablas, que quedarían huérfanas con organization_id = null:\n`
         + `${unresolved.map((table) => `  - public.${table}`).join("\n")}\n`
         + "Añade el delete al purge, o decláralas en DELIBERATELY_PRESERVED con su motivo.",
+    );
+});
+
+/**
+ * La otra mitad del problema, que nadie miraba (2026-12-14).
+ *
+ * El test de arriba vigila las llaves `on delete set null`, que dejan filas huérfanas. Una llave `on delete
+ * restrict` hace algo peor y más silencioso: **impide el borrado entero**. `partner_referrals` la tenía, el purge
+ * no borraba esa tabla, y por eso ningún negocio con un referido de partner se podía eliminar. Se descubrió en
+ * producción, con el dueño delante, aprobando el borrado de Prodeseg Test.
+ *
+ * Regla: ninguna tabla puede referenciar `organizations` con `restrict`, salvo que el purge borre sus filas antes.
+ */
+const BLOCKING_FK_ALLOWED = {
+    // Ninguna hoy. Una tabla aquí necesita que el purge la borre ANTES de tocar organizations, y el motivo escrito.
+};
+
+test("ninguna llave hacia organizations bloquea el borrado del negocio", () => {
+    const { sql: purgeSql } = readPurgeMigration();
+    // La última declaración manda: una migración posterior puede haber cambiado la regla de borrado.
+    const ruleByTable = new Map();
+    // La tabla que declara la llave es la del `create table` o `alter table` más cercano HACIA ATRÁS: la
+    // referencia puede venir pegada a la columna (`organization_id uuid references organizations(id) ...`),
+    // que es justamente como estaba declarada partner_referrals, o en un `alter table ... add constraint`.
+    const owner = (sql, index) => {
+        const statements = [...sql.slice(0, index)
+            .matchAll(/(?:create\s+table(?:\s+if\s+not\s+exists)?|alter\s+table(?:\s+only)?)\s+(?:public\.)?"?(\w+)"?/gi)];
+        return statements.at(-1)?.[1] ?? null;
+    };
+    for (const file of readdirSync(migrationsDir).filter((name) => name.endsWith(".sql")).sort()) {
+        const sql = readFileSync(path.join(migrationsDir, file), "utf8");
+        const pattern = /references\s+(?:public\.)?organizations\s*\(\s*id\s*\)(\s+on\s+delete\s+(cascade|set\s+null|set\s+default|restrict|no\s+action))?/gi;
+        for (const match of sql.matchAll(pattern)) {
+            const table = owner(sql, match.index);
+            if (!table || table === "organizations") continue;
+            ruleByTable.set(table, { rule: (match[2] ?? "no action").replace(/\s+/g, " ").toLowerCase(), file });
+        }
+    }
+
+    const blocking = [...ruleByTable.entries()]
+        .filter(([table, { rule }]) => rule === "restrict" && !(table in BLOCKING_FK_ALLOWED)
+            && !new RegExp(`delete\\s+from\\s+public\\.${table}\\b`, "i").test(purgeSql));
+
+    assert.deepEqual(
+        blocking.map(([table, { file }]) => `${table} (${file})`),
+        [],
+        "Estas llaves hacia organizations son `on delete restrict` y el purge no borra sus filas, así que "
+        + "eliminar un negocio con datos ahí falla con un error de clave foránea y no se puede borrar:\n"
+        + `${blocking.map(([table]) => `  - public.${table}`).join("\n")}\n`
+        + "Cámbialas a `on delete set null` (y congela lo que haga falta), haz que el purge las borre antes, "
+        + "o decláralas en BLOCKING_FK_ALLOWED con su motivo.",
     );
 });
 
