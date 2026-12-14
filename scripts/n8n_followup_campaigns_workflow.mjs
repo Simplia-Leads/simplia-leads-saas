@@ -1,6 +1,6 @@
 /**
- * Define el workflow n8n "Follow-up Campaigns" (módulo Campañas → seguimiento
- * automático) y lo crea o actualiza por la API pública.
+ * Define el workflow n8n "Follow-up Campaigns SaaS" (módulo Campañas → seguimiento
+ * automático) y lo actualiza por la API pública, buscándolo por su ID.
  *
  * Por qué el workflow se genera desde el repo y no se dibuja a mano: los
  * workflows viven fuera del control de versiones y una edición manual ya rompió
@@ -22,13 +22,24 @@
  *   node scripts/n8n_followup_campaigns_workflow.mjs --env=pruebas --apply
  *   node scripts/n8n_followup_campaigns_workflow.mjs --env=produccion --confirmar-produccion --apply
  *
- * Se crea SIEMPRE desactivado: activarlo es una decisión aparte y manual.
+ * NUNCA crea un flujo: si el id no existe, se detiene. Activarlo o desactivarlo es una decisión aparte
+ * y manual, y este generador respeta el estado que tenga.
  */
 
 import { resolveScriptEnvironment } from "./lib/environment.mjs";
-import { loadVariant, productionLeftovers, toEnvironment } from "./n8n/environment-variant.mjs";
+import { environmentWorkflowId, loadVariant, productionLeftovers, toEnvironment } from "./n8n/environment-variant.mjs";
 
-export const WORKFLOW_NAME = "Follow-up Campaigns";
+/**
+ * El nombre vivo del flujo, que tiene que ser el mismo de `n8n/workflows/campanas.json`
+ * (lo comprueba `tests/features/campaignsWorkflowName.test.mjs`).
+ *
+ * TRAMPA, 2026-12-14: el flujo se renombró a mano en n8n el 2026-09-29 («Follow-up Campaigns» →
+ * «Follow-up Campaigns SaaS», commit fad9b479) y esta constante se quedó con el nombre viejo. Como el
+ * despliegue buscaba el flujo POR NOMBRE, no lo encontraba y creaba otro al lado: pasó en pruebas el
+ * 2026-12-14, y en producción habría dejado el flujo real intacto con la lógica vieja más un duplicado
+ * silencioso. Ahora se busca POR ID (`environmentWorkflowId`), que no depende del nombre.
+ */
+export const WORKFLOW_NAME = "Follow-up Campaigns SaaS";
 
 /** Credencial Postgres compartida por los dos workflows del bot: mismo proyecto Supabase. */
 const POSTGRES_CREDENTIAL = { id: "0bbeSrwCut57D5Gb", name: "Simplia Leads SaaS Production" };
@@ -491,25 +502,34 @@ const main = async () => {
     }
     const api = makeApi(environment);
 
-    const { data: existing } = await api("/workflows?limit=250");
-    const match = existing.find((item) => item.name === workflow.name);
-
-    if (match) {
-        // Respaldo antes de pisar nada, misma regla que N8N_WORKFLOW.md §0.
-        const before = await api(`/workflows/${match.id}`);
-        const { writeFileSync, mkdirSync } = await import("node:fs");
-        mkdirSync("scripts/.n8n_backups", { recursive: true });
-        const prefix = environment.isProduction ? "" : `${environment.name}_`;
-        const backup = `scripts/.n8n_backups/${workflow.name.replace(/\s+/g, "_")}_${prefix}${Date.now()}.json`;
-        writeFileSync(backup, JSON.stringify(before, null, 2));
-        console.log(`Respaldo en ${backup} (${before.nodes.length} nodos, active=${before.active}).`);
-
-        await api(`/workflows/${match.id}`, { method: "PUT", body: JSON.stringify(workflow) });
-        console.log(`Actualizado ${match.id}.`);
-    } else {
-        const created = await api("/workflows", { method: "POST", body: JSON.stringify(workflow) });
-        console.log(`Creado ${created.id} (desactivado, como debe ser).`);
+    // Por ID, nunca por nombre: ver la trampa de WORKFLOW_NAME. En producción el id sale de
+    // n8n/workflows/campanas.json; en pruebas, de n8n/environments/pruebas.json.
+    const workflowId = environmentWorkflowId(variant, "campanas");
+    const match = await api(`/workflows/${workflowId}`).catch((error) => {
+        if (!/-> 404/.test(error.message)) throw error;
+        throw new Error(
+            `El flujo ${workflowId} no existe en ${environment.label}. Este generador nunca crea uno nuevo: `
+            + `en pruebas se crea con node scripts/n8n/environment-variant.mjs --env=pruebas --crear, que anota su id; `
+            + `en producción revisa el id de n8n/workflows/campanas.json.`,
+        );
+    });
+    if (match.name !== workflow.name) {
+        throw new Error(
+            `El flujo ${workflowId} de ${environment.label} se llama "${match.name}" y el generador escribiría `
+            + `"${workflow.name}". Alguien lo renombró: actualiza WORKFLOW_NAME y n8n/workflows/campanas.json juntos.`,
+        );
     }
+
+    // Respaldo antes de pisar nada, misma regla que N8N_WORKFLOW.md §0.
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync("scripts/.n8n_backups", { recursive: true });
+    const prefix = environment.isProduction ? "" : `${environment.name}_`;
+    const backup = `scripts/.n8n_backups/${workflow.name.replace(/\s+/g, "_")}_${prefix}${Date.now()}.json`;
+    writeFileSync(backup, JSON.stringify(match, null, 2));
+    console.log(`Respaldo en ${backup} (${match.nodes.length} nodos, active=${match.active}).`);
+
+    await api(`/workflows/${workflowId}`, { method: "PUT", body: JSON.stringify(workflow) });
+    console.log(`Actualizado ${workflowId}.`);
 };
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("n8n_followup_campaigns_workflow.mjs")) {
