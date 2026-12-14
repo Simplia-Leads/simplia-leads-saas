@@ -8,9 +8,11 @@
 | Arnés | `scripts/qa/widget-multi-business-suite.mjs --business=prodtest --env=pruebas --confirm-cost --bandeja-temporal --limpiar --max-turns=35 --only=S02,S03,S04,S05,S06,S08,S10` |
 | Qué se probaba | La **etiqueta única** (fase 1 del anexo del plan del gran cambio), desplegada en pruebas el 2026-12-13 |
 | Aprobación | Plantilla de costo presentada y «aprobado» del dueño para esta corrida |
-| Evidencia cruda | [`evidencia_etiqueta_unica_pruebas_2026-12-14/qa-prodtest.json`](evidencia_etiqueta_unica_pruebas_2026-12-14/qa-prodtest.json) |
+| Evidencia cruda | corrida 1: [`qa-prodtest.json`](evidencia_etiqueta_unica_pruebas_2026-12-14/qa-prodtest.json) · corrida 2: [`qa-prodtest-corrida2.json`](evidencia_etiqueta_unica_pruebas_2026-12-14/qa-prodtest-corrida2.json) (correo y celular de prueba enmascarados: el repositorio es público) |
 
-## 1. Resultado
+> Este documento cubre **tres corridas del mismo día**: la primera (§1-§3), que pasó la etiqueta única pero la pagó la clave del negocio; la segunda (§4), cortada en el primer turno al descubrir que la marca no llegaba al webhook; y la tercera (§5), la buena.
+
+## 1. Resultado de la corrida 1
 
 **Pasó: cada conversación terminó con una sola etiqueta.** 7 escenarios, 30 turnos, salida 0, sin ninguna bandera de fallo y sin citas creadas.
 
@@ -63,8 +65,73 @@ if (!suite.silentTest && !PREFLIGHT) return { headers, contactId: null };
 - segundo parche de n8n, `scripts/n8n_qa_openai_key_toda_qa_2026-12-14.mjs`;
 - regresión en `tests/features/qaOpenAiKey.test.mjs`: falla si el arnés vuelve a marcar solo las suites silenciosas.
 
-## 3. Lo que esta corrida no cubrió
+## 3. Lo que la corrida 1 no cubrió
 
 - **S01 y S09**, los dos escenarios con visitante simulado. Con el arreglo de arriba ya no necesitan una variable de entorno: pagan la clave de QA del negocio.
 - **Citas:** ninguna reserva llegó a guardarse, así que `scheduled_appointments` no se ejercitó. Hace falta una corrida con un escenario que agende, comprobando la fila (no basta con que el asistente diga «registrada»).
 - **El objetivo `citas`:** Prodeseg Test es de reuniones. La etiqueta única en el flujo de citas sigue probada solo por el simulador.
+
+## 4. Corrida 2: el primer mensaje de cada conversación lo pagaba el negocio
+
+Con el arreglo de §2 ya desplegado, la corrida se **cortó sola en el turno 1** con el flag
+`MARCA NO LLEGÓ AL WEBHOOK (null)`, que es justo lo que el guardián nuevo debía hacer.
+
+**La causa, leída en la fila real de `bot_event_deliveries`** (conversación 125):
+
+| Ruta en el payload | Valor |
+|---|---|
+| `conversation.meta.sender.custom_attributes` | `{"simplia_prueba":"qa"}` |
+| `sender.custom_attributes` | `{"simplia_prueba":"qa"}` |
+| `conversation.messages[0].sender.custom_attributes` | **null** |
+
+La expresión del webhook leía **solo la tercera**, que en el PRIMER webhook de una conversación
+nueva viene vacía. Comprobado de forma directa: con la expresión vieja, el primer mensaje
+devolvía `['tok','7','']` y el segundo `['tok','7','qa']`; con la nueva, el primero ya devuelve
+`['tok','7','qa']`.
+
+**Alcance real del defecto:** no era solo de la marca `qa`. **El primer turno de cada
+conversación lo pagaba la clave del negocio, también con `silenciosa`** — es decir, desde que
+existe el enrutado por marca. Arreglado con el tercer parche,
+`scripts/n8n_qa_openai_key_marca_contacto_2026-12-14.mjs`, que lee las tres rutas con respaldo en
+cascada. El guardián del arnés ahora mira esas mismas tres rutas sobre la **primera** entrega de
+la conversación, no sobre cualquiera.
+
+## 5. Corrida 3: pasó
+
+| Campo | Valor |
+|---|---|
+| Arnés | `--business=prodtest --env=pruebas --confirm-cost --bandeja-temporal --limpiar --max-turns=45` (los 9 escenarios, sin `--only`) |
+| Resultado | salida 0, 45 turnos consumidos, «Limpieza: 9 contactos, bandeja 7» |
+
+| Escenario | Qué hace | Etiqueta final | Notas |
+|---|---|---|---|
+| S01 | Bienvenida, nombre, pregunta, reserva | `gestion_humana` | el árbol deriva; ver abajo |
+| S02 | Pregunta concreta primero | `interesado` | |
+| S03 | Pide una persona y sigue respondiendo | `tiene_dudas` | |
+| S04 | Respuestas sin sentido | `solicita_informacion` | |
+| S05 | Fuera de tema | `solicita_informacion` | |
+| S06 | Primer mensaje con todo, luego el nombre | `solicita_informacion` | |
+| S08 | Deriva por respuestas sin sentido y una opción lo retoma | `solicita_informacion` | |
+| S09 | Cambia de vehicular a médico durante los datos | `interesado` | cortado por `MAX_TURNS` |
+| S10 | Preguntar por otro producto no cambia la ruta | — | **no corrió**: se agotaron los 45 turnos |
+
+**Lo que queda probado:**
+
+1. **La clave de QA paga toda la corrida.** Ninguno de los 8 escenarios que corrieron levantó
+   `MARCA NO LLEGÓ AL WEBHOOK`. Como ese guardián mira la primera entrega de cada conversación,
+   un solo turno cobrado al negocio habría cortado la corrida, igual que en §4.
+2. **Una sola etiqueta, en los 8.** Nunca dos juntas, y el reparto por motivo es el diseñado:
+   `tiene_dudas` cuando el cliente pide una persona (S03) y `gestion_humana` cuando la que deriva
+   es una opción del árbol (S01, `handoffReason: configured_option`).
+3. **Las derivaciones siguen saliendo** en un negocio de prueba, que es lo correcto: `qa` cobra la
+   clave de QA sin silenciar nada.
+
+**Hallazgo menor, no es regresión:** S01 repitió el mismo mensaje cuatro veces al final. Es el
+`booking_unreachable` ya documentado — el estado trae `reopenCount: 2`, el tope de `resolveReentry`,
+y en el árbol de Prodeseg Test la opción «Quiero asesoría» pasa al equipo, así que por esa rama no
+hay agenda que alcanzar. El asistente no puede reabrir y responde siempre lo mismo. Existía antes
+de este cambio; queda anotado para revisarlo con una conversación propia.
+
+**Lo que sigue sin cubrirse:** `scheduled_appointments` (ninguna reserva llegó a guardarse en las
+tres corridas), S10, y el objetivo `citas`. Para S10 y una reserva hace falta subir `--max-turns`
+en la siguiente corrida, con su aprobación de costo.
