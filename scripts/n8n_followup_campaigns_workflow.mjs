@@ -33,10 +33,10 @@ import { environmentWorkflowId, loadVariant, productionLeftovers, toEnvironment 
  * El nombre vivo del flujo, que tiene que ser el mismo de `n8n/workflows/campanas.json`
  * (lo comprueba `tests/features/campaignsWorkflowName.test.mjs`).
  *
- * TRAMPA, 2026-12-14: el flujo se renombró a mano en n8n el 2026-09-29 («Follow-up Campaigns» →
+ * TRAMPA, 2026-12-13: el flujo se renombró a mano en n8n el 2026-09-29 («Follow-up Campaigns» →
  * «Follow-up Campaigns SaaS», commit fad9b479) y esta constante se quedó con el nombre viejo. Como el
  * despliegue buscaba el flujo POR NOMBRE, no lo encontraba y creaba otro al lado: pasó en pruebas el
- * 2026-12-14, y en producción habría dejado el flujo real intacto con la lógica vieja más un duplicado
+ * 2026-12-13, y en producción habría dejado el flujo real intacto con la lógica vieja más un duplicado
  * silencioso. Ahora se busca POR ID (`environmentWorkflowId`), que no depende del nombre.
  */
 export const WORKFLOW_NAME = "Follow-up Campaigns SaaS";

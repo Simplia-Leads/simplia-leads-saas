@@ -99,7 +99,7 @@ da la FILA en base de datos**, no lo bonito que suene la respuesta.
 
 ## Cómo se corre
 
-Desde el 2026-12-14 el arnés resuelve su entorno (`scripts/lib/environment.mjs`): las llaves salen de
+Desde el 2026-12-13 el arnés resuelve su entorno (`scripts/lib/environment.mjs`): las llaves salen de
 `.env.qa` en producción y de `.env.pruebas.local` en pruebas, y ya no hace falta exportarlas a mano.
 Una corrida real exige `--env`; `--plan` no.
 
@@ -344,7 +344,7 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
 
 **Antes de gastar en esto, corre `npm run test:conversation`:** prueba gratis el código contra los árboles de todos los negocios ([contrato](./CONTRATO_CONVERSACIONAL.md)). Lo que no ve es lo que redacta el modelo, y para eso sirve este arnés. La suite `prodeseg` corre sobre un cliente real y solo incluye lo que no deja efectos: nadie responde la Pregunta 4.
 
-**Entorno (desde el 2026-12-14).** Los dos arneses pasan por `scripts/lib/environment.mjs`, así que **una corrida real exige `--env=pruebas` o `--env=produccion`**, y producción además `--confirmar-produccion` y la rama `main` sin cambios sin confirmar (`ENTORNO_DE_PRUEBAS.md` §14). Vale también para `--solo-preflight`, que crea y borra la bandeja temporal y un contacto. **`--plan` sigue sin pedir nada**, porque no toca la red: es lo único permitido antes de una aprobación.
+**Entorno (desde el 2026-12-13).** Los dos arneses pasan por `scripts/lib/environment.mjs`, así que **una corrida real exige `--env=pruebas` o `--env=produccion`**, y producción además `--confirmar-produccion` y la rama `main` sin cambios sin confirmar (`ENTORNO_DE_PRUEBAS.md` §14). Vale también para `--solo-preflight`, que crea y borra la bandeja temporal y un contacto. **`--plan` sigue sin pedir nada**, porque no toca la red: es lo único permitido antes de una aprobación.
 
 ```sh
 # Pruebas (negocios Prodeseg Test, Test 100, Test 4 y testpayhone; llaves de .env.pruebas.local)
