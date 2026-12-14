@@ -12,18 +12,49 @@
  * BOT_SAVE_MEMORY la guarda) en vez de dormir un rato fijo, así el test no
  * depende de lo que tarde OpenAI.
  *
- * Requiere SUPABASE_SERVICE_ROLE en el entorno.
+ * ENTORNO (docs/operacion/ENTORNO_DE_PRUEBAS.md §14)
+ * Una corrida escribe de verdad —mensajes en Chatwoot, filas, y dinero de la
+ * clave de OpenAI del negocio—, así que exige `--env=pruebas|produccion`, y
+ * producción además `--confirmar-produccion` y la rama `main`. La URL de
+ * Supabase y la llave de servicio salen del entorno; la cuenta de Chatwoot, su
+ * dirección y su token se siguen resolviendo en caliente desde ahí, así que no
+ * hay nada más que cambiar entre entornos.
  */
-const SUPABASE_URL = "https://imfgvtcqisknzuyzhsur.supabase.co";
-const SR = process.env.SUPABASE_SERVICE_ROLE;
-if (!SR) { console.error("Falta SUPABASE_SERVICE_ROLE."); process.exit(2); }
-const H = { apikey: SR, Authorization: `Bearer ${SR}`, "Content-Type": "application/json" };
+import { resolveScriptEnvironment, supabaseKeyHeaders } from "../lib/environment.mjs";
+import { loadVariant } from "../n8n/environment-variant.mjs";
+
+/**
+ * PEREZOSO A PROPÓSITO: importar este módulo no puede exigir `--env`.
+ *
+ * `run-bot-suite.mjs` lo importa al cargarse, antes de mirar `--plan`, y `--plan` es lo único permitido
+ * antes de una aprobación de costo: si el entorno se resolviera aquí arriba, `--plan` moriría pidiendo
+ * un `--env` que no necesita, porque no toca la red.
+ */
+let resolved = null;
+export const environment = () => (resolved ??= resolveScriptEnvironment({ writes: true }));
+const supabaseUrl = () => environment().requireSupabaseUrl().replace(/\/+$/, "");
+const H = () => ({ ...supabaseKeyHeaders(environment().serviceRoleKey()), "Content-Type": "application/json" });
 
 /** Negocio -> su proyecto BRE. La cuenta y el token se resuelven en caliente. */
-/** Webhooks de n8n, uno por objetivo (N8N_WORKFLOW.md). */
-const WEBHOOKS = {
-    appointments: "https://n8n-padre.simpliaconsulting.com/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
-    meetings: "https://n8n-padre.simpliaconsulting.com/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
+/**
+ * Webhooks de n8n, uno por objetivo (N8N_WORKFLOW.md).
+ *
+ * La ruta es lo único que cambia entre entornos (el n8n es el mismo servidor):
+ * sale del mapa `webhookPaths` de n8n/environments/<entorno>.json, que es la
+ * misma fuente que usa la variante de los flujos. Nunca se escriben aquí.
+ */
+const PRODUCTION_WEBHOOK_PATHS = {
+    appointments: "a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
+    meetings: "d0a94982-0199-4cf8-9a10-fc517a470caa",
+};
+const webhookUrl = (objetivo) => {
+    const production = PRODUCTION_WEBHOOK_PATHS[objetivo];
+    if (!production) throw new Error(`Objetivo desconocido: ${objetivo}`);
+    const variant = loadVariant(ENVIRONMENT);
+    const pair = variant.pairs?.find((item) => item.what === "ruta de webhook" && item.from === production);
+    const path = ENVIRONMENT.isProduction ? production : pair?.to;
+    if (!path) throw new Error(`Falta la ruta de webhook de ${objetivo} en ${ENVIRONMENT.label}: anótala en el mapa del entorno.`);
+    return `${ENVIRONMENT.n8nBaseUrl}/webhook/${path}`;
 };
 
 /**
@@ -114,13 +145,13 @@ export const conReintentos = async (descripcion, hacer, intentos = 6) => {
 export const rest = async (ruta, init = {}, intentos = 6) => {
     const r = await conReintentos(
         ruta,
-        () => fetch(`${SUPABASE_URL}${ruta}`, { ...init, headers: { ...H, ...(init.headers || {}) } }),
+        () => fetch(`${supabaseUrl()}${ruta}`, { ...init, headers: { ...H(), ...(init.headers || {}) } }),
         intentos,
     );
     return r.json();
 };
 
-export { SUPABASE_URL, H as CABECERAS_SUPABASE };
+export { supabaseUrl, H as cabecerasSupabase };
 
 export const resolverNegocio = async (clave) => {
     const cfg = NEGOCIOS[clave];
@@ -173,8 +204,8 @@ export const abrirConversacion = async (n, { conversationId, resetear = false } 
         id = lista[0].id;
     }
     const sessionId = `${n.proyecto}::${id}`;
-    await fetch(`${SUPABASE_URL}/rest/v1/n8n_chat_histories?session_id=eq.${encodeURIComponent(sessionId)}`, {
-        method: "DELETE", headers: H,
+    await fetch(`${supabaseUrl()}/rest/v1/n8n_chat_histories?session_id=eq.${encodeURIComponent(sessionId)}`, {
+        method: "DELETE", headers: H(),
     });
     const detalle = await cw(n, `/conversations/${id}`);
     const contactId = detalle.meta?.sender?.id ?? detalle.contact?.id ?? null;
@@ -274,7 +305,7 @@ export const turno = async (n, conv, texto, { timeoutMs = 120000 } = {}) => {
         sender: { custom_attributes: { agente: false }, phone_number: null },
     };
 
-    await conReintentos(`webhook n8n (${n.objetivo})`, () => fetch(WEBHOOKS[n.objetivo], {
+    await conReintentos(`webhook n8n (${n.objetivo})`, () => fetch(webhookUrl(n.objetivo), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

@@ -99,12 +99,14 @@ da la FILA en base de datos**, no lo bonito que suene la respuesta.
 
 ## Cómo se corre
 
-```sh
-set -a && . ./.env.qa && set +a          # SUPABASE_SERVICE_ROLE, N8N_API_KEY, QA_BUSINESS_PASSWORD
+Desde el 2026-12-14 el arnés resuelve su entorno (`scripts/lib/environment.mjs`): las llaves salen de
+`.env.qa` en producción y de `.env.pruebas.local` en pruebas, y ya no hace falta exportarlas a mano.
+Una corrida real exige `--env`; `--plan` no.
 
-node scripts/qa/run-bot-suite.mjs --plan             # los 30 casos, sin gastar turnos (imprime el costo estimado)
-node scripts/qa/run-bot-suite.mjs --solo-preflight   # 8 comprobaciones, cero turnos
-node scripts/qa/run-bot-suite.mjs --limpiar          # borra las citas de prueba
+```sh
+node scripts/qa/run-bot-suite.mjs --plan                          # los 30 casos, sin gastar turnos (imprime el costo estimado)
+node scripts/qa/run-bot-suite.mjs --env=pruebas --solo-preflight  # 8 comprobaciones, cero turnos
+node scripts/qa/run-bot-suite.mjs --env=pruebas --limpiar         # borra las citas de prueba
 
 # Cualquier corrida REAL (gasta turnos = gasta OpenAI del negocio) exige el
 # candado --confirm-cost, y --confirm-cost-high además si el estimado > $1 USD.
@@ -341,6 +343,19 @@ tiene caso, no está probado — por eso está aquí y no en un chat.
 `scripts/qa/widget-multi-business-suite.mjs` (+ `widget-multi-business-scenarios.mjs`) es un segundo arnés, **independiente de la batería de arriba**: cada turno es un mensaje real de un visitante por la API pública del widget de Chatwoot, así que recorre el webhook firmado, n8n y el motor tal como lo haría un cliente. Los escenarios abiertos usan un visitante simulado (`gpt-4.1-mini`) y la evidencia sale de `qualification_requests`, `scheduled_appointments` y las etiquetas. Resultados y lecciones: [`REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md`](./REPORTE_QA_WIDGET_MULTINEGOCIO_2026-10-28.md).
 
 **Antes de gastar en esto, corre `npm run test:conversation`:** prueba gratis el código contra los árboles de todos los negocios ([contrato](./CONTRATO_CONVERSACIONAL.md)). Lo que no ve es lo que redacta el modelo, y para eso sirve este arnés. La suite `prodeseg` corre sobre un cliente real y solo incluye lo que no deja efectos: nadie responde la Pregunta 4.
+
+**Entorno (desde el 2026-12-14).** Los dos arneses pasan por `scripts/lib/environment.mjs`, así que **una corrida real exige `--env=pruebas` o `--env=produccion`**, y producción además `--confirmar-produccion` y la rama `main` sin cambios sin confirmar (`ENTORNO_DE_PRUEBAS.md` §14). Vale también para `--solo-preflight`, que crea y borra la bandeja temporal y un contacto. **`--plan` sigue sin pedir nada**, porque no toca la red: es lo único permitido antes de una aprobación.
+
+```sh
+# Pruebas (negocios Prodeseg Test, Test 100, Test 4 y testpayhone; llaves de .env.pruebas.local)
+node scripts/qa/widget-multi-business-suite.mjs --business=prodtest --env=pruebas --solo-preflight --bandeja-temporal --limpiar
+node scripts/qa/widget-multi-business-suite.mjs --business=prodtest --env=pruebas --bandeja-temporal --limpiar --confirm-cost
+
+# Producción (Test 3, Prodeseg, Metrovalores y las dos demos; llaves de .env.qa)
+node scripts/qa/widget-multi-business-suite.mjs --business=test3 --env=produccion --confirmar-produccion --confirm-cost
+```
+
+De dónde sale cada cosa: la URL de Supabase y la llave de servicio, del entorno; el token de la Management API, de `.env.pruebas.local` en pruebas y de `MGMT_TOKEN` en producción; la cuenta de Chatwoot, su dirección y su token se siguen resolviendo en caliente desde esa misma base, así que un negocio pedido en el entorno equivocado se detiene con «ese negocio no vive en este entorno» en vez de dar un 401 sin explicación.
 
 Reglas que costó aprender:
 - **Tras detener una corrida, comprueba que no quede un `node` vivo.** Detener el proceso en segundo plano no detuvo a su hijo, que siguió escribiendo a un cliente real (2026-11-04).
