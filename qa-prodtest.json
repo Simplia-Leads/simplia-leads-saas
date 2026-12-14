@@ -1,0 +1,47 @@
+[
+  {
+    "id": "S01",
+    "name": "Bienvenida, nombre, pregunta, reserva",
+    "expect": "Flujo con árbol intacto.",
+    "nodeKey": null,
+    "path": [],
+    "conversationId": 125,
+    "contactId": 149,
+    "labels": [
+      "bienvenida"
+    ],
+    "flags": [
+      "MARCA NO LLEGÓ AL WEBHOOK (null): paga el negocio"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.\nLe ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?",
+        "firstReplyMs": 46850
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "active",
+          "state": null,
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "LIMPIEZA",
+    "contacts": [
+      149
+    ],
+    "inbox": 6,
+    "errors": []
+  }
+]

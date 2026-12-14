@@ -273,9 +273,14 @@ const runScenario = async (scenario) => {
     if (transcript.length === 2) {
       // 1) En el WEBHOOK: es de ahí de donde `Resolve Business` decide qué clave paga. Sin esto, todos los turnos
       //    siguientes los pagaría la clave del negocio.
-      const [delivery] = await sql(`select payload->'conversation'->'messages'->0->'sender'->'custom_attributes'->>'${SILENT_ATTRIBUTE}' marca
+      // Las tres rutas, en el mismo orden que la expresión de n8n: en el PRIMER webhook de una conversación
+      // nueva, `messages[0].sender` viene null y solo el contacto de la conversación trae la marca.
+      const [delivery] = await sql(`select coalesce(
+          payload->'conversation'->'meta'->'sender'->'custom_attributes'->>'${SILENT_ATTRIBUTE}',
+          payload->'sender'->'custom_attributes'->>'${SILENT_ATTRIBUTE}',
+          payload->'conversation'->'messages'->0->'sender'->'custom_attributes'->>'${SILENT_ATTRIBUTE}') marca
         from public.bot_event_deliveries where organization_id='${orgId}' and chatwoot_conversation_id=${Number(conversationId)}
-        order by created_at desc limit 1`);
+        order by created_at limit 1`);
       if (delivery?.marca !== MARK_VALUE) {
         flags.push(`MARCA NO LLEGÓ AL WEBHOOK (${delivery ? JSON.stringify(delivery.marca ?? null) : 'sin entrega registrada'}): paga el negocio`);
         stopAll = true;
