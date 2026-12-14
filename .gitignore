@@ -126,4 +126,6 @@ scripts/onboarding-demo/out/
 
 # Informes del arnes de QA: se escriben en la raiz y no son del repositorio.
 # La evidencia que vale va fechada en docs/qa/evidencia_*/.
-qa-*.json
+# Informes del arnés del widget, que escribe en la RAÍZ. Anclado ahí a propósito:
+# sin la barra inicial también tapaba la evidencia guardada en docs/qa/evidencia_*/.
+/qa-*.json

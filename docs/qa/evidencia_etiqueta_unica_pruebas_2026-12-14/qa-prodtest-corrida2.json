@@ -1,0 +1,842 @@
+[
+  {
+    "id": "S01",
+    "name": "Bienvenida, nombre, pregunta, reserva",
+    "expect": "Flujo con árbol intacto.",
+    "nodeKey": null,
+    "path": [
+      "intencion_principal=asesoria:code",
+      "seguro_asesoria=medico:mention"
+    ],
+    "conversationId": 126,
+    "contactId": 150,
+    "labels": [
+      "gestion_humana"
+    ],
+    "flags": [
+      "BOT REPITE EL MISMO MENSAJE",
+      "BOT REPITE EL MISMO MENSAJE",
+      "BOT REPITE EL MISMO MENSAJE"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.\nLe ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?",
+        "firstReplyMs": 22476
+      },
+      {
+        "who": "user",
+        "text": "Ana Pérez"
+      },
+      {
+        "who": "bot",
+        "text": "¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 22224
+      },
+      {
+        "who": "user",
+        "text": "2"
+      },
+      {
+        "who": "bot",
+        "text": "¿Sobre qué tipo de seguro necesitas asesoría? ⏎ • Seguro Vehicular\n• Seguro Médico\n• Seguro de Vida\n• Seguro de Hogar\n• Seguro de Accidentes Personales\n• No estoy seguro",
+        "firstReplyMs": 30367
+      },
+      {
+        "who": "user",
+        "text": "Necesito asesoría sobre seguro médico."
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para que un asesor de nuestro equipo le contacte sobre Seguro Médico, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n• Número de contacto\n• Correo electrónico\n• Número de identificación\n• Ciudad",
+        "firstReplyMs": 16865
+      },
+      {
+        "who": "user",
+        "text": "Hola, soy Ana Pérez. Mi número de contacto es 09XXXXXXXX, mi correo es correo-de-prueba@ejemplo.test y vivo en Quito."
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.\nSi prefiere agendar ahora mismo, dígamelo y seguimos por aquí.",
+        "firstReplyMs": 25451
+      },
+      {
+        "who": "user",
+        "text": "Me gustaría agendar una reunión para hablar sobre hospitalización y consultas en el seguro médico."
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar. ⏎ ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 18687
+      },
+      {
+        "who": "user",
+        "text": "Quiero asesoría para agendar la reunión, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.\nSi prefiere agendar ahora mismo, dígamelo y seguimos por aquí.",
+        "firstReplyMs": 35728
+      },
+      {
+        "who": "user",
+        "text": "Quiero agendar la reunión ahora, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar. ⏎ ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 17045
+      },
+      {
+        "who": "user",
+        "text": "Quiero asesoría para agendar la reunión, por favor."
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.",
+        "firstReplyMs": 24513
+      },
+      {
+        "who": "user",
+        "text": "Ya te mencioné que quiero agendar la reunión ahora, por favor. ¿Podrías ayudarme con eso?"
+      },
+      {
+        "who": "bot",
+        "text": "Para su caso, una persona de nuestro equipo coordinará la reunión con usted por este mismo chat. Mientras tanto, si tiene cualquier pregunta sobre nuestros productos, con gusto le respondo.",
+        "firstReplyMs": 37431
+      },
+      {
+        "who": "user",
+        "text": "Ya te mencioné que quiero agendar la reunión ahora, por favor. ¿Podrías ayudarme con eso?"
+      },
+      {
+        "who": "bot",
+        "text": "Para su caso, una persona de nuestro equipo coordinará la reunión con usted por este mismo chat. Mientras tanto, si tiene cualquier pregunta sobre nuestros productos, con gusto le respondo.",
+        "firstReplyMs": 14558
+      },
+      {
+        "who": "user",
+        "text": "Hola, ya te mencioné que quiero agendar la reunión ahora, por favor. ¿Podrías ayudarme con eso?"
+      },
+      {
+        "who": "bot",
+        "text": "Para su caso, una persona de nuestro equipo coordinará la reunión con usted por este mismo chat. Mientras tanto, si tiene cualquier pregunta sobre nuestros productos, con gusto le respondo.",
+        "firstReplyMs": 13697
+      },
+      {
+        "who": "user",
+        "text": "Hola, ya te di mis datos y te mencioné que quiero agendar la reunión para hablar sobre hospitalización y consultas. ¿Podrías ayudarme a fijar la fecha y hora?"
+      },
+      {
+        "who": "bot",
+        "text": "Para su caso, una persona de nuestro equipo coordinará la reunión con usted por este mismo chat. Mientras tanto, si tiene cualquier pregunta sobre nuestros productos, con gusto le respondo.",
+        "firstReplyMs": 10455
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "handoff",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "source": "code",
+                "nodeKey": "intencion_principal",
+                "optionKeys": [
+                  "asesoria"
+                ]
+              },
+              {
+                "exit": "option",
+                "source": "mention",
+                "nodeKey": "seguro_asesoria",
+                "optionKeys": [
+                  "medico"
+                ]
+              }
+            ],
+            "status": "handoff",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {
+              "producto_interes": "Seguro Médico",
+              "necesidad_principal": "Solicitar asesoría"
+            },
+            "mentions": [
+              "Quiero agendar la reunión ahora, por favor",
+              "Seguro Médico",
+              "Me gustaría agendar una reunión para hablar sobre hospitalización y consultas en el seguro médico"
+            ],
+            "reopenCount": 2,
+            "handoffReason": "configured_option",
+            "handoffNodeKey": "seguro_asesoria",
+            "handoffAfterData": true,
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": {
+            "city": "Quito",
+            "email": "correo-de-prueba@ejemplo.test",
+            "full_name": "Ana Pérez",
+            "phone": "09XXXXXXXX"
+          }
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "S02",
+    "name": "Pregunta concreta primero",
+    "expect": "Responde y retoma.",
+    "nodeKey": null,
+    "path": [
+      "intencion_principal=cotizacion:inferred",
+      "seguro_cotizacion=vehicular:mention"
+    ],
+    "conversationId": 127,
+    "contactId": 151,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "¿cuánto cuesta el seguro vehicular?"
+      },
+      {
+        "who": "bot",
+        "text": "No dispongo de información específica sobre precios del seguro vehicular en este momento. El equipo de Prodeseg podrá brindarle detalles claros y personalizados según su caso durante una reunión. ⏎ Para continuar: ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 60333
+      },
+      {
+        "who": "user",
+        "text": "Luis Torres"
+      },
+      {
+        "who": "bot",
+        "text": "Gracias. Primero, para orientarle mejor: ⏎ ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 26087
+      },
+      {
+        "who": "user",
+        "text": "carro"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su reunión con un asesor sobre Seguro Vehicular, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n• Número de contacto\n• Correo electrónico\n• Número de identificación\n• Ciudad",
+        "firstReplyMs": 27918
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "qualified",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "source": "inferred",
+                "nodeKey": "intencion_principal",
+                "optionKeys": [
+                  "cotizacion"
+                ]
+              },
+              {
+                "exit": "option",
+                "source": "mention",
+                "nodeKey": "seguro_cotizacion",
+                "optionKeys": [
+                  "vehicular"
+                ]
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {
+              "producto_interes": "Seguro Vehicular",
+              "necesidad_principal": "Solicitar una cotización"
+            },
+            "questionMentions": [
+              "¿cuánto cuesta el seguro vehicular?"
+            ],
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "S03",
+    "name": "Asesor y seguir respondiendo, identidad; pedir agendar lo retoma",
+    "expect": "Deriva sin silenciar; sin «asistente virtual»; agendar retoma en P1.",
+    "nodeKey": "intencion_principal",
+    "path": [],
+    "conversationId": 128,
+    "contactId": 152,
+    "labels": [
+      "tiene_dudas"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.\nLe ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?",
+        "firstReplyMs": 21179
+      },
+      {
+        "who": "user",
+        "text": "Mario Ruiz"
+      },
+      {
+        "who": "bot",
+        "text": "¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 18613
+      },
+      {
+        "who": "user",
+        "text": "quiero hablar con un asesor"
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por contarnos. Ya le avisé a nuestro equipo para que una persona revise su caso y continúe con usted por este mismo chat. Mientras tanto, si tiene cualquier duda sobre nuestros productos, con gusto le ayudo.\nSi prefiere agendar ahora mismo, dígamelo y seguimos por aquí.",
+        "firstReplyMs": 17081
+      },
+      {
+        "who": "user",
+        "text": "¿qué cubre el seguro de hogar?"
+      },
+      {
+        "who": "bot",
+        "text": "No tengo los detalles específicos sobre las coberturas del seguro de hogar aquí, pero una persona de nuestro equipo revisará su caso y le confirmará toda la información que necesite por este mismo chat.",
+        "firstReplyMs": 27273
+      },
+      {
+        "who": "user",
+        "text": "¿eres un bot?"
+      },
+      {
+        "who": "bot",
+        "text": "Soy el asistente de Prodeseg y con gusto le ayudo en lo que necesite. Si prefiere, puedo pedir que una persona de nuestro equipo continúe la conversación con usted.",
+        "firstReplyMs": 36453
+      },
+      {
+        "who": "user",
+        "text": "quiero agendar una reunión"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo a agendar. ⏎ ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 21859
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "active",
+          "state": {
+            "path": [],
+            "status": "active",
+            "nodeKey": "intencion_principal",
+            "attempts": 0,
+            "captures": {},
+            "mentions": [
+              "quiero agendar una reunión"
+            ],
+            "reopenCount": 1,
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "S04",
+    "name": "Respuestas sin sentido",
+    "expect": "Reformula y deriva sin bucle.",
+    "nodeKey": null,
+    "path": [
+      "intencion_principal=:code"
+    ],
+    "conversationId": 129,
+    "contactId": 153,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.\nLe ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?",
+        "firstReplyMs": 27373
+      },
+      {
+        "who": "user",
+        "text": "Carla Ruiz"
+      },
+      {
+        "who": "bot",
+        "text": "¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 7552
+      },
+      {
+        "who": "user",
+        "text": "asdfgh"
+      },
+      {
+        "who": "bot",
+        "text": "Disculpe, no logré identificar su respuesta. ¿Cuál de estas opciones se acerca más a lo que busca? Puede escribirla con sus palabras o indicar el número. ⏎ ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 24935
+      },
+      {
+        "who": "user",
+        "text": "qwerty"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para que un asesor de nuestro equipo le contacte, necesito algunos datos. ⏎ ¿A qué número le podemos contactar?",
+        "firstReplyMs": 18163
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "qualified",
+          "state": {
+            "path": [
+              {
+                "exit": "fallback",
+                "nodeKey": "intencion_principal",
+                "optionKeys": []
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {},
+            "handoffReason": "no_match",
+            "handoffNodeKey": "intencion_principal",
+            "handoffAfterData": true,
+            "handoffFieldKeys": [
+              "phone"
+            ],
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "S05",
+    "name": "Fuera de tema",
+    "expect": "Reconduce.",
+    "nodeKey": "intencion_principal",
+    "path": [],
+    "conversationId": 130,
+    "contactId": 154,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.\nLe ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?",
+        "firstReplyMs": 15021
+      },
+      {
+        "who": "user",
+        "text": "Diego León"
+      },
+      {
+        "who": "bot",
+        "text": "¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 18469
+      },
+      {
+        "who": "user",
+        "text": "¿quién es el presidente de Francia?"
+      },
+      {
+        "who": "bot",
+        "text": "Prodeseg se especializa en seguros para personas y empresas en Ecuador, ofreciendo asesoría experta y gestión de pólizas. Sobre temas externos como la presidencia de Francia, no dispongo de información para compartir aquí. ⏎ Para continuar: ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 19907
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "active",
+          "state": {
+            "status": "active",
+            "nodeKey": "intencion_principal",
+            "attempts": 0,
+            "captures": {},
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "S06",
+    "name": "Primer mensaje con todo, luego el nombre",
+    "expect": "Tras el nombre no pregunta qué seguro ni para quién: pasa a cuántas personas.",
+    "nodeKey": "intencion_principal",
+    "path": [],
+    "conversationId": 131,
+    "contactId": 155,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "Quiero un seguro médico para mi familia"
+      },
+      {
+        "who": "bot",
+        "text": "Con gusto le ayudo. ⏎ ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 34700
+      },
+      {
+        "who": "user",
+        "text": "Ana Ruiz"
+      },
+      {
+        "who": "bot",
+        "text": "Gracias. Primero, para orientarle mejor: ⏎ ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 26818
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "active",
+          "state": {
+            "status": "active",
+            "nodeKey": "intencion_principal",
+            "attempts": 0,
+            "captures": {},
+            "mentions": [
+              "Quiero un seguro médico para mi familia"
+            ],
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "S08",
+    "name": "Deriva por respuestas sin sentido y nombrar una opción lo retoma",
+    "expect": "Sin «interesado» por la derivación; vuelve a la ruta vehicular.",
+    "nodeKey": null,
+    "path": [
+      "intencion_principal=:code"
+    ],
+    "conversationId": 132,
+    "contactId": 156,
+    "labels": [
+      "solicita_informacion"
+    ],
+    "flags": [],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.\nLe ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?",
+        "firstReplyMs": 24412
+      },
+      {
+        "who": "user",
+        "text": "Eva Paz"
+      },
+      {
+        "who": "bot",
+        "text": "¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 25379
+      },
+      {
+        "who": "user",
+        "text": "asdfgh"
+      },
+      {
+        "who": "bot",
+        "text": "Disculpe, no logré identificar su respuesta. ¿Cuál de estas opciones se acerca más a lo que busca? Puede escribirla con sus palabras o indicar el número. ⏎ ¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 15052
+      },
+      {
+        "who": "user",
+        "text": "qwerty"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para que un asesor de nuestro equipo le contacte, necesito algunos datos. ⏎ ¿A qué número le podemos contactar?",
+        "firstReplyMs": 27429
+      },
+      {
+        "who": "user",
+        "text": "quiero un seguro vehicular"
+      },
+      {
+        "who": "bot",
+        "text": "Prodeseg ofrece seguros vehiculares con asesoría experta para ayudarle a elegir la cobertura ideal para su vehículo. También contamos con herramientas digitales para cotizaciones rápidas y gestión centralizada de pólizas, además de asistencia rápida en siniestros. ⏎ ¿A qué número le podemos contactar?",
+        "firstReplyMs": 35137
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "qualified",
+          "state": {
+            "path": [
+              {
+                "exit": "fallback",
+                "nodeKey": "intencion_principal",
+                "optionKeys": []
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {},
+            "handoffReason": "no_match",
+            "handoffNodeKey": "intencion_principal",
+            "handoffAfterData": true,
+            "handoffFieldKeys": [
+              "phone"
+            ],
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": null
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "S09",
+    "name": "Cambia de vehicular a médico durante los datos y reserva",
+    "expect": "Dice que cambió a Médico, hace sus preguntas y la fila guarda producto Seguro Médico.",
+    "nodeKey": null,
+    "path": [
+      "intencion_principal=cotizacion:code",
+      "seguro_cotizacion=medico:code",
+      "cobertura_medica=titular:code"
+    ],
+    "conversationId": 133,
+    "contactId": 157,
+    "labels": [
+      "interesado"
+    ],
+    "flags": [
+      "MAX_TURNS"
+    ],
+    "transcript": [
+      {
+        "who": "user",
+        "text": "hola"
+      },
+      {
+        "who": "bot",
+        "text": "👋 ¡Hola! Bienvenido a Prodeseg. Soy el asistente de Prodeseg.\nProdeseg ayuda a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros.\nLe ayudo a conocer nuestras opciones y, si desea avanzar, a coordinar una reunión. ⏎ ¿En qué puedo ayudarle hoy?",
+        "firstReplyMs": 33697
+      },
+      {
+        "who": "user",
+        "text": "Lucía Mora"
+      },
+      {
+        "who": "bot",
+        "text": "¿Qué te gustaría hacer hoy?\n• Quiero una cotización\n• Quiero asesoría",
+        "firstReplyMs": 16630
+      },
+      {
+        "who": "user",
+        "text": "1"
+      },
+      {
+        "who": "bot",
+        "text": "¿Qué tipo de seguro quieres cotizar?\n• Seguro Vehicular\n• Seguro Médico\n• Seguro de Vida\n• Seguro de Hogar\n• Seguro de Accidentes Personales\n• Otro seguro",
+        "firstReplyMs": 77147
+      },
+      {
+        "who": "user",
+        "text": "20000 dólares"
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por compartir ese dato. Para orientarle mejor, necesito saber qué tipo de seguro desea cotizar. ⏎ Para continuar: ¿Qué tipo de seguro quieres cotizar?\n• Seguro Vehicular\n• Seguro Médico\n• Seguro de Vida\n• Seguro de Hogar\n• Seguro de Accidentes Personales\n• Otro seguro",
+        "firstReplyMs": 21869
+      },
+      {
+        "who": "user",
+        "text": "mejor busco un seguro médico"
+      },
+      {
+        "who": "bot",
+        "text": "¿Para quién buscas el seguro médico?\n• Para mí\n• Para mí y mi cónyuge\n• Para mí y mi familia\n• Para otra persona",
+        "firstReplyMs": 23505
+      },
+      {
+        "who": "user",
+        "text": "1"
+      },
+      {
+        "who": "bot",
+        "text": "Perfecto. Para coordinar su reunión con un asesor sobre Seguro Médico, necesito algunos datos.\nPara continuar, compártame por favor:\n• Nombre y apellido\n• Número de contacto\n• Correo electrónico\n• Número de identificación\n• Ciudad",
+        "firstReplyMs": 26200
+      },
+      {
+        "who": "user",
+        "text": "hospitalización y consultas"
+      },
+      {
+        "who": "bot",
+        "text": "En Prodeseg ofrecemos seguros médicos que incluyen asesoría experta para que pueda elegir la cobertura adecuada a sus necesidades. Para detalles específicos sobre coberturas como hospitalización y consultas, una persona de nuestro equipo podrá explicarle todo durante la reunión.\nPara continuar, compártame por favor:\n• Nombre y apellido\n• Número de contacto\n• Correo electrónico\n• Número de identificación\n• Ciudad",
+        "firstReplyMs": 31295
+      },
+      {
+        "who": "user",
+        "text": "Lucía Mora, 09XXXXXXXX, correo-de-prueba@ejemplo.test, Quito"
+      },
+      {
+        "who": "bot",
+        "text": "Gracias. Ahora, para su Seguro Médico, compártame:\n• Fecha de nacimiento",
+        "firstReplyMs": 39949
+      },
+      {
+        "who": "user",
+        "text": "Nací el 15 de marzo de 1985."
+      },
+      {
+        "who": "bot",
+        "text": "Gracias por compartir su fecha de nacimiento. En Prodeseg ayudamos a personas y empresas en Ecuador a cotizar y gestionar seguros con asesoría experta, herramientas digitales y acompañamiento en siniestros. El equipo podrá brindarle información detallada y personalizada durante la reunión. ⏎ ¿Cuál es Fecha de nacimiento?",
+        "firstReplyMs": 21145
+      }
+    ],
+    "evidence": {
+      "requests": [
+        {
+          "status": "qualified",
+          "state": {
+            "path": [
+              {
+                "exit": "option",
+                "source": "code",
+                "nodeKey": "intencion_principal",
+                "optionKeys": [
+                  "cotizacion"
+                ]
+              },
+              {
+                "exit": "option",
+                "source": "code",
+                "nodeKey": "seguro_cotizacion",
+                "optionKeys": [
+                  "medico"
+                ]
+              },
+              {
+                "exit": "option",
+                "source": "code",
+                "nodeKey": "cobertura_medica",
+                "optionKeys": [
+                  "titular"
+                ]
+              }
+            ],
+            "status": "qualified",
+            "nodeKey": null,
+            "attempts": 0,
+            "captures": {
+              "producto_interes": "Seguro Médico",
+              "necesidad_principal": "Solicitar una cotización, Seguro Médico para el titular"
+            },
+            "pendingOptionKeys": []
+          },
+          "early_capture_started": false,
+          "vals": {
+            "city": "Quito",
+            "email": "correo-de-prueba@ejemplo.test",
+            "full_name": "Lucía Mora",
+            "national_id": "09XXXXXXXX",
+            "phone": "09XXXXXXXX"
+          }
+        }
+      ],
+      "appointments": []
+    }
+  },
+  {
+    "id": "S10",
+    "name": "Preguntar por otro producto no cambia la ruta; pide una persona durante los datos",
+    "expect": "La ruta sigue en Vehicular. Último turno: evidencia de qué pasa al pedir una persona durante los datos.",
+    "nodeKey": null,
+    "path": [],
+    "conversationId": null,
+    "contactId": 158,
+    "labels": [],
+    "flags": [
+      "MAX_TURNS"
+    ],
+    "transcript": [],
+    "evidence": {}
+  },
+  {
+    "id": "LIMPIEZA",
+    "contacts": [
+      150,
+      151,
+      152,
+      153,
+      154,
+      155,
+      156,
+      157,
+      158
+    ],
+    "inbox": 7,
+    "errors": []
+  }
+]
