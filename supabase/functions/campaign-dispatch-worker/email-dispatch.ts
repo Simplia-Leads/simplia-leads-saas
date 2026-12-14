@@ -21,6 +21,7 @@ import { buildCampaignUnsubscribeLinks, signCampaignUnsubscribeToken } from "../
 import { type CampaignVariableMapping, findMissingRecipientValues, resolveRecipientVariables } from "../_shared/campaign-model.ts";
 import { extractEmailTemplateVariableKeys, normalizeEmailTemplateDraft, renderEmailTemplate } from "../_shared/email-template.ts";
 import { hasEmailCredentials, renderSimpliaEmailV2, sendSimpliaEmail } from "../_shared/ses-email.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type ClaimedEmailRecipient = Database["public"]["Functions"]["claim_email_campaign_recipients"]["Returns"][number];
@@ -77,7 +78,7 @@ const notifyPause = async (supabase: SupabaseClient, organizationId: string, bus
         to = owner?.user_id ? cleanText((await supabase.auth.admin.getUserById(owner.user_id)).data?.user?.email) : "";
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return;
-    const appUrl = (cleanText(Deno.env.get("APP_BASE_URL")) || "https://simplialeads.com").replace(/\/+$/, "");
+    const appUrl = resolveAppBaseUrl();
     const reason = failure.kind === "auth"
         ? "La conexión con tu correo (Gmail o Microsoft 365) venció o se revocó, así que no podemos seguir enviando desde tu cuenta."
         : "Tu proveedor de correo no dejó enviar desde tu cuenta. Puede que la API de Gmail esté deshabilitada en tu proyecto de Google Cloud, o que Microsoft haya bloqueado el envío: revisa si te llegó un aviso suyo.";
@@ -212,7 +213,7 @@ const processOrganization = async (
     const context = {
         businessName,
         secret,
-        appUrl: (cleanText(Deno.env.get("APP_BASE_URL")) || "https://simplialeads.com").replace(/\/+$/, ""),
+        appUrl: resolveAppBaseUrl(),
         supabaseUrl: cleanText(Deno.env.get("SUPABASE_URL")),
     };
     // El ritmo del proveedor: Exchange Online acepta 30 por minuto; el cupo de cada tipo está en billing_settings.

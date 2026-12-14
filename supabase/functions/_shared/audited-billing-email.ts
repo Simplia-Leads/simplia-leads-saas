@@ -1,6 +1,7 @@
 import type { Database } from "./database.types.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { hasEmailCredentials, sendSimpliaEmail } from "./ses-email.ts";
+import { resolveBillingReplyDomain } from "./environment.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -148,7 +149,7 @@ export const sendAuditedBillingEmail = async (params: {
     if (!hasEmailCredentials()) throw new Error("Missing SMTP_USERNAME/SMTP_PASSWORD.");
     try {
         const token = await replyToken(cleanText(delivery.id));
-        const replyDomain = cleanText(Deno.env.get("BILLING_REPLY_DOMAIN")) || "recepcion.simplialeads.com";
+        const replyDomain = resolveBillingReplyDomain();
         if (token) {
             await params.supabase.from("billing_notification_deliveries").update({
                 reply_token_hash: await sha256Hex(token),

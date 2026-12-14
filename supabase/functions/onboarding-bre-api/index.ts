@@ -6,7 +6,8 @@ import { asInsert, BreInsert } from "../_shared/db-typing.ts";
 import { estimateBotCost, resolveBotCostPricing } from "../_shared/bot-cost-estimate.ts";
 import { deleteChatwootWebhooksByUrl } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
-import { N8N_BOT_WEBHOOK_BASE_URLS, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
+import { n8nBotWebhookBaseUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import { ensureBotDeliverySigningSecret } from "../_shared/bot-delivery-secret.ts";
 import { canCreateBreProject, type BreProjectTrialAccess } from "../_shared/onboarding-access.ts";
 import { normalizeOnboardingSourceInput } from "../_shared/onboarding-source-input.ts";
@@ -52,6 +53,7 @@ import { resolveAdminNotificationEmails } from "../_shared/admin-notification-em
 import { ACTING_FOR_HEADER, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
 import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 /**
  * Lineas de la plantilla de confirmacion para las capturas del arbol.
@@ -5796,7 +5798,7 @@ serve(async (req) => {
     try {
         assert(req.method === "POST", "Método no permitido.", 405);
         const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+        const serviceRoleKey = supabaseServiceKey();
         assert(supabaseUrl && serviceRoleKey, "Configuración de Supabase incompleta.", 500);
         const admin = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const bre = admin.schema("bre");
@@ -7170,7 +7172,7 @@ serve(async (req) => {
         // per-organization route token only exists once Chatwoot is connected,
         // so it is appended when the Chatwoot webhook itself is created.
         const ensureN8nBotWebhook = async (project: any, objective: string) => {
-            const webhookUrl = N8N_BOT_WEBHOOK_BASE_URLS[objective];
+            const webhookUrl = n8nBotWebhookBaseUrls()[objective];
             if (!webhookUrl || !project.organization_id) return;
 
             const externalProjectId = new URL(webhookUrl).pathname.split("/").filter(Boolean).pop() || webhookUrl;
@@ -7210,7 +7212,7 @@ serve(async (req) => {
                     // can lose them during a workflow publish.
                     const borrados = await deleteChatwootWebhooksByUrl(
                         chatwootBaseUrl, chatwootAccountId, String(chatwootApiToken),
-                        Object.values(N8N_BOT_WEBHOOK_BASE_URLS)
+                        Object.values(n8nBotWebhookBaseUrls())
                             .flatMap((url) => [url, withIntegrationToken(url, routeToken)]),
                         true,
                     );
@@ -7389,7 +7391,7 @@ serve(async (req) => {
                         ]);
                         const organizationName = String(organization?.name || project.name || "Negocio sin nombre").trim();
                         const contact = method === "phone" ? `${countryCode} ${phone}` : email || "No informado";
-                        const appBaseUrl = String(Deno.env.get("APP_BASE_URL") || "").replace(/\/$/, "");
+                        const appBaseUrl = resolveAppBaseUrl();
                         await sendSimpliaEmail({
                             role: "operations",
                             to: recipients,

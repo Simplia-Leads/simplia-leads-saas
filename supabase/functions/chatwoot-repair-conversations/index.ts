@@ -5,6 +5,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { dualUpsertCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
 
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -316,7 +317,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         const fallbackChatwootBaseUrl = Deno.env.get("CHATWOOT_BASE_URL")
             ?? Deno.env.get("VITE_CHATWOOT_BASE_URL")
             ?? "https://app.chatwoot.com";

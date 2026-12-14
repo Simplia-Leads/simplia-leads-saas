@@ -1,13 +1,14 @@
 # Retención de datos y capacidad de la base de datos
 
-**Versión:** 1.3
-**Fecha:** 2026-09-30
-**Estado:** Desplegado en producción y verificado en vivo. La base bajó de **236 MB (47 %) a 82 MB (16 %)** (§7); los 3 pendientes del cierre inicial (jobs SQL sin latido de fallo, dato legal, tablas forenses) quedaron resueltos el mismo día (§8).
+**Versión:** 1.4
+**Fecha:** 2026-12-10
+**Estado:** Desplegado en producción y verificado en vivo. La base bajó de **236 MB (47 %) a 82 MB (16 %)** (§7); los 3 pendientes del cierre inicial (jobs SQL sin latido de fallo, dato legal, tablas forenses) quedaron resueltos el mismo día (§8). La organización está en **Supabase Pro desde el 2026-12-09**: 8 GB de disco por proyecto (§4.1).
 
 ## Control de documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 1.4 | 2026-12-10 | Supabase Pro (§4.1): `database_limit_mb` pasa de 500 a 8192 con la migración `20261210120000_log_retention_pro_disk_limit.sql`, que vale para producción y pruebas; en producción llega con «a producción». Cómo crece el disco en Pro y qué pasa con el tope de gasto. |
 | 1.3 | 2026-11-09 | Clasificadas las tarifas de WhatsApp (migración `20261109210000`): `whatsapp_message_prices` en clase D (su historial respalda el precio congelado en cada envío) y `whatsapp_pricing_countries` en clase E (el cálculo de precio la lee). `logRetentionPolicy` las protege. |
 | 1.2 | 2026-11-09 | Clasificadas las tablas de campañas puntuales (migración `20261109190000`): `campaign_recipients`, `campaigns` y `whatsapp_templates` en clase D; `campaign_suppressions` y `campaign_imports` en clase E. Ninguna se purga por antigüedad; `logRetentionPolicy` las protege. |
 | 1.3 | 2026-11-20 | Clasificadas las tablas de Campañas por correo (migración `20261120120000`): `email_templates` en clase D (lo que se envió sale de su copia congelada en `campaigns.email_snapshot`, pero la plantilla es el respaldo del negocio); `organization_email_sending_state`, `campaign_email_test_sends` y `campaign_email_assets` en clase E. `campaign_suppressions` ahora también guarda las bajas por correo. Ninguna se purga por antigüedad. |
@@ -18,7 +19,7 @@
 
 Pregunta original: "¿los logs se guardan en la base y se usan buenas prácticas para no saturarla?". La respuesta medida en producción el 2026-09-30 fue **no**:
 
-- La organización de Supabase está en **plan Free: la base tiene un límite de 500 MB**. Si lo pasa, Supabase la puede dejar en **solo lectura**, y en ese momento el bot, los webhooks de Chatwoot y la app dejan de poder guardar datos.
+- Ese día la organización de Supabase estaba en **plan Free: la base tenía un límite de 500 MB**. Si lo pasaba, Supabase la podía dejar en **solo lectura**, y en ese momento el bot, los webhooks de Chatwoot y la app dejan de poder guardar datos. Desde el 2026-12-09 está en Pro, con 8 GB por proyecto (§4.1); el riesgo es el mismo, más lejos.
 - La base ocupaba **235 MB (47 %)**, y el **71 % eran logs** que nada borraba nunca:
 
 | Tabla | Tamaño | Filas | Crecimiento | ¿Se limpiaba? |
@@ -56,7 +57,7 @@ Pregunta original: "¿los logs se guardan en la base y se usan buenas prácticas
 | | `cw.raw_ingest_v2` | 30 días; **siempre se conserva el último por (negocio, `source_type`)** para la evidencia de frescura. Además es minimización de datos personales (LOPDP): son payloads crudos de Chatwoot con mensajes de clientes |
 | | `public.lead_team_notices` | **Nunca por antigüedad** (2026-11-30). Es la bandeja de avisos al equipo, y `enqueue_lead_team_notice` lee sus filas recientes para no repetir un aviso (12 h por conversación, 10 por hora por negocio): purgarla reabriría ese límite. Crece con eventos críticos, no con mensajes |
 | | `public.assistant_incidents` | 30 días. No pasa por el barrido diario: los borra `qualification-runtime-api` al registrar uno nuevo del mismo negocio. Solo sirve para el aviso en la app y para «Leads por atender», que miran 24 horas y 3 días |
-| **B. Logs de error** | `n8n_error_logs`, `cw.meta_ads_sync_runs`, `cw.automated_report_runs` | Objetivo de 180 días. **Sin purga por ahora**, porque pesan menos de 1 MB. Si crecen, la alerta de capacidad dispara la revisión. Ojo: `n8n_error_logs` se copia cada hora a `cw.n8n_error_logs`; solo se podría purgar lo ya archivado |
+| **B. Logs de error** | `n8n_error_logs`, `cw.meta_ads_sync_runs`, `cw.automated_report_runs` | Objetivo de 180 días. **Sin purga por ahora**, porque pesan menos de 1 MB. Si crecen, la alerta de capacidad dispara la revisión. Ojo: `n8n_error_logs` se copia cada hora a `cw.n8n_error_logs`; solo se podría purgar lo ya archivado. Las dos guardan el payload **sin credenciales**: el disparador `redact_secrets` las tapa al entrar ([incidente](INCIDENTE_CREDENCIALES_EN_ERRORES_N8N_2026-12-09.md)) |
 | **C. Auditoría de seguridad** | `audit_events`, `organization_action_log`, `bre.audit_logs`, `approval_requests`, `break_glass_grants`, `step_up_challenges` | Mínimo 24 meses. **Nunca por antigüedad** |
 | **D. Evidencia de facturación y legal** | `billing_qualified_leads`, `billing_appointment_decisions` (SQL v2: por qué cada cita del asistente cobró o no), `campaign_recipients` (qué se envió a quién y si respondió: única evidencia que sobrevive a un borrado en Chatwoot), `campaigns`, `whatsapp_templates`, `email_templates`, `whatsapp_message_prices` (historial de tarifas: respalda el `cost_usd` congelado en cada envío), `lead_sql_classifications`, `cw.conversation_label_events_v2`, `billing_notification_deliveries`, `provider_webhook_events`, `lead_payment_*`, `tax_documents`, `terms_acceptances`, `legal_acceptances`, `organization_billing_periods` | **Nunca por antigüedad.** Se conserva el plazo que exija la ley tributaria del país del cliente. Referencia para Ecuador: 7 años, **pendiente de validar con legal** (ningún documento del repo lo fija todavía). No se escribe ninguna regla de país en el código |
 | **D bis. Evidencia de desempeño** | `lead_human_replies` (qué persona respondió a cada lead y cuándo), `lead_attend_outcomes` (cómo salió cada lead de «Leads por atender» y quién lo gestionó, 2026-12-01), `lead_availability_requests` (quién pidió dejar de recibir leads y a quién pasaron sus leads, 2026-12-01) | **Nunca por antigüedad.** `lead_human_replies` es la única fuente del tiempo de respuesta por asesor y **no se puede reconstruir**: los mensajes de Chatwoot salen todos con el mismo acceso del negocio y no dicen quién respondió. `lead_attend_outcomes` es lo único que alimenta el «Historial de leads». Purgarlas vaciaría en silencio Operación y el historial de cada asesor |
@@ -97,7 +98,7 @@ Pregunta original: "¿los logs se guardan en la base y se usan buenas prácticas
   "sync_runs": { "success_days": 3, "failure_days": 14 },
   "provider_status_sync_runs": { "success_days": 30, "failure_days": 90 },
   "raw_ingest": { "days": 30 },
-  "database_limit_mb": 500,
+  "database_limit_mb": 8192,
   "capacity_warning_pct": 70,
   "capacity_critical_pct": 85
 }
@@ -111,7 +112,14 @@ Pisos fijos en el código:
 - `batch_size`: entre 500 y 20.000;
 - `database_limit_mb`: ≥ 100.
 
-**Si la organización pasa a Supabase Pro**, hay que subir `database_limit_mb` al disco real del plan. Si no, la alerta avisaría de más.
+### 4.1 Plan Pro (desde el 2026-12-09)
+
+La organización pasó a Pro el 2026-12-09, junto con el entorno de pruebas (`docs/operacion/ENTORNO_DE_PRUEBAS.md` §3). Lo que cambia para esta política (documentación de Supabase, consultada el 2026-12-10):
+
+- **Cada proyecto trae 8 GB de disco incluidos.** Por eso `database_limit_mb` pasa de 500 a **8192**, con la migración `20261210120000_log_retention_pro_disk_limit.sql`. La migración solo sube el valor, nunca lo baja, y vale para los dos proyectos: pruebas la recibe con su `db push` y **producción con «a producción»**. Hasta entonces, producción sigue midiendo contra 500 MB y avisaría de más, lejos todavía: la base pesa 167 MB (2026-12-09).
+- **El disco crece solo, pero no con el tope de gasto encendido**, que es como está. Sin tope, al llegar al 90 % crece un 50 % (8 → 12 GB) y cada GB de más cuesta US$0,125 al mes, con un máximo de cuatro aumentos en 24 horas. Con el tope, no pasa de los 8 GB: Supabase avisa por correo, da un período de gracia y puede dejar la base en solo lectura. Para dejarlo crecer hay que apagar el tope, y eso lo decide el dueño.
+- **El porcentaje se mide con los datos (`pg_database_size`), no con el disco**, que además guarda el WAL. El disco real va algo por encima del número de la alerta; con 70 % y 85 % el margen sigue siendo amplio.
+- **La regla de esta política no cambia:** se borra solo lo que dice la §3, también con 8 GB. Más disco no es una razón para guardar logs para siempre.
 
 ## 5. Runbook
 

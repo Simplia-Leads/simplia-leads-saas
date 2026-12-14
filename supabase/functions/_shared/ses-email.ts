@@ -21,9 +21,10 @@ import {
     type SesEmailAttachment,
     type SesSmtpCredentials,
 } from "./ses-smtp.ts";
+import { resolveEmailAssetBaseUrl } from "./environment.ts";
+import { blockedInStagingId, guardOutgoingEmail } from "./staging-email-guard.ts";
 
 const DEFAULT_SUPPORT_EMAIL = "soporte@simplialeads.com";
-const DEFAULT_ASSET_BASE_URL = "https://simplialeads.com";
 const DEFAULT_SMTP_HOST = "email-smtp.us-east-2.amazonaws.com";
 const DEFAULT_SMTP_PORT = 587;
 
@@ -141,10 +142,7 @@ export const resolveRoleFromAddress = (role: Exclude<EmailSenderRole, "marketing
     return override || ROLE_DEFAULT_ADDRESS[role];
 };
 
-const wordmarkUrl = () => {
-    const configured = typeof Deno === "undefined" ? "" : Deno.env.get("EMAIL_ASSET_BASE_URL");
-    return `${(configured || DEFAULT_ASSET_BASE_URL).replace(/\/$/, "")}/brand/simplia-email-wordmark.png`;
-};
+const wordmarkUrl = () => `${resolveEmailAssetBaseUrl()}/brand/simplia-email-wordmark.png`;
 
 const familyFromTemplateId = (templateId: string) => cleanText(templateId).split("-")[0]?.toLowerCase() || "general";
 
@@ -265,6 +263,10 @@ export async function sendSimpliaEmail(params: SendSimpliaEmailParams): Promise<
     if (params.role === "marketing" && !cleanText(params.from)) {
         throw new Error("sendSimpliaEmail: el rol 'marketing' requiere un `from` explícito (remitente de la campaña).");
     }
+    // En pruebas solo sale a EMAIL_ALLOWED_RECIPIENTS y con «[PRUEBAS]» (staging-email-guard.ts).
+    // En producción no retiene a nadie, así que un `to` vacío sigue fallando como antes.
+    const guarded = guardOutgoingEmail(params.to, params.subject, `correo (${params.role})`);
+    if (guarded.blocked.length && !guarded.allowed.length) return { id: blockedInStagingId() };
     const creds = getSmtpCredentialsFromEnv();
     const missing = missingSmtpCredentials(creds);
     if (missing.length) throw new Error(`Faltan credenciales SMTP (${missing.join(", ")}).`);
@@ -273,8 +275,8 @@ export async function sendSimpliaEmail(params: SendSimpliaEmailParams): Promise<
     const from = normalizeSenderIdentity(rawFrom, params.role);
     const result = await sendSesSmtpEmail(creds, {
         from,
-        to: params.to,
-        subject: params.subject,
+        to: guarded.allowed,
+        subject: guarded.subject,
         html: params.html,
         text: params.text || htmlToPlainText(params.html),
         replyTo: params.replyTo,

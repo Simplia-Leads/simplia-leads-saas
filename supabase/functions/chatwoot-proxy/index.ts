@@ -6,6 +6,7 @@ import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance
 import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
 import { describeLeadAction, leadAttendOutcome, type LeadActionDescriptor } from "./leadActions.ts";
 import { ACTING_FOR_HEADER, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 import { redactChatwootSecrets } from "../_shared/chatwoot-secrets.ts";
 
 const corsHeaders = {
@@ -219,7 +220,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });

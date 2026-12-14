@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-04). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Conversación 8 de PRODESEG (2026-11-04): la parte de n8n de la corrección, en citas y reuniones.
 // El motor y la política de turnos viven en Edge Functions; aquí solo cambia lo que n8n redacta.
 //

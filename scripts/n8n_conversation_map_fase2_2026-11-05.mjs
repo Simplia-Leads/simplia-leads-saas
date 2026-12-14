@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-05). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Mapa de la conversación, fase 2 (citas y reuniones). Quien pidió una persona puede seguir agendando, y
 // hay que decírselo. El motor informa si de verdad puede (`bookingAvailable`, canResumeBooking):
 //

@@ -61,10 +61,9 @@ export const createOrUpdateN8nGoogleCalendarCredential = async (
     return { credentialId, created: true };
 };
 
-// Misma instancia de n8n que usa organization-integrations-api y
-// onboarding-bre-api (N8N_BOT_WEBHOOK_BASE_URLS en n8n-bot-webhook.ts) — exportada aquí para que ambas
-// (y el callback de OAuth) no tengan que mantener su propia copia sincronizada.
-export const N8N_BASE_URL = "https://n8n-padre.simpliaconsulting.com";
+// La URL de n8n la recibe cada función como argumento: es la del entorno,
+// `resolveN8nBaseUrl()` de `_shared/environment.ts` (la misma que usan los
+// webhooks del asistente en n8n-bot-webhook.ts).
 
 // Inyecta un token OAuth2 ya obtenido (fuera de n8n, ver
 // google-calendar-oauth-callback) directo en una credencial existente. A

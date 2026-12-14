@@ -18,6 +18,7 @@ import {
     type MailboxErrorKind,
     type MimeMessageInput,
 } from "./email-mime.ts";
+import { blockedInStagingId, guardOutgoingEmail } from "./staging-email-guard.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, unknown>;
@@ -145,7 +146,10 @@ export const sendBusinessEmail = async (
     access: MailboxAccess,
     message: Omit<MimeMessageInput, "fromAddress">,
 ): Promise<{ providerMessageId: string | null }> => {
-    const mime = buildMimeMessage({ ...message, fromAddress: access.mailbox });
+    // En pruebas solo sale a EMAIL_ALLOWED_RECIPIENTS y con «[PRUEBAS]» (staging-email-guard.ts).
+    const guarded = guardOutgoingEmail([message.to], message.subject, "correo del negocio");
+    if (guarded.blocked.length) return { providerMessageId: blockedInStagingId() };
+    const mime = buildMimeMessage({ ...message, subject: guarded.subject, fromAddress: access.mailbox });
     if (access.provider === "google") {
         const response = await fetchWithTimeout("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
             method: "POST",

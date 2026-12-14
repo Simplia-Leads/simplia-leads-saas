@@ -225,12 +225,11 @@ begin
 
     existing_bearer := substring(coalesce(existing_command, '') from 'Bearer[[:space:]]+([A-Za-z0-9_.-]+)');
 
+    -- La URL del proyecto la carga en Vault quien prepara el proyecto, nunca esta
+    -- migración: aquí iba fija la de un proyecto viejo, y en un proyecto nuevo
+    -- todos los cron habrían llamado a otro (docs/operacion/ENTORNO_DE_PRUEBAS.md §12).
     if not exists (select 1 from vault.secrets where name = 'chatwoot_sync_project_url') then
-        perform vault.create_secret(
-            'https://oqmjnvbbznzsnecvswex.supabase.co',
-            'chatwoot_sync_project_url',
-            'Supabase project URL used by pg_cron to invoke chatwoot-sync'
-        );
+        raise notice 'Falta chatwoot_sync_project_url en Vault: los cron no llamarán a ninguna función hasta crearlo con la URL de este proyecto.';
     end if;
 
     if existing_bearer is not null

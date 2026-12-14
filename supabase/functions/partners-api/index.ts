@@ -12,6 +12,7 @@ import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 // Programa de partners — Fase 1 (alcance acotado, ver
 // docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md): vincular un negocio a un
@@ -168,8 +169,8 @@ const escapeHtml = (value: unknown) => cleanText(value)
 
 const serviceClient = (): SupabaseClient => {
     const url = Deno.env.get("SUPABASE_URL");
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !key) throw new Error("SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY son obligatorios.");
+    const key = supabaseServiceKey();
+    if (!url || !key) throw new Error("SUPABASE_URL y la llave de servicio son obligatorios.");
     return createClient(url, key, { auth: { persistSession: false } });
 };
 

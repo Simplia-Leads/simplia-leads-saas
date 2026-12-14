@@ -52,10 +52,12 @@ habilitar solamente `enabled` no es suficiente para abrir el registro.
    - `generate-ai-report`
    - `send-billing-reminders`
 
-4. Confirmar que el secreto de Vault `chatwoot_sync_jwt` utilizado por
-   `pg_cron` contiene la credencial `service_role` vigente. La función de
-   limpieza compara el bearer exactamente con
-   `SUPABASE_SERVICE_ROLE_KEY`; una credencial anon será rechazada.
+4. Confirmar que Vault tiene la llave con que entran los cron
+   (`public.cron_service_headers()`, migración `20261211120000`):
+   `cron_service_key` (la `sb_secret_…`, Fase 4 del entorno de pruebas) o,
+   mientras no esté cargada, `chatwoot_sync_jwt` (la `service_role` antigua).
+   `cleanup-expired-trials` la comprueba con `verifyServiceCaller`; la llave
+   pública del navegador (`anon` o `sb_publishable_…`) se rechaza.
 
 5. Ejecutar `supabase/scripts/whitebox_billing_invariants.sql`. El resultado
    válido es cero filas. Antes de validar las restricciones `NOT VALID` de

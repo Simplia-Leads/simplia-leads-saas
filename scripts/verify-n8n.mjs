@@ -11,24 +11,51 @@
 // (GET) y se puede correr cuando se quiera, sobre todo después de tocar los
 // workflows a mano.
 //
-// Uso:  N8N_API_TOKEN=... npm run verify:n8n
+// Uso (la llave: N8N_API_KEY o N8N_API_TOKEN del proceso, o N8N_API_KEY de .env.qa):
+//   npm run verify:n8n                       producción
+//   npm run verify:n8n -- --env=pruebas      pruebas (docs/operacion/ENTORNO_DE_PRUEBAS.md §14)
+//
+// En pruebas, cada flujo vivo primero no puede traer nada de producción (direcciones, credenciales,
+// ids de flujos) y después pasa las MISMAS reglas, leído con la forma de producción (la inversa de
+// scripts/n8n/environment-variant.mjs): así las reglas no se duplican por entorno.
 
 import { SPINE, cleanNodeName } from "./n8n_no_customer_left_spine_2026-11-05.mjs";
+import { resolveScriptEnvironment } from "./lib/environment.mjs";
+import { environmentWorkflowId, fromEnvironment, loadVariant, productionLeftovers } from "./n8n/environment-variant.mjs";
 
-const BASE = process.env.N8N_BASE_URL || "https://n8n-padre.simpliaconsulting.com";
-const TOKEN = process.env.N8N_API_TOKEN;
+const setup = () => {
+    try {
+        const environment = resolveScriptEnvironment({ writes: false });
+        const variant = loadVariant(environment);
+        return {
+            environment,
+            variant,
+            token: environment.n8nApiKey(),
+            workflows: { citas: environmentWorkflowId(variant, "citas"), reuniones: environmentWorkflowId(variant, "reuniones") },
+            campaignsId: environmentWorkflowId(variant, "campanas"),
+        };
+    } catch (error) {
+        console.error(error.message);
+        process.exit(2);
+    }
+};
+const { environment: ENVIRONMENT, variant: VARIANT, token: TOKEN, workflows: WORKFLOWS, campaignsId: CAMPAIGNS_ID } = setup();
+const BASE = ENVIRONMENT.n8nBaseUrl;
 
-if (!TOKEN) {
-    console.error("Falta N8N_API_TOKEN. Uso: N8N_API_TOKEN=... npm run verify:n8n");
-    process.exit(2);
-}
+/**
+ * Manejador de errores común al que apuntan todos los workflows. Es el id de producción: en pruebas las
+ * reglas leen el flujo con la forma de producción, y la inversa ya tradujo el id de pruebas.
+ */
+const TECHNICAL_SUPPORT_ID = VARIANT.productionIds["soporte-tecnico"];
 
-const WORKFLOWS = { citas: "AxLLw9gXslVlv4Mn", reuniones: "wPpki2jnvFZNInw3" };
-
-/** Manejador de errores común al que apuntan todos los workflows. */
-const TECHNICAL_SUPPORT_ID = "lwvhKbhFCKEPXJth";
-/** Módulo Campañas → seguimiento automático (docs/campaigns/). */
-const CAMPAIGNS_ID = "ATNXwyxqaiQCwUWG";
+/** Pruebas: lo vivo no trae nada de producción; devuelve el flujo con la forma de producción o null si falla. */
+const asProductionShape = (live, key) => {
+    const leftovers = productionLeftovers(live, VARIANT);
+    if (!leftovers.length) return fromEnvironment(live, VARIANT, key);
+    console.error(`  FALLA  Aislamiento: el flujo de ${ENVIRONMENT.label} trae cosas de producción`);
+    for (const item of leftovers) console.error(`         ${item}`);
+    return null;
+};
 
 /** Cada regla dice qué debe cumplirse y por qué, para que un fallo se entienda sin buscar. */
 const REGLAS = [
@@ -1258,8 +1285,13 @@ for (const [etiqueta, id] of Object.entries(WORKFLOWS)) {
         console.error(`  No se pudo leer el workflow ${etiqueta}: HTTP ${r.status}`);
         process.exit(2);
     }
-    const w = await r.json();
-    console.log(`\n=== ${etiqueta} (${w.nodes.length} nodos, activo: ${w.active}) ===`);
+    const vivo = await r.json();
+    console.log(`\n=== ${etiqueta} (${vivo.nodes.length} nodos, activo: ${vivo.active}, ${ENVIRONMENT.label}) ===`);
+    const w = asProductionShape(vivo, etiqueta);
+    if (!w) {
+        fallos += 1;
+        continue;
+    }
     for (const regla of REGLAS) {
         if (regla.soloEn && regla.soloEn !== etiqueta) continue;
         let ok = false;
@@ -1291,9 +1323,11 @@ for (const [etiqueta, id] of Object.entries(WORKFLOWS)) {
         console.error(`\n  No se pudo leer el workflow de campañas: HTTP ${r.status}`);
         process.exit(2);
     }
-    const w = await r.json();
-    console.log(`\n=== campañas (${w.nodes.length} nodos, activo: ${w.active}) ===`);
-    for (const regla of REGLAS_CAMPANAS) {
+    const vivo = await r.json();
+    console.log(`\n=== campañas (${vivo.nodes.length} nodos, activo: ${vivo.active}, ${ENVIRONMENT.label}) ===`);
+    const w = asProductionShape(vivo, "campanas");
+    if (!w) fallos += 1;
+    for (const regla of w ? REGLAS_CAMPANAS : []) {
         let ok = false;
         let detalle = "";
         try {

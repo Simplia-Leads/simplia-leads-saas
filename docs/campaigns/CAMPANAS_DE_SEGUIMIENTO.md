@@ -508,18 +508,21 @@ moverlo la primera vez.
 ## 10. Runbook
 
 ```sh
-# Ver qué se desplegaría (no toca nada)
-node scripts/n8n_followup_campaigns_workflow.mjs --dry-run
+# Ver qué se desplegaría (no toca nada; sin --apply es un ensayo)
+node scripts/n8n_followup_campaigns_workflow.mjs
 
-# Crear/actualizar los workflows (siempre con respaldo previo en scripts/.n8n_backups/)
-N8N_API_TOKEN=... node scripts/n8n_followup_campaigns_workflow.mjs --apply
-N8N_API_TOKEN=... node scripts/n8n_technical_support_workflow.mjs --apply
+# Crear/actualizar los workflows (siempre con respaldo previo en scripts/.n8n_backups/).
+# Escribir exige el entorno (docs/operacion/ENTORNO_DE_PRUEBAS.md §14); la llave sale de .env.qa
+# (producción) o de .env.pruebas.local (pruebas).
+node scripts/n8n_followup_campaigns_workflow.mjs --env=pruebas --apply
+node scripts/n8n_technical_support_workflow.mjs --env=pruebas --apply
+# «a producción»: lo mismo con --env=produccion --confirmar-produccion
 
 # Apuntar los workflows del bot al manejador de errores
 N8N_API_TOKEN=... node scripts/n8n_set_error_workflow.mjs --apply
 
 # Comprobar que nadie revirtió nada a mano
-N8N_API_TOKEN=... npm run verify:n8n
+npm run verify:n8n                     # producción; en pruebas: npm run verify:n8n -- --env=pruebas
 ```
 
 **Diagnóstico rápido** cuando un negocio dice que no salen los recordatorios, en este orden:

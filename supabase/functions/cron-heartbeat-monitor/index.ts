@@ -2,12 +2,13 @@
 // cabecera de supabase/migrations/20260829130000_cron_heartbeat_monitor.sql)
 // y avisa a los destinatarios técnicos de Simplia cuando un job instrumentado
 // dejó de latir. Invocada solo por el cron 'cron-heartbeat-monitor' (cada 15
-// min) con el mismo JWT de service_role que ya reusan el resto de los crons.
+// min) con la misma llave de servicio que el resto de los crons (public.cron_service_headers()).
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -223,9 +224,9 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
-        if (!isServiceRoleRequest(req.headers.get("Authorization"), serviceRoleKey)) {
+        if (!(await verifyServiceCaller(req)).trusted) {
             return new Response(JSON.stringify({ ok: false, error: "No autorizado." }), {
                 status: 401,
                 headers: { ...corsHeaders, "Content-Type": "application/json" },

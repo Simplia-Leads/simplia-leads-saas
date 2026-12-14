@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-23). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Makes the qualification runtime the only owner of the configured filter tree.
 // The conversational model keeps the rest of the published business prompt, but
 // cannot preview/rephrase questions or options before the runtime emits them.

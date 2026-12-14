@@ -3,9 +3,11 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { toJson } from "../_shared/db-typing.ts";
 import type { Database } from "../_shared/database.types.ts";
-import { attachN8nGoogleCalendarOAuthToken, N8N_BASE_URL } from "../_shared/n8n.ts";
+import { attachN8nGoogleCalendarOAuthToken } from "../_shared/n8n.ts";
+import { n8nObjectName, resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, verifyGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 import { isOrganizationActivated, oauthReturnUrl } from "../_shared/oauth-return.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
@@ -18,12 +20,13 @@ const cleanText = (value: unknown) => String(value ?? "").trim();
 serve(async (req) => {
     try {
         const url = new URL(req.url);
-        const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
+        // En pruebas, sin APP_BASE_URL esto lanza y el catch de abajo responde 500.
+        const appBaseUrl = resolveAppBaseUrl();
         const stateSecret = Deno.env.get("GOOGLE_OAUTH_STATE_SECRET") ?? "";
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         const n8nApiKey = Deno.env.get("N8N_API_KEY") ?? "";
-        if (!appBaseUrl || !stateSecret || !supabaseUrl || !serviceRoleKey || !n8nApiKey) {
+        if (!stateSecret || !supabaseUrl || !serviceRoleKey || !n8nApiKey) {
             return new Response("Missing backend configuration.", { status: 500 });
         }
 
@@ -78,7 +81,7 @@ serve(async (req) => {
         const breProjectId = cleanText((mapping as UnknownRecord | null)?.bre_project_id) || null;
         const credentialId = cleanText((mapping as UnknownRecord | null)?.external_project_id) || null;
         const existingMetadata = ((mapping as UnknownRecord | null)?.metadata ?? {}) as UnknownRecord;
-        const credentialName = cleanText(existingMetadata.credentialName) || "Google Calendar";
+        const credentialName = n8nObjectName(cleanText(existingMetadata.credentialName) || "Google Calendar");
         debugBaseMetadata = existingMetadata;
 
         // El negocio canceló en la pantalla de consentimiento de Google, o no
@@ -165,7 +168,7 @@ serve(async (req) => {
 
         let n8nAttachWarning: string | null = null;
         try {
-            await attachN8nGoogleCalendarOAuthToken(N8N_BASE_URL, n8nApiKey, credentialId, credentialName, clientId, clientSecret, oauthTokenData);
+            await attachN8nGoogleCalendarOAuthToken(resolveN8nBaseUrl(), n8nApiKey, credentialId, credentialName, clientId, clientSecret, oauthTokenData);
         } catch (n8nError) {
             n8nAttachWarning = n8nError instanceof Error ? n8nError.message : String(n8nError);
         }

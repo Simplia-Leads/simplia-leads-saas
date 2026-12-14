@@ -7,7 +7,8 @@
  * (docs/operacion/INCIDENTE_SECRETOS_EN_BANDEJAS_CHATWOOT_2026-12-11.md). Esta prueba fija:
  *   1. el helper quita cada clave secreta a cualquier profundidad y conserva lo que la app usa (`website_token`);
  *   2. `chatwoot-sync` y `chatwoot-proxy` lo usan en el único punto de salida;
- *   3. la migración limpia las filas viejas con la misma lista, y se comprueba en PGlite.
+ *   3. la migración limpia las filas viejas con la misma lista, y se comprueba en PGlite;
+ *   4. la copia de negocios a pruebas tampoco los lleva.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -18,6 +19,7 @@ import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
 const { CHATWOOT_SECRET_KEYS, redactChatwootSecrets } = jiti("../../supabase/functions/_shared/chatwoot-secrets.ts");
+const { applyTransform, scanForSecrets } = await import("../../scripts/pruebas/clone-plan.mjs");
 
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
 
@@ -129,4 +131,13 @@ test("PGlite: la migración limpia las filas viejas y no toca las limpias", asyn
     assert.equal(after[4].raw_payload.provider_config, "no es un objeto");
     assert.equal(after[5].raw_payload, null);
     await db.close();
+});
+
+test("la copia de negocios a pruebas no lleva los secretos de las bandejas", () => {
+    const rows = [whatsappInbox(), widgetInbox(), apiInbox()].map((payload) => ({ organization_id: "org", raw_payload: payload }));
+    const copied = applyTransform("cw.inboxes_v2", rows, "2026-12-11T00:00:00Z");
+    assert.equal(copied.length, 3);
+    for (const row of copied) assert.deepEqual(secretKeysIn(row.raw_payload), []);
+    assert.deepEqual(scanForSecrets(new Map([["cw.inboxes_v2", copied]])), []);
+    assert.equal(rows[0].raw_payload.provider_config.api_key, FAKE_META_TOKEN, "no modifica lo leído de producción");
 });

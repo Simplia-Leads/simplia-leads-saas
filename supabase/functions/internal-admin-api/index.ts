@@ -31,6 +31,8 @@ import {
 import { computePayloadHash, hasFreshStepUpAssurance, requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, isSoleActiveApprover, listApprovalRequests, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 /** Capacidades que break-glass puede conceder — jamás las que controlan quién tiene poder sobre el propio sistema. */
 const BREAK_GLASS_ELIGIBLE_CAPABILITIES: InternalCapability[] = [
@@ -191,7 +193,7 @@ async function createInternalStaff(supabase: SupabaseClient, ctx: InternalAuthCo
     const newUserId = created.user?.id;
     if (!newUserId) throw new Error("No se pudo crear el usuario interno.");
 
-    const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL")).replace(/\/$/, "");
+    const appBaseUrl = resolveAppBaseUrl();
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: appBaseUrl ? `${appBaseUrl}/reset-password` : undefined,
     });
@@ -702,7 +704,7 @@ Deno.serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Faltan variables de entorno de Supabase.");
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
 

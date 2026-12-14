@@ -11,6 +11,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { resolveAppointmentTimezone } from "../_shared/timezone.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 
 const corsHeaders = {
@@ -77,7 +78,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
         const admin = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
@@ -277,8 +278,16 @@ serve(async (req) => {
             }
         }
 
-        const heartbeatSuccess = results.length === 0 || results.some((result) => result.status !== "error");
-        await recordCronHeartbeat(admin, "archive-onboarding-live-data", 60, heartbeatSuccess, heartbeatSuccess ? null : "todos los negocios fallaron", {
+        // Un negocio que falla ya es un fallo del job. Hasta 2026-12-11 bastaba con que UNO archivara para dar
+        // «éxito», y así el archivo de citas falló 2922 veces en 30 días sin que nadie se enterara (PGRST204:
+        // al espejo cw.scheduled_appointments le faltaba lead_payment_intent_id). Tres fallos seguidos avisan.
+        const failures = results.filter((result) => result.status === "error");
+        const heartbeatSuccess = failures.length === 0;
+        const failureSummary = failures
+            .slice(0, 3)
+            .map((result) => `${result.organizationId}: ${(result.error ?? "error").slice(0, 200)}`)
+            .join(" | ");
+        await recordCronHeartbeat(admin, "archive-onboarding-live-data", 60, heartbeatSuccess, heartbeatSuccess ? null : `${failures.length} negocio(s) fallaron. ${failureSummary}`, {
             processed: results.length,
             archived: results.filter((result) => result.status === "archived").length,
             failed: results.filter((result) => result.status === "error").length,
@@ -287,7 +296,7 @@ serve(async (req) => {
     } catch (error) {
         try {
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+            const serviceRoleKey = supabaseServiceKey();
             if (supabaseUrl && serviceRoleKey) {
                 await recordCronHeartbeat(
                     createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } }),

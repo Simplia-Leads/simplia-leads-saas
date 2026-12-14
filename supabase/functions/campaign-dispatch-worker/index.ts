@@ -23,7 +23,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import {
     buildTemplateSendComponents,
@@ -47,6 +47,7 @@ import {
 } from "../_shared/whatsapp-cloud.ts";
 import { toJson } from "../_shared/db-typing.ts";
 import { type EmailTotals, runEmailCampaigns } from "./email-dispatch.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type ClaimedRecipient = Database["public"]["Functions"]["claim_campaign_recipients"]["Returns"][number];
@@ -337,8 +338,8 @@ const refreshPendingTemplates = async (supabase: SupabaseClient, caches: Caches)
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    if (!isServiceRoleRequest(req.headers.get("Authorization"), serviceRoleKey)) {
+    const serviceRoleKey = supabaseServiceKey();
+    if (!(await verifyServiceCaller(req)).trusted) {
         return jsonResponse({ ok: false, error: "Solo el cron puede ejecutar el envío de campañas." }, 401);
     }
     const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });

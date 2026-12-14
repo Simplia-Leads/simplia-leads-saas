@@ -66,37 +66,6 @@ const isoOrNull = (value: unknown): string | null => {
     return Number.isNaN(Date.parse(candidate)) ? null : new Date(candidate).toISOString();
 };
 
-const decodeBase64Url = (value: string): string => {
-    const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
-    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-    return atob(padded);
-};
-
-/**
- * La firma del JWT la valida el gateway de Supabase porque la función se
- * despliega con verify_jwt=true. Aquí solo se aplica la autorización adicional:
- * el cron debe presentar un JWT service_role emitido por este mismo proyecto.
- */
-export const hasExpectedServiceRoleClaims = (
-    jwt: string,
-    expectedIssuer: string,
-    expectedProjectRef: string,
-): boolean => {
-    try {
-        const parts = jwt.split(".");
-        if (parts.length !== 3) return false;
-        const payload = record(JSON.parse(decodeBase64Url(parts[1])));
-        if (text(payload.role) !== "service_role") return false;
-        const issuer = text(payload.iss).replace(/\/+$/, "");
-        const modernIssuerMatches = issuer === expectedIssuer.replace(/\/+$/, "");
-        const legacyIssuerMatches = issuer === "supabase"
-            && text(payload.ref) === expectedProjectRef;
-        return modernIssuerMatches || legacyIssuerMatches;
-    } catch {
-        return false;
-    }
-};
-
 export const normalizeProviderStatus = (value: unknown): ProviderAggregateStatus => {
     const candidate = text(value).toLowerCase();
     if (candidate === "operational" || candidate === "degraded" || candidate === "downtime" || candidate === "maintenance") {

@@ -4,9 +4,28 @@
 > facturación recurrente. Cubre el módulo "Opción B" (planes/suscripciones), el payment-gate
 > (checkout → pago → registro) y la facturación SRI manual (MVP).
 >
-> Estado de la infraestructura de prueba (2026-07-19):
-> - **1 proyecto Supabase** (`imfgvtcqisknzuyzhsur`, producción) — no hay staging aún.
-> - **2 negocios**: `Test` (legacy, ahora **backfilleado** — ver §7) y `Steve` (nativo del flujo moderno).
+> **Dónde se prueba (2026-12-10): en el entorno de pruebas, no en producción**
+> (`https://pruebas.simplialeads.com`, con su propio proyecto de Supabase;
+> `docs/operacion/ENTORNO_DE_PRUEBAS.md`). `scripts/pruebas/preparar-proyecto.mjs` (§16 de ese
+> documento) lo deja así:
+> - **PayPhone** es una app de Developer en modo «Prueba» (`PAYPHONE_TOKEN`/`PAYPHONE_STORE_ID` de
+>   `.env.pruebas.local`), y se paga con las tarjetas de prueba del portal («Probadores»): ningún
+>   cobro es real.
+> - **Transferencia manual:** la única cuenta activa es ficticia («Banco de pruebas (FICTICIO)»,
+>   cuenta `0000000000`); las reales quedan inactivas. Cualquier imagen sirve de comprobante.
+> - **Factura:** el emisor es ficticio («sin validez tributaria»).
+> - **Cobranza:** corre en ensayo (`billing_collection_features.dry_run = true`).
+> - **Correos:** solo salen a `EMAIL_ALLOWED_RECIPIENTS`, con «[PRUEBAS]» en el asunto.
+> - **testpayhone**, el negocio de prueba de pagos, se muda a pruebas.
+>
+> **Mientras el proyecto de pruebas no exista** (Fase 2 de ese documento), en producción solo se
+> corren las invariantes de solo lectura. Las pruebas con efectos (organizaciones efímeras, aprobar,
+> cerrar períodos, pagar) esperan a pruebas.
+>
+> Ejecución de julio de 2026 (evidencia de §8): se hizo en producción, que entonces era el único
+> proyecto, con los negocios `Test` (legacy, **backfilleado**, ver §7) y `Steve` (nativo del flujo
+> moderno) y organizaciones efímeras purgadas.
+>
 > - Tests automatizados de dominio: `tests/domain/checkoutPricing.test.mjs`, `tests/domain/billingRules.test.mjs`, `tests/domain/rucValidation.test.mjs`, `tests/domain/payphone.test.mjs` (montos + criterio de aprobación PayPhone), `tests/features/payphoneCajitaReturn.test.mjs` (resolución del retorno de la Cajita).
 > - Invariantes SQL read-only: `supabase/scripts/whitebox_billing_invariants.sql` (INV-1..11, incluye INV-9/10/11 de PayPhone).
 
@@ -203,7 +222,7 @@ Script idempotente: `supabase/scripts/legacy_backfill_test_org.sql`. Sintetizó 
 
 > **Resumen ejecutivo (última ejecución 2026-07-20):** de **31 escenarios**, **24 ✅ EJECUTADOS y en verde** (automatizados, invariantes SQL, e2e con orgs efímeras purgadas, y el e2e real de PayPhone) y **7 ⏳ pendientes-manual** (requieren navegador/sesión real; pasos listados). **Ningún ❌.**
 >
-> **Cómo correr lo automatizado:** `npm run check` (typecheck + 188 tests + build). **Invariantes:** pegar `supabase/scripts/whitebox_billing_invariants.sql` en el SQL editor / `execute_sql` (esperado **0 filas**). Las funciones con efectos y el e2e se corren con orgs efímeras (`metadata.ephemeral_test=true`) y se purgan con `public.purge_organization_data(org_id)` — verificar `Test`/`Steve`/`Test 3` intactas antes y después.
+> **Cómo correr lo automatizado:** `npm run check` (typecheck + 188 tests + build). **Invariantes:** pegar `supabase/scripts/whitebox_billing_invariants.sql` en el SQL editor / `execute_sql` (esperado **0 filas**). Las funciones con efectos y el e2e se corren **en el entorno de pruebas**, con orgs efímeras (`metadata.ephemeral_test=true`) que se purgan con `public.purge_organization_data(org_id)`; antes y después, verificar que los negocios copiados (testpayhone y los demás) sigan intactos.
 >
 > **Leyenda:** ✅ ejecutado en verde · ⏳ pendiente-manual (navegador) · Tipo: **Auto** (unit) / **SQL** (invariante) / **E2E** (flujo real ejecutado) / **Manual** (UI).
 

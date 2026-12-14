@@ -3,6 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { deriveAssignableProducts } from "../_shared/assignable-products.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { isRetainedInStaging } from "../_shared/staging-email-guard.ts";
 
 const WEEK_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 type WeekDay = (typeof WEEK_DAYS)[number];
@@ -197,7 +199,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
@@ -491,7 +493,8 @@ serve(async (req) => {
                 }
             }
 
-            return jsonResponse({ ok: true });
+            // En pruebas, Auth da la invitación por enviada aunque la guarda retenga el correo: la pantalla lo avisa.
+            return jsonResponse({ ok: true, emailRetainedInStaging: isRetainedInStaging(email) });
         }
 
         if (action === "revoke_invitation") {
@@ -990,7 +993,7 @@ serve(async (req) => {
                 const transferredLeads = Number(outcome.transferredLeads) || 0;
 
                 return {
-                    response: jsonResponse({ ok: true, transferredLeads }),
+                    response: jsonResponse({ ok: true, transferredLeads, emailRetainedInStaging: isRetainedInStaging(email) }),
                     resourceType: "member",
                     resourceId: oldUserId,
                     previousValue: {

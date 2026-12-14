@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-27). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // La confirmación de CITA que lee el cliente, más amigable (2026-10-27).
 //
 // Visto en vivo (Test 100): la confirmación decía «Zona horaria: America/Guayaquil» y

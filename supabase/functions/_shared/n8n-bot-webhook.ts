@@ -8,11 +8,37 @@
  * otro. La URL lleva ahora `?integration=<webhook_route_token>` — el mismo token
  * opaco por organización que ya usa el webhook de etiquetas — y n8n resuelve por él.
  */
-import { N8N_BASE_URL } from "./n8n.ts";
+import { type AppEnvironment, appEnvironment, resolveN8nBaseUrl } from "./environment.ts";
 
-export const N8N_BOT_WEBHOOK_BASE_URLS: Readonly<Record<string, string>> = {
-    appointments: `${N8N_BASE_URL}/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be`,
-    meetings: `${N8N_BASE_URL}/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa`,
+/**
+ * Ruta del webhook del asistente por objetivo y entorno. Los dos entornos usan el mismo n8n (n8n-padre,
+ * decisión del dueño 2026-12-10), así que cada uno tiene la suya:
+ *   - n8n no activa dos flujos en la misma ruta;
+ *   - `deleteForeignSimpliaWebhooks` solo borra URLs de su propio entorno, así que el barrido de producción
+ *     nunca toca el webhook de pruebas en un Chatwoot de prueba, ni al revés.
+ * Las de pruebas son las mismas que `webhookPaths` de n8n/environments/pruebas.json, que arma los flujos de
+ * pruebas (tests/features/n8nEnvironmentVariant.test.mjs las compara).
+ */
+export const BOT_WEBHOOK_PATHS: Readonly<Record<AppEnvironment, Readonly<Record<string, string>>>> = {
+    production: {
+        appointments: "/webhook/a78de2b5-d79a-458d-a7aa-29e6f7ad12be",
+        meetings: "/webhook/d0a94982-0199-4cf8-9a10-fc517a470caa",
+    },
+    staging: {
+        appointments: "/webhook/9b02205a-8100-4f1f-84a9-32b07d816d82",
+        meetings: "/webhook/461f9f54-c012-4304-b284-b0629b96ee6a",
+    },
+};
+
+/**
+ * URL base (sin token) del webhook del asistente de cada objetivo, en el n8n y con las rutas de este
+ * entorno. Es una función y no una constante: el entorno se lee en cada llamada (`_shared/environment.ts`).
+ */
+export const n8nBotWebhookBaseUrls = (): Readonly<Record<string, string>> => {
+    const base = resolveN8nBaseUrl();
+    return Object.fromEntries(
+        Object.entries(BOT_WEBHOOK_PATHS[appEnvironment()]).map(([objective, path]) => [objective, `${base}${path}`]),
+    );
 };
 
 /** Quita cualquier query: normaliza una URL guardada (legacy o no) a su base. */
@@ -37,7 +63,7 @@ export const withIntegrationToken = (baseUrl: string, routeToken: string): strin
  * dispararía dos respuestas.
  */
 export const staleN8nBotWebhookUrls = (keepUrl: string, routeToken: string): string[] => {
-    const variants = Object.values(N8N_BOT_WEBHOOK_BASE_URLS)
+    const variants = Object.values(n8nBotWebhookBaseUrls())
         .flatMap((base) => [base, withIntegrationToken(base, routeToken)]);
     return [...new Set(variants)].filter((url) => url !== keepUrl);
 };

@@ -26,8 +26,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
-import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 
 type UnknownRecord = Record<string, unknown>;
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -225,7 +227,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
@@ -246,7 +248,7 @@ serve(async (req) => {
 
         const recipients = await resolveAdminNotificationEmails(supabase);
         const canSendEmail = hasEmailCredentials();
-        const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
+        const appBaseUrl = resolveAppBaseUrl();
 
         const [activationResults, paymentResults] = await Promise.all([
             sweepStuckActivations(supabase, recipients, canSendEmail, appBaseUrl, config, now),
@@ -274,7 +276,7 @@ serve(async (req) => {
     } catch (error) {
         try {
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+            const serviceRoleKey = supabaseServiceKey();
             if (supabaseUrl && serviceRoleKey) {
                 await recordCronHeartbeat(
                     createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } }),

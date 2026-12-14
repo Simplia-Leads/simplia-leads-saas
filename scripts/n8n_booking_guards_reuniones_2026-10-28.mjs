@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-28). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Las tres correcciones de citas del 2026-10-28, aplicadas también a REUNIONES.
 //
 // Visto en una conversación real de reuniones (VISIT360): «el jueves 5 de noviembre no está

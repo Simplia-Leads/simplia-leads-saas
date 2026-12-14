@@ -97,7 +97,7 @@ El simulador guarda en memoria los datos adelantados y `book()` da por hecha una
 
 | Pieza | Qué hace |
 |---|---|
-| `scripts/n8n_guarded_deploy.mjs` | Se detiene si lo vivo + el parche no da lo versionado o si tocaría sticky notes. Guarda respaldo, aplica, vuelve a leer. Con `--restore=<respaldo> --apply` vuelve atrás |
+| `scripts/n8n_guarded_deploy.mjs` | Se detiene si lo vivo + el parche no da lo versionado o si tocaría sticky notes. Guarda respaldo, aplica, vuelve a leer. Con `--restore=<respaldo> --apply` vuelve atrás. Aplicar exige `--env=pruebas` o `--env=produccion --confirmar-produccion` (`docs/operacion/ENTORNO_DE_PRUEBAS.md` §14) |
 | `conversation_health_findings()` + `cron-heartbeat-monitor` | Una vez al día avisa a Simplia de lo que degrada una conversación sin dar error: avisos sin destinatario, retomadas que vuelven a derivar, preguntas repetidas y confirmaciones sin reserva (el asistente dijo «registrada» y no hay fila en `scheduled_appointments`) |
 | `assistant_incidents` + `AssistantIncidentBanner` | Lo que el asistente no pudo responder llega al negocio: aviso en la app y motivo en «Leads por atender». Un incidente deja de contar en cuanto alguien le responde al cliente |
 | `path[].source` en el estado | Cada paso del recorrido guarda si lo decidió el código (`code`), lo que el cliente dijo antes (`mention`) o el modelo (`model`) |

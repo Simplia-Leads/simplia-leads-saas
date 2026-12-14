@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-27). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Preguntas filtro bien presentadas y saludos que no rompen el flujo (2026-10-27).
 //
 // Visto en vivo (VISIT360 Ecuador, reuniones, recién publicado con el motor en

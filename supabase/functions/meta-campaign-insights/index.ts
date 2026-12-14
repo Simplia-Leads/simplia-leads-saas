@@ -14,6 +14,7 @@ import {
     hasOperationalOrganizationAccess,
     resolveRequestOrganization,
 } from "../_shared/request-organization.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -618,7 +619,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         const ttlSeconds = Math.max(60, Number(Deno.env.get("META_CACHE_TTL_SECONDS") || 900));
 
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");

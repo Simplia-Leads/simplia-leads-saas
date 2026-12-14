@@ -6,21 +6,53 @@
 //   2. Las sticky notes no pueden cambiar.
 //   3. Guarda el respaldo, aplica y vuelve a leer para comprobar que quedó igual y activo.
 //
-// Uso (N8N_API_KEY o N8N_API_TOKEN):
-//   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs            solo compara (no escribe)
-//   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs --apply    aplica en citas y reuniones
-//   node scripts/n8n_guarded_deploy.mjs --restore=scripts/.n8n_backups/x.json --apply   vuelve al respaldo
+// Entornos (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): el parche se escribe siempre contra la forma de
+// producción. En pruebas, lo vivo se pasa a esa forma (la inversa de scripts/n8n/environment-variant.mjs),
+// se parchea, se vuelve a armar para pruebas y se compara con la variante de lo versionado. Lo que quede
+// con algo de producción no se escribe.
+//
+// Uso:
+//   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs                       solo compara (producción)
+//   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs --env=pruebas         solo compara (pruebas)
+//   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs --env=pruebas --apply aplica en pruebas
+//   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs --env=produccion --confirmar-produccion --apply
+//   node scripts/n8n_guarded_deploy.mjs --restore=scripts/.n8n_backups/x.json --env=<entorno> [...] --apply
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { resolveScriptEnvironment } from "./lib/environment.mjs";
+import {
+    environmentWorkflowId,
+    fromEnvironment,
+    loadVariant,
+    productionLeftovers,
+    readVersionedWorkflow,
+    toEnvironment,
+    writablePayload,
+} from "./n8n/environment-variant.mjs";
+
 const arg = (name) => process.argv.find((item) => item.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
 const apply = process.argv.includes("--apply");
-const token = process.env.N8N_API_KEY || process.env.N8N_API_TOKEN;
-assert(token, "Falta N8N_API_KEY o N8N_API_TOKEN");
-const BASE = "https://n8n-padre.simpliaconsulting.com/api/v1/workflows";
-const TARGETS = [{ name: "citas", id: "AxLLw9gXslVlv4Mn" }, { name: "reuniones", id: "wPpki2jnvFZNInw3" }];
+const setup = () => {
+    try {
+        const environment = resolveScriptEnvironment({ writes: apply });
+        const variant = loadVariant(environment);
+        return {
+            environment,
+            variant,
+            token: environment.n8nApiKey(),
+            targets: ["citas", "reuniones"].map((name) => ({ name, id: environmentWorkflowId(variant, name) })),
+        };
+    } catch (error) {
+        console.error(error.message);
+        process.exit(2);
+    }
+};
+const { environment, variant, token, targets: TARGETS } = setup();
+const BASE = `${environment.n8nBaseUrl}/api/v1/workflows`;
+const backupPrefix = environment.isProduction ? "" : `${environment.name}_`;
 
 const api = async (method, id, payload) => {
     const response = await fetch(`${BASE}/${id}`, {
@@ -47,24 +79,25 @@ const stickies = (workflow) => JSON.stringify(sorted(workflow.nodes
     .sort((a, b) => a.name.localeCompare(b.name))));
 
 const put = async (target, workflow) => {
-    const settings = { ...workflow.settings };
-    delete settings.binaryMode;
-    delete settings.availableInMCP;
-    await api("PUT", target.id, { name: workflow.name, nodes: workflow.nodes, connections: workflow.connections, settings });
+    // Un PUT que omite binaryMode/availableInMCP los conserva; incluirlos da 400.
+    await api("PUT", target.id, writablePayload(workflow));
     return api("GET", target.id);
 };
 const backup = async (target, remote, label) => {
     await mkdir("scripts/.n8n_backups", { recursive: true });
-    const file = join("scripts/.n8n_backups", `${target.name}_pre_${label}_${Date.now()}.json`);
+    const file = join("scripts/.n8n_backups", `${target.name}_${backupPrefix}pre_${label}_${Date.now()}.json`);
     await writeFile(file, JSON.stringify(remote, null, 2));
     return file;
 };
+const exportHint = environment.isProduction
+    ? "Corre n8n_export_workflows.mjs y commitea el resultado."
+    : `Comprueba con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check.`;
 
 const restoreFile = arg("restore");
 if (restoreFile) {
     const saved = JSON.parse(await readFile(restoreFile, "utf8"));
     const target = TARGETS.find((item) => item.id === saved.id);
-    assert(target, "El respaldo no es de citas ni de reuniones");
+    assert(target, `El respaldo no es de citas ni de reuniones de ${environment.label}`);
     const remote = await api("GET", target.id);
     console.log(`${target.name}: ${shape(remote) === shape(saved) ? "ya está igual al respaldo" : "difiere del respaldo"}`);
     if (apply) {
@@ -72,7 +105,7 @@ if (restoreFile) {
         const verified = await put(target, saved);
         assert.equal(shape(verified), shape(saved), "lo restaurado no quedó igual al respaldo");
         assert(verified.active, "el flujo quedó inactivo");
-        console.log(`${target.name}: restaurado y activo. Corre n8n_export_workflows.mjs y commitea el resultado.`);
+        console.log(`${target.name}: restaurado y activo. ${exportHint}`);
     }
     process.exit(0);
 }
@@ -85,18 +118,21 @@ assert(typeof patchWorkflow === "function", "El script no exporta patchWorkflow"
 for (const target of TARGETS) {
     const remote = await api("GET", target.id);
     assert(remote.active, `${target.name}: el flujo no está activo`);
-    const patched = patchWorkflow(JSON.parse(JSON.stringify(remote)));
-    const local = JSON.parse(await readFile(`n8n/workflows/${target.name}.json`, "utf8"));
+    // El parche se escribe contra la forma de producción: en producción es lo vivo tal cual.
+    const asProduction = fromEnvironment(remote, variant, target.name);
+    const patched = toEnvironment(patchWorkflow(JSON.parse(JSON.stringify(asProduction))), variant, target.name);
+    const local = toEnvironment(readVersionedWorkflow(target.name), variant, target.name);
     assert.equal(stickies(patched), stickies(remote), `${target.name}: el parche tocaría sticky notes`);
     assert.equal(shape(patched), shape(local),
         `${target.name}: lo vivo + el parche no da lo versionado. Revisa si cambió lo vivo o falta un git pull.`);
+    assert.deepEqual(productionLeftovers(patched, variant), [], `${target.name}: quedaría con cosas de producción en ${environment.label}`);
     if (!apply) {
-        console.log(`${target.name}: lo vivo + el parche coincide con lo versionado (sin aplicar)`);
+        console.log(`${target.name}: lo vivo + el parche coincide con lo versionado (sin aplicar, ${environment.label})`);
         continue;
     }
     console.log(`${target.name}: respaldo en ${await backup(target, remote, "guarded_deploy")}`);
     const verified = await put(target, patched);
     assert.equal(shape(verified), shape(local), `${target.name}: lo aplicado no quedó igual a lo versionado`);
     assert(verified.active, `${target.name}: el flujo quedó inactivo`);
-    console.log(`${target.name}: desplegado y activo`);
+    console.log(`${target.name}: desplegado y activo en ${environment.label}`);
 }

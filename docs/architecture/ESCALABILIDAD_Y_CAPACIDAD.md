@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.0 |
-| Fecha | 2026-12-01 |
-| Estado | Plan. Hecho el 2026-12-01: 0.1 (presupuesto del dashboard), 1.1, 1.1 b y 1.1 c (el dashboard lee de la base y la copia no se reescribe sin cambios) |
+| Versión | 1.1 |
+| Fecha | 2026-12-11 |
+| Estado | Plan. Hecho el 2026-12-01: 0.1 (presupuesto del dashboard), 1.1, 1.1 b y 1.1 c (el dashboard lee de la base y la copia no se reescribe sin cambios). 0.2, en parte: Pro desde el 2026-12-09 y producción en Micro desde el 2026-12-11 |
 | Origen | [`INCIDENTE_SATURACION_BD_2026-12-01.md`](../operacion/INCIDENTE_SATURACION_BD_2026-12-01.md): unas pocas pestañas de una sola computadora tumbaron la base para todos los negocios |
 | Relacionado | [`CAPACIDAD_Y_RESILIENCIA_N8N.md`](./CAPACIDAD_Y_RESILIENCIA_N8N.md) (el asistente), [`RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`](../operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md) (espacio) |
 
@@ -28,7 +28,7 @@ puede con un cómputo adecuado (§4). Lo que falta para ese número está en §2
 | # | Qué | Por qué | Estado |
 |---|---|---|---|
 | 0.1 | **Presupuesto de llamadas del dashboard**: sin refresco en pestañas ocultas, tiempo real filtrado por negocio y espaciado, detalle de 50 conversaciones cada 15 min | Fue la causa directa del incidente | ✅ Hecho (`dashboardRefreshBudget.test.mjs`) |
-| 0.2 | **Pasar Supabase a Pro y subir el cómputo** (Small o Medium) | El plan gratuito es una máquina compartida mínima, sin copias de seguridad de un punto en el tiempo y con un límite de 500 MB. Un SaaS con clientes que pagan no puede depender de ella. Al cambiar, subir `billing_settings.log_retention.database_limit_mb` | Decisión del dueño (costo) |
+| 0.2 | **Pasar Supabase a Pro y subir el cómputo** (Small o Medium) | El plan gratuito es una máquina compartida mínima, sin copias de seguridad de un punto en el tiempo y con un límite de 500 MB. Un SaaS con clientes que pagan no puede depender de ella. Al cambiar, subir `billing_settings.log_retention.database_limit_mb` | En parte: Pro desde el 2026-12-09 y producción en Micro desde el 2026-12-11. Small, decisión del dueño (US$5 más al mes). `database_limit_mb` = 8192 llega con la migración `20261210120000` («a producción») |
 | 0.3 | **Alertas externas de disponibilidad**: un monitor que pida `/auth/v1/health` y la página cada minuto y avise por correo/WhatsApp | El incidente se supo porque alguien vio el spinner. Healthchecks.io ya vigila los crons, no la app | Pendiente |
 | 0.4 | **Retroceso ante fallas en el navegador**: si el backend falla o tarda, el refresco espera cada vez más (1 → 2 → 4 → … min) en vez de seguir al mismo ritmo | Mientras la base se moría, cada pestaña seguía golpeándola cada 30 s | Pendiente |
 | 0.5 | **Límite de ritmo por usuario en `chatwoot-proxy`**: p. ej. 60 llamadas/min por usuario, después `429` | Un error en el navegador de UNA persona no puede tumbar a todos los negocios | Pendiente |
@@ -75,8 +75,8 @@ y [Pricing](https://supabase.com/pricing). El pedido de compra original, por los
 
 | Cómputo | Memoria | CPU | Conexiones directas | Conexiones por pooler | Precio aprox. |
 |---|---|---|---|---|---|
-| Nano (plan gratuito, el de hoy) | 0,5 GB | compartida | 60 | 200 | — |
-| Micro | 1 GB | compartida | 60 | 200 | USD 10/mes, **cubierto por el crédito de Pro** |
+| Nano (plan gratuito; producción hasta el 2026-12-11) | 0,5 GB | compartida | 60 | 200 | — |
+| Micro (producción y pruebas desde el 2026-12-11) | 1 GB | compartida | 60 | 200 | USD 10/mes, **cubierto por el crédito de Pro** |
 | Small | 2 GB | compartida | 90 | 400 | USD 15/mes |
 | Medium | 4 GB | compartida | 120 | 600 | USD 60/mes |
 | Large en adelante | 8 GB o más | dedicada | más | más | más |
@@ -84,7 +84,7 @@ y [Pricing](https://supabase.com/pricing). El pedido de compra original, por los
 Pro cuesta USD 25/mes e incluye USD 10/mes de crédito de cómputo (un Micro).
 
 **Qué resuelve:**
-- **Respaldos diarios administrados** (7 días). Hoy no hay ninguno.
+- **Respaldos diarios administrados** (7 días), desde el paso a Pro del 2026-12-09.
 - **Más memoria.** El incidente fue una base sin recursos (consultas internas de 12–14 s), no un error. Con 0,5 GB,
   Postgres, Realtime, Auth y PostgREST compiten por muy poco; Micro la duplica, Small la cuadruplica.
 - **Más conexiones** a partir de Small (90 directas / 400 por pooler), que es lo que piden muchas sesiones y Edge

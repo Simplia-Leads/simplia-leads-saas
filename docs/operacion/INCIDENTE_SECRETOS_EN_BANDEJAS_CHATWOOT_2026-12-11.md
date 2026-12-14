@@ -44,6 +44,7 @@ En los mensajes, las etiquetas y las entregas al asistente sí aparece `contact_
 | `chatwoot-proxy` | Devuelve `redactChatwootSecrets(responseData)`: ninguna respuesta de Chatwoot sale sin limpiar, sea cual sea la ruta o el rol |
 | `chatwoot-sync` | Guarda `raw_payload: redactChatwootSecrets(inbox)` |
 | Migración `20261211140000_redact_chatwoot_inbox_secrets.sql` | Limpia las filas ya guardadas, en el primer nivel y dentro de `provider_config`, que es donde aparecían. Una fila sin secretos no cambia |
+| Copia de negocios (`clone-plan.mjs`, solo en la rama de pruebas) | `cw.inboxes_v2` se copia con el mismo helper, por si una fila vieja quedara con secretos |
 
 Ningún lector necesitaba esas claves: la app no las usa, y las funciones que sí necesitan un secreto lo leen de Vault (`whatsapp_cloud_access_token`) o se lo piden a Chatwoot directamente (`_shared/chatwoot-webhooks.ts`, para el `secret` de un webhook).
 
@@ -52,8 +53,9 @@ Ningún lector necesitaba esas claves: la app no las usa, y las funciones que s�
 - Exige que `chatwoot-sync` y `chatwoot-proxy` lo usen.
 - Compara la lista de la migración con `CHATWOOT_SECRET_KEYS`.
 - Corre la migración en PGlite.
+- En la rama de pruebas, comprueba además que la copia de negocios no lleve secretos.
 
-Con las dos funciones viejas, 2 de sus 5 pruebas fallan.
+Con las dos funciones viejas, 2 de sus pruebas fallan.
 
 ## 4. Lo que no se arregló aquí
 

@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-11-06). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Lo que el asistente afirma del negocio, y dónde queda el emoji (citas y reuniones).
 //
 // Encontrado en la prueba con PRODESEG real del 2026-11-06:

@@ -8,7 +8,6 @@ import {
 } from "../_shared/ses-email.ts";
 import {
     classifyIncidentNotification,
-    hasExpectedServiceRoleClaims,
     nextMonitorFailureState,
     parseBetterStackStatus,
     providerUpdateFingerprintInput,
@@ -20,6 +19,8 @@ import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_sh
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { withPostgrestRetry } from "../_shared/postgrest-retry.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
 
 // Fase D del RBAC interno: técnico administra, cualquiera con visión general
 // (view_analytics) solo consulta el panel. Ver docs/admin/RBAC_INTERNO_SIMPLIALEADS.md.
@@ -812,28 +813,14 @@ Deno.serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Faltan variables de entorno de Supabase.");
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
         const body = asRecord(await req.json().catch(() => ({})));
         const action = cleanText(body.action);
-        const bearer = cleanText(req.headers.get("Authorization")).replace(/^Bearer\s+/i, "");
 
         if (action === "sync") {
-            const projectRef = (() => {
-                try {
-                    return new URL(supabaseUrl).hostname.split(".")[0] || "";
-                } catch {
-                    return "";
-                }
-            })();
-            const hasServiceRole = bearer === serviceRoleKey
-                || hasExpectedServiceRoleClaims(
-                    bearer,
-                    `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`,
-                    projectRef,
-                );
-            if (!bearer || !hasServiceRole) {
+            if (!(await verifyServiceCaller(req)).trusted) {
                 return jsonResponse({ ok: false, error: "El cron requiere el bearer de servicio dedicado." }, { status: 401 });
             }
             try {

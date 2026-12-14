@@ -1,3 +1,5 @@
+// SOLO PRODUCCIÓN, NO REUTILIZAR: cambio de una sola vez, escrito contra producción (2026-10-13). No resuelve el entorno
+// (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): para algo parecido, escribe un script nuevo con scripts/lib/environment.mjs.
 // Local source-of-truth patch for citas + reuniones (n8n/workflows/*.json).
 // 2026-10-13 — identity rule, deterministic welcome/name reminder, handoff
 // without muting, runtime-driven labels and gpt-4.1-mini. See

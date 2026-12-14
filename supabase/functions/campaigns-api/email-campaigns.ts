@@ -19,6 +19,7 @@ import {
 import { asMailboxError, type MailboxError, resolveBusinessMailboxAccess, sendBusinessEmail } from "../_shared/business-mailbox.ts";
 import { type CampaignLimits, validateSenderName } from "../_shared/campaign-model.ts";
 import { HttpError } from "./http-error.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, unknown>;
@@ -34,8 +35,6 @@ const IMPORT_CHUNK_MAX = 500;
 const cleanText = (value: unknown) => String(value ?? "").trim();
 const asRecord = (value: unknown): UnknownRecord =>
     value && typeof value === "object" && !Array.isArray(value) ? value as UnknownRecord : {};
-
-export const appBaseUrl = () => (cleanText(Deno.env.get("APP_BASE_URL")) || "https://simplialeads.com").replace(/\/+$/, "");
 
 // ---------------------------------------------------------------------------
 // Estado del buzón (public.email_campaign_readiness: misma fuente que el claim)
@@ -301,7 +300,7 @@ export const sendEmailTest = async (supabase: SupabaseClient, organizationId: st
     const rendered = renderEmailTemplate(
         draft,
         sampleEmailTemplateValues(extractEmailTemplateVariableKeys(draft), readiness.businessName),
-        { businessName: readiness.businessName, unsubscribeUrl: `${appBaseUrl()}/baja?prueba=1`, audienceSource: "conversations" },
+        { businessName: readiness.businessName, unsubscribeUrl: `${resolveAppBaseUrl()}/baja?prueba=1`, audienceSource: "conversations" },
     );
     try {
         const access = await resolveBusinessMailboxAccess(supabase, organizationId);

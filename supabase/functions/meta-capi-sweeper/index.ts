@@ -28,6 +28,7 @@ import {
 import { getMetaAccessToken } from "../_shared/meta-secrets.ts";
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, any>;
@@ -487,7 +488,7 @@ serve(async (req) => {
     let cronBeat: ((ok: boolean, error?: string | null, result?: unknown) => Promise<void>) | null = null;
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
         // Solo el cron (o un operador con una llave de servicio comprobada) puede disparar el barrido:

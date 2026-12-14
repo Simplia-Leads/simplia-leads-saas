@@ -4,7 +4,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
-import { N8N_BOT_WEBHOOK_BASE_URLS, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
+import { n8nBotWebhookBaseUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
+import { n8nObjectName, resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
 import { ensureBotDeliverySigningSecret } from "../_shared/bot-delivery-secret.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
@@ -38,11 +39,11 @@ import {
     type ChannelSlug,
     type PlanTier,
 } from "../_shared/channel-catalog.ts";
-import { resolveOrgPlanTier } from "../_shared/plan-tier.ts";
+import { resolveOrgPlanTier, resolveOrgPlanTierOrThrow } from "../_shared/plan-tier.ts";
 import { loadDisabledBotInboxIds } from "../_shared/channel-bot.ts";
 import { probeOpenAiKey } from "../_shared/openai-key-probe.ts";
 import { isSelfHostedChatwootInstance, resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
-import { N8N_BASE_URL, createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
+import { createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
 import { buildGoogleCalendarOAuthCallbackUrl, createGoogleOAuthState } from "../_shared/google-oauth-state.ts";
 import { buildOAuthCallbackUrl, createOAuthState } from "../_shared/oauth-state.ts";
 import {
@@ -74,6 +75,7 @@ import {
     computeTaxDocumentStatus,
 } from "../_shared/finance-metrics.ts";
 import { resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
+import { supabaseKeyHeaders, supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -643,9 +645,9 @@ const saveGoogleCalendarCredentialForOrg = async (
         .maybeSingle();
     const existingCredentialId = cleanText((existingRow as UnknownRecord | null)?.external_project_id) || null;
 
-    const credentialName = `${breInfo.calendarEmail || "sin-correo"} - ${breInfo.projectName}`;
+    const credentialName = n8nObjectName(`${breInfo.calendarEmail || "sin-correo"} - ${breInfo.projectName}`);
     const { credentialId } = await createOrUpdateN8nGoogleCalendarCredential(
-        N8N_BASE_URL, n8nApiKey, credentialName, clientId, clientSecret, existingCredentialId,
+        resolveN8nBaseUrl(), n8nApiKey, credentialName, clientId, clientSecret, existingCredentialId,
     );
 
     const metadata = { status: "credential_saved_pending_connection", credentialName };
@@ -920,7 +922,7 @@ const saveChatwootCredentialsForOrg = async (
             chatwootBaseUrl,
             accountId,
             apiToken,
-            [buildWebhookUrl(supabaseUrl), ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS)],
+            [buildWebhookUrl(supabaseUrl), ...Object.values(n8nBotWebhookBaseUrls())],
             webhookRouteToken,
         );
         if (foreignDeleted) console.log(`[chatwoot-activation] retirados ${foreignDeleted} webhook(s) de otro negocio`, { organizationId });
@@ -960,7 +962,7 @@ const saveChatwootCredentialsForOrg = async (
                 chatwootBaseUrl,
                 accountId,
                 apiToken,
-                Object.values(N8N_BOT_WEBHOOK_BASE_URLS)
+                Object.values(n8nBotWebhookBaseUrls())
                     .flatMap((url) => [url, withIntegrationToken(url, webhookRouteToken)]),
                 true,
             );
@@ -1002,7 +1004,7 @@ const saveChatwootCredentialsForOrg = async (
         const oldWebhookUrls = [
             buildWebhookUrl(supabaseUrl, oldRouteToken),
             buildWebhookUrl(supabaseUrl),
-            ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS).flatMap((url) => [url, withIntegrationToken(url, oldRouteToken)]),
+            ...Object.values(n8nBotWebhookBaseUrls()).flatMap((url) => [url, withIntegrationToken(url, oldRouteToken)]),
         ];
         try {
             await deleteChatwootWebhooksByUrl(oldBaseUrl, oldAccountId, oldApiToken, oldWebhookUrls, true);
@@ -1316,8 +1318,7 @@ const syncAndStartTrial = async (
     const syncResponse = await fetch(`${supabaseUrl}/functions/v1/chatwoot-sync`, {
         method: "POST",
         headers: {
-            Authorization: `Bearer ${serviceRoleKey}`,
-            apikey: serviceRoleKey,
+            ...supabaseKeyHeaders(serviceRoleKey),
             "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -1529,7 +1530,7 @@ registerApprovalExecutor("delete_organization", async (supabase, { resourceId, r
                 String(chatwootApiToken),
                 [
                     buildWebhookUrl(Deno.env.get("SUPABASE_URL") ?? "", routeToken),
-                    ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS).map((url) => withIntegrationToken(url, routeToken)),
+                    ...Object.values(n8nBotWebhookBaseUrls()).map((url) => withIntegrationToken(url, routeToken)),
                 ],
             );
         } catch (webhookError) {
@@ -1882,7 +1883,7 @@ registerApprovalExecutor("update_billing_period_payment", async (supabase, { res
                         templateCode,
                         organizationName: orgName,
                         amountUsd: (billingPeriod as UnknownRecord).total_amount_usd,
-                        appBaseUrl: cleanText(Deno.env.get("APP_BASE_URL")),
+                        appBaseUrl: resolveAppBaseUrl(),
                     });
                     await sendAuditedBillingEmail({
                         supabase,
@@ -1923,7 +1924,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
@@ -2399,7 +2400,7 @@ serve(async (req) => {
                     const recipients = notifyEmails.length ? notifyEmails : ["soporte@simpliaconsulting.com"];
                     const ownerEmail = await getOrganizationOwnerEmail(supabase, profile.organizationId);
                     const orgName = cleanText((org as UnknownRecord | null)?.name) || "Negocio sin nombre";
-                    const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
+                    const appBaseUrl = resolveAppBaseUrl();
                     await sendSimpliaEmail({
                         role: "operations",
                         to: recipients,
@@ -3373,7 +3374,7 @@ serve(async (req) => {
                         .eq("id", targetOrganizationId)
                         .maybeSingle();
                     const organizationName = cleanText((organization as UnknownRecord | null)?.name) || "tu negocio";
-                    const appBaseUrl = cleanText(Deno.env.get("APP_BASE_URL")).replace(/\/$/, "");
+                    const appBaseUrl = resolveAppBaseUrl();
                     await sendSimpliaEmail({
                         role: "default",
                         to: [ownerEmail],
@@ -3413,8 +3414,7 @@ serve(async (req) => {
             const cleanupResponse = await fetch(`${supabaseUrl}/functions/v1/cleanup-expired-trials`, {
                 method: "POST",
                 headers: {
-                    Authorization: `Bearer ${serviceRoleKey}`,
-                    apikey: serviceRoleKey,
+                    ...supabaseKeyHeaders(serviceRoleKey),
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
@@ -3650,11 +3650,12 @@ serve(async (req) => {
                 return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
             }
 
-            const { data: activationTrial } = await supabase
-                .from("organization_trials")
-                .select("organization_id,status")
-                .eq("organization_id", targetOrganizationId)
-                .maybeSingle();
+            // Solo un negocio EN prueba se activa como demo: pide la clave
+            // temporal del bot y, más abajo, arranca su prueba. Una fila
+            // `converted` en organization_trials es un negocio que ya paga, y
+            // reconectar su Chatwoot no le pide nada de eso (2026-12-12: así
+            // fallaban los negocios convertidos al conectarlos en pruebas).
+            const isTrialActivation = (await resolveOrgPlanTierOrThrow(supabase, targetOrganizationId)) === "trial";
 
             if (botOpenAiKey) {
                 const { error: botKeyError } = await supabase.rpc("set_organization_secret", {
@@ -3671,7 +3672,7 @@ serve(async (req) => {
                         updated_by: profile.userId,
                     }, { onConflict: "organization_id" });
                 if (sourceError) throw new Error(`Procedencia OpenAI (bot): ${sourceError.message}`);
-            } else if (activationTrial) {
+            } else if (isTrialActivation) {
                 const { data: existingBotKey } = await supabase.rpc("get_organization_secret", {
                     p_organization_id: targetOrganizationId,
                     p_secret_key: "openai_api_key_bot",
@@ -3808,16 +3809,10 @@ serve(async (req) => {
 
             // Una prueba solo comienza después de una sincronización inicial
             // dirigida y exitosa. Guardar las credenciales por sí solo nunca
-            // consume las 120 horas.
-            const { data: trialRow, error: trialRowError } = await supabase
-                .from("organization_trials")
-                .select("organization_id,status,trial_started_at")
-                .eq("organization_id", targetOrganizationId)
-                .maybeSingle();
-            if (trialRowError) throw new Error(trialRowError.message);
-
+            // consume las 120 horas. Un negocio que ya paga (fila `converted`)
+            // no pasa por aquí: el cron lo sincroniza como a cualquier otro.
             let trialActivation: UnknownRecord | null = null;
-            if (trialRow) {
+            if (isTrialActivation) {
                 // pendingMetaComplete salió de esta condición en SL-PMO-014:
                 // Meta es opcional y su ausencia no puede impedir que arranque
                 // la prueba. metaCopySucceeded SÍ sigue: si el negocio dejó
@@ -3852,7 +3847,7 @@ serve(async (req) => {
                     ));
                     if (recipients.length) {
                         const orgName = cleanText((org as UnknownRecord).name) || "tu negocio";
-                        const appBaseUrl = (Deno.env.get("APP_BASE_URL") ?? "").replace(/\/$/, "");
+                        const appBaseUrl = resolveAppBaseUrl();
                         await sendSimpliaEmail({
                             role: "default",
                             to: recipients,
@@ -3886,7 +3881,7 @@ serve(async (req) => {
                     chatwootConfigured: true,
                     chatwootAccountId: accountId,
                     chatwootBaseUrl,
-                    dashboardActive: trialRow ? Boolean(trialActivation?.trialStartedAt) : true,
+                    dashboardActive: isTrialActivation ? Boolean(trialActivation?.trialStartedAt) : true,
                     webhookConfigured,
                     webhookUrl: webhookConfigured ? webhookUrl : null,
                     trial: trialActivation,

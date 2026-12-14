@@ -1,22 +1,42 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
+import {
+  assertBuildEnvironment,
+  PRODUCTION_OUT_DIR,
+  readProductionReference,
+  STAGING_MODE,
+  STAGING_OUT_DIR,
+  stagingAppPlugin,
+} from "./scripts/lib/build-environment.mjs";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
+  // Antes de compilar: un build de pruebas nunca sale hablando con producción,
+  // ni uno de producción con la banda de pruebas (docs/operacion/ENTORNO_DE_PRUEBAS.md §13).
+  assertBuildEnvironment({
+    mode,
+    env: loadEnv(mode, __dirname, "VITE_"),
+    production: readProductionReference(__dirname),
+  });
+  const staging = mode === STAGING_MODE;
   return {
+    // Las mismas variables que acaba de revisar la regla de arriba.
+    envDir: __dirname,
     server: {
       host: "::",
       port: 8080,
     },
-    plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+    plugins: [react(), mode === "development" && componentTagger(), staging && stagingAppPlugin()].filter(Boolean),
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
       },
     },
     build: {
+      // Pruebas compila en su propia carpeta: `wrangler deploy` de producción sube dist/.
+      outDir: staging ? STAGING_OUT_DIR : PRODUCTION_OUT_DIR,
       rollupOptions: {
         output: {
           manualChunks: {

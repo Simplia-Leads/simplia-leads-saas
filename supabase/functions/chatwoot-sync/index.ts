@@ -16,9 +16,11 @@ import type { Database } from "../_shared/database.types.ts";
 import { toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { dualUpsertCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
-import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
+import { verifyServiceCaller } from "../_shared/service-caller.ts";
+import { SyncAuthorizationError, syncCronHeartbeatTarget } from "../_shared/sync-cron-heartbeat.ts";
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
-import { N8N_BOT_WEBHOOK_BASE_URLS } from "../_shared/n8n-bot-webhook.ts";
+import { n8nBotWebhookBaseUrls } from "../_shared/n8n-bot-webhook.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 import { redactChatwootSecrets } from "../_shared/chatwoot-secrets.ts";
 
 const corsHeaders = {
@@ -41,36 +43,44 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 const resolveAuthorizedOrganizationFilter = async (
     req: Request,
     supabase: ReturnType<typeof createClient<Database>>,
-    serviceRoleKey: string,
     requestedOrganizationId?: string,
-) => {
-    const authorization = req.headers.get("authorization");
-    if (!authorization) throw new Error("Authorization header is required.");
-
-    if (isServiceRoleRequest(authorization, serviceRoleKey)) {
-        return requestedOrganizationId;
+): Promise<{ organizationIdFilter: string | undefined; serviceCaller: boolean }> => {
+    // Primero la llave de servicio (cron u otra función): una llave nueva llega solo en `apikey`, sin
+    // `Authorization`. Después, el usuario con su sesión, que verifica Supabase Auth.
+    if ((await verifyServiceCaller(req)).trusted) {
+        return { organizationIdFilter: requestedOrganizationId, serviceCaller: true };
     }
+    return { organizationIdFilter: await resolveUserOrganizationFilter(req, supabase, requestedOrganizationId), serviceCaller: false };
+};
+
+const resolveUserOrganizationFilter = async (
+    req: Request,
+    supabase: ReturnType<typeof createClient<Database>>,
+    requestedOrganizationId?: string,
+): Promise<string> => {
+    const authorization = req.headers.get("authorization");
+    if (!authorization) throw new SyncAuthorizationError("Authorization header is required.", 401);
 
     const jwt = authorization.replace(/^Bearer\s+/i, "").trim();
     const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
-    if (userError || !userData.user) throw new Error("Invalid authenticated user.");
+    if (userError || !userData.user) throw new SyncAuthorizationError("Invalid authenticated user.", 401);
 
     const { data: profile, error: profileError } = await supabase
         .from("user_profiles")
         .select("current_organization_id, role")
         .eq("id", userData.user.id)
         .maybeSingle();
-    if (profileError || !profile) throw new Error("User profile not found.");
+    if (profileError || !profile) throw new SyncAuthorizationError("User profile not found.", 403);
 
     const currentOrganizationId = profile.current_organization_id
         ? String(profile.current_organization_id)
         : "";
     if (profile.role !== "platform_admin") {
         if (!UUID_PATTERN.test(currentOrganizationId)) {
-            throw new Error("The user has no active organization.");
+            throw new SyncAuthorizationError("The user has no active organization.", 403);
         }
         if (requestedOrganizationId && requestedOrganizationId !== currentOrganizationId) {
-            throw new Error("Cross-organization synchronization is not allowed.");
+            throw new SyncAuthorizationError("Cross-organization synchronization is not allowed.", 403);
         }
         return currentOrganizationId;
     }
@@ -79,10 +89,10 @@ const resolveAuthorizedOrganizationFilter = async (
         req.headers.get("x-admin-view-organization") || requestedOrganizationId || "",
     );
     if (!UUID_PATTERN.test(viewAsOrganizationId)) {
-        throw new Error("Platform administrators must select one organization through view-as.");
+        throw new SyncAuthorizationError("Platform administrators must select one organization through view-as.", 403);
     }
     if (requestedOrganizationId && requestedOrganizationId !== viewAsOrganizationId) {
-        throw new Error("The requested organization does not match the active view-as target.");
+        throw new SyncAuthorizationError("The requested organization does not match the active view-as target.", 403);
     }
     return viewAsOrganizationId;
 };
@@ -1094,18 +1104,10 @@ const syncAccount = async (params: {
 
 // Dos crons SQL distintos disparan esta misma función (sync-chatwoot-diario,
 // diario, y reconcile-chatwoot-inventory, cada 5 min — ver CLAUDE.md "pg_cron
-// jobs"), más invocaciones manuales desde SyncService.ts (purpose
-// manual_bootstrap/manual_delta). Un solo heartbeat "chatwoot-sync" no podía
-// distinguir cuál de los dos crons seguía vivo; ahora se resuelve el nombre
-// del job de heartbeat por el `purpose` que cada llamador ya manda, y las
-// invocaciones manuales no escriben heartbeat (no son un cron a vigilar).
-const resolveCronHeartbeatTarget = (purpose: unknown): { jobName: string; intervalMinutes: number } | null => {
-    if (purpose === "inventory_reconciliation") return { jobName: "reconcile-chatwoot-inventory", intervalMinutes: 5 };
-    if (purpose === undefined || purpose === null || purpose === "") {
-        return { jobName: "sync-chatwoot-diario", intervalMinutes: 1440 };
-    }
-    return null;
-};
+// jobs"), más invocaciones puntuales: SyncService.ts (purpose
+// manual_bootstrap/manual_delta) y organization-integrations-api (un negocio).
+// Qué latido deja cada una: syncCronHeartbeatTarget (_shared/sync-cron-heartbeat.ts),
+// que se decide recién cuando se sabe quién llama.
 
 serve(async (req) => {
     if (req.method === "OPTIONS") {
@@ -1118,7 +1120,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         const fallbackChatwootBase = Deno.env.get("VITE_CHATWOOT_BASE_URL")
             ?? Deno.env.get("CHATWOOT_BASE_URL")
             ?? "https://app.chatwoot.com";
@@ -1129,7 +1131,6 @@ serve(async (req) => {
 
         const supabase = createClient<Database>(supabaseUrl, serviceRoleKey);
         const body = await req.json().catch(() => ({}));
-        cronHeartbeatTarget = resolveCronHeartbeatTarget(body.purpose);
         const mode = body.mode === "full" ? "full" : "delta";
         const windowHours = Number(body.window_hours || 48);
         const syncMessages = ["none", "recent", "all"].includes(body.sync_messages)
@@ -1137,12 +1138,12 @@ serve(async (req) => {
             : "recent";
         const maxPages = Math.max(1, Math.min(Number(body.max_pages || MAX_CHATWOOT_PAGES), MAX_CHATWOOT_PAGES));
         const requestedOrganizationId = typeof body.organization_id === "string" ? body.organization_id : undefined;
-        const organizationIdFilter = await resolveAuthorizedOrganizationFilter(
+        const { organizationIdFilter, serviceCaller } = await resolveAuthorizedOrganizationFilter(
             req,
             supabase,
-            serviceRoleKey,
             requestedOrganizationId,
         );
+        cronHeartbeatTarget = syncCronHeartbeatTarget({ serviceCaller, organizationId: requestedOrganizationId, purpose: body.purpose });
 
         const { targets, skipped } = await resolveAccountTargets(
             supabase,
@@ -1230,7 +1231,7 @@ serve(async (req) => {
                             target.chatwootBaseUrl,
                             target.chatwootAccountId,
                             target.apiToken,
-                            [`${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`, ...Object.values(N8N_BOT_WEBHOOK_BASE_URLS)],
+                            [`${supabaseUrl.replace(/\/$/, "")}/functions/v1/chatwoot-label-webhook`, ...Object.values(n8nBotWebhookBaseUrls())],
                             target.webhookRouteToken,
                         );
                         if (removed) console.log(`chatwoot-sync: retirados ${removed} webhook(s) de otro negocio`, { organizationId: target.organizationId });
@@ -1305,12 +1306,20 @@ serve(async (req) => {
             status: 200,
         });
     } catch (error) {
+        // Quien no puede sincronizar recibe 401/403 y no toca el latido de ningún cron.
+        if (error instanceof SyncAuthorizationError) {
+            return new Response(JSON.stringify({ success: false, error: error.message }), {
+                headers: { ...corsHeaders, "Content-Type": "application/json" },
+                status: error.status,
+            });
+        }
         try {
             const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-            // undefined (nunca se resolvió, ej. faltan env vars) se trata como el
-            // cron diario por ser la señal más conservadora; null (invocación
-            // manual confirmada) deliberadamente no escribe heartbeat.
+            const serviceRoleKey = supabaseServiceKey();
+            // undefined (falló antes de saber quién llama, ej. faltan env vars) se
+            // trata como el cron diario por ser la señal más conservadora; null
+            // (invocación puntual o de un usuario) deliberadamente no escribe heartbeat.
+            // Un pedido sin autorización ya salió arriba, sin tocar ningún latido.
             const fallbackTarget = cronHeartbeatTarget === undefined
                 ? { jobName: "sync-chatwoot-diario", intervalMinutes: 1440 }
                 : cronHeartbeatTarget;

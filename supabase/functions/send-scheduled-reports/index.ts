@@ -16,6 +16,7 @@ import {
 } from "../_shared/ai-reporting.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 
 const corsHeaders = {
@@ -1898,7 +1899,7 @@ serve(async (req) => {
 
     try {
         const supabaseUrl = Deno.env.get("SUPABASE_URL");
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+        const serviceRoleKey = supabaseServiceKey();
 
         if (!supabaseUrl || !serviceRoleKey) throw new Error("Missing Supabase service role environment variables.");
         if (!hasEmailCredentials()) throw new Error("Faltan credenciales SMTP (SMTP_USERNAME/SMTP_PASSWORD).");
@@ -1932,7 +1933,7 @@ serve(async (req) => {
     } catch (error) {
         try {
             const supabaseUrl = Deno.env.get("SUPABASE_URL");
-            const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+            const serviceRoleKey = supabaseServiceKey();
             if (supabaseUrl && serviceRoleKey) {
                 await recordCronHeartbeat(
                     createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } }),

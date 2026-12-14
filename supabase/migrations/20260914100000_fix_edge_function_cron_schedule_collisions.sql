@@ -23,5 +23,29 @@
 -- colisión exacta con cron-heartbeat-monitor en 9 ni con support-sla-sweep
 -- en 14/44) — comparten minuto entre sí, pero eso es exactamente el mismo
 -- trade-off ya aceptado en el fix original (2 jobs coincidiendo, nunca 11).
-select cron.alter_job((select jobid from cron.job where jobname = 'cleanup-expired-trials'), schedule => '4-59/15 * * * *');
-select cron.alter_job((select jobid from cron.job where jobname = 'usage-alerts-sweep'), schedule => '4-59/15 * * * *');
+--
+-- Solo si el job existe: `cron.alter_job` con un id nulo aborta la migración
+-- en un proyecto nuevo (docs/operacion/ENTORNO_DE_PRUEBAS.md §12).
+do $reschedule$
+declare
+    v_job record;
+    v_jobid bigint;
+    v_found boolean;
+begin
+    for v_job in
+        select * from (values
+            ('cleanup-expired-trials', '4-59/15 * * * *'),
+            ('usage-alerts-sweep', '4-59/15 * * * *')
+        ) as wanted(jobname, schedule)
+    loop
+        v_found := false;
+        for v_jobid in select jobid from cron.job where jobname = v_job.jobname loop
+            perform cron.alter_job(v_jobid, schedule => v_job.schedule);
+            v_found := true;
+        end loop;
+        if not v_found then
+            raise notice 'El job % no existe en esta base: no se reprograma.', v_job.jobname;
+        end if;
+    end loop;
+end;
+$reschedule$;

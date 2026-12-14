@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifyLeadFileLink } from "../_shared/lead-file-token.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const BATCH_LIMIT = 3;
 const FILE_LIMIT = 10 * 1024 * 1024;
@@ -35,7 +36,7 @@ serve(async (req) => {
     const payload = await verifyLeadFileLink(token, secret);
     if (!payload) return page("<p>El enlace venció o no es válido. Solicita uno nuevo.</p>", 403);
     const url = Deno.env.get("SUPABASE_URL") || "";
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    const key = supabaseServiceKey();
     if (!url || !key) return page("<p>La carga no está disponible.</p>", 503);
     const db = createClient(url, key, { auth: { persistSession: false } });
     const { data: request, error: requestError } = await db.from("qualification_requests")

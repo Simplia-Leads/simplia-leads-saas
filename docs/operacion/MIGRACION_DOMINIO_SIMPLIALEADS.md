@@ -13,6 +13,7 @@ Relacionado: `docs/operations/AUDITORIA_WAF_Y_PROTECCIONES_2026-08-24.md` ya rec
 | 2.0 | 2026-09-01 | **Corrección del enfoque, pedida por el usuario**: en vez de comprar un dominio nuevo, usar un subdominio de `simpliaconsulting.com` (dominio ya conectado a la misma cuenta de Cloudflare). Costo pasa de $10.46/año a **$0**, y el paso manual más bloqueante del plan anterior (comprar el dominio) desaparece por completo. Subdominio elegido: **`leads.simpliaconsulting.com`**. |
 | 2.1 | 2026-09-01 | Intento de ejecución. **Resultado: bloqueado en el paso 1** — inventario de credenciales del entorno (§2.2) confirma que no hay acceso a Cloudflare ni a la Management API de Supabase. Se añade el **hallazgo C** (2 enlaces "Iniciar sesión" en el repo `simpliaconsultingcom`, que la v1.0/v2.0 no contemplaban) y la **dependencia de orden** explícita: adelantar cualquier paso antes del Custom Domain rompe producción en vez de migrarla. |
 | 3.1 | 2026-09-01 | **COMPLETADA.** PayPhone configurado por el usuario con **ambos dominios autorizados** (nuevo + viejo, como se recomendó) y con el esquema `https://` que el panel exige. Grafana Faro resuelto vía UI — y al verificarlo se descubrió que **Faro llevaba todo el día muerto en producción** por 8 despliegues sin la variable de entorno; arreglado de raíz y verificado con datos reales (§8). Solo queda Turnstile, por falta de alcance en el token. |
+| 3.2 | 2026-12-09 | §7: el host de la app de pruebas (`pruebas.simplialeads.com`, Worker propio) y qué valida su hostname. `deploy:prod` comprueba `simplialeads.com`. |
 | 3.0 | 2026-09-01 | **EJECUTADO.** El usuario proveyó los tokens de Cloudflare y Supabase. §2.1 cerrado: la zona `simpliaconsulting.com` (`9659e0a1f9d1485bb75437f4bbe163c3`) pertenece a la **misma cuenta** que el Worker (`49f2a1da093b45e368fa986bd804cb8d`). Custom Domain creado y verificado (200, sirviendo el SPA). Aplicados los 8 pasos automáticos. Bitácora completa en §8. |
 
 ## 1. Por qué (y por qué cambió el enfoque)
@@ -470,3 +471,24 @@ verificación y el arranque del onboarding.
 Salud general comprobada el mismo momento: **0 cron sin latido o con fallos**, **0 errores de n8n en
 24 h**, **0 pagos por revisar**, y la base de datos al **20,6 %** de su límite (103 MB de 500 MB) —
 muy lejos del 47 % de finales de septiembre, gracias a la barrida de retención.
+
+## 7. El host de pruebas: `pruebas.simplialeads.com` (2026-12-09)
+
+La app de pruebas vive en `https://pruebas.simplialeads.com` y la sirve **otro Worker**,
+`simplia-leads-saas-pruebas` (`wrangler.staging.jsonc`), en la misma cuenta y la misma zona. No
+cambia nada de producción. Cómo se compila y se publica: `docs/operacion/ENTORNO_DE_PRUEBAS.md` §13.
+
+- **DNS:** lo crea wrangler la primera vez que publica (`custom_domain: true`), como un registro
+  más de la zona. No toca el apex, sus MX ni sus TXT.
+- **Lo que valida el hostname, como en las dos migraciones**, lo hace el dueño (lista de la Fase 2):
+  - Turnstile: agregar `pruebas.simplialeads.com` al widget;
+  - Grafana Faro: agregar `https://pruebas.simplialeads.com` a los orígenes permitidos;
+  - PayPhone: una app aparte, en modo «Prueba», con este dominio.
+
+  Sin ellos, cada uno falla en silencio, como pasó aquí dos veces.
+- **Supabase Auth:** el `site_url` y el `uri_allow_list` del **proyecto de pruebas**. Los de
+  producción no cambian.
+- **Sin `.workers.dev`:** a diferencia de producción, que lo conserva como alias para los correos
+  ya enviados, pruebas no tiene correos viejos que lo necesiten.
+- **`npm run deploy:prod` comprueba `https://simplialeads.com`.** Antes pedía
+  `leads.simpliaconsulting.com`, que solo redirige, y pasaba siguiendo el 301.

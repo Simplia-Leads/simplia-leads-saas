@@ -16,6 +16,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { verifyCampaignUnsubscribeToken } from "../_shared/campaign-unsubscribe.ts";
 import { maskEmailAddress } from "../_shared/email-address.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -31,7 +33,7 @@ const json = (payload: Record<string, unknown>, status = 200) =>
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     const url = new URL(req.url);
-    const appUrl = (cleanText(Deno.env.get("APP_BASE_URL")) || "https://simplialeads.com").replace(/\/+$/, "");
+    const appUrl = resolveAppBaseUrl();
     const queryToken = cleanText(url.searchParams.get("t"));
 
     if (req.method === "GET") {
@@ -42,7 +44,7 @@ serve(async (req) => {
     try {
         const secret = cleanText(Deno.env.get("CAMPAIGN_UNSUBSCRIBE_SECRET"));
         const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-        const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        const serviceRoleKey = supabaseServiceKey();
         if (!secret || !supabaseUrl || !serviceRoleKey) return json({ ok: false, error: "La baja no está disponible en este momento." }, 503);
 
         let token = queryToken;
