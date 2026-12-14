@@ -238,6 +238,13 @@ Cada nodo de correo lee `to`, `subject` y `html` de un nodo previo. Si el negoci
 
 El bot lo paga cada negocio con `openai_api_key_bot`, del Vault. No queda ninguna credencial `openAiApi` en los flujos. Modelo de costos: [`Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md`](docs/architecture/Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md).
 
+**Excepción: las pruebas las paga `openai_api_key_qa`** (2026-12-13, `QA_OPENAI_KEY_2026_12_13`). `Resolve Business` recibe un **tercer parámetro** con la marca del contacto que trae el propio webhook (`body.conversation.messages[0].sender.custom_attributes.simplia_prueba`) y, si vale `silenciosa` y el negocio tiene esa clave cargada en `/admin`, la devuelve en lugar de la del negocio. En cualquier otro caso, la del negocio.
+
+- **El alias de la columna no cambia:** sigue siendo `openai_api_key_bot`, que es como la leen `Variables`, `BOT_BUILD_REQUEST` y los nodos de audio y embeddings. Cambiarlo obligaría a tocarlos todos sin ganar nada.
+- **No se lee de la instantánea.** `_shared/silent-test-conversation.ts` lee la marca de `cw.conversations_current_v2`, que la recibe con el primer webhook: en el turno 1 puede no estar, y ese turno caería en la clave del negocio, que es justo lo que se quiere evitar.
+- **El parámetro se normaliza a dos valores**, `silenciosa` o vacío: `queryReplacement` se parte por comas, y ese atributo lo puede escribir cualquiera desde el widget. El texto del visitante nunca viaja a la consulta.
+- Parche: `scripts/n8n_qa_openai_key_2026-12-13.mjs`, por `n8n_guarded_deploy`. Guarda: `tests/features/qaOpenAiKey.test.mjs`.
+
 **Por qué nodos HTTP y no LangChain:** la credencial de los nodos LangChain no acepta expresiones. **`options.baseURL` no sirve como atajo:** `lmChatOpenAi` lo ignora, incluso con una URL fija (probado).
 
 **Contratos:**

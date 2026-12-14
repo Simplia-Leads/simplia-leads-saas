@@ -24,19 +24,25 @@ Referencia canónica del runtime actual: modelos, claves, responsabilidades y co
 
 No hay otro modelo OpenAI activo en el runtime del producto. Los nombres que aparecen en comparativas o propuestas (`o3-mini`, modelos `nano`, `gpt-4o-mini`) no describen producción.
 
-## 2. Modelo de tres claves
+## 2. Modelo de cuatro claves
 
 | Clave | Propietario del costo | Superficie | Almacenamiento |
 | --- | --- | --- | --- |
 | `OPENAI_API_KEY` | Simplia | Toda la IA del onboarding | Supabase Secrets y GCP Secret Manager |
 | `openai_api_key_app` | Simplia, Project separado por cliente | Reportes de la app y Geo Enricher desde Asistente de Ventas | Vault por organización |
 | `openai_api_key_bot` | Simplia durante demo; cliente después de contratar | Bot n8n, clasificador, RAG de consulta y audio | Vault por organización |
+| `openai_api_key_qa` | Simplia. **Opcional** | Lo mismo que `_bot`, pero **solo** en conversaciones marcadas como prueba silenciosa | Vault por organización |
 
 Reglas:
 
 - Onboarding usa exclusivamente la clave global.
 - IA ejecutada dentro de la app usa `openai_api_key_app` y puede caer a `OPENAI_API_KEY` si la clave por organización no está disponible.
 - Todo lo ejecutado por el bot o por su motor de calificación usa `openai_api_key_bot`.
+- **Salvo en una prueba.** Si la conversación está marcada `simplia_prueba = silenciosa` (la marca que pone el arnés de QA con `--bandeja-temporal`) y el negocio tiene `openai_api_key_qa` cargada, el bot usa esa. Si no la tiene, usa la del negocio, como siempre.
+  - **Por qué existe** (2026-12-13, pedido del dueño): el arnés de QA nunca llama a OpenAI por su cuenta. Manda el mensaje por Chatwoot como un cliente más, así que quien pagaba cada turno era el propio negocio: una corrida sobre Prodeseg, Test 3 o Metrovalores le cobraba al cliente. La regla de aprobación limita **cuánto** se gasta; esta clave decide **de quién sale**.
+  - **Quién la elige:** el nodo `Resolve Business` de `citas` y `reuniones`, con la marca que trae el propio webhook. No se lee de `cw.conversations_current_v2`, porque esa copia la recibe con el primer webhook y el turno 1 habría caído en la clave del negocio.
+  - **Dónde se carga:** `/admin` → la empresa → Conexiones técnicas → «OpenAI de QA». Se prueba contra OpenAI al guardar, igual que la del bot, y se puede quitar.
+  - **El alias no cambia:** la consulta sigue devolviendo la columna `openai_api_key_bot`, que es como la leen `Variables`, `BOT_BUILD_REQUEST` y los nodos de audio y embeddings.
 - En demo, la clave del bot puede ser temporal de Simplia y se registra como `simplia_trial`.
 - Al convertir una demo a pago, `customer_openai_bot_key_required()` bloquea la app hasta que el negocio guarde una clave propia marcada como `customer`.
 - El secreto legacy `openai_api_key` no participa en el runtime.

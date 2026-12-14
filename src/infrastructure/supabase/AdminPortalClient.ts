@@ -270,6 +270,31 @@ export const adminSaveAppOpenAiKey = async (
     if (!result.ok) throw new Error(result.error || "No se pudo guardar la API key de OpenAI de la app.");
 };
 
+/**
+ * Guarda o reemplaza la clave de OpenAI de QA del negocio. Es opcional: puesta, el asistente la usa solo en las
+ * conversaciones marcadas como prueba silenciosa, así una corrida de QA sobre un negocio real no le cobra al cliente.
+ */
+export const adminSaveQaOpenAiKey = async (
+    targetOrganizationId: string,
+    apiKey: string,
+): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_save_qa_openai_key",
+        targetOrganizationId,
+        apiKey,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo guardar la API key de OpenAI de QA.");
+};
+
+/** Quita la clave de OpenAI de QA: las pruebas vuelven a cobrar a la clave del negocio. */
+export const adminRemoveQaOpenAiKey = async (targetOrganizationId: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<BaseResponse>(FUNCTION_NAME, {
+        action: "admin_remove_qa_openai_key",
+        targetOrganizationId,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo quitar la API key de OpenAI de QA.");
+};
+
 /** Guarda o reemplaza el enlace del grupo de WhatsApp de soporte de la empresa. */
 export const adminSaveWhatsappGroup = async (
     targetOrganizationId: string,

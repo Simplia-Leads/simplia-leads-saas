@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, KeyRound, Link2, Loader2, MessageCircle, Settings2 } from "lucide-react";
+import { AlertCircle, FlaskConical, KeyRound, Link2, Loader2, MessageCircle, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import {
     AlertDialog,
@@ -21,8 +21,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import {
+    adminRemoveQaOpenAiKey,
     adminRemoveWhatsappGroup,
     adminSaveAppOpenAiKey,
+    adminSaveQaOpenAiKey,
     adminSaveWhatsappGroup,
     getOrganizationStatus,
 } from "@/infrastructure/supabase/AdminPortalClient";
@@ -204,6 +206,113 @@ const WhatsappGroupConnection = ({ organizationId, organizationName, onChanged }
     );
 };
 
+/**
+ * Clave de OpenAI de QA (2026-12-13, pedido del dueño). La tercera y última clave de OpenAI de un negocio, y la
+ * única opcional. Existe porque una corrida de la batería conversacional sobre un negocio REAL le cobraba al
+ * cliente: el arnés nunca llama a OpenAI por su cuenta, paga la clave que el negocio tiene en su vault. Con esta
+ * puesta, el asistente la usa en las conversaciones marcadas como prueba silenciosa y solo en esas.
+ */
+const OpenAiQaConnection = ({ organizationId, organizationName, onChanged }: OrganizationConnectionsSectionProps) => {
+    const queryClient = useQueryClient();
+    const queryKey = statusQueryKey(organizationId);
+    const statusQuery = useQuery({ queryKey, queryFn: () => getOrganizationStatus(organizationId) });
+    const [apiKey, setApiKey] = useState("");
+    const afterChange = (message: string) => {
+        setApiKey("");
+        void queryClient.invalidateQueries({ queryKey });
+        onChanged();
+        toast.success(message);
+    };
+    const saveMutation = useMutation({
+        mutationFn: () => adminSaveQaOpenAiKey(organizationId, apiKey.trim()),
+        onSuccess: () => afterChange(`API key de QA actualizada para ${organizationName}`),
+    });
+    const removeMutation = useMutation({
+        mutationFn: () => adminRemoveQaOpenAiKey(organizationId),
+        onSuccess: () => afterChange(`API key de QA quitada de ${organizationName}`),
+    });
+    const busy = saveMutation.isPending || removeMutation.isPending;
+    const valid = apiKey.trim().startsWith("sk-") && apiKey.trim().length >= 20;
+
+    return (
+        <Card>
+            <CardHeader className="pb-3">
+                <div className="flex items-start justify-between gap-3">
+                    <div className="flex gap-3">
+                        <div className="rounded-md bg-primary/10 p-2 text-primary"><FlaskConical className="h-4 w-4" /></div>
+                        <div>
+                            <CardTitle className="text-sm">OpenAI de QA</CardTitle>
+                            <CardDescription>
+                                Clave para las pruebas automatizadas por código. Opcional.
+                            </CardDescription>
+                        </div>
+                    </div>
+                    {statusQuery.data && (
+                        <Badge variant={statusQuery.data.openaiQaConfigured ? "default" : "secondary"}>
+                            {statusQuery.data.openaiQaConfigured ? "Clave configurada" : "Sin clave (opcional)"}
+                        </Badge>
+                    )}
+                </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                    La usa el asistente <strong>solo</strong> en las conversaciones marcadas como prueba, las que crea
+                    la batería de QA. Así una prueba sobre este negocio no le cobra su clave del asistente. Todo lo
+                    demás —clientes reales incluidos— sigue pagando con la clave del negocio.
+                </p>
+                <p className="text-xs text-muted-foreground">
+                    Conviene que sea de un Project propio de OpenAI, con su límite de gasto mensual. Cada corrida pide
+                    aprobación antes de gastar y tiene tope de turnos.
+                </p>
+                {statusQuery.isLoading && <p className="text-xs text-muted-foreground">Cargando estado...</p>}
+                {statusQuery.error && <ConnectionError error={statusQuery.error} />}
+                {statusQuery.data && (
+                    <>
+                        <p className="text-xs text-muted-foreground">
+                            {statusQuery.data.openaiQaConfigured
+                                ? "Ya existe una clave de QA guardada. Al guardar aquí se reemplazará por la nueva."
+                                : "Sin clave de QA, las conversaciones de prueba siguen pagando con la clave del negocio."}
+                        </p>
+                        <div className="space-y-2">
+                            <Label htmlFor={`qa-openai-key-${organizationId}`}>Nueva API key de QA</Label>
+                            <PasswordInput
+                                id={`qa-openai-key-${organizationId}`}
+                                autoComplete="off"
+                                placeholder="sk-..."
+                                value={apiKey}
+                                onChange={(event) => setApiKey(event.target.value)}
+                                disabled={busy}
+                                revealLabel="Mostrar API key"
+                                hideLabel="Ocultar API key"
+                            />
+                        </div>
+                        {saveMutation.error && <ConnectionError error={saveMutation.error} />}
+                        {removeMutation.error && <ConnectionError error={removeMutation.error} />}
+                        <div className="flex flex-wrap gap-2">
+                            <Button size="sm" disabled={!valid || busy} onClick={() => saveMutation.mutate()}>
+                                {saveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                {statusQuery.data.openaiQaConfigured ? "Cambiar API key" : "Guardar API key"}
+                            </Button>
+                            {statusQuery.data.openaiQaConfigured && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() => removeMutation.mutate()}
+                                >
+                                    {removeMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                    Quitar clave de QA
+                                </Button>
+                            )}
+                        </div>
+                    </>
+                )}
+            </CardContent>
+        </Card>
+    );
+};
+
 const ConnectionError = ({ error }: { error: unknown }) => (
     <Alert variant="destructive">
         <AlertCircle className="h-4 w-4" />
@@ -220,7 +329,7 @@ export const OrganizationConnectionsSection = (props: OrganizationConnectionsSec
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h3 className="flex items-center gap-2 text-sm font-semibold"><Settings2 className="h-4 w-4" /> Conexiones técnicas</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">Chatwoot, OpenAI de Simplia y grupo de WhatsApp se administran por separado.</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Chatwoot, OpenAI de Simplia, OpenAI de QA y grupo de WhatsApp se administran por separado.</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setOpen((current) => !current)}>
                     <Link2 className="mr-2 h-4 w-4" />
@@ -231,6 +340,7 @@ export const OrganizationConnectionsSection = (props: OrganizationConnectionsSec
                 <div className="space-y-4 rounded-lg border bg-muted/10 p-4">
                     <ChatwootConnectionSection {...props} />
                     <OpenAiAppConnection {...props} />
+                    <OpenAiQaConnection {...props} />
                     <WhatsappGroupConnection {...props} />
                 </div>
             )}
