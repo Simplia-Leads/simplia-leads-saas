@@ -511,7 +511,8 @@ moverlo la primera vez.
 # Ver qué se desplegaría (no toca nada; sin --apply es un ensayo)
 node scripts/n8n_followup_campaigns_workflow.mjs
 
-# Crear/actualizar los workflows (siempre con respaldo previo en scripts/.n8n_backups/).
+# Actualizar los workflows (siempre con respaldo previo en scripts/.n8n_backups/).
+# El generador NUNCA crea un flujo: busca el suyo por id y, si no existe, se detiene.
 # Escribir exige el entorno (docs/operacion/ENTORNO_DE_PRUEBAS.md §14); la llave sale de .env.qa
 # (producción) o de .env.pruebas.local (pruebas).
 node scripts/n8n_followup_campaigns_workflow.mjs --env=pruebas --apply
