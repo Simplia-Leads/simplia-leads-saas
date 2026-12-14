@@ -25,7 +25,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (relative) => readFileSync(join(ROOT, relative), "utf8");
 
 const { patchWorkflow, MARK, PREVIOUS_MARK, NEW_REPLACEMENT } = await import(
-    new URL("../../scripts/n8n_qa_openai_key_toda_qa_2026-12-14.mjs", import.meta.url).href
+    new URL("../../scripts/n8n_qa_openai_key_marca_contacto_2026-12-14.mjs", import.meta.url).href
 );
 
 const WORKFLOWS = ["citas", "reuniones"];
@@ -40,9 +40,18 @@ const resolveBusiness = (name) => {
     return node;
 };
 
-/** Evalúa la expresión de n8n con un webhook de mentira, para ver qué parámetros salen de verdad. */
-const evaluateReplacement = (contactAttributes) => {
-    const body = { account: { id: 7 }, conversation: { messages: [{ sender: { custom_attributes: contactAttributes } }] } };
+/**
+ * Evalúa la expresión de n8n con un webhook de mentira, para ver qué parámetros salen de verdad.
+ *
+ * Por defecto imita el PRIMER webhook de una conversación nueva, que es el caso que rompió el 2026-12-14:
+ * Chatwoot manda los atributos en el contacto de la conversación y deja `messages[0].sender` en null.
+ */
+const evaluateReplacement = (contactAttributes, { shape = "primer-mensaje" } = {}) => {
+    const conversation = { meta: {}, messages: [{ sender: null }] };
+    const body = { account: { id: 7 }, conversation };
+    if (shape === "primer-mensaje") conversation.meta.sender = { custom_attributes: contactAttributes };
+    if (shape === "solo-sender-raiz") body.sender = { custom_attributes: contactAttributes };
+    if (shape === "solo-mensaje") conversation.messages = [{ sender: { custom_attributes: contactAttributes } }];
     const item = { json: { query: { integration: "tok" }, body } };
     const $ = (nodeName) => {
         assert.equal(nodeName, "Webhook", "la expresión leyó otro nodo");
@@ -100,6 +109,23 @@ test("el tercer parámetro solo puede valer una de las dos marcas, o vacío", ()
 });
 
 /**
+ * Regresión del 2026-12-14: la expresión leía solo `conversation.messages[0].sender.custom_attributes`, que en el
+ * PRIMER webhook de una conversación nueva viene null. El primer turno de cada conversación lo pagaba el negocio,
+ * también en un negocio real con la marca silenciosa. Lo cazó el guardián del arnés, con la entrega real delante.
+ */
+test("la marca se lee también en el primer mensaje, donde messages[0].sender viene null", () => {
+    for (const shape of ["primer-mensaje", "solo-sender-raiz", "solo-mensaje"]) {
+        assert.deepEqual(
+            evaluateReplacement({ simplia_prueba: "qa" }, { shape }),
+            ["tok", "7", "qa"],
+            `la marca se pierde cuando llega por «${shape}»`,
+        );
+    }
+    // Un contacto sin atributos es «sin marca», no una excusa para seguir buscando en otra ruta.
+    assert.deepEqual(evaluateReplacement({}), ["tok", "7", ""]);
+});
+
+/**
  * La corrida del 2026-12-14 en pruebas pasó con la clave del NEGOCIO: el arnés solo marcaba los contactos en las
  * suites de negocios reales, así que en Prodeseg Test no marcó ninguno. Esto es esa regresión.
  */
@@ -125,6 +151,11 @@ test("el arnés marca toda corrida y no arranca sin clave de QA cargada", () => 
     assert(
         harness.includes("MARCA NO LLEGÓ AL WEBHOOK"),
         "el arnés ya no comprueba que la marca llegara al webhook",
+    );
+    // Y la mira donde de verdad llega en el primer mensaje, no solo en messages[0].
+    assert(
+        harness.includes("payload->'conversation'->'meta'->'sender'->'custom_attributes'"),
+        "el guardián del arnés volvió a mirar solo messages[0]: daría una falsa alarma en el primer turno",
     );
 });
 
