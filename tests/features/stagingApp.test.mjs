@@ -151,7 +151,7 @@ test("build de producción: el de siempre pasa; con la banda de pruebas o con ot
     );
 });
 
-test("una llave secreta nunca entra al bundle: ni sb_secret_ ni un JWT service_role (2026-12-14)", () => {
+test("una llave secreta nunca entra al bundle: ni sb_secret_ ni un JWT service_role (2026-12-13)", () => {
     // El bundle lo descarga cualquiera: con la secreta, quien abra el sitio se salta la RLS de todos los negocios.
     const cases = [
         ["staging", STAGING_ENV, "sb_secret_abc123"],

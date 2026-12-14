@@ -4,16 +4,16 @@
 |---|---|
 | Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
 | Versión | 0.3 |
-| Fecha | 2026-12-14 |
-| Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-14 (§8, «Lo que quedó hecho»); a producción no suben solas. Las bandejas y las aprobaciones (§5-§7) son la especificación de lo que falta. |
+| Fecha | 2026-12-13 |
+| Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-13 (§8, «Lo que quedó hecho»); a producción no suben solas. Las bandejas y las aprobaciones (§5-§7) son la especificación de lo que falta. |
 | Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
 
 ### Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
-| 0.3 | 2026-12-14 | Desplegado en pruebas: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot y las 49 conversaciones de varias etiquetas (§8, «Lo que quedó hecho»). Trampa nueva: el generador de campañas buscaba su flujo por nombre y creó un duplicado. |
-| 0.2 | 2026-12-14 | La rama pasa a `feat/una-etiqueta-en-pruebas`, encima de `main` con el entorno de pruebas. §8: el despliegue es en pruebas, con `--env=pruebas` en cada paso y los Chatwoot de prueba prendidos. Los scripts de datos y el parche de n8n adoptaron el marco de entornos. |
+| 0.3 | 2026-12-13 | Desplegado en pruebas: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot y las 49 conversaciones de varias etiquetas (§8, «Lo que quedó hecho»). Trampa nueva: el generador de campañas buscaba su flujo por nombre y creó un duplicado. |
+| 0.2 | 2026-12-13 | La rama pasa a `feat/una-etiqueta-en-pruebas`, encima de `main` con el entorno de pruebas. §8: el despliegue es en pruebas, con `--env=pruebas` en cada paso y los Chatwoot de prueba prendidos. Los scripts de datos y el parche de n8n adoptaron el marco de entornos. |
 | 0.1 | 2026-12-08 | Política de una sola etiqueta, `gestion_humana` y `fuera_de_horario`, atributo `en_historial`, catálogo de Chatwoot y scripts de datos. Especificación de las bandejas y las aprobaciones. |
 
 ## 1. Qué cambia
@@ -195,13 +195,13 @@ El orden:
 
    > **Qué espera `n8n_export_workflows.mjs --check --env=pruebas` después de este paso.** `citas` y `reuniones` quedan «igual», porque el parche también está en los JSON versionados. **`campanas` queda en DRIFT**, y es correcto: lo versionado se exporta desde producción, y el generador todavía no se aplicó allá. Deja de estar en DRIFT cuando producción aplique el generador y se exporte. **`soporte-tecnico` también está en DRIFT desde antes de este cambio**, por otra razón: el flujo de pruebas se creó de una copia anterior a los nodos `TEST_CHATWOOT_NODES` y arrastra el dominio viejo de los correos (`leads.simpliaconsulting.com`) y el asunto anterior. Su generador se niega a arreglarlo (`behavior(live) !== behavior(versioned)`); está anotado como pendiente en `ENTORNO_DE_PRUEBAS.md`.
 
-   > **Trampa del generador de campañas (2026-12-14).** Buscaba el flujo **por nombre**, y el flujo se había renombrado a mano en n8n el 2026-09-29 («Follow-up Campaigns» → «Follow-up Campaigns SaaS», commit `fad9b479`, que sí actualizó el JSON versionado pero no la constante del generador). Resultado: no lo encontraba y **creaba otro al lado**. Pasó en pruebas ese día (se borró el duplicado, con respaldo) y en producción habría dejado el flujo real intacto, con la lógica vieja, más un duplicado que nadie mira: el seguimiento automático habría seguido escribiendo a leads que ya tomó una persona. Ahora busca **por id** (`environmentWorkflowId`), se detiene si el nombre vivo no es el del generador y nunca crea. Guarda: `tests/features/campaignsWorkflowName.test.mjs`.
+   > **Trampa del generador de campañas (2026-12-13).** Buscaba el flujo **por nombre**, y el flujo se había renombrado a mano en n8n el 2026-09-29 («Follow-up Campaigns» → «Follow-up Campaigns SaaS», commit `fad9b479`, que sí actualizó el JSON versionado pero no la constante del generador). Resultado: no lo encontraba y **creaba otro al lado**. Pasó en pruebas ese día (se borró el duplicado, con respaldo) y en producción habría dejado el flujo real intacto, con la lógica vieja, más un duplicado que nadie mira: el seguimiento automático habría seguido escribiendo a leads que ya tomó una persona. Ahora busca **por id** (`environmentWorkflowId`), se detiene si el nombre vivo no es el del generador y nunca crea. Guarda: `tests/features/campaignsWorkflowName.test.mjs`.
 6. Catálogo de Chatwoot: `node scripts/chatwoot_catalog_backfill.mjs --env=pruebas` (ensayo, se revisa) y después `--apply`.
 7. Script de una sola etiqueta: `node scripts/migrate_single_label_2026-12-08.mjs --env=pruebas` y después `--apply`. **Va después de n8n:** con el flujo anterior, el asistente volvería a sumar `interesado` en el siguiente turno.
 8. Frontend: `npm run deploy:staging`.
 9. El humo de §5 en `pruebas.simplialeads.com`, y una conversación real solo con la plantilla de costo aprobada.
 
-### Lo que quedó hecho en pruebas (2026-12-14)
+### Lo que quedó hecho en pruebas (2026-12-13)
 
 | Paso | Resultado |
 |---|---|

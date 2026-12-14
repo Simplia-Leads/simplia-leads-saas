@@ -1,7 +1,7 @@
 /**
  * El generador de «Follow-up Campaigns SaaS» tiene que encontrar el flujo que ya existe, no crear otro.
  *
- * QUÉ PASÓ (2026-12-14, en pruebas)
+ * QUÉ PASÓ (2026-12-13, en pruebas)
  * --------------------------------
  * El flujo se renombró a mano en n8n el 2026-09-29 («Follow-up Campaigns» → «Follow-up Campaigns SaaS»,
  * commit fad9b479, que sí actualizó n8n/workflows/campanas.json). La constante WORKFLOW_NAME del
@@ -44,7 +44,7 @@ test("el despliegue busca el flujo por id, nunca por nombre", () => {
     assert.doesNotMatch(
         source,
         /item\.name === workflow\.name/,
-        "buscar por nombre fue la causa del duplicado del 2026-12-14",
+        "buscar por nombre fue la causa del duplicado del 2026-12-13",
     );
 });
 
