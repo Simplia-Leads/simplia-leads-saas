@@ -123,3 +123,7 @@ scripts/onboarding-demo/out/
 
 # Carpeta temporal de sesiones de Codex (borradores y capturas, no es código)
 .codex-tmp/
+
+# Informes del arnes de QA: se escriben en la raiz y no son del repositorio.
+# La evidencia que vale va fechada en docs/qa/evidencia_*/.
+qa-*.json
