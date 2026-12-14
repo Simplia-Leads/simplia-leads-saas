@@ -187,8 +187,8 @@ Las fases 1, 4, 5, 6 y 8 salen **juntas a producción**: etiquetas, bandejas y p
 El orden:
 
 1. `npm run check`.
-2. Migraciones: `npx supabase db push --remote --yes` contra el proyecto de pruebas.
-3. Funciones: `qualification-runtime-api`, `qualification-handoff-dispatcher`, `chatwoot-label-webhook`, `organization-integrations-api` y `lead-workflow-api`, con `node scripts/pruebas/preparar-proyecto.mjs --env=pruebas --pasos=funciones --funciones=<nombres> --apply`, que usa el `verify_jwt` vivo de producción y, para las de los cron, ninguno.
+2. Migraciones: `npx supabase db push --remote --yes` contra el proyecto de pruebas. **La fase 1 no trae ninguna**: su única migración (`20261208100000`, los ids negativos) ya está viva en los dos entornos.
+3. Funciones: **las 4 de la fase 1**, que son exactamente las que importan los archivos de `_shared` que cambian (`bot-labels`, `chatwoot-provisioning`, `handoff-email`, `label-policy`, `lead-assignment`): `qualification-runtime-api`, `qualification-handoff-dispatcher`, `chatwoot-label-webhook` y `organization-integrations-api`. Con la fase 4 se suma `lead-workflow-api`. El comando es `node scripts/pruebas/preparar-proyecto.mjs --env=pruebas --pasos=funciones --funciones=<nombres> --apply`, que usa el `verify_jwt` vivo de producción y, para las de los cron, ninguno.
 4. n8n: `node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_one_label_2026-12-08.mjs --env=pruebas` (solo compara) y después `--apply`; luego `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --check --env=pruebas`.
 5. Flujo de campañas: su generador con `--env=pruebas --apply`.
 6. Catálogo de Chatwoot: `node scripts/chatwoot_catalog_backfill.mjs --env=pruebas` (ensayo, se revisa) y después `--apply`.
