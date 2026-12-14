@@ -9,6 +9,7 @@
 // Negocio real (suite `silentTest`): --bandeja-temporal --limpiar. Antes, sin mensajes ni modelo:
 //   --solo-preflight --bandeja-temporal --limpiar crea la bandeja y un contacto marcado, lo comprueba y lo borra.
 import { writeFileSync } from 'node:fs';
+import { resolveScriptEnvironment } from '../lib/environment.mjs';
 import { SUITES } from './widget-multi-business-scenarios.mjs';
 
 const arg = (name) => process.argv.find((item) => item.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
@@ -26,7 +27,11 @@ if (process.argv.includes('--plan')) {
 const PREFLIGHT = process.argv.includes('--solo-preflight');
 if (!PREFLIGHT && !process.argv.includes('--confirm-cost')) throw new Error('Live run calls OpenAI: pass --confirm-cost');
 const MAX_TURNS = Number(arg('max-turns') || 150);
-const MGMT = process.env.MGMT_TOKEN;
+// Entorno (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): va DESPUÉS de --plan, que es lo único permitido
+// antes de una aprobación y no toca la red. Incluso --solo-preflight escribe (crea y borra la bandeja
+// temporal y un contacto marcado), así que siempre exige --env.
+const ENVIRONMENT = resolveScriptEnvironment({ writes: true });
+const MGMT = ENVIRONMENT.isProduction ? process.env.MGMT_TOKEN : ENVIRONMENT.managementToken();
 const OPENAI = process.env.QA_OPENAI_KEY;
 if (!MGMT) throw new Error('MGMT_TOKEN is required');
 // The simulated visitor is the only part that needs its own key: fixed scripts only spend the business's bot key.
@@ -47,7 +52,7 @@ globalThis.fetch = async (url, init = {}) => {
   }
 };
 const sql = async (query) => {
-  const response = await fetch('https://api.supabase.com/v1/projects/imfgvtcqisknzuyzhsur/database/query', {
+  const response = await fetch(`https://api.supabase.com/v1/projects/${ENVIRONMENT.supabaseRef}/database/query`, {
     method: 'POST', headers: { Authorization: `Bearer ${MGMT}`, 'content-type': 'application/json' },
     body: JSON.stringify({ query }) });
   const data = await response.json();
@@ -77,6 +82,9 @@ suite.scenarios = suite.scenarios.map((scenario) => (scenario.keepDates ? scenar
 
 const { base, account, orgId, projectId, websiteToken: knownToken } = suite.chatwoot;
 const [{ token }] = await sql(`select public.get_organization_secret('${orgId}','chatwoot_api_token') token`);
+// Un negocio vive en UN entorno: en el otro no existe su organización, y sin esto el primer GET a Chatwoot
+// fallaría con un 401 que no dice nada.
+if (!token) throw new Error(`"${businessKey}" no tiene token de Chatwoot en ${ENVIRONMENT.label}: ese negocio no vive en este entorno.`);
 const admin = async (route) => {
   // Un Chatwoot pequeño responde 5xx de vez en cuando bajo carga: eso no debe abortar un caso a mitad de camino.
   for (let attempt = 1; ; attempt += 1) {
