@@ -126,8 +126,6 @@ export interface SyncLeadAssignmentInput {
     supabase: Client;
     organizationId: string;
     conversationId: string;
-    /** Etiquetas que tiene la conversación DESPUÉS del cambio. */
-    nextLabels: string[];
     /** Atributos del contacto, de donde sale `producto`. */
     contactAttributes: UnknownRecord;
     /** Para reflejar el asesor en Chatwoot. Sin esto, solo se guarda en Postgres. */
@@ -142,29 +140,32 @@ export interface SyncLeadAssignmentResult {
 }
 
 /**
- * Sincroniza la asignación con el estado de las etiquetas.
+ * Qué le pasa a la asignación del lead cuando cambian sus etiquetas (una sola etiqueta, 2026-12-08,
+ * docs/operacion/BANDEJAS_Y_APROBACIONES.md). Solo CIERRA: nunca reparte por una etiqueta.
  *
- * Entra en la cola  -> asigna (o deja en la bandeja del admin si nadie cubre).
- * Sale de la cola   -> cierra la asignación, que es lo que libera el contador
- *                      de carga del asesor. Sin cerrar, alguien que ya resolvió
- *                      50 leads seguiría contando 50 y dejaría de recibir.
+ * - Entra a la Cola de Trabajo Diaria (`seguimiento_humano`): la Cola no tiene dueño; cualquiera la
+ *   toma o un administrador la asigna (lead-workflow-api). Antes repartía aquí.
+ * - El asistente reservó (`cita_agendada`): sale de «Leads por atender» a Citas Agendadas y libera al
+ *   asesor en el reparto.
+ * - Sale de la Cola: nada. Ese cambio lo hace lead-workflow-api al asignarla, y cerrar aquí borraría la
+ *   asignación que acaba de crear (antes cerraba).
+ *
+ * Las derivaciones del asistente reparten en qualification-handoff-dispatcher (`assignLeadOnHandoff`)
+ * y las acciones de una persona en lead-workflow-api.
  */
+export const assignmentEffectForLabels = (added: readonly unknown[]): "close" | null =>
+    added.some((label) => [HUMAN_QUEUE_LABEL, "cita_agendada"].includes(cleanText(label).toLowerCase())) ? "close" : null;
+
 export const syncLeadAssignment = async (
-    input: SyncLeadAssignmentInput,
+    input: Pick<SyncLeadAssignmentInput, "supabase" | "organizationId" | "conversationId"> & { addedLabels: readonly unknown[] },
 ): Promise<SyncLeadAssignmentResult> => {
-    const { supabase, organizationId, conversationId, nextLabels } = input;
-    const inQueue = nextLabels.some((label) => cleanText(label).toLowerCase() === HUMAN_QUEUE_LABEL);
-
-    if (!inQueue) {
-        const { data, error } = await supabase.rpc("close_lead_assignment", {
-            p_organization_id: organizationId,
-            p_conversation_id: conversationId,
-        });
-        if (error) return { action: "noop", warning: `No se pudo cerrar la asignación: ${error.message}` };
-        return { action: Number(data) > 0 ? "closed" : "noop" };
-    }
-
-    return assignLeadOnHandoff(input);
+    if (assignmentEffectForLabels(input.addedLabels) !== "close") return { action: "noop" };
+    const { data, error } = await input.supabase.rpc("close_lead_assignment", {
+        p_organization_id: input.organizationId,
+        p_conversation_id: input.conversationId,
+    });
+    if (error) return { action: "noop", warning: `No se pudo cerrar la asignación: ${error.message}` };
+    return { action: Number(data) > 0 ? "closed" : "noop" };
 };
 
 /**
@@ -183,7 +184,7 @@ export const syncLeadAssignment = async (
  * que llamarla por las dos vías sobre el mismo lead no reasigna ni mueve `assigned_at`.
  */
 export const assignLeadOnHandoff = async (
-    input: Omit<SyncLeadAssignmentInput, "nextLabels"> & {
+    input: SyncLeadAssignmentInput & {
         /** El proyecto de la solicitud. Sin él se usa el más antiguo del negocio, como Resolve Business. */
         projectId?: string | null;
     },

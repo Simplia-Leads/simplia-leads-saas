@@ -10,7 +10,7 @@ import { ensureBotDeliverySigningSecret } from "../_shared/bot-delivery-secret.t
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
 import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
-import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
+import { ensureChatwootLabels, ensureChatwootCustomAttributes } from "../_shared/chatwoot-provisioning.ts";
 import {
     listChatwootInboxes,
     createTelegramInbox,
@@ -977,8 +977,9 @@ const saveChatwootCredentialsForOrg = async (
         }
     }
 
-    // Seed the standard SimpliaLeads labels + contact attributes into the
-    // account (idempotent). Like the webhooks, failures here are surfaced as
+    // Seed the standard SimpliaLeads labels + custom attributes (contact and
+    // conversation) into the account, and bring their descriptions up to date
+    // (idempotent). Like the webhooks, failures here are surfaced as
     // warnings — the credentials are already saved and the dashboard can run
     // without them; missing catalog entries only degrade categorization.
     try {
@@ -991,7 +992,7 @@ const saveChatwootCredentialsForOrg = async (
     }
 
     try {
-        const attributeResult = await ensureChatwootContactAttributes(chatwootBaseUrl, accountId, apiToken);
+        const attributeResult = await ensureChatwootCustomAttributes(chatwootBaseUrl, accountId, apiToken);
         if (attributeResult.errors.length) {
             warnings.push(`Atributos: no se pudieron crear ${attributeResult.errors.length} (${attributeResult.errors.join("; ")}).`);
         }

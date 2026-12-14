@@ -85,12 +85,12 @@ test("sin ninguna dirección válida la lista queda vacía, para que el llamador
     assert.deepEqual(resolveHandoffRecipients({ doubts_email: "  ", bot_events_email: null }, null, null), []);
 });
 
-test("una promesa del modelo no cobra como SQL: tiene_dudas sin interesado", () => {
+test("una promesa del modelo es tiene_dudas, sola: la derivación nunca suma interesado", () => {
     assert.equal(handoffAskedForPerson("model_promised", "El asistente le indicó que una persona del equipo lo contactará."), false);
-    assert.deepEqual(handoffLabels(["solicita_informacion"], "model_promised", ""), ["tiene_dudas"]);
-    assert.deepEqual(handoffLabels(["interesado"], "model_promised", ""), ["tiene_dudas", "interesado"],
-        "si ya había calificado, se conserva");
-    assert.deepEqual(handoffLabels([], "human_request", ""), ["tiene_dudas", "interesado"], "pedir una persona sí");
+    assert.deepEqual(handoffLabels(["solicita_informacion"], "model_promised", "").labels, ["tiene_dudas"]);
+    assert.deepEqual(handoffLabels(["interesado"], "model_promised", "").labels, ["tiene_dudas"],
+        "una sola etiqueta: interesado ya no acompaña (SQL v2 cobra reservas)");
+    assert.deepEqual(handoffLabels([], "human_request", "").labels, ["tiene_dudas"]);
 });
 
 test("producto de la derivación: capturas del motor, luego lo que n8n detectó del catálogo", () => {

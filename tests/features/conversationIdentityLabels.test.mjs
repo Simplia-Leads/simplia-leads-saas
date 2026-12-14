@@ -163,90 +163,111 @@ for (const flow of ['citas', 'reuniones']) {
         new AsyncFunction(code);
     });
 
-    test(`${flow}: etiquetas desde el estado del motor, sin retroceso y sin tocar etiquetas humanas`, async () => {
+    test(`${flow}: el turno dice qué pasó y la política deja una sola etiqueta (ONE_LABEL_2026_12_08)`, async () => {
+        const { decideBotLabels } = createJiti(import.meta.url)('../../supabase/functions/_shared/label-policy.ts');
         const matcher = nodes.get('PIPELINE_STAGE_MATCHER').parameters.jsCode;
+        assert.match(matcher, /ONE_LABEL_2026_12_08/);
+        assert.doesNotMatch(matcher, /labels_override/, 'n8n ya no arma la lista de etiquetas: la decide apply_bot_labels');
+        // Lo mismo que hace qualification-runtime-api: la intención del turno contra las etiquetas vivas.
         const run = (runtime, labels, matcherStage = 'solicita_informacion') => new AsyncFunction('$input', '$json', '$', 'items', matcher)(
             {}, {}, lookup({
                 'Bring BRE bot version': { matcher_code: `return { pipeline_stage: '${matcherStage}', matched_template: null };` },
                 QUALIFICATION_RUNTIME_ADVANCE: runtime,
                 Webhook: { body: { conversation: { labels } } },
             }), [],
-        ).then((items) => items[0].json);
+        ).then((items) => ({ ...items[0].json, labels: decideBotLabels({ current: labels, intent: items[0].json.label_intent }).labels }));
         const handoff = await run({ stage: 'enforce', action: 'handoff', status: 'handoff', handoffReason: 'human_request' },
             ['solicita_informacion'], 'cita_agendada');
-        assert.deepEqual(handoff.labels_override, ['tiene_dudas', 'interesado'],
-            'el texto de derivación nunca debe etiquetarse como cita agendada');
-        // 2026-10-19: a handoff is SQL only if the visitor asked for a person or had qualified.
+        assert.deepEqual(handoff.labels, ['tiene_dudas'], 'el texto de derivación nunca debe etiquetarse como cita agendada');
+        assert.equal(handoff.pipeline_stage, 'tiene_dudas');
+        // Lo decidió el árbol del negocio: gestion_humana. Ninguna derivación suma interesado (SQL v2 cobra reservas).
         const noMatch = await run({ stage: 'enforce', action: 'handoff', status: 'handoff', handoffReason: 'no_match' },
             ['solicita_informacion']);
-        assert.deepEqual(noMatch.labels_override, ['tiene_dudas'], 'respuestas sin sentido no son SQL');
+        assert.deepEqual(noMatch.labels, ['gestion_humana']);
         const configured = await run({ stage: 'enforce', action: 'handoff', status: 'handoff', handoffReason: 'configured_option' },
-            ['solicita_informacion']);
-        assert.deepEqual(configured.labels_override, ['tiene_dudas'], 'el cliente no pidió una persona');
-        const afterQualified = await run({ stage: 'enforce', action: 'handoff', status: 'handoff', handoffReason: 'no_match' },
             ['interesado']);
-        assert.deepEqual(afterQualified.labels_override, ['tiene_dudas', 'interesado'], 'ya había calificado');
+        assert.deepEqual(configured.labels, ['gestion_humana']);
+        assert.equal(configured.pipeline_stage, 'gestion_humana');
         const repeatRequest = await run({ stage: 'enforce', action: 'handoff_pending', status: 'handoff' }, ['tiene_dudas']);
-        assert.deepEqual(repeatRequest.labels_override, ['tiene_dudas', 'interesado'], 'volvió a pedir una persona');
+        assert.deepEqual(repeatRequest.labels, ['tiene_dudas'], 'volvió a pedir una persona: sigue en la bandeja');
         const later = await run({ stage: 'enforce', action: 'answer_catalog', status: 'handoff' }, ['tiene_dudas', 'interesado']);
-        assert.deepEqual(later.labels_override, ['tiene_dudas', 'interesado']);
+        assert.deepEqual(later.labels, ['tiene_dudas'], 'la pareja vieja queda en una sola etiqueta');
+        const sentToListado = await run({ stage: 'enforce', action: 'answer_catalog', status: 'handoff' }, ['solicita_informacion']);
+        assert.deepEqual(sentToListado.labels, ['solicita_informacion'],
+            'un administrador lo mandó al Listado: un turno con la solicitud aún derivada no lo devuelve a la bandeja');
         const noDowngrade = await run({ stage: 'enforce', action: 'ask' }, ['interesado']);
-        assert.deepEqual(noDowngrade.labels_override, ['interesado'], 'la etiqueta no retrocede');
+        assert.deepEqual(noDowngrade.labels, ['interesado'], 'la etiqueta no retrocede');
         assert.equal(noDowngrade.pipeline_stage, 'solicita_informacion', 'pipeline_stage es la etapa de este turno');
         const human = await run({ stage: 'enforce', action: 'ask' }, ['seguimiento_humano', 'solicita_informacion']);
-        assert.deepEqual(human.labels_override, ['solicita_informacion', 'seguimiento_humano']);
+        assert.deepEqual(human.labels, ['seguimiento_humano'], 'en la Cola: el asistente responde pero no la cambia');
         const notBooked = await run({ stage: 'enforce', action: 'answer_catalog', status: 'qualified' }, ['interesado'], 'cita_agendada');
         assert.equal(notBooked.pipeline_stage, 'interesado',
             '"¿coordinamos una reunión?" no es una cita: solo los nodos de reserva ponen cita_agendada');
         const booked = await run({ stage: 'enforce', action: 'ask' }, ['cita_agendada', 'interesado']);
-        assert.deepEqual(booked.labels_override, ['cita_agendada', 'interesado']);
+        assert.deepEqual(booked.labels, ['cita_agendada']);
         const welcome = await run({ stage: 'enforce', action: 'welcome_field' }, []);
         assert.equal(welcome.pipeline_stage, 'bienvenida');
+        assert.deepEqual(welcome.labels, ['bienvenida']);
+        const afterHours = await run({ stage: 'enforce', action: 'ask' }, ['fuera_de_horario']);
+        assert.deepEqual(afterHours.labels, ['solicita_informacion'], 'al volver a responder, la etiqueta del asistente reemplaza fuera_de_horario');
         // 2026-10-14: the same rules apply to businesses without the engine.
         const off = await run({ stage: 'off', action: 'disabled' }, [], 'interesado');
         assert.equal(off.pipeline_stage, 'interesado');
-        assert.deepEqual(off.labels_override, ['interesado']);
+        assert.deepEqual(off.labels, ['interesado']);
         assert.equal(off.runtime_override, false, 'sin motor, el correo heredado de dudas sigue igual');
         const offConfirmText = await run({ stage: 'off', action: 'disabled' }, ['interesado'], 'cita_agendada');
-        assert.deepEqual(offConfirmText.labels_override, ['interesado'],
-            'el texto de confirmación no basta: cita_agendada solo tras la reserva real');
+        assert.deepEqual(offConfirmText.labels, ['interesado'], 'el texto de confirmación no basta: cita_agendada solo tras la reserva real');
+        const offDoubts = await run({ stage: 'off', action: 'disabled' }, ['solicita_informacion'], 'tiene_dudas');
+        assert.deepEqual(offDoubts.labels, ['tiene_dudas']);
+        assert.equal(offDoubts.pipeline_stage, 'tiene_dudas', 'have doubts? y TEAM_HANDOFF_GUARD lo siguen leyendo');
         const offBack = await run({ stage: 'off', action: 'disabled' }, ['tiene_dudas', 'interesado'], 'solicita_informacion');
-        assert.deepEqual(offBack.labels_override, ['tiene_dudas', 'interesado'], 'sin retroceso');
+        assert.deepEqual(offBack.labels, ['tiene_dudas'], 'sin retroceso');
         const offNoAplica = await run({ stage: 'off', action: 'disabled' }, ['interesado'], 'desinteresado');
-        assert.deepEqual(offNoAplica.labels_override, ['desinteresado']);
+        assert.deepEqual(offNoAplica.labels, ['desinteresado']);
         // 2026-11-05: quien dice que no le interesa queda desinteresado, en cualquier etapa anterior a una persona.
         for (const [status, labels] of [['active', ['solicita_informacion']], ['qualified', ['interesado']]]) {
             const declined = await run({ stage: 'enforce', action: 'declined_interest', status }, labels);
             assert.equal(declined.pipeline_stage, 'desinteresado', status);
-            assert.deepEqual(declined.labels_override, ['desinteresado'], status);
+            assert.deepEqual(declined.labels, ['desinteresado'], status);
         }
         const declinedAfterPerson = await run({ stage: 'enforce', action: 'declined_interest', status: 'handoff' }, ['tiene_dudas', 'interesado']);
-        assert.deepEqual(declinedAfterPerson.labels_override, ['tiene_dudas', 'interesado'], 'ya hay una persona avisada');
+        assert.deepEqual(declinedAfterPerson.labels, ['tiene_dudas'], 'ya hay una persona avisada');
         const postponed = await run({ stage: 'enforce', action: 'postponed', status: 'qualified' }, ['interesado']);
-        assert.deepEqual(postponed.labels_override, ['interesado'], 'dejarlo para después no descarta a nadie');
+        assert.deepEqual(postponed.labels, ['interesado'], 'dejarlo para después no descarta a nadie');
         const comesBack = await run({ stage: 'enforce', action: 'ask_field', status: 'qualified' }, ['desinteresado']);
-        assert.deepEqual(comesBack.labels_override, ['interesado'], 'si vuelve y califica, la etiqueta avanza');
+        assert.deepEqual(comesBack.labels, ['interesado'], 'si vuelve y califica, la etiqueta avanza');
         const offBackToInterest = await run({ stage: 'off', action: 'disabled' }, ['desinteresado'], 'interesado');
-        assert.deepEqual(offBackToInterest.labels_override, ['interesado']);
+        assert.deepEqual(offBackToInterest.labels, ['interesado']);
         const offWelcome = await run({ stage: 'off', action: 'welcome' }, [], 'solicita_informacion');
-        assert.deepEqual(offWelcome.labels_override, ['bienvenida']);
+        assert.deepEqual(offWelcome.labels, ['bienvenida']);
         const keepHuman = await run({ stage: 'off', action: 'disabled' }, ['seguimiento_humano', 'interesado'], 'solicita_informacion');
-        assert.deepEqual(keepHuman.labels_override, ['interesado', 'seguimiento_humano']);
+        assert.deepEqual(keepHuman.labels, ['seguimiento_humano']);
 
-        // Booking label nodes keep human labels; free trial bookings are labelled too.
+        // Ningún nodo escribe etiquetas directo en Chatwoot: todos mandan una intención a apply_bot_labels.
         const nodeList = JSON.parse(readFileSync(new URL(`../../n8n/workflows/${flow}.json`, import.meta.url)));
         const outgoing = (name, index) => (nodeList.connections[name]?.main?.[index] || []).map((edge) => edge.node);
+        assert.deepEqual(nodeList.nodes.filter((node) => /\/labels\s*$/.test(String(node.parameters?.url ?? ''))).map((node) => node.name), [],
+            `${flow}: un nodo escribe la lista de etiquetas por su cuenta`);
+        const intentOf = (name) => {
+            const parameters = nodes.get(name).parameters;
+            assert.match(parameters.url, /functions\/v1\/qualification-runtime-api$/, name);
+            assert.equal(parameters.headerParameters.parameters[0].name, 'x-bot-runtime-secret', name);
+            assert.match(parameters.jsonBody, /action: 'apply_bot_labels'/, name);
+            assert.doesNotMatch(parameters.jsonBody, /interesado/, `${name}: nunca agrega interesado`);
+            return parameters.jsonBody.match(/intent: (.*) \}\) \}\}$/)[1];
+        };
         for (const name of ['label "CITA AGENDADA"', 'label "Cita Agendada"1', 'label "CITA AGENDADA" prueba']) {
-            assert.match(nodes.get(name).parameters.jsonBody, /cita_agendada.*seguimiento_humano/s, name);
+            assert.equal(intentOf(name), "{ kind: 'booked' }", name);
+        }
+        assert.equal(intentOf("label 'solicita_informacion'"), "{ kind: 'cancelled' }");
+        assert.equal(intentOf('label lead'), "($json.label_intent || { kind: 'ensure' })");
+        for (const name of ['Label "desinteesado"', 'Label "desinteesado"1']) {
+            assert.equal(intentOf(name), "{ kind: 'turn', stage: 'solicita_informacion' }", `${flow}: una imagen no es desinterés`);
         }
         assert(outgoing('TRIAL_PERSIST_GATE', 1).includes('label "CITA AGENDADA" prueba'),
             `${flow}: una reunión/cita de prueba gratuita también queda agendada`);
         assert(outgoing('delete scheduled appointment fields', 0).includes("label 'solicita_informacion'"),
             `${flow}: cancelar quita cita_agendada`);
-        for (const name of ['Label "desinteesado"', 'Label "desinteesado"1']) {
-            assert.doesNotMatch(nodes.get(name).parameters.jsonBody, /"desinteesado"/, `${flow}: una imagen no es desinterés`);
-        }
-        assert.match(nodes.get('label lead').parameters.jsonBody, /labels_override/);
         const storedProduct = nodes.get('Is there a stored poduct?').parameters.conditions;
         assert.equal(storedProduct.combinator, 'and');
         assert(storedProduct.conditions.some((item) => /includes\('cita_agendada'\)/.test(item.leftValue)),
@@ -626,10 +647,13 @@ for (const flow of ['citas', 'reuniones']) {
         assert.match(text, /^🔒 ¡Recuerde! Al registrar sus datos acepta la LOPDP\.\n\n✅ 📅 Listo, Ana/);
         assert.match(text, /revise Spam o Correo no deseado/);
     });
-    test(`${flow}: cancelar conserva «interesado» si el lead ya calificó`, () => {
+    test(`${flow}: cancelar baja la cita del asistente a «interesado», una sola etiqueta`, () => {
+        const { decideBotLabels } = createJiti(import.meta.url)('../../supabase/functions/_shared/label-policy.ts');
         const body = nodes.get("label 'solicita_informacion'").parameters.jsonBody;
-        assert.match(body, /CANCEL_KEEPS_INTERESADO/);
-        assert.match(body, /'interesado' : 'solicita_informacion'/);
+        assert.match(body, /intent: { kind: 'cancelled' }/);
+        assert.deepEqual(decideBotLabels({ current: ['cita_agendada', 'interesado'], intent: { kind: 'cancelled' } }).labels, ['interesado']);
+        assert.equal(decideBotLabels({ current: ['tiene_dudas'], intent: { kind: 'cancelled' } }).changed, false,
+            'en manos del equipo: cancelar no lo saca de la bandeja');
     });
     // 2026-10-16 (QA en vivo): el modelo pedía el nombre además del sistema, y el
     // recorte de la confirmación de reunión borraba el aviso de spam.
