@@ -48,8 +48,11 @@ interface RawPartnerSignup {
 
 interface RawPartnerReferral {
     id: string;
-    organization_id: string;
+    organization_id: string | null;
     organizations: { name: string } | null;
+    // Nombre congelado en la fila. Es la única fuente cuando el negocio se borró
+    // (`organization_id` queda null y el embed `organizations(name)` no devuelve nada).
+    organization_name: string | null;
     partner_signup_id: string;
     partner_company: string;
     partner_contact_name: string;
@@ -139,7 +142,7 @@ const mapSignup = (row: RawPartnerSignup): PartnerSignup => ({
 const mapReferral = (row: RawPartnerReferral): PartnerReferral => ({
     id: row.id,
     organizationId: row.organization_id,
-    organizationName: row.organizations?.name ?? null,
+    organizationName: row.organizations?.name ?? row.organization_name ?? null,
     partnerSignupId: row.partner_signup_id,
     partnerCompany: row.partner_company,
     partnerContactName: row.partner_contact_name,

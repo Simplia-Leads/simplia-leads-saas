@@ -52,7 +52,8 @@ payout_bank, payout_account_number, payout_payment_link
 
 | Campo | Nota |
 |---|---|
-| `organization_id` | FK a `organizations`, `unique` — un negocio solo se vincula a un partner de por vida |
+| `organization_id` | FK a `organizations`, `unique` — un negocio solo se vincula a un partner de por vida. **`on delete set null` y nullable** desde el 2026-12-14 (§11): la fila sobrevive al borrado del negocio |
+| `organization_name` | nombre del negocio **congelado** en la fila por un disparador (migración `20261214130000`) — la única fuente del nombre cuando el negocio ya se borró, ver §11 |
 | `partner_signup_id` | uuid de la fila en el `partner_signups` externo — **sin FK real** posible entre proyectos Supabase distintos, `unique` (un mismo signup no se vincula dos veces) |
 | `partner_company`, `partner_contact_name`, `partner_email`, `partner_whatsapp` | snapshot cacheado al vincular |
 | `partner_city`, `partner_type`, `partner_active_clients`, `partner_fit`, `partner_web_profile`, `partner_potential_client`, `partner_source_page`, `partner_signup_created_at` | snapshot COMPLETO cacheado al vincular (migración `20260915120000`) — "toda la info que se recogió" del partner en la landing externa, visible en el diálogo de decisión de recompensa; ver §7 |
@@ -286,3 +287,39 @@ También se preguntó si el selector de negocio al vincular debía limitarse a n
 **Frontend**: `PartnerContactDecisionDialog.tsx` (nuevo) — "Nuevos registros" gana una columna de estado de contacto y el botón "Decidir contacto" (oculto si ya está `rejected`, para no invitar a cambiarlo por accidente, aunque sigue siendo técnicamente posible via backend si hiciera falta corregirlo a mano). "Vincular" queda `disabled` mientras `contactDecision !== "approved"`. `PartnerSignup.contactDecision` (`PartnerContactDecision | null`) reemplaza el campo `publicProfileStatus` que se había agregado por error en el primer intento del mismo día.
 
 Verificado con `npm run typecheck`, `typecheck:functions`, `typecheck:functions:full` (34/34) y `build` en verde. Migración `20261109172108_partner_contact_decisions.sql` ya aplicada en producción (vía MCP `apply_migration` — el nombre de archivo local se renombró para coincidir exactamente con el timestamp que Supabase le asignó al aplicarla, evitando el desfase de versión que señala `CLAUDE.md`). **Pendiente de desplegar**: redesplegar `partners-api` con este código — ver §5 para el procedimiento de verificación mecánica post-deploy que debe acompañar el redespliegue.
+
+## 11. El referido sobrevive al borrado del negocio (2026-12-14)
+
+**El fallo.** Al aprobar «Eliminar negocio» en producción para un negocio con referido, la
+ejecución murió con `update or delete on table "organizations" violates foreign key constraint
+"partner_referrals_organization_id_fkey"`. La llave era `on delete restrict` y
+`public.purge_organization_data` nunca toca esta tabla, así que **ningún** negocio referido se
+podía borrar. La transacción deshizo todo; la solicitud quedó `failed` con su `execution_error`.
+
+**La decisión: la fila se conserva, no se borra.** `partner_referrals` guarda el monto de la
+recompensa, la cuenta bancaria del partner, el comprobante y la decisión de pago. Las dos filas
+vivas en producción están en `paid` con comprobante: es evidencia de dinero que salió. Igual que
+`audit_events`, tiene que sobrevivir al borrado del negocio
+(`docs/operacion/BORRADO_DE_NEGOCIO.md` §3 y §4 bis).
+
+**Migración `20261214130000_partner_referrals_survive_org_delete.sql`:**
+
+- `organization_id` deja de ser `not null` y la llave pasa a `on delete set null`;
+- columna nueva `organization_name`, rellenada desde `organizations.name` para las filas
+  existentes y mantenida por el disparador `partner_referrals_freeze_organization_name`
+  (`before insert or update of organization_id, organization_name`, `security definer`, sin
+  privilegios para `public`/`anon`/`authenticated`). Lo rellena venga de donde venga la
+  escritura: `partners-api`, un arreglo a mano o la copia a pruebas.
+
+**Por qué hacía falta congelar el nombre.** Las tres lecturas resolvían el nombre del negocio con
+un join a `organizations` (`admin_list_partner_referrals` con `*, organizations(name)`, el
+ejecutor `decide_partner_reward`, y el cruce de «Nuevos registros»). Con `organization_id = null`
+el embed no devuelve nada y la UI mostraba «(negocio)»: un referido **pagado** sin decir qué
+cliente trajo ese partner. Ahora las tres caen al nombre congelado, y `PartnersClient.ts` hace lo
+mismo en `mapReferral` (`row.organizations?.name ?? row.organization_name`). El correo de decisión
+al partner ya no consulta el plan cuando el negocio no existe — un `eq` con cadena vacía sería un
+uuid inválido.
+
+`PartnerReferral.organizationId` es `string | null` en `src/features/partners/model/types.ts`. La
+UI (`PartnersTab.tsx`, `PartnerReferralDialog.tsx`) solo lee `organizationName`, que ya traía su
+propio `?? "(negocio)"`.
