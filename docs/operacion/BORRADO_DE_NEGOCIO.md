@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Estado | 🟢 Vivo |
-| Versión | 1.1 |
-| Fecha | 2026-11-20 |
+| Versión | 1.2 |
+| Fecha | 2026-12-14 |
 | Ámbito | `public.purge_organization_data`, `admin_delete_organization`, `cleanup-expired-trials` |
 | Fuentes de verdad | `supabase/migrations/20260812140000_purge_organization_data_root.sql`, `20260812150000_purge_legal_acceptances_by_reference.sql`, `20260813180000_purge_organization_data_catalog.sql` (la lógica completa), `20260820130000_chatwoot_tenant_safe_v2.sql` y `20261120120000_email_campaigns.sql` (el contenedor), `supabase/functions/_shared/organization-purge.ts`, `tests/features/organizationPurgeCoverage.test.mjs` |
 
@@ -12,6 +12,7 @@
 |---|---|---|
 | 1.0 | 2026-08-12 | Primera versión. |
 | 1.1 | 2026-11-20 | El contenedor también devuelve las imágenes de las plantillas de correo (bucket `campaign-email-assets`, Campañas por correo). Estructura contenedor + lógica completa documentada en §7. |
+| 1.2 | 2026-12-14 | `partner_referrals` bloqueaba el borrado con una llave `restrict`: §4 bis. La llave pasa a `set null`, el nombre del negocio se congela en la fila y la guarda ahora revisa también las llaves bloqueantes. |
 
 ## 1. Qué es
 
@@ -55,6 +56,10 @@ que en `/admin` se vea por qué perdió su organización.
 `/admin` → Pruebas → "Excepción administrativa" (`admin_reactivate_trial` por email). Sólo
 funciona si la fila ya no tiene organización — exactamente el estado en que la deja el purge.
 
+**El referido de partner.** `partner_referrals` guarda el pago al partner que trajo al negocio
+(monto, cuenta bancaria, comprobante, decisión). Al borrar el negocio su `organization_id` queda
+en null y la fila se conserva, con el nombre del negocio congelado en `organization_name` (§4 bis).
+
 **Chatwoot.** La cuenta del negocio vive en Chatwoot (Cloud o self-hosted) y no se elimina
 por API. `cleanup-expired-trials` sí intenta quitar los webhooks de Simplia y, si no puede,
 reporta `chatwoot_account_manual_deletion_required`. La cuenta en sí se borra a mano desde el
@@ -86,6 +91,44 @@ el camino sólo corre cuando alguien borra un negocio de verdad. Lo cubre ahora
 `tests/features/organizationPurgeCoverage.test.mjs`, un test de cobertura al estilo de
 `aiRunPurposeParity`: si aparece una tabla nueva que referencia `organizations` con
 `set null` y el purge no la resuelve, el test falla.
+
+## 4 bis. Una llave `restrict` impedía borrar cualquier negocio referido (2026-12-14)
+
+**El fallo, en producción.** Al aprobar «Eliminar negocio» para Prodeseg Test, la ejecución de
+la aprobación devolvió:
+
+```
+update or delete on table "organizations" violates foreign key constraint
+"partner_referrals_organization_id_fkey" on table "partner_referrals"
+```
+
+`public.partner_referrals` colgaba de `organizations` con `on delete restrict` y el purge nunca
+toca esa tabla, así que **ningún** negocio con un referido de partner se podía borrar. La
+transacción deshizo todo: nada quedó a medias (se comprobó que el negocio seguía `active`, con
+sus conversaciones y miembros intactos), y la solicitud de aprobación quedó en `failed` con su
+`execution_error`.
+
+**Por qué la fila no se borra.** `partner_referrals` es el registro del programa de referidos:
+datos del partner, su cuenta bancaria, el monto de la recompensa, el comprobante y la decisión
+de pago. Es evidencia de dinero que salió, igual que `audit_events`, y tiene que sobrevivir al
+borrado del negocio.
+
+**El arreglo** (migración `20261214130000_partner_referrals_survive_org_delete.sql`):
+
+- la llave pasa a `on delete set null`, como las otras diez de ese tipo, y `organization_id`
+  deja de ser `not null`;
+- la columna nueva `partner_referrals.organization_name` **congela el nombre del negocio**, con
+  un disparador `before insert or update` que lo rellena venga de donde venga la escritura. Sin
+  eso un referido pagado quedaría sin decir qué cliente trajo ese partner, porque `/admin` →
+  Partners resolvía el nombre con un join a `organizations`;
+- `partners-api` y `PartnersClient.ts` leen ese nombre congelado cuando el embed no devuelve
+  nada, y el correo de decisión al partner ya no consulta el plan si el negocio no existe.
+
+**Por qué no lo detectaba nada.** La guarda `organizationPurgeCoverage` solo miraba las llaves
+`on delete set null`, que dejan huérfanos. Una llave `restrict` no deja huérfanos: **impide el
+borrado entero**, y nadie la vigilaba. La guarda ahora recorre cada `references organizations(id)`
+de las migraciones y falla si alguna es `restrict` o `no action` sin declararse en
+`BLOCKING_FK_ALLOWED` (hoy vacío). Se comprobó que falla sin esta migración.
 
 ## 5. Hallazgos secundarios (los que costaron tiempo)
 
@@ -191,6 +234,8 @@ select coalesce((select string_agg(tabla||'='||huerfanos, ', ') from pg_temp.orp
 - Es la **misma** para el borrado manual y para el cron de pruebas. Probar los dos.
 - Toda tabla nueva que referencie `organizations` con `set null` hay que resolverla en el
   purge o declararla en `DELIBERATELY_PRESERVED` del test, con su motivo.
+- **Ninguna llave hacia `organizations` puede ser `restrict` o `no action`**: no deja huérfanos,
+  impide el borrado completo (§4 bis). O es `cascade`, o es `set null` resuelta en el purge.
 - Si cambia el contrato de salida, actualizar `_shared/organization-purge.ts` y **los dos**
   llamadores, y desplegarlos junto con la migración: entre `db push` y `functions deploy` hay
   una ventana en la que producción tiene la función SQL nueva y las Edge Functions viejas.

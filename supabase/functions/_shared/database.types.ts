@@ -9804,7 +9804,8 @@ export type Database = {
           id: string
           linked_by: string
           linked_note: string | null
-          organization_id: string
+          organization_id: string | null
+          organization_name: string | null
           partner_active_clients: string | null
           partner_city: string | null
           partner_company: string
@@ -9836,7 +9837,8 @@ export type Database = {
           id?: string
           linked_by: string
           linked_note?: string | null
-          organization_id: string
+          organization_id?: string | null
+          organization_name?: string | null
           partner_active_clients?: string | null
           partner_city?: string | null
           partner_company: string
@@ -9868,7 +9870,8 @@ export type Database = {
           id?: string
           linked_by?: string
           linked_note?: string | null
-          organization_id?: string
+          organization_id?: string | null
+          organization_name?: string | null
           partner_active_clients?: string | null
           partner_city?: string | null
           partner_company?: string
