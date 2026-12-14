@@ -15,7 +15,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -120,6 +120,48 @@ test("las dos acciones nuevas están en el mapa de capacidades", () => {
     assert(
         save.slice(0, 2000).includes("probeOpenAiKey"),
         "la clave de QA se guarda sin probarla contra OpenAI",
+    );
+});
+
+/**
+ * La lista blanca de nombres de secreto NO vive en `set_organization_secret`, sino en un CHECK de
+ * `organization_integration_secrets`. Por buscarla en la función y no en la tabla, la clave de QA se construyó
+ * entera y falló recién al guardarla en vivo: ningún gate la miraba. Esta prueba es ese gate.
+ */
+test("todo nombre de secreto que escribe el código está en la lista blanca de la base", () => {
+    const migrations = readdirSync(join(ROOT, "supabase/migrations"))
+        .filter((file) => file.endsWith(".sql"))
+        .sort();
+    // Un CHECK no se extiende: se reemplaza. Manda la ÚLTIMA migración que lo redefine.
+    const last = migrations.filter((file) => {
+        const sql = read(`supabase/migrations/${file}`);
+        return sql.includes("add constraint organization_integration_secrets_secret_key_check");
+    }).pop();
+    assert(last, "ninguna migración define la lista blanca de secretos");
+
+    const sql = read(`supabase/migrations/${last}`);
+    const list = sql.slice(sql.indexOf("add constraint organization_integration_secrets_secret_key_check"));
+    const allowed = new Set([...list.slice(0, list.indexOf("]))")).matchAll(/'([a-z0-9_]+)'/g)].map((match) => match[1]));
+    assert(allowed.size > 10, `${last}: no se pudo leer la lista blanca`);
+
+    const used = new Set();
+    const walk = (dir) => {
+        for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+            const next = `${dir}/${entry.name}`;
+            if (entry.isDirectory()) walk(next);
+            else if (entry.name.endsWith(".ts")) {
+                for (const match of read(next).matchAll(/p_secret_key: *"([a-z0-9_]+)"/g)) used.add(match[1]);
+            }
+        }
+    };
+    walk("supabase/functions");
+    assert(used.has("openai_api_key_qa"), "la clave de QA ya no se escribe: ¿se quitó la tarjeta?");
+
+    const missing = [...used].filter((key) => !allowed.has(key)).sort();
+    assert.deepEqual(
+        missing,
+        [],
+        `estos secretos los escribe el código y la base los rechazaría; hace falta una migración que los sume al CHECK (la última es ${last})`,
     );
 });
 
