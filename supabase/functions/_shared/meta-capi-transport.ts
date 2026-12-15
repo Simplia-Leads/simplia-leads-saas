@@ -5,15 +5,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { AD_ATTRIBUTION_CHANNELS, cleanText } from "./meta-capi-payload.ts";
-import { describeMetaCapiError } from "./meta-capi-errors.ts";
+import { describeMetaCapiErrorDetail, MetaCapiError } from "./meta-capi-errors.ts";
+import { normalizeMetaGraphVersion } from "./meta-graph-version.ts";
 import { resolveStagingMetaTestEventCode } from "./environment.ts";
 
 type UnknownRecord = Record<string, any>;
 
-export const normalizeVersion = (value: unknown) => {
-    const version = cleanText(value || "v20.0");
-    return version.startsWith("v") ? version : `v${version}`;
-};
+// Resolver unico (`_shared/meta-graph-version.ts`). Hasta el 2026-12-14 esta funcion era una de
+// tres copias que caian en `v20.0`, una version que Meta retiro el 24/09/2026.
+export const normalizeVersion = (value: unknown) => normalizeMetaGraphVersion(value);
 
 export const normalizeAccessToken = (value: unknown) =>
     cleanText(value).replace(/^Bearer\s+/i, "").trim();
@@ -25,7 +25,10 @@ export const resolveMetaDatasetId = (configuredId: unknown, messagingOverride: u
 // la fila no debe reintentarse.
 export const META_TOO_OLD_SUBCODE = 2804003;
 
+// Acepta el error con detalle (lo normal desde 2026-12-14) y tambien un texto suelto, porque el
+// barrido guarda el mensaje en la fila y lo vuelve a leer en el reintento.
 export const isTooOldMetaError = (value: unknown) => {
+    if (value instanceof MetaCapiError) return value.detail.subcode === META_TOO_OLD_SUBCODE;
     const text = cleanText(typeof value === "string" ? value : JSON.stringify(value ?? ""));
     return text.includes(String(META_TOO_OLD_SUBCODE)) || /demasiado antigua|too old/i.test(text);
 };
@@ -58,10 +61,26 @@ export const sendPayloadToMeta = async (
     });
 
     const text = await response.text();
-    const body = text ? JSON.parse(text) : {};
     if (!response.ok) {
-        throw new Error(describeMetaCapiError(response.status, text));
+        // Lo que Meta contesta es el unico diagnostico fiable: viaja entero (saneado) dentro del
+        // error para guardarlo en la fila y mostrarlo. Antes se descartaba y solo quedaba un
+        // «Meta rechazó un campo del evento (subcódigo NNNN)» que no servia para nada.
+        const detail = describeMetaCapiErrorDetail(response.status, text);
+        console.error("Meta rechazó el evento:", JSON.stringify({
+            dataset_id: datasetId,
+            graph_version: version,
+            status: detail.status,
+            code: detail.code,
+            subcode: detail.subcode,
+            fbtrace_id: detail.fbtraceId,
+            error_user_title: detail.metaTitle,
+            error_user_msg: detail.metaMessage,
+            message: detail.rawMessage,
+        }));
+        throw new MetaCapiError(detail);
     }
+    let body: UnknownRecord = {};
+    try { body = text ? JSON.parse(text) : {}; } catch { body = { raw: cleanText(text).slice(0, 500) }; }
     if (!(Number(body?.events_received) > 0)) {
         throw new Error("Meta respondió sin registrar el evento. Comprueba el conjunto de datos y repite la prueba.");
     }
@@ -259,6 +278,61 @@ export const assignDatasetToAdAccount = async (params: {
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { assigned: false, already: false, error: message.slice(0, 300) };
+    }
+};
+
+// Lee de Meta si un conjunto de datos esta REALMENTE asignado a la cuenta publicitaria, en vez de
+// creer en el cache `dataset_assignment` de nuestra fila. Hace falta porque una asignacion se
+// puede deshacer desde Meta Business Suite sin que nadie nos avise, y entonces los eventos siguen
+// llegando pero dejan de servir para optimizar campanas: un fallo que no da ningun error.
+// Solo lee. Nunca lanza.
+export const verifyDatasetAssignment = async (params: {
+    graphVersion?: unknown;
+    accessToken: unknown;
+    datasetId: unknown;
+    adAccountId: unknown;
+}): Promise<{ checked: boolean; assigned: boolean; adAccountId: string; error: string }> => {
+    const datasetId = cleanText(params.datasetId);
+    const adAccountId = cleanText(params.adAccountId).replace(/^act_/, "");
+    const token = normalizeAccessToken(params.accessToken);
+    const empty = { checked: false, assigned: false, adAccountId, error: "" };
+    if (!datasetId || !adAccountId) return empty;
+    if (!token) return { ...empty, error: "Falta el token de acceso de Meta." };
+
+    const version = normalizeVersion(params.graphVersion);
+    try {
+        const owner = new URL(`https://graph.facebook.com/${version}/${encodeURIComponent(datasetId)}`);
+        owner.searchParams.set("access_token", token);
+        owner.searchParams.set("fields", "owner_business");
+        const ownerResponse = await fetch(owner.toString(), { headers: { Accept: "application/json" } });
+        const ownerText = await ownerResponse.text();
+        let businessId = "";
+        try { businessId = cleanText(JSON.parse(ownerText)?.owner_business?.id); } catch { businessId = ""; }
+        if (!businessId) {
+            return {
+                ...empty,
+                error: "No se pudo comprobar la asignación: el token no ve a qué portafolio de Meta "
+                    + "pertenece este conjunto de datos.",
+            };
+        }
+
+        const list = new URL(`https://graph.facebook.com/${version}/${encodeURIComponent(datasetId)}/shared_accounts`);
+        list.searchParams.set("access_token", token);
+        list.searchParams.set("business", businessId);
+        const listed = await fetch(list.toString(), { headers: { Accept: "application/json" } });
+        const listedText = await listed.text();
+        if (!listed.ok) {
+            return { ...empty, error: `No se pudo comprobar la asignación: ${cleanText(listedText).slice(0, 200)}` };
+        }
+        return {
+            checked: true,
+            assigned: listedText.includes(`"act_${adAccountId}"`) || listedText.includes(`"${adAccountId}"`),
+            adAccountId,
+            error: "",
+        };
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { ...empty, error: message.slice(0, 200) };
     }
 };
 

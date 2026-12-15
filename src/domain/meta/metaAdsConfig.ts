@@ -21,10 +21,12 @@ export interface MetaAdsCampaignConfigResponse {
     config: MetaAdsCampaignConfig;
 }
 
+/**
+ * Lo que guarda la tarjeta de Meta Ads Insights: **solo la cuenta publicitaria**. El token y la
+ * versión de la Graph API son la credencial compartida de Meta, que se guarda una sola vez arriba
+ * (decisión del dueño, 2026-12-14); el backend los lee de ahí.
+ */
 export interface SaveMetaAdsCampaignConfigParams {
     adAccountId: string;
-    /** Vacío conserva el token ya guardado; solo se manda al rotarlo. */
-    accessToken?: string;
-    graphApiVersion?: string;
     accountId?: number;
 }

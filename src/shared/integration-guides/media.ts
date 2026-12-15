@@ -1,4 +1,5 @@
-import type { GuideMediaManifest, GuideMediaRef, ResolvedGuideMedia } from "./types";
+import { isAllowedHelpVideoUrl, toEmbeddableHelpVideoUrl } from "@/domain/support/helpVideoUrl";
+import type { GuideMediaManifest, GuideMediaRef, GuideVideo, ResolvedGuideMedia } from "./types";
 
 /**
  * Public host of the guide media. Same Cloudflare R2 bucket and custom
@@ -46,8 +47,33 @@ export const resolveGuideMedia = (
     return null;
 };
 
+/**
+ * Resuelve una videoguía. A diferencia del resto de medios, `src` puede ser:
+ *  - una URL completa de un host permitido (hoy Loom, mañana nuestro R2): se incrusta tal cual, con
+ *    la forma `/embed/` que exige Loom;
+ *  - el nombre de un archivo del manifest: se sirve desde R2 como cualquier otro video nuestro.
+ *
+ * Una URL de un host que no está en la lista blanca devuelve `null` y la diapositiva no se pinta:
+ * nunca se incrusta un origen arbitrario dentro de la app.
+ */
+export const resolveGuideVideo = (
+    manifest: GuideMediaManifest,
+    video: GuideVideo | null | undefined,
+): ResolvedGuideMedia | null => {
+    if (!video) return null;
+    const src = video.src.trim();
+    if (/^https?:/i.test(src)) {
+        if (!isAllowedHelpVideoUrl(src)) return null;
+        return { kind: "embed", src: toEmbeddableHelpVideoUrl(src), alt: video.title };
+    }
+    return resolveGuideMedia(manifest, { src, alt: video.title });
+};
+
 /** A still image for any media kind (clip/video posters, or the image itself). */
 export const guideMediaStill = (media: ResolvedGuideMedia | null): string | null => {
     if (!media) return null;
-    return media.kind === "image" ? media.src : media.poster;
+    if (media.kind === "image") return media.src;
+    // Un Loom trae su propia miniatura dentro del iframe: no tenemos póster que mostrar.
+    if (media.kind === "embed") return null;
+    return media.poster;
 };

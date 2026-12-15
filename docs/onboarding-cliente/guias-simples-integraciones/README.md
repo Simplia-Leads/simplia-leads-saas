@@ -386,3 +386,24 @@ simplicidad.
   así que se pueden editar y publicar de forma independiente.
 
 **v20 (2026-10-15) — las 9 guías viven dentro de la app.** Ya no hace falta abrir el artifact: `scripts/guides/extract-guide-content.mjs` lee estos `GUIA_*.html` y genera módulos tipados en `src/shared/integration-guides/data/`, y `IntegrationGuideDialog` los muestra como diapositivas en `/integraciones` y en «Conecta y activa» del onboarding. Los medios se convierten (GIF → WebM/MP4 mudo, PNG → WebP) y se sirven desde R2 bajo `guias/v1/`. **Estos HTML siguen siendo la fuente**: si cambias uno, vuelve a correr los tres scripts (`docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md` §4) y sube como `v2` si cambió algún medio. La portada de Meta Ads en la app usa el primer clip censurado (no `meta-ad-accounts.png`), y la deriva «único canal que conectas tú» de WhatsApp se corrige al extraer.
+
+---
+
+**v21 (2026-12-14) — 12 guías, varios videos por guía, y 5 videoguías de Loom incrustadas sin editar.**
+
+Qué cambió, y por qué:
+
+- **Dos guías nuevas, sin capturas propias todavía.** `GUIA_META_ADS_MANAGER.html` (cómo leer las 12 columnas del Administrador de anuncios, y la diferencia entre **recepción** y **atribución**) y `GUIA_META_WHATSAPP_ANUNCIO.html` (el WABA, los dos activos del usuario del sistema, el conjunto que crea SimpliaLeads, la asociación manual, y cómo probar con un clic real). Las dos se generaron clonando el esqueleto del deck de `GUIA_META_ADS.html` — **no se escriben a mano**: el logo va en base64 y son ~210 líneas de CSS compartidas.
+  - Como todavía no tienen capturas censuradas, llevan **pasos de texto** (`data-title="Pasos"` → `textSteps`) en vez de `.gif-step`. El generador lo permite solo para los ids de `GUIDES_WITHOUT_CAPTURES`, listados a propósito: así una guía que *perdiera* sus capturas sigue fallando el gate en vez de pasar en silencio.
+- **Una guía puede tener varios videos.** `IntegrationGuide.video` pasó a `videos: GuideVideo[]` (`{ src, title, description }`) y `slides.ts` emite **una diapositiva por video**, con el título del video como rótulo.
+- **Los 5 Loom se incrustan tal cual, sin editar ni censurar.** `media.ts` acepta una URL absoluta si la aprueba `isAllowedHelpVideoUrl` (el mismo criterio del Centro de Ayuda, que ya permite `loom.com/share|embed` y `videos.simpliaconsulting.com`) y la devuelve como `{ kind: "embed" }`; `GuideMedia.tsx` la pinta en un `<iframe>` 16:9 con `loading="lazy"`. Una URL que no pase el validador devuelve `null` y no se pinta nada.
+  - **Decisión del dueño (2026-12-14): primero que estén, después se editan.** Editarlos, censurarlos y subirlos a R2 queda anotado en `PROJECT_STATUS.md`. Hasta entonces, esos cinco videos **no han pasado por la revisión fotograma a fotograma** que sí tuvieron los de v9-v19, así que pueden mostrar datos reales: son grabaciones del dueño en sus propias cuentas.
+  - Reparto: crear la app en Meta for Developers → `meta-ads`; crear el conjunto de datos → `meta-capi`; asociar el conjunto a la cuenta publicitaria → `meta-capi` y `meta-whatsapp-anuncio`; nombre y foto de la cuenta de WhatsApp → `whatsapp`; configuración del Administrador de anuncios → `meta-ads-manager`.
+  - **La prohibición de v15 sigue en pie en lo que importaba**: no se enlaza un Loom crudo *al lado de* un video ya censurado. Los videos censurados de Outlook, Gmail, Meta Ads y Meta CAPI siguen siendo los suyos; los Loom nuevos cubren pasos que antes no tenían video. La prueba `integrationGuidesContent.test.mjs` cambió de «ningún `loom.com/share` en `src/`» a «**toda URL de video pasa `isAllowedHelpVideoUrl`**», con los módulos generados de `data/` exentos del barrido de texto porque sus URLs ya se validan una por una.
+- **Contenido corregido en tres guías existentes**, con los documentos v9 del dueño como fuente:
+  - `GUIA_META_ADS.html` — los permisos pasan a la matriz real **1 / 3 / 6** (antes decía «2+2» y omitía `business_management`), se dice que `read_insights` y `manage_app_solution` **no se piden**, que el token se pega **una sola vez** en «Tu conexión con Meta», y una pregunta nueva: conectar WhatsApp **no crea** ninguna app de Meta.
+  - `GUIA_META_CAPI.html` — el token ya no se pide en esa pantalla, los permisos 1/3/6, y **v25.0** como versión de la API.
+  - `GUIA_WHATSAPP.html` — nombre y foto de la cuenta de WhatsApp, aclarando que el nombre de la **cuenta** no es el nombre visible del **número**, y que conectar WhatsApp aquí no crea ninguna app.
+- Ids nuevos registrados en `types.ts` (`INTEGRATION_GUIDE_IDS`, ahora 12), `loadGuide.ts` y `GUIDE_FILES` del generador. Botones nuevos en la app: **«Medir en Ads Manager»** en la tarjeta de Meta Ads y **«Atribución de WhatsApp»** en el destino de WhatsApp de CAPI.
+
+**Pendiente, anotado en `PROJECT_STATUS.md`:** editar, censurar y subir a R2 los 5 Loom; producir capturas propias para las dos guías nuevas.

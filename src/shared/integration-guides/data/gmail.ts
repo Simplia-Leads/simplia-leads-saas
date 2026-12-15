@@ -200,11 +200,13 @@ const guide: IntegrationGuide = {
         }
     ],
     "textSteps": null,
-    "video": {
-        "src": "gcal-gmail-completo.mp4",
-        "title": "¿Prefieres verlo de corrido?",
-        "description": "El mismo recorrido de los pasos anteriores, sin cortes, con audio."
-    },
+    "videos": [
+        {
+            "src": "gcal-gmail-completo.mp4",
+            "title": "¿Prefieres verlo de corrido?",
+            "description": "El mismo recorrido de los pasos anteriores, sin cortes, con audio."
+        }
+    ],
     "faq": [
         {
             "q": "Me da error redirect_uri_mismatch, ¿qué hago?",

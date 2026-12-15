@@ -6,7 +6,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { loadIntegrationGuide } from "@/shared/integration-guides/loadGuide";
 import { GUIDE_MEDIA_MANIFEST } from "@/shared/integration-guides/mediaManifest";
-import { resolveGuideMedia } from "@/shared/integration-guides/media";
+import { resolveGuideMedia, resolveGuideVideo } from "@/shared/integration-guides/media";
 import { buildGuideSlides, type GuideSlide } from "@/shared/integration-guides/slides";
 import type { GuideMediaRef, IntegrationGuide, IntegrationGuideId } from "@/shared/integration-guides/types";
 import { GuideMedia } from "./GuideMedia";
@@ -160,11 +160,14 @@ const SlideBody = ({ guide, slide, active }: { guide: IntegrationGuide; slide: G
             </ol>
         );
     }
-    if (slide.kind === "video" && guide.video) {
+    if (slide.kind === "video") {
         return (
             <div className="mx-auto max-w-4xl space-y-4">
-                {guide.video.description && <GuideRichText text={guide.video.description} className="text-sm sm:text-base" />}
-                <GuideMedia media={media({ src: guide.video.src, alt: `Video completo: ${guide.title}` })} active={active} />
+                {slide.video.description && <GuideRichText text={slide.video.description} className="text-sm sm:text-base" />}
+                <GuideMedia
+                    media={resolveGuideVideo(GUIDE_MEDIA_MANIFEST, slide.video)}
+                    active={active}
+                />
             </div>
         );
     }
@@ -192,7 +195,7 @@ const slideHeading = (guide: IntegrationGuide, slide: GuideSlide) => {
     if (slide.kind === "intro") return guide.title;
     if (slide.kind === "benefits") return guide.benefitsTitle || slide.label;
     if (slide.kind === "requirements") return guide.requirementsTitle || slide.label;
-    if (slide.kind === "video") return guide.video?.title || slide.label;
+    if (slide.kind === "video") return slide.video.title || slide.label;
     return slide.label;
 };
 

@@ -8,6 +8,8 @@ import {
     getMetaAccessToken,
     setMetaAccessToken,
 } from "../_shared/meta-secrets.ts";
+import { normalizeMetaGraphVersion } from "../_shared/meta-graph-version.ts";
+import { readSharedMetaCredential } from "../_shared/meta-credential.ts";
 import { isTrialOrganization } from "../_shared/plan-tier.ts";
 import {
     accountIdMatchesOrganization,
@@ -101,10 +103,8 @@ const parseJsonHeader = (value: string | null) => {
     }
 };
 
-const normalizeVersion = (value: string | undefined) => {
-    const version = cleanText(value || "v20.0");
-    return version.startsWith("v") ? version : `v${version}`;
-};
+// Resolver unico (`_shared/meta-graph-version.ts`), compartido con Conversions API y el frontend.
+const normalizeVersion = (value: string | undefined) => normalizeMetaGraphVersion(value);
 
 const normalizeDateKey = (value: unknown, fallback: string) => {
     const text = cleanText(value);
@@ -211,13 +211,25 @@ const saveMetaAdsConfig = async (
 ) => {
     const existingConfig = await readMetaAdsConfig(supabase, params.organizationId);
     const adAccountId = normalizeAdAccountId(params.adAccountId || existingConfig?.ad_account_id);
+    // El token y la version son la credencial COMPARTIDA de Meta (decision del dueno, 2026-12-14):
+    // esta tarjeta ya no los pide. Se aceptan por compatibilidad si vinieran en el cuerpo.
     const incomingToken = normalizeAccessToken(params.accessToken);
-    const accessToken = incomingToken || normalizeAccessToken(existingConfig?.access_token);
-    const graphApiVersion = normalizeVersion(cleanText(params.graphApiVersion || existingConfig?.graph_api_version || Deno.env.get("META_GRAPH_API_VERSION")) || "v20.0");
+    const credential = await readSharedMetaCredential(supabase, params.organizationId);
+    const accessToken = incomingToken
+        || normalizeAccessToken(existingConfig?.access_token)
+        || credential.accessToken;
+    const graphApiVersion = normalizeVersion(
+        cleanText(params.graphApiVersion)
+        || credential.graphVersion
+        || cleanText(existingConfig?.graph_api_version)
+        || cleanText(Deno.env.get("META_GRAPH_API_VERSION")),
+    );
 
     if (!adAccountId) throw new Error("Ingresa el ID de cuenta publicitaria de Meta.");
-    if (!accessToken) throw new Error("Ingresa el Bearer Token de Meta Ads.");
-    if (accessToken.length < 20) throw new Error("El Bearer Token de Meta Ads parece incompleto.");
+    if (!accessToken) {
+        throw new Error("Primero guarda tu token de acceso en «Tu conexión con Meta», arriba.");
+    }
+    if (accessToken.length < 20) throw new Error("El token de acceso de Meta parece incompleto.");
 
     const now = new Date().toISOString();
     const row = {

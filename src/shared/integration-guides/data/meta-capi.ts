@@ -51,7 +51,7 @@ const guide: IntegrationGuide = {
             ]
         },
         {
-            "text": "Un **token de Meta con acceso a Conversions API**. **Recomendado: usa el mismo token de larga duración que ya generaste para Meta Ads**, siempre que al crearlo hayas marcado `ads_management`, `whatsapp_business_management`, `whatsapp_business_messaging` y `whatsapp_business_manage_events`, y le hayas asignado al usuario de sistema el dataset de conversiones y la cuenta de WhatsApp Business. Así no mantienes dos tokens. Solo genera uno nuevo si al de Meta Ads le falta algo de eso.\n\n**Si anuncias en Messenger, Instagram o TikTok:** las citas y ventas de esas conversaciones también se le avisan a Meta, como conversación. Lo que por ahora no hace SimpliaLeads es saber si ese cliente llegó desde un anuncio de esos canales: eso solo funciona con WhatsApp. No necesitas ningún permiso extra.",
+            "text": "Un **token de Meta de larga duración**. **Es el mismo de Meta Ads:** se guarda una sola vez en la tarjeta «Tu conexión con Meta» y sirve para las dos integraciones. Necesita `ads_read`, `ads_management` y `business_management` — tres permisos. Si además vas a medir **WhatsApp con anuncio**, agrega `whatsapp_business_management` y `whatsapp_business_manage_events`, más `whatsapp_business_messaging`, que recomendamos: **seis en total**. No se usan `read_insights` ni `manage_app_solution`. El usuario de sistema necesita además tener asignados el conjunto de datos de conversiones y, para WhatsApp, tu cuenta de WhatsApp Business.\n\n**Si anuncias en Messenger, Instagram o TikTok:** las citas y ventas de esas conversaciones también se le avisan a Meta, como conversación. Lo que por ahora no hace SimpliaLeads es saber si ese cliente llegó desde un anuncio de esos canales: eso solo funciona con WhatsApp. No necesitas ningún permiso extra.",
             "links": []
         },
         {
@@ -196,17 +196,29 @@ const guide: IntegrationGuide = {
         "title": "Ya en SimpliaLeads",
         "items": [
             "Entra a [**Integraciones → Meta Ads y CAPI → Meta CAPI**](https://simplialeads.com/integraciones?tab=meta).",
-            "Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar. Si anuncias con botón a WhatsApp, pega también el **ID de tu cuenta de WhatsApp Business**: el dataset de WhatsApp se crea solo al guardar.\n\n**Sobre el token:** puedes pegar directamente el mismo **token permanente que generaste para Meta Ads**, con los permisos que ya le diste ahí — es lo recomendado, así no mantienes dos tokens distintos.",
+            "Pega el ID de tu conjunto de datos y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar. Si anuncias con botón a WhatsApp, pega también el **ID de tu cuenta de WhatsApp Business** en el destino «WhatsApp con anuncio»: el conjunto de WhatsApp se crea solo al guardar.\n\n**El token no se pide aquí.** Va una sola vez arriba, en «Tu conexión con Meta», junto con la versión de la API (**v25.0**, la vigente). Meta Ads y Conversions API usan ese mismo token.",
             "Guarda y usa \"Enviar prueba\" con el código de Eventos de prueba del Administrador de eventos de Meta. Guardar la configuración no comprueba aún si Meta acepta el token.",
             "**Si pegaste el ID de tu cuenta de WhatsApp:** entra a [Configuración del negocio → Orígenes de datos → Conjuntos de datos](https://business.facebook.com/settings/data-sets), busca el que se acaba de crear (Meta lo nombra con el nombre de tu cuenta de WhatsApp seguido de Event Data) y **asígnalo a tu cuenta publicitaria**.\n\nCrearlo y asignarlo son dos pasos distintos: crearlo define de qué cuenta de WhatsApp recibe eventos, y asignarlo define qué cuenta publicitaria puede usarlos. Sin la asignación los eventos llegan igual y no verás ningún error, pero tus campañas no podrán optimizar por ellos ni mostrarlos en sus columnas.",
             "Listo: desde ahora, cada cita y cada venta que registra tu asistente o tu equipo le avisa a Meta sola, indicando dónde ocurrió (chat, llamada, tienda o web)."
         ]
     },
-    "video": {
-        "src": "metacapi-completo.mp4",
-        "title": "¿Prefieres verlo de corrido?",
-        "description": "La grabación completa, de principio a fin, con audio."
-    },
+    "videos": [
+        {
+            "src": "https://www.loom.com/share/307ba64a5f5e4cc3801d3afb4f0c133c",
+            "title": "Video: crear tu conjunto de datos",
+            "description": "Cómo crear en Events Manager el conjunto de datos al que le vamos a avisar cada cita y cada venta: **Conectar datos → Web → Crear conjunto nuevo → API de conversiones → Configurar manualmente**, y los eventos `Schedule` y `Purchase`.\n\nAl terminar, el ID del conjunto es lo único que pegas en Simplia Leads."
+        },
+        {
+            "src": "https://www.loom.com/share/dd8d0cac4d1e4a4e92642f0385ca303a",
+            "title": "Video: asociar el conjunto a tu cuenta publicitaria",
+            "description": "Crear el conjunto no basta. Si no queda asociado a tu cuenta publicitaria, los avisos llegan pero Meta no los puede usar para optimizar tus anuncios.\n\nLa ruta es **Configuración del negocio → Orígenes de datos → Conjuntos de datos → tu conjunto → Activos conectados → Conectar activos**. En la app, el botón **«Verificar en Meta»** te dice si ya quedó."
+        },
+        {
+            "src": "metacapi-completo.mp4",
+            "title": "¿Prefieres verlo de corrido?",
+            "description": "La grabación completa, de principio a fin, con audio."
+        }
+    ],
     "faq": [
         {
             "q": "¿Cuántos datasets necesito?",

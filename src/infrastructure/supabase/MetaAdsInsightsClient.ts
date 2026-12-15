@@ -78,8 +78,7 @@ export const metaAdsInsightsClient = {
                 action: "save_config",
                 accountId: params.accountId ?? requireChatwootAccountId(),
                 adAccountId: params.adAccountId,
-                accessToken: params.accessToken,
-                graphApiVersion: params.graphApiVersion,
+                // Ni token ni versión: los toma de la credencial compartida de Meta.
             },
         });
 
