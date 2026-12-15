@@ -2,11 +2,30 @@ import { supabase } from "@/lib/supabase";
 import { requireChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
 import type {
     MetaCapiConfigResponse,
+    MetaCapiErrorInfo,
     MetaCapiEventResponse,
+    MetaCredential,
+    MetaDatasetAssignmentResponse,
     SaveMetaCapiConfigParams,
+    SaveMetaCredentialParams,
     SendMetaCapiEventParams,
     TestMetaCapiEventParams,
 } from "@/domain/meta/metaCapiConfig";
+
+/**
+ * Error de una llamada a Meta CAPI que conserva lo que contestó Meta. Sin esto el navegador solo
+ * recibía un texto y se perdían `error_user_title`, `error_user_msg` y el `fbtrace_id`, que son lo
+ * único que permite saber por qué Meta rechazó un evento.
+ */
+export class MetaCapiRequestError extends Error {
+    readonly metaError: MetaCapiErrorInfo | null;
+
+    constructor(message: string, metaError: MetaCapiErrorInfo | null = null) {
+        super(message);
+        this.name = "MetaCapiRequestError";
+        this.metaError = metaError;
+    }
+}
 
 const errorMessage = (error: unknown) => {
     if (error instanceof Error) return error.message;
@@ -15,26 +34,44 @@ const errorMessage = (error: unknown) => {
     return String(record.message || "No se pudo comunicar con Meta CAPI.");
 };
 
-const parseFunctionError = async (error: unknown) => {
+// El cuerpo de la respuesta fallida trae el texto de Meta y su detalle: se devuelven los dos.
+const parseFunctionFailure = async (error: unknown): Promise<{ message: string; metaError: MetaCapiErrorInfo | null }> => {
     const context = error && typeof error === "object"
         ? (error as { context?: Response }).context
         : null;
 
     if (context) {
         try {
-            const payload = await context.clone().json() as { error?: unknown; message?: unknown };
-            return String(payload.error || payload.message || errorMessage(error));
+            const payload = await context.clone().json() as {
+                error?: unknown;
+                message?: unknown;
+                metaError?: MetaCapiErrorInfo | null;
+            };
+            return {
+                message: String(payload.error || payload.message || errorMessage(error)),
+                metaError: payload.metaError || null,
+            };
         } catch {
-            return errorMessage(error);
+            return { message: errorMessage(error), metaError: null };
         }
     }
 
-    return errorMessage(error);
+    return { message: errorMessage(error), metaError: null };
+};
+
+const parseFunctionError = async (error: unknown) => (await parseFunctionFailure(error)).message;
+
+const throwFunctionError = async (error: unknown): Promise<never> => {
+    const failure = await parseFunctionFailure(error);
+    throw new MetaCapiRequestError(failure.message, failure.metaError);
 };
 
 const assertEventResponse = (payload: MetaCapiEventResponse & { error?: string }) => {
     if (!payload?.ok) {
-        throw new Error(payload?.error || "No se pudo enviar el evento a Meta CAPI.");
+        throw new MetaCapiRequestError(
+            payload?.error || "No se pudo enviar el evento a Meta CAPI.",
+            payload?.metaError || null,
+        );
     }
 
     return payload;
@@ -48,12 +85,12 @@ export const metaCapiClient = {
 
         if (error) throw new Error(await parseFunctionError(error));
 
-        const payload = data as MetaCapiConfigResponse & { error?: string };
+        const payload = data as MetaCapiConfigResponse & { error?: string; credential?: MetaCredential };
         if (!payload?.ok) {
             throw new Error(payload?.error || "No se pudo cargar la configuracion de Meta CAPI.");
         }
 
-        return payload.config;
+        return { config: payload.config, credential: payload.credential };
     },
 
     async saveConfig(params: SaveMetaCapiConfigParams) {
@@ -61,9 +98,7 @@ export const metaCapiClient = {
             body: {
                 action: "save_config",
                 accountId: params.accountId ?? requireChatwootAccountId(),
-                graphVersion: params.graphVersion,
                 datasetId: params.datasetId,
-                accessToken: params.accessToken,
                 eventSourceUrl: params.eventSourceUrl,
                 eventName: params.eventName,
                 source: params.source,
@@ -72,7 +107,6 @@ export const metaCapiClient = {
                 actionSource: params.actionSource,
                 defaultChannel: params.defaultChannel,
                 clientUserAgent: params.clientUserAgent,
-                testEventCode: params.testEventCode,
                 whatsappBusinessAccountId: params.whatsappBusinessAccountId,
                 pageId: params.pageId,
                 enabled: params.enabled,
@@ -102,6 +136,53 @@ export const metaCapiClient = {
         }
 
         return payload.config;
+    },
+
+    /**
+     * Guarda la credencial COMPARTIDA de Meta (token + versión de la Graph API) para las dos
+     * integraciones. Si Meta dice que el token no sirve, no se guarda nada y el anterior sigue vivo.
+     */
+    async saveCredential(params: SaveMetaCredentialParams) {
+        const { data, error } = await supabase.functions.invoke("meta-capi", {
+            body: {
+                action: "save_credential",
+                accountId: params.accountId ?? requireChatwootAccountId(),
+                accessToken: params.accessToken,
+                graphVersion: params.graphVersion,
+            },
+        });
+
+        if (error) await throwFunctionError(error);
+
+        const payload = data as { ok?: boolean; error?: string; credential?: MetaCredential };
+        if (!payload?.ok) throw new Error(payload?.error || "No se pudo guardar tu conexión con Meta.");
+        return payload.credential as MetaCredential;
+    },
+
+    /** Le pregunta a Meta qué permisos tiene el token y hasta cuándo vale. No cambia nada. */
+    async verifyCredential(accountId?: number) {
+        const { data, error } = await supabase.functions.invoke("meta-capi", {
+            body: { action: "verify_credential", accountId: accountId ?? requireChatwootAccountId() },
+        });
+
+        if (error) await throwFunctionError(error);
+
+        const payload = data as { ok?: boolean; error?: string; credential?: MetaCredential };
+        if (!payload?.credential) throw new Error(payload?.error || "No se pudo comprobar tu conexión con Meta.");
+        return payload.credential;
+    },
+
+    /** Estado REAL de la asignación de cada conjunto a la cuenta publicitaria, leído de Meta. */
+    async verifyDatasetAssignment(accountId?: number) {
+        const { data, error } = await supabase.functions.invoke("meta-capi", {
+            body: { action: "verify_dataset_assignment", accountId: accountId ?? requireChatwootAccountId() },
+        });
+
+        if (error) await throwFunctionError(error);
+
+        const payload = data as MetaDatasetAssignmentResponse & { error?: string };
+        if (!payload?.ok) throw new Error(payload?.error || "No se pudo comprobar la asignación en Meta.");
+        return payload;
     },
 
     async sendEvent(params: SendMetaCapiEventParams) {
@@ -136,10 +217,14 @@ export const metaCapiClient = {
                 scenario: params.scenario,
                 ctwaClid: params.ctwaClid,
                 preview: params.preview,
+                // La acción elegida decide el nombre del evento; la venta además manda su monto,
+                // porque Meta exige `value` en `Purchase`.
+                eventName: params.eventName,
+                value: params.value,
             },
         });
 
-        if (error) throw new Error(await parseFunctionError(error));
+        if (error) await throwFunctionError(error);
         return assertEventResponse(data as MetaCapiEventResponse & { error?: string });
     },
 };

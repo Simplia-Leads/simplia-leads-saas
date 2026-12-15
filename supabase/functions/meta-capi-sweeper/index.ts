@@ -25,6 +25,7 @@ import {
     normalizeAccessToken,
     sendPayloadToMeta,
 } from "../_shared/meta-capi-transport.ts";
+import { metaCapiErrorDetail } from "../_shared/meta-capi-errors.ts";
 import { getMetaAccessToken } from "../_shared/meta-secrets.ts";
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
@@ -456,7 +457,10 @@ const sweepKind = async (
             stats.sent += 1;
         } catch (error) {
             const message = errorMessage(error);
-            const tooOld = isTooOldMetaError(message);
+            // Con el detalle de Meta a mano, «demasiado antigua» se decide por el subcodigo y no
+            // por buscar un numero dentro de un texto ya traducido.
+            const detail = metaCapiErrorDetail(error);
+            const tooOld = isTooOldMetaError(error) || isTooOldMetaError(message);
             const attempts = Number(row.meta_capi_attempts ?? 0) || 0;
 
             await updateRowStatus(supabase, organizationId, conversationId, {
@@ -470,6 +474,7 @@ const sweepKind = async (
                 eventKind: plan.kind,
                 conversationId,
                 status: tooOld ? "skipped" : "error",
+                responsePayload: detail?.body || {},
                 errorMessage: message,
             });
 

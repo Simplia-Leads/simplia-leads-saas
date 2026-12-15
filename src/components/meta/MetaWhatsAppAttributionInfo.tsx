@@ -58,15 +58,22 @@ export const MetaWhatsAppAttributionInfo = () => (
                     <ol className="mt-1 list-decimal space-y-1 pl-4 text-muted-foreground">
                         <li>
                             <span className="font-medium text-foreground">Agregar activos</span>: asigna la cuenta
-                            de WhatsApp con control total.
+                            de WhatsApp con control total, además de la cuenta publicitaria y el conjunto de datos.
                         </li>
                         <li>
-                            <span className="font-medium text-foreground">Generar token</span>: elige la app con la
-                            que funciona tu WhatsApp y marca <code className="text-xs">whatsapp_business_management</code>,{" "}
-                            <code className="text-xs">whatsapp_business_messaging</code> y{" "}
-                            <code className="text-xs">whatsapp_business_manage_events</code>.
+                            <span className="font-medium text-foreground">Generar token</span>: con WhatsApp son{" "}
+                            <span className="font-medium text-foreground">6 permisos</span> en total —{" "}
+                            <code className="text-xs">ads_read</code>, <code className="text-xs">ads_management</code>,{" "}
+                            <code className="text-xs">business_management</code>,{" "}
+                            <code className="text-xs">whatsapp_business_management</code>,{" "}
+                            <code className="text-xs">whatsapp_business_manage_events</code> y{" "}
+                            <code className="text-xs">whatsapp_business_messaging</code> (este último recomendado, no
+                            obligatorio). La lista completa está en «Ver qué permisos usa».
                         </li>
-                        <li>Pega ese token nuevo aquí arriba y guarda otra vez.</li>
+                        <li>
+                            Pega ese token nuevo en <span className="font-medium text-foreground">«Tu conexión con
+                            Meta»</span> y guarda otra vez.
+                        </li>
                     </ol>
                 </div>
 

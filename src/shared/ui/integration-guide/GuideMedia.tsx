@@ -19,7 +19,9 @@ const prefersReducedData = () => {
     return reducedMotion || Boolean(connection?.saveData);
 };
 
-const aspectStyle = (media: ResolvedGuideMedia) =>
+// An embedded player (Loom) carries no intrinsic size, so it has no width/height
+// to read: it gets the fixed 16:9 box below instead.
+const aspectStyle = (media: Exclude<ResolvedGuideMedia, { kind: "embed" }>) =>
     media.width && media.height ? { aspectRatio: `${media.width} / ${media.height}` } : undefined;
 
 const GuideClip = ({ media, active }: { media: Extract<ResolvedGuideMedia, { kind: "clip" }>; active: boolean }) => {
@@ -99,6 +101,26 @@ export const GuideMedia = ({
         return (
             <div className={cn("overflow-hidden rounded-xl border border-border bg-black", className)} style={aspectStyle(media)}>
                 <video className="h-full w-full" src={media.src} poster={media.poster} controls preload="none" playsInline aria-label={media.alt} />
+            </div>
+        );
+    }
+    if (media.kind === "embed") {
+        // Un Loom trae su propio reproductor. 16:9 fijo, porque el iframe no declara tamaño y sin
+        // una relación de aspecto el diálogo colapsaba a cero de alto.
+        return (
+            <div
+                className={cn("overflow-hidden rounded-xl border border-border bg-black", className)}
+                style={{ aspectRatio: "16 / 9" }}
+            >
+                <iframe
+                    className="h-full w-full"
+                    src={media.src}
+                    title={media.alt}
+                    allow="fullscreen; picture-in-picture"
+                    allowFullScreen
+                    loading="lazy"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                />
             </div>
         );
     }

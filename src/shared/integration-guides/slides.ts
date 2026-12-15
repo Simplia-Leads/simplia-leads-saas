@@ -1,4 +1,4 @@
-import type { IntegrationGuide, IntegrationGuideStep } from "./types";
+import type { GuideVideo, IntegrationGuide, IntegrationGuideStep } from "./types";
 
 /**
  * Turns a guide into the ordered slides the in-app viewer shows — the same
@@ -12,7 +12,7 @@ export type GuideSlide =
     | { kind: "requirements"; label: string }
     | { kind: "step"; label: string; step: IntegrationGuideStep; stepNumber: number; stepTotal: number }
     | { kind: "textSteps"; label: string }
-    | { kind: "video"; label: string }
+    | { kind: "video"; label: string; video: GuideVideo }
     | { kind: "faq"; label: string };
 
 export const buildGuideSlides = (guide: IntegrationGuide): GuideSlide[] => {
@@ -23,7 +23,11 @@ export const buildGuideSlides = (guide: IntegrationGuide): GuideSlide[] => {
         slides.push({ kind: "step", label: step.title, step, stepNumber: index + 1, stepTotal: guide.steps.length });
     });
     if (guide.textSteps && guide.textSteps.items.length > 0) slides.push({ kind: "textSteps", label: guide.textSteps.title });
-    if (guide.video) slides.push({ kind: "video", label: "Video completo" });
+    // Una diapositiva por videoguía. Con una sola etiqueta "Video completo" para todas, el índice
+    // del diálogo repetía el mismo nombre y no se sabía cuál era cuál.
+    guide.videos.forEach((video) => {
+        slides.push({ kind: "video", label: video.title || "Video completo", video });
+    });
     if (guide.faq.length > 0 || guide.closing) slides.push({ kind: "faq", label: "Dudas comunes" });
     return slides;
 };

@@ -570,8 +570,14 @@ export const buildCapiPayload = async (
         occurredAt: input.occurredAt,
         now: input.now,
     });
-    const testEventCode = cleanText(input.testEventCode)
-        || (input.kind === "test" ? cleanText(config.testEventCode) : "");
+    // SOLO una prueba lleva `test_event_code`, y el llamador no puede saltarse esta regla.
+    // Antes del 2026-12-14 bastaba con mandar `testEventCode` en el cuerpo de `send_event` para
+    // que una cita REAL saliera marcada como prueba, y entonces Meta no la cuenta como conversion:
+    // una venta perdida sin ningun error a la vista. En pruebas el codigo lo inyecta el transporte
+    // (`withStagingTestEventCode`), que es otra capa y no depende de esto.
+    const testEventCode = input.kind === "test"
+        ? (cleanText(input.testEventCode) || cleanText(config.testEventCode))
+        : "";
     const stableEventId = buildEventId({
         kind: input.kind,
         conversationId,

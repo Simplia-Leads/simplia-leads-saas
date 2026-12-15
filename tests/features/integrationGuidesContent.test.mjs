@@ -9,31 +9,52 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import path, { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import createJiti from "jiti";
 
-const jiti = createJiti(import.meta.url);
+const here = path.dirname(fileURLToPath(import.meta.url));
+// media.ts reaches the Help Centre's video allow-list through the "@/" alias.
+const jiti = createJiti(import.meta.url, { alias: { "@": path.join(here, "..", "..", "src") } });
 const { INTEGRATION_GUIDE_IDS } = jiti("../../src/shared/integration-guides/types.ts");
 const { GUIDE_MEDIA_MANIFEST } = jiti("../../src/shared/integration-guides/mediaManifest.ts");
-const { resolveGuideMedia, GUIDE_MEDIA_HOST } = jiti("../../src/shared/integration-guides/media.ts");
+const { resolveGuideMedia, resolveGuideVideo, GUIDE_MEDIA_HOST } = jiti("../../src/shared/integration-guides/media.ts");
 const { buildGuideSlides } = jiti("../../src/shared/integration-guides/slides.ts");
 const { guideIdForChannel } = jiti("../../src/shared/integration-guides/channelGuides.ts");
 
 const root = new URL("../../", import.meta.url);
 const guides = INTEGRATION_GUIDE_IDS.map((id) => jiti(`../../src/shared/integration-guides/data/${id}.ts`).default);
 
-assert.equal(guides.length, 10, "there are exactly 10 approved guides");
+assert.equal(guides.length, 12, "there are exactly 12 approved guides");
+
+/**
+ * Guides whose captures are not produced yet carry written steps instead of
+ * per-step clips. Mirrors GUIDES_WITHOUT_CAPTURES in the generator: a deck that
+ * silently lost its `.gif-step` slides must still fail here.
+ */
+const WITHOUT_CAPTURES = new Set(["meta-ads-manager", "meta-whatsapp-anuncio"]);
 
 const mediaRefs = (guide) => [
     guide.cover, guide.howItWorksArt, guide.benefitsArt, guide.requirementsArt, guide.faqArt,
     ...guide.steps.map((step) => step.media),
-    guide.video ? { src: guide.video.src, alt: "video" } : null,
 ].filter(Boolean);
 
 for (const guide of guides) {
     assert.ok(guide.title && guide.lede, `${guide.id}: has title and lede`);
-    assert.ok(guide.steps.length > 0, `${guide.id}: has steps`);
-    assert.ok(guide.video, `${guide.id}: has the full video`);
+    if (WITHOUT_CAPTURES.has(guide.id)) {
+        assert.equal(guide.steps.length, 0, `${guide.id}: has no captures yet`);
+        assert.ok(guide.textSteps?.items.length, `${guide.id}: has written steps instead`);
+    } else {
+        assert.ok(guide.steps.length > 0, `${guide.id}: has steps`);
+    }
+    assert.ok(guide.videos.length > 0, `${guide.id}: has at least one videoguide`);
+    for (const video of guide.videos) {
+        assert.ok(video.title && video.description, `${guide.id}: every video is labelled`);
+        const resolved = resolveGuideVideo(GUIDE_MEDIA_MANIFEST, video);
+        assert.ok(resolved, `${guide.id}: video "${video.src}" resolves (allowed host or manifest entry)`);
+        if (resolved.kind === "embed") assert.match(resolved.src, /^https:\/\//, `${guide.id}: an embedded video is served over https`);
+        else assert.ok(resolved.src.startsWith(`${GUIDE_MEDIA_HOST}/guias/`), `${guide.id}: ${resolved.src} served from R2 guias/ prefix`);
+    }
     for (const ref of mediaRefs(guide)) {
         const resolved = resolveGuideMedia(GUIDE_MEDIA_MANIFEST, ref);
         assert.ok(resolved, `${guide.id}: media "${ref.src}" is in the manifest`);
@@ -61,10 +82,12 @@ assert.equal(guideIdForChannel("whatsapp"), "whatsapp");
 assert.equal(guideIdForChannel("tiktok"), "tiktok");
 assert.equal(guideIdForChannel("web_widget"), null);
 
-// No raw Loom recording next to the censored guides. The OpenAI key card used
-// to be exempt because no censored guide existed for it; one does now, so the
-// exemption is gone and a raw link there would fail this test again.
-const LOOM_ALLOWED = new Set(["src/domain/support/helpVideoUrl.ts"]);
+// No raw Loom recording pasted into a component. The guide data files are the
+// one place where a Loom URL is legitimate, and every URL in them was already
+// checked above with resolveGuideVideo (which runs isAllowedHelpVideoUrl), so a
+// link that does not pass the allow-list still fails this test.
+const LOOM_ALLOWED = (file) =>
+    file === "src/domain/support/helpVideoUrl.ts" || file.startsWith("src/shared/integration-guides/data/");
 const walk = (dir, out = []) => {
     for (const entry of readdirSync(new URL(dir, root))) {
         const next = join(dir, entry).replaceAll("\\", "/");
@@ -74,7 +97,7 @@ const walk = (dir, out = []) => {
     return out;
 };
 for (const file of walk("src")) {
-    if (LOOM_ALLOWED.has(file)) continue;
+    if (LOOM_ALLOWED(file)) continue;
     assert.doesNotMatch(readFileSync(new URL(file, root), "utf8"), /loom\.com\/share/, `${file} links a raw Loom recording`);
 }
 

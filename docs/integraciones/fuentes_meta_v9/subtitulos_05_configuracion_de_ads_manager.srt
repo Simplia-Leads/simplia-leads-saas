@@ -1,0 +1,439 @@
+1
+00:00:03,420 --> 00:00:07,980
+Una vez que hemos configurado correctamente nuestra integración de Meta Ads y meta Conversions
+
+2
+00:00:07,981 --> 00:00:12,620
+API en simple leads, vamos a personalizar nuestro administrador de anuncios para visualizar
+
+3
+00:00:12,621 --> 00:00:15,940
+las conversaciones y estadísticas de nuestras campañas publicitarias.
+
+4
+00:00:16,180 --> 00:00:20,620
+El objetivo de esta configuración es conocer no solamente cuántas personas nos escriben gracias
+
+5
+00:00:20,621 --> 00:00:25,340
+a nuestras campañas, sino también cuántas de esas oportunidades terminan convirtiéndose en citas
+
+6
+00:00:25,341 --> 00:00:27,380
+agendadas o ventas exitosas.
+
+7
+00:00:27,420 --> 00:00:31,860
+De esta manera podremos identificar qué campañas están generando mejores resultados comerciales.
+
+8
+00:00:32,260 --> 00:00:35,420
+Y aprovechar mejor nuestro presupuesto publicitario.
+
+9
+00:00:35,620 --> 00:00:40,140
+Primero verificamos que estemos dentro de la cuenta publicitaria correspondiente a nuestro
+
+10
+00:00:40,141 --> 00:00:43,500
+negocio. Verificamos el portafolio y la cuenta publicitaria,
+
+11
+00:00:43,900 --> 00:00:47,660
+la misma que hemos asociado a nuestros conjuntos de datos de meta.
+
+12
+00:00:47,860 --> 00:00:52,380
+Posteriormente nos dirigimos al apartado de columnas o columnas y seleccionamos
+
+13
+00:00:52,381 --> 00:00:54,700
+la opción de Customize Columns.
+
+14
+00:00:55,300 --> 00:00:59,500
+Aquí vamos a buscar y seleccionar una serie de métricas que nos permitirán visualizar
+
+15
+00:00:59,501 --> 00:01:01,540
+los resultados de nuestras campañas.
+
+16
+00:01:01,740 --> 00:01:06,760
+Cabe recalcar que esta configuración. Únicamente modifica la información que vemos en nuestro administrador
+
+17
+00:01:06,761 --> 00:01:10,120
+de anuncios, más no cambian nuestras campañas,
+
+18
+00:01:10,121 --> 00:01:13,400
+presupuestos ni anuncios que se encuentran publicados,
+
+19
+00:01:14,120 --> 00:01:16,840
+por lo que vamos a comenzar seleccionando Leads.
+
+20
+00:01:19,200 --> 00:01:23,600
+Selecciona. Ganamos y meta leads.
+
+21
+00:01:24,000 --> 00:01:28,760
+Que estas métricas nos permiten conocer la cantidad de clientes potenciales que meta
+
+22
+00:01:28,761 --> 00:01:30,840
+ha atribuido a nuestras campañas.
+
+23
+00:01:31,920 --> 00:01:35,560
+De aquí vamos con el tercero, que es Costo por lead que es.
+
+24
+00:01:35,620 --> 00:01:39,940
+Nos indica cuánto dinero estamos invirtiendo en promedio para conseguir cada lead.
+
+25
+00:01:40,940 --> 00:01:47,180
+Luego seguimos con Messaging Conversations Started,
+
+26
+00:01:47,900 --> 00:01:51,420
+que este nos permite visualizar cuántas conversaciones y.
+
+27
+00:01:51,440 --> 00:01:56,960
+Iniciaron gracias a nuestros anuncios, mientras que Cost per
+
+28
+00:01:56,961 --> 00:02:01,720
+Messaging started nos indica cuánto nos cuesta
+
+29
+00:02:01,721 --> 00:02:07,360
+generar cada conversación. También podemos seleccionar appointments.
+
+30
+00:02:07,500 --> 00:02:12,260
+SketchUp cuando esté disponible que este nos sirve para consultar las citas
+
+31
+00:02:12,261 --> 00:02:15,260
+que meta puede atribuir a nuestra publicidad.
+
+32
+00:02:15,740 --> 00:02:20,300
+Después tenemos el de Purchases que es
+
+33
+00:02:20,301 --> 00:02:22,620
+este de aquí y.
+
+34
+00:02:24,100 --> 00:02:26,660
+Meta purchases.
+
+35
+00:02:27,500 --> 00:02:32,460
+Este de aquí que nos permiten revisar las campañas atribuidas y
+
+36
+00:02:33,700 --> 00:02:38,500
+cost per purchase que nos indica cuánto
+
+37
+00:02:38,501 --> 00:02:41,100
+estamos invirtiendo. Para conseguir cada venta.
+
+38
+00:02:41,900 --> 00:02:46,860
+Finalmente seleccionamos Amount Spend para conocer
+
+39
+00:02:46,861 --> 00:02:52,340
+nuestra inversión publicitaria. Results para
+
+40
+00:02:52,341 --> 00:02:55,140
+visualizar los resultados según el objetivo de cada campaña.
+
+41
+00:02:55,120 --> 00:02:59,880
+Año y Attribution Setting
+
+42
+00:03:01,000 --> 00:03:06,280
+para conocer las condiciones bajo las cuales Meta relaciona una conversación con nuestros anuncios.
+
+43
+00:03:06,600 --> 00:03:10,800
+Es importante mencionar que algunas métricas pueden variar dependiendo de la cuenta.
+
+44
+00:03:11,820 --> 00:03:14,380
+Si alguna de estas opciones no está disponible,
+
+45
+00:03:14,420 --> 00:03:16,500
+podemos continuar con las demás.
+
+46
+00:03:16,860 --> 00:03:22,940
+Una vez seleccionadas, justamente bajamos y presionamos Save para guardar nuestra configuración.
+
+47
+00:03:24,660 --> 00:03:26,940
+Ahora, cómo se relaciona siempre a.
+
+48
+00:03:26,960 --> 00:03:31,320
+Leads con las campañas. Básicamente es de la siguiente forma.
+
+49
+00:03:31,600 --> 00:03:34,920
+Podemos ver este gráfico que lo que nos indica es lo siguiente.
+
+50
+00:03:35,000 --> 00:03:39,760
+Dentro de estas métricas, las que tienen mayor relevancia para nuestra integración con simple
+
+51
+00:03:39,800 --> 00:03:42,880
+lead son Metalheads, Leads y Purchases.
+
+52
+00:03:43,140 --> 00:03:47,460
+Cuando una persona hace clic en un anuncio de Facebook o Instagram que le
+
+53
+00:03:47,461 --> 00:03:49,660
+dirige a WhatsApp Simple Blitz,
+
+54
+00:03:49,700 --> 00:03:53,580
+puede identificar el clic publicitario que originó esta conversación.
+
+55
+00:03:53,620 --> 00:03:58,340
+Si posteriormente esa persona agenda una cita o realiza una compra simple
+
+56
+00:03:58,620 --> 00:04:03,140
+sin. A meta sobre esa conversación y meta utiliza
+
+57
+00:04:03,141 --> 00:04:07,460
+esta información para relacionar cuando corresponde el resultado comercial con la campaña y el
+
+58
+00:04:07,461 --> 00:04:12,020
+anuncio que lo generaron. Esto justamente nos permite conocer qué publicidad
+
+59
+00:04:12,021 --> 00:04:14,740
+está generando oportunidades comerciales de mayor calidad.
+
+60
+00:04:15,060 --> 00:04:19,660
+En lugar de medir únicamente la cantidad de mensajes recibidos de.
+
+61
+00:04:19,661 --> 00:04:26,420
+Aquí tenemos un ejemplo práctico de una campaña en donde sería
+
+62
+00:04:26,421 --> 00:04:30,300
+de la siguiente forma. Por ejemplo, aquí imaginemos que tenemos una campaña en la
+
+63
+00:04:30,340 --> 00:04:33,300
+que. Hemos invertido justamente los 100 $.
+
+64
+00:04:33,660 --> 00:04:36,340
+Esta campaña ha generado 50 conversaciones,
+
+65
+00:04:36,380 --> 00:04:40,180
+diez leads atribuidos y tres compras atribuidas.
+
+66
+00:04:40,220 --> 00:04:44,180
+Si nuestra integración con simple leads es la única fuente de esos leads y
+
+67
+00:04:44,181 --> 00:04:46,540
+corresponde a citas agendadas, podemos.
+
+68
+00:04:46,560 --> 00:04:50,680
+Interpretar que la publicidad ha generado diez oportunidades de cita.
+
+69
+00:04:51,000 --> 00:04:54,600
+Además, estamos pagando un promedio de 2 $ por conversión,
+
+70
+00:04:56,160 --> 00:05:00,920
+10 $ por lead y aproximadamente 33 $ por cada
+
+71
+00:05:00,921 --> 00:05:04,520
+venta. Ahora, si tenemos. Otra campaña que genera menos conversaciones,
+
+72
+00:05:04,521 --> 00:05:07,720
+pero consigue más citas y ventas con una inversión menor.
+
+73
+00:05:07,760 --> 00:05:12,000
+Podemos identificar que esa segunda campaña tiene un mejor rendimiento comercial.
+
+74
+00:05:12,080 --> 00:05:17,080
+Esta información justamente nos ayuda a tomar mejores decisiones sobre dónde invertir nuestro presupuesto
+
+75
+00:05:17,081 --> 00:05:21,700
+publicitario. Y ahora
+
+76
+00:05:21,701 --> 00:05:26,260
+aquí tenemos que tener en cuenta esta diferencia entre WhatsApp con anuncio
+
+77
+00:05:26,700 --> 00:05:29,140
+y otras redes y WhatsApp sin anuncio,
+
+78
+00:05:29,141 --> 00:05:31,180
+que se lo ve de la siguiente forma.
+
+79
+00:05:33,820 --> 00:05:38,520
+Aquí. Justamente es importante diferenciar los dos tipos de conversaciones que
+
+80
+00:05:38,521 --> 00:05:43,480
+gestiona Simple leads. Por un lado tenemos los clientes que llegan mediante anuncios
+
+81
+00:05:43,481 --> 00:05:47,800
+que dirigen a WhatsApp. En este caso podemos enviar información que permite relacionar las
+
+82
+00:05:47,801 --> 00:05:50,240
+citas y ventas con el anuncio correspondiente.
+
+83
+00:05:50,420 --> 00:05:52,980
+A través de un identificador.
+
+84
+00:05:53,060 --> 00:05:57,060
+Y por otro lado tenemos las conversiones que llegan directamente por WhatsApp,
+
+85
+00:05:57,140 --> 00:06:01,900
+Instagram Messenger, TikTok y los demás canales habilitados dentro de la plataforma
+
+86
+00:06:01,901 --> 00:06:06,020
+Simple Leads. Estas citas y ventas también se notifican a meta mediante.
+
+87
+00:06:06,300 --> 00:06:11,020
+Conjunto de datos principal, podemos consultar justamente su recepción en Events
+
+88
+00:06:11,060 --> 00:06:15,580
+Manager, pero tener en cuenta que estas no cuentan con la misma identificación directa
+
+89
+00:06:15,581 --> 00:06:19,580
+del anuncio de WhatsApp. Por lo tanto, este administrador de anuncios no representa a
+
+90
+00:06:19,581 --> 00:06:21,980
+todas las citas y ventas de nuestro negocio, sino las.
+
+91
+00:06:22,080 --> 00:06:25,920
+Inversiones que meta consigue atribuir a nuestra publicidad.
+
+92
+00:06:26,200 --> 00:06:30,880
+Para consultar justamente todos nuestros resultados comerciales utilizaremos el dashboard de simple
+
+93
+00:06:30,881 --> 00:06:35,720
+Leads. Entonces igual aquí podemos evidenciar cada uno de
+
+94
+00:06:36,360 --> 00:06:40,340
+de. De las columnas que fuimos agregando.
+
+95
+00:06:40,341 --> 00:06:42,980
+Aquí tenemos justamente Metalheads List,
+
+96
+00:06:43,020 --> 00:06:45,060
+Copper, Leaf, Coste por Purchase,
+
+97
+00:06:45,100 --> 00:06:48,780
+etcétera Y así con los ejemplos prácticos que les iba indicando.
+
+98
+00:06:49,180 --> 00:06:52,820
+Y finalmente debemos seleccionar el rango de fechas que queremos analizar.
+
+99
+00:06:52,821 --> 00:06:57,140
+Entonces aquí nosotros. El rango de fechas y le damos update.
+
+100
+00:06:58,020 --> 00:07:01,020
+Podemos consultar los resultados generales por campaña,
+
+101
+00:07:01,021 --> 00:07:04,020
+por conjunto de anuncios o incluso por cada anuncio individual.
+
+102
+00:07:04,060 --> 00:07:08,140
+Si acabamos de configurar la integración o únicamente hemos realizado eventos de prueba,
+
+103
+00:07:08,180 --> 00:07:12,180
+es posible que todavía no visualicemos. Conversiones atribuidas.
+
+104
+00:07:12,220 --> 00:07:15,740
+Los eventos de prueba nos permiten comprobar la comunicación con venta,
+
+105
+00:07:16,420 --> 00:07:21,900
+mientras que las conversiones reales nos permiten validar el funcionamiento de la atribución publicitaria.
+
+106
+00:07:21,980 --> 00:07:25,780
+Con esta configuración, nuestro administrador de anuncios queda preparado para analizar.
+
+107
+00:07:25,900 --> 00:07:29,780
+La conversión es que meta consiga relacionar con nuestras campañas.
+
+108
+00:07:29,980 --> 00:07:35,780
+Y así justamente simple Leads nos ayuda a medir el impacto comercial
+
+109
+00:07:35,781 --> 00:07:40,420
+de nuestra publicidad y a identificar cuáles son las campañas que generan mejores oportunidades
+
+110
+00:07:40,421 --> 00:07:42,560
+y resultados para nuestro. Tu negocio.

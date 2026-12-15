@@ -15,13 +15,17 @@ export const INTEGRATION_GUIDE_IDS = [
     "gmail",
     "outlook",
     "meta-ads",
+    "meta-ads-manager",
     "meta-capi",
+    "meta-whatsapp-anuncio",
     "openai-key",
 ] as const;
 
 export type IntegrationGuideId = (typeof INTEGRATION_GUIDE_IDS)[number];
 
 export type GuideMediaRef = { src: string; alt: string };
+
+export type GuideVideo = { src: string; title: string; description: string };
 
 export type IntegrationGuideStep = {
     title: string;
@@ -50,7 +54,16 @@ export type IntegrationGuide = {
     requirementsArt: GuideMediaRef | null;
     steps: IntegrationGuideStep[];
     textSteps: { title: string; items: string[] } | null;
-    video: { src: string; title: string; description: string } | null;
+    /**
+     * Las videoguías de esta integración, en orden. Son VARIAS desde 2026-12-14: una guía como la
+     * de Conversions API necesita el video de crear el conjunto de datos Y el de asociarlo a la
+     * cuenta publicitaria, y con un solo campo había que elegir cuál se perdía.
+     *
+     * `src` puede ser el nombre de un archivo del manifest de R2, o una URL completa de un host
+     * permitido (`isAllowedHelpVideoUrl`): hoy los videos nuevos son Loom sin editar, y editarlos
+     * y subirlos a R2 está anotado como pendiente en PROJECT_STATUS.md.
+     */
+    videos: GuideVideo[];
     faq: Array<{ q: string; a: string }>;
     faqArt: GuideMediaRef | null;
     closing: string;
@@ -75,8 +88,11 @@ export type GuideMediaManifest = {
     items: Record<string, GuideMediaManifestItem>;
 };
 
-/** A media reference resolved to public URLs, ready for <video>/<img>. */
+/** A media reference resolved to public URLs, ready for <video>/<img>/<iframe>. */
 export type ResolvedGuideMedia =
     | { kind: "clip"; sources: Array<{ src: string; type: string }>; poster: string; width: number | null; height: number | null; alt: string }
     | { kind: "video"; src: string; poster: string; width: number | null; height: number | null; duration: number | null; alt: string }
-    | { kind: "image"; src: string; width: number | null; height: number | null; alt: string };
+    | { kind: "image"; src: string; width: number | null; height: number | null; alt: string }
+    // Un video alojado fuera (hoy Loom): se incrusta en un iframe con su propio reproductor, así
+    // que no tiene póster ni dimensiones propias.
+    | { kind: "embed"; src: string; alt: string };

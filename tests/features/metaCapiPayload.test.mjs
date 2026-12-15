@@ -71,13 +71,19 @@ test("Meta CAPI usa el token recién guardado aunque Vault conserve uno anterior
     });
 });
 
-test("Meta CAPI explica un token rechazado sin mostrar el JSON ni el identificador de rastreo", () => {
+// Hasta el 2026-12-14 este mensaje ESCONDÍA el texto de Meta y su referencia de rastreo, y por eso
+// un rechazo real (subcódigo 2804087) era indiagnosticable: el negocio leía una explicación
+// genérica nuestra y nadie podía saber qué había dicho Meta. Ahora el texto de Meta manda y la
+// referencia se muestra; lo único que nunca puede salir es el token.
+test("Meta CAPI muestra lo que dijo Meta y su referencia, sin filtrar el token", () => {
     const message = describeMetaCapiError(400, JSON.stringify({
-        error: { message: "Bad signature", type: "OAuthException", code: 190, fbtrace_id: "sensible" },
+        error: { message: "Bad signature", type: "OAuthException", code: 190, fbtrace_id: "A1b2C3" },
     }));
     assert.match(message, /token de acceso/);
     assert.match(message, /código de evento de prueba no causa/);
-    assert.doesNotMatch(message, /fbtrace_id|sensible|Bad signature/);
+    assert.match(message, /Bad signature/);
+    assert.match(message, /A1b2C3/);
+    assert.doesNotMatch(message, /EAAB|access_token/);
 });
 
 test("el envío web conserva el dataset principal y WhatsApp vinculado usa su dataset propio", () => {
@@ -545,9 +551,10 @@ test("la prueba ficticia de WhatsApp usa el conjunto principal aunque exista ví
     assert.equal(prueba.payload.data[0].user_data.whatsapp_business_account_id, undefined);
 });
 
-// "Enviar evento de prueba" ofrece dos pruebas: WhatsApp con anuncio y otra red sin anuncio.
+// "Enviar evento de prueba" ofrece dos pruebas. Desde el 2026-12-14 el conjunto principal va
+// PRIMERO: es el que todo negocio tiene, y "WhatsApp con anuncio" solo existe con WABA guardado.
 test("las dos pruebas de la pantalla coinciden con las que entiende la función", () => {
-    assert.deepEqual(META_CAPI_TEST_SCENARIOS.map((option) => option.value), ["whatsapp_ad", "no_ad"]);
+    assert.deepEqual(META_CAPI_TEST_SCENARIOS.map((option) => option.value), ["no_ad", "whatsapp_ad"]);
     assert.equal(normalizeTestScenario("whatsapp_ad"), "whatsapp_ad");
     assert.equal(normalizeTestScenario("cualquier-cosa"), "no_ad");
     assert.equal(normalizeTestScenario(undefined), "no_ad");
@@ -765,10 +772,16 @@ try {
         destinations.push(new URL(String(url)).pathname);
         return new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
     };
+    // `v20.0` la retiró Meta el 24/09/2026: una fila vieja que la conserve NO puede seguir
+    // llamando a una API muerta, así que el transporte la sube a la recomendada.
     const config = { graph_version: "v20.0", dataset_id: "1284299760404128", access_token: "token-ficticio" };
     await sendPayloadToMeta(config, { data: [] }, "");
     await sendPayloadToMeta(config, { data: [] }, "9988776655");
-    assert.deepEqual(destinations, ["/v20.0/1284299760404128/events", "/v20.0/9988776655/events"]);
+    assert.deepEqual(destinations, ["/v25.0/1284299760404128/events", "/v25.0/9988776655/events"]);
+    // Una versión vigente de la lista sí se respeta tal cual.
+    destinations.length = 0;
+    await sendPayloadToMeta({ ...config, graph_version: "v26.0" }, { data: [] }, "");
+    assert.deepEqual(destinations, ["/v26.0/1284299760404128/events"]);
     globalThis.fetch = async () => new Response(JSON.stringify({ events_received: 0 }), { status: 200 });
     await assert.rejects(sendPayloadToMeta(config, { data: [] }), /sin registrar el evento/);
     console.log("ok - el transporte envía web al dataset de Postman y mensajería al conjunto vinculado");

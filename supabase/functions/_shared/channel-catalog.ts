@@ -38,25 +38,9 @@ export interface ChannelCatalogEntry {
     providerComponentMatchers: string[];
 }
 
+// El orden va de lo mas simple a lo que depende de mas cosas (dueno, 2026-12-14). Espejo exacto
+// de `src/domain/channels/channelCatalog.ts`, comparado con deepEqual: cambia los dos.
 export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
-    {
-        slug: "whatsapp",
-        label: "WhatsApp",
-        description: "Conecta tu número de WhatsApp Business con las credenciales de Meta Cloud API.",
-        chatwootChannelTypes: ["Channel::Whatsapp"],
-        connection: "self_service",
-        trial: { allowed: false, maxChannels: null },
-        providerComponentMatchers: ["whatsapp"],
-    },
-    {
-        slug: "telegram",
-        label: "Telegram",
-        description: "Conecta un bot de Telegram con el token que te da BotFather.",
-        chatwootChannelTypes: ["Channel::Telegram"],
-        connection: "self_service",
-        trial: { allowed: true, maxChannels: 1 },
-        providerComponentMatchers: ["telegram"],
-    },
     {
         slug: "web_widget",
         label: "Sitio web",
@@ -70,13 +54,22 @@ export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
         providerComponentMatchers: ["live-chat widget", "widget"],
     },
     {
-        slug: "facebook",
-        label: "Facebook",
-        description: "Conecta la página de Facebook de tu negocio para recibir sus mensajes.",
-        chatwootChannelTypes: ["Channel::FacebookPage"],
+        slug: "telegram",
+        label: "Telegram",
+        description: "Conecta un bot de Telegram con el token que te da BotFather.",
+        chatwootChannelTypes: ["Channel::Telegram"],
+        connection: "self_service",
+        trial: { allowed: true, maxChannels: 1 },
+        providerComponentMatchers: ["telegram"],
+    },
+    {
+        slug: "tiktok",
+        label: "TikTok",
+        description: "Conecta tu cuenta de TikTok Business para recibir sus mensajes.",
+        chatwootChannelTypes: ["Channel::Tiktok"],
         connection: "assisted",
         trial: { allowed: false, maxChannels: null },
-        providerComponentMatchers: ["facebook", "messenger"],
+        providerComponentMatchers: ["tiktok"],
     },
     {
         slug: "instagram",
@@ -88,13 +81,22 @@ export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
         providerComponentMatchers: ["instagram"],
     },
     {
-        slug: "tiktok",
-        label: "TikTok",
-        description: "Conecta tu cuenta de TikTok Business para recibir sus mensajes.",
-        chatwootChannelTypes: ["Channel::Tiktok"],
+        slug: "facebook",
+        label: "Facebook",
+        description: "Conecta la página de Facebook de tu negocio para recibir sus mensajes.",
+        chatwootChannelTypes: ["Channel::FacebookPage"],
         connection: "assisted",
         trial: { allowed: false, maxChannels: null },
-        providerComponentMatchers: ["tiktok"],
+        providerComponentMatchers: ["facebook", "messenger"],
+    },
+    {
+        slug: "whatsapp",
+        label: "WhatsApp",
+        description: "Conecta tu número de WhatsApp Business con las credenciales de Meta Cloud API.",
+        chatwootChannelTypes: ["Channel::Whatsapp"],
+        connection: "self_service",
+        trial: { allowed: false, maxChannels: null },
+        providerComponentMatchers: ["whatsapp"],
     },
 ];
 

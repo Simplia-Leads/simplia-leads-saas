@@ -125,8 +125,10 @@ const guide: IntegrationGuide = {
         {
             "title": "Genera el token en System Users",
             "body": [
-                "En **System Users**, crea (o usa) un \"Conversions API System User\" y presiona **\"Generate token\"**. Selecciona la app, dale los permisos de **ads_management** y **ads_read**, y genera el token de larga duración — este no caduca en 24 horas como los de prueba.",
-                "**Si vas a usar este mismo token para Meta CAPI** (recomendado), en ese mismo paso marca también **whatsapp_business_management** y **whatsapp_business_messaging**, y en \"Assign assets\" dale al usuario de sistema tres activos: tu **cuenta publicitaria**, tu **dataset de conversiones** (Data sources → Datasets, acceso \"Manage dataset\") y tu **cuenta de WhatsApp Business**. Sin eso, SimpliaLeads no podrá crear el dataset de WhatsApp ni enviar las conversiones."
+                "En **System Users**, crea (o usa) un \"Conversions API System User\" y presiona **\"Generate token\"**. Selecciona la app y marca los permisos según hasta dónde quieras llegar. Este token no caduca en 24 horas como los de prueba.",
+                "**Solo ver tus campañas:** con `ads_read` basta. **Además avisar tus citas y ventas (Conversions API):** marca también `ads_management` y `business_management` — tres en total. **Y además saber qué anuncio trajo a cada cliente por WhatsApp:** agrega `whatsapp_business_management` y `whatsapp_business_manage_events`, más `whatsapp_business_messaging`, que recomendamos — **seis en total**. No marques `read_insights` ni `manage_app_solution`: no se usan.",
+                "En \"Assign assets\" dale al usuario de sistema los activos que correspondan: tu **cuenta publicitaria**, tu **conjunto de datos de conversiones** (Data sources → Datasets, acceso \"Manage dataset\") y, si vas a medir WhatsApp con anuncio, tu **cuenta de WhatsApp Business**. Sin eso, SimpliaLeads no podrá crear el conjunto de WhatsApp ni enviar las conversiones.",
+                "El token se pega **una sola vez** en SimpliaLeads, en la tarjeta **«Tu conexión con Meta»**: desde ahí lo usan tanto Meta Ads Insights como Conversions API. No te lo van a pedir dos veces."
             ],
             "notes": [],
             "media": {
@@ -147,11 +149,18 @@ const guide: IntegrationGuide = {
         }
     ],
     "textSteps": null,
-    "video": {
-        "src": "metaads-completo.mp4",
-        "title": "¿Prefieres verlo de corrido?",
-        "description": "El mismo recorrido de los pasos anteriores, sin cortes, con audio."
-    },
+    "videos": [
+        {
+            "src": "https://www.loom.com/share/938a88223c13401fa7602b8bc027477f",
+            "title": "Video: crear tu app en Meta for Developers",
+            "description": "El recorrido completo para crear la app con la que generas el token: desde **developers.facebook.com** hasta tener la app lista y vinculada a tu portafolio empresarial.\n\n**Ojo con una confusión común:** crear esta app **no** registra tu número de WhatsApp ni toca tus canales, y conectar WhatsApp en Integraciones tampoco crea una app. Son dos cosas separadas."
+        },
+        {
+            "src": "metaads-completo.mp4",
+            "title": "¿Prefieres verlo de corrido?",
+            "description": "El mismo recorrido de los pasos anteriores, sin cortes, con audio."
+        }
+    ],
     "faq": [
         {
             "q": "¿Por qué no veo ninguna campaña?",
@@ -163,7 +172,11 @@ const guide: IntegrationGuide = {
         },
         {
             "q": "¿Este token sirve también para Meta CAPI?",
-            "a": "Sí, si al generarlo marcaste además `whatsapp_business_management` y `whatsapp_business_messaging`, y le asignaste al usuario de sistema el dataset de conversiones y la cuenta de WhatsApp Business. Si no, genera uno nuevo con eso y reemplázalo en las dos integraciones."
+            "a": "Es el mismo token: lo guardas una vez en «Tu conexión con Meta» y sirve para las dos. Solo necesita tener los permisos del alcance que quieras (3 para Conversions API, 6 si además vas a medir WhatsApp con anuncio) y los activos asignados al usuario de sistema. Si le falta alguno, genera uno nuevo y reemplázalo ahí: se actualiza en las dos integraciones a la vez."
+        },
+        {
+            "q": "¿Conectar WhatsApp en Integraciones me crea esta app?",
+            "a": "No. Conectar WhatsApp pone tu número a conversar y no crea ninguna app de Meta ni ningún conjunto de datos. La app de Meta for Developers es solo para medición, y es este paso."
         },
         {
             "q": "¿Qué hago si el token deja de funcionar?",
