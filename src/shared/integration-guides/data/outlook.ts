@@ -244,11 +244,13 @@ const guide: IntegrationGuide = {
         }
     ],
     "textSteps": null,
-    "video": {
-        "src": "azure-outlook-completo.mp4",
-        "title": "¿Prefieres verlo de corrido?",
-        "description": "El mismo recorrido de los pasos anteriores, sin cortes, con audio."
-    },
+    "videos": [
+        {
+            "src": "azure-outlook-completo.mp4",
+            "title": "¿Prefieres verlo de corrido?",
+            "description": "El mismo recorrido de los pasos anteriores, sin cortes, con audio."
+        }
+    ],
     "faq": [
         {
             "q": "Un correo rebotó con 550 5.7.708, ¿qué significa?",

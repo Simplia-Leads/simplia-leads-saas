@@ -7,6 +7,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { buildCapiPayload, cleanText, normalizeChannel } from "../_shared/meta-capi-payload.ts";
 import { normalizeAccessToken, sendPayloadToMeta } from "../_shared/meta-capi-transport.ts";
+import { metaCapiErrorDetail } from "../_shared/meta-capi-errors.ts";
 import { getMetaAccessToken } from "../_shared/meta-secrets.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
@@ -181,7 +182,10 @@ serve(async (req) => {
             return response({ ok: true, sent: true, skipped: false, eventId: built.eventId, eventsReceived: metaResponse.events_received });
         } catch (error) {
             const message = error instanceof Error ? error.message : "Meta rechazó el evento.";
-            await log("error", message);
+            // El cuerpo saneado de Meta se guarda en la fila: sin el, un rechazo de mensajeria deja
+            // solo nuestro texto traducido y el motivo real se pierde (incidente del 2026-12-14).
+            const detail = metaCapiErrorDetail(error);
+            await log("error", message, detail?.body || {});
             return response({ ok: false, sent: false, error: message }, 502);
         }
     } catch (error) {

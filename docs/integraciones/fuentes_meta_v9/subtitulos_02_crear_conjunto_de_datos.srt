@@ -1,0 +1,295 @@
+1
+00:00:00,660 --> 00:00:03,500
+Y para crear un dataset en donde van a ir todos los eventos que
+
+2
+00:00:03,501 --> 00:00:07,140
+vienen de WhatsApp sin anuncio y el resto de redes sociales se los hace
+
+3
+00:00:07,141 --> 00:00:10,060
+de la siguiente forma. Estamos en el Meta Business Suite,
+
+4
+00:00:10,100 --> 00:00:13,900
+nos vamos a Add Accounts, que es lo de las cuentas publicitarias.
+
+5
+00:00:13,940 --> 00:00:18,380
+Seleccionamos la cuenta publicitaria. Y le damos a Open y Manager.
+
+6
+00:00:18,420 --> 00:00:22,300
+Esto nos redirige a esta pestaña donde nos abre nuestras pautas.
+
+7
+00:00:22,460 --> 00:00:27,100
+Aquí nosotros nos vamos a redirigir en el apartado de la izquierda para ir
+
+8
+00:00:27,101 --> 00:00:31,860
+justamente a Events Manager, donde se nos abre este siguiente apartado y verificamos.
+
+9
+00:00:31,840 --> 00:00:35,560
+Los que estemos dentro del portafolio y dentro de la cuenta publicitaria.
+
+10
+00:00:35,640 --> 00:00:37,720
+Aquí nosotros le damos a Connect Data,
+
+11
+00:00:37,760 --> 00:00:40,560
+le damos a Web, le damos a Next,
+
+12
+00:00:40,960 --> 00:00:45,120
+luego procedemos a crear un un nuevo dataset.
+
+13
+00:00:45,400 --> 00:00:47,840
+Entonces le damos a Create new DataSet aquí.
+
+14
+00:00:48,300 --> 00:00:50,540
+Nosotros vamos a poner el nombre del negocio.
+
+15
+00:00:50,541 --> 00:00:55,140
+En este caso sería como nombre de tu negocio y le podemos poner
+
+16
+00:00:55,141 --> 00:00:59,420
+como que este identificador para que se sepa que viene de los eventos capi.
+
+17
+00:01:00,380 --> 00:01:03,700
+Entonces aquí nombre de tu negocio lo reemplazas en este caso yo le voy.
+
+18
+00:01:03,620 --> 00:01:08,560
+Voy a poner simple test. Aquí le dejamos vacío
+
+19
+00:01:08,561 --> 00:01:14,080
+y le damos a Create. Nos va a pedir seleccionar justamente qué
+
+20
+00:01:14,081 --> 00:01:19,000
+cuenta de de qué cuenta publicitaria
+
+21
+00:01:19,001 --> 00:01:21,860
+vamos a seleccionar. En este caso le dejo con la de Simple a redes,
+
+22
+00:01:21,861 --> 00:01:24,500
+que es en la cual nosotros ya estamos, le damos a Next.
+
+23
+00:01:27,540 --> 00:01:29,860
+Aquí nosotros vamos a desactivar esta opción,
+
+24
+00:01:29,900 --> 00:01:34,580
+le vamos a dar aquí. Aquí clic en Ver otras opciones para setear y
+
+25
+00:01:34,581 --> 00:01:37,380
+seleccionamos la segunda. Le damos a Next.
+
+26
+00:01:37,820 --> 00:01:42,500
+Ahora aquí igual le damos Other ways y le damos Setup Manually.
+
+27
+00:01:43,260 --> 00:01:46,460
+Le damos a Next. Se nos abre la siguiente interfaz,
+
+28
+00:01:46,461 --> 00:01:48,860
+le hago un poco menos de zoom, le damos a Continue.
+
+29
+00:01:49,180 --> 00:01:51,420
+Aquí la abro y vamos a seleccionar los eventos de.
+
+30
+00:01:51,440 --> 00:01:55,600
+SketchUp y Purchase, que son los eventos que va a identificar la app de
+
+31
+00:01:55,601 --> 00:01:58,640
+simple Leads. Entonces le damos a Continue.
+
+32
+00:02:01,000 --> 00:02:03,160
+Aquí se nos abren dos apartados,
+
+33
+00:02:03,240 --> 00:02:06,560
+que es justamente el de Purchase que seleccionamos y SketchUp.
+
+34
+00:02:06,600 --> 00:02:11,220
+Primero vamos a. Purchase que seleccionamos el Event ID y
+
+35
+00:02:11,221 --> 00:02:17,540
+posteriormente vamos a seleccionar todos estos apartados
+
+36
+00:02:17,541 --> 00:02:22,740
+que es el de Event ID Country.
+
+37
+00:02:23,280 --> 00:02:26,360
+City External Firstname.
+
+38
+00:02:28,840 --> 00:02:31,720
+Lastname y email.
+
+39
+00:02:32,160 --> 00:02:36,680
+Y de aquí procedemos a hacer lo mismo con SketchUp Event ID y
+
+40
+00:02:36,681 --> 00:02:39,280
+posteriormente City External.
+
+41
+00:02:39,460 --> 00:02:43,580
+First name, phone last name,
+
+42
+00:02:44,340 --> 00:02:47,860
+email and country. Aquí le damos a Continue.
+
+43
+00:02:49,620 --> 00:02:52,220
+Podemos verificar. Aquí le damos. Continue.
+
+44
+00:02:53,020 --> 00:02:55,140
+Aquí quitamos. Desmarcamos para que no nos.
+
+45
+00:02:55,120 --> 00:02:59,640
+Se envía un correo, ponemos Open Implementation Guide y aquí vamos
+
+46
+00:02:59,641 --> 00:03:02,600
+a verificar que se puede generar un token extra.
+
+47
+00:03:02,880 --> 00:03:07,520
+Le damos a Start y aquí nosotros lo que vamos a realizar,
+
+48
+00:03:07,521 --> 00:03:11,120
+como vamos a utilizar el mismo token que generamos.
+
+49
+00:03:11,260 --> 00:03:14,580
+Del usuario del sistema y que nunca caduca. Entonces seleccionamos esto.
+
+50
+00:03:15,020 --> 00:03:17,140
+Podemos seguir revisando la información.
+
+51
+00:03:17,380 --> 00:03:21,620
+Que esto es para setear manualmente, pero no nos va a dejar justamente generar
+
+52
+00:03:21,621 --> 00:03:25,580
+el token ahí no nos va a dejar finalizar porque no generamos el token,
+
+53
+00:03:25,581 --> 00:03:30,560
+entonces eso no importa. Cerramos esta pestaña y aquí podemos
+
+54
+00:03:30,561 --> 00:03:33,120
+justamente ahora sí, darle a Continue.
+
+55
+00:03:38,760 --> 00:03:42,960
+Y se nos va a abrir otra vez nuevamente. Entonces aquí regresamos a.
+
+56
+00:03:42,880 --> 00:03:45,600
+Lo de Ads, le damos a Events Manager.
+
+57
+00:03:47,800 --> 00:03:50,600
+Y aquí ya nos debe aparecer el nuevo dataset creado.
+
+58
+00:03:50,960 --> 00:03:56,280
+Entonces vamos a Data Sets. Y
+
+59
+00:03:56,281 --> 00:03:58,840
+ahora sí, ya podemos verificar que aparece el nuevo creado.
+
+60
+00:04:02,540 --> 00:04:04,820
+Que en este caso es simple test capi events.
+
+61
+00:04:04,860 --> 00:04:08,540
+Verificamos y está todo a la perfección.
+
+62
+00:04:08,820 --> 00:04:13,460
+Igual en este caso toca verificar que esté dentro de la
+
+63
+00:04:13,461 --> 00:04:15,940
+cuenta publicitaria. Se la. De la siguiente forma.
+
+64
+00:04:15,980 --> 00:04:20,300
+Aquí veo Settings. Veo que está primero en el portafolio correcto.
+
+65
+00:04:20,340 --> 00:04:24,260
+Entonces aquí ya tenemos el ID. Verifico igual a cada rato que esté dentro
+
+66
+00:04:24,261 --> 00:04:27,740
+del portafolio y dentro de la cuenta publicitaria y listo,
+
+67
+00:04:27,780 --> 00:04:30,660
+Sale a la perfección. Y ahora acá podemos verificar.
+
+68
+00:04:30,640 --> 00:04:34,680
+A lo de la siguiente forma me voy a Datasets en pixels,
+
+69
+00:04:34,720 --> 00:04:37,680
+que es en el Meta Business Suite. Me aparece simple a test y acá
+
+70
+00:04:37,681 --> 00:04:40,720
+voy a conectar assets y puedo verificar que esté conectado.
+
+71
+00:04:40,721 --> 00:04:44,400
+En caso de que no, pues le doy a conectarse y selecciono la cuenta
+
+72
+00:04:44,401 --> 00:04:46,640
+publicitaria y posteriormente igual.
+
+73
+00:04:47,140 --> 00:04:52,020
+Podemos verificar aquí en el usuario del sistema que se genera que esté agregado
+
+74
+00:04:52,021 --> 00:04:55,980
+automáticamente a test. Esto lo hace automáticamente.

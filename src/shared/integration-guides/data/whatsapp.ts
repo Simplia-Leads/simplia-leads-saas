@@ -209,11 +209,18 @@ const guide: IntegrationGuide = {
         }
     ],
     "textSteps": null,
-    "video": {
-        "src": "whatsapp-completo.mp4",
-        "title": "¿Prefieres verlo de corrido?",
-        "description": "La grabación completa, de principio a fin, con audio. Puedes adelantar y retroceder."
-    },
+    "videos": [
+        {
+            "src": "https://www.loom.com/share/9d7bd5a83f5c4cc791b6e0f623a31a52",
+            "title": "Video: cambiar el nombre y la foto de tu cuenta",
+            "description": "Cómo editar el nombre y la foto de tu cuenta de WhatsApp dentro del portafolio empresarial: **Configuración del negocio → Cuentas → Cuentas de WhatsApp → Resumen → ⋯ → Editar**.\n\n**No es lo mismo que el nombre visible del número.** Ese es el que ven tus clientes en el chat y Meta lo revisa aparte; este es el nombre con el que tú ves la cuenta dentro de tu portafolio.\n\n**Y conectar WhatsApp aquí no crea ninguna app de Meta.** La app solo hace falta para generar el token de Meta Ads y Conversions API, y tiene su propia guía."
+        },
+        {
+            "src": "whatsapp-completo.mp4",
+            "title": "¿Prefieres verlo de corrido?",
+            "description": "La grabación completa, de principio a fin, con audio. Puedes adelantar y retroceder."
+        }
+    ],
     "faq": [
         {
             "q": "¿Puedo usar el WhatsApp que ya tengo en mi celular?",

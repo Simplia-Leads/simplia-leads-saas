@@ -140,11 +140,13 @@ const guide: IntegrationGuide = {
         }
     ],
     "textSteps": null,
-    "video": {
-        "src": "telegram-completo.mp4",
-        "title": "¿Prefieres verlo de corrido?",
-        "description": "La grabación completa, de principio a fin, con audio."
-    },
+    "videos": [
+        {
+            "src": "telegram-completo.mp4",
+            "title": "¿Prefieres verlo de corrido?",
+            "description": "La grabación completa, de principio a fin, con audio."
+        }
+    ],
     "faq": [
         {
             "q": "¿Tengo que crear una cuenta nueva de Telegram?",

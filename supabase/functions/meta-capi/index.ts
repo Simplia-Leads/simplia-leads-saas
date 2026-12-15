@@ -7,7 +7,18 @@ import {
     discoverMessagingAssets,
     ensureChannelDataset,
     sendPayloadToMeta,
+    verifyDatasetAssignment,
 } from "../_shared/meta-capi-transport.ts";
+import { metaCapiErrorDetail } from "../_shared/meta-capi-errors.ts";
+import {
+    DEFAULT_META_GRAPH_VERSION,
+    describeMetaGraphVersionProblem,
+    normalizeMetaGraphVersion,
+} from "../_shared/meta-graph-version.ts";
+import {
+    readSharedMetaCredential,
+    saveSharedMetaCredential,
+} from "../_shared/meta-credential.ts";
 import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
 import {
     buildCapiPayload as buildSharedCapiPayload,
@@ -17,6 +28,7 @@ import {
 import { normalizeTestScenario, resolveTestScenario } from "../_shared/meta-capi-test-scenario.ts";
 import {
     describeTokenPassed,
+    describeTokenProblems,
     evaluateMetaToken,
     MetaTokenCheckError,
     readMetaTokenFacts,
@@ -72,10 +84,8 @@ const normalizeAccountId = (value: unknown) => {
     return Number.isFinite(numeric) && numeric >= 0 ? Math.trunc(numeric) : DEFAULT_ACCOUNT_ID;
 };
 
-const normalizeVersion = (value: unknown) => {
-    const version = cleanText(value || "v20.0");
-    return version.startsWith("v") ? version : `v${version}`;
-};
+// Resolver unico (`_shared/meta-graph-version.ts`), compartido con el frontend.
+const normalizeVersion = (value: unknown) => normalizeMetaGraphVersion(value);
 
 const normalizeAccessToken = (value: unknown) =>
     cleanText(value).replace(/^Bearer\s+/i, "").trim();
@@ -177,9 +187,7 @@ const saveMetaCapiConfig = async (
         accountId: number;
         organizationId: string;
         userId: string;
-        graphVersion: unknown;
         datasetId: unknown;
-        accessToken: unknown;
         eventSourceUrl: unknown;
         eventName: unknown;
         source: unknown;
@@ -188,7 +196,6 @@ const saveMetaCapiConfig = async (
         actionSource: unknown;
         defaultChannel: unknown;
         clientUserAgent: unknown;
-        testEventCode: unknown;
         whatsappBusinessAccountId: unknown;
         pageId: unknown;
         messagingDatasetId: unknown;
@@ -197,8 +204,10 @@ const saveMetaCapiConfig = async (
     },
 ) => {
     const existingConfig = await readMetaCapiConfig(supabase, params.organizationId);
-    const incomingToken = normalizeAccessToken(params.accessToken);
-    const accessToken = incomingToken || normalizeAccessToken(existingConfig?.access_token);
+    // El token y la version ya NO se piden aqui: son la credencial compartida de Meta, que se
+    // guarda una sola vez en su tarjeta (decision del dueno, 2026-12-14).
+    const credential = await readSharedMetaCredential(supabase, params.organizationId);
+    const accessToken = credential.accessToken || normalizeAccessToken(existingConfig?.access_token);
     const datasetId = cleanText(params.datasetId || existingConfig?.dataset_id);
     const rawEventSourceUrl = cleanText(params.eventSourceUrl || existingConfig?.event_source_url);
     const eventSourceUrl = normalizeMetaEventSourceUrl(rawEventSourceUrl);
@@ -209,11 +218,12 @@ const saveMetaCapiConfig = async (
     const actionSource = cleanText(params.actionSource || existingConfig?.action_source || "website");
     const defaultChannel = normalizeChannel(params.defaultChannel || existingConfig?.default_channel || "whatsapp", "whatsapp");
     const clientUserAgent = cleanText(params.clientUserAgent || existingConfig?.client_user_agent || "Mozilla/5.0");
-    const graphVersion = normalizeVersion(params.graphVersion || existingConfig?.graph_version || "v20.0");
-    const testEventCode = cleanText(params.testEventCode);
-    if (!datasetId) throw new Error("Ingresa el dataset_id de Meta CAPI.");
-    if (!accessToken) throw new Error("Ingresa el access_token de Meta CAPI.");
-    if (accessToken.length < 20) throw new Error("El access_token de Meta CAPI parece incompleto.");
+    const graphVersion = credential.graphVersion || normalizeVersion(existingConfig?.graph_version);
+    if (!datasetId) throw new Error("Ingresa el ID del conjunto de datos de Meta.");
+    if (!accessToken) {
+        throw new Error("Primero guarda tu token de acceso en «Tu conexión con Meta», arriba.");
+    }
+    if (accessToken.length < 20) throw new Error("El token de acceso de Meta parece incompleto.");
     if (!rawEventSourceUrl) throw new Error("Ingresa el sitio web del negocio.");
     if (!eventSourceUrl) throw new Error("Ingresa un sitio web válido, por ejemplo www.tunegocio.com.");
     if (!systemName) throw new Error("Ingresa el system_name.");
@@ -352,7 +362,10 @@ const saveMetaCapiConfig = async (
         action_source: actionSource,
         default_channel: defaultChannel,
         client_user_agent: clientUserAgent,
-        test_event_code: testEventCode,
+        // `test_event_code` ya no se guarda desde la configuracion: el codigo de Probar eventos es
+        // distinto en cada conjunto y vive solo dentro del panel de prueba. La columna se conserva
+        // para no romper filas viejas ni el barrido.
+        test_event_code: cleanText(existingConfig?.test_event_code),
         whatsapp_business_account_id: whatsappBusinessAccountId,
         page_id: resolvedPageId,
         messaging_dataset_id: messagingDatasetId,
@@ -705,6 +718,10 @@ const handleSendEvent = async (
         });
     } catch (error) {
         const message = errorMessage(error);
+        // Lo que contesto Meta es el unico diagnostico fiable, asi que se GUARDA en la fila y se
+        // devuelve al navegador. Antes se perdia: `response_payload` quedaba en `{}` y el unico
+        // rastro era nuestro texto traducido, que para los subcodigos de mensajeria no alcanza.
+        const detail = metaCapiErrorDetail(error);
         await logCapiEvent(supabase, {
             accountId,
             organizationId,
@@ -716,6 +733,7 @@ const handleSendEvent = async (
             status: "error",
             testMode: built.testMode,
             requestPayload: built.payload,
+            responsePayload: detail?.body || {},
             errorMessage: message,
         });
 
@@ -726,6 +744,18 @@ const handleSendEvent = async (
             testMode: built.testMode,
             eventId: built.eventId,
             error: message,
+            metaError: detail
+                ? {
+                    title: detail.metaTitle,
+                    message: detail.metaMessage,
+                    raw: detail.rawMessage,
+                    code: detail.code,
+                    subcode: detail.subcode,
+                    fbtraceId: detail.fbtraceId,
+                    status: detail.status,
+                    body: detail.body,
+                }
+                : null,
             ...testDetails,
         }, { status: 502 });
     }
@@ -768,7 +798,7 @@ serve(async (req) => {
         //  - send_event, cuyo corte en prueba es responsabilidad del
         //    TRIAL_PERSIST_GATE de n8n y del frontend; duplicarlo aquí rompería
         //    a un negocio que pasa de prueba a pagado a mitad de conversación.
-        if (action === "save_config" || action === "test_event") {
+        if (action === "save_config" || action === "test_event" || action === "save_credential") {
             // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
             if (!authProfile.isPlatformAdmin && await isTrialOrganization(supabase, organizationId)) {
                 return jsonResponse(
@@ -784,19 +814,169 @@ serve(async (req) => {
             }
 
             const config = await readMetaCapiConfig(supabase, organizationId);
-            return jsonResponse({ ok: true, config: toPublicConfig(config) });
+            const credential = await readSharedMetaCredential(supabase, organizationId);
+            return jsonResponse({
+                ok: true,
+                config: toPublicConfig(config),
+                credential: {
+                    tokenLast4: credential.tokenLast4,
+                    graphVersion: credential.graphVersion,
+                    connected: Boolean(credential.accessToken),
+                },
+            });
+        }
+
+        // La credencial de Meta es UNA sola para las dos integraciones. Se comprueba con Meta antes
+        // de guardarla, y si no sirve se conserva la anterior: nunca se deja al negocio con una
+        // integracion muda por un token mal pegado.
+        if (action === "save_credential" || action === "verify_credential") {
+            if (!canConfigureMetaCapi(authProfile.role)) {
+                return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta." }, { status: 403 });
+            }
+
+            const stored = await readSharedMetaCredential(supabase, organizationId);
+            const incoming = normalizeAccessToken(body.accessToken ?? body.access_token ?? body.token);
+            const accessToken = incoming || stored.accessToken;
+            if (!accessToken) {
+                return jsonResponse({ ok: false, error: "Ingresa el token de acceso de Meta." }, { status: 400 });
+            }
+
+            const requestedVersion = cleanText(body.graphVersion ?? body.graph_version);
+            const versionProblem = describeMetaGraphVersionProblem(requestedVersion);
+            if (versionProblem) {
+                return jsonResponse({ ok: false, error: versionProblem }, { status: 400 });
+            }
+            const graphVersion = requestedVersion
+                ? normalizeVersion(requestedVersion)
+                : (stored.graphVersion || DEFAULT_META_GRAPH_VERSION);
+
+            // Se comprueba contra lo que el negocio YA tiene configurado: su conjunto de datos y,
+            // si la puso, su cuenta de WhatsApp. Sin conjunto todavia, solo se valida el token.
+            const existing = await readMetaCapiConfig(supabase, organizationId);
+            const facts = await readMetaTokenFacts({
+                graphVersion,
+                accessToken,
+                datasetId: cleanText(existing?.dataset_id),
+                wabaId: cleanText(existing?.whatsapp_business_account_id),
+            });
+            const evaluation = cleanText(existing?.dataset_id)
+                ? evaluateMetaToken({
+                    facts,
+                    datasetId: cleanText(existing?.dataset_id),
+                    wabaId: cleanText(existing?.whatsapp_business_account_id),
+                })
+                : {
+                    ok: facts.tokenValid === true,
+                    problems: facts.tokenValid === true ? [] : [{
+                        code: facts.tokenValid === null ? "check_failed" as const : "token_invalid" as const,
+                        problem: facts.tokenValid === null
+                            ? `No se pudo comprobar el token con Meta${facts.tokenError ? ` (${facts.tokenError})` : ""}.`
+                            : `Meta dice que el token no es válido${facts.tokenError ? `: ${facts.tokenError}` : ""}.`,
+                        fix: facts.tokenValid === null
+                            ? "Vuelve a intentarlo en unos minutos."
+                            : "Copia el token completo otra vez o genera uno nuevo.",
+                    }],
+                    passed: facts.tokenValid === true ? ["el token es válido"] : [],
+                    notices: [],
+                };
+
+            const credentialState = {
+                tokenLast4: accessToken.slice(-4),
+                graphVersion,
+                connected: true,
+                scopes: facts.scopes,
+                expiresAt: facts.expiresAt,
+                problems: evaluation.problems,
+                notices: evaluation.notices || [],
+                passed: evaluation.passed,
+                checkedAt: new Date().toISOString(),
+            };
+
+            if (action === "verify_credential") {
+                return jsonResponse({ ok: evaluation.ok, credential: credentialState });
+            }
+
+            if (!evaluation.ok) {
+                // No se guarda nada: el token anterior, si habia, sigue vivo.
+                return jsonResponse({
+                    ok: false,
+                    error: describeTokenProblems(evaluation),
+                    tokenProblems: evaluation.problems,
+                    credential: credentialState,
+                }, { status: 400 });
+            }
+
+            await saveSharedMetaCredential(supabase, {
+                organizationId,
+                accountId,
+                userId: authProfile.userId,
+                accessToken,
+                graphVersion,
+            });
+            return jsonResponse({ ok: true, credential: credentialState });
+        }
+
+        // Crear un conjunto de datos no basta: sin asignarlo a la cuenta publicitaria los eventos
+        // llegan pero no sirven para optimizar campanas. Y una asignacion se puede deshacer desde
+        // Meta sin avisarnos, asi que aqui se le pregunta a Meta en vez de creerle al cache.
+        if (action === "verify_dataset_assignment") {
+            if (!canConfigureMetaCapi(authProfile.role)) {
+                return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta." }, { status: 403 });
+            }
+            const config = await readMetaCapiConfig(supabase, organizationId);
+            const credential = await readSharedMetaCredential(supabase, organizationId);
+            const adAccountId = await readAdAccountId(supabase, organizationId);
+            if (!credential.accessToken) {
+                return jsonResponse({ ok: false, error: "Primero guarda tu token de acceso en «Tu conexión con Meta»." }, { status: 400 });
+            }
+            if (!adAccountId) {
+                return jsonResponse({
+                    ok: false,
+                    error: "Primero guarda tu ID de cuenta publicitaria en Meta Ads Insights: es la cuenta a la que "
+                        + "se asignan los conjuntos de datos.",
+                }, { status: 400 });
+            }
+
+            const targets: Array<{ key: string; datasetId: string }> = [
+                { key: "principal", datasetId: cleanText(config?.dataset_id) },
+                { key: "whatsapp", datasetId: cleanText(config?.messaging_dataset_id) },
+            ].filter((entry) => Boolean(entry.datasetId));
+            const results = await Promise.all(targets.map(async (entry) => ({
+                ...entry,
+                ...await verifyDatasetAssignment({
+                    graphVersion: credential.graphVersion,
+                    accessToken: credential.accessToken,
+                    datasetId: entry.datasetId,
+                    adAccountId,
+                }),
+            })));
+            return jsonResponse({ ok: true, adAccountId, assignments: results });
         }
 
         if (action === "revoke_token") {
             if (!canConfigureMetaCapi(authProfile.role)) {
                 return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta CAPI." }, { status: 403 });
             }
+            // La credencial es una sola para las dos integraciones: revocarla las apaga a las dos.
+            // Dejar viva la de Meta Ads seria peor que apagarla, porque el negocio creeria que el
+            // token sigue puesto y no entenderia por que Conversions API dejo de avisar.
             await deleteMetaAccessToken(supabase, organizationId, "meta_capi_access_token");
+            await deleteMetaAccessToken(supabase, organizationId, "meta_ads_access_token")
+                .catch((error) => console.error("No se pudo borrar el token de Meta Ads del Vault:", error));
+            const revokedAt = new Date().toISOString();
             const { error } = await supabase.schema("cw").from("meta_capi_configs")
-                .update({ access_token: null, token_last_four: "", enabled: false, updated_at: new Date().toISOString() })
+                .update({ access_token: null, token_last_four: "", enabled: false, updated_at: revokedAt })
                 .eq("organization_id", organizationId);
             if (error) throw error;
-            return jsonResponse({ ok: true, config: toPublicConfig(await readMetaCapiConfig(supabase, organizationId)) });
+            const { error: adsError } = await supabase.schema("cw").from("meta_ads_configs")
+                .update({ access_token: "", token_last_four: "", enabled: false, updated_at: revokedAt } as never)
+                .eq("organization_id", organizationId);
+            if (adsError) console.error("No se pudo revocar el token de Meta Ads:", adsError);
+            return jsonResponse({
+                ok: true,
+                config: toPublicConfig(await readMetaCapiConfig(supabase, organizationId)),
+                credential: { tokenLast4: "", graphVersion: DEFAULT_META_GRAPH_VERSION, connected: false },
+            });
         }
 
         if (action === "save_config") {
@@ -810,9 +990,7 @@ serve(async (req) => {
                     accountId,
                     organizationId,
                     userId: authProfile.userId,
-                    graphVersion: body.graphVersion ?? body.graph_version,
                     datasetId: body.datasetId ?? body.dataset_id,
-                    accessToken: body.accessToken ?? body.access_token ?? body.bearerToken ?? body.token,
                     eventSourceUrl: body.eventSourceUrl ?? body.event_source_url,
                     eventName: body.eventName ?? body.event_name,
                     source: body.source,
@@ -821,7 +999,6 @@ serve(async (req) => {
                     actionSource: body.actionSource ?? body.action_source,
                     defaultChannel: body.defaultChannel ?? body.default_channel,
                     clientUserAgent: body.clientUserAgent ?? body.client_user_agent,
-                    testEventCode: body.testEventCode ?? body.test_event_code,
                     whatsappBusinessAccountId: body.whatsappBusinessAccountId ?? body.whatsapp_business_account_id,
                     pageId: body.pageId ?? body.page_id,
                     messagingDatasetId: body.messagingDatasetId ?? body.messaging_dataset_id,

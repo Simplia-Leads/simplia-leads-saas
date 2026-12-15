@@ -169,11 +169,13 @@ const guide: IntegrationGuide = {
         }
     ],
     "textSteps": null,
-    "video": {
-        "src": "instagram-completo.mp4",
-        "title": "¿Prefieres verlo de corrido?",
-        "description": "La grabación completa, de principio a fin, con audio. Puedes adelantar y retroceder."
-    },
+    "videos": [
+        {
+            "src": "instagram-completo.mp4",
+            "title": "¿Prefieres verlo de corrido?",
+            "description": "La grabación completa, de principio a fin, con audio. Puedes adelantar y retroceder."
+        }
+    ],
     "faq": [
         {
             "q": "Mi cuenta es personal, ¿qué hago?",
