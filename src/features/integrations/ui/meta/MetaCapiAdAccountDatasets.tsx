@@ -26,6 +26,19 @@ const DESTINATIONS: Array<{ key: MetaDatasetAssignmentKey; title: string; hint: 
 ];
 
 /** Los conjuntos que terminan en «Event Data» son los que Meta crea para una cuenta de WhatsApp. */
+/**
+ * «Conjunto «nombre» · ID 123 · Portafolio «X»»: lo que el negocio necesita para reconocer el conjunto
+ * en Meta. Antes de consultar solo se conoce el ID; después se suman el nombre y el portafolio que
+ * devolvió Meta (si Meta no los devolvió, no se inventan).
+ */
+const describeDataset = (datasetId: string, check: MetaDatasetAssignmentCheck | undefined) => {
+    const parts = [`Conjunto${check?.datasetName ? ` «${check.datasetName}»` : ""}`, `ID ${datasetId}`];
+    if (check?.businessName || check?.businessId) {
+        parts.push(`Portafolio ${check.businessName ? `«${check.businessName}»` : check.businessId}`);
+    }
+    return parts.join(" · ");
+};
+
 const isWhatsAppEventData = (name: string) => /event data\s*$/i.test(name.trim());
 
 interface MetaCapiAdAccountDatasetsProps {
@@ -83,7 +96,8 @@ export const MetaCapiAdAccountDatasets = ({ config, disabled }: MetaCapiAdAccoun
                 <p className="mt-1 text-xs text-muted-foreground">
                     Para que Meta use tus citas y ventas al optimizar campañas, los dos conjuntos de datos tienen que
                     estar dentro de la cuenta publicitaria que conectaste en Meta Ads Insights. Aquí lo comprobamos y,
-                    si falta alguno, lo asociamos con un clic.
+                    si falta alguno, lo asociamos con un clic. Usamos siempre el ID de cuenta publicitaria guardado
+                    en Meta Ads Insights: si todavía no lo guardaste, primero pégalo ahí.
                 </p>
             </div>
 
@@ -129,8 +143,7 @@ export const MetaCapiAdAccountDatasets = ({ config, disabled }: MetaCapiAdAccoun
                                         <p className="text-sm font-medium">{destination.title}</p>
                                         <p className="text-xs text-muted-foreground">{destination.hint}</p>
                                         <p className="mt-1 break-all text-xs text-muted-foreground">
-                                            Conjunto {datasetId}
-                                            {fresh?.datasetName ? ` · «${fresh.datasetName}»` : ""}
+                                            {describeDataset(datasetId, fresh)}
                                         </p>
                                     </div>
                                     {known && assigned ? (
@@ -171,7 +184,9 @@ export const MetaCapiAdAccountDatasets = ({ config, disabled }: MetaCapiAdAccoun
                                             {assigning ? "Asociando..." : "Asociar a mi cuenta publicitaria"}
                                         </Button>
                                         <span className="text-xs text-muted-foreground">
-                                            Un clic: Meta lo agrega a tu cuenta publicitaria.
+                                            Un clic: Meta lo agrega a la cuenta publicitaria que guardaste en Meta
+                                            Ads Insights
+                                            {assignmentResult?.adAccountId ? ` (act_${assignmentResult.adAccountId.replace(/^act_/, "")})` : ""}.
                                         </span>
                                     </div>
                                 ) : null}
@@ -214,7 +229,12 @@ export const MetaCapiAdAccountDatasets = ({ config, disabled }: MetaCapiAdAccoun
                                         return (
                                             <li key={dataset.id} className="flex flex-wrap items-center gap-2">
                                                 <span className="font-medium">{dataset.name || "Sin nombre"}</span>
-                                                <span className="text-muted-foreground">{dataset.id}</span>
+                                                <span className="text-muted-foreground">ID {dataset.id}</span>
+                                                {dataset.businessName || dataset.businessId ? (
+                                                    <span className="text-muted-foreground">
+                                                        · Portafolio {dataset.businessName ? `«${dataset.businessName}»` : dataset.businessId}
+                                                    </span>
+                                                ) : null}
                                                 {ours ? <Badge variant="secondary">De Simplia Leads</Badge> : null}
                                                 {!ours && isWhatsAppEventData(dataset.name)
                                                     ? <Badge variant="outline">Event Data de WhatsApp</Badge>
