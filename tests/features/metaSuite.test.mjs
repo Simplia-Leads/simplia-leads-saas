@@ -5,3 +5,4 @@ await import("./metaGraphVersionParity.test.mjs");
 await import("./metaAdAccountDatasets.test.mjs");
 await import("./metaTokenScopes.test.mjs");
 await import("./metaCapiAdvancedGate.test.mjs");
+await import("./metaAdClickPicker.test.mjs");
