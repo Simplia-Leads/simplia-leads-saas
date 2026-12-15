@@ -4,106 +4,129 @@ import type { IntegrationGuide } from "../types";
 
 const guide: IntegrationGuide = {
     "id": "meta-whatsapp-anuncio",
-    "title": "Saber qué anuncio trajo a cada cliente por WhatsApp",
+    "title": "Crear el conjunto de datos de WhatsApp con anuncio",
     "kicker": "Guía simple de SimpliaLeads · Integraciones",
-    "lede": "Es un paso **opcional** de Conversions API. Sirve si anuncias con «clic a WhatsApp» y quieres que Meta relacione cada cita con el anuncio que la originó.",
+    "lede": "Este conjunto no se crea a mano: **lo crea SimpliaLeads solo** cuando guardas el ID de tu cuenta de WhatsApp Business (WABA). Aquí ves dónde está ese ID, qué pasa después y cómo encontrarlo en Meta.",
     "pills": [
-        "Opcional",
-        "Necesita tu cuenta de WhatsApp",
-        "15 minutos"
+        "Se crea solo",
+        "Business Suite",
+        "5 minutos"
     ],
     "cover": null,
     "flow": [
-        "Clic en tu anuncio",
-        "Conversación en WhatsApp",
-        "Cita agendada",
-        "Aviso a Meta"
+        "Encontrar el ID del WABA",
+        "Pegarlo y guardar",
+        "Verlo en Events Manager",
+        "Asociarlo a tu cuenta"
     ],
     "story": {
-        "who": "Sin esta parte",
-        "text": "Sin esta parte tus citas igual le llegan a Meta, solo que como «vino por un chat», sin decir de qué anuncio. No se pierde nada: se pierde el detalle."
+        "who": "Primero WhatsApp en Canales.",
+        "text": "Primero WhatsApp en Canales. Para esto ya debes tener tu WhatsApp agregado en la pestaña **Canales**. Sin esa conexión no hay un WABA que guardar."
     },
     "howItWorksArt": null,
     "benefitsTitle": "Para qué te sirve",
     "benefits": [
-        "Ver en Ads Manager **qué anuncio trae clientes**, no solo cuál trae clics.",
-        "Que Meta aprenda a buscar personas parecidas a las que de verdad agendan.",
-        "Dejar de repartir el presupuesto a ciegas entre anuncios que parecen iguales."
+        "Que Meta **sepa qué anuncio trajo cada cita y cada venta** de WhatsApp.",
+        "No tener que crear nada a mano en Events Manager: **lo crea SimpliaLeads**."
     ],
     "benefitsArt": null,
     "requirementsTitle": "Lo que necesitas",
     "requirements": [
         {
-            "text": "Tener **Conversions API ya configurada**, con tu conjunto de datos principal guardado y funcionando.",
+            "text": "Tu **WhatsApp ya agregado** en la pestaña Canales de SimpliaLeads.",
             "links": []
         },
         {
-            "text": "Tu número de WhatsApp registrado en tu **portafolio empresarial**, con su cuenta de WhatsApp Business (WABA). [Abrir configuración del negocio](https://business.facebook.com/settings)",
+            "text": "Acceso a **Meta Business Suite** como administrador del portafolio. [Abrir configuración del negocio](https://business.facebook.com/settings)",
             "links": [
                 {
                     "label": "Abrir configuración del negocio",
                     "href": "https://business.facebook.com/settings"
                 }
             ]
-        },
-        {
-            "text": "Un token con los **6 permisos** del paquete completo. Los lista «Ver qué permisos usa», en tu conexión con Meta.",
-            "links": []
         }
     ],
     "dataChips": [
         {
             "label": "Lo que pegas en la app",
-            "value": "El ID de tu cuenta de WhatsApp Business"
+            "value": "El ID de tu cuenta de WhatsApp Business (WABA)"
         }
     ],
     "requirementWarnings": [
-        "No es tu número de teléfono ni el ID de tu portafolio. Son tres cosas distintas y se parecen."
+        "Las capturas de esta guía tienen tapados los nombres, los ids y casi todo el teléfono. Los tuyos los verás completos."
     ],
     "requirementsArt": null,
-    "steps": [],
-    "textSteps": {
-        "title": "Paso a paso",
-        "items": [
-            "**Copia el ID de tu cuenta de WhatsApp.** En Configuración del negocio → **Cuentas de mensajería** → tu cuenta → **Resumen**. El ID aparece debajo del nombre.",
-            "**Asígnale los dos activos a tu usuario del sistema.** En Usuarios → Usuarios del sistema → **Agregar activos**: tu cuenta de WhatsApp y tu cuenta publicitaria, las dos con control total.",
-            "**Genera el token con los 6 permisos** y guárdalo en SimpliaLeads, en «Tu conexión con Meta».",
-            "**Pega el ID en el destino «WhatsApp con anuncio»** y guarda. SimpliaLeads crea en ese momento el conjunto de datos de WhatsApp: Meta no deja crearlo desde Events Manager, por eso lo hacemos nosotros. Puede tardar un minuto.",
-            "**Asócialo a tu cuenta publicitaria.** Normalmente queda solo. Si no, en Configuración del negocio → Orígenes de datos → Conjuntos de datos → ese conjunto → **Activos conectados** → Conectar activos. En la app, la sección «Conjuntos en tu cuenta publicitaria» comprueba cómo quedó y, si falta, lo asocia con un clic.",
-            "**Pruébalo con un clic real.** En «Enviar un evento de prueba» elige «WhatsApp con anuncio», deja el clic vacío para que usemos el último real de tus conversaciones, y pega el código de Probar eventos **de ese conjunto**."
-        ]
-    },
-    "videos": [
+    "steps": [
         {
-            "src": "https://www.loom.com/share/dd8d0cac4d1e4a4e92642f0385ca303a",
-            "title": "Video: asociar el conjunto a tu cuenta publicitaria",
-            "description": "El paso que más se olvida: dejar el conjunto de datos conectado a tu cuenta publicitaria. Sin eso los avisos llegan, pero Meta no los puede usar para optimizar tus anuncios."
+            "title": "Encuentra el ID de tu cuenta de WhatsApp Business",
+            "body": [
+                "En **Meta Business Suite → Configuración → Cuentas → Cuentas de mensajería** (Messaging accounts), elige tu cuenta. Puede aparecer **sin nombre** («none») o con tu número.",
+                "Para estar seguro de que es la correcta, abre la pestaña **«Cuentas de WhatsApp»** (WhatsApp accounts) y comprueba que el número es el tuyo. Después vuelve a **«Resumen»** (Summary).",
+                "El **ID** aparece justo **debajo del nombre**. Cópialo."
+            ],
+            "notes": [],
+            "media": {
+                "src": "/guias-imagenes/meta-messaging-accounts.png",
+                "alt": "Cuenta de mensajería de Meta Business Suite con su ID debajo del nombre y el número de WhatsApp vinculado; los datos están tapados salvo las últimas cifras"
+            }
+        },
+        {
+            "title": "Pégalo en SimpliaLeads y guarda",
+            "body": [
+                "En SimpliaLeads, abre **Integraciones → Meta → Meta Conversions API**, en el destino **«WhatsApp con anuncio»**, pega el ID en el campo del WABA y pulsa **Guardar**.",
+                "Se crea **solo, en unos segundos**. No hay que hacer nada más en este paso."
+            ],
+            "notes": [],
+            "media": null
+        },
+        {
+            "title": "Encuéntralo en Events Manager",
+            "body": [
+                "Entra a **Events Manager → Conjuntos de datos** (Datasets). Vas a ver un conjunto nuevo cuyo nombre **siempre termina en «Event Data»**. Puede venir sin nombre o con otro, pero esa terminación no cambia."
+            ],
+            "notes": [],
+            "media": {
+                "src": "/guias-imagenes/meta-datasets-portafolio.png",
+                "alt": "Lista de conjuntos de datos de Events Manager con el portafolio elegido arriba a la derecha; los ids y los nombres de portafolios y cuentas están tapados"
+            }
+        },
+        {
+            "title": "Si no aparece, elige el portafolio",
+            "body": [
+                "Mira el selector de arriba a la derecha. Si tienes elegida una **cuenta publicitaria**, solo ves los conjuntos que ya están asociados a ella, y el nuevo todavía no.",
+                "Elige el **portafolio en general**, no una cuenta publicitaria, y el conjunto aparece."
+            ],
+            "notes": [
+                "Después de encontrarlo, asócialo a tu cuenta publicitaria con la guía «Asociar el conjunto a tu cuenta publicitaria», y prueba con un clic real de anuncio (de menos de 7 días)."
+            ],
+            "media": {
+                "src": "/guias-imagenes/meta-datasets-cuenta-publicitaria.png",
+                "alt": "Events Manager con una cuenta publicitaria elegida en el selector: solo se ven los conjuntos asociados a ella; los ids y los nombres están tapados"
+            }
         }
     ],
+    "textSteps": null,
+    "videos": [],
     "faq": [
         {
-            "q": "La prueba me dice que Meta no reconoce el clic. ¿Qué pasó?",
-            "a": "Meta **rechaza los clics inventados**, y solo acepta un clic de anuncio de hace **menos de 7 días**. El identificador tiene que ser de una conversación real, reciente y de tu propio número. Si la prueba falla, lo más probable es que el clic sea más viejo que eso. Si todavía no te ha escrito nadie desde un anuncio, esta prueba no se puede hacer: primero necesitas un anuncio de clic a WhatsApp corriendo."
+            "q": "¿Por qué no puedo crearlo yo?",
+            "a": "Meta no deja crear este conjunto desde Events Manager: cuelga de tu cuenta de WhatsApp Business. Por eso lo crea SimpliaLeads al guardar tu WABA."
         },
         {
-            "q": "¿No me deja crear un usuario del sistema?",
-            "a": "Esa opción vive en **Configuración del negocio → Usuarios → Usuarios del sistema** y solo la ve quien es administrador del portafolio. Si no la ves, pídele a quien creó el portafolio que te haga administrador, o que genere el token."
+            "q": "Guardé el WABA y no aparece",
+            "a": "Revisa que el usuario del sistema tenga asignadas la **cuenta de WhatsApp** y la **cuenta de mensajería**, que el token tenga los 6 permisos y que en Events Manager tengas elegido el portafolio general."
         },
         {
-            "q": "¿No me deja crear la app?",
-            "a": "La app se crea en Meta for Developers y es otra cosa, con su propia guía. Si te pide verificar tu cuenta o aceptar condiciones, hazlo con el mismo perfil con el que administras el portafolio."
+            "q": "¿Es el mismo conjunto que el de WhatsApp sin anuncio y las demás redes?",
+            "a": "No. Ese lo creas tú en Events Manager (mira su guía). Este es solo para WhatsApp con anuncio."
         },
         {
-            "q": "¿Conectar WhatsApp en Integraciones no hacía ya esto?",
-            "a": "No. Conectar WhatsApp pone tu número a conversar y **no crea ninguna app ni ningún conjunto de datos**. Esto de aquí es la parte de medición, y es independiente."
-        },
-        {
-            "q": "¿Qué pasa si lo dejo vacío?",
-            "a": "Todo sigue funcionando. Tus citas y ventas se le avisan a Meta como conversación, sin decir de qué anuncio vinieron. Lo puedes agregar cuando quieras."
+            "q": "¿Cómo sé que funciona?",
+            "a": "Con «Enviar un evento de prueba» en el destino «WhatsApp con anuncio». Necesitas un clic de anuncio real, reciente y de una conversación de tu propio número."
         }
     ],
     "faqArt": null,
-    "closing": "**Messenger, Instagram y TikTok todavía no.** Sus citas y ventas sí le llegan a Meta, pero por ahora sin saber de qué anuncio vino el cliente."
+    "closing": "**Un consejo:** el ID del WABA y el del conjunto de datos son dos números distintos. En este paso solo pegas el del WABA."
 };
 
 export default guide;

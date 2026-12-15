@@ -112,7 +112,7 @@ export const ChannelOAuthHandoffDialog = ({ slug, label, open, onOpenChange, onC
                         {label} se conecta iniciando sesión con tu propia cuenta — se abre una pestaña nueva para eso.
                     </DialogDescription>
                     {guideIdForChannel(slug) && (
-                        <IntegrationGuideButton guideId={guideIdForChannel(slug)!} label="¿Primera vez? Ver guía paso a paso" variant="link" className="h-auto justify-start p-0" />
+                        <IntegrationGuideButton guideId={guideIdForChannel(slug)!} label="¿Primera vez? Ver guía paso a paso" className="self-start" />
                     )}
                 </DialogHeader>
 

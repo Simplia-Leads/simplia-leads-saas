@@ -17,6 +17,8 @@ export const INTEGRATION_GUIDE_IDS = [
     "whatsapp-nombre-foto",
     "meta-ads",
     "meta-crear-app",
+    "meta-crear-token",
+    "meta-cuenta-publicitaria",
     "meta-ads-manager",
     "meta-capi",
     "meta-asociar-dataset",

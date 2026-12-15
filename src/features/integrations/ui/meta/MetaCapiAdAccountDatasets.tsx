@@ -248,8 +248,7 @@ export const MetaCapiAdAccountDatasets = ({ config, disabled }: MetaCapiAdAccoun
                 <IntegrationGuideButton
                     guideId="meta-asociar-dataset"
                     label="Guía: asignar el conjunto a la cuenta publicitaria"
-                    variant="link"
-                    className="h-auto justify-start p-0"
+                    className="mt-2"
                 />
             </div>
         </section>
