@@ -32,7 +32,7 @@ const SUPABASE_HOST = (() => {
     }
 })();
 
-const fillPlaceholders = (text: string): string => text.replaceAll("{{SUPABASE_HOST}}", SUPABASE_HOST);
+const fillPlaceholders = (text: string): string => text.split("{{SUPABASE_HOST}}").join(SUPABASE_HOST);
 
 const renderInline = (text: string, keyPrefix: string): ReactNode[] =>
     fillPlaceholders(text).split(TOKEN).filter(Boolean).map((part, index) => {
