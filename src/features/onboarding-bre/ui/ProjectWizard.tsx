@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ONBOARDING_PATH } from "@/app/routes";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
+import { AdminViewBanner } from "@/components/AdminViewBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
@@ -382,6 +383,8 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         && !["processing", "sources", "before_start"].includes(stage);
     return (
         <AppShell projectName={project.name}>
+            {/* Simplia en «Entrar como administrador»: ver de qué negocio es y poder volver al portal. */}
+            <div className="mb-5 overflow-hidden rounded-2xl border empty:hidden"><AdminViewBanner /></div>
             <div className="mb-5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-1">
                     {previousRoute ? (
