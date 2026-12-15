@@ -287,6 +287,91 @@ export const resolveDatasetOwner = async (params: {
     }
 };
 
+// Los permisos que Meta REALMENTE le concedio al token (`debug_token`), con los activos a los que
+// cada uno esta atado. Sirve para no culpar al token por adivinanza: hasta el 2026-12-15 cualquier
+// rechazo que dijera «permission» se explicaba como «falta ads_management», aunque el token si lo
+// tuviera y el problema fuera otro (un activo sin asignar al usuario del sistema). Solo lee.
+export type TokenGrants = { known: boolean; scopes: string[]; targets: Record<string, string[]> };
+
+export const readTokenGrants = async (params: { graphVersion?: unknown; accessToken: unknown }): Promise<TokenGrants> => {
+    const none: TokenGrants = { known: false, scopes: [], targets: {} };
+    const token = normalizeAccessToken(params.accessToken);
+    if (!token) return none;
+    try {
+        const url = new URL(`https://graph.facebook.com/${normalizeVersion(params.graphVersion)}/debug_token`);
+        url.searchParams.set("input_token", token);
+        const response = await fetch(url.toString(), { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+        const body = asRecord(JSON.parse(await response.text() || "{}"));
+        const data = asRecord(body.data);
+        if (!response.ok || !Array.isArray(data.scopes)) return none;
+        const targets: Record<string, string[]> = {};
+        for (const entry of Array.isArray(data.granular_scopes) ? data.granular_scopes : []) {
+            const record = asRecord(entry);
+            const scope = cleanText(record.scope);
+            if (scope) targets[scope] = Array.isArray(record.target_ids) ? record.target_ids.map(String) : [];
+        }
+        return { known: true, scopes: data.scopes.map(String), targets };
+    } catch {
+        return none;
+    }
+};
+
+const ASSIGN_SCOPES = ["ads_management", "business_management"] as const;
+
+// El texto que ve el negocio cuando Meta rechaza asociar un conjunto a su cuenta publicitaria.
+// Orden: lo que dijo Meta (literal), lo que sabemos del token, y que revisar. Pura: se prueba sin Meta.
+export const explainAssignmentFailure = (params: {
+    metaText: string;
+    status: number;
+    grants: TokenGrants;
+    datasetId: string;
+    datasetName?: string;
+    adAccountId: string;
+    businessId: string;
+    businessName?: string;
+    businessSource?: string;
+}): string => {
+    const detail = describeMetaCapiErrorDetail(params.status, params.metaText);
+    const lines: string[] = ["Meta no dejó asociar el conjunto a tu cuenta publicitaria."];
+    const metaSays = detail.metaTitle && detail.metaMessage
+        ? `${detail.metaTitle}: ${detail.metaMessage}`
+        : detail.metaTitle || detail.metaMessage || detail.rawMessage;
+    lines.push(metaSays ? `Meta respondió: ${metaSays}` : `Meta respondió con el estado HTTP ${params.status}.`);
+
+    const missing = ASSIGN_SCOPES.filter((scope) => !params.grants.scopes.includes(scope));
+    const accountId = params.adAccountId.replace(/^act_/, "");
+    if (params.grants.known && missing.length) {
+        lines.push(`A tu token le falta: ${missing.join(", ")}. Genera uno nuevo con esos permisos y guárdalo en «Tu conexión con Meta».`);
+    } else if (params.grants.known) {
+        lines.push("Tu token sí tiene ads_management y business_management, así que el problema no es el token.");
+        const limited = ASSIGN_SCOPES.filter((scope) => {
+            const ids = params.grants.targets[scope] ?? [];
+            const allowed = scope === "ads_management" ? [accountId, `act_${accountId}`] : [params.businessId];
+            return ids.length > 0 && !ids.some((id) => allowed.includes(id));
+        });
+        if (limited.length) {
+            lines.push(`Ojo: en ese token ${limited.join(" y ")} está limitado a otros activos y no incluye `
+                + `${limited.includes("ads_management") ? `tu cuenta publicitaria (act_${accountId})` : "este portafolio"}.`);
+        }
+    }
+
+    const where = params.businessName ? `«${params.businessName}» (${params.businessId})` : params.businessId;
+    lines.push(`Usamos la cuenta act_${accountId}, el conjunto ${params.datasetName ? `«${params.datasetName}» ` : ""}`
+        + `${params.datasetId} y el portafolio ${where}${params.businessSource === "ad_account" ? ", que es el de tu cuenta publicitaria" : ""}.`);
+    if (!params.grants.known || !missing.length) {
+        lines.push("Revisa en Meta Business Suite → Usuarios del sistema → tu usuario → Asignar activos: el conjunto de datos "
+            + "con acceso total (Administrar conjunto de datos) y la cuenta publicitaria con control total, y que el "
+            + "conjunto sea del mismo portafolio que la cuenta. Si el conjunto es de otro portafolio, asócialo a mano "
+            + "con la guía.");
+    }
+    const reference = [
+        detail.subcode > 0 ? `subcódigo ${detail.subcode}` : detail.code > 0 ? `código ${detail.code}` : "",
+        detail.fbtraceId ? `referencia ${detail.fbtraceId}` : "",
+    ].filter(Boolean).join(", ");
+    if (reference) lines.push(`(${reference})`);
+    return lines.join("\n");
+};
+
 // Crear el dataset define de donde salen los eventos; ASIGNARLO define quien los puede usar.
 // Un dataset que vive en el portafolio pero no esta asignado a la cuenta publicitaria recibe
 // los eventos, pero no sirve para optimizar campanas, ni para las columnas de Ads Manager, ni
@@ -314,8 +399,9 @@ export const assignDatasetToAdAccount = async (params: {
     const base = `https://graph.facebook.com/${version}/${encodeURIComponent(datasetId)}/shared_accounts`;
 
     try {
+        let owner: DatasetOwner | null = null;
         if (!businessId) {
-            const owner = await resolveDatasetOwner({
+            owner = await resolveDatasetOwner({
                 graphVersion: version,
                 accessToken: token,
                 datasetId,
@@ -355,17 +441,32 @@ export const assignDatasetToAdAccount = async (params: {
         if (response.ok) return { assigned: true, already: false, error: "" };
         if (/already|duplicate|#2650/i.test(text)) return { assigned: true, already: true, error: "" };
 
-        if (/ads_management|business_management|permission|#200|#10\b/i.test(text)) {
-            return {
-                assigned: false,
-                already: false,
-                error: "El conjunto de datos quedo creado, pero no se pudo asignar a tu cuenta publicitaria "
-                    + "porque al token le falta el permiso ads_management. Asignalo a mano en Meta Business "
-                    + "Suite, en Configuracion del negocio -> Origenes de datos -> Conjuntos de datos -> "
-                    + "Asignar activos, o genera un token con ese permiso y vuelve a guardar.",
-            };
-        }
-        return { assigned: false, already: false, error: `No se pudo asignar: ${cleanText(text).slice(0, 300)}` };
+        // El texto de Meta manda: se muestra tal cual, junto con lo que el token realmente tiene.
+        const grants = await readTokenGrants({ graphVersion: version, accessToken: token });
+        // Rastro en los logs de la funcion (el cuerpo ya viene sin token): antes este rechazo no dejaba nada.
+        console.error("Meta rechazo asociar el conjunto a la cuenta publicitaria", JSON.stringify({
+            status: response.status,
+            datasetId,
+            adAccountId,
+            businessId,
+            grantedScopes: grants.known ? grants.scopes : "desconocido",
+            meta: describeMetaCapiErrorDetail(response.status, text).body,
+        }));
+        return {
+            assigned: false,
+            already: false,
+            error: explainAssignmentFailure({
+                metaText: text,
+                status: response.status,
+                grants,
+                datasetId,
+                datasetName: owner?.datasetName,
+                adAccountId,
+                businessId,
+                businessName: owner?.businessName,
+                businessSource: owner?.source,
+            }),
+        };
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { assigned: false, already: false, error: message.slice(0, 300) };

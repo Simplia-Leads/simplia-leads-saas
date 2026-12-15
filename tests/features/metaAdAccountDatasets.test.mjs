@@ -6,7 +6,7 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url, { cache: false });
 const { normalizePhone } = jiti("../../supabase/functions/_shared/meta-capi-payload.ts");
 const {
-    listAdAccountDatasets, mergeDatasetAssignments, resolveDatasetOwner, assignDatasetToAdAccount, verifyDatasetAssignment,
+    listAdAccountDatasets, mergeDatasetAssignments, resolveDatasetOwner, assignDatasetToAdAccount, verifyDatasetAssignment, explainAssignmentFailure, readTokenGrants,
 } = jiti("../../supabase/functions/_shared/meta-capi-transport.ts");
 
 const test = async (name, fn) => {
@@ -283,4 +283,75 @@ await test("la fila mezclada trae nombre y portafolio de la comprobacion o de la
     assert.equal(rows[0].businessName, "Portafolio");
     assert.equal(rows[1].datasetName, "Negocio Event Data");
     assert.equal(rows[1].businessName, "Otro");
+});
+
+// ── El rechazo de «asociar» dice lo que Meta dijo y lo que el token REALMENTE tiene ───────────────
+const metaDenied = JSON.stringify({ error: { message: "(#200) Permission error", code: 200, fbtrace_id: "ABC123" } });
+const base = { metaText: metaDenied, status: 403, datasetId: "100000000000001", datasetName: "Negocio capi events", adAccountId: "act_555", businessId: "900002", businessName: "Portafolio Demo", businessSource: "ad_account" };
+const grants = (scopes, targets = {}) => ({ known: true, scopes, targets });
+
+await test("un token CON los permisos ya no se culpa: se muestra lo que dijo Meta y que activos revisar", () => {
+    const text = explainAssignmentFailure({ ...base, grants: grants(["ads_management", "business_management", "ads_read"]) });
+    assert.match(text, /Meta respondió: \(#200\) Permission error/);
+    assert.match(text, /el problema no es el token/);
+    assert.doesNotMatch(text, /le falta/);
+    assert.match(text, /«Portafolio Demo» \(900002\), que es el de tu cuenta publicitaria/);
+    assert.match(text, /Asignar activos/);
+    assert.match(text, /referencia ABC123/);
+});
+
+await test("si de verdad falta un permiso, dice cual y solo ese", () => {
+    const text = explainAssignmentFailure({ ...base, grants: grants(["ads_read", "business_management"]) });
+    assert.match(text, /le falta: ads_management\./);
+    assert.doesNotMatch(text, /le falta: .*business_management/);
+});
+
+await test("un permiso atado a otros activos se avisa por separado", () => {
+    const text = explainAssignmentFailure({
+        ...base,
+        grants: grants(["ads_management", "business_management"], { ads_management: ["777"], business_management: ["900002"] }),
+    });
+    assert.match(text, /ads_management está limitado a otros activos y no incluye tu cuenta publicitaria \(act_555\)/);
+    assert.doesNotMatch(text, /business_management está limitado/);
+});
+
+await test("sin poder leer los permisos del token no se afirma nada sobre ellos", () => {
+    const text = explainAssignmentFailure({ ...base, grants: { known: false, scopes: [], targets: {} } });
+    assert.doesNotMatch(text, /le falta|sí tiene|no es el token/);
+    assert.match(text, /Meta respondió/);
+});
+
+await test("el titulo y el mensaje para el usuario de Meta ganan al texto tecnico", () => {
+    const text = explainAssignmentFailure({
+        ...base,
+        metaText: JSON.stringify({ error: { message: "tecnico", error_user_title: "Sin acceso", error_user_msg: "No eres administrador del portafolio" } }),
+        grants: grants(["ads_management", "business_management"]),
+    });
+    assert.match(text, /Meta respondió: Sin acceso: No eres administrador del portafolio/);
+    assert.doesNotMatch(text, /tecnico/);
+});
+
+await test("asociar con un rechazo de Meta ya no adivina: lee los permisos reales y no filtra el token", async () => {
+    const meta = fakeMeta([
+        ["/100000000000001/shared_accounts", (u, init) => init?.method === "POST" ? json(JSON.parse(metaDenied), 403) : json({ data: [] })],
+        ["/100000000000001", json({ id: "100000000000001", name: "Negocio capi events", owner_business: { id: "900002", name: "Portafolio Demo" } })],
+        ["/debug_token", json({ data: { is_valid: true, scopes: ["ads_management", "business_management"], granular_scopes: [] } })],
+    ]);
+    await withFetch(meta.handler, async () => {
+        const result = await assignDatasetToAdAccount({ accessToken: "token-ficticio-secreto", datasetId: "100000000000001", adAccountId: "555" });
+        assert.equal(result.assigned, false);
+        assert.match(result.error, /Permission error/);
+        assert.match(result.error, /el problema no es el token/);
+        assert.doesNotMatch(result.error, /token-ficticio-secreto/);
+    });
+});
+
+await test("readTokenGrants devuelve los permisos y los activos de cada uno, y no afirma si Meta falla", async () => {
+    const ok = fakeMeta([["/debug_token", json({ data: { scopes: ["ads_management"], granular_scopes: [{ scope: "ads_management", target_ids: ["555"] }] } })]]);
+    await withFetch(ok.handler, async () => {
+        assert.deepEqual(await readTokenGrants({ accessToken: "t" }), { known: true, scopes: ["ads_management"], targets: { ads_management: ["555"] } });
+    });
+    await withFetch(async () => json({ error: { message: "x" } }, 400), async () => {
+        assert.equal((await readTokenGrants({ accessToken: "t" })).known, false);
+    });
 });
