@@ -197,6 +197,18 @@ const guide: IntegrationGuide = {
                 "src": "gcal-step12-autorizar-acceso.gif",
                 "alt": "Autorizando el acceso a Calendar y Gmail"
             }
+        },
+        {
+            "title": "¿Qué hacer si Google Cloud no te permite publicar la aplicación?",
+            "body": [
+                "Antes de \"Publicar app\" (paso 4), Google a veces pide completar dos cosas más en \"Google Auth Platform\", dentro de la pantalla de consentimiento OAuth de tu proyecto.",
+                "**Información de la marca** (Branding): el dominio de tu aplicación, un correo de soporte visible para tus usuarios y, si quieres, un logo. Sin esto guardado, el botón \"Publicar app\" queda bloqueado.",
+                "**Dominios autorizados** (Authorized domains): agrega `imfgvtcqisknzuyzhsur.supabase.co` — es el dominio real donde vive SimpliaLeads, y Google lo pide porque ahí es donde se completa la conexión con tu Google Calendar y tu Gmail."
+            ],
+            "notes": [
+                "Después de guardar cualquiera de los dos cambios, vuelve a \"Publicar app\" e inténtalo de nuevo. Si Google lo sigue bloqueando, contacta a soporte de Simplia — no sigas intentando por tu cuenta con datos inventados."
+            ],
+            "media": null
         }
     ],
     "textSteps": null,
