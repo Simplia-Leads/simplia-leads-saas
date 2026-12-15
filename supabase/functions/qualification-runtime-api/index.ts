@@ -22,6 +22,7 @@ import {
 import { QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
 import { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
 import { acceptsContactOffer, contactOfferSettings } from "../_shared/contact-offer.ts";
+import { LOPD_NOTIFIED_KEY, lopdNoticeDue } from "../_shared/lopd-notice.ts";
 import {
     AFTER_CAPTURE_LEAD, LEAD_EXTRACTION_SYSTEM, LEAD_FIELD_LABEL_MAX, LEAD_FIELD_VALUE_MAX, buildLeadExtractionUserContent,
     extractDeterministicLeadValues, groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadChunkHeading, leadFieldTurnMessageId,
@@ -509,10 +510,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
         /** True exactly once per lead: the LOPD notice is sent, then never again. */
         const claimLopdNotice = async (request: RequestRow, messageId: string): Promise<boolean> => {
             const { data } = await db.from("lead_request_values").select("field_key")
-                .eq("request_id", request.id).eq("field_key", "_lopd_notified").maybeSingle();
+                .eq("request_id", request.id).eq("field_key", LOPD_NOTIFIED_KEY).maybeSingle();
             if (data) return false;
             const { error } = await db.from("lead_request_values").insert({
-                request_id: request.id, field_key: "_lopd_notified", field_value: new Date().toISOString(),
+                request_id: request.id, field_key: LOPD_NOTIFIED_KEY, field_value: new Date().toISOString(),
                 source_message_id: messageId, source: "chat", prompt_version_id: request.prompt_version_id,
             });
             return !error;
@@ -530,8 +531,20 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
         };
         const lopdAlreadyNotified = async (requestId: string): Promise<boolean> => {
             const { data } = await db.from("lead_request_values").select("field_key")
-                .eq("request_id", requestId).eq("field_key", "_lopd_notified").maybeSingle();
+                .eq("request_id", requestId).eq("field_key", LOPD_NOTIFIED_KEY).maybeSingle();
             return Boolean(data);
+        };
+        /**
+         * El aviso sale con el PRIMER dato que el lead comparte (2026-12-15), en la respuesta que pide el siguiente
+         * (`ask_field`, que n8n pega desde `PLANTILLA_LOPDP`). Una sola vez por lead: la marca la reserva.
+         * Si todo llegó junto, `presentLeadStep` pasa a `ready_to_book` y el aviso lo pega n8n con `lopdPending`.
+         */
+        const claimLopdWithFirstData = async (request: RequestRow, messageId: string): Promise<boolean> => {
+            const { data, error } = await db.from("lead_request_values").select("field_key").eq("request_id", request.id);
+            if (error) throw error;
+            const keys = (data || []).map((row: { field_key: string }) => row.field_key);
+            if (!lopdNoticeDue({ alreadyNotified: keys.includes(LOPD_NOTIFIED_KEY), fieldKeys: keys })) return false;
+            return await claimLopdNotice(request, messageId);
         };
         let businessCountryCache: string | null | undefined;
         const resolveBusinessCountry = async (): Promise<string | null> => {
@@ -699,6 +712,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             if (nextField) return {
                 stage, requestId: request.id, status: request.status,
                 action: "ask_field", duplicate, bookingAllowed: false,
+                // Solo las respuestas que llegan tal cual al cliente reservan el aviso (como la oferta de contacto).
+                lopd: Boolean(offerMessageId) && !duplicate && await claimLopdWithFirstData(request, offerMessageId as string) ? true : undefined,
                 objective: request.objective, product: request.state?.captures?.producto_interes || null,
                 ...(await presentCurrentLeadMessage(request, progress, lead, previousShownKeys)),
                 offerContact: await offerNow("data") ? offer.text : undefined,
@@ -1321,8 +1336,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         if (isNameField && !skip && !looksLikeConfusion(message) && turn.intent !== "information") {
                             const name = await resolveNameTurn(request, message, messageId);
                             nameValue = name.value;
+                            // «jaime» ya es un dato personal: el aviso sale antes de pedir el apellido.
                             if (name.prompt) return json({ stage, requestId: request.id, action: "ask_field",
-                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, earlyField) });
+                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, earlyField),
+                                lopd: await claimLopdNotice(request, messageId) ? true : undefined });
                         }
                         // A question, or not understanding why we ask: answer it and remind,
                         // deterministically, what is still missing. Never stored as the value.
@@ -1386,8 +1403,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             }
                             if (isNameField) await clearPartialName(request.id);
                         }
-                        // LOPD once, right after the visitor identifies themselves at the start.
-                        const lopd = parsedName.name ? await claimLopdNotice(request, messageId) : false;
+                        // LOPD once, right after the visitor shares their first data at the start (a name, a phone, …).
+                        const lopd = skip ? false : await claimLopdNotice(request, messageId);
                         const updated = await getRequest(request.id);
                         if (!updated) throw new Error("Solicitud desaparecida.");
                         const nextEarly = await earlyFieldProgress(updated);
@@ -1411,9 +1428,11 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         });
                         if (startError) throw startError;
                         if (started?.status === "conflict") { turn = null; continue; }
-                        if (start.action === "bypass") return json({
-                            ...(await presentLeadStep(started.request as RequestRow, false, undefined, undefined, messageId)),
-                            greetName: parsedName?.name || null, lopd, transition: true });
+                        if (start.action === "bypass") {
+                            const next = await presentLeadStep(started.request as RequestRow, false, undefined, undefined, messageId);
+                            return json({ ...next, greetName: parsedName?.name || null,
+                                lopd: lopd || ("lopd" in next && next.lopd === true), transition: true });
+                        }
                         return json({ stage, requestId: request.id, action: start.action,
                             status: "active", bookingAllowed: false, greetName: parsedName?.name || null, lopd,
                             question: start.question ? { nodeKey: start.question.nodeKey,
@@ -1568,7 +1587,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         if (leadFieldKey(nextField) === "full_name") {
                             const name = await resolveNameTurn(request, message, messageId);
                             if (name.prompt) return json({ stage, requestId: request.id, action: "ask_field",
-                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, nextField) });
+                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, nextField),
+                                lopd: await claimLopdWithFirstData(request, messageId) ? true : undefined });
                             fieldValue = name.value || message;
                         }
                         const error = validateLeadValue(nextField, fieldValue, country);

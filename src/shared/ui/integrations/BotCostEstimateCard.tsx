@@ -29,12 +29,11 @@ const money = (value: number, currency: string, small = false) => new Intl.Numbe
 
 /**
  * Cuánto le cuesta al negocio, en su propia cuenta de OpenAI, cada mensaje de
- * su asistente y cada lead hasta agendar. Solo resultados y consejos: la
- * fórmula vive en el servidor (`estimate_bot_cost`) y nunca se muestra.
+ * su asistente. Solo resultados y consejos: la fórmula vive en el servidor
+ * (`estimate_bot_cost`) y nunca se muestra.
  */
 export const BotCostEstimateCard = ({
     projectId,
-    objective,
 }: {
     projectId?: string;
     objective?: "appointments" | "meetings" | null;
@@ -44,7 +43,6 @@ export const BotCostEstimateCard = ({
         queryFn: () => getBotCostEstimate(projectId),
         staleTime: 5 * 60_000,
     });
-    const booking = objective === "meetings" ? "una reunión" : "una cita";
     const [currency, setCurrency] = useState(readCurrency);
 
     if (query.isLoading) {
@@ -63,7 +61,6 @@ export const BotCostEstimateCard = ({
     const activeCurrency = rates[currency] ? currency : "USD";
     const rate = rates[activeCurrency] ?? 1;
     const perMessage = estimate.costPerMessageUsd * rate;
-    const perLead = estimate.costPerLeadUsd * rate;
     const chooseCurrency = (value: string) => {
         setCurrency(value);
         try {
@@ -102,19 +99,10 @@ export const BotCostEstimateCard = ({
                 </div>
             </CardHeader>
             <CardContent className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-xl border bg-white p-4">
-                        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Por mensaje</p>
-                        <p className="mt-1 text-2xl font-bold text-[#071D4F]">{money(perMessage, activeCurrency, true)}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">Cada respuesta de tu asistente: <strong>{money(perMessage * 1000, activeCurrency)}</strong> por cada 1.000 mensajes.</p>
-                    </div>
-                    <div className="rounded-xl border bg-white p-4">
-                        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Por lead, hasta agendar</p>
-                        <p className="mt-1 text-2xl font-bold text-[#071D4F]">≈ {money(perLead, activeCurrency, true)}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            <strong>{money(perLead * 100, activeCurrency)}</strong> por cada 100 leads. Es una conversación completa hasta que el cliente agenda {booking} (entre {estimate.shortestMessages} y {estimate.longestMessages} mensajes, más dudas en el camino).
-                        </p>
-                    </div>
+                <div className="rounded-xl border bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Por mensaje</p>
+                    <p className="mt-1 text-2xl font-bold text-[#071D4F]">{money(perMessage, activeCurrency, true)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Cada respuesta de tu asistente: <strong>{money(perMessage * 1000, activeCurrency)}</strong> por cada 1.000 mensajes.</p>
                 </div>
                 <div className="space-y-2 rounded-xl bg-muted/40 p-3">
                     <p className="flex items-center gap-2 text-sm font-semibold text-[#071D4F]">

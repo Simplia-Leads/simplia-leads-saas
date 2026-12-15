@@ -290,3 +290,4 @@ test("la pantalla: el segundo interruptor cambia con el asistente y lleva su inf
     assert.match(client, /botOffNoticeEnabled: channel\.botOffNoticeEnabled === true/);
     assert.match(client, /action: "set_channel_notice_enabled"/);
 });
+await import("./lopdNotice.test.mjs");

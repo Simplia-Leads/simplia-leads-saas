@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Eye, Send, TestTube2 } from "lucide-react";
+import { Eye, MousePointerClick, Send, TestTube2 } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import {
     type TestMetaCapiEventParams,
 } from "@/domain/meta/metaCapiConfig";
 import { DEFAULT_META_GRAPH_VERSION } from "@/domain/meta/metaGraphVersion";
+import { AdClickPickerDialog } from "./AdClickPickerDialog";
 
 const fieldClassName = "grid gap-2";
 
@@ -71,6 +72,7 @@ export const MetaCapiTestPanel = () => {
     const [saleAmount, setSaleAmount] = useState("100");
     const [testChannel, setTestChannel] = useState("instagram");
     const [testCtwaClid, setTestCtwaClid] = useState("");
+    const [adClickPickerOpen, setAdClickPickerOpen] = useState(false);
     // El código de Probar eventos es distinto en cada conjunto de datos: uno por prueba.
     const [testCodes, setTestCodes] = useState<Record<MetaCapiTestScenario, string>>({ whatsapp_ad: "", no_ad: "" });
     const [lastTestResult, setLastTestResult] = useState("");
@@ -282,16 +284,28 @@ export const MetaCapiTestPanel = () => {
                         ) : (
                             <div className={fieldClassName}>
                                 <Label htmlFor="meta-capi-test-ctwa">Clic del anuncio (ctwa_clid)</Label>
-                                <Input
-                                    id="meta-capi-test-ctwa"
-                                    value={testCtwaClid}
-                                    onChange={(event) => {
-                                        setTestCtwaClid(event.target.value);
-                                        resetTestOutcome();
-                                    }}
-                                    placeholder="Vacío = el clic real más reciente de tus conversaciones"
-                                    disabled={testingEvent}
-                                />
+                                <div className="flex gap-2">
+                                    <Input
+                                        id="meta-capi-test-ctwa"
+                                        value={testCtwaClid}
+                                        onChange={(event) => {
+                                            setTestCtwaClid(event.target.value);
+                                            resetTestOutcome();
+                                        }}
+                                        placeholder="Vacío = el clic real más reciente de tus conversaciones"
+                                        disabled={testingEvent}
+                                    />
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="shrink-0 gap-2"
+                                        onClick={() => setAdClickPickerOpen(true)}
+                                        disabled={testingEvent}
+                                    >
+                                        <MousePointerClick className="h-4 w-4" />
+                                        Consultar ctwa_clid
+                                    </Button>
+                                </div>
                                 <p className="text-xs text-muted-foreground">
                                     Meta rechaza los clics inventados. Si lo dejas vacío usamos el último que llegó a
                                     tus conversaciones desde un anuncio; si todavía no llegó ninguno, pega uno real.
@@ -486,6 +500,14 @@ export const MetaCapiTestPanel = () => {
                     ) : null}
                 </AccordionContent>
             </AccordionItem>
+            <AdClickPickerDialog
+                open={adClickPickerOpen}
+                onOpenChange={setAdClickPickerOpen}
+                onUseClick={(ctwaClid) => {
+                    setTestCtwaClid(ctwaClid);
+                    resetTestOutcome();
+                }}
+            />
         </Accordion>
     );
 };

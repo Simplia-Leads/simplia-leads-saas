@@ -242,27 +242,31 @@ export const FaqsForm = ({
     );
 };
 
+const RESTRICTIONS_PLACEHOLDER = [
+    'Una regla por línea. Ejemplos:',
+    '• No dar precios que no estén en el catálogo.',
+    '• No prometer descuentos, plazos ni resultados.',
+    '• No hablar de la competencia.',
+    '• No dar diagnósticos ni asesoría legal o médica.',
+].join('\n');
+
 export const RestrictionsForm = ({
     restrictions,
     saving,
     onSave,
 }: { restrictions: BotSettings['restrictions']; saving: boolean; onSave: SaveHandler }) => {
     const [general, setGeneral] = useState(restrictions.general);
-    const [lopdpText, setLopdpText] = useState(restrictions.lopdpText);
 
     return (
         <FormShell
             title="Restricciones"
-            description="Lo que tu asistente no puede decir ni inventar, y el aviso legal de protección de datos."
+            description="Lo que tu asistente nunca debe decir, prometer ni hacer en una conversación."
         >
             <form
                 className="space-y-4"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    void onSave('restrictions', {
-                        restrictions: general,
-                        lopdpText: lopdpText !== restrictions.lopdpText ? lopdpText : undefined,
-                    }).catch(() => undefined);
+                    void onSave('restrictions', { restrictions: general }).catch(() => undefined);
                 }}
             >
                 <div className="space-y-1">
@@ -271,23 +275,13 @@ export const RestrictionsForm = ({
                         id="bot-restrictions"
                         value={general}
                         onChange={(e) => setGeneral(e.target.value)}
-                        rows={5}
-                        placeholder="Ej.: no prometer resultados, no dar precios no aprobados, no hablar de la competencia."
+                        rows={6}
+                        placeholder={RESTRICTIONS_PLACEHOLDER}
                     />
-                </div>
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                        <Label htmlFor="bot-lopdp">Aviso de protección de datos</Label>
-                        {restrictions.lopdpStatus === 'pending_legal_review' && (
-                            <Badge variant="outline" className="border-amber-400 text-amber-700">Pendiente de revisión legal</Badge>
-                        )}
-                    </div>
-                    <Textarea
-                        id="bot-lopdp"
-                        value={lopdpText}
-                        onChange={(e) => setLopdpText(e.target.value)}
-                        rows={4}
-                    />
+                    <p className="text-xs text-muted-foreground">
+                        Escribe una regla por línea, corta y concreta: qué NO debe decir o hacer el asistente.
+                        El aviso de protección de datos no va aquí: el asistente lo envía solo, una vez, apenas el cliente comparte su primer dato.
+                    </p>
                 </div>
                 <SaveButton saving={saving} disabled={general.trim().length < 3} />
             </form>

@@ -32,7 +32,7 @@ Las plantillas se dividen en tres grupos:
 Fuente: `buildUniversalTemplates` (`onboarding-bre-api/index.ts:3054-3114`).
 
 ### PLANTILLA_LOPDP
-Aviso legal de protección de datos. Se envía **una sola vez** por conversación (embebido en `PLANTILLA_BIENVENIDA_CON_DATOS` si el usuario da un dato personal desde el primer mensaje; suelta si no). El texto varía por país (`legalText` configurado en el negocio); ejemplo Ecuador:
+Aviso legal de protección de datos. Se envía **una sola vez** por conversación, con el **primer dato** que el cliente comparte (embebido en `PLANTILLA_BIENVENIDA_CON_DATOS` si lo da desde el primer mensaje; suelto si no). El texto varía por país (el guardado del negocio, o el de su normativa, o el estándar de `_shared/lopd-notice.ts`); **el cliente ya no lo edita desde Ajustes**. Ejemplo Ecuador:
 
 ```
 ¡Recuerde [nombre]! Al registrar sus datos, está aceptando que sean tratados conforme

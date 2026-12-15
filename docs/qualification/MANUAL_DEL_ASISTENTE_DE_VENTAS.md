@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.9 |
-| **Fecha** | 2026-12-10 (1.9: ir directo a la rama de las preguntas filtro) |
+| **Versión** | 2.0 |
+| **Fecha** | 2026-12-15 (2.0: el aviso de protección de datos sale con el primer dato; 1.9: ir directo a la rama de las preguntas filtro) |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
 
@@ -74,10 +74,19 @@ Si el negocio pide un dato al inicio (normalmente nombre y apellido):
   preguntar lo que quiera. Si vuelve a saludar: «¡Hola de nuevo!» y el pedido. Nunca el
   mismo recordatorio robótico.
 
-**LOPD, una sola vez.** El texto sale de la `PLANTILLA_LOPDP` del prompt publicado.
-Si el negocio pide el nombre al inicio, va junto a «Mucho gusto, {nombre}»; si no,
-justo antes de la confirmación de la reserva. Queda marcada (`_lopd_notified`) y no
-se repite.
+**LOPD, una sola vez, con el primer dato.** El texto sale de la `PLANTILLA_LOPDP` del prompt
+publicado: el que el negocio ya tenía guardado (`bre.lopdp_config`), el de la normativa de su
+país o, si no hay ninguno, el estándar de `_shared/lopd-notice.ts`. **Ya no se edita en
+Ajustes** (Restricciones solo tiene «Restricciones generales»). Sale en la primera respuesta
+después de que el cliente comparte **cualquier dato** (nombre, incluso a medias, teléfono,
+correo o un campo de «Datos del lead»), no al final:
+- al inicio, junto a «Mucho gusto, {nombre}» o antes de pedir el apellido;
+- en la etapa de datos, delante de la pregunta del siguiente dato (`lopd: true` en `ask_field`);
+- si el cliente lo da todo junto, delante de los horarios (`lopdPending`, lo pega n8n).
+
+Queda marcada (`_lopd_notified`, `lopdNoticeDue`) y no se repite, ni en la confirmación.
+Límite conocido: con «Pedir datos antes de pasar al equipo», si los datos llegan completos en un
+solo mensaje la derivación no lleva el aviso (n8n no lo pega en `handoff`).
 
 ## 4. Preguntas filtro
 

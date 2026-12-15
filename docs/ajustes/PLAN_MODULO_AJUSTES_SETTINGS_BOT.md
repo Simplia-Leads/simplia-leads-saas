@@ -66,7 +66,7 @@ La arquitectura construida en `onboarding-bre` es exactamente la base que la Fas
 | Datos del lead (obligatorios) | `bre.lead_capture_fields` | `lead_fields_block`, `variables_block` |
 | Ubicaciones y horarios | `bre.locations` + `bre.location_references` | `locations_block` |
 | Agenda (slots, duración, capacidad) | `bre.agenda_configs` | `agenda_block` |
-| Restricciones | `bre.context_fields` (`general_restrictions`) + `bre.lopdp_config` | `business_context`, `lopdp_block` |
+| Restricciones | `bre.context_fields` (`general_restrictions`); `bre.lopdp_config` ya no se edita aquí (2026-12-15: se conserva y alimenta `PLANTILLA_LOPDP`) | `business_context`, `lopdp_block` |
 | Objetivo (READ-ONLY) | `bre.operational_objectives` | — (inmutable) |
 
 - **Gap detectado que este módulo cierra**: nada marca jamás `prompt_versions.status = 'published'` —

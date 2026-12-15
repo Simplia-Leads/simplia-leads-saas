@@ -1160,4 +1160,25 @@ for (const flow of FLOWS) {
         const sold = await conversation.send('Vender');
         assert.equal(sold.nodeKey, 'pregunta_13');
     });
+    // El aviso de protección de datos sale con el PRIMER dato que el cliente comparte (dueño, 2026-12-15), no al final:
+    // antes solo salía al dar el nombre al inicio o al completar todos los datos, y quien daba un teléfono sin nombre
+    // lo recibía recién al confirmar. Una sola vez por lead: la marca `_lopd_notified` es la misma de siempre.
+    test(`${flow}: PRODESEG, el aviso de protección de datos sale con el primer dato y no se repite`, async () => {
+        const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        const asked = await conversation.send('Seguro Vehicular');
+        assert.equal(asked.action, 'ask_field');
+        assert.notEqual(asked.lopd, true, 'sin ningún dato compartido todavía no hay aviso');
+        assert.doesNotMatch(asked.text, /protección de datos/i);
+        conversation.values.set('phone', '0991234567');
+        const first = await conversation.send('ese es mi número');
+        assert.equal(first.action, 'ask_field');
+        assert.equal(first.lopd, true, 'con el primer dato se avisa');
+        assert.match(first.text, /Al compartir sus datos, acepta que sean tratados/);
+        assert.equal(first.text.match(/protección de datos/gi).length, 1);
+        conversation.values.set('full_name', 'Ana Pérez');
+        const second = await conversation.send('me llamo Ana Pérez');
+        assert.notEqual(second.lopd, true, 'una sola vez por lead');
+        assert.doesNotMatch(second.text ?? '', /protección de datos/i);
+    });
 }

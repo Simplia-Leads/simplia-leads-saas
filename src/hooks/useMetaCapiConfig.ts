@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
+import type { AdClickListParams } from "@/domain/meta/adClickPicker";
 import type {
     MetaDatasetAssignmentKey,
     SaveMetaCapiConfigParams,
@@ -101,3 +102,17 @@ export const useMetaCapiConfig = (enabled: boolean) => {
         assigningDatasetKey: assignDatasetMutation.isPending ? assignDatasetMutation.variables : undefined,
     };
 };
+
+/**
+ * Los clics de anuncio (`ctwa_clid`) del selector de la prueba de Meta CAPI. Solo consulta con el
+ * diálogo abierto: leerlos recorre los mensajes del negocio. Se conserva la página anterior
+ * mientras llega la siguiente, para que la lista no parpadee al paginar o filtrar.
+ */
+export const useAdClickList = (params: AdClickListParams, enabled: boolean) =>
+    useQuery({
+        queryKey: ["meta-capi-ad-clicks", params.search, params.sinceDays, params.from, params.to, params.page],
+        enabled,
+        staleTime: 30 * 1000,
+        placeholderData: keepPreviousData,
+        queryFn: () => metaCapiClient.listAdClicks(params),
+    });

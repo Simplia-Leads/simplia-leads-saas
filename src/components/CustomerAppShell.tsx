@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bot, CircleHelp, Clock3, LayoutDashboard, LogOut, Megaphone, Plug, Settings, ShieldAlert, UserRoundX } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { Bot, CircleHelp, Clock3, LayoutDashboard, LogOut, Megaphone, Plug, Settings, UserRoundX } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,9 +27,7 @@ import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/Custo
 import { UsageAlertsBanner } from '@/features/billing/ui/UsageAlertsBanner';
 import { SchedulingModeBanner } from '@/features/integrations/ui/SchedulingModeBanner';
 import { AssistantIncidentBanner } from '@/features/followup/components/AssistantIncidentBanner';
-import { ActingForMemberSelect } from '@/components/ActingForMemberSelect';
-import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
-import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
+import { AdminViewBanner } from '@/components/AdminViewBanner';
 import { BrandMonogram, BrandWordmark } from '@/shared/ui/brand';
 import {
     getCustomerNavItems,
@@ -63,26 +61,18 @@ const NAV_ICONS: Record<CustomerNavItemId, typeof LayoutDashboard> = {
 
 export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
     const { pathname } = useLocation();
-    const navigate = useNavigate();
     const { role, user, signOut, accessState, isAdminViewingAs, internalRoles } = useAuth();
     // Un platform_admin viendo un negocio ("Ver dashboard") debe ver el sidebar
     // completo tal cual lo vería ese negocio, sin importar que platform_admin no
     // sea company_owner/company_admin.
     const canManage = canManageOrganization(role) || isAdminViewingAs;
     const trialActive = accessState?.status === 'trial_active';
-    const viewedOrganizationName = getAdminViewTarget()?.organizationName ?? 'este negocio';
     const pageTitle = PAGE_TITLES[pathname] ?? 'SimpliaLeads';
     const canPurgeContacts = isAdminViewingAs && (
         hasInternalCapability(internalRoles, 'manage_operations')
         || hasInternalCapability(internalRoles, 'manage_clients')
     );
 
-    const handleExitAdminView = () => {
-        setAdminViewTarget(null);
-        setChatwootAccountId(null);
-        setChatwootBaseUrl(null);
-        navigate('/admin');
-    };
     const navItems = getCustomerNavItems(canManage).map((item) => ({
         ...item,
         icon: NAV_ICONS[item.id],
@@ -175,19 +165,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                     <div className="h-5 w-px bg-border" />
                     <h1 className="truncate text-base font-bold text-[#071D4F]">{pageTitle}</h1>
                 </header>
-                {isAdminViewingAs && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6">
-                        <span className="flex items-center gap-2 font-medium">
-                            <ShieldAlert className="h-4 w-4 shrink-0" />
-                            Viendo la app de <strong>{viewedOrganizationName}</strong> como administrador de Simplia
-                        </span>
-                        {/* Lo que Simplia haga sobre un lead cuenta para un miembro del negocio (2026-12-01). */}
-                        <ActingForMemberSelect />
-                        <Button size="sm" variant="outline" onClick={handleExitAdminView}>
-                            Volver al portal
-                        </Button>
-                    </div>
-                )}
+                <AdminViewBanner />
                 {trialActive && accessState?.trialEndsAt && (
                     <div className="flex flex-col gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                         <p className="flex items-center gap-2">

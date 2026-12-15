@@ -98,9 +98,14 @@ export const QualifyingFlowOverview = ({
                 <Card className="shadow-card">
                     <CardContent className="space-y-3 p-5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="font-semibold text-[#071D4F]">Tus preguntas</p>
-                            <Button type="button" variant="ghost" size="sm" className="min-h-10" onClick={() => setMapOpen(true)} aria-haspopup="dialog"><Maximize2 className="mr-1 h-4 w-4" />Ver mapa</Button>
+                            <p className="font-semibold text-[#071D4F]">Mapa de tus preguntas</p>
+                            <Button type="button" variant="outline" size="sm" className="min-h-10" onClick={() => setMapOpen(true)} aria-haspopup="dialog"><Maximize2 className="mr-1 h-4 w-4" />Ampliar mapa</Button>
                         </div>
+                        {/* El diagrama ya acota su altura (440-650 px) y hace zoom y scroll por dentro: nunca empuja el layout de la ventana. */}
+                        <div data-testid="qualifying-map-inline">
+                            <QualifyingMapDiagram questions={tree.questions} numbering={numbering} />
+                        </div>
+                        <p className="pt-1 font-semibold text-[#071D4F]">Tus preguntas</p>
                         {ordered.map((question) => {
                             const own = exits.filter((exit) => exit.questionKey === question.nodeKey);
                             const reachable = numbering[question.nodeKey]?.reachable !== false;

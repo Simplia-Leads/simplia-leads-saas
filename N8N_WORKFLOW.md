@@ -752,7 +752,7 @@ Pruebas: `emojiAndCachePolicy`, `conversationIdentityLabels`, `agendaSlots`, `qu
 
 ## §61 — Comportamiento de datos y cancelación
 
-**Motor:** `explain_question` (nunca «Otro»), derivación reversible, nombre por partes (`full_name_partial`), `validateLeadValue` con `normalizePhone(value, country)`. Un dato opcional inválido se pide una vez y se salta. Banderas: `lopd`, `transition`, `lopdPending`, `notice`, `objective`, `product`, `handoffReason`.
+**Motor:** `explain_question` (nunca «Otro»), derivación reversible, nombre por partes (`full_name_partial`), `validateLeadValue` con `normalizePhone(value, country)`. Un dato opcional inválido se pide una vez y se salta. Banderas: `lopd`, `transition`, `lopdPending`, `notice`, `objective`, `product`, `handoffReason`. **`lopd: true` sale con el primer dato del lead** (2026-12-15, `_shared/lopd-notice.ts`): en `ask_field` de la etapa de datos, en la captura temprana de cualquier dato y antes de pedir el apellido; n8n no cambió, porque `QUALIFICATION_DIRECT_REPLY` ya la pega. Si todo llega junto, la pega `BOT_PARSE_RESPONSE` con `lopdPending`. En `action: handoff` (derivación tras «Pedir datos antes de pasar al equipo») no se pega: pendiente.
 
 **n8n:**
 

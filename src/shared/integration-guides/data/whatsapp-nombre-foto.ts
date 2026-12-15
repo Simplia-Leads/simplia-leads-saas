@@ -75,6 +75,10 @@ const guide: IntegrationGuide = {
         {
             "q": "¿Conectar WhatsApp en Integraciones crea una app de Meta?",
             "a": "No. Conectar WhatsApp pone tu número a conversar y no crea ninguna app ni ningún conjunto de datos."
+        },
+        {
+            "q": "Mi número es nuevo y aparece como «unknown», ¿qué hago?",
+            "a": "Es normal: un número **nuevo** en tu portafolio de Meta Business (que nunca estuvo ahí antes) aparece con el nombre «unknown» hasta que le pones nombre y foto siguiendo los pasos de esta guía. Si el número **ya existía** en tu portafolio, conserva el nombre que ya tenía."
         }
     ],
     "faqArt": null,

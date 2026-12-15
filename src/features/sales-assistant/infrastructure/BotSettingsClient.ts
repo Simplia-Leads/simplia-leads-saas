@@ -45,7 +45,7 @@ export type BotSettingsModulePayload =
     | { module: 'internal_data'; payload: { data: InternalBusinessData } }
     | { module: 'behavior'; payload: { tone: string; emojiMode: string } }
     | { module: 'faqs'; payload: { faqs: string } }
-    | { module: 'restrictions'; payload: { restrictions: string; lopdpText?: string } }
+    | { module: 'restrictions'; payload: { restrictions: string } }
     | { module: 'filters'; payload: { filters: BotFilterRule[] } }
     | { module: 'catalog'; payload: { items: CatalogItem[] } }
     | { module: 'qualifying'; payload: { qualifying: QualifyingTree } }

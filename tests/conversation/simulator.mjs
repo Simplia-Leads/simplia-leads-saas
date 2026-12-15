@@ -19,6 +19,7 @@ const visitor = shared('visitor-message');
 const { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches } = shared('lead-field-conditions');
 const grouping = shared('lead-field-grouping');
 const contact = shared('contact-offer');
+const lopd = shared('lopd-notice');
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
@@ -118,8 +119,14 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
     // Lo que presentLeadStep del runtime devuelve al cliente: con «Ofrecer contacto con un asesor sin
     // agendar» al pedir los datos, la oferta va una sola vez por solicitud.
     let contactOffered = false;
+    // Aviso de protección de datos: una vez por lead, con el primer dato compartido (`lopdNoticeDue` del runtime).
+    let lopdNotified = false;
     const presentData = () => {
         const step = dataStep();
+        if (step.fields.length && lopd.lopdNoticeDue({ alreadyNotified: lopdNotified, fieldKeys: [...values.keys()] })) {
+            lopdNotified = true;
+            step.lopd = true;
+        }
         // «Pedir datos antes de pasar al equipo»: con los datos completos, deriva en vez de ofrecer horarios.
         if (request.state?.handoffAfterData === true) {
             if (step.fields.length) return { ...step, handoffAfterData: true };

@@ -13,6 +13,16 @@ import {
 } from "../_shared/meta-capi-transport.ts";
 import { metaCapiErrorDetail } from "../_shared/meta-capi-errors.ts";
 import {
+    AD_CLICK_PAGE_SIZE,
+    collapseToFirstClicks,
+    daysSinceClick,
+    filterByClickWindow,
+    matchesAdClickSearch,
+    parseAdClickListQuery,
+    resolveAdClickLeadView,
+    type AdClickReferralRow,
+} from "../_shared/meta-ad-click-list.ts";
+import {
     DEFAULT_META_GRAPH_VERSION,
     describeMetaGraphVersionProblem,
     normalizeMetaGraphVersion,
@@ -514,6 +524,146 @@ const readLatestAdClick = async (supabase: SupabaseClient, organizationId: strin
     };
 };
 
+// ---------------------------------------------------------------------------------------------
+// Selector de clics de anuncio (`list_ad_clicks`). El clic NO se guarda aparte: su momento es el
+// del PRIMER mensaje de la conversacion con referral `ctwa_clid` (cuando la persona entro). Se
+// recorren los mensajes con ese dato (indice parcial `messages_v2_ad_click_idx`) y se colapsa a
+// una fila por conversacion. Nunca se registra en logs un ctwa_clid ni un telefono.
+// ---------------------------------------------------------------------------------------------
+const AD_CLICK_SCAN_PAGE = 1000;
+const AD_CLICK_SCAN_MAX_PAGES = 15;
+const AD_CLICK_JOIN_CHUNK = 250;
+const AD_CLICK_JOIN_MAX = 3000;
+
+const chunkList = <T>(items: T[], size: number) => {
+    const chunks: T[][] = [];
+    for (let index = 0; index < items.length; index += size) chunks.push(items.slice(index, index + size));
+    return chunks;
+};
+
+const readAdClickReferrals = async (supabase: SupabaseClient, organizationId: string) => {
+    const rows: AdClickReferralRow[] = [];
+    let truncated = false;
+    for (let page = 0; page < AD_CLICK_SCAN_MAX_PAGES; page += 1) {
+        const { data, error } = await supabase
+            .schema("cw")
+            .from("messages_v2")
+            .select("chatwoot_conversation_id,created_at_chatwoot,ctwa_clid:content_attributes->referral->>ctwa_clid")
+            .eq("organization_id", organizationId)
+            .not("content_attributes->referral->>ctwa_clid", "is", null)
+            .order("created_at_chatwoot", { ascending: false })
+            .order("chatwoot_message_id", { ascending: false })
+            .range(page * AD_CLICK_SCAN_PAGE, (page + 1) * AD_CLICK_SCAN_PAGE - 1);
+        if (error) throw error;
+        const batch = (data ?? []) as unknown as UnknownRecord[];
+        for (const row of batch) {
+            rows.push({
+                conversationId: cleanText(row.chatwoot_conversation_id),
+                ctwaClid: cleanText(row.ctwa_clid),
+                clickedAt: cleanText(row.created_at_chatwoot),
+            });
+        }
+        if (batch.length < AD_CLICK_SCAN_PAGE) return { rows, truncated };
+        if (page === AD_CLICK_SCAN_MAX_PAGES - 1) truncated = true;
+    }
+    return { rows, truncated };
+};
+
+// Nombre, telefono y canal de cada conversacion: del contacto de Chatwoot primero (es lo que
+// muestra la app) y, si no, de los datos que el asistente capturo.
+const readAdClickConversations = async (supabase: SupabaseClient, organizationId: string, conversationIds: string[]) => {
+    const byConversation = new Map<string, { name: string; phone: string; isWhatsapp: boolean }>();
+    const conversations: UnknownRecord[] = [];
+    for (const chunk of chunkList(conversationIds.map(Number).filter(Number.isFinite), AD_CLICK_JOIN_CHUNK)) {
+        const { data, error } = await supabase
+            .schema("cw")
+            .from("conversations_current_v2")
+            .select("chatwoot_conversation_id,chatwoot_contact_id,nombre_completo,celular,channel_type,canal")
+            .eq("organization_id", organizationId)
+            .in("chatwoot_conversation_id", chunk);
+        if (error) throw error;
+        conversations.push(...((data ?? []) as unknown as UnknownRecord[]));
+    }
+
+    const contactIds = [...new Set(conversations.map((row) => Number(row.chatwoot_contact_id)).filter((id) => Number.isFinite(id) && id > 0))];
+    const contacts = new Map<number, UnknownRecord>();
+    for (const chunk of chunkList(contactIds, AD_CLICK_JOIN_CHUNK)) {
+        const { data, error } = await supabase
+            .schema("cw")
+            .from("contacts_current_v2")
+            .select("chatwoot_contact_id,name,phone_number")
+            .eq("organization_id", organizationId)
+            .in("chatwoot_contact_id", chunk);
+        if (error) throw error;
+        for (const contact of (data ?? []) as unknown as UnknownRecord[]) contacts.set(Number(contact.chatwoot_contact_id), contact);
+    }
+
+    for (const row of conversations) {
+        const contact = contacts.get(Number(row.chatwoot_contact_id)) ?? {};
+        const channel = `${cleanText(row.channel_type)} ${cleanText(row.canal)}`.trim();
+        byConversation.set(cleanText(row.chatwoot_conversation_id), {
+            name: cleanText(contact.name) || cleanText(row.nombre_completo),
+            phone: cleanText(contact.phone_number) || cleanText(row.celular),
+            // Solo se descarta lo que se SABE que no es WhatsApp: un canal sin dato no oculta un clic real.
+            isWhatsapp: !channel || /whatsapp/i.test(channel),
+        });
+    }
+    return byConversation;
+};
+
+// Donde vive cada lead en Conversaciones: las mismas funciones que pintan «Leads por atender» e
+// «Historial de leads», para que el enlace caiga en la pestana que de verdad lo muestra.
+const readLeadViewSets = async (supabase: SupabaseClient, organizationId: string) => {
+    const attendIds = new Set<string>();
+    const historyIds = new Set<string>();
+    const [attend, history] = await Promise.all([
+        supabase.rpc("leads_to_attend", { p_organization_id: organizationId, p_days: 30, p_limit: 5000 }),
+        supabase.rpc("lead_history", { p_organization_id: organizationId, p_limit: 20000 }),
+    ]);
+    if (attend.error) console.error("No se pudo leer Leads por atender para el selector de clics:", attend.error.message);
+    if (history.error) console.error("No se pudo leer el Historial de leads para el selector de clics:", history.error.message);
+    for (const row of attend.data ?? []) attendIds.add(cleanText(row.conversation_id));
+    for (const row of history.data ?? []) historyIds.add(cleanText(row.conversation_id));
+    return { attendIds, historyIds };
+};
+
+const listAdClicks = async (supabase: SupabaseClient, organizationId: string, body: UnknownRecord) => {
+    const query = parseAdClickListQuery(body);
+    const nowMs = Date.now();
+    const { rows, truncated } = await readAdClickReferrals(supabase, organizationId);
+    const inWindow = filterByClickWindow(collapseToFirstClicks(rows), query, nowMs);
+
+    // Los datos de cada conversacion se leen una vez (acotado) y de ahi salen busqueda, canal y pagina.
+    const candidates = inWindow.slice(0, AD_CLICK_JOIN_MAX);
+    const details = await readAdClickConversations(supabase, organizationId, candidates.map((row) => row.conversationId));
+    const matches = candidates.filter((row) => {
+        const detail = details.get(row.conversationId);
+        return Boolean(detail?.isWhatsapp) && matchesAdClickSearch(query.search, detail?.name ?? "", detail?.phone ?? "");
+    });
+
+    const page = matches.slice(query.offset, query.offset + Math.min(query.limit, AD_CLICK_PAGE_SIZE));
+    const { attendIds, historyIds } = page.length
+        ? await readLeadViewSets(supabase, organizationId)
+        : { attendIds: new Set<string>(), historyIds: new Set<string>() };
+
+    return {
+        total: matches.length,
+        truncated: truncated || inWindow.length > AD_CLICK_JOIN_MAX,
+        items: page.map((row) => {
+            const detail = details.get(row.conversationId);
+            return {
+                conversationId: row.conversationId,
+                name: detail?.name ?? "",
+                phone: detail?.phone ?? "",
+                ctwaClid: row.ctwaClid,
+                clickedAt: row.clickedAt,
+                daysAgo: daysSinceClick(row.clickedAt, nowMs),
+                view: resolveAdClickLeadView(row.conversationId, attendIds, historyIds),
+            };
+        }),
+    };
+};
+
 const buildCapiPayload = async (
     supabase: SupabaseClient,
     organizationId: string,
@@ -829,6 +979,15 @@ serve(async (req) => {
                     connected: Boolean(credential.accessToken),
                 },
             });
+        }
+
+        // Selector de la prueba «WhatsApp con anuncio»: los clics (ctwa_clid) de las conversaciones del
+        // negocio, del mas reciente al mas antiguo. Solo lectura: no pasa por el candado de prueba.
+        if (action === "list_ad_clicks") {
+            if (!canConfigureMetaCapi(authProfile.role)) {
+                return jsonResponse({ ok: false, error: "No tienes permisos para consultar los clics de anuncio." }, { status: 403 });
+            }
+            return jsonResponse({ ok: true, ...(await listAdClicks(supabase, organizationId, body)) });
         }
 
         // La credencial de Meta es UNA sola para las dos integraciones. Se comprueba con Meta antes
