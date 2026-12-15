@@ -6,6 +6,8 @@ import {
     assignDatasetToAdAccount,
     discoverMessagingAssets,
     ensureChannelDataset,
+    listAdAccountDatasets,
+    mergeDatasetAssignments,
     sendPayloadToMeta,
     verifyDatasetAssignment,
 } from "../_shared/meta-capi-transport.ts";
@@ -798,7 +800,10 @@ serve(async (req) => {
         //  - send_event, cuyo corte en prueba es responsabilidad del
         //    TRIAL_PERSIST_GATE de n8n y del frontend; duplicarlo aquí rompería
         //    a un negocio que pasa de prueba a pagado a mitad de conversación.
-        if (action === "save_config" || action === "test_event" || action === "save_credential") {
+        if (
+            action === "save_config" || action === "test_event" || action === "save_credential"
+            || action === "assign_dataset_to_ad_account"
+        ) {
             // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
             if (!authProfile.isPlatformAdmin && await isTrialOrganization(supabase, organizationId)) {
                 return jsonResponse(
@@ -941,16 +946,83 @@ serve(async (req) => {
                 { key: "principal", datasetId: cleanText(config?.dataset_id) },
                 { key: "whatsapp", datasetId: cleanText(config?.messaging_dataset_id) },
             ].filter((entry) => Boolean(entry.datasetId));
-            const results = await Promise.all(targets.map(async (entry) => ({
-                ...entry,
-                ...await verifyDatasetAssignment({
+            // Dos lecturas independientes a Meta: ¿esta asignado? (`shared_accounts`) y la lista de
+            // todos los conjuntos que la cuenta publicitaria ya tiene (`adspixels`). La lista es lo
+            // que se le ensena al negocio, para que vea que hay dentro de su cuenta.
+            const [checks, listed] = await Promise.all([
+                Promise.all(targets.map((entry) => verifyDatasetAssignment({
                     graphVersion: credential.graphVersion,
                     accessToken: credential.accessToken,
                     datasetId: entry.datasetId,
                     adAccountId,
+                }))),
+                listAdAccountDatasets({
+                    graphVersion: credential.graphVersion,
+                    accessToken: credential.accessToken,
+                    adAccountId,
                 }),
-            })));
-            return jsonResponse({ ok: true, adAccountId, assignments: results });
+            ]);
+            return jsonResponse({
+                ok: true,
+                adAccountId,
+                assignments: mergeDatasetAssignments({ targets, checks, listed, adAccountId }),
+                datasets: listed.datasets,
+                datasetsChecked: listed.checked,
+                datasetsError: listed.error,
+            });
+        }
+
+        // Asocia UN conjunto a la cuenta publicitaria con un clic. Solo acepta las dos llaves que
+        // nosotros conocemos (nunca un id escrito por el navegador), y deja el resultado en el cache
+        // `dataset_assignment` para que `save_config` no lo repita.
+        if (action === "assign_dataset_to_ad_account") {
+            if (!canConfigureMetaCapi(authProfile.role)) {
+                return jsonResponse({ ok: false, error: "No tienes permisos para configurar Meta." }, { status: 403 });
+            }
+            const key = cleanText(body.key);
+            if (key !== "principal" && key !== "whatsapp") {
+                return jsonResponse({ ok: false, error: "Conjunto desconocido." }, { status: 400 });
+            }
+            const config = await readMetaCapiConfig(supabase, organizationId);
+            const credential = await readSharedMetaCredential(supabase, organizationId);
+            const adAccountId = await readAdAccountId(supabase, organizationId);
+            if (!credential.accessToken) {
+                return jsonResponse({ ok: false, error: "Primero guarda tu token de acceso en «Tu conexión con Meta»." }, { status: 400 });
+            }
+            if (!adAccountId) {
+                return jsonResponse({ ok: false, error: "Primero guarda tu ID de cuenta publicitaria en Meta Ads Insights." }, { status: 400 });
+            }
+            const datasetId = key === "principal"
+                ? cleanText(config?.dataset_id)
+                : cleanText(config?.messaging_dataset_id);
+            if (!datasetId) {
+                return jsonResponse({ ok: false, error: "Ese conjunto todavía no está configurado." }, { status: 400 });
+            }
+
+            const result = await assignDatasetToAdAccount({
+                graphVersion: credential.graphVersion,
+                accessToken: credential.accessToken,
+                datasetId,
+                adAccountId,
+            });
+            const cache: UnknownRecord = asObject(config?.dataset_assignment);
+            cache[datasetId] = {
+                assigned: result.assigned,
+                ad_account_id: adAccountId,
+                at: new Date().toISOString(),
+                error: result.error,
+            };
+            await supabase.schema("cw").from("meta_capi_configs")
+                .update({ dataset_assignment: cache, updated_at: new Date().toISOString() })
+                .eq("organization_id", organizationId);
+            return jsonResponse({
+                ok: !result.error,
+                key,
+                datasetId,
+                assigned: result.assigned,
+                already: result.already,
+                error: result.error,
+            }, { status: result.error ? 400 : 200 });
         }
 
         if (action === "revoke_token") {

@@ -2,7 +2,7 @@
 
 > Manual del módulo. Decisión de producto: `docs/business/SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md`.
 > Última actualización: 2026-12-14 (credencial única, Graph v25.0, permisos 1/3/6, panel de prueba separado).
-> Versión simple para el cliente: `docs/onboarding-cliente/guias-simples-integraciones/GUIA_META_ADS.html`, `GUIA_META_CAPI.html`, `GUIA_META_ADS_MANAGER.html` y `GUIA_META_WHATSAPP_ANUNCIO.html`.
+> Versión simple para el cliente (guías separadas, §10): `GUIA_META_ADS.html`, `GUIA_META_CREAR_APP.html`, `GUIA_META_CAPI.html`, `GUIA_META_ASOCIAR_DATASET.html`, `GUIA_META_WHATSAPP_ANUNCIO.html`, `GUIA_META_ADS_MANAGER.html` y `GUIA_WHATSAPP_NOMBRE_FOTO.html`, todas en `docs/onboarding-cliente/guias-simples-integraciones/`.
 
 **No confundir con los canales de Meta.** Facebook e Instagram como canales de *conversación* se conectan en `/integraciones` → pestaña **Canales** y se documentan en `CANALES_DE_CHATWOOT.md`. Este documento trata la **publicidad**: el rendimiento de las campañas y los eventos de conversión.
 
@@ -214,6 +214,8 @@ Otras reglas del panel:
 
 - Selector **Cita agendada / Venta exitosa** (con monto en USD para la venta), que antes no existía: solo se podía probar la cita.
 - El **código de evento de prueba se pide aquí**, uno por destino, y es el del conjunto que recibe la prueba. No se guarda.
+- **«WhatsApp con anuncio» lleva un aviso:** Meta solo acepta un clic de anuncio (`ctwa_clid`) de hace **menos de 7 días**; si la prueba falla, lo más probable es que el clic sea más viejo, inventado o de otro número. El aviso está en la descripción del escenario y bajo el campo del clic.
+- **El teléfono se normaliza en el servidor** (`normalizePhone`, `_shared/meta-capi-payload.ts`): se queda solo con los dígitos, así que `+593 98 026 7511`, `+49 151 2345678` o `(593) 98-026-7511` valen igual, y el prefijo de marcación `00` (`00593…`, `0049…`) se descarta. El local `098…` de Ecuador recibe el 593. Ningún cliente (pantalla, n8n, importación) tiene que limpiarlo. Prueba: `tests/features/metaAdAccountDatasets.test.mjs`.
 - Valores por defecto: **fecha = hoy** y **hora = la hora actual** en Guayaquil. Antes la hora era un `15:00:00` fijo.
 - **«Ver parámetros» solo con `isAdminViewingAs`** (`useAuth()`): el volcado del payload es para Simplia. El negocio ve solo «Enviar prueba» y la respuesta de Meta, con su texto literal (§2 quinquies).
 - Cada pulsación usa un `event_id` nuevo, para que repetir la prueba no reutilice el identificador del ensayo anterior. Los eventos comerciales reales conservan su ID determinista, para que el dashboard y el barrido dedupliquen.
@@ -233,7 +235,7 @@ Dónde buscar la prueba en Meta: el escenario principal sale con `action_source:
 
 | Qué | Dónde |
 |---|---|
-| Pestaña y tarjetas | `src/features/integrations/ui/MetaIntegrationsTab.tsx`, `MetaCredentialCard.tsx`, `MetaAdsConfigCard.tsx`, `MetaCapiConfigCard.tsx`, `meta/MetaCapiDestinationsSection.tsx`, `meta/MetaCapiTestPanel.tsx` |
+| Pestaña y tarjetas | `src/features/integrations/ui/MetaIntegrationsTab.tsx`, `MetaCredentialCard.tsx`, `MetaAdsConfigCard.tsx`, `MetaCapiConfigCard.tsx`, `meta/MetaCapiDestinationsSection.tsx`, `meta/MetaCapiAdAccountDatasets.tsx`, `meta/MetaCapiTestPanel.tsx` |
 | Pestañas de la página | `src/features/integrations/model/integrationsTabs.ts` (+ `tests/features/integrationsTabs.test.mjs`) |
 | Tipos y validación puros | `src/domain/meta/metaAdsConfig.ts`, `src/domain/meta/metaCapiConfig.ts`, `src/domain/meta/metaEventSourceUrl.ts`, `src/domain/meta/metaGraphVersion.ts`, `src/domain/meta/metaPermissions.ts` |
 | Ayuda de permisos | `src/components/meta/MetaPermissionsInfo.tsx` |
@@ -243,7 +245,7 @@ Dónde buscar la prueba en Meta: el escenario principal sale con `action_source:
 | Informe (solo lectura) | `src/features/meta-ads/components/MetaCampaignInsightsTable.tsx` |
 | Ayuda del campo de WhatsApp | `src/components/meta/MetaWhatsAppAttributionInfo.tsx` (idéntico en los 4 repos del CRM) |
 | Backend | `supabase/functions/meta-campaign-insights/`, `meta-capi/`, `meta-capi-bot/`, `meta-capi-sweeper/`, `organization-integrations-api/`, `_shared/meta-event-source-url.ts`, `_shared/meta-capi-payload.ts`, `_shared/meta-capi-transport.ts`, `_shared/meta-capi-errors.ts`, `_shared/meta-credential.ts`, `_shared/meta-graph-version.ts`, `_shared/meta-token-check.ts`, `_shared/plan-tier.ts`, `_shared/meta-secrets.ts` |
-| Pruebas | `tests/features/metaCapiPayload.test.mjs`, `metaGraphVersionParity.test.mjs`, `metaTokenScopes.test.mjs` (`npm run test:features`) |
+| Pruebas | `tests/features/metaCapiPayload.test.mjs`, `metaGraphVersionParity.test.mjs`, `metaTokenScopes.test.mjs`, `metaAdAccountDatasets.test.mjs` (`npm run test:features`) |
 | Guías del negocio | `GUIA_META_ADS.html` (crear la app y el token), `GUIA_META_CAPI.html` (el conjunto principal), `GUIA_META_ADS_MANAGER.html` (leer los resultados), `GUIA_META_WHATSAPP_ANUNCIO.html` (atribución de WhatsApp) |
 | Material de origen (v9) | [`fuentes_meta_v9/`](fuentes_meta_v9/README.md) — los manuales del dueño y los subtítulos de las 5 videoguías. **Es la fuente, no el runbook**: si contradicen esto, manda esto |
 | Gate de n8n | `scripts/n8n_add_meta_capi_gate.mjs`, reglas en `scripts/verify-n8n.mjs` |
@@ -282,11 +284,15 @@ Por eso el panel pide **un solo dato opcional, la cuenta de WhatsApp**, y el ser
 | `messaging_dataset_id` | el conjunto resuelto; vacío = todo sale al conjunto web, como antes |
 | `page_id` | campo heredado que permanece guardado, pero no interviene en el envío actual de Instagram o Messenger; se retiró del formulario del negocio para no pedir un dato sin efecto |
 
-### Asociación con la cuenta publicitaria (`verify_dataset_assignment`)
+### Asociación con la cuenta publicitaria («Conjuntos en tu cuenta publicitaria»)
 
-Un conjunto puede recibir eventos y aun así no servirle a Meta para optimizar, si no está **conectado a la cuenta publicitaria**. La acción `verify_dataset_assignment` de `meta-capi` lee de Meta los `shared_accounts` reales de cada conjunto, en vez de confiar en el caché `dataset_assignment`. Por destino, el panel dice «asociada», «sin asociación» o «no se pudo verificar» (`describeAssignment()` prefiere el resultado fresco sobre el caché).
+Un conjunto puede recibir eventos y aun así no servirle a Meta para optimizar, si no está **conectado a la cuenta publicitaria**. Desde 2026-12-14 hay una **sección propia dentro de Meta Conversions API** (`meta/MetaCapiAdAccountDatasets.tsx`, antes un botón «Verificar en Meta» que no se entendía) con tres cosas:
 
-Cuando no está asociado, el panel da la ruta manual exacta: **Configuración del negocio → Orígenes de datos → Conjuntos de datos → tu conjunto → Activos conectados → Conectar activos** (`MANUAL_ASSIGNMENT_PATH`).
+1. **Comprobar** (`verify_dataset_assignment`): lee de Meta `GET /act_{id}/adspixels` (**todos los conjuntos de la cuenta publicitaria** conectada en Meta Ads Insights, solo informativo) y los `shared_accounts` de cada uno de los dos conjuntos de Simplia Leads. `mergeDatasetAssignments` (`_shared/meta-capi-transport.ts`) da por asociado un conjunto si **cualquiera** de las dos lecturas lo ve, y si Meta no contestó dice «no se pudo verificar» con el motivo, nunca «sin asociar» por un fallo nuestro. La lista marca cuál es «De Simplia Leads» y cuál es un «Event Data de WhatsApp» (el nombre del conjunto de WhatsApp en Meta termina en «Event Data»).
+2. **Asociar con un clic** (`assign_dataset_to_ad_account`, llaves `principal` o `whatsapp`, nunca un id escrito por el navegador): llama a `assignDatasetToAdAccount`, guarda el resultado en el caché `dataset_assignment` y vuelve a consultar. Entra al gate de plan (en prueba, 403 salvo Simplia).
+3. **Si Meta no lo permite** (falta `business_management`/`ads_management` o el usuario del sistema no tiene el conjunto asignado), la pantalla muestra el error literal de Meta y el botón a la guía con el video `meta-asociar-dataset`.
+
+La ruta manual en Meta sigue siendo: **Configuración del negocio → Orígenes de datos → Conjuntos de datos y píxeles → tu conjunto → Conectar activos → tu cuenta publicitaria**, y después **Usuarios del sistema → Asignar activos → Conjuntos de datos con control total** (es lo que enseña la guía `meta-asociar-dataset`).
 
 **Mirar no crea nada:** `ensureChannelDataset` sigue disparándose solo al guardar un WABA, nunca al abrir una guía ni al verificar.
 
@@ -318,3 +324,20 @@ La ayuda del campo (el botón ⓘ) vive en `src/components/meta/MetaWhatsAppAttr
 ---
 
 **Cualquier llamada nueva a estas funciones debe resolver `accountId` con `requireChatwootAccountId()`** (`src/lib/chatwootRuntimeConfig.ts`), nunca `getChatwootAccountId() ?? undefined`: ese patrón dejó pasar un `null` como `account_id = 0` y corrompió la configuración de un negocio real. Ver el gotcha en `CLAUDE.md`.
+
+## 10. Guías separadas: qué botón abre cuál (2026-12-14)
+
+Decisión del dueño: una guía por tarea, no una sola larga por tarjeta. Son 15 guías en la app (`INTEGRATION_GUIDE_IDS`).
+
+| Dónde | Botón | Guía |
+|---|---|---|
+| Meta Ads Insights | «Ver guía paso a paso para creación» | `meta-ads` (token y permisos; sin el video de crear la app) |
+| Meta Ads Insights, sección «¿Meta no te deja agregar un usuario del sistema?» | «Ver guía: crear la app en Meta» | `meta-crear-app` (Loom de crear la app) |
+| Meta Conversions API | «Ver guía paso a paso: crear el conjunto de datos» | `meta-capi` (**reemplazada por completo** por el Loom de crear el conjunto para WhatsApp sin anuncio y el resto de redes; su versión anterior queda en git) |
+| Meta Conversions API, «Conjuntos en tu cuenta publicitaria» | «Guía: asignar el conjunto a la cuenta publicitaria» | `meta-asociar-dataset` (Loom de asociar) |
+| Meta Conversions API, destino WhatsApp con anuncio | «Atribución de WhatsApp» | `meta-whatsapp-anuncio` |
+| Meta Conversions API, **al final** | «Ver guía: medir en Ads Manager» | `meta-ads-manager` («cuando ya tengas conectado CAPI y quieras saber cómo se atribuyen los eventos a tus campañas») |
+| Canales → WhatsApp | «Ver guía paso a paso» y «Ver guía para cambiar el nombre y la foto del WhatsApp» | `whatsapp` (como antes, sin Loom) y `whatsapp-nombre-foto` (`extraGuidesForChannel`) |
+| Tu conexión con Meta | «Guía de Meta Ads Insights» y «Guía de Meta Conversions API» | `meta-ads`, `meta-capi` |
+
+**«Tu conexión con Meta» explica el orden antes de pedir el token** (acordeón, abierto mientras no hay token): primero el WhatsApp conectado en Canales, la cuenta publicitaria creada y los dos conjuntos de datos; después, seguir las guías para crear, y solo al final generar **un** token con los **6 permisos** (`ads_management`, `ads_read`, `business_management`, `whatsapp_business_management`, `whatsapp_business_manage_events`, `whatsapp_business_messaging`), en texto, sin video. Ningún otro: ni `read_insights`, ni `manage_app_solution`, ni el de «Reading sites». El validador del servidor sigue aceptando los paquetes 1/3/6 (§2 quater); la guía manda marcar los 6 para no regenerar el token.

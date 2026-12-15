@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaCapiConfig } from "@/hooks/useMetaCapiConfig";
+import { MetaCapiAdAccountDatasets } from "./meta/MetaCapiAdAccountDatasets";
 import { MetaCapiDestinationsSection } from "./meta/MetaCapiDestinationsSection";
 import { MetaCapiTestPanel } from "./meta/MetaCapiTestPanel";
 import {
@@ -163,7 +164,11 @@ export const MetaCapiConfigCard = () => {
                             Avisa a Meta cada vez que un lead agenda una cita o cierra una venta, para que tus campañas
                             aprendan a buscar clientes parecidos. Los datos del contacto viajan cifrados.
                         </CardDescription>
-                        <IntegrationGuideButton guideId="meta-capi" className="mt-2 self-start" />
+                        <IntegrationGuideButton
+                            guideId="meta-capi"
+                            label="Ver guía paso a paso: crear el conjunto de datos"
+                            className="mt-2 self-start"
+                        />
                     </div>
                     <Badge variant={effectiveConfig.configured ? "default" : "outline"}>
                         {effectiveConfig.configured ? "Configurado" : "Sin configurar"}
@@ -289,7 +294,25 @@ export const MetaCapiConfigCard = () => {
                     </div>
                 </form>
 
+                <MetaCapiAdAccountDatasets config={effectiveConfig} disabled={configLoading || savingConfig} />
+
                 <MetaCapiTestPanel />
+
+                {/* Al final a propósito (dueño, 2026-12-14): solo sirve cuando CAPI ya funciona. */}
+                <section className="rounded-lg border p-3">
+                    <p className="text-sm font-medium">Medir en Ads Manager</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Cuando ya tengas conectado Meta Conversions API y quieras conocer cómo se van a atribuir estos
+                        eventos a tus campañas, tienes que configurar tu cuenta publicitaria de esta manera: qué
+                        columnas mostrar en Ads Manager y cómo leerlas.
+                    </p>
+                    <IntegrationGuideButton
+                        guideId="meta-ads-manager"
+                        label="Ver guía: medir en Ads Manager"
+                        variant="outline"
+                        className="mt-2"
+                    />
+                </section>
             </CardContent>
         </Card>
     );

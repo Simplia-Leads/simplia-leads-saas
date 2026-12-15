@@ -92,16 +92,41 @@ export interface SaveMetaCredentialParams {
 export interface MetaDatasetAssignmentCheck {
     key: string;
     datasetId: string;
+    /** El nombre que Meta le da al conjunto dentro de la cuenta publicitaria; vacío si no aparece. */
+    datasetName: string;
     checked: boolean;
     assigned: boolean;
+    /** Si el conjunto aparece en la lista de la cuenta publicitaria. */
+    inList: boolean;
     adAccountId: string;
     error: string;
+}
+
+/** Un conjunto de datos que la cuenta publicitaria ya tiene (solo informativo). */
+export interface MetaAdAccountDataset {
+    id: string;
+    name: string;
 }
 
 export interface MetaDatasetAssignmentResponse {
     ok: boolean;
     adAccountId: string;
     assignments: MetaDatasetAssignmentCheck[];
+    /** Todos los conjuntos que la cuenta publicitaria tiene hoy, no solo los de Simplia Leads. */
+    datasets: MetaAdAccountDataset[];
+    datasetsChecked: boolean;
+    datasetsError: string;
+}
+
+export type MetaDatasetAssignmentKey = "principal" | "whatsapp";
+
+export interface MetaAssignDatasetResult {
+    ok: boolean;
+    key: MetaDatasetAssignmentKey;
+    datasetId: string;
+    assigned: boolean;
+    already: boolean;
+    error: string;
 }
 
 export type MetaCapiEventKind = "appointment" | "sale" | "test";

@@ -241,7 +241,13 @@ export const MetaCapiTestPanel = () => {
                             <strong>business_messaging</strong> al conjunto de WhatsApp{" "}
                             <strong>{effectiveConfig.messagingDatasetId || "—"}</strong>, con el clic del anuncio
                             (<code>ctwa_clid</code>) y tu cuenta de WhatsApp. Meta comprueba que el clic sea real y de
-                            tu cuenta.</>
+                            tu cuenta.
+                            <span className="mt-2 block rounded border border-amber-200 bg-amber-50 p-2 text-amber-900">
+                                <strong>Aviso:</strong> Meta solo acepta un clic de anuncio (<code>ctwa_clid</code>) de
+                                hace <strong>menos de 7 días</strong>. Si esta prueba falla, lo más probable es que el
+                                clic sea más viejo, inventado, o de un anuncio de otro número de WhatsApp: prueba con
+                                una conversación que haya llegado desde un anuncio esta misma semana.
+                            </span></>
                         ) : (
                             <>Se manda <strong>{testKind === "sale" ? "Purchase" : (effectiveConfig.eventName || "Schedule")}</strong>{" "}
                             con <strong>chat</strong> al conjunto principal{" "}
@@ -289,6 +295,9 @@ export const MetaCapiTestPanel = () => {
                                 <p className="text-xs text-muted-foreground">
                                     Meta rechaza los clics inventados. Si lo dejas vacío usamos el último que llegó a
                                     tus conversaciones desde un anuncio; si todavía no llegó ninguno, pega uno real.
+                                </p>
+                                <p className="text-xs font-medium text-amber-700">
+                                    El clic tiene que ser de hace menos de 7 días.
                                 </p>
                             </div>
                         )}
@@ -339,8 +348,12 @@ export const MetaCapiTestPanel = () => {
                                 id="meta-capi-test-phone"
                                 value={testForm.lead.phone || ""}
                                 onChange={(event) => updateTestLead("phone", event.target.value)}
+                                placeholder="+593 98 026 7511"
                                 disabled={testingEvent}
                             />
+                            <p className="text-xs text-muted-foreground">
+                                Con código de país. El «+» y los espacios se quitan solos.
+                            </p>
                         </div>
                         <div className={fieldClassName}>
                             <Label htmlFor="meta-capi-test-date">
