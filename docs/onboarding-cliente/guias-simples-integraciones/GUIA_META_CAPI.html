@@ -1,15 +1,31 @@
-<title>Meta CAPI</title>
+<title>Guía simple · Crear el conjunto de datos para eventos de WhatsApp sin anuncio y el resto de redes</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
 <style>
+  /* Layout concept: a single scrolling "walkthrough" column — hero, a flow
+     diagram of how the data actually moves, a one-line customer story, then
+     dense step cards (why / checklist with real links / steps with real
+     links / FAQ / video) that read top to bottom like a short conversation. */
   :root{
-    --bg:#F5F5F8; --surface:#FFFFFF; --surface-2:#FBFAFE; --border:#E2DFF2;
-    --ink:#10163A; --muted:#5F6F8C; --navy:#071D4F; --navy-deep:#000B3A;
-    --surface-dark:#071D4F; --surface-dark-hover:#000B3A; --on-dark:#FFFFFF;
-    --violet:#773AFB; --violet-ink:#5B21D6; --violet-soft:#EFE9FE;
-    --accent:#0E7C7B; --accent-soft:#DFF3F2;
-    --radius:18px; --shadow:0 1px 2px rgba(7,29,79,.05), 0 10px 28px rgba(7,29,79,.07);
+    --bg:#F5F5F8;
+    --surface:#FFFFFF;
+    --surface-2:#FBFAFE;
+    --border:#E2DFF2;
+    --ink:#10163A;
+    --muted:#5F6F8C;
+    --navy:#071D4F;
+    --navy-deep:#000B3A;
+    --surface-dark:#071D4F;
+    --surface-dark-hover:#000B3A;
+    --on-dark:#FFFFFF;
+    --violet:#773AFB;
+    --violet-ink:#5B21D6;
+    --violet-soft:#EFE9FE;
+    --accent:#B9790D;
+    --accent-soft:#FBF0DA;
+    --radius:18px;
+    --shadow:0 1px 2px rgba(7,29,79,.05), 0 10px 28px rgba(7,29,79,.07);
     --font-display:'Baloo 2', system-ui, sans-serif;
     --font-body:'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   }
@@ -18,7 +34,7 @@
     --ink:#EEECFF; --muted:#A7B0DA; --navy:#DCE6FF; --navy-deep:#F5F5F8;
     --surface-dark:#1C2550; --surface-dark-hover:#141B3D; --on-dark:#FFFFFF;
     --violet:#9D7CFF; --violet-ink:#C4B2FF; --violet-soft:#221A49;
-    --accent:#4FD1C8; --accent-soft:#102B2A;
+    --accent:#E7B354; --accent-soft:#2A2208;
     --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 28px rgba(0,0,0,.35);
     color-scheme:dark;
   }
@@ -181,17 +197,18 @@
   .faq-a{ margin:0; font-size:13.5px; color:var(--ink); }
   .video-card{ display:flex; align-items:center; gap:16px; background:var(--surface-dark); color:var(--on-dark); border-radius:var(--radius); padding:18px 20px; text-decoration:none; }
   .video-card:hover{ background:var(--surface-dark-hover); }
-  .full-video{ width:100%; max-width:900px; margin:0 auto; display:block; border-radius:16px; background:#000; box-shadow:var(--shadow); }
   .video-play{ flex:none; width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,.14); display:flex; align-items:center; justify-content:center; }
   .video-play svg{ width:21px; height:21px; color:#fff; }
   .video-text strong{ display:block; font-size:15.5px; }
   .video-text span{ font-size:12.5px; opacity:.78; }
   .video-note{ font-size:12px; color:var(--muted); margin:6px 2px 0; }
+  .full-video{ width:100%; max-width:900px; margin:0 auto; display:block; border-radius:16px; background:#000; box-shadow:var(--shadow); }
   .closing{ background:var(--violet-soft); border-radius:var(--radius); padding:18px 22px; display:flex; gap:13px; align-items:flex-start; }
   .closing svg{ flex:none; width:22px; height:22px; color:var(--violet-ink); margin-top:2px; }
   .closing p{ margin:0; color:var(--ink); font-size:14.5px; }
   .closing strong{ color:var(--violet-ink); }
   footer{ text-align:center; font-size:12px; color:var(--muted); padding-top:6px; }
+  footer a{ color:var(--muted); }
   @media (max-width:480px){
     .hero-top{ flex-direction:column; }
     .flow{ flex-direction:column; }
@@ -213,316 +230,113 @@
   <p class="kicker"><span class="dot"></span>Guía simple de SimpliaLeads · Integraciones</p>
 
   <div class="hero">
-    <div class="hero-top">
-      <div class="badge-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M8.3 15.7a5.2 5.2 0 0 1 0-7.4"/><path d="M15.7 8.3a5.2 5.2 0 0 1 0 7.4"/><path d="M5.3 18.7a9.6 9.6 0 0 1 0-13.4"/><path d="M18.7 5.3a9.6 9.6 0 0 1 0 13.4"/></svg>
-      </div>
-      <div><h1>Meta CAPI</h1></div>
+    <h1>Crear el conjunto de datos para eventos de WhatsApp sin anuncio y el resto de redes</h1>
+    <p class="lede">El conjunto de datos es el buzón donde SimpliaLeads le entrega a Meta cada cita y cada venta. Esta guía lo crea en Events Manager, paso a paso.</p>
+    <div class="pills">
+      <span class="pill">Events Manager</span>
+      <span class="pill">Se hace una sola vez</span>
+      <span class="pill">15 minutos</span>
     </div>
-    <p class="lede">Avísale a Meta cuándo un lead realmente agenda una cita — para que tus campañas aprendan a traerte más clientes como ese.</p>
-    <div class="pill-row"><span class="pill">Opcional</span><span class="pill">Funciona en segundo plano</span></div>
-      <div class="shot cover-shot">
-        <img src="assets/meta-capi-overview-safe.png" alt="Pantalla real del Overview de un dataset en Events Manager" loading="eager">
-        <div class="shot-cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg>Captura real — Events Manager</div>
-      </div>
   </div>
     </div>
   </section>
 
   <section class="slide" data-title="Cómo funciona">
     <div class="slide-inner">
-
-      <div class="slide-split">
-        <div class="slide-split-text">
-<div class="flow">
-    <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4V5z"/></svg></div><span class="flow-label">Cliente agenda una cita</span></div>
-    <span class="flow-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
-    <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/></svg></div><span class="flow-label">SimpliaLeads lo detecta</span></div>
-    <span class="flow-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
-    <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M8.3 15.7a5.2 5.2 0 0 1 0-7.4"/><path d="M15.7 8.3a5.2 5.2 0 0 1 0 7.4"/></svg></div><span class="flow-label">Meta Events Manager (tu dataset)</span></div>
-    <span class="flow-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
-    <div class="flow-step"><div class="flow-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5v5a1 1 0 0 0 1 1h2.4l1.3 4.5h2.1l-1.3-4.5H10l9 4V5l-9 4H4a1 1 0 0 0-1 1z"/></svg></div><span class="flow-label">Tus campañas aprenden</span></div>
-  </div>
-
-  <div class="story">
-    <div class="story-avatar">C</div>
-    <p><span class="who">Carlos</span> hizo clic en el anuncio de Ana y agendó una cita. Meta sabe que alguien hizo clic, pero no sabe que ese clic se convirtió en una cita real — a menos que alguien se lo avise. Eso es justo lo que hace Meta CAPI: avisarle.</p>
-  </div>
-        </div>
-        <div class="slide-split-art"><img src="assets/ai-metacapi-flow.png" alt="Ilustración: Carlos agenda una cita, la señal viaja automáticamente" loading="lazy"></div>
-      </div>
-    
+<section class="block">
+    <div class="block-head"><span class="block-num">1</span><h2>Cómo funciona</h2></div>
+    <div class="flow">
+      <div class="flow-step"><span class="flow-label">Crear el conjunto</span></div>
+      <div class="flow-step"><span class="flow-label">Definir los eventos</span></div>
+      <div class="flow-step"><span class="flow-label">Verlo en tu cuenta</span></div>
+      <div class="flow-step"><span class="flow-label">Pegar su ID en la app</span></div>
+    </div>
+    <p>Cuando un lead agenda o compra, SimpliaLeads le avisa a Meta a través de este conjunto de datos. Meta usa esos avisos para aprender a buscar clientes parecidos y para mostrarte qué campaña los trajo.</p>
+    <div class="story">
+      <p><span class="who">Este es el destino general.</span> Recibe las citas y ventas de la web, Instagram, Messenger, TikTok, Telegram, WhatsApp sin anuncio y las ventas que registras a mano. El de «WhatsApp con anuncio» es otro, y lo crea SimpliaLeads solo.</p>
+    </div>
+  </section>
     </div>
   </section>
 
   <section class="slide" data-title="Beneficios">
     <div class="slide-inner">
-
-      <div class="slide-split">
-        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">1</span><h2>¿Para qué te sirve?</h2></div>
-    <div class="card-list">
-      <div class="benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg><p>Tus campañas de Meta aprenden qué anuncios traen clientes de verdad, no solo clics.</p></div>
-      <div class="benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg><p>Con el tiempo, Meta prioriza mostrar tus anuncios a personas parecidas a las que sí agendaron.</p></div>
-      <div class="benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4 10-10"/></svg><p>Funciona solo: una vez conectado, no tienes que hacer nada cada vez que alguien agenda.</p></div>
-    </div>
+    <div class="block-head"><span class="block-num">2</span><h2>Para qué te sirve</h2></div>
+    <div class="benefit"><p>Que Meta <strong>aprenda de tus clientes reales</strong>, no solo de los clics.</p></div>
+    <div class="benefit"><p>Ver en Ads Manager <strong>qué campaña trae citas y ventas</strong>.</p></div>
+    <div class="benefit"><p>Dejar de depender de que el cliente vuelva a una página para que la conversión cuente.</p></div>
   </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/ai-metacapi-benefits.png" alt="Ilustración: mejor segmentación publicitaria" loading="lazy"></div>
-      </div>
-    
     </div>
   </section>
 
   <section class="slide" data-title="Requisitos">
     <div class="slide-inner">
-
-      <div class="slide-split">
-        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">2</span><h2>Lo que necesitas tener listo</h2></div>
-    <div class="checklist">
-      <div class="check-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 6-6"/></svg>
-        <div>
-          <p>Un <strong>dataset de conversiones</strong> en Meta — el lugar donde llegan estos avisos. Se crea una sola vez, dentro de tu portafolio comercial.</p>
-          <a class="link-chip" href="https://business.facebook.com/events_manager2/" target="_blank" rel="noreferrer">Abrir Events Manager <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M8 7h9v9"/></svg></a>
-        </div>
-      </div>
-      <div class="check-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-        <p>Un <strong>token de Meta con acceso a Conversions API</strong>. <strong>Recomendado: usa el mismo token de larga duración que ya generaste para Meta Ads</strong>, siempre que al crearlo hayas marcado <code>ads_management</code>, <code>whatsapp_business_management</code>, <code>whatsapp_business_messaging</code> y <code>whatsapp_business_manage_events</code>, y le hayas asignado al usuario de sistema el dataset de conversiones y la cuenta de WhatsApp Business. Así no mantienes dos tokens. Solo genera uno nuevo si al de Meta Ads le falta algo de eso.</p>
-        <p><strong>Si anuncias en Messenger, Instagram o TikTok:</strong> las citas y ventas de esas conversaciones también se le avisan a Meta, como conversación. Lo que por ahora no hace SimpliaLeads es saber si ese cliente llegó desde un anuncio de esos canales: eso solo funciona con WhatsApp. No necesitas ningún permiso extra.</p>
-      </div>
-      <div class="check-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 6-6"/></svg>
-        <p>La <strong>dirección web</strong> de tu negocio.</p>
-      </div>
-      <div class="check-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 6-6"/></svg>
-        <p><strong>Si anuncias con botón a WhatsApp:</strong> el ID de tu cuenta de WhatsApp Business (WABA). Con ese ID, SimpliaLeads crea por ti un <strong>segundo dataset, el de WhatsApp</strong>, adonde van las citas y ventas de los clientes que llegaron desde un anuncio de WhatsApp. No tienes que crearlo en Events Manager; después solo hay que asignarlo a tu cuenta publicitaria, como se explica más adelante. Es distinto del ID del portafolio empresarial y del número telefónico.</p>
-      </div>
-    </div>
+    <div class="block-head"><span class="block-num">3</span><h2>Lo que necesitas</h2></div>
+    <div class="check-item"><p>Tener tu <strong>cuenta publicitaria</strong> creada. <a class="link-chip" href="https://business.facebook.com/settings">Abrir configuración del negocio</a></p></div>
+    <div class="check-item"><p>Acceso a <strong>Events Manager</strong> desde tu cuenta publicitaria.</p></div>
+    <div class="check-item"><p>Un <strong>nombre</strong> para el conjunto: el nombre de tu negocio más «capi events» para reconocerlo.</p></div>
+    <div class="data-chip"><span>Lo que pegas en la app</span><strong>El ID del conjunto de datos</strong></div>
+    <p class="warn">Para esta guía no necesitas generar un token aquí: usarás el del usuario del sistema, que se guarda en «Tu conexión con Meta».</p>
   </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-requisitos-account.png" alt="Ilustración: requisitos de cuenta" loading="lazy"></div>
-      </div>
-    
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso real 1">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">3</span><h2>Encuentra tu dataset en Events Manager</h2></div>
-    <p>Desde Ads Manager, entra a <strong>Events Manager → Datasets</strong>. Ahí verás el dataset de conversiones de tu negocio y su <strong>Dataset ID</strong> — el dato que necesitas para esta integración.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step1-datasets-overview.gif" alt="Navegando de Ads Manager a Events Manager hasta el Dataset ID" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso real 2">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">4</span><h2>Copia el Dataset ID</h2></div>
-    <p>Selecciona el Dataset ID y cópialo — es el dato que pegarás en SimpliaLeads junto con tu token y tu sitio web.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step2-copiar-dataset-id.gif" alt="Seleccionando y copiando el Dataset ID en Events Manager" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 3">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">5</span><h2>Elige "Web" como fuente de datos</h2></div>
-    <p>En "Connect a new data source" selecciona <strong>Web</strong>, no App. Es solo el tipo de dataset: a este mismo dataset llegan todas las conversiones, y cada aviso dice dónde ocurrió de verdad (en un chat, por llamada, en la tienda o en la web).</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step3-web-source.png" alt="Pantalla real eligiendo Web como fuente de datos" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 4">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">6</span><h2>Nombra tu dataset</h2></div>
-    <p>Ponle un nombre reconocible (ej. "Simplia Leads / CAPI Events") y, si quieres, elige una categoría. El checkbox de "Add Conversions API" ya viene marcado por defecto.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step4-nombrar-dataset.png" alt="Pantalla real nombrando el nuevo dataset" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 5">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">7</span><h2>Elige "Set up Conversions API"</h2></div>
-    <p>Meta te ofrece configurar Meta Pixel o Conversions API. Para esta integración elige <strong>Set up Conversions API</strong> — el Pixel es para seguimiento desde el navegador, esto es un envío desde tu propio servidor.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step5-conversions-api.png" alt="Pantalla real eligiendo Set up Conversions API" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 6">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">8</span><h2>Omite "CAPI Gateway"</h2></div>
-    <p>Meta recomienda "Set up Conversions API Gateway with Datahash", pero esa opción es para implementaciones sin código administradas por Meta. Elige <strong>"See other ways to setup"</strong> en su lugar.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step6-gateway.png" alt="Pantalla real omitiendo CAPI Gateway con Datahash" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 7">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">9</span><h2>Elige la implementación manual</h2></div>
-    <p>Esta vista resume el proceso: crear tus instrucciones personalizadas, implementar la API (tú o un desarrollador) y luego monitorear las métricas del evento desde Events Manager. Aquí haces scroll y habilitas los permisos relacionados con <strong>Schedule</strong> (el evento de agenda/cita) — el resultado debe quedar tal cual se ve en el siguiente paso.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step7-implementacion-manual.png" alt="Pantalla real del resumen de implementación manual" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 8">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">10</span><h2>Revisa el evento y sus parámetros</h2></div>
-    <p>Elige el evento <strong>Schedule</strong> (citas) para que Meta genere las instrucciones y revisa los parámetros: datos del evento y datos del cliente. SimpliaLeads también enviará <strong>Purchase</strong> (ventas) y, cuando el cliente llegó desde un anuncio de WhatsApp, <strong>QualifiedLead</strong>; esos no hace falta registrarlos aquí.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step8-review-setup.png" alt="Pantalla real de Review Setup con el evento Schedule" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 9">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">11</span><h2>"See Instructions"</h2></div>
-    <p>Meta te muestra la pantalla final antes de la parte técnica: puede enviarte las instrucciones personalizadas por correo, o puedes seguirlas tú mismo. Presiona <strong>"Open implementation guide"</strong>, al final de "Manually implement the API yourself" — es lo que harás en los siguientes pasos.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step9-see-instructions.png" alt="Pantalla real See Instructions antes de la parte técnica" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 10">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">12</span><h2>Presiona "Get Started"</h2></div>
-    <p>Se abre "Using the Conversions API", la guía técnica de Meta. Presiona el botón <strong>"Get Started"</strong> (Empezar) para entrar — desde aquí obtienes los valores que necesitas.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step10-guia-capi.png" alt="Pantalla real de la guía Using the Conversions API con el botón Get Started" loading="lazy"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="slide" data-title="Paso 11">
-    <div class="slide-inner">
-      <div class="slide-split gif-step">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">13</span><h2>Genera tu access token</h2></div>
-    <p>Se abre la guía completa. Haz scroll hasta <strong>"Generate an Access Token"</strong> — ahí es donde se genera el token. Presiónalo, genera el token y <strong>guárdalo en un lugar seguro de inmediato</strong>: Meta no te lo vuelve a mostrar después.</p>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/metacapi-step11-generate-token.png" alt="Pantalla real de la guía con la sección Generate an Access Token" loading="lazy"></div>
-      </div>
     </div>
   </section>
 
   <section class="slide" data-title="Pasos">
     <div class="slide-inner">
-
-      <div class="slide-split">
-        <div class="slide-split-text">
 <section class="block">
-    <div class="block-head"><span class="block-num">14</span><h2>Ya en SimpliaLeads</h2></div>
+    <div class="block-head"><span class="block-num">4</span><h2>Paso a paso</h2></div>
     <div class="steps">
-      <div class="step"><span class="step-num">1</span><div><p>Entra a <a href="https://simplialeads.com/integraciones?tab=meta" target="_blank" rel="noreferrer"><strong>Integraciones → Meta Ads y CAPI → Meta CAPI</strong></a>.</p></div></div>
-      <div class="step"><span class="step-num">2</span><div><p>Pega el ID de tu dataset, tu token y tu sitio web. Puedes escribirlo como www.tunegocio.com; la plataforma añadirá https:// al guardar. Si anuncias con botón a WhatsApp, pega también el <strong>ID de tu cuenta de WhatsApp Business</strong>: el dataset de WhatsApp se crea solo al guardar.</p><p><strong>Sobre el token:</strong> puedes pegar directamente el mismo <strong>token permanente que generaste para Meta Ads</strong>, con los permisos que ya le diste ahí — es lo recomendado, así no mantienes dos tokens distintos.</p></div></div>
-      <div class="step"><span class="step-num">3</span><div><p>Guarda y usa "Enviar prueba" con el código de Eventos de prueba del Administrador de eventos de Meta. Guardar la configuración no comprueba aún si Meta acepta el token.</p></div></div>
-      <div class="step"><span class="step-num">4</span><div><p><strong>Si pegaste el ID de tu cuenta de WhatsApp:</strong> entra a <a href="https://business.facebook.com/settings/data-sets" target="_blank" rel="noreferrer">Configuración del negocio → Orígenes de datos → Conjuntos de datos</a>, busca el que se acaba de crear (Meta lo nombra con el nombre de tu cuenta de WhatsApp seguido de <em>Event Data</em>) y <strong>asígnalo a tu cuenta publicitaria</strong>.</p><p>Crearlo y asignarlo son dos pasos distintos: crearlo define de qué cuenta de WhatsApp recibe eventos, y asignarlo define qué cuenta publicitaria puede usarlos. Sin la asignación los eventos llegan igual y no verás ningún error, pero tus campañas no podrán optimizar por ellos ni mostrarlos en sus columnas.</p></div></div>
-      <div class="step"><span class="step-num">5</span><div><p>Listo: desde ahora, cada cita y cada venta que registra tu asistente o tu equipo le avisa a Meta sola, indicando dónde ocurrió (chat, llamada, tienda o web).</p></div></div>
+      <div class="step"><p><strong>Entra al Administrador de anuncios.</strong> En Meta Business Suite → Cuentas publicitarias → tu cuenta → <strong>Abrir en Ads Manager</strong>, y desde ahí <strong>Events Manager</strong>.</p></div>
+      <div class="step"><p><strong>Pulsa «Connect data»</strong> (Conectar datos) y elige <strong>Web</strong>. Siguiente.</p></div>
+      <div class="step"><p><strong>Crea un conjunto nuevo</strong> (<em>Create new dataset</em>): ponle el nombre de tu negocio y «capi events». Elige tu cuenta publicitaria y pulsa Siguiente.</p></div>
+      <div class="step"><p><strong>Elige cómo enviar los datos.</strong> Entra a «See other options», escoge la segunda opción (Conversions API) y, en «Other ways», <strong>Set up manually</strong>.</p></div>
+      <div class="step"><p><strong>Marca los dos eventos que enviamos:</strong> <em>Purchase</em> (con Event ID, País, Ciudad, External ID, Nombre, Apellido y Correo) y <em>Schedule</em> (con Event ID, Ciudad, External ID, Nombre, Teléfono, Apellido, Correo y País). Continuar.</p></div>
+      <div class="step"><p><strong>Desmarca el envío por correo</strong> y abre la guía de implementación solo para cerrarla: no hace falta generar un token aquí.</p></div>
+      <div class="step"><p><strong>Comprueba que existe.</strong> En Events Manager → Datasets debe aparecer tu conjunto. En <strong>Settings</strong> verifica el ID y que sea de tu portafolio.</p></div>
+      <div class="step"><p><strong>Confirma la cuenta publicitaria.</strong> En «Datasets and pixels» → Connect assets, revisa que tu cuenta publicitaria esté conectada, y en tu usuario del sistema que el conjunto se haya agregado solo.</p></div>
+      <div class="step"><p><strong>Copia el ID del conjunto</strong> y pégalo en SimpliaLeads, en el destino general de Meta Conversions API.</p></div>
     </div>
   </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-pasos-setup.png" alt="Ilustración: conectando la integración" loading="lazy"></div>
-      </div>
-
-    </div>
-  </section>
-
-  <section class="slide" data-title="Preguntas frecuentes">
-    <div class="slide-inner">
-
-      <div class="slide-split">
-        <div class="slide-split-text">
-<section class="block">
-    <div class="block-head"><span class="block-num">15</span><h2>Dudas comunes</h2></div>
-    <div class="faq">
-      <div class="faq-item"><p class="faq-q">¿Cuántos datasets necesito?</p><p class="faq-a">Dos como máximo: el <strong>principal</strong>, que creas tú con esta guía y sirve para todo (web, chat, llamadas, tienda), y el de <strong>WhatsApp</strong>, que SimpliaLeads crea solo a partir del ID de tu cuenta de WhatsApp Business. Si no anuncias con botón a WhatsApp, con el principal basta.</p></div>
-      <div class="faq-item"><p class="faq-q">¿Tengo que hacer algo con el dataset de WhatsApp después de que se crea?</p><p class="faq-a">Sí, una sola cosa: <strong>asignarlo a tu cuenta publicitaria</strong>, desde Configuración del negocio → Orígenes de datos → Conjuntos de datos. Si no lo asignas no se rompe nada y los eventos siguen llegando, pero no podrás elegir ese evento como objetivo de tu campaña, no lo verás en las columnas del informe ni podrás crear públicos con él.</p></div>
-      <div class="faq-item"><p class="faq-q">No encuentro el dataset de WhatsApp, ¿dónde quedó?</p><p class="faq-a">Sí aparece en tu lista de conjuntos de datos, pero no se crea ni se vincula desde ahí, y la lista no indica a qué cuenta de WhatsApp pertenece cada uno. Meta lo nombra con el nombre de tu cuenta de WhatsApp seguido de <em>Event Data</em>, así que si ves varios parecidos, el bueno es el que SimpliaLeads te muestra en Integraciones después de guardar.</p></div>
-      <div class="faq-item"><p class="faq-q">¿Qué pasa si puse mal el dataset?</p><p class="faq-a">Nada se rompe: tu asistente sigue igual. El aviso llega a un dataset que no es el tuyo (no lo verás en Events Manager) o Meta lo rechaza, y el historial de Integraciones lo muestra como error. Corrige el ID, guarda y vuelve a usar "Enviar prueba".</p></div>
-      <div class="faq-item"><p class="faq-q">¿Qué es la "calidad de coincidencia" (Event Match Quality)?</p><p class="faq-a">Un puntaje de 0 a 10 que indica qué tan bien Meta pudo relacionar el evento con una persona real. Empezar solo con el correo del lead ya da una calidad media — mejora si más adelante se agregan más datos.</p></div>
-      <div class="faq-item"><p class="faq-q">¿Por qué no veo el evento de inmediato?</p><p class="faq-a">Meta puede tardar unos minutos en reflejarlo dentro de Events Manager, en la pestaña de eventos de prueba o en el resumen general.</p></div>
-      <div class="faq-item"><p class="faq-q">¿Esto cambia lo que dice el asistente al cliente?</p><p class="faq-a">No. El aviso a Meta ocurre en segundo plano, nunca dentro de la conversación con el cliente.</p></div>
-    </div>
-  </section>
-        </div>
-        <div class="slide-split-art"><img src="assets/ai-shared-faq.png" alt="Ilustración: persona pensando con una pregunta" loading="lazy"></div>
-      </div>
-    
     </div>
   </section>
 
-  <section class="slide" data-title="Video completo">
+  <section class="slide" data-title="Video: crear el conjunto de datos para eventos de WhatsApp sin anuncio y el resto de redes">
     <div class="slide-inner">
 <section class="block">
-    <div class="block-head"><span class="block-num">16</span><h2>¿Prefieres verlo de corrido?</h2></div>
-    <p>La grabación completa, de principio a fin, con audio.</p>
+    <div class="block-head"><span class="block-num">V1</span><h2>Video: crear el conjunto de datos para eventos de WhatsApp sin anuncio y el resto de redes</h2></div>
+    <p>El recorrido completo en Events Manager: crear el conjunto, definir los eventos Purchase y Schedule, comprobar que aparece en tu cuenta y copiar su ID.</p>
   </section>
-  <video class="full-video" src="assets/metacapi-completo.mp4" controls preload="metadata"></video>
+  <iframe class="full-video" data-loom="https://www.loom.com/share/307ba64a5f5e4cc3801d3afb4f0c133c" src="https://www.loom.com/embed/307ba64a5f5e4cc3801d3afb4f0c133c" title="crear el conjunto de datos para eventos de WhatsApp sin anuncio y el resto de redes" allowfullscreen loading="lazy"></iframe>
+    </div>
+  </section>
+
+  <section class="slide" data-title="Preguntas y cierre">
+    <div class="slide-inner">
+<section class="block">
+    <div class="block-head"><span class="block-num">5</span><h2>Dudas comunes</h2></div>
+    <div class="faq-item">
+      <p class="faq-q">¿Qué diferencia hay con el conjunto de «WhatsApp con anuncio»?</p>
+      <p class="faq-a">Este es el <strong>destino general</strong>. El de «WhatsApp con anuncio» cuelga de tu cuenta de WhatsApp Business: Meta no deja crearlo desde Events Manager, así que lo crea SimpliaLeads cuando guardas tu WABA. En Meta su nombre termina en «Event Data».</p>
+    </div>
+    <div class="faq-item">
+      <p class="faq-q">¿Tengo que asociarlo a mi cuenta publicitaria?</p>
+      <p class="faq-a">Sí. Sin eso los avisos llegan, pero Meta no los puede usar para optimizar tus campañas. Normalmente queda solo; en la app, la sección «Conjuntos en tu cuenta publicitaria» lo comprueba y lo asocia con un clic.</p>
+    </div>
+    <div class="faq-item">
+      <p class="faq-q">¿Qué token uso?</p>
+      <p class="faq-a">El del usuario del sistema, guardado una sola vez en «Tu conexión con Meta». Sirve para Meta Ads Insights y para Conversions API.</p>
+    </div>
+    <div class="faq-item">
+      <p class="faq-q">¿Por qué mi conjunto no recibe nada?</p>
+      <p class="faq-a">Mira la fecha de la última prueba en «Enviar un evento de prueba» y el estado de la conexión. Meta solo acepta eventos de menos de 7 días.</p>
+    </div>
+  </section>
 
   <div class="closing">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.6 6.2L21 9l-5 4.4L17.4 20 12 16.6 6.6 20 8 13.4 3 9l6.4-.8z"/></svg>
-    <p><strong>También es opcional.</strong> No cambia nada de cómo conversa tu asistente — solo le da a Meta una pista más para optimizar tus anuncios.</p>
+    <p><strong>Un consejo:</strong> usa el botón «Enviar un evento de prueba» de la app apenas termines. Si Meta lo recibe, todo el camino funciona.</p>
   </div>
 
   <footer>Guía de SimpliaLeads · Parte de la serie de integraciones (Meta Ads, Meta CAPI, Gmail, Outlook, WhatsApp, Facebook, Instagram, TikTok)</footer>

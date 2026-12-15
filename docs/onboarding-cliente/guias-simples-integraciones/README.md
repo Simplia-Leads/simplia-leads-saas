@@ -386,3 +386,47 @@ simplicidad.
   así que se pueden editar y publicar de forma independiente.
 
 **v20 (2026-10-15) — las 9 guías viven dentro de la app.** Ya no hace falta abrir el artifact: `scripts/guides/extract-guide-content.mjs` lee estos `GUIA_*.html` y genera módulos tipados en `src/shared/integration-guides/data/`, y `IntegrationGuideDialog` los muestra como diapositivas en `/integraciones` y en «Conecta y activa» del onboarding. Los medios se convierten (GIF → WebM/MP4 mudo, PNG → WebP) y se sirven desde R2 bajo `guias/v1/`. **Estos HTML siguen siendo la fuente**: si cambias uno, vuelve a correr los tres scripts (`docs/onboarding-cliente/REDISENO_ONBOARDING_UI_UX.md` §4) y sube como `v2` si cambió algún medio. La portada de Meta Ads en la app usa el primer clip censurado (no `meta-ad-accounts.png`), y la deriva «único canal que conectas tú» de WhatsApp se corrige al extraer.
+
+---
+
+**v21 (2026-12-14) — 12 guías, varios videos por guía, y 5 videoguías de Loom incrustadas sin editar.**
+
+Qué cambió, y por qué:
+
+- **Dos guías nuevas, sin capturas propias todavía.** `GUIA_META_ADS_MANAGER.html` (cómo leer las 12 columnas del Administrador de anuncios, y la diferencia entre **recepción** y **atribución**) y `GUIA_META_WHATSAPP_ANUNCIO.html` (el WABA, los dos activos del usuario del sistema, el conjunto que crea SimpliaLeads, la asociación manual, y cómo probar con un clic real). Las dos se generaron clonando el esqueleto del deck de `GUIA_META_ADS.html` — **no se escriben a mano**: el logo va en base64 y son ~210 líneas de CSS compartidas.
+  - Como todavía no tienen capturas censuradas, llevan **pasos de texto** (`data-title="Pasos"` → `textSteps`) en vez de `.gif-step`. El generador lo permite solo para los ids de `GUIDES_WITHOUT_CAPTURES`, listados a propósito: así una guía que *perdiera* sus capturas sigue fallando el gate en vez de pasar en silencio.
+- **Una guía puede tener varios videos.** `IntegrationGuide.video` pasó a `videos: GuideVideo[]` (`{ src, title, description }`) y `slides.ts` emite **una diapositiva por video**, con el título del video como rótulo.
+- **Los 5 Loom se incrustan tal cual, sin editar ni censurar.** `media.ts` acepta una URL absoluta si la aprueba `isAllowedHelpVideoUrl` (el mismo criterio del Centro de Ayuda, que ya permite `loom.com/share|embed` y `videos.simpliaconsulting.com`) y la devuelve como `{ kind: "embed" }`; `GuideMedia.tsx` la pinta en un `<iframe>` 16:9 con `loading="lazy"`. Una URL que no pase el validador devuelve `null` y no se pinta nada.
+  - **Decisión del dueño (2026-12-14): primero que estén, después se editan.** Editarlos, censurarlos y subirlos a R2 queda anotado en `PROJECT_STATUS.md`. Hasta entonces, esos cinco videos **no han pasado por la revisión fotograma a fotograma** que sí tuvieron los de v9-v19, así que pueden mostrar datos reales: son grabaciones del dueño en sus propias cuentas.
+  - Reparto: crear la app en Meta for Developers → `meta-ads`; crear el conjunto de datos → `meta-capi`; asociar el conjunto a la cuenta publicitaria → `meta-capi` y `meta-whatsapp-anuncio`; nombre y foto de la cuenta de WhatsApp → `whatsapp`; configuración del Administrador de anuncios → `meta-ads-manager`.
+  - **La prohibición de v15 sigue en pie en lo que importaba**: no se enlaza un Loom crudo *al lado de* un video ya censurado. Los videos censurados de Outlook, Gmail, Meta Ads y Meta CAPI siguen siendo los suyos; los Loom nuevos cubren pasos que antes no tenían video. La prueba `integrationGuidesContent.test.mjs` cambió de «ningún `loom.com/share` en `src/`» a «**toda URL de video pasa `isAllowedHelpVideoUrl`**», con los módulos generados de `data/` exentos del barrido de texto porque sus URLs ya se validan una por una.
+- **Contenido corregido en tres guías existentes**, con los documentos v9 del dueño como fuente:
+  - `GUIA_META_ADS.html` — los permisos pasan a la matriz real **1 / 3 / 6** (antes decía «2+2» y omitía `business_management`), se dice que `read_insights` y `manage_app_solution` **no se piden**, que el token se pega **una sola vez** en «Tu conexión con Meta», y una pregunta nueva: conectar WhatsApp **no crea** ninguna app de Meta.
+  - `GUIA_META_CAPI.html` — el token ya no se pide en esa pantalla, los permisos 1/3/6, y **v25.0** como versión de la API.
+  - `GUIA_WHATSAPP.html` — nombre y foto de la cuenta de WhatsApp, aclarando que el nombre de la **cuenta** no es el nombre visible del **número**, y que conectar WhatsApp aquí no crea ninguna app.
+- Ids nuevos registrados en `types.ts` (`INTEGRATION_GUIDE_IDS`, ahora 12), `loadGuide.ts` y `GUIDE_FILES` del generador. Botones nuevos en la app: **«Medir en Ads Manager»** en la tarjeta de Meta Ads y **«Atribución de WhatsApp»** en el destino de WhatsApp de CAPI.
+
+**Pendiente, anotado en `PROJECT_STATUS.md`:** editar, censurar y subir a R2 los 5 Loom; producir capturas propias para las dos guías nuevas.
+
+---
+
+**v22 (2026-12-14) — 15 guías: una por tarea.** Por decisión del dueño las guías largas se separan y cada botón abre la suya (mapa completo en `docs/integraciones/META_ADS_Y_CAPI.md` §10):
+
+- **Nuevas:** `GUIA_META_CREAR_APP.html` (`meta-crear-app`, Loom de crear la app y el usuario del sistema), `GUIA_META_ASOCIAR_DATASET.html` (`meta-asociar-dataset`, Loom de asignar el conjunto a la cuenta publicitaria) y `GUIA_WHATSAPP_NOMBRE_FOTO.html` (`whatsapp-nombre-foto`, Loom de nombre y foto). Se generan clonando el esqueleto de `GUIA_META_ADS.html`; llevan pasos de texto y están en `GUIDES_WITHOUT_CAPTURES`.
+- **`GUIA_META_CAPI.html` reemplazada por completo** por el Loom de «crear el conjunto de datos para eventos de WhatsApp sin anuncio y el resto de redes», con sus pasos de texto (también sin capturas). Su versión anterior, con 11 pasos censurados, queda en git (commit `522de48e`).
+- **`GUIA_META_ADS.html` «como estaba antes»**: sin el video de crear la app ni su pregunta frecuente (pasaron a `meta-crear-app`). Se conserva lo corregido en v21 (token una sola vez, v25.0) y el párrafo de permisos ahora dice **«marca estos 6 permisos»**, sin paquetes.
+- **`GUIA_WHATSAPP.html` vuelve a su contenido de v20** (sin el Loom de nombre y foto).
+- `GUIA_META_WHATSAPP_ANUNCIO.html`: ya no menciona el botón «Verificar en Meta» (hoy es la sección «Conjuntos en tu cuenta publicitaria») y avisa que el clic debe ser de menos de 7 días.
+- Botones: «Medir en Ads Manager» pasó al final de la tarjeta de Conversions API; en Canales → WhatsApp hay un segundo botón para nombre y foto (`extraGuidesForChannel`).
+
+---
+
+**v23 (2026-12-14) — 17 guías y botones.** Las guías ya no se abren con enlaces de texto: todo es un botón (mapa en `docs/integraciones/META_ADS_Y_CAPI.md` §10).
+
+- **Nuevas:** `GUIA_META_CREAR_TOKEN.html` (`meta-crear-token`, Loom `372caad0…`: usuario del sistema, los 6 activos, los 6 permisos) y `GUIA_META_CUENTA_PUBLICITARIA.html` (`meta-cuenta-publicitaria`, Loom `b136a99d…`). Ambas con pasos de texto y en `GUIDES_WITHOUT_CAPTURES`.
+- **`GUIA_META_WHATSAPP_ANUNCIO.html` reescrita** como «Crear el conjunto de datos de WhatsApp con anuncio»: sin video (`GUIDES_WITHOUT_VIDEO` del generador y `WITHOUT_VIDEO` del test) y con cuatro pasos, tres con captura **censurada** (`public/guias-imagenes/`, ver abajo). Sale del `.gif-step` normal: `<img src="/guias-imagenes/…">`. Las vistas previas HTML de esta carpeta no cargan esas imágenes (rutas absolutas del sitio); la app sí.
+- Se generan con un script que clona el esqueleto de `GUIA_META_ADS.html` (como v22), ahora con diapositivas de imagen (`.slide-split.gif-step`).
+- **Capturas censuradas:** `meta-messaging-accounts.png`, `meta-datasets-portafolio.png`, `meta-datasets-cuenta-publicitaria.png`. Cajas sobre nombres de portafolios y cuentas, IDs, Page/Instagram ID y todo el teléfono y el ID del WABA menos las últimas cifras. El repositorio es público: una captura nueva se censura y se revisa a ojo antes de copiarla.
+- `src/shared/integration-guides/media.ts`: `LOCAL_GUIDE_IMAGES` (ruta → tamaño). El test comprueba que cada captura declarada exista y que `public/guias-imagenes/` no tenga nada sin declarar.
+- «Tu conexión con Meta» ya no trae los botones de Meta Ads Insights y Conversions API: trae el de crear el token y, al final de la tarjeta, el de crear la app.
+

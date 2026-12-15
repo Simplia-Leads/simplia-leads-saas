@@ -1,0 +1,227 @@
+1
+00:00:00,620 --> 00:00:04,900
+Ahora, cómo se hace para asignar un dataset dentro del portafolio y dentro de
+
+2
+00:00:04,901 --> 00:00:08,660
+la cuenta publicitaria? En este caso se haría de la siguiente forma.
+
+3
+00:00:08,700 --> 00:00:13,420
+Primero identificamos que puede ocurrir lo siguiente en donde tenemos
+
+4
+00:00:13,421 --> 00:00:15,900
+datasets dentro del portafolio en general más.
+
+5
+00:00:16,020 --> 00:00:20,620
+No incluidos dentro de la cuenta publicitaria.
+
+6
+00:00:20,660 --> 00:00:23,540
+Entonces, si es que ingreso aquí, yo veo que tengo algunos integrados,
+
+7
+00:00:23,541 --> 00:00:28,060
+entonces si es que ingreso, pues voy a verificar solo los que están asignados
+
+8
+00:00:28,100 --> 00:00:30,940
+dentro de la cuenta publicitaria, los cuales son tres.
+
+9
+00:00:30,980 --> 00:00:33,020
+Ahora yo quiero asignar. Uno extra.
+
+10
+00:00:33,060 --> 00:00:36,340
+Entonces primero me voy a Meta Business Suite,
+
+11
+00:00:36,460 --> 00:00:38,540
+voy al apartado de Datasources,
+
+12
+00:00:38,580 --> 00:00:41,740
+a la segunda opción que se llama Datasets en pixels.
+
+13
+00:00:42,300 --> 00:00:47,660
+Identifico qué dataset es el que quiero justamente conectar hacia la cuenta publicitaria
+
+14
+00:00:47,661 --> 00:00:51,040
+en. En este caso me enfoco que sea más simple a leads Event Data,
+
+15
+00:00:51,360 --> 00:00:56,000
+que es el dataset que se crea cuando justamente conectamos
+
+16
+00:00:56,001 --> 00:00:58,240
+simple a leads con la cuenta de WhatsApp,
+
+17
+00:00:58,241 --> 00:01:03,040
+este lo crea automáticamente y este pues lo tenemos que agregar
+
+18
+00:01:03,041 --> 00:01:07,800
+en caso de que. Que no se encuentre todavía asignado hacia la cuenta
+
+19
+00:01:07,801 --> 00:01:12,360
+publicitaria. Entonces identificamos de la siguiente forma.
+
+20
+00:01:12,400 --> 00:01:17,000
+Primero nos vamos a System Users y vemos del token que nosotros hayamos
+
+21
+00:01:17,001 --> 00:01:19,680
+generado, pues podemos identificar justamente.
+
+22
+00:01:19,820 --> 00:01:22,380
+Que dentro de apps y perdón,
+
+23
+00:01:22,381 --> 00:01:24,620
+que dentro de datasets no aparece ese nombre,
+
+24
+00:01:24,621 --> 00:01:26,780
+entonces justo nos dirigimos.
+
+25
+00:01:26,781 --> 00:01:30,740
+Igual aquí tampoco aparece. Vamos a Datasets en pixels,
+
+26
+00:01:30,860 --> 00:01:35,500
+identificamos el de 50 cero uno ME.
+
+27
+00:01:35,780 --> 00:01:38,180
+Conecta sets y le doy a Connect Assets.
+
+28
+00:01:38,620 --> 00:01:42,780
+Aquí le doy justamente a la cuenta publicitaria que se llama en este caso.
+
+29
+00:01:43,460 --> 00:01:46,620
+En mi caso es la primera opción. Le doy a añadir.
+
+30
+00:01:48,020 --> 00:01:51,420
+Aquí ya se asigna el asset hacia la cuenta publicitaria y.
+
+31
+00:01:51,440 --> 00:01:56,400
+Lo que queda es agregar ahora ese ese activo
+
+32
+00:01:56,401 --> 00:01:58,960
+al al usuario del sistema.
+
+33
+00:01:58,961 --> 00:02:03,560
+Entonces le doy a los tres puntos asignar activo y
+
+34
+00:02:03,561 --> 00:02:07,200
+me voy a Data sets. Aquí puedo ver todos los que se encuentran y.
+
+35
+00:02:07,360 --> 00:02:11,560
+Le identificó cuál era. Aquí en este caso me aparecen dos porque yo tenía
+
+36
+00:02:11,561 --> 00:02:15,360
+dos creados de la misma forma, pero yo identifico que en este caso era
+
+37
+00:02:15,361 --> 00:02:20,000
+el primero. Aquí yo le doy full access y la activo y una vez
+
+38
+00:02:20,001 --> 00:02:23,120
+agregado pues ahí si ya tendría todo el.
+
+39
+00:02:23,660 --> 00:02:27,900
+Ya se asignó el activo. Ahora, como puedo comprobarlo directamente,
+
+40
+00:02:27,940 --> 00:02:30,340
+regreso al apartado de Event Manager,
+
+41
+00:02:30,500 --> 00:02:34,180
+recargo la página y voy a poder verificar que ahora sí ya se encuentran
+
+42
+00:02:34,181 --> 00:02:38,780
+cuatro dentro de el portafolio y dentro de
+
+43
+00:02:38,820 --> 00:02:40,920
+la cual. Venta publicitaria.
+
+44
+00:02:41,400 --> 00:02:46,400
+Esto mayormente pasa cuando
+
+45
+00:02:46,401 --> 00:02:50,520
+se crea el dataset automáticamente de WhatsApp.
+
+46
+00:02:50,560 --> 00:02:55,160
+Entonces ya sabemos que venía con el nombre de un Home event Data.
+
+47
+00:02:55,740 --> 00:03:00,260
+Y eso podemos comprobarlo en el apartado de messaging
+
+48
+00:03:00,261 --> 00:03:05,020
+accounts. Y ahí salía justamente como
+
+49
+00:03:05,021 --> 00:03:07,620
+el nombre en este caso.
+
+50
+00:03:07,621 --> 00:03:11,060
+Yo si ya le tengo agregado, pero claro.
+
+51
+00:03:11,220 --> 00:03:16,740
+Me salía identificado con ese nombre y posteriormente
+
+52
+00:03:17,900 --> 00:03:23,420
+entonces yo le tenía que asignar ese a esa cuenta publicitaria.
+
+53
+00:03:25,140 --> 00:03:29,020
+Este data set dentro de la cuenta publicidad. Porque me aparecía solo dentro del
+
+54
+00:03:29,060 --> 00:03:33,580
+portafolio, pero este tiene que estar dentro para justamente que se asignen
+
+55
+00:03:33,620 --> 00:03:38,860
+todos los eventos de WhatsApp con anuncio dentro
+
+56
+00:03:38,861 --> 00:03:41,700
+de portafolio más la cuenta publicitaria.
+
+57
+00:03:41,740 --> 00:03:44,720
+Ahorita si ya está todo con. Dictado. Y eso sería todo.

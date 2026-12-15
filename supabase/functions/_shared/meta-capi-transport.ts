@@ -5,15 +5,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { AD_ATTRIBUTION_CHANNELS, cleanText } from "./meta-capi-payload.ts";
-import { describeMetaCapiError } from "./meta-capi-errors.ts";
+import { describeMetaCapiErrorDetail, MetaCapiError } from "./meta-capi-errors.ts";
+import { normalizeMetaGraphVersion } from "./meta-graph-version.ts";
 import { resolveStagingMetaTestEventCode } from "./environment.ts";
 
 type UnknownRecord = Record<string, any>;
 
-export const normalizeVersion = (value: unknown) => {
-    const version = cleanText(value || "v20.0");
-    return version.startsWith("v") ? version : `v${version}`;
-};
+// Resolver unico (`_shared/meta-graph-version.ts`). Hasta el 2026-12-14 esta funcion era una de
+// tres copias que caian en `v20.0`, una version que Meta retiro el 24/09/2026.
+export const normalizeVersion = (value: unknown) => normalizeMetaGraphVersion(value);
 
 export const normalizeAccessToken = (value: unknown) =>
     cleanText(value).replace(/^Bearer\s+/i, "").trim();
@@ -25,7 +25,10 @@ export const resolveMetaDatasetId = (configuredId: unknown, messagingOverride: u
 // la fila no debe reintentarse.
 export const META_TOO_OLD_SUBCODE = 2804003;
 
+// Acepta el error con detalle (lo normal desde 2026-12-14) y tambien un texto suelto, porque el
+// barrido guarda el mensaje en la fila y lo vuelve a leer en el reintento.
 export const isTooOldMetaError = (value: unknown) => {
+    if (value instanceof MetaCapiError) return value.detail.subcode === META_TOO_OLD_SUBCODE;
     const text = cleanText(typeof value === "string" ? value : JSON.stringify(value ?? ""));
     return text.includes(String(META_TOO_OLD_SUBCODE)) || /demasiado antigua|too old/i.test(text);
 };
@@ -58,10 +61,26 @@ export const sendPayloadToMeta = async (
     });
 
     const text = await response.text();
-    const body = text ? JSON.parse(text) : {};
     if (!response.ok) {
-        throw new Error(describeMetaCapiError(response.status, text));
+        // Lo que Meta contesta es el unico diagnostico fiable: viaja entero (saneado) dentro del
+        // error para guardarlo en la fila y mostrarlo. Antes se descartaba y solo quedaba un
+        // «Meta rechazó un campo del evento (subcódigo NNNN)» que no servia para nada.
+        const detail = describeMetaCapiErrorDetail(response.status, text);
+        console.error("Meta rechazó el evento:", JSON.stringify({
+            dataset_id: datasetId,
+            graph_version: version,
+            status: detail.status,
+            code: detail.code,
+            subcode: detail.subcode,
+            fbtrace_id: detail.fbtraceId,
+            error_user_title: detail.metaTitle,
+            error_user_msg: detail.metaMessage,
+            message: detail.rawMessage,
+        }));
+        throw new MetaCapiError(detail);
     }
+    let body: UnknownRecord = {};
+    try { body = text ? JSON.parse(text) : {}; } catch { body = { raw: cleanText(text).slice(0, 500) }; }
     if (!(Number(body?.events_received) > 0)) {
         throw new Error("Meta respondió sin registrar el evento. Comprueba el conjunto de datos y repite la prueba.");
     }
@@ -181,6 +200,178 @@ export const ensureChannelDataset = async (params: {
     }
 };
 
+// A que portafolio de Meta pertenece un conjunto de datos, y como se llama. Meta exige el
+// portafolio (`business`) para leer y para cambiar `shared_accounts`, y el campo `owner_business`
+// del conjunto NO siempre viene (un conjunto creado a mano en Events Manager suele devolverlo vacio
+// con un token de usuario del sistema). Por eso se prueba en este orden, y se queda con el primero
+// que conteste:
+//   1. `owner_business` del propio conjunto;
+//   2. el portafolio de la cuenta publicitaria conectada en Meta Ads Insights (`act_X?fields=business`):
+//      lo normal es que el conjunto viva en el mismo portafolio que la cuenta;
+//   3. `me/businesses`, solo si el token ve UN unico portafolio (con varios no se adivina).
+// Solo lee. Nunca lanza. `reason` es lo ultimo que dijo Meta, para poder explicarlo.
+export type DatasetOwner = {
+    datasetName: string;
+    businessId: string;
+    businessName: string;
+    source: "dataset" | "ad_account" | "me_businesses" | "";
+    reason: string;
+};
+
+const graphGet = async (url: URL) => {
+    const response = await fetch(url.toString(), { headers: { Accept: "application/json" } });
+    const text = await response.text();
+    let body: UnknownRecord = {};
+    try { body = text ? JSON.parse(text) : {}; } catch { body = {}; }
+    const reason = response.ok ? "" : cleanText(asRecord(body.error).message) || cleanText(text).slice(0, 200);
+    return { ok: response.ok, body, reason };
+};
+
+export const resolveDatasetOwner = async (params: {
+    graphVersion?: unknown;
+    accessToken: unknown;
+    datasetId: unknown;
+    adAccountId?: unknown;
+}): Promise<DatasetOwner> => {
+    const datasetId = cleanText(params.datasetId);
+    const adAccountId = cleanText(params.adAccountId).replace(/^act_/, "");
+    const token = normalizeAccessToken(params.accessToken);
+    const none: DatasetOwner = { datasetName: "", businessId: "", businessName: "", source: "", reason: "" };
+    if (!datasetId || !token) return none;
+    const version = normalizeVersion(params.graphVersion);
+    const node = (path: string, fields: string, extra: Record<string, string> = {}) => {
+        const url = new URL(`https://graph.facebook.com/${version}/${path}`);
+        url.searchParams.set("access_token", token);
+        url.searchParams.set("fields", fields);
+        for (const [key, value] of Object.entries(extra)) url.searchParams.set(key, value);
+        return url;
+    };
+    const owner: DatasetOwner = { ...none };
+    try {
+        // 1. El propio conjunto. Si el campo anidado falla, se reintenta solo con el nombre.
+        let dataset = await graphGet(node(encodeURIComponent(datasetId), "id,name,owner_business{id,name}"));
+        if (!dataset.ok) {
+            owner.reason = dataset.reason;
+            dataset = await graphGet(node(encodeURIComponent(datasetId), "id,name"));
+        }
+        if (dataset.ok) {
+            owner.datasetName = cleanText(dataset.body.name);
+            const business = asRecord(dataset.body.owner_business);
+            if (cleanText(business.id)) {
+                return { ...owner, businessId: cleanText(business.id), businessName: cleanText(business.name), source: "dataset", reason: "" };
+            }
+        }
+
+        // 2. El portafolio de la cuenta publicitaria.
+        if (adAccountId) {
+            const account = await graphGet(node(`act_${encodeURIComponent(adAccountId)}`, "business{id,name}"));
+            const business = asRecord(account.body.business);
+            if (account.ok && cleanText(business.id)) {
+                return { ...owner, businessId: cleanText(business.id), businessName: cleanText(business.name), source: "ad_account", reason: "" };
+            }
+            if (!account.ok && !owner.reason) owner.reason = account.reason;
+        }
+
+        // 3. Un unico portafolio visible para el token.
+        const mine = await graphGet(node("me/businesses", "id,name", { limit: "25" }));
+        const rows = mine.ok && Array.isArray(mine.body.data) ? mine.body.data : [];
+        if (rows.length === 1 && cleanText(asRecord(rows[0]).id)) {
+            const only = asRecord(rows[0]);
+            return { ...owner, businessId: cleanText(only.id), businessName: cleanText(only.name), source: "me_businesses", reason: "" };
+        }
+        if (!mine.ok && !owner.reason) owner.reason = mine.reason;
+        return owner;
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { ...owner, reason: owner.reason || message.slice(0, 200) };
+    }
+};
+
+// Los permisos que Meta REALMENTE le concedio al token (`debug_token`), con los activos a los que
+// cada uno esta atado. Sirve para no culpar al token por adivinanza: hasta el 2026-12-15 cualquier
+// rechazo que dijera «permission» se explicaba como «falta ads_management», aunque el token si lo
+// tuviera y el problema fuera otro (un activo sin asignar al usuario del sistema). Solo lee.
+export type TokenGrants = { known: boolean; scopes: string[]; targets: Record<string, string[]> };
+
+export const readTokenGrants = async (params: { graphVersion?: unknown; accessToken: unknown }): Promise<TokenGrants> => {
+    const none: TokenGrants = { known: false, scopes: [], targets: {} };
+    const token = normalizeAccessToken(params.accessToken);
+    if (!token) return none;
+    try {
+        const url = new URL(`https://graph.facebook.com/${normalizeVersion(params.graphVersion)}/debug_token`);
+        url.searchParams.set("input_token", token);
+        const response = await fetch(url.toString(), { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+        const body = asRecord(JSON.parse(await response.text() || "{}"));
+        const data = asRecord(body.data);
+        if (!response.ok || !Array.isArray(data.scopes)) return none;
+        const targets: Record<string, string[]> = {};
+        for (const entry of Array.isArray(data.granular_scopes) ? data.granular_scopes : []) {
+            const record = asRecord(entry);
+            const scope = cleanText(record.scope);
+            if (scope) targets[scope] = Array.isArray(record.target_ids) ? record.target_ids.map(String) : [];
+        }
+        return { known: true, scopes: data.scopes.map(String), targets };
+    } catch {
+        return none;
+    }
+};
+
+const ASSIGN_SCOPES = ["ads_management", "business_management"] as const;
+
+// El texto que ve el negocio cuando Meta rechaza asociar un conjunto a su cuenta publicitaria.
+// Orden: lo que dijo Meta (literal), lo que sabemos del token, y que revisar. Pura: se prueba sin Meta.
+export const explainAssignmentFailure = (params: {
+    metaText: string;
+    status: number;
+    grants: TokenGrants;
+    datasetId: string;
+    datasetName?: string;
+    adAccountId: string;
+    businessId: string;
+    businessName?: string;
+    businessSource?: string;
+}): string => {
+    const detail = describeMetaCapiErrorDetail(params.status, params.metaText);
+    const lines: string[] = ["Meta no dejó asociar el conjunto a tu cuenta publicitaria."];
+    const metaSays = detail.metaTitle && detail.metaMessage
+        ? `${detail.metaTitle}: ${detail.metaMessage}`
+        : detail.metaTitle || detail.metaMessage || detail.rawMessage;
+    lines.push(metaSays ? `Meta respondió: ${metaSays}` : `Meta respondió con el estado HTTP ${params.status}.`);
+
+    const missing = ASSIGN_SCOPES.filter((scope) => !params.grants.scopes.includes(scope));
+    const accountId = params.adAccountId.replace(/^act_/, "");
+    if (params.grants.known && missing.length) {
+        lines.push(`A tu token le falta: ${missing.join(", ")}. Genera uno nuevo con esos permisos y guárdalo en «Tu conexión con Meta».`);
+    } else if (params.grants.known) {
+        lines.push("Tu token sí tiene ads_management y business_management, así que el problema no es el token.");
+        const limited = ASSIGN_SCOPES.filter((scope) => {
+            const ids = params.grants.targets[scope] ?? [];
+            const allowed = scope === "ads_management" ? [accountId, `act_${accountId}`] : [params.businessId];
+            return ids.length > 0 && !ids.some((id) => allowed.includes(id));
+        });
+        if (limited.length) {
+            lines.push(`Ojo: en ese token ${limited.join(" y ")} está limitado a otros activos y no incluye `
+                + `${limited.includes("ads_management") ? `tu cuenta publicitaria (act_${accountId})` : "este portafolio"}.`);
+        }
+    }
+
+    const where = params.businessName ? `«${params.businessName}» (${params.businessId})` : params.businessId;
+    lines.push(`Usamos la cuenta act_${accountId}, el conjunto ${params.datasetName ? `«${params.datasetName}» ` : ""}`
+        + `${params.datasetId} y el portafolio ${where}${params.businessSource === "ad_account" ? ", que es el de tu cuenta publicitaria" : ""}.`);
+    if (!params.grants.known || !missing.length) {
+        lines.push("Revisa en Meta Business Suite → Usuarios del sistema → tu usuario → Asignar activos: el conjunto de datos "
+            + "con acceso total (Administrar conjunto de datos) y la cuenta publicitaria con control total, y que el "
+            + "conjunto sea del mismo portafolio que la cuenta. Si el conjunto es de otro portafolio, asócialo a mano "
+            + "con la guía.");
+    }
+    const reference = [
+        detail.subcode > 0 ? `subcódigo ${detail.subcode}` : detail.code > 0 ? `código ${detail.code}` : "",
+        detail.fbtraceId ? `referencia ${detail.fbtraceId}` : "",
+    ].filter(Boolean).join(", ");
+    if (reference) lines.push(`(${reference})`);
+    return lines.join("\n");
+};
+
 // Crear el dataset define de donde salen los eventos; ASIGNARLO define quien los puede usar.
 // Un dataset que vive en el portafolio pero no esta asignado a la cuenta publicitaria recibe
 // los eventos, pero no sirve para optimizar campanas, ni para las columnas de Ads Manager, ni
@@ -208,20 +399,25 @@ export const assignDatasetToAdAccount = async (params: {
     const base = `https://graph.facebook.com/${version}/${encodeURIComponent(datasetId)}/shared_accounts`;
 
     try {
+        let owner: DatasetOwner | null = null;
         if (!businessId) {
-            const owner = new URL(`https://graph.facebook.com/${version}/${encodeURIComponent(datasetId)}`);
-            owner.searchParams.set("access_token", token);
-            owner.searchParams.set("fields", "owner_business");
-            const response = await fetch(owner.toString(), { headers: { Accept: "application/json" } });
-            const text = await response.text();
-            try { businessId = cleanText(JSON.parse(text)?.owner_business?.id); } catch { businessId = ""; }
+            owner = await resolveDatasetOwner({
+                graphVersion: version,
+                accessToken: token,
+                datasetId,
+                adAccountId,
+            });
+            businessId = owner.businessId;
             if (!businessId) {
                 return {
                     assigned: false,
                     already: false,
-                    error: "El conjunto de datos quedo creado, pero no se pudo saber a que portafolio de Meta "
-                        + "pertenece para asignarlo a tu cuenta publicitaria. Asignalo a mano en Meta Business "
-                        + "Suite, en Configuracion del negocio -> Origenes de datos -> Conjuntos de datos.",
+                    error: "No se pudo saber a que portafolio de Meta pertenece este conjunto de datos"
+                        + (owner.reason ? ` (Meta dijo: ${owner.reason})` : "")
+                        + ". Revisa que el token tenga el permiso business_management y que el usuario del "
+                        + "sistema tenga asignado el conjunto con acceso total. Mientras tanto, asignalo a mano "
+                        + "en Meta Business Suite, en Configuracion del negocio -> Origenes de datos -> "
+                        + "Conjuntos de datos.",
                 };
             }
         }
@@ -245,22 +441,204 @@ export const assignDatasetToAdAccount = async (params: {
         if (response.ok) return { assigned: true, already: false, error: "" };
         if (/already|duplicate|#2650/i.test(text)) return { assigned: true, already: true, error: "" };
 
-        if (/ads_management|business_management|permission|#200|#10\b/i.test(text)) {
-            return {
-                assigned: false,
-                already: false,
-                error: "El conjunto de datos quedo creado, pero no se pudo asignar a tu cuenta publicitaria "
-                    + "porque al token le falta el permiso ads_management. Asignalo a mano en Meta Business "
-                    + "Suite, en Configuracion del negocio -> Origenes de datos -> Conjuntos de datos -> "
-                    + "Asignar activos, o genera un token con ese permiso y vuelve a guardar.",
-            };
-        }
-        return { assigned: false, already: false, error: `No se pudo asignar: ${cleanText(text).slice(0, 300)}` };
+        // El texto de Meta manda: se muestra tal cual, junto con lo que el token realmente tiene.
+        const grants = await readTokenGrants({ graphVersion: version, accessToken: token });
+        // Rastro en los logs de la funcion (el cuerpo ya viene sin token): antes este rechazo no dejaba nada.
+        console.error("Meta rechazo asociar el conjunto a la cuenta publicitaria", JSON.stringify({
+            status: response.status,
+            datasetId,
+            adAccountId,
+            businessId,
+            grantedScopes: grants.known ? grants.scopes : "desconocido",
+            meta: describeMetaCapiErrorDetail(response.status, text).body,
+        }));
+        return {
+            assigned: false,
+            already: false,
+            error: explainAssignmentFailure({
+                metaText: text,
+                status: response.status,
+                grants,
+                datasetId,
+                datasetName: owner?.datasetName,
+                adAccountId,
+                businessId,
+                businessName: owner?.businessName,
+                businessSource: owner?.source,
+            }),
+        };
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { assigned: false, already: false, error: message.slice(0, 300) };
     }
 };
+
+// Lee de Meta si un conjunto de datos esta REALMENTE asignado a la cuenta publicitaria, en vez de
+// creer en el cache `dataset_assignment` de nuestra fila. Hace falta porque una asignacion se
+// puede deshacer desde Meta Business Suite sin que nadie nos avise, y entonces los eventos siguen
+// llegando pero dejan de servir para optimizar campanas: un fallo que no da ningun error.
+// Solo lee. Nunca lanza.
+export const verifyDatasetAssignment = async (params: {
+    graphVersion?: unknown;
+    accessToken: unknown;
+    datasetId: unknown;
+    adAccountId: unknown;
+}): Promise<DatasetAssignmentCheck> => {
+    const datasetId = cleanText(params.datasetId);
+    const adAccountId = cleanText(params.adAccountId).replace(/^act_/, "");
+    const token = normalizeAccessToken(params.accessToken);
+    const empty: DatasetAssignmentCheck = {
+        checked: false, assigned: false, adAccountId, error: "", datasetName: "", businessId: "", businessName: "",
+    };
+    if (!datasetId || !adAccountId) return empty;
+    if (!token) return { ...empty, error: "Falta el token de acceso de Meta." };
+
+    const version = normalizeVersion(params.graphVersion);
+    try {
+        const owner = await resolveDatasetOwner({ graphVersion: version, accessToken: token, datasetId, adAccountId });
+        const named = { ...empty, datasetName: owner.datasetName, businessId: owner.businessId, businessName: owner.businessName };
+        if (!owner.businessId) {
+            return {
+                ...named,
+                error: "No se pudo comprobar la asignación: el token no ve a qué portafolio de Meta "
+                    + "pertenece este conjunto de datos"
+                    + (owner.reason ? ` (Meta dijo: ${owner.reason})` : "") + ".",
+            };
+        }
+
+        const list = new URL(`https://graph.facebook.com/${version}/${encodeURIComponent(datasetId)}/shared_accounts`);
+        list.searchParams.set("access_token", token);
+        list.searchParams.set("business", owner.businessId);
+        const listed = await fetch(list.toString(), { headers: { Accept: "application/json" } });
+        const listedText = await listed.text();
+        if (!listed.ok) {
+            return { ...named, error: `No se pudo comprobar la asignación: ${cleanText(listedText).slice(0, 200)}` };
+        }
+        return {
+            ...named,
+            checked: true,
+            assigned: listedText.includes(`"act_${adAccountId}"`) || listedText.includes(`"${adAccountId}"`),
+        };
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { ...empty, error: message.slice(0, 200) };
+    }
+};
+
+// Los conjuntos de datos que Meta tiene ASOCIADOS a la cuenta publicitaria (`act_X/adspixels`),
+// con el nombre que ve el negocio en Events Manager. Sirve para que la pantalla le muestre lo que
+// hay realmente dentro de su cuenta y lo compare con los dos conjuntos de Simplia Leads: el que
+// el negocio crea a mano y el de WhatsApp, que Meta nombra «... Event Data». Solo lee. Nunca lanza.
+export const listAdAccountDatasets = async (params: {
+    graphVersion?: unknown;
+    accessToken: unknown;
+    adAccountId: unknown;
+}): Promise<AdAccountDatasetsList> => {
+    const adAccountId = cleanText(params.adAccountId).replace(/^act_/, "");
+    const token = normalizeAccessToken(params.accessToken);
+    const empty: AdAccountDatasetsList = { checked: false, datasets: [], error: "" };
+    if (!adAccountId) return empty;
+    if (!token) return { ...empty, error: "Falta el token de acceso de Meta." };
+
+    const version = normalizeVersion(params.graphVersion);
+    try {
+        const read = async (fields: string) => {
+            const url = new URL(`https://graph.facebook.com/${version}/act_${encodeURIComponent(adAccountId)}/adspixels`);
+            url.searchParams.set("access_token", token);
+            url.searchParams.set("fields", fields);
+            url.searchParams.set("limit", "200");
+            return graphGet(url);
+        };
+        // Con el portafolio dueño de cada conjunto; si Meta no deja pedir ese campo, solo id y nombre.
+        let result = await read("id,name,owner_business{id,name}");
+        if (!result.ok) result = await read("id,name");
+        if (!result.ok) {
+            return { ...empty, error: `No se pudo leer los conjuntos de tu cuenta publicitaria: ${result.reason}` };
+        }
+        const rows = Array.isArray(result.body.data) ? result.body.data : [];
+        const datasets = rows
+            .map((row: unknown) => {
+                const record = asRecord(row);
+                const business = asRecord(record.owner_business);
+                return {
+                    id: cleanText(record.id),
+                    name: cleanText(record.name),
+                    businessId: cleanText(business.id),
+                    businessName: cleanText(business.name),
+                };
+            })
+            .filter((row: { id: string }) => row.id);
+        return { checked: true, datasets, error: "" };
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { ...empty, error: message.slice(0, 200) };
+    }
+};
+
+const asRecord = (value: unknown): UnknownRecord =>
+    value && typeof value === "object" && !Array.isArray(value) ? (value as UnknownRecord) : {};
+
+export type DatasetAssignmentTarget = { key: string; datasetId: string };
+export type AdAccountDataset = { id: string; name: string; businessId: string; businessName: string };
+export type AdAccountDatasetsList = { checked: boolean; datasets: AdAccountDataset[]; error: string };
+export type DatasetAssignmentCheck = {
+    checked: boolean;
+    assigned: boolean;
+    adAccountId: string;
+    error: string;
+    /** Nombre del conjunto y portafolio dueño, tal como los devuelve Meta; vacíos si no se pudieron leer. */
+    datasetName: string;
+    businessId: string;
+    businessName: string;
+};
+
+export type DatasetAssignmentRow = {
+    key: string;
+    datasetId: string;
+    /** El nombre que Meta le da al conjunto dentro de la cuenta publicitaria; vacío si no aparece. */
+    datasetName: string;
+    /** Portafolio de Meta dueño del conjunto (id y nombre); vacíos si Meta no lo dijo. */
+    businessId: string;
+    businessName: string;
+    checked: boolean;
+    assigned: boolean;
+    /** Si el conjunto aparece en la lista de la cuenta publicitaria (segunda prueba, independiente). */
+    inList: boolean;
+    adAccountId: string;
+    error: string;
+};
+
+// Junta las dos lecturas que hacemos a Meta sobre cada conjunto: `shared_accounts` (¿está asignado
+// a esta cuenta?) y la lista `adspixels` de la cuenta. Basta con que UNA de las dos diga que sí para
+// darlo por asociado: son vistas distintas del mismo hecho y Meta tarda en reflejar un cambio en
+// una antes que en la otra. Si ninguna pudo consultarse, no se afirma nada: `checked` queda en false
+// y el error explica por qué, en vez de mostrar «sin asociar» por un fallo nuestro.
+export const mergeDatasetAssignments = (params: {
+    targets: DatasetAssignmentTarget[];
+    checks: DatasetAssignmentCheck[];
+    listed: AdAccountDatasetsList;
+    adAccountId: string;
+}): DatasetAssignmentRow[] =>
+    params.targets.map((target, index) => {
+        const check: DatasetAssignmentCheck = params.checks[index] ?? {
+            checked: false, assigned: false, adAccountId: params.adAccountId, error: "",
+            datasetName: "", businessId: "", businessName: "",
+        };
+        const found = params.listed.datasets.find((dataset) => dataset.id === target.datasetId);
+        const checked = check.checked || params.listed.checked;
+        return {
+            key: target.key,
+            datasetId: target.datasetId,
+            datasetName: found?.name || check.datasetName,
+            businessId: check.businessId || found?.businessId || "",
+            businessName: check.businessName || found?.businessName || "",
+            checked,
+            assigned: check.assigned || Boolean(found),
+            inList: Boolean(found),
+            adAccountId: params.adAccountId,
+            error: checked ? "" : check.error || params.listed.error,
+        };
+    });
 
 // Descubre la pagina de Facebook y la cuenta de Instagram del negocio con el token que ya
 // tenemos, para no pedirle al dueno dos identificadores mas. Solo lee.

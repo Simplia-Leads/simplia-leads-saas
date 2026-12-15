@@ -2,7 +2,7 @@ import type { IntegrationGuide, IntegrationGuideId } from "./types";
 
 /**
  * Each guide is its own chunk: opening the WhatsApp guide never downloads
- * the other eight. Nothing here runs until a user opens a guide.
+ * the other eleven. Nothing here runs until a user opens a guide.
  */
 const LOADERS: Record<IntegrationGuideId, () => Promise<{ default: IntegrationGuide }>> = {
     whatsapp: () => import("./data/whatsapp"),
@@ -12,8 +12,15 @@ const LOADERS: Record<IntegrationGuideId, () => Promise<{ default: IntegrationGu
     tiktok: () => import("./data/tiktok"),
     gmail: () => import("./data/gmail"),
     outlook: () => import("./data/outlook"),
+    "whatsapp-nombre-foto": () => import("./data/whatsapp-nombre-foto"),
     "meta-ads": () => import("./data/meta-ads"),
+    "meta-crear-app": () => import("./data/meta-crear-app"),
+    "meta-crear-token": () => import("./data/meta-crear-token"),
+    "meta-cuenta-publicitaria": () => import("./data/meta-cuenta-publicitaria"),
+    "meta-ads-manager": () => import("./data/meta-ads-manager"),
     "meta-capi": () => import("./data/meta-capi"),
+    "meta-asociar-dataset": () => import("./data/meta-asociar-dataset"),
+    "meta-whatsapp-anuncio": () => import("./data/meta-whatsapp-anuncio"),
     "openai-key": () => import("./data/openai-key"),
 };
 

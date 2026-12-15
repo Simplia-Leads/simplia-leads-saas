@@ -209,11 +209,13 @@ const guide: IntegrationGuide = {
         }
     ],
     "textSteps": null,
-    "video": {
-        "src": "whatsapp-completo.mp4",
-        "title": "¿Prefieres verlo de corrido?",
-        "description": "La grabación completa, de principio a fin, con audio. Puedes adelantar y retroceder."
-    },
+    "videos": [
+        {
+            "src": "whatsapp-completo.mp4",
+            "title": "¿Prefieres verlo de corrido?",
+            "description": "La grabación completa, de principio a fin, con audio. Puedes adelantar y retroceder."
+        }
+    ],
     "faq": [
         {
             "q": "¿Puedo usar el WhatsApp que ya tengo en mi celular?",

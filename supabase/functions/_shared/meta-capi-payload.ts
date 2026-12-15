@@ -21,8 +21,14 @@ export const cleanText = (value: unknown) => String(value ?? "").trim();
 
 export const normalizeEmail = (value: unknown) => cleanText(value).toLowerCase();
 
+// Meta pide el celular solo con digitos y con el codigo de pais, sin «+» ni ceros de marcacion.
+// Quien lo escribe puede poner `+593 98 026 7511`, `+49 151 2345678`, `00593…`, `(593) 98-026-7511`
+// o el numero local `098…`: todo eso llega aqui, y se resuelve en el servidor para que ningun
+// cliente (la pantalla de prueba, n8n, una importacion) tenga que acordarse de limpiarlo.
 export const normalizePhone = (value: unknown) => {
     let text = cleanText(value).replace(/\D/g, "");
+    // «00» es el prefijo internacional de marcacion (00593…, 0049…): no forma parte del numero.
+    if (text.startsWith("00")) text = text.replace(/^0+/, "");
     if (text.startsWith("09") && text.length === 10) text = `593${text.slice(1)}`;
     else if (text.startsWith("9") && text.length === 9) text = `593${text}`;
     return text;
@@ -570,8 +576,14 @@ export const buildCapiPayload = async (
         occurredAt: input.occurredAt,
         now: input.now,
     });
-    const testEventCode = cleanText(input.testEventCode)
-        || (input.kind === "test" ? cleanText(config.testEventCode) : "");
+    // SOLO una prueba lleva `test_event_code`, y el llamador no puede saltarse esta regla.
+    // Antes del 2026-12-14 bastaba con mandar `testEventCode` en el cuerpo de `send_event` para
+    // que una cita REAL saliera marcada como prueba, y entonces Meta no la cuenta como conversion:
+    // una venta perdida sin ningun error a la vista. En pruebas el codigo lo inyecta el transporte
+    // (`withStagingTestEventCode`), que es otra capa y no depende de esto.
+    const testEventCode = input.kind === "test"
+        ? (cleanText(input.testEventCode) || cleanText(config.testEventCode))
+        : "";
     const stableEventId = buildEventId({
         kind: input.kind,
         conversationId,

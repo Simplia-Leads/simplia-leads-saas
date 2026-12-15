@@ -1,3 +1,5 @@
+import { DEFAULT_META_GRAPH_VERSION } from "./metaGraphVersion";
+
 export interface MetaCapiConfig {
     configured: boolean;
     accountId: number;
@@ -39,10 +41,14 @@ export interface MetaCapiConfigResponse {
     config: MetaCapiConfig & { messagingDatasetNotice?: string; tokenCheckNotice?: string };
 }
 
+/**
+ * Lo que guarda la tarjeta de Conversions API. **No lleva token ni versión de la Graph API**: son
+ * la credencial compartida de Meta, que se guarda una sola vez arriba (decisión del dueño,
+ * 2026-12-14). Tampoco lleva `testEventCode`: el código de Probar eventos es distinto en cada
+ * conjunto de datos y vive dentro del panel de prueba, sin guardarse.
+ */
 export interface SaveMetaCapiConfigParams {
-    graphVersion?: string;
     datasetId: string;
-    accessToken?: string;
     eventSourceUrl: string;
     eventName?: string;
     source?: string;
@@ -51,11 +57,82 @@ export interface SaveMetaCapiConfigParams {
     actionSource?: string;
     defaultChannel?: string;
     clientUserAgent?: string;
-    testEventCode?: string;
     whatsappBusinessAccountId?: string;
     pageId?: string;
     enabled?: boolean;
     accountId?: number;
+}
+
+/**
+ * La credencial de Meta del negocio: UN token y UNA versión de la Graph API para Meta Ads Insights
+ * y para Conversions API. El token completo nunca llega al navegador.
+ */
+export interface MetaCredential {
+    connected: boolean;
+    tokenLast4: string;
+    graphVersion: string;
+    /** Permisos que Meta dice que tiene el token. Solo viene al verificar. */
+    scopes?: string[];
+    /** Segundos Unix; 0 = no vence. */
+    expiresAt?: number;
+    problems?: Array<{ code: string; problem: string; fix: string }>;
+    notices?: string[];
+    passed?: string[];
+    checkedAt?: string;
+}
+
+export interface SaveMetaCredentialParams {
+    /** Vacío conserva el token guardado; solo se manda al cambiarlo. */
+    accessToken?: string;
+    graphVersion?: string;
+    accountId?: number;
+}
+
+/** Estado real, leído de Meta, de la asignación de un conjunto a la cuenta publicitaria. */
+export interface MetaDatasetAssignmentCheck {
+    key: string;
+    datasetId: string;
+    /** El nombre que Meta le da al conjunto dentro de la cuenta publicitaria; vacío si no aparece. */
+    datasetName: string;
+    /** Portafolio de Meta dueño del conjunto; vacíos si Meta no lo dijo. */
+    businessId: string;
+    businessName: string;
+    checked: boolean;
+    assigned: boolean;
+    /** Si el conjunto aparece en la lista de la cuenta publicitaria. */
+    inList: boolean;
+    adAccountId: string;
+    error: string;
+}
+
+/** Un conjunto de datos que la cuenta publicitaria ya tiene (solo informativo). */
+export interface MetaAdAccountDataset {
+    id: string;
+    name: string;
+    /** Portafolio dueño del conjunto; vacíos si Meta no lo devolvió. */
+    businessId: string;
+    businessName: string;
+}
+
+export interface MetaDatasetAssignmentResponse {
+    ok: boolean;
+    adAccountId: string;
+    assignments: MetaDatasetAssignmentCheck[];
+    /** Todos los conjuntos que la cuenta publicitaria tiene hoy, no solo los de Simplia Leads. */
+    datasets: MetaAdAccountDataset[];
+    datasetsChecked: boolean;
+    datasetsError: string;
+}
+
+export type MetaDatasetAssignmentKey = "principal" | "whatsapp";
+
+export interface MetaAssignDatasetResult {
+    ok: boolean;
+    key: MetaDatasetAssignmentKey;
+    datasetId: string;
+    assigned: boolean;
+    already: boolean;
+    error: string;
 }
 
 export type MetaCapiEventKind = "appointment" | "sale" | "test";
@@ -97,15 +174,25 @@ export type MetaCapiTestScenario = "whatsapp_ad" | "no_ad";
 
 export const META_CAPI_TEST_SCENARIOS: Array<{ value: MetaCapiTestScenario; label: string; hint: string }> = [
     {
-        value: "whatsapp_ad",
-        label: "WhatsApp con anuncio",
-        hint: "Alguien llegó desde un anuncio de clic a WhatsApp y agendó. Va al conjunto de WhatsApp.",
+        value: "no_ad",
+        label: "Conjunto principal — sin anuncio de WhatsApp",
+        hint: "Instagram, Messenger, TikTok, Telegram, WhatsApp sin anuncio, tu web y las ventas "
+            + "registradas a mano. Va a tu conjunto de datos principal.",
     },
     {
-        value: "no_ad",
-        label: "Otra red social, sin anuncio",
-        hint: "Alguien escribió por Instagram, Messenger, TikTok o WhatsApp sin anuncio y agendó. Va al conjunto principal.",
+        value: "whatsapp_ad",
+        label: "WhatsApp con anuncio",
+        hint: "Alguien llegó desde un anuncio de clic a WhatsApp y agendó. Va al conjunto de WhatsApp, "
+            + "que solo existe si conectaste tu cuenta de WhatsApp Business.",
     },
+];
+
+/** Qué acción se simula en la prueba. Antes solo se podía probar la cita. */
+export type MetaCapiTestKind = "appointment" | "sale";
+
+export const META_CAPI_TEST_KINDS: Array<{ value: MetaCapiTestKind; label: string; hint: string }> = [
+    { value: "appointment", label: "Cita agendada", hint: "Lo que se avisa cuando un lead agenda." },
+    { value: "sale", label: "Venta exitosa", hint: "Lo que se avisa cuando se registra una venta, con su monto." },
 ];
 
 export const META_CAPI_NO_AD_CHANNELS: Array<{ value: string; label: string }> = [
@@ -127,6 +214,22 @@ export interface TestMetaCapiEventParams {
     ctwaClid?: string;
     // true = solo arma el payload y lo devuelve, sin mandarlo a Meta.
     preview?: boolean;
+    // Nombre del evento que Meta debe recibir: lo decide la acción elegida (cita o venta).
+    eventName?: string;
+    // Monto, solo en la prueba de venta: Meta exige `value` para `Purchase`.
+    value?: number;
+}
+
+/** Lo que Meta contesta cuando rechaza un evento. El texto de Meta manda sobre el nuestro. */
+export interface MetaCapiErrorInfo {
+    title: string;
+    message: string;
+    raw: string;
+    code: number;
+    subcode: number;
+    fbtraceId: string;
+    status: number;
+    body?: unknown;
 }
 
 export interface MetaCapiTestAdClick {
@@ -144,6 +247,8 @@ export interface MetaCapiEventResponse {
     eventId?: string;
     response?: unknown;
     error?: string;
+    // Lo que contestó Meta, literal, cuando rechazó el evento.
+    metaError?: MetaCapiErrorInfo | null;
     // Solo en las pruebas: el payload exacto, el conjunto al que va y de donde salio el clic.
     preview?: boolean;
     payload?: unknown;
@@ -154,7 +259,7 @@ export interface MetaCapiEventResponse {
 export const META_CAPI_DEFAULT_CONFIG: MetaCapiConfig = {
     configured: false,
     accountId: 0,
-    graphVersion: "v20.0",
+    graphVersion: DEFAULT_META_GRAPH_VERSION,
     datasetId: "",
     tokenLast4: "",
     eventSourceUrl: "",
@@ -185,6 +290,9 @@ export const META_CAPI_DEFAULT_TEST_EVENT: TestMetaCapiEventParams = {
         meetingId: "test-capi-meeting",
     },
     channel: "whatsapp",
+    // La pantalla los rellena con hoy y la hora actual de Guayaquil: una prueba representa algo que
+    // acaba de pasar. Antes la hora era `15:00:00` fija, que en una prueba de la noche no significa
+    // nada y obliga a corregirla a mano.
     appointmentDate: "",
-    appointmentTime: "15:00:00",
+    appointmentTime: "",
 };

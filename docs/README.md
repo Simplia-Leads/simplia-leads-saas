@@ -156,7 +156,8 @@ Cuatro pestañas. **Canales**: los 6 canales del negocio — WhatsApp, Telegram 
 |---|---|---|
 | `CANALES_DE_CHATWOOT.md` | Runbook: catálogo de canales, los dos mecanismos de autoservicio (API directa y enlace OAuth a Chatwoot, sin tickets desde v3.0), modelo de salud, reconexión y límites por tier | 🟢 |
 | `CORREO_Y_CALENDARIO_MICROSOFT365.md` | Contrato operativo de Google/Microsoft 365: OAuth, proveedores activos, n8n, Graph Mail/Calendar/Teams y riesgos conocidos | 🟢 |
-| `META_ADS_Y_CAPI.md` | Manual del módulo: qué es cada uno, dónde se configura, qué pasa si no se configura, gate de plan y el contrato con n8n (`META_CAPI_GATE`) | 🟢 |
+| `META_ADS_Y_CAPI.md` | Manual del módulo: qué es cada uno, la credencial única, Graph v25.0, los permisos 1/3/6, los dos destinos, el panel de prueba, el catálogo de subcódigos de error, el gate de plan y el contrato con n8n (`META_CAPI_GATE`) | 🟢 |
+| `fuentes_meta_v9/` | Material de origen de la edición v9 (2026-12-14): los manuales del dueño y los subtítulos de las 5 videoguías. **Fuente, no runbook** | 🟢 |
 | `MANDATO_MCP_GOOGLE_WORKSPACE_2027.md` | Evaluación de impacto del mandato MCP de Google Workspace (1-feb-2027): por qué **no deja de funcionar nada** y por qué migrar es hoy imposible (el servidor MCP de Gmail no tiene herramienta de envío, y ambos están en Developer Preview). Incluye las cuotas reales contra nuestro uso, los huecos que Google no documenta, la deuda de cumplimiento vigente y el expediente de que nunca leemos datos de Google. **Caduca: revisar en enero de 2027** | 🟢 |
 
 ## `conversaciones/` — Atención al lead desde el dashboard (🟢 vivos)

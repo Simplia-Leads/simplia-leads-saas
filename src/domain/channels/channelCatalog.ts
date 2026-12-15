@@ -55,26 +55,15 @@ export interface ChannelCatalogEntry {
     providerComponentMatchers: string[];
 }
 
-/** El orden es el de presentación en /integraciones. */
+/**
+ * El orden es el de presentación en /integraciones, y va de lo más simple a lo que depende de más
+ * cosas (decisión del dueño, 2026-12-14): el sitio web se conecta pegando un código, y WhatsApp
+ * exige portafolio comercial, número verificado y una app de Meta. Poner WhatsApp primero hacía
+ * que el negocio empezara por lo más difícil y abandonara.
+ *
+ * **El espejo Deno (`_shared/channel-catalog.ts`) se compara con `deepEqual`: cambia los dos.**
+ */
 export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
-    {
-        slug: "whatsapp",
-        label: "WhatsApp",
-        description: "Conecta tu número de WhatsApp Business con las credenciales de Meta Cloud API.",
-        chatwootChannelTypes: ["Channel::Whatsapp"],
-        connection: "self_service",
-        trial: { allowed: false, maxChannels: null },
-        providerComponentMatchers: ["whatsapp"],
-    },
-    {
-        slug: "telegram",
-        label: "Telegram",
-        description: "Conecta un bot de Telegram con el token que te da BotFather.",
-        chatwootChannelTypes: ["Channel::Telegram"],
-        connection: "self_service",
-        trial: { allowed: true, maxChannels: 1 },
-        providerComponentMatchers: ["telegram"],
-    },
     {
         slug: "web_widget",
         label: "Sitio web",
@@ -88,13 +77,22 @@ export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
         providerComponentMatchers: ["live-chat widget", "widget"],
     },
     {
-        slug: "facebook",
-        label: "Facebook",
-        description: "Conecta la página de Facebook de tu negocio para recibir sus mensajes.",
-        chatwootChannelTypes: ["Channel::FacebookPage"],
+        slug: "telegram",
+        label: "Telegram",
+        description: "Conecta un bot de Telegram con el token que te da BotFather.",
+        chatwootChannelTypes: ["Channel::Telegram"],
+        connection: "self_service",
+        trial: { allowed: true, maxChannels: 1 },
+        providerComponentMatchers: ["telegram"],
+    },
+    {
+        slug: "tiktok",
+        label: "TikTok",
+        description: "Conecta tu cuenta de TikTok Business para recibir sus mensajes.",
+        chatwootChannelTypes: ["Channel::Tiktok"],
         connection: "assisted",
         trial: { allowed: false, maxChannels: null },
-        providerComponentMatchers: ["facebook", "messenger"],
+        providerComponentMatchers: ["tiktok"],
     },
     {
         slug: "instagram",
@@ -106,13 +104,22 @@ export const CHANNEL_CATALOG: readonly ChannelCatalogEntry[] = [
         providerComponentMatchers: ["instagram"],
     },
     {
-        slug: "tiktok",
-        label: "TikTok",
-        description: "Conecta tu cuenta de TikTok Business para recibir sus mensajes.",
-        chatwootChannelTypes: ["Channel::Tiktok"],
+        slug: "facebook",
+        label: "Facebook",
+        description: "Conecta la página de Facebook de tu negocio para recibir sus mensajes.",
+        chatwootChannelTypes: ["Channel::FacebookPage"],
         connection: "assisted",
         trial: { allowed: false, maxChannels: null },
-        providerComponentMatchers: ["tiktok"],
+        providerComponentMatchers: ["facebook", "messenger"],
+    },
+    {
+        slug: "whatsapp",
+        label: "WhatsApp",
+        description: "Conecta tu número de WhatsApp Business con las credenciales de Meta Cloud API.",
+        chatwootChannelTypes: ["Channel::Whatsapp"],
+        connection: "self_service",
+        trial: { allowed: false, maxChannels: null },
+        providerComponentMatchers: ["whatsapp"],
     },
 ];
 

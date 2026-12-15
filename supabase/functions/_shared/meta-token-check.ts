@@ -16,6 +16,60 @@ export const WHATSAPP_AD_SCOPES = ["whatsapp_business_management", "whatsapp_bus
 // Para asignar ese conjunto a la cuenta publicitaria; sin la asignacion los eventos llegan pero
 // no sirven para optimizar campanas.
 export const AD_ACCOUNT_SCOPES = ["ads_management", "business_management"] as const;
+// Solo lectura de campanas: lo unico que necesita Meta Ads Insights.
+export const ADS_READ_SCOPE = "ads_read";
+// Recomendado, NO exigido: deja que el usuario de sistema tambien pueda mandar mensajes por la
+// cuenta de WhatsApp. Las citas y ventas se avisan igual sin el.
+export const RECOMMENDED_WHATSAPP_SCOPE = "whatsapp_business_messaging";
+
+/**
+ * Los tres paquetes de permisos del manual v9: **1, 3 y 6**. Es la fuente unica para la pantalla
+ * y para las guias, que hasta el 2026-12-14 decian cada una una cosa distinta (una guia listaba 4
+ * permisos, la otra 4 diferentes, el aviso de la app 3, el runbook de canales 2) y ninguna
+ * mencionaba `business_management`, que este validador SI exige.
+ *
+ * `read_insights` y `manage_app_solution` no se piden: no hacen falta para nada de esto.
+ */
+export interface MetaPermissionPackage {
+    /** Clave estable para la pantalla. */
+    key: "ads" | "capi" | "full";
+    /** Lo que el negocio quiere lograr. */
+    title: string;
+    /** Los permisos exactos, con el nombre que aparece en Meta. */
+    scopes: string[];
+    /** Permisos que ayudan pero no bloquean. */
+    recommended: string[];
+    /** Activos que hay que asignarle al usuario de sistema. */
+    assets: string[];
+}
+
+export const META_PERMISSION_PACKAGES: MetaPermissionPackage[] = [
+    {
+        key: "ads",
+        title: "Solo ver el rendimiento de tus campañas",
+        scopes: [ADS_READ_SCOPE],
+        recommended: [],
+        assets: ["Tu cuenta publicitaria"],
+    },
+    {
+        key: "capi",
+        title: "Además, avisarle a Meta cada cita y cada venta",
+        scopes: [ADS_READ_SCOPE, ...AD_ACCOUNT_SCOPES],
+        recommended: [],
+        assets: ["Tu cuenta publicitaria", "Tu conjunto de datos"],
+    },
+    {
+        key: "full",
+        title: "Además, saber qué anuncio trajo a cada cliente por WhatsApp",
+        scopes: [ADS_READ_SCOPE, ...AD_ACCOUNT_SCOPES, ...WHATSAPP_AD_SCOPES],
+        recommended: [RECOMMENDED_WHATSAPP_SCOPE],
+        assets: [
+            "Tu cuenta publicitaria",
+            "Tu conjunto de datos",
+            "Tu cuenta de WhatsApp (Messaging accounts)",
+        ],
+    },
+];
 
 export interface MetaTokenFacts {
     // null = no se pudo preguntar a Meta (caida, red).
@@ -49,6 +103,8 @@ export interface MetaTokenEvaluation {
     problems: MetaTokenProblem[];
     // Lo que si se comprobo, en palabras del negocio, para confirmarlo al guardar.
     passed: string[];
+    // Avisos que NO bloquean el guardado (permisos recomendados que faltan).
+    notices?: string[];
 }
 
 const formatDate = (unixSeconds: number) => {
@@ -65,6 +121,7 @@ export const evaluateMetaToken = (params: {
     const wabaId = (params.wabaId || "").trim();
     const problems: MetaTokenProblem[] = [];
     const passed: string[] = [];
+    const notices: string[] = [];
 
     if (facts.tokenValid === null) {
         return {
@@ -142,9 +199,17 @@ export const evaluateMetaToken = (params: {
         } else {
             passed.push("puede asignar el conjunto de WhatsApp a tu cuenta publicitaria");
         }
+
+        // Recomendado, no exigido: sin el todo esto funciona igual (manual v9, paquete de 6).
+        if (!facts.scopes.includes(RECOMMENDED_WHATSAPP_SCOPE)) {
+            notices.push(
+                `Al token le falta ${RECOMMENDED_WHATSAPP_SCOPE}, que es recomendado pero no obligatorio: `
+                + "tus citas y ventas se avisan igual.",
+            );
+        }
     }
 
-    return { ok: problems.length === 0, problems, passed };
+    return { ok: problems.length === 0, problems, passed, notices };
 };
 
 // Texto para el negocio cuando el guardado se detiene: una linea por problema con su arreglo.

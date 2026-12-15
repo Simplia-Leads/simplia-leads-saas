@@ -84,7 +84,9 @@ test("unknownChannels expone los inboxes de tipo desconocido en vez de perderlos
 
 test("se construye una tarjeta por canal del catálogo, siempre las 6", () => {
     const models = buildChannelCardModels(snapshot(), "paid", NOW);
-    assert.deepEqual(models.map((m) => m.entry.slug), ["whatsapp", "telegram", "web_widget", "facebook", "instagram", "tiktok"]);
+    // Mismo orden que el catálogo: de lo más simple a lo que depende de más cosas,
+    // con WhatsApp al final (decisión del dueño, 2026-12-14).
+    assert.deepEqual(models.map((m) => m.entry.slug), ["web_widget", "telegram", "tiktok", "instagram", "facebook", "whatsapp"]);
 });
 
 test("un canal sin inboxes queda 'no conectado'", () => {

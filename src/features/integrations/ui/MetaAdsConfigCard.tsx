@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { KeyRound, Megaphone, Save, ShieldCheck } from "lucide-react";
+import { Megaphone, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaAdsCampaignConfig } from "@/hooks/useMetaAdsCampaignConfig";
@@ -19,9 +18,12 @@ const getErrorMessage = (error: unknown) => {
 };
 
 /**
- * Meta Ads Insights: cuenta publicitaria + token con los que el backend trae
- * las campañas que se ven en Tendencias. Antes era un diálogo dentro de esa
- * pestaña; desde SL-PMO-014 se configura aquí y allí solo se lee el reporte.
+ * Meta Ads Insights: la cuenta publicitaria con la que el backend trae las campañas que se ven en
+ * Tendencias. Antes era un diálogo dentro de esa pestaña; desde SL-PMO-014 se configura aquí y
+ * allí solo se lee el reporte.
+ *
+ * **El token y la versión de la Graph API ya no se piden aquí** (decisión del dueño, 2026-12-14):
+ * son la credencial compartida de `MetaCredentialCard`, arriba en la misma pestaña.
  */
 export const MetaAdsConfigCard = () => {
     // El account id se resuelve async tras el login (o al entrar como
@@ -37,25 +39,19 @@ export const MetaAdsConfigCard = () => {
         saveConfigError,
         resetSaveConfig,
         savingConfig,
-        revokeToken,
-        revokingToken,
     } = useMetaAdsCampaignConfig(hasChatwootAccountId);
     // Si ya cargó una vez y el account id vuelve a quedar null un instante
     // (refresco de sesión), no debe re-deshabilitarse el formulario lleno.
     const configLoading = configLoadingFromQuery || (!hasChatwootAccountId && !config);
 
     const [adAccountId, setAdAccountId] = useState("");
-    const [accessToken, setAccessToken] = useState("");
-    const [graphApiVersion, setGraphApiVersion] = useState("v20.0");
 
     useEffect(() => {
         setAdAccountId(config?.adAccountId || "");
-        setAccessToken("");
-        setGraphApiVersion(config?.graphApiVersion || "v20.0");
-    }, [config?.adAccountId, config?.graphApiVersion]);
+    }, [config?.adAccountId]);
 
     const hasStoredToken = Boolean(config?.tokenLast4);
-    const canSave = Boolean(adAccountId.trim() && (accessToken.trim() || hasStoredToken));
+    const canSave = Boolean(adAccountId.trim());
     const errorMessage = getErrorMessage(saveConfigError || configError);
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -63,25 +59,10 @@ export const MetaAdsConfigCard = () => {
         if (!canSave || savingConfig) return;
 
         try {
-            await saveConfig({
-                adAccountId: adAccountId.trim(),
-                accessToken: accessToken.trim() || undefined,
-                graphApiVersion: graphApiVersion.trim() || "v20.0",
-            });
-            setAccessToken("");
+            await saveConfig({ adAccountId: adAccountId.trim() });
             toast.success("Meta Ads Insights guardado. Ya puedes ver tus campañas en Tendencias.");
         } catch {
             // El error se muestra en el Alert de abajo vía saveConfigError.
-        }
-    };
-
-    const handleRevoke = async () => {
-        if (revokingToken) return;
-        try {
-            await revokeToken();
-            toast.success("Token de Meta Ads revocado. Las campañas dejarán de cargarse hasta que guardes uno nuevo.");
-        } catch (error) {
-            toast.error(error instanceof Error ? error.message : "No se pudo revocar el token.");
         }
     };
 
@@ -98,7 +79,16 @@ export const MetaAdsConfigCard = () => {
                             Conecta tu cuenta publicitaria para ver el rendimiento de tus campañas de Meta dentro del
                             dashboard, en la pestaña Tendencias.
                         </CardDescription>
-                        <IntegrationGuideButton guideId="meta-ads" className="mt-2 self-start" />
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            <IntegrationGuideButton
+                                guideId="meta-ads"
+                                label="Ver guía paso a paso para integración de Meta Ads Insights"
+                            />
+                            <IntegrationGuideButton
+                                guideId="meta-cuenta-publicitaria"
+                                label="Guía para crear una cuenta publicitaria"
+                            />
+                        </div>
                     </div>
                     <Badge variant={config?.configured ? "default" : "outline"}>
                         {config?.configured ? "Configurado" : "Sin configurar"}
@@ -108,18 +98,14 @@ export const MetaAdsConfigCard = () => {
 
             <CardContent>
                 <form className="space-y-4" onSubmit={handleSubmit}>
-                    <div className="rounded-lg border bg-muted/20 p-3 text-sm">
-                        <div className="flex items-start gap-2">
-                            <ShieldCheck className="mt-0.5 h-4 w-4 text-emerald-600" />
-                            <div>
-                                <p className="font-medium">Tu token queda protegido</p>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                    Se guarda cifrado y el navegador solo ve sus últimos caracteres. Nunca se devuelve
-                                    completo.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
+                    {!hasStoredToken ? (
+                        <Alert>
+                            <AlertDescription>
+                                Primero guarda tu token en <strong>«Tu conexión con Meta»</strong>, arriba. Con eso
+                                queda listo también para Conversions API.
+                            </AlertDescription>
+                        </Alert>
+                    ) : null}
 
                     {errorMessage ? (
                         <Alert variant="destructive">
@@ -127,8 +113,8 @@ export const MetaAdsConfigCard = () => {
                         </Alert>
                     ) : null}
 
-                    <div className="grid gap-4 md:grid-cols-2">
-                        <div className="grid gap-2">
+                    <div className="grid gap-4">
+                        <div className="grid gap-2 md:max-w-[420px]">
                             <Label htmlFor="meta-ad-account-id">ID de cuenta publicitaria</Label>
                             <Input
                                 id="meta-ad-account-id"
@@ -146,62 +132,20 @@ export const MetaAdsConfigCard = () => {
                                 prefijo <code>act_</code>.
                             </p>
                         </div>
-
-                        <div className="grid gap-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <Label htmlFor="meta-access-token">Token de acceso</Label>
-                                {hasStoredToken ? (
-                                    <Badge variant="outline" className="gap-1">
-                                        <KeyRound className="h-3 w-3" />
-                                        Termina en {config?.tokenLast4}
-                                    </Badge>
-                                ) : null}
-                            </div>
-                            <PasswordInput
-                                id="meta-access-token"
-                                value={accessToken}
-                                onChange={(event) => {
-                                    resetSaveConfig();
-                                    setAccessToken(event.target.value);
-                                }}
-                                placeholder={hasStoredToken ? "Vacío conserva el token guardado" : "EAAB..."}
-                                autoComplete="new-password"
-                                disabled={configLoading || savingConfig}
-                            />
-                            <p className="text-xs text-muted-foreground">
-                                Token de larga duración. Si ya hay uno guardado, llena este campo solo para cambiarlo.
-                            </p>
-                        </div>
                     </div>
 
-                    <div className="grid gap-2 md:max-w-[240px]">
-                        <Label htmlFor="meta-graph-version">Versión de la Graph API</Label>
-                        <Input
-                            id="meta-graph-version"
-                            value={graphApiVersion}
-                            onChange={(event) => {
-                                resetSaveConfig();
-                                setGraphApiVersion(event.target.value);
-                            }}
-                            placeholder="v20.0"
-                            autoComplete="off"
-                            disabled={configLoading || savingConfig}
-                        />
-                        <p className="text-xs text-muted-foreground">Déjalo en v20.0 salvo que te pidamos cambiarlo.</p>
-                    </div>
+                    {config?.configured ? (
+                        <p className="text-xs text-muted-foreground">
+                            Conectado con el token que termina en {config.tokenLast4 || "····"}, sobre{" "}
+                            {config.graphApiVersion || "la versión guardada"}
+                            {config.updatedAt
+                                ? `. Última actualización: ${new Date(config.updatedAt).toLocaleString("es-EC")}`
+                                : ""}
+                            .
+                        </p>
+                    ) : null}
 
                     <div className="flex flex-wrap justify-end gap-2">
-                        {hasStoredToken ? (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                className="text-destructive hover:text-destructive"
-                                disabled={configLoading || savingConfig || revokingToken}
-                                onClick={() => void handleRevoke()}
-                            >
-                                {revokingToken ? "Revocando..." : "Revocar token"}
-                            </Button>
-                        ) : null}
                         <Button type="submit" disabled={!canSave || configLoading || savingConfig} className="gap-2">
                             <Save className="h-4 w-4" />
                             {savingConfig ? "Guardando..." : "Guardar"}

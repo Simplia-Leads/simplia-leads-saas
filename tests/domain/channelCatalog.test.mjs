@@ -32,7 +32,9 @@ const test = (name, fn) => {
 
 test("el catálogo cubre los 6 canales acordados, sin slugs repetidos", () => {
     const slugs = CHANNEL_CATALOG.map((entry) => entry.slug);
-    assert.deepEqual(slugs, ["whatsapp", "telegram", "web_widget", "facebook", "instagram", "tiktok"]);
+    // El orden es el de la pantalla, de lo más simple a lo que depende de más cosas
+    // (decisión del dueño, 2026-12-14): formulario, luego handoff OAuth, y WhatsApp al final.
+    assert.deepEqual(slugs, ["web_widget", "telegram", "tiktok", "instagram", "facebook", "whatsapp"]);
     assert.equal(new Set(slugs).size, slugs.length);
 });
 
