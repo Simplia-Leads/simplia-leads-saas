@@ -17,6 +17,7 @@ import {
     buildCatalogItemChunkContent, buildCatalogItemChunkRows, type CatalogItemRow, embedTexts,
 } from "../_shared/catalog-item-chunks.ts";
 import { locationTermSingular } from "../_shared/location-term.ts";
+import { DEFAULT_LOPDP_TEXT } from "../_shared/lopd-notice.ts";
 import {
     buildCatalogSummaryBlock,
     validateCatalogItems,
@@ -4574,7 +4575,8 @@ const buildOperationalAssets = (params: {
     const manualLegalText = String(params.legalTextOverride || "").trim();
     const lopdpText = manualLegalText
         || dataProtectionRecommendation?.legalText
-        || "Texto de proteccion de datos personales pendiente. El negocio debe ingresar el mensaje legal aplicable a su pais antes de publicar.";
+        // Estándar (2026-12-15): el cliente ya no edita este texto desde Ajustes y el asistente nunca debe enviar un marcador.
+        || DEFAULT_LOPDP_TEXT;
     const lopdpStatus = manualLegalText || dataProtectionRecommendation ? "generated" : "pending_legal_review";
     const faqPromptText = buildFaqPromptText({
         businessName,
@@ -8840,8 +8842,6 @@ serve(async (req) => {
                     faqs: getContextValue(data.fields, "faqs") || "",
                     restrictions: {
                         general: getContextValue(data.fields, "general_restrictions") || "",
-                        lopdpText: data.lopdp?.legal_text || "",
-                        lopdpStatus: data.lopdp?.status || "pending_legal_review",
                     },
                     filters: data.filterRows.map((row: any) => ({
                         ruleKey: row.rule_key,
@@ -8980,16 +8980,8 @@ serve(async (req) => {
                         contradiction: false,
                         updated_by: user.id,
                     }).eq("id", restrictionsField.id));
-                    const legalText = String(payload.lopdpText || "").trim();
-                    if (legalText) {
-                        assert(legalText.length >= 20, "El texto legal de protección de datos es demasiado corto.");
-                        assertDb(await bre.from("lopdp_config").upsert(asInsert<BreInsert<"lopdp_config">>({
-                            project_id: project.id,
-                            legal_text: legalText,
-                            status: "generated",
-                        }), { onConflict: "project_id" }));
-                        summary.lopdpUpdated = true;
-                    }
+                    // El aviso de protección de datos ya no se edita aquí (2026-12-15): lo que el negocio ya tenía guardado se
+                    // conserva y sigue alimentando PLANTILLA_LOPDP; un texto de aviso que mande una pantalla vieja se ignora.
                     summary.restrictionsLength = restrictions.length;
                 }
 

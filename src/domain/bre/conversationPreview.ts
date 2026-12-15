@@ -7,7 +7,9 @@
  * - transición y derivación: nodo QUALIFICATION_DIRECT_REPLY de n8n (`n8n/workflows/*.json`);
  * - pregunta de un dato suelto: `fieldQuestion` de `qualification-runtime-api`;
  * - encabezados, tandas y etiquetas: `_shared/lead-field-grouping.ts` (espejo en `leadMessages.ts`);
- * - qué datos se piden: `leadFieldApplies`, igual que el runtime (ruta y etapa).
+ * - qué datos se piden: `leadFieldApplies`, igual que el runtime (ruta y etapa);
+ * - aviso de protección de datos: sale una vez, en la respuesta que sigue al primer dato del cliente
+ *   (`lopd` de `qualification-runtime-api`, `lopdPending` de `BOT_PARSE_RESPONSE`).
  * Los horarios los redacta el modelo: aquí son un ejemplo. `tests/features/conversationPreview.test.mjs`
  * comprueba que los textos fijos existan tal cual en n8n y en el runtime. Pura: sin React ni red.
  */
@@ -19,6 +21,7 @@ import {
 } from "./leadFieldConditions";
 import { groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadChunkHeading, leadMessageChunks } from "./leadMessages";
 import { DEFAULT_CONTACT_OFFER_TEXT, type ContactOfferMoment } from "./contactOffer";
+import { DEFAULT_LOPDP_TEXT } from "./lopdNotice";
 import { enumerateQualifyingRoutes } from "./qualifyingRoutes";
 import type { QualifyingTree } from "./qualifyingTree";
 
@@ -50,6 +53,8 @@ export interface ConversationPreviewInput {
     slots?: string[];
     /** Muestra al cliente aceptando la oferta de contacto. */
     showOfferAccepted?: boolean;
+    /** Aviso de protección de datos del negocio (`PLANTILLA_LOPDP`); sin él, el estándar. */
+    lopdpText?: string | null;
 }
 
 /** QUALIFICATION_DIRECT_REPLY: `handoffText`. */
@@ -71,6 +76,12 @@ export const previewTransitionLine = (objective: "appointments" | "meetings", to
 
 const fieldKeyOf = (field: ConversationPreviewField): string =>
     field.fieldKey === "custom" ? String(field.customKey ?? "") : field.fieldKey;
+
+/** La plantilla lleva 🔒 al frente con el estilo de emojis moderado (`applyEmojiPolicyToTemplates`), el de casi todos. */
+export const previewLopdpLine = (text?: string | null): string => {
+    const body = text?.trim() || DEFAULT_LOPDP_TEXT;
+    return /^\p{Extended_Pictographic}/u.test(body) ? body : `🔒 ${body}`;
+};
 
 /** `fieldQuestion` del runtime, para un dato que se pide solo. */
 const SINGLE_QUESTIONS: Record<string, string> = {
@@ -117,11 +128,14 @@ export const buildConversationPreview = (input: ConversationPreviewInput): Conve
         ? { text: input.contactOffer.text?.trim() || DEFAULT_CONTACT_OFFER_TEXT, moment: input.contactOffer.moment }
         : null;
     const chunks = leadMessageChunks(previewLeadFields(input), input.splitLeadRequest, (field) => hasLeadFieldCondition(field));
+    // El aviso sale con la respuesta que sigue al primer dato: la siguiente tanda o, si ya no falta nada, los horarios.
+    const lopdLine = previewLopdpLine(input.lopdpText);
     chunks.forEach((chunk, index) => {
         const heading = input.splitLeadRequest
             ? leadChunkHeading({ afterCapture: index > 0, overlapsPrevious: false, routeOnly: chunk.every((field) => hasLeadFieldCondition(field)), product })
             : undefined;
-        const parts = index === 0 ? [previewTransitionLine(input.objective, toTeam, product), askChunk(chunk, heading)] : [askChunk(chunk, heading)];
+        const parts = index === 0 ? [previewTransitionLine(input.objective, toTeam, product), askChunk(chunk, heading)]
+            : index === 1 ? [lopdLine, askChunk(chunk, heading)] : [askChunk(chunk, heading)];
         if (index === 0 && offer?.moment === "data") parts.push(offer.text);
         messages.push({ from: "bot", text: parts.join("\n\n") });
         messages.push({ from: "client", text: PREVIEW_DATA_REPLY });
@@ -133,7 +147,8 @@ export const buildConversationPreview = (input: ConversationPreviewInput): Conve
     const slots = input.slots?.length ? input.slots : DEFAULT_SLOTS;
     const slotText = [`Gracias. Estos son los horarios disponibles para su ${meeting}:`,
         ...slots.map((slot, index) => `${index + 1}. ${slot}`), "¿Cuál le queda mejor?"].join("\n");
-    messages.push({ from: "bot", text: offer?.moment === "booking" ? `${slotText}\n\n${offer.text}` : slotText });
+    const withOffer = offer?.moment === "booking" ? `${slotText}\n\n${offer.text}` : slotText;
+    messages.push({ from: "bot", text: chunks.length === 1 ? `${lopdLine}\n\n${withOffer}` : withOffer });
     if (offer && input.showOfferAccepted) {
         messages.push({ from: "client", text: PREVIEW_OFFER_ACCEPTANCE });
         messages.push({ from: "bot", text: `${PREVIEW_HANDOFF_TEXT}\n\n${PREVIEW_RESUME_LINE}` });

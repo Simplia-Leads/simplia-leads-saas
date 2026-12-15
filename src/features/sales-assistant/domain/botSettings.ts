@@ -142,7 +142,7 @@ export interface BotSettings {
     internalData: InternalBusinessData | null;
     behavior: { tone: string; emojiMode: 'moderate' | 'none' | 'commercial_only' };
     faqs: string;
-    restrictions: { general: string; lopdpText: string; lopdpStatus: string };
+    restrictions: { general: string };
     filters: BotFilterRule[];
     /** Proyecto BRE del negocio; lo necesita la carga de documentos. */
     projectId: string;
