@@ -1,7 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Database, Save } from "lucide-react";
+import { Database, Save, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
+import { useAuth } from "@/context/useAuth";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaCapiConfig } from "@/hooks/useMetaCapiConfig";
 import { MetaCapiAdAccountDatasets } from "./meta/MetaCapiAdAccountDatasets";
@@ -48,6 +48,8 @@ export const MetaCapiConfigCard = () => {
     // El account id se resuelve async tras el login (o al entrar como administrador a un negocio).
     // Sin este gate la query dispara con accountId=0 y devuelve "sin configurar" aunque sí haya
     // configuración.
+    const { isAdminViewingAs } = useAuth();
+    const [advancedOpen, setAdvancedOpen] = useState(false);
     const chatwootAccountId = useChatwootAccountId();
     const hasChatwootAccountId = chatwootAccountId !== null;
     const {
@@ -203,80 +205,94 @@ export const MetaCapiConfigCard = () => {
                         messagingDatasetNotice={messagingDatasetNotice}
                     />
 
-                    <Accordion type="single" collapsible>
-                        <AccordionItem value="avanzado" className="border-b-0">
-                            <AccordionTrigger className="text-sm">Ajustes avanzados</AccordionTrigger>
-                            <AccordionContent className="space-y-4 pt-2">
-                                <p className="text-xs text-muted-foreground">
-                                    Los valores por defecto funcionan para casi todos los negocios. Cámbialos solo si
-                                    te lo pedimos desde Soporte. La versión de la Graph API se elige arriba, en tu
-                                    conexión con Meta.
-                                </p>
-                                <div className="grid gap-4 lg:grid-cols-3">
-                                    <div className={fieldClassName}>
-                                        <Label htmlFor="meta-capi-event-name">event_name</Label>
-                                        <Input
-                                            id="meta-capi-event-name"
-                                            value={form.eventName}
-                                            onChange={(event) => updateForm("eventName", event.target.value)}
-                                            placeholder="Schedule"
-                                            disabled={configLoading || savingConfig}
-                                        />
-                                    </div>
-                                    <div className={fieldClassName}>
-                                        <Label htmlFor="meta-capi-source">source</Label>
-                                        <Input
-                                            id="meta-capi-source"
-                                            value={form.source}
-                                            onChange={(event) => updateForm("source", event.target.value)}
-                                            placeholder="chatwoot"
-                                            disabled={configLoading || savingConfig}
-                                        />
-                                    </div>
-                                    <div className={fieldClassName}>
-                                        <Label htmlFor="meta-capi-default-channel">channel por defecto</Label>
-                                        <Input
-                                            id="meta-capi-default-channel"
-                                            value={form.defaultChannel}
-                                            onChange={(event) => updateForm("defaultChannel", event.target.value)}
-                                            placeholder="whatsapp"
-                                            disabled={configLoading || savingConfig}
-                                        />
-                                    </div>
-                                    <div className={fieldClassName}>
-                                        <Label htmlFor="meta-capi-appointment-status">appointment_status</Label>
-                                        <Input
-                                            id="meta-capi-appointment-status"
-                                            value={form.appointmentStatus}
-                                            onChange={(event) => updateForm("appointmentStatus", event.target.value)}
-                                            placeholder="scheduled"
-                                            disabled={configLoading || savingConfig}
-                                        />
-                                    </div>
-                                    <div className={fieldClassName}>
-                                        <Label htmlFor="meta-capi-action-source">action_source</Label>
-                                        <Input
-                                            id="meta-capi-action-source"
-                                            value={form.actionSource}
-                                            onChange={(event) => updateForm("actionSource", event.target.value)}
-                                            placeholder="website"
-                                            disabled={configLoading || savingConfig}
-                                        />
-                                    </div>
-                                    <div className={fieldClassName}>
-                                        <Label htmlFor="meta-capi-client-user-agent">client_user_agent</Label>
-                                        <Input
-                                            id="meta-capi-client-user-agent"
-                                            value={form.clientUserAgent}
-                                            onChange={(event) => updateForm("clientUserAgent", event.target.value)}
-                                            placeholder="Mozilla/5.0"
-                                            disabled={configLoading || savingConfig}
-                                        />
+                    {/* Solo de Simplia (`isAdminViewingAs`), como «Ver parámetros»: estos valores los toca
+                        Soporte, nunca el negocio. Los valores siguen viajando en el formulario aunque el
+                        panel esté oculto, así que guardar no los pierde. */}
+                    {isAdminViewingAs ? (
+                        <div className="space-y-3">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="gap-2"
+                                aria-expanded={advancedOpen}
+                                aria-controls="meta-capi-advanced"
+                                onClick={() => setAdvancedOpen((open) => !open)}
+                            >
+                                <SlidersHorizontal className="h-4 w-4" />
+                                {advancedOpen ? "Ocultar ajustes avanzados" : "Ajustes avanzados"}
+                            </Button>
+                            {advancedOpen ? (
+                                <div id="meta-capi-advanced" className="space-y-4 rounded-lg border p-3">
+                                    <p className="text-xs text-muted-foreground">
+                                        Solo para Simplia. Los valores por defecto funcionan para casi todos los
+                                        negocios. La versión de la Graph API se elige en «Tu conexión con Meta».
+                                    </p>
+                                    <div className="grid gap-4 lg:grid-cols-3">
+                                        <div className={fieldClassName}>
+                                            <Label htmlFor="meta-capi-event-name">event_name</Label>
+                                            <Input
+                                                id="meta-capi-event-name"
+                                                value={form.eventName}
+                                                onChange={(event) => updateForm("eventName", event.target.value)}
+                                                placeholder="Schedule"
+                                                disabled={configLoading || savingConfig}
+                                            />
+                                        </div>
+                                        <div className={fieldClassName}>
+                                            <Label htmlFor="meta-capi-source">source</Label>
+                                            <Input
+                                                id="meta-capi-source"
+                                                value={form.source}
+                                                onChange={(event) => updateForm("source", event.target.value)}
+                                                placeholder="chatwoot"
+                                                disabled={configLoading || savingConfig}
+                                            />
+                                        </div>
+                                        <div className={fieldClassName}>
+                                            <Label htmlFor="meta-capi-default-channel">channel por defecto</Label>
+                                            <Input
+                                                id="meta-capi-default-channel"
+                                                value={form.defaultChannel}
+                                                onChange={(event) => updateForm("defaultChannel", event.target.value)}
+                                                placeholder="whatsapp"
+                                                disabled={configLoading || savingConfig}
+                                            />
+                                        </div>
+                                        <div className={fieldClassName}>
+                                            <Label htmlFor="meta-capi-appointment-status">appointment_status</Label>
+                                            <Input
+                                                id="meta-capi-appointment-status"
+                                                value={form.appointmentStatus}
+                                                onChange={(event) => updateForm("appointmentStatus", event.target.value)}
+                                                placeholder="scheduled"
+                                                disabled={configLoading || savingConfig}
+                                            />
+                                        </div>
+                                        <div className={fieldClassName}>
+                                            <Label htmlFor="meta-capi-action-source">action_source</Label>
+                                            <Input
+                                                id="meta-capi-action-source"
+                                                value={form.actionSource}
+                                                onChange={(event) => updateForm("actionSource", event.target.value)}
+                                                placeholder="website"
+                                                disabled={configLoading || savingConfig}
+                                            />
+                                        </div>
+                                        <div className={fieldClassName}>
+                                            <Label htmlFor="meta-capi-client-user-agent">client_user_agent</Label>
+                                            <Input
+                                                id="meta-capi-client-user-agent"
+                                                value={form.clientUserAgent}
+                                                onChange={(event) => updateForm("clientUserAgent", event.target.value)}
+                                                placeholder="Mozilla/5.0"
+                                                disabled={configLoading || savingConfig}
+                                            />
+                                        </div>
                                     </div>
                                 </div>
-                            </AccordionContent>
-                        </AccordionItem>
-                    </Accordion>
+                            ) : null}
+                        </div>
+                    ) : null}
 
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <label className="flex items-center gap-2 text-sm font-medium">
