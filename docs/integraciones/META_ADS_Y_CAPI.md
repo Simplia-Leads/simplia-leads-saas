@@ -36,6 +36,22 @@ Quién puede: `company_owner` y `company_admin` (la ruta ya está limitada a eso
 
 Hay un **segundo punto de entrada, solo durante la configuración inicial**: las tarjetas «Meta Ads Insights» y «Meta CAPI» del paso «Activa tu dashboard», marcadas **Opcional**. Ahí la configuración se guarda en `public.organization_pending_meta_configs` (staging) porque la cuenta de Chatwoot aún no existe, y se copia a las tablas `cw.*` cuando Simplia activa Chatwoot. En ese paso, CAPI reutiliza el token que se guardó en Ads. La tarjeta de CAPI pide también, como dato opcional, la **cuenta de WhatsApp** (§9): viaja en la misma fila de staging y el conjunto de datos de mensajería se resuelve al activar.
 
+## 1 bis. Estado: desplegado en pruebas, pendiente en producción (2026-12-14)
+
+**En pruebas** (`fhbprhcqynsqfafceuxk`, `pruebas.simplialeads.com`), desde la rama `staging` (PR #93):
+
+| Paso | Resultado |
+|---|---|
+| Migración `20261214140000` | Aplicada. Las dos filas de pruebas quedaron en `v25.0` (venían de `v20.0`), comprobado por consulta |
+| Funciones | `meta-capi`, `meta-capi-bot`, `meta-capi-sweeper`, `meta-campaign-insights` y `organization-integrations-api` — **las cinco** porque `_shared/` se empaqueta dentro de cada una y cambiaron `meta-capi-errors`, `meta-capi-payload`, `meta-capi-transport`, `meta-credential`, `meta-graph-version`, `meta-token-check` y `channel-catalog`. Desplegadas con su `verify_jwt` vivo (`meta-capi-sweeper` sin él, por ser de cron), comprobado 5 de 5 |
+| App | `npm run deploy:staging`, versión `6dad59ba`. Las dos guías nuevas se sirven y la tarjeta «Tu conexión con Meta» está en el bundle |
+
+**Falta la prueba en vivo del dueño** sobre Prodeseg Test, y el escenario «WhatsApp con anuncio» con un clic real.
+
+**En pruebas los eventos de CAPI salen como reales** (decisión del dueño, 2026-12-13): `META_TEST_EVENT_CODE` no está cargado en las funciones de pruebas, así que solo sale como prueba lo que se manda desde el panel con su propio código de evento.
+
+**A producción no ha subido nada.**
+
 ## 2 bis. Una sola credencial para las dos (2026-12-14)
 
 El negocio genera **un token** en su usuario de sistema y lo pega **una vez**, en «Tu conexión con Meta». Antes cada tarjeta pedía el suyo y la guía tenía que explicar que podía ser el mismo.
