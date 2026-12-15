@@ -118,14 +118,14 @@ export const MetaCapiDestinationsSection = ({
                             cliente. Si lo dejas vacío, todo sigue funcionando: esas conversaciones se avisan como
                             chat al destino general.
                         </p>
-                        <IntegrationGuideButton
-                            guideId="meta-whatsapp-anuncio"
-                            label="Atribución de WhatsApp"
-                            variant="link"
-                            className="mt-1 h-auto justify-start p-0"
-                        />
                     </div>
                 </div>
+
+                <IntegrationGuideButton
+                    guideId="meta-whatsapp-anuncio"
+                    label="Guía: cómo se crea el conjunto de datos de WhatsApp con anuncio"
+                    className="mt-3"
+                />
 
                 <div className="mt-3 grid gap-2 lg:max-w-[520px]">
                     <Label htmlFor="meta-capi-waba-id">ID de la cuenta de WhatsApp Business (WABA)</Label>
@@ -137,10 +137,17 @@ export const MetaCapiDestinationsSection = ({
                         disabled={disabled}
                     />
                     <p className="text-xs text-muted-foreground">
-                        Meta Business Suite → Configuración del negocio → Cuentas → Cuentas de WhatsApp → elige la
-                        cuenta y copia el ID que aparece bajo su nombre.
+                        Meta Business Suite → Configuración del negocio → Cuentas → Cuentas de mensajería (Messaging
+                        accounts) → elige la cuenta y copia el ID que aparece bajo su nombre. Al guardar, el conjunto
+                        se crea solo.
                     </p>
                 </div>
+
+                <IntegrationGuideButton
+                    guideId="meta-asociar-dataset"
+                    label="Guía para asociar el conjunto a tu cuenta publicitaria"
+                    className="mt-3"
+                />
 
                 {wabaTyped ? (
                     <p className="mt-3 text-xs text-muted-foreground" role="status">

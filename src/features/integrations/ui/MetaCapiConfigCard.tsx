@@ -166,7 +166,7 @@ export const MetaCapiConfigCard = () => {
                         </CardDescription>
                         <IntegrationGuideButton
                             guideId="meta-capi"
-                            label="Ver guía paso a paso: crear el conjunto de datos"
+                            label="Guía paso a paso para crear el conjunto de datos de WhatsApp sin anuncio y el resto de redes sociales"
                             className="mt-2 self-start"
                         />
                     </div>

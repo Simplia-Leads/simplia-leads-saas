@@ -343,17 +343,23 @@ La ayuda del campo (el botón ⓘ) vive en `src/components/meta/MetaWhatsAppAttr
 
 ## 10. Guías separadas: qué botón abre cuál (2026-12-14)
 
-Decisión del dueño: una guía por tarea, no una sola larga por tarjeta. Son 15 guías en la app (`INTEGRATION_GUIDE_IDS`).
+Decisión del dueño: una guía por tarea, no una sola larga por tarjeta. Son **17 guías** en la app (`INTEGRATION_GUIDE_IDS`). **Todo acceso a una guía es un botón** (`IntegrationGuideButton`, `variant="outline"` por defecto), nunca un enlace de texto: el dueño no los reconocía como clicables.
 
 | Dónde | Botón | Guía |
 |---|---|---|
-| Meta Ads Insights | «Ver guía paso a paso para creación» | `meta-ads` (token y permisos; sin el video de crear la app) |
-| Meta Ads Insights, sección «¿Meta no te deja agregar un usuario del sistema?» | «Ver guía: crear la app en Meta» | `meta-crear-app` (Loom de crear la app) |
-| Meta Conversions API | «Ver guía paso a paso: crear el conjunto de datos» | `meta-capi` (**reemplazada por completo** por el Loom de crear el conjunto para WhatsApp sin anuncio y el resto de redes; su versión anterior queda en git) |
-| Meta Conversions API, «Conjuntos en tu cuenta publicitaria» | «Guía: asignar el conjunto a la cuenta publicitaria» | `meta-asociar-dataset` (Loom de asociar) |
-| Meta Conversions API, destino WhatsApp con anuncio | «Atribución de WhatsApp» | `meta-whatsapp-anuncio` |
-| Meta Conversions API, **al final** | «Ver guía: medir en Ads Manager» | `meta-ads-manager` («cuando ya tengas conectado CAPI y quieras saber cómo se atribuyen los eventos a tus campañas») |
-| Canales → WhatsApp | «Ver guía paso a paso» y «Ver guía para cambiar el nombre y la foto del WhatsApp» | `whatsapp` (como antes, sin Loom) y `whatsapp-nombre-foto` (`extraGuidesForChannel`) |
-| Tu conexión con Meta | «Guía de Meta Ads Insights» y «Guía de Meta Conversions API» | `meta-ads`, `meta-capi` |
+| Tu conexión con Meta, acordeón «Antes de generar el token» | «Guía paso a paso para crear el token de acceso» | `meta-crear-token` (Loom de crear el token) |
+| Tu conexión con Meta, **al final de la tarjeta** | «Ver guía: crear la app en Meta» (sección «¿Meta no te deja agregar un usuario del sistema?») | `meta-crear-app` (Loom de crear la app) |
+| Meta Ads Insights | «Ver guía paso a paso para creación» | `meta-ads` (token y permisos; es la que se quedó) |
+| Meta Ads Insights | «Guía para crear una cuenta publicitaria» | `meta-cuenta-publicitaria` (Loom de crear la cuenta) |
+| Meta Conversions API | «Guía paso a paso para crear el conjunto de datos de WhatsApp sin anuncio y el resto de redes sociales» | `meta-capi` (Loom de crear el conjunto) |
+| Meta Conversions API, destino WhatsApp con anuncio, **arriba del campo WABA** | «Guía: cómo se crea el conjunto de datos de WhatsApp con anuncio» | `meta-whatsapp-anuncio` (sin video, con 3 capturas censuradas) |
+| Meta Conversions API, destino WhatsApp con anuncio, **abajo del campo WABA** | «Guía para asociar el conjunto a tu cuenta publicitaria» | `meta-asociar-dataset` (Loom de asociar; sirve para los dos conjuntos) |
+| Meta Conversions API, «Conjuntos en tu cuenta publicitaria» | «Guía: asignar el conjunto a la cuenta publicitaria» (y «Ver cómo asociarlo a mano» si falla) | `meta-asociar-dataset` |
+| Meta Conversions API, **al final** | «Ver guía: medir en Ads Manager» | `meta-ads-manager` |
+| Canales → WhatsApp | «Ver guía paso a paso» y «Ver guía para cambiar el nombre y la foto del WhatsApp» | `whatsapp` y `whatsapp-nombre-foto` (`extraGuidesForChannel`) |
 
-**«Tu conexión con Meta» explica el orden antes de pedir el token** (acordeón, abierto mientras no hay token): primero el WhatsApp conectado en Canales, la cuenta publicitaria creada y los dos conjuntos de datos; después, seguir las guías para crear, y solo al final generar **un** token con los **6 permisos** (`ads_management`, `ads_read`, `business_management`, `whatsapp_business_management`, `whatsapp_business_manage_events`, `whatsapp_business_messaging`), en texto, sin video. Ningún otro: ni `read_insights`, ni `manage_app_solution`, ni el de «Reading sites». El validador del servidor sigue aceptando los paquetes 1/3/6 (§2 quater); la guía manda marcar los 6 para no regenerar el token.
+**«Tu conexión con Meta» explica el orden antes de pedir el token** (acordeón, abierto mientras no hay token). Pasos previos, en este orden: **1. la app de Meta ya creada** (obligatoria; no depende de WhatsApp), 2. el WhatsApp conectado en Canales, 3. la cuenta publicitaria, 4. los dos conjuntos de datos. Solo al final se genera **un** token con los **6 permisos** (`ads_management`, `ads_read`, `business_management`, `whatsapp_business_management`, `whatsapp_business_manage_events`, `whatsapp_business_messaging`). Ningún otro: ni `read_insights`, ni `manage_app_solution`, ni el de «Reading sites». El validador del servidor sigue aceptando los paquetes 1/3/6 (§2 quater); la guía manda marcar los 6 para no regenerar el token. Los 6 **activos** que se asignan al usuario del sistema (app, cuenta publicitaria, los dos conjuntos, cuenta de WhatsApp y cuenta de mensajería) los explica `meta-crear-token`; faltar uno se corrige con «Asignar activos», sin regenerar el token (solo se regenera si faltó la app o los permisos).
+
+**Dónde sale el ID del WABA:** Meta Business Suite → Configuración → Cuentas → **Cuentas de mensajería (Messaging accounts)** → la cuenta → bajo su nombre. Puede salir sin nombre («none») o con el número: se confirma en la pestaña «Cuentas de WhatsApp». Al guardarlo, SimpliaLeads crea el conjunto, cuyo nombre en Meta **siempre termina en «Event Data»**. Si no aparece en Events Manager, el selector de arriba a la derecha debe estar en el **portafolio general**, no en una cuenta publicitaria (con una cuenta elegida solo se ven los conjuntos ya asociados a ella).
+
+**Capturas censuradas en el repositorio** (público): `public/guias-imagenes/` (`meta-messaging-accounts.png`, `meta-datasets-portafolio.png`, `meta-datasets-cuenta-publicitaria.png`). Tienen tapados los nombres de portafolios y cuentas publicitarias, los IDs de datasets, Page/Instagram ID, y el teléfono y el ID del WABA salvo las últimas cifras. Se sirven desde el propio sitio y no desde R2: `media.ts` acepta rutas `/guias-imagenes/…` solo si están declaradas en `LOCAL_GUIDE_IMAGES` (con su tamaño), y `integrationGuidesContent.test.mjs` exige que cada una exista y que no haya archivos sin declarar. **Una captura nueva se censura antes de copiarla aquí**; nunca se versiona una con datos reales.

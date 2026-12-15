@@ -165,6 +165,10 @@ export const MetaCredentialCard = () => {
                             </p>
                             <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
                                 <li>
+                                    <strong>Tu app de Meta ya creada</strong>. Es obligatoria: sin ella no se puede
+                                    generar el token, y no depende de si conectaste WhatsApp.
+                                </li>
+                                <li>
                                     <strong>Tu WhatsApp ya conectado</strong>, en la pestaña Canales. Así el token puede
                                     llevar los permisos de WhatsApp desde el primer momento.
                                 </li>
@@ -178,21 +182,13 @@ export const MetaCredentialCard = () => {
                                 </li>
                             </ol>
                             <p className="text-muted-foreground">
-                                Te recomendamos seguir primero las guías para crear cada parte; así generas un solo
+                                Te recomendamos tener cada parte lista antes de generar el token; así sale un solo
                                 token completo y no tienes que volver a hacerlo.
                             </p>
-                            <div className="flex flex-wrap gap-2">
-                                <IntegrationGuideButton
-                                    guideId="meta-ads"
-                                    label="Guía de Meta Ads Insights"
-                                    variant="outline"
-                                />
-                                <IntegrationGuideButton
-                                    guideId="meta-capi"
-                                    label="Guía de Meta Conversions API"
-                                    variant="outline"
-                                />
-                            </div>
+                            <IntegrationGuideButton
+                                guideId="meta-crear-token"
+                                label="Guía paso a paso para crear el token de acceso"
+                            />
                         </AccordionContent>
                     </AccordionItem>
 
@@ -214,12 +210,6 @@ export const MetaCredentialCard = () => {
                             <p className="text-xs text-muted-foreground">
                                 Copia el token en el momento: Meta no lo vuelve a mostrar. Pégalo aquí abajo.
                             </p>
-                            <IntegrationGuideButton
-                                guideId="meta-crear-app"
-                                label="¿Meta no te deja? Crea tu app"
-                                variant="link"
-                                className="h-auto justify-start p-0"
-                            />
                         </AccordionContent>
                     </AccordionItem>
                 </Accordion>
@@ -347,6 +337,20 @@ export const MetaCredentialCard = () => {
                         </Button>
                     </div>
                 </form>
+
+                <section className="mt-5 rounded-lg border p-3">
+                    <p className="text-sm font-medium">¿Meta no te deja agregar un usuario del sistema?</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Si Meta no te deja agregar un usuario del sistema y tienes que crear una app, o si prefieres
+                        crear tu propia app, aquí tienes la guía para hacerlo: crear la app en Meta for Developers y
+                        asignarla al usuario del sistema.
+                    </p>
+                    <IntegrationGuideButton
+                        guideId="meta-crear-app"
+                        label="Ver guía: crear la app en Meta"
+                        className="mt-2"
+                    />
+                </section>
             </CardContent>
         </Card>
     );

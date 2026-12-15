@@ -79,11 +79,16 @@ export const MetaAdsConfigCard = () => {
                             Conecta tu cuenta publicitaria para ver el rendimiento de tus campañas de Meta dentro del
                             dashboard, en la pestaña Tendencias.
                         </CardDescription>
-                        <IntegrationGuideButton
-                            guideId="meta-ads"
-                            label="Ver guía paso a paso para creación"
-                            className="mt-2 self-start"
-                        />
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            <IntegrationGuideButton
+                                guideId="meta-ads"
+                                label="Ver guía paso a paso para creación"
+                            />
+                            <IntegrationGuideButton
+                                guideId="meta-cuenta-publicitaria"
+                                label="Guía para crear una cuenta publicitaria"
+                            />
+                        </div>
                     </div>
                     <Badge variant={config?.configured ? "default" : "outline"}>
                         {config?.configured ? "Configurado" : "Sin configurar"}
@@ -147,21 +152,6 @@ export const MetaAdsConfigCard = () => {
                         </Button>
                     </div>
                 </form>
-
-                <section className="mt-5 rounded-lg border p-3">
-                    <p className="text-sm font-medium">¿Meta no te deja agregar un usuario del sistema?</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        Si Meta no te deja agregar un usuario del sistema y tienes que crear una app, o si prefieres
-                        crear tu propia app, aquí tienes la guía para hacerlo: crear la app en Meta for Developers y
-                        asignarla al usuario del sistema.
-                    </p>
-                    <IntegrationGuideButton
-                        guideId="meta-crear-app"
-                        label="Ver guía: crear la app en Meta"
-                        variant="outline"
-                        className="mt-2"
-                    />
-                </section>
             </CardContent>
         </Card>
     );

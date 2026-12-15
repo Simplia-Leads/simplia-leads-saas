@@ -135,8 +135,7 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                         key={extra.guideId}
                         guideId={extra.guideId}
                         label={extra.label}
-                        variant="link"
-                        className="h-auto justify-start p-0 text-xs"
+                        className="self-start"
                     />
                 ))}
                 {entry.slug === "web_widget" && <WebsiteInstallationGuideButton className="self-start" />}

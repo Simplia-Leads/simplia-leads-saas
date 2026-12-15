@@ -36,6 +36,8 @@ export const GUIDE_FILES = {
   "whatsapp-nombre-foto": "GUIA_WHATSAPP_NOMBRE_FOTO.html",
   "meta-ads": "GUIA_META_ADS.html",
   "meta-crear-app": "GUIA_META_CREAR_APP.html",
+  "meta-crear-token": "GUIA_META_CREAR_TOKEN.html",
+  "meta-cuenta-publicitaria": "GUIA_META_CUENTA_PUBLICITARIA.html",
   "meta-ads-manager": "GUIA_META_ADS_MANAGER.html",
   "meta-capi": "GUIA_META_CAPI.html",
   "meta-asociar-dataset": "GUIA_META_ASOCIAR_DATASET.html",
@@ -50,12 +52,19 @@ export const GUIDE_FILES = {
  */
 const GUIDES_WITHOUT_CAPTURES = new Set([
   "meta-ads-manager",
-  "meta-whatsapp-anuncio",
   "meta-crear-app",
+  "meta-crear-token",
+  "meta-cuenta-publicitaria",
   "meta-capi",
   "meta-asociar-dataset",
   "whatsapp-nombre-foto",
 ]);
+
+/**
+ * Guides that ship with images and written steps but no videoguide: the owner asked for it on
+ * purpose (2026-12-14), because their steps are screenshots of Meta that were censored by hand.
+ */
+const GUIDES_WITHOUT_VIDEO = new Set(["meta-whatsapp-anuncio"]);
 
 /**
  * Content drift between the approved decks and today's product.
@@ -229,7 +238,7 @@ const main = async () => {
       const hasInstructions = GUIDES_WITHOUT_CAPTURES.has(id)
         ? Boolean(guide.textSteps?.items.length)
         : guide.steps.length > 0;
-      if (!guide.title || !hasInstructions || guide.videos.length === 0) {
+      if (!guide.title || !hasInstructions || (guide.videos.length === 0 && !GUIDES_WITHOUT_VIDEO.has(id))) {
         throw new Error(`[${id}] incomplete extraction`);
       }
       const module = [

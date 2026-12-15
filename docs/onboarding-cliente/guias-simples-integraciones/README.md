@@ -419,3 +419,14 @@ Qué cambió, y por qué:
 - `GUIA_META_WHATSAPP_ANUNCIO.html`: ya no menciona el botón «Verificar en Meta» (hoy es la sección «Conjuntos en tu cuenta publicitaria») y avisa que el clic debe ser de menos de 7 días.
 - Botones: «Medir en Ads Manager» pasó al final de la tarjeta de Conversions API; en Canales → WhatsApp hay un segundo botón para nombre y foto (`extraGuidesForChannel`).
 
+---
+
+**v23 (2026-12-14) — 17 guías y botones.** Las guías ya no se abren con enlaces de texto: todo es un botón (mapa en `docs/integraciones/META_ADS_Y_CAPI.md` §10).
+
+- **Nuevas:** `GUIA_META_CREAR_TOKEN.html` (`meta-crear-token`, Loom `372caad0…`: usuario del sistema, los 6 activos, los 6 permisos) y `GUIA_META_CUENTA_PUBLICITARIA.html` (`meta-cuenta-publicitaria`, Loom `b136a99d…`). Ambas con pasos de texto y en `GUIDES_WITHOUT_CAPTURES`.
+- **`GUIA_META_WHATSAPP_ANUNCIO.html` reescrita** como «Crear el conjunto de datos de WhatsApp con anuncio»: sin video (`GUIDES_WITHOUT_VIDEO` del generador y `WITHOUT_VIDEO` del test) y con cuatro pasos, tres con captura **censurada** (`public/guias-imagenes/`, ver abajo). Sale del `.gif-step` normal: `<img src="/guias-imagenes/…">`. Las vistas previas HTML de esta carpeta no cargan esas imágenes (rutas absolutas del sitio); la app sí.
+- Se generan con un script que clona el esqueleto de `GUIA_META_ADS.html` (como v22), ahora con diapositivas de imagen (`.slide-split.gif-step`).
+- **Capturas censuradas:** `meta-messaging-accounts.png`, `meta-datasets-portafolio.png`, `meta-datasets-cuenta-publicitaria.png`. Cajas sobre nombres de portafolios y cuentas, IDs, Page/Instagram ID y todo el teléfono y el ID del WABA menos las últimas cifras. El repositorio es público: una captura nueva se censura y se revisa a ojo antes de copiarla.
+- `src/shared/integration-guides/media.ts`: `LOCAL_GUIDE_IMAGES` (ruta → tamaño). El test comprueba que cada captura declarada exista y que `public/guias-imagenes/` no tenga nada sin declarar.
+- «Tu conexión con Meta» ya no trae los botones de Meta Ads Insights y Conversions API: trae el de crear el token y, al final de la tarjeta, el de crear la app.
+
