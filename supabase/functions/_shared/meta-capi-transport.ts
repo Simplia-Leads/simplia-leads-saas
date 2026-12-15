@@ -200,6 +200,93 @@ export const ensureChannelDataset = async (params: {
     }
 };
 
+// A que portafolio de Meta pertenece un conjunto de datos, y como se llama. Meta exige el
+// portafolio (`business`) para leer y para cambiar `shared_accounts`, y el campo `owner_business`
+// del conjunto NO siempre viene (un conjunto creado a mano en Events Manager suele devolverlo vacio
+// con un token de usuario del sistema). Por eso se prueba en este orden, y se queda con el primero
+// que conteste:
+//   1. `owner_business` del propio conjunto;
+//   2. el portafolio de la cuenta publicitaria conectada en Meta Ads Insights (`act_X?fields=business`):
+//      lo normal es que el conjunto viva en el mismo portafolio que la cuenta;
+//   3. `me/businesses`, solo si el token ve UN unico portafolio (con varios no se adivina).
+// Solo lee. Nunca lanza. `reason` es lo ultimo que dijo Meta, para poder explicarlo.
+export type DatasetOwner = {
+    datasetName: string;
+    businessId: string;
+    businessName: string;
+    source: "dataset" | "ad_account" | "me_businesses" | "";
+    reason: string;
+};
+
+const graphGet = async (url: URL) => {
+    const response = await fetch(url.toString(), { headers: { Accept: "application/json" } });
+    const text = await response.text();
+    let body: UnknownRecord = {};
+    try { body = text ? JSON.parse(text) : {}; } catch { body = {}; }
+    const reason = response.ok ? "" : cleanText(asRecord(body.error).message) || cleanText(text).slice(0, 200);
+    return { ok: response.ok, body, reason };
+};
+
+export const resolveDatasetOwner = async (params: {
+    graphVersion?: unknown;
+    accessToken: unknown;
+    datasetId: unknown;
+    adAccountId?: unknown;
+}): Promise<DatasetOwner> => {
+    const datasetId = cleanText(params.datasetId);
+    const adAccountId = cleanText(params.adAccountId).replace(/^act_/, "");
+    const token = normalizeAccessToken(params.accessToken);
+    const none: DatasetOwner = { datasetName: "", businessId: "", businessName: "", source: "", reason: "" };
+    if (!datasetId || !token) return none;
+    const version = normalizeVersion(params.graphVersion);
+    const node = (path: string, fields: string, extra: Record<string, string> = {}) => {
+        const url = new URL(`https://graph.facebook.com/${version}/${path}`);
+        url.searchParams.set("access_token", token);
+        url.searchParams.set("fields", fields);
+        for (const [key, value] of Object.entries(extra)) url.searchParams.set(key, value);
+        return url;
+    };
+    const owner: DatasetOwner = { ...none };
+    try {
+        // 1. El propio conjunto. Si el campo anidado falla, se reintenta solo con el nombre.
+        let dataset = await graphGet(node(encodeURIComponent(datasetId), "id,name,owner_business{id,name}"));
+        if (!dataset.ok) {
+            owner.reason = dataset.reason;
+            dataset = await graphGet(node(encodeURIComponent(datasetId), "id,name"));
+        }
+        if (dataset.ok) {
+            owner.datasetName = cleanText(dataset.body.name);
+            const business = asRecord(dataset.body.owner_business);
+            if (cleanText(business.id)) {
+                return { ...owner, businessId: cleanText(business.id), businessName: cleanText(business.name), source: "dataset", reason: "" };
+            }
+        }
+
+        // 2. El portafolio de la cuenta publicitaria.
+        if (adAccountId) {
+            const account = await graphGet(node(`act_${encodeURIComponent(adAccountId)}`, "business{id,name}"));
+            const business = asRecord(account.body.business);
+            if (account.ok && cleanText(business.id)) {
+                return { ...owner, businessId: cleanText(business.id), businessName: cleanText(business.name), source: "ad_account", reason: "" };
+            }
+            if (!account.ok && !owner.reason) owner.reason = account.reason;
+        }
+
+        // 3. Un unico portafolio visible para el token.
+        const mine = await graphGet(node("me/businesses", "id,name", { limit: "25" }));
+        const rows = mine.ok && Array.isArray(mine.body.data) ? mine.body.data : [];
+        if (rows.length === 1 && cleanText(asRecord(rows[0]).id)) {
+            const only = asRecord(rows[0]);
+            return { ...owner, businessId: cleanText(only.id), businessName: cleanText(only.name), source: "me_businesses", reason: "" };
+        }
+        if (!mine.ok && !owner.reason) owner.reason = mine.reason;
+        return owner;
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { ...owner, reason: owner.reason || message.slice(0, 200) };
+    }
+};
+
 // Crear el dataset define de donde salen los eventos; ASIGNARLO define quien los puede usar.
 // Un dataset que vive en el portafolio pero no esta asignado a la cuenta publicitaria recibe
 // los eventos, pero no sirve para optimizar campanas, ni para las columnas de Ads Manager, ni
@@ -228,19 +315,23 @@ export const assignDatasetToAdAccount = async (params: {
 
     try {
         if (!businessId) {
-            const owner = new URL(`https://graph.facebook.com/${version}/${encodeURIComponent(datasetId)}`);
-            owner.searchParams.set("access_token", token);
-            owner.searchParams.set("fields", "owner_business");
-            const response = await fetch(owner.toString(), { headers: { Accept: "application/json" } });
-            const text = await response.text();
-            try { businessId = cleanText(JSON.parse(text)?.owner_business?.id); } catch { businessId = ""; }
+            const owner = await resolveDatasetOwner({
+                graphVersion: version,
+                accessToken: token,
+                datasetId,
+                adAccountId,
+            });
+            businessId = owner.businessId;
             if (!businessId) {
                 return {
                     assigned: false,
                     already: false,
-                    error: "El conjunto de datos quedo creado, pero no se pudo saber a que portafolio de Meta "
-                        + "pertenece para asignarlo a tu cuenta publicitaria. Asignalo a mano en Meta Business "
-                        + "Suite, en Configuracion del negocio -> Origenes de datos -> Conjuntos de datos.",
+                    error: "No se pudo saber a que portafolio de Meta pertenece este conjunto de datos"
+                        + (owner.reason ? ` (Meta dijo: ${owner.reason})` : "")
+                        + ". Revisa que el token tenga el permiso business_management y que el usuario del "
+                        + "sistema tenga asignado el conjunto con acceso total. Mientras tanto, asignalo a mano "
+                        + "en Meta Business Suite, en Configuracion del negocio -> Origenes de datos -> "
+                        + "Conjuntos de datos.",
                 };
             }
         }
@@ -291,44 +382,41 @@ export const verifyDatasetAssignment = async (params: {
     accessToken: unknown;
     datasetId: unknown;
     adAccountId: unknown;
-}): Promise<{ checked: boolean; assigned: boolean; adAccountId: string; error: string }> => {
+}): Promise<DatasetAssignmentCheck> => {
     const datasetId = cleanText(params.datasetId);
     const adAccountId = cleanText(params.adAccountId).replace(/^act_/, "");
     const token = normalizeAccessToken(params.accessToken);
-    const empty = { checked: false, assigned: false, adAccountId, error: "" };
+    const empty: DatasetAssignmentCheck = {
+        checked: false, assigned: false, adAccountId, error: "", datasetName: "", businessId: "", businessName: "",
+    };
     if (!datasetId || !adAccountId) return empty;
     if (!token) return { ...empty, error: "Falta el token de acceso de Meta." };
 
     const version = normalizeVersion(params.graphVersion);
     try {
-        const owner = new URL(`https://graph.facebook.com/${version}/${encodeURIComponent(datasetId)}`);
-        owner.searchParams.set("access_token", token);
-        owner.searchParams.set("fields", "owner_business");
-        const ownerResponse = await fetch(owner.toString(), { headers: { Accept: "application/json" } });
-        const ownerText = await ownerResponse.text();
-        let businessId = "";
-        try { businessId = cleanText(JSON.parse(ownerText)?.owner_business?.id); } catch { businessId = ""; }
-        if (!businessId) {
+        const owner = await resolveDatasetOwner({ graphVersion: version, accessToken: token, datasetId, adAccountId });
+        const named = { ...empty, datasetName: owner.datasetName, businessId: owner.businessId, businessName: owner.businessName };
+        if (!owner.businessId) {
             return {
-                ...empty,
+                ...named,
                 error: "No se pudo comprobar la asignación: el token no ve a qué portafolio de Meta "
-                    + "pertenece este conjunto de datos.",
+                    + "pertenece este conjunto de datos"
+                    + (owner.reason ? ` (Meta dijo: ${owner.reason})` : "") + ".",
             };
         }
 
         const list = new URL(`https://graph.facebook.com/${version}/${encodeURIComponent(datasetId)}/shared_accounts`);
         list.searchParams.set("access_token", token);
-        list.searchParams.set("business", businessId);
+        list.searchParams.set("business", owner.businessId);
         const listed = await fetch(list.toString(), { headers: { Accept: "application/json" } });
         const listedText = await listed.text();
         if (!listed.ok) {
-            return { ...empty, error: `No se pudo comprobar la asignación: ${cleanText(listedText).slice(0, 200)}` };
+            return { ...named, error: `No se pudo comprobar la asignación: ${cleanText(listedText).slice(0, 200)}` };
         }
         return {
+            ...named,
             checked: true,
             assigned: listedText.includes(`"act_${adAccountId}"`) || listedText.includes(`"${adAccountId}"`),
-            adAccountId,
-            error: "",
         };
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -344,30 +432,40 @@ export const listAdAccountDatasets = async (params: {
     graphVersion?: unknown;
     accessToken: unknown;
     adAccountId: unknown;
-}): Promise<{ checked: boolean; datasets: Array<{ id: string; name: string }>; error: string }> => {
+}): Promise<AdAccountDatasetsList> => {
     const adAccountId = cleanText(params.adAccountId).replace(/^act_/, "");
     const token = normalizeAccessToken(params.accessToken);
-    const empty = { checked: false, datasets: [] as Array<{ id: string; name: string }>, error: "" };
+    const empty: AdAccountDatasetsList = { checked: false, datasets: [], error: "" };
     if (!adAccountId) return empty;
     if (!token) return { ...empty, error: "Falta el token de acceso de Meta." };
 
     const version = normalizeVersion(params.graphVersion);
     try {
-        const url = new URL(`https://graph.facebook.com/${version}/act_${encodeURIComponent(adAccountId)}/adspixels`);
-        url.searchParams.set("access_token", token);
-        url.searchParams.set("fields", "id,name");
-        url.searchParams.set("limit", "200");
-        const response = await fetch(url.toString(), { headers: { Accept: "application/json" } });
-        const text = await response.text();
-        let body: UnknownRecord = {};
-        try { body = text ? JSON.parse(text) : {}; } catch { body = {}; }
-        if (!response.ok) {
-            const reason = cleanText(asRecord(body.error).message) || cleanText(text).slice(0, 200);
-            return { ...empty, error: `No se pudo leer los conjuntos de tu cuenta publicitaria: ${reason}` };
+        const read = async (fields: string) => {
+            const url = new URL(`https://graph.facebook.com/${version}/act_${encodeURIComponent(adAccountId)}/adspixels`);
+            url.searchParams.set("access_token", token);
+            url.searchParams.set("fields", fields);
+            url.searchParams.set("limit", "200");
+            return graphGet(url);
+        };
+        // Con el portafolio dueño de cada conjunto; si Meta no deja pedir ese campo, solo id y nombre.
+        let result = await read("id,name,owner_business{id,name}");
+        if (!result.ok) result = await read("id,name");
+        if (!result.ok) {
+            return { ...empty, error: `No se pudo leer los conjuntos de tu cuenta publicitaria: ${result.reason}` };
         }
-        const rows = Array.isArray(body.data) ? body.data : [];
+        const rows = Array.isArray(result.body.data) ? result.body.data : [];
         const datasets = rows
-            .map((row: unknown) => ({ id: cleanText(asRecord(row).id), name: cleanText(asRecord(row).name) }))
+            .map((row: unknown) => {
+                const record = asRecord(row);
+                const business = asRecord(record.owner_business);
+                return {
+                    id: cleanText(record.id),
+                    name: cleanText(record.name),
+                    businessId: cleanText(business.id),
+                    businessName: cleanText(business.name),
+                };
+            })
             .filter((row: { id: string }) => row.id);
         return { checked: true, datasets, error: "" };
     } catch (error) {
@@ -380,13 +478,27 @@ const asRecord = (value: unknown): UnknownRecord =>
     value && typeof value === "object" && !Array.isArray(value) ? (value as UnknownRecord) : {};
 
 export type DatasetAssignmentTarget = { key: string; datasetId: string };
-export type DatasetAssignmentCheck = { checked: boolean; assigned: boolean; adAccountId: string; error: string };
+export type AdAccountDataset = { id: string; name: string; businessId: string; businessName: string };
+export type AdAccountDatasetsList = { checked: boolean; datasets: AdAccountDataset[]; error: string };
+export type DatasetAssignmentCheck = {
+    checked: boolean;
+    assigned: boolean;
+    adAccountId: string;
+    error: string;
+    /** Nombre del conjunto y portafolio dueño, tal como los devuelve Meta; vacíos si no se pudieron leer. */
+    datasetName: string;
+    businessId: string;
+    businessName: string;
+};
 
 export type DatasetAssignmentRow = {
     key: string;
     datasetId: string;
     /** El nombre que Meta le da al conjunto dentro de la cuenta publicitaria; vacío si no aparece. */
     datasetName: string;
+    /** Portafolio de Meta dueño del conjunto (id y nombre); vacíos si Meta no lo dijo. */
+    businessId: string;
+    businessName: string;
     checked: boolean;
     assigned: boolean;
     /** Si el conjunto aparece en la lista de la cuenta publicitaria (segunda prueba, independiente). */
@@ -403,17 +515,22 @@ export type DatasetAssignmentRow = {
 export const mergeDatasetAssignments = (params: {
     targets: DatasetAssignmentTarget[];
     checks: DatasetAssignmentCheck[];
-    listed: { checked: boolean; datasets: Array<{ id: string; name: string }>; error: string };
+    listed: AdAccountDatasetsList;
     adAccountId: string;
 }): DatasetAssignmentRow[] =>
     params.targets.map((target, index) => {
-        const check = params.checks[index] ?? { checked: false, assigned: false, adAccountId: params.adAccountId, error: "" };
+        const check: DatasetAssignmentCheck = params.checks[index] ?? {
+            checked: false, assigned: false, adAccountId: params.adAccountId, error: "",
+            datasetName: "", businessId: "", businessName: "",
+        };
         const found = params.listed.datasets.find((dataset) => dataset.id === target.datasetId);
         const checked = check.checked || params.listed.checked;
         return {
             key: target.key,
             datasetId: target.datasetId,
-            datasetName: found?.name ?? "",
+            datasetName: found?.name || check.datasetName,
+            businessId: check.businessId || found?.businessId || "",
+            businessName: check.businessName || found?.businessName || "",
             checked,
             assigned: check.assigned || Boolean(found),
             inList: Boolean(found),

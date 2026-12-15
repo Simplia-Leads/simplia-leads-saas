@@ -94,6 +94,9 @@ export interface MetaDatasetAssignmentCheck {
     datasetId: string;
     /** El nombre que Meta le da al conjunto dentro de la cuenta publicitaria; vacío si no aparece. */
     datasetName: string;
+    /** Portafolio de Meta dueño del conjunto; vacíos si Meta no lo dijo. */
+    businessId: string;
+    businessName: string;
     checked: boolean;
     assigned: boolean;
     /** Si el conjunto aparece en la lista de la cuenta publicitaria. */
@@ -106,6 +109,9 @@ export interface MetaDatasetAssignmentCheck {
 export interface MetaAdAccountDataset {
     id: string;
     name: string;
+    /** Portafolio dueño del conjunto; vacíos si Meta no lo devolvió. */
+    businessId: string;
+    businessName: string;
 }
 
 export interface MetaDatasetAssignmentResponse {
