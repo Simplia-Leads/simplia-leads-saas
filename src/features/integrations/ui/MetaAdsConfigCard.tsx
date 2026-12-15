@@ -82,7 +82,7 @@ export const MetaAdsConfigCard = () => {
                         <div className="mt-2 flex flex-wrap gap-2">
                             <IntegrationGuideButton
                                 guideId="meta-ads"
-                                label="Ver guía paso a paso para creación"
+                                label="Ver guía paso a paso para integración de Meta Ads Insights"
                             />
                             <IntegrationGuideButton
                                 guideId="meta-cuenta-publicitaria"

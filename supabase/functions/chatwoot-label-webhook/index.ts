@@ -7,7 +7,12 @@ import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance
 import { assignmentEffectForLabels, syncLeadAssignment } from "../_shared/lead-assignment.ts";
 import { type ChatwootAccess, reconcileDuplicateOpenConversation } from "../_shared/conversation-dedup.ts";
 import { drainBotEventDeliveries } from "../_shared/bot-event-delivery.ts";
-import { incomingMessageInboxId, isChannelBotDisabled } from "../_shared/channel-bot.ts";
+import {
+    contactHasHumanAgent,
+    incomingMessageInboxId,
+    loadChannelNoticeSettings,
+    sendBotOffNotice,
+} from "../_shared/channel-bot.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const corsHeaders = {
@@ -575,17 +580,33 @@ serve(async (req) => {
             // Asistente apagado en este canal (Integraciones → Canales, 2026-12-02): el mensaje no
             // se encola y el asistente no lo ve. Esta es su única entrada, así que tampoco
             // etiqueta, puntúa ni avisa fuera de horario. El resto del webhook sigue igual.
-            const channelBotOff = await isChannelBotDisabled(
+            // Desde 2026-12-15 el canal apagado puede, además, responder UN aviso informativo
+            // («Gracias por tu mensaje. Te responderemos lo antes posible.»): no retiene el mensaje.
+            const incomingInboxId = incomingMessageInboxId(body);
+            const channelSettings = await loadChannelNoticeSettings(
                 supabase,
                 organizationId,
                 chatwootAccountId,
-                incomingMessageInboxId(body),
+                incomingInboxId,
             );
+            const channelBotOff = !channelSettings.botEnabled;
             if (channelBotOff) {
                 console.log("Asistente apagado en este canal: el mensaje no va al asistente", {
                     organizationId,
-                    inboxId: incomingMessageInboxId(body),
+                    inboxId: incomingInboxId,
+                    botOffNotice: channelSettings.botOffNoticeEnabled,
                 });
+                if (channelSettings.botOffNoticeEnabled && !contactHasHumanAgent(body)) {
+                    const noticeAccess = await resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId)
+                        .catch(() => null);
+                    await sendBotOffNotice(supabase, {
+                        organizationId,
+                        chatwootAccountId,
+                        conversationId: optionalNumber(body.conversation?.id ?? body.conversation_id),
+                        inboxId: incomingInboxId,
+                        access: noticeAccess,
+                    });
+                }
             }
 
             if (!channelBotOff && (deliveryMapping as { bot_delivery_mode?: string } | null)?.bot_delivery_mode === "durable") {
