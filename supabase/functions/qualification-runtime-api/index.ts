@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { advanceQualifyingTurn, positionForQuestion, promisedHandoff, type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn } from "../_shared/qualifying-runtime.ts";
 import { isSilentTestConversation } from "../_shared/silent-test-conversation.ts";
+import { isOffHoursNoticeEnabledForConversation } from "../_shared/channel-bot.ts";
 import { afterBookingRouteChange, asksForPerson, canResumeBooking, fieldFillerKind, interpretQualifyingMessage, planAfterBooking, planHandoffReentry, planRouteChange, planVisitorTurn, type AskQualifierModel } from "../_shared/qualification-turn-policy.ts";
 import { classifyVisitorMessage, extractHeldValues, withoutHeldValues } from "../_shared/visitor-message.ts";
 import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
@@ -237,6 +238,11 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             }
             // Un solo aviso de horario por conversación, aunque escriba varios mensajes seguidos.
             if (kind === "out_of_hours") {
+                // Interruptor del canal (2026-12-15): con «aviso fuera de horario» apagado el cliente no recibe nada.
+                // El negocio sigue viendo la conversación en el Listado.
+                if (!(await isOffHoursNoticeEnabledForConversation(db, organizationId, conversationId))) {
+                    return json({ ok: true, notify: false, channelNotice: "off" });
+                }
                 const { data: recent, error: recentError } = await db.from("assistant_incidents").select("id")
                     .eq("organization_id", organizationId).eq("conversation_id", conversationId).eq("kind", kind)
                     .gte("created_at", new Date(Date.now() - 12 * 3_600_000).toISOString()).limit(1);

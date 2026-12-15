@@ -339,7 +339,7 @@ Decisión del dueño: una guía por tarea, no una sola larga por tarjeta. Son **
 |---|---|---|
 | Tu conexión con Meta, acordeón «Antes de generar el token» | «Guía paso a paso para crear el token de acceso» | `meta-crear-token` (Loom de crear el token) |
 | Tu conexión con Meta, **al final de la tarjeta** | «Ver guía: crear la app en Meta» (sección «¿Meta no te deja agregar un usuario del sistema?») | `meta-crear-app` (Loom de crear la app) |
-| Meta Ads Insights | «Ver guía paso a paso para creación» | `meta-ads` (token y permisos; es la que se quedó) |
+| Meta Ads Insights | «Ver guía paso a paso para integración de Meta Ads Insights» | `meta-ads` (token y permisos; es la que se quedó) |
 | Meta Ads Insights | «Guía para crear una cuenta publicitaria» | `meta-cuenta-publicitaria` (Loom de crear la cuenta) |
 | Meta Conversions API | «Guía paso a paso para crear el conjunto de datos de WhatsApp sin anuncio y el resto de redes sociales» | `meta-capi` (Loom de crear el conjunto) |
 | Meta Conversions API, destino WhatsApp con anuncio, **arriba del campo WABA** | «Guía: cómo se crea el conjunto de datos de WhatsApp con anuncio» | `meta-whatsapp-anuncio` (sin video, con 3 capturas censuradas) |

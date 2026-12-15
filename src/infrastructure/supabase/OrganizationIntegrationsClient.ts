@@ -254,6 +254,13 @@ export interface ChatwootChannel {
      * ni manda recordatorios aquí; lo atiende el equipo. Sin dato = encendido.
      */
     botEnabled: boolean;
+    /**
+     * Aviso «estamos fuera de horario» con el asistente encendido (2026-12-15). Informa y nada más: no retiene
+     * el mensaje. Sin dato (función sin desplegar) = encendido, que es lo que hacía antes.
+     */
+    offHoursNoticeEnabled: boolean;
+    /** Aviso «te responderemos lo antes posible» con el asistente apagado. Sin dato = apagado. */
+    botOffNoticeEnabled: boolean;
 }
 
 /** Por qué no se pudieron leer los canales, cuando el fallo es de Chatwoot. */
@@ -313,7 +320,12 @@ export const listChannels = async (): Promise<ChannelsSnapshot> => {
     return {
         // Sin el campo (función todavía sin desplegar) el asistente cuenta como encendido, que es
         // lo que de verdad hace el servidor cuando no hay fila.
-        channels: (result.channels ?? []).map((channel) => ({ ...channel, botEnabled: channel.botEnabled !== false })),
+        channels: (result.channels ?? []).map((channel) => ({
+            ...channel,
+            botEnabled: channel.botEnabled !== false,
+            offHoursNoticeEnabled: channel.offHoursNoticeEnabled !== false,
+            botOffNoticeEnabled: channel.botOffNoticeEnabled === true,
+        })),
         chatwootConfigured: result.chatwootConfigured ?? false,
         planTier: result.planTier ?? null,
         providerStatusBySlug: result.providerStatusBySlug ?? {},
@@ -412,6 +424,35 @@ export const setChannelBotEnabled = async (inboxId: number, enabled: boolean, ch
     });
     if (!result.ok) throw new Error(result.error || "No se pudo cambiar el asistente en este canal.");
     return result.botEnabled ?? enabled;
+};
+
+export type ChannelNoticeKind = "off_hours" | "bot_off";
+
+interface SetChannelNoticeEnabledResponse {
+    ok: boolean;
+    error?: string;
+    enabled?: boolean;
+}
+
+/**
+ * Enciende o apaga uno de los dos avisos de un canal: `off_hours` («estamos fuera de horario», con el asistente
+ * encendido) o `bot_off` («te responderemos lo antes posible», con el asistente apagado).
+ */
+export const setChannelNoticeEnabled = async (
+    inboxId: number,
+    notice: ChannelNoticeKind,
+    enabled: boolean,
+    channelName?: string,
+): Promise<boolean> => {
+    const result = await invokeAuthenticatedFunction<SetChannelNoticeEnabledResponse>(FUNCTION_NAME, {
+        action: "set_channel_notice_enabled",
+        inboxId,
+        notice,
+        enabled,
+        channelName: channelName ?? null,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo cambiar el aviso de este canal.");
+    return result.enabled ?? enabled;
 };
 
 export const deleteChannel = async (inboxId: number): Promise<void> => {
