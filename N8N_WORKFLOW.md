@@ -194,7 +194,7 @@ Los evalúa `activation schedule` en cada mensaje y no forman parte del prompt n
 - **`bot_enabled = false`:** no responde a nada.
 - **Sin fila en `bre.service_hours`:** sin restricción de horario.
 - **Con horario:** se compara la hora local del negocio con el rango de ese día. Un rango puede cruzar la medianoche.
-- **Fuera de horario:** sale un aviso con la hora real de apertura, uno cada 12 horas por conversación (`OUT_OF_HOURS_NOTICE`, §79).
+- **Fuera de horario:** sale un aviso con la hora real de apertura, uno cada 12 horas por conversación (`OUT_OF_HOURS_NOTICE`, §79). Desde 2026-12-15 el negocio puede apagar ese aviso por canal («Avisar cuando estemos fuera de horario», Integraciones → Canales): `record_assistant_incident` responde `notify: false` y el nodo no envía; **n8n no cambió**. El aviso del canal con el asistente apagado no pasa por n8n: lo manda `chatwoot-label-webhook` (`docs/integraciones/CANALES_DE_CHATWOOT.md` §5.3 bis).
 
 `Does it meet the schedule?` lee `allow`. `computeServiceHoursLiveStatus()`, en la app, replica esta lógica: si cambias una, cambia la otra.
 

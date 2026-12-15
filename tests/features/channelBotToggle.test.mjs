@@ -74,11 +74,12 @@ test("apagado solo si la fila dice bot_enabled = false; sin fila o con error, re
 
 test("el webhook decide el canal ANTES de encolar para el asistente", async () => {
     const source = await read("supabase/functions/chatwoot-label-webhook/index.ts");
-    const gateAt = source.indexOf("isChannelBotDisabled(");
+    const gateAt = source.indexOf("loadChannelNoticeSettings(");
     const enqueueAt = source.indexOf('.from("bot_event_deliveries")');
     assert.ok(gateAt > 0 && enqueueAt > gateAt, "el filtro por canal va antes de la cola");
     assert.match(source, /if \(!channelBotOff && \(deliveryMapping/);
     assert.match(source, /incomingMessageInboxId\(body\)/);
+    assert.match(source, /const channelBotOff = !channelSettings\.botEnabled/);
 });
 
 test("la migración: tabla cerrada al navegador y seguimiento automático sin canales apagados", async () => {
@@ -134,3 +135,6 @@ test("la pantalla: cada canal tiene su interruptor y un servidor viejo cuenta co
     assert.match(card, /<ChannelBotSwitch channel=\{channel\}/);
     assert.match(tab, /<ChannelBotSwitch channel=\{channel\}/, "también en «Otros canales»");
 });
+
+// Los avisos por canal (2026-12-15) se registran aquí: package.json no admite entradas nuevas (tope de 8191 caracteres en Windows).
+await import("./channelServiceNotices.test.mjs");

@@ -40,7 +40,12 @@ import {
     type PlanTier,
 } from "../_shared/channel-catalog.ts";
 import { resolveOrgPlanTier, resolveOrgPlanTierOrThrow } from "../_shared/plan-tier.ts";
-import { loadDisabledBotInboxIds } from "../_shared/channel-bot.ts";
+import {
+    loadChannelNoticeSettingsByInbox,
+    loadDisabledBotInboxIds,
+    seedNewChannelNoticeSettings,
+} from "../_shared/channel-bot.ts";
+import { DEFAULT_CHANNEL_NOTICE_SETTINGS } from "../_shared/channel-service-notices.ts";
 import { probeOpenAiKey } from "../_shared/openai-key-probe.ts";
 import { isSelfHostedChatwootInstance, resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { createOrUpdateN8nGoogleCalendarCredential } from "../_shared/n8n.ts";
@@ -2494,12 +2499,15 @@ serve(async (req) => {
                 .eq("chatwoot_account_id", access.accountId);
             const provenanceInboxIds = new Set(((provenanceRows ?? []) as UnknownRecord[]).map((row) => Number(row.chatwoot_inbox_id)));
 
-            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier, botOffInboxIds] = await Promise.all([
+            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier, botOffInboxIds, noticeSettingsByInbox] = await Promise.all([
                 loadChannelProviderStatus(supabase),
                 loadLastInboundByInbox(supabase, profile.organizationId, access.accountId),
                 // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
                 profile.isPlatformAdmin ? Promise.resolve("paid" as const) : resolveOrgPlanTier(supabase, profile.organizationId),
                 loadDisabledBotInboxIds(supabase, profile.organizationId, access.accountId),
+                // Los dos avisos de cada canal (2026-12-15). Si falla la lectura, la lista sigue con los valores de siempre.
+                loadChannelNoticeSettingsByInbox(supabase, profile.organizationId, access.accountId)
+                    .catch(() => new Map<number, typeof DEFAULT_CHANNEL_NOTICE_SETTINGS>()),
             ]);
 
             // Se devuelven TODOS los inboxes, no solo los tipos conocidos: el
@@ -2527,6 +2535,10 @@ serve(async (req) => {
                     lastInboundAt: lastInboundByInbox[inbox.id] ?? null,
                     // Asistente de Ventas en este canal (2026-12-02). Sin fila = encendido.
                     botEnabled: !botOffInboxIds.has(inbox.id),
+                    // Aviso «estamos fuera de horario» (con el asistente encendido) y aviso «te responderemos pronto»
+                    // (con el asistente apagado). Sin fila: el primero encendido y el segundo apagado, como antes.
+                    offHoursNoticeEnabled: (noticeSettingsByInbox.get(inbox.id) ?? DEFAULT_CHANNEL_NOTICE_SETTINGS).offHoursNoticeEnabled,
+                    botOffNoticeEnabled: (noticeSettingsByInbox.get(inbox.id) ?? DEFAULT_CHANNEL_NOTICE_SETTINGS).botOffNoticeEnabled,
                 };
             });
 
@@ -2566,6 +2578,13 @@ serve(async (req) => {
                     created_by: profile.userId,
                 });
                 if (insertError) throw new Error(insertError.message);
+                // Un canal nuevo entra con el asistente y los dos avisos apagados (2026-12-15).
+                await seedNewChannelNoticeSettings(supabase, {
+                    organizationId: profile.organizationId,
+                    chatwootAccountId: access.accountId,
+                    inboxId: inbox.id,
+                    userId: profile.userId,
+                });
                 const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
                 await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
                 return {
@@ -2609,6 +2628,12 @@ serve(async (req) => {
                     created_by: profile.userId,
                 });
                 if (insertError) throw new Error(insertError.message);
+                await seedNewChannelNoticeSettings(supabase, {
+                    organizationId: profile.organizationId,
+                    chatwootAccountId: access.accountId,
+                    inboxId: inbox.id,
+                    userId: profile.userId,
+                });
                 const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
                 await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
                 return {
@@ -2681,6 +2706,12 @@ serve(async (req) => {
                     created_by: profile.userId,
                 });
                 if (insertError) throw new Error(insertError.message);
+                await seedNewChannelNoticeSettings(supabase, {
+                    organizationId: profile.organizationId,
+                    chatwootAccountId: access.accountId,
+                    inboxId: inbox.id,
+                    userId: profile.userId,
+                });
                 const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
                 await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
                 await rememberWhatsappCloudAccount(supabase, profile.organizationId, profile.userId, {
@@ -2883,6 +2914,67 @@ serve(async (req) => {
             });
         }
 
+        // Los dos avisos de un canal (2026-12-15): «estamos fuera de horario» (asistente encendido) y «te responderemos
+        // lo antes posible» (asistente apagado). Solo informan: no retienen el mensaje ni responden después.
+        // Sin fila el canal cuenta con los valores de siempre; guardar uno no toca el interruptor del asistente.
+        if (action === "set_channel_notice_enabled") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede cambiar los avisos de un canal." }, { status: 403 }) };
+                }
+                const inboxId = normalizeAccountId(body.inboxId);
+                if (!inboxId) {
+                    return { response: jsonResponse({ ok: false, error: "inboxId es obligatorio." }, { status: 400 }) };
+                }
+                const notice = body.notice === "off_hours" ? "off_hours" : body.notice === "bot_off" ? "bot_off" : null;
+                if (!notice) {
+                    return { response: jsonResponse({ ok: false, error: "notice debe ser off_hours o bot_off." }, { status: 400 }) };
+                }
+                if (typeof body.enabled !== "boolean") {
+                    return { response: jsonResponse({ ok: false, error: "enabled debe ser verdadero o falso." }, { status: 400 }) };
+                }
+                const enabled = body.enabled;
+                const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+                if (!access) {
+                    return { response: jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 }) };
+                }
+                const column = notice === "off_hours" ? "off_hours_notice_enabled" : "bot_off_notice_enabled";
+                // Las dos columnas son de la migración 20261215120000; los tipos generados las conocen cuando llega a producción.
+                // deno-lint-ignore no-explicit-any
+                const store = supabase as unknown as { from: (table: string) => any };
+                const { data: previous } = await store
+                    .from("organization_channel_bot_settings")
+                    .select(column)
+                    .eq("organization_id", profile.organizationId)
+                    .eq("chatwoot_account_id", access.accountId)
+                    .eq("chatwoot_inbox_id", inboxId)
+                    .maybeSingle();
+                const previousEnabled = typeof previous?.[column] === "boolean"
+                    ? previous[column] as boolean
+                    : notice === "off_hours"
+                        ? DEFAULT_CHANNEL_NOTICE_SETTINGS.offHoursNoticeEnabled
+                        : DEFAULT_CHANNEL_NOTICE_SETTINGS.botOffNoticeEnabled;
+                const { error: saveError } = await store
+                    .from("organization_channel_bot_settings")
+                    .upsert({
+                        organization_id: profile.organizationId,
+                        chatwoot_account_id: access.accountId,
+                        chatwoot_inbox_id: inboxId,
+                        [column]: enabled,
+                        updated_at: new Date().toISOString(),
+                        updated_by: profile.userId,
+                    }, { onConflict: "organization_id,chatwoot_account_id,chatwoot_inbox_id" });
+                if (saveError) throw saveError;
+                return {
+                    resourceType: "channel",
+                    resourceId: String(inboxId),
+                    previousValue: { notice, enabled: previousEnabled },
+                    newValue: { notice, enabled, channelName: cleanText(body.channelName) || null },
+                    response: jsonResponse({ ok: true, inboxId, notice, enabled }),
+                };
+            });
+        }
+
         // Facebook, Instagram, TikTok y WhatsApp Embedded Signup no se crean
         // por API: Chatwoot exige su propio OAuth. "prepare" entrega un enlace
         // que ya deja al navegador con sesión activa en la cuenta administradora
@@ -3047,6 +3139,12 @@ serve(async (req) => {
                     );
                     if (insertError) throw new Error(insertError.message);
                     for (const inbox of newlyFound) {
+                        await seedNewChannelNoticeSettings(supabase, {
+                            organizationId: profile.organizationId,
+                            chatwootAccountId: access.accountId,
+                            inboxId: inbox.id,
+                            userId: profile.userId,
+                        });
                         const agentIds = await listChatwootAgentIds(access.baseUrl, access.accountId, access.apiToken);
                         await assignInboxAgents(access.baseUrl, access.accountId, access.apiToken, inbox.id, agentIds);
                     }
