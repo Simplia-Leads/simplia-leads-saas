@@ -33,9 +33,12 @@ export const GUIDE_FILES = {
   tiktok: "GUIA_TIKTOK.html",
   gmail: "GUIA_GMAIL.html",
   outlook: "GUIA_OUTLOOK.html",
+  "whatsapp-nombre-foto": "GUIA_WHATSAPP_NOMBRE_FOTO.html",
   "meta-ads": "GUIA_META_ADS.html",
+  "meta-crear-app": "GUIA_META_CREAR_APP.html",
   "meta-ads-manager": "GUIA_META_ADS_MANAGER.html",
   "meta-capi": "GUIA_META_CAPI.html",
+  "meta-asociar-dataset": "GUIA_META_ASOCIAR_DATASET.html",
   "meta-whatsapp-anuncio": "GUIA_META_WHATSAPP_ANUNCIO.html",
   "openai-key": "GUIA_OPENAI_KEY.html",
 };
@@ -45,7 +48,14 @@ export const GUIDE_FILES = {
  * and no per-step clip. Listed on purpose so adding a guide without captures is a decision, not an
  * accident — a deck that silently lost its `.gif-step` slides would also pass.
  */
-const GUIDES_WITHOUT_CAPTURES = new Set(["meta-ads-manager", "meta-whatsapp-anuncio"]);
+const GUIDES_WITHOUT_CAPTURES = new Set([
+  "meta-ads-manager",
+  "meta-whatsapp-anuncio",
+  "meta-crear-app",
+  "meta-capi",
+  "meta-asociar-dataset",
+  "whatsapp-nombre-foto",
+]);
 
 /**
  * Content drift between the approved decks and today's product.

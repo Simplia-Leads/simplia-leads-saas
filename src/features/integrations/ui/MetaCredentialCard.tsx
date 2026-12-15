@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { BadgeCheck, KeyRound, Link2, Save, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,14 +10,23 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { MetaPermissionsInfo } from "@/components/meta/MetaPermissionsInfo";
+import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { useMetaCapiConfig } from "@/hooks/useMetaCapiConfig";
+import { metaPermissionPackage } from "@/domain/meta/metaPermissions";
 import {
     DEFAULT_META_GRAPH_VERSION,
     META_GRAPH_VERSIONS,
     isRetiredMetaGraphVersion,
     metaGraphVersionInfo,
 } from "@/domain/meta/metaGraphVersion";
+
+// Los 6 permisos del token completo: los 5 obligatorios del paquete «full» más el recomendado. El
+// dueño pidió (2026-12-14) que el negocio marque siempre los 6, para generar el token una sola vez.
+const FULL_TOKEN_SCOPES = [
+    ...metaPermissionPackage("full").scopes,
+    ...metaPermissionPackage("full").recommended,
+];
 
 const getErrorMessage = (error: unknown) => {
     if (!error) return "";
@@ -145,6 +155,75 @@ export const MetaCredentialCard = () => {
             </CardHeader>
 
             <CardContent>
+                <Accordion type="multiple" defaultValue={connected ? [] : ["antes"]} className="mb-4 rounded-lg border px-3">
+                    <AccordionItem value="antes">
+                        <AccordionTrigger className="text-sm">Antes de generar el token</AccordionTrigger>
+                        <AccordionContent className="space-y-3 text-sm">
+                            <p className="text-muted-foreground">
+                                El token se genera <strong>al final</strong>, porque el usuario del sistema solo puede
+                                recibir los activos que ya existen en tu portafolio comercial. Ten esto listo:
+                            </p>
+                            <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+                                <li>
+                                    <strong>Tu WhatsApp ya conectado</strong>, en la pestaña Canales. Así el token puede
+                                    llevar los permisos de WhatsApp desde el primer momento.
+                                </li>
+                                <li>
+                                    <strong>Tu cuenta publicitaria</strong> creada en Meta.
+                                </li>
+                                <li>
+                                    <strong>Los dos conjuntos de datos</strong>: el que creas con la guía de Conversions
+                                    API (WhatsApp sin anuncio y el resto de redes) y el de «WhatsApp con anuncio», cuyo
+                                    nombre en Meta termina en «Event Data».
+                                </li>
+                            </ol>
+                            <p className="text-muted-foreground">
+                                Te recomendamos seguir primero las guías para crear cada parte; así generas un solo
+                                token completo y no tienes que volver a hacerlo.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                                <IntegrationGuideButton
+                                    guideId="meta-ads"
+                                    label="Guía de Meta Ads Insights"
+                                    variant="outline"
+                                />
+                                <IntegrationGuideButton
+                                    guideId="meta-capi"
+                                    label="Guía de Meta Conversions API"
+                                    variant="outline"
+                                />
+                            </div>
+                        </AccordionContent>
+                    </AccordionItem>
+
+                    <AccordionItem value="token" className="border-b-0">
+                        <AccordionTrigger className="text-sm">Cómo conseguir el token de acceso</AccordionTrigger>
+                        <AccordionContent className="space-y-3 text-sm">
+                            <p className="text-muted-foreground">
+                                El token es el del <strong>usuario del sistema</strong>. En Meta Business Suite entra a{" "}
+                                <strong>Configuración del negocio → Usuarios → Usuarios del sistema</strong>, elige tu
+                                usuario, pulsa <strong>Generar token</strong>, elige tu app y la caducidad{" "}
+                                <strong>«Nunca»</strong>.
+                            </p>
+                            <p className="text-muted-foreground">Marca estos <strong>6 permisos</strong>, ni más ni menos:</p>
+                            <ul className="grid gap-1 sm:grid-cols-2">
+                                {FULL_TOKEN_SCOPES.map((scope) => (
+                                    <li key={scope}><code className="text-xs">{scope}</code></li>
+                                ))}
+                            </ul>
+                            <p className="text-xs text-muted-foreground">
+                                Copia el token en el momento: Meta no lo vuelve a mostrar. Pégalo aquí abajo.
+                            </p>
+                            <IntegrationGuideButton
+                                guideId="meta-crear-app"
+                                label="¿Meta no te deja? Crea tu app"
+                                variant="link"
+                                className="h-auto justify-start p-0"
+                            />
+                        </AccordionContent>
+                    </AccordionItem>
+                </Accordion>
+
                 <form className="space-y-4" onSubmit={handleSubmit}>
                     {errorMessage ? (
                         <Alert variant="destructive">

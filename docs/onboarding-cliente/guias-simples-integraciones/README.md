@@ -407,3 +407,15 @@ Qué cambió, y por qué:
 - Ids nuevos registrados en `types.ts` (`INTEGRATION_GUIDE_IDS`, ahora 12), `loadGuide.ts` y `GUIDE_FILES` del generador. Botones nuevos en la app: **«Medir en Ads Manager»** en la tarjeta de Meta Ads y **«Atribución de WhatsApp»** en el destino de WhatsApp de CAPI.
 
 **Pendiente, anotado en `PROJECT_STATUS.md`:** editar, censurar y subir a R2 los 5 Loom; producir capturas propias para las dos guías nuevas.
+
+---
+
+**v22 (2026-12-14) — 15 guías: una por tarea.** Por decisión del dueño las guías largas se separan y cada botón abre la suya (mapa completo en `docs/integraciones/META_ADS_Y_CAPI.md` §10):
+
+- **Nuevas:** `GUIA_META_CREAR_APP.html` (`meta-crear-app`, Loom de crear la app y el usuario del sistema), `GUIA_META_ASOCIAR_DATASET.html` (`meta-asociar-dataset`, Loom de asignar el conjunto a la cuenta publicitaria) y `GUIA_WHATSAPP_NOMBRE_FOTO.html` (`whatsapp-nombre-foto`, Loom de nombre y foto). Se generan clonando el esqueleto de `GUIA_META_ADS.html`; llevan pasos de texto y están en `GUIDES_WITHOUT_CAPTURES`.
+- **`GUIA_META_CAPI.html` reemplazada por completo** por el Loom de «crear el conjunto de datos para eventos de WhatsApp sin anuncio y el resto de redes», con sus pasos de texto (también sin capturas). Su versión anterior, con 11 pasos censurados, queda en git (commit `522de48e`).
+- **`GUIA_META_ADS.html` «como estaba antes»**: sin el video de crear la app ni su pregunta frecuente (pasaron a `meta-crear-app`). Se conserva lo corregido en v21 (token una sola vez, v25.0) y el párrafo de permisos ahora dice **«marca estos 6 permisos»**, sin paquetes.
+- **`GUIA_WHATSAPP.html` vuelve a su contenido de v20** (sin el Loom de nombre y foto).
+- `GUIA_META_WHATSAPP_ANUNCIO.html`: ya no menciona el botón «Verificar en Meta» (hoy es la sección «Conjuntos en tu cuenta publicitaria») y avisa que el clic debe ser de menos de 7 días.
+- Botones: «Medir en Ads Manager» pasó al final de la tarjeta de Conversions API; en Canales → WhatsApp hay un segundo botón para nombre y foto (`extraGuidesForChannel`).
+

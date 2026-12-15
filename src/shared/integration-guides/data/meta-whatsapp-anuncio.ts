@@ -69,7 +69,7 @@ const guide: IntegrationGuide = {
             "**Asígnale los dos activos a tu usuario del sistema.** En Usuarios → Usuarios del sistema → **Agregar activos**: tu cuenta de WhatsApp y tu cuenta publicitaria, las dos con control total.",
             "**Genera el token con los 6 permisos** y guárdalo en SimpliaLeads, en «Tu conexión con Meta».",
             "**Pega el ID en el destino «WhatsApp con anuncio»** y guarda. SimpliaLeads crea en ese momento el conjunto de datos de WhatsApp: Meta no deja crearlo desde Events Manager, por eso lo hacemos nosotros. Puede tardar un minuto.",
-            "**Asócialo a tu cuenta publicitaria.** Normalmente queda solo. Si no, en Configuración del negocio → Orígenes de datos → Conjuntos de datos → ese conjunto → **Activos conectados** → Conectar activos. El botón «Verificar en Meta» de la app te dice cómo quedó.",
+            "**Asócialo a tu cuenta publicitaria.** Normalmente queda solo. Si no, en Configuración del negocio → Orígenes de datos → Conjuntos de datos → ese conjunto → **Activos conectados** → Conectar activos. En la app, la sección «Conjuntos en tu cuenta publicitaria» comprueba cómo quedó y, si falta, lo asocia con un clic.",
             "**Pruébalo con un clic real.** En «Enviar un evento de prueba» elige «WhatsApp con anuncio», deja el clic vacío para que usemos el último real de tus conversaciones, y pega el código de Probar eventos **de ese conjunto**."
         ]
     },
@@ -83,7 +83,7 @@ const guide: IntegrationGuide = {
     "faq": [
         {
             "q": "La prueba me dice que Meta no reconoce el clic. ¿Qué pasó?",
-            "a": "Meta **rechaza los clics inventados**. El identificador tiene que ser de una conversación real, reciente y de tu propio número. Si todavía no te ha escrito nadie desde un anuncio, esta prueba no se puede hacer: primero necesitas un anuncio de clic a WhatsApp corriendo."
+            "a": "Meta **rechaza los clics inventados**, y solo acepta un clic de anuncio de hace **menos de 7 días**. El identificador tiene que ser de una conversación real, reciente y de tu propio número. Si la prueba falla, lo más probable es que el clic sea más viejo que eso. Si todavía no te ha escrito nadie desde un anuncio, esta prueba no se puede hacer: primero necesitas un anuncio de clic a WhatsApp corriendo."
         },
         {
             "q": "¿No me deja crear un usuario del sistema?",

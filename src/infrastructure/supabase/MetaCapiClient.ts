@@ -4,7 +4,9 @@ import type {
     MetaCapiConfigResponse,
     MetaCapiErrorInfo,
     MetaCapiEventResponse,
+    MetaAssignDatasetResult,
     MetaCredential,
+    MetaDatasetAssignmentKey,
     MetaDatasetAssignmentResponse,
     SaveMetaCapiConfigParams,
     SaveMetaCredentialParams,
@@ -182,6 +184,19 @@ export const metaCapiClient = {
 
         const payload = data as MetaDatasetAssignmentResponse & { error?: string };
         if (!payload?.ok) throw new Error(payload?.error || "No se pudo comprobar la asignación en Meta.");
+        return payload;
+    },
+
+    /** Asocia UN conjunto de Simplia Leads a la cuenta publicitaria, con un clic. */
+    async assignDatasetToAdAccount(key: MetaDatasetAssignmentKey, accountId?: number) {
+        const { data, error } = await supabase.functions.invoke("meta-capi", {
+            body: { action: "assign_dataset_to_ad_account", key, accountId: accountId ?? requireChatwootAccountId() },
+        });
+
+        if (error) await throwFunctionError(error);
+
+        const payload = data as MetaAssignDatasetResult;
+        if (!payload?.ok) throw new Error(payload?.error || "Meta no permitió asociar el conjunto.");
         return payload;
     },
 

@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { PlanLockedOverlay } from "@/shared/ui/PlanLockedOverlay";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { WebsiteInstallationGuideButton } from "@/shared/ui/integrations/WebsiteInstallationGuideButton";
-import { guideIdForChannel } from "@/shared/integration-guides/channelGuides";
+import { extraGuidesForChannel, guideIdForChannel } from "@/shared/integration-guides/channelGuides";
 import { deleteChannel, type ChatwootChannel } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import type { ChannelSlug } from "@/domain/channels/channelCatalog";
 import type { ChannelCardModel } from "../model/integrationsModel";
@@ -130,6 +130,15 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                     </Button>
                 )}
                 {guideId && <IntegrationGuideButton guideId={guideId} className="self-start" />}
+                {extraGuidesForChannel(entry.slug).map((extra) => (
+                    <IntegrationGuideButton
+                        key={extra.guideId}
+                        guideId={extra.guideId}
+                        label={extra.label}
+                        variant="link"
+                        className="h-auto justify-start p-0 text-xs"
+                    />
+                ))}
                 {entry.slug === "web_widget" && <WebsiteInstallationGuideButton className="self-start" />}
             </CardHeader>
 
