@@ -5,7 +5,9 @@ import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url, { cache: false });
 const { normalizePhone } = jiti("../../supabase/functions/_shared/meta-capi-payload.ts");
-const { listAdAccountDatasets, mergeDatasetAssignments } = jiti("../../supabase/functions/_shared/meta-capi-transport.ts");
+const {
+    listAdAccountDatasets, mergeDatasetAssignments, resolveDatasetOwner, assignDatasetToAdAccount, verifyDatasetAssignment,
+} = jiti("../../supabase/functions/_shared/meta-capi-transport.ts");
 
 const test = async (name, fn) => {
     try {
@@ -66,7 +68,7 @@ await test("listAdAccountDatasets lee adspixels de la cuenta y quita el prefijo 
         assert.deepEqual(listed.datasets.map((d) => d.id), ["100000000000001", "100000000000002"]);
         assert.equal(calls[0].pathname, "/v25.0/act_555/adspixels");
         assert.equal(calls[0].searchParams.get("access_token"), "token-ficticio");
-        assert.equal(calls[0].searchParams.get("fields"), "id,name");
+        assert.equal(calls[0].searchParams.get("fields"), "id,name,owner_business{id,name}");
     });
 });
 
@@ -139,4 +141,146 @@ await test("si Meta no pudo consultarse, no se afirma «sin asociar»: se report
     assert.equal(row.checked, false);
     assert.equal(row.assigned, false);
     assert.match(row.error, /business_management/);
+});
+
+// ── Portafolio dueño del conjunto: nombre, portafolio y a que cuenta se asocia ────────────────────
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+/** Un Meta falso que contesta por ruta y apunta cada llamada, para ver en que orden se pregunta. */
+const fakeMeta = (routes) => {
+    const calls = [];
+    const handler = async (url, init) => {
+        const u = new URL(String(url));
+        calls.push({ path: u.pathname.replace(/^\/v[\d.]+\//, ""), method: init?.method || "GET", params: u.searchParams });
+        for (const [match, reply] of routes) {
+            if (typeof match === "string" ? u.pathname.endsWith(match) : match(u)) return typeof reply === "function" ? reply(u, init) : reply;
+        }
+        return json({ error: { message: "ruta no prevista" } }, 404);
+    };
+    return { handler, calls };
+};
+
+await test("el portafolio sale del propio conjunto cuando Meta lo devuelve", async () => {
+    const meta = fakeMeta([["/100000000000001", json({ id: "100000000000001", name: "Negocio capi events", owner_business: { id: "900001", name: "Portafolio Demo" } })]]);
+    await withFetch(meta.handler, async () => {
+        const owner = await resolveDatasetOwner({ accessToken: "t", datasetId: "100000000000001", adAccountId: "act_555" });
+        assert.equal(owner.source, "dataset");
+        assert.equal(owner.businessId, "900001");
+        assert.equal(owner.businessName, "Portafolio Demo");
+        assert.equal(owner.datasetName, "Negocio capi events");
+        assert.equal(meta.calls.length, 1, "no pregunta mas si el conjunto ya lo dijo");
+    });
+});
+
+await test("sin owner_business, el portafolio es el de la cuenta publicitaria guardada", async () => {
+    const meta = fakeMeta([
+        ["/100000000000001", json({ id: "100000000000001", name: "Negocio capi events" })],
+        ["/act_555", json({ id: "act_555", business: { id: "900002", name: "Portafolio de la cuenta" } })],
+    ]);
+    await withFetch(meta.handler, async () => {
+        const owner = await resolveDatasetOwner({ accessToken: "t", datasetId: "100000000000001", adAccountId: "555" });
+        assert.equal(owner.source, "ad_account");
+        assert.equal(owner.businessId, "900002");
+        assert.equal(owner.datasetName, "Negocio capi events", "el nombre se conserva aunque el portafolio venga de otro lado");
+        assert.ok(meta.calls.some((c) => c.path === "act_555" && c.params.get("fields") === "business{id,name}"));
+    });
+});
+
+await test("sin cuenta publicitaria ni owner_business, un unico portafolio del token sirve; con varios no se adivina", async () => {
+    const one = fakeMeta([
+        ["/100000000000001", json({ id: "100000000000001", name: "X" })],
+        ["/me/businesses", json({ data: [{ id: "900003", name: "Unico" }] })],
+    ]);
+    await withFetch(one.handler, async () => {
+        const owner = await resolveDatasetOwner({ accessToken: "t", datasetId: "100000000000001" });
+        assert.equal(owner.source, "me_businesses");
+        assert.equal(owner.businessId, "900003");
+    });
+    const many = fakeMeta([
+        ["/100000000000001", json({ id: "100000000000001", name: "X" })],
+        ["/me/businesses", json({ data: [{ id: "1", name: "A" }, { id: "2", name: "B" }] })],
+    ]);
+    await withFetch(many.handler, async () => {
+        const owner = await resolveDatasetOwner({ accessToken: "t", datasetId: "100000000000001" });
+        assert.equal(owner.businessId, "");
+        assert.equal(owner.source, "");
+    });
+});
+
+await test("si Meta niega todo, el motivo de Meta queda en `reason` y el token no se filtra", async () => {
+    const meta = fakeMeta([[() => true, json({ error: { message: "(#200) Permission denied" } }, 403)]]);
+    await withFetch(meta.handler, async () => {
+        const owner = await resolveDatasetOwner({ accessToken: "token-ficticio-secreto", datasetId: "100000000000001", adAccountId: "555" });
+        assert.equal(owner.businessId, "");
+        assert.match(owner.reason, /Permission denied/);
+        assert.doesNotMatch(owner.reason, /token-ficticio-secreto/);
+    });
+});
+
+await test("asociar usa la cuenta publicitaria recibida y el portafolio de esa cuenta cuando el conjunto no lo dice", async () => {
+    const meta = fakeMeta([
+        ["/100000000000001/shared_accounts", (u, init) => init?.method === "POST" ? json({ success: true }) : json({ data: [] })],
+        ["/100000000000001", json({ id: "100000000000001", name: "Negocio capi events" })],
+        ["/act_555", json({ id: "act_555", business: { id: "900002", name: "Portafolio de la cuenta" } })],
+    ]);
+    await withFetch(meta.handler, async () => {
+        const result = await assignDatasetToAdAccount({ accessToken: "t", datasetId: "100000000000001", adAccountId: "act_555" });
+        assert.deepEqual(result, { assigned: true, already: false, error: "" });
+        const post = meta.calls.find((c) => c.method === "POST");
+        assert.equal(post.params.get("account_id"), "555", "el prefijo act_ se quita: Meta lo pide sin el");
+        assert.equal(post.params.get("business"), "900002");
+    });
+});
+
+await test("asociar sin poder saber el portafolio dice por que y no inventa uno", async () => {
+    const meta = fakeMeta([[() => true, json({ error: { message: "Unsupported get request" } }, 400)]]);
+    await withFetch(meta.handler, async () => {
+        const result = await assignDatasetToAdAccount({ accessToken: "t", datasetId: "100000000000001", adAccountId: "555" });
+        assert.equal(result.assigned, false);
+        assert.match(result.error, /portafolio/);
+        assert.match(result.error, /Unsupported get request/);
+        assert.equal(meta.calls.some((c) => c.method === "POST"), false, "no asocia a ciegas");
+    });
+});
+
+await test("la comprobacion devuelve nombre y portafolio del conjunto y funciona sin owner_business", async () => {
+    const meta = fakeMeta([
+        ["/100000000000001/shared_accounts", json({ data: [{ id: "act_555" }] })],
+        ["/100000000000001", json({ id: "100000000000001", name: "Negocio capi events" })],
+        ["/act_555", json({ id: "act_555", business: { id: "900002", name: "Portafolio de la cuenta" } })],
+    ]);
+    await withFetch(meta.handler, async () => {
+        const check = await verifyDatasetAssignment({ accessToken: "t", datasetId: "100000000000001", adAccountId: "555" });
+        assert.equal(check.checked, true);
+        assert.equal(check.assigned, true);
+        assert.equal(check.datasetName, "Negocio capi events");
+        assert.equal(check.businessName, "Portafolio de la cuenta");
+    });
+});
+
+await test("la lista lleva el portafolio de cada conjunto y cae a id+nombre si Meta no deja pedirlo", async () => {
+    const meta = fakeMeta([[(u) => u.pathname.endsWith("/adspixels"), (u) =>
+        u.searchParams.get("fields").includes("owner_business")
+            ? json({ error: { message: "campo no disponible" } }, 400)
+            : json({ data: [{ id: "100000000000001", name: "A" }] })]]);
+    await withFetch(meta.handler, async () => {
+        const listed = await listAdAccountDatasets({ accessToken: "t", adAccountId: "555" });
+        assert.equal(listed.checked, true);
+        assert.deepEqual(listed.datasets, [{ id: "100000000000001", name: "A", businessId: "", businessName: "" }]);
+    });
+});
+
+await test("la fila mezclada trae nombre y portafolio de la comprobacion o de la lista", () => {
+    const rows = mergeDatasetAssignments({
+        targets,
+        adAccountId: "555",
+        checks: [
+            { checked: true, assigned: false, adAccountId: "555", error: "", datasetName: "Principal", businessId: "9", businessName: "Portafolio" },
+            { checked: true, assigned: false, adAccountId: "555", error: "", datasetName: "", businessId: "", businessName: "" },
+        ],
+        listed: { checked: true, datasets: [{ id: "100000000000002", name: "Negocio Event Data", businessId: "8", businessName: "Otro" }], error: "" },
+    });
+    assert.equal(rows[0].datasetName, "Principal");
+    assert.equal(rows[0].businessName, "Portafolio");
+    assert.equal(rows[1].datasetName, "Negocio Event Data");
+    assert.equal(rows[1].businessName, "Otro");
 });
