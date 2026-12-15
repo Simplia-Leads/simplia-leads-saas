@@ -173,8 +173,12 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
             const saleIdsInPeriod = new Set(Array.from(saleDates.entries())
                 .filter(([, saleDate]) => saleDate >= globalStart && saleDate <= globalEnd)
                 .map(([conversationId]) => conversationId));
-            const stageCounts = buildDashboardStageCounts({
-                mode: metricMode,
+            // «Leads calificados» cuenta el hito acumulado (interesado alguna vez);
+            // «Citas agendadas» y «Cierre de ventas» cuentan la etapa vigente del
+            // lead. Decisión del dueño P-4 (docs/operacion/BANDEJAS_Y_APROBACIONES.md
+            // §9): ya no hay un selector global de modo — cada tarjeta fija el suyo.
+            const cumulativeStageCounts = buildDashboardStageCounts({
+                mode: 'cumulative',
                 periodConversations: kpiConversations,
                 allConversations,
                 labelEvents,
@@ -185,12 +189,26 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
                 saleTags,
                 unqualifiedTags,
                 isConversationAllowed,
-                saleIdsInPeriod: metricMode === 'cumulative' ? saleIdsInPeriod : undefined,
+                saleIdsInPeriod,
             });
-            const interesadoCount = stageCounts.interestedLeads;
-            const citaAgendadaCount = stageCounts.scheduledAppointments;
-            const ventaExitosaCount = stageCounts.closedSales;
-            const desinteresadoCount = stageCounts.unqualified;
+            const currentStageCounts = buildDashboardStageCounts({
+                mode: 'current_stage',
+                periodConversations: kpiConversations,
+                allConversations,
+                labelEvents,
+                start: globalStart,
+                end: globalEnd,
+                sqlTags,
+                appointmentTags,
+                saleTags,
+                unqualifiedTags,
+                isConversationAllowed,
+            });
+            const stageCounts = cumulativeStageCounts;
+            const interesadoCount = cumulativeStageCounts.interestedLeads;
+            const citaAgendadaCount = currentStageCounts.scheduledAppointments;
+            const ventaExitosaCount = currentStageCounts.closedSales;
+            const desinteresadoCount = cumulativeStageCounts.unqualified;
             const interestedLeadsCount = interesadoCount;
 
             const schedulingRateVar = totalLeads > 0 ? Math.round((citaAgendadaCount / totalLeads) * 100) : 0;

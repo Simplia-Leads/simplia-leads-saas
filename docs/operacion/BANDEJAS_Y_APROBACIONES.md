@@ -3,15 +3,16 @@
 | Campo | Valor |
 |---|---|
 | Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
-| Versión | 0.3 |
-| Fecha | 2026-12-13 |
-| Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-13 (§8, «Lo que quedó hecho»); a producción no suben solas. Las bandejas y las aprobaciones (§5-§7) son la especificación de lo que falta. |
+| Versión | 0.4 |
+| Fecha | 2026-12-15 |
+| Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-13 (§8, «Lo que quedó hecho»); a producción no suben solas. Las bandejas y las aprobaciones (§5-§7) son la especificación de lo que falta. **P-4 ya está implementado** en el dashboard (§9), de forma independiente del resto de esta epic: no depende de `gestion_humana`/`fuera_de_horario` ni de las bandejas nuevas. |
 | Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
 
 ### Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 0.4 | 2026-12-15 | P-4 implementado: `ExecutiveOverview.tsx` ya no tiene el selector «Hitos acumulados / Etapa actual»; «Leads calificados» queda fija en acumulado y «Citas agendadas»/«Cierre de ventas» en etapa vigente (`src/features/dashboard/hooks/useDashboardData.ts`). |
 | 0.3 | 2026-12-13 | Desplegado en pruebas: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot y las 49 conversaciones de varias etiquetas (§8, «Lo que quedó hecho»). Trampa nueva: el generador de campañas buscaba su flujo por nombre y creó un duplicado. |
 | 0.2 | 2026-12-13 | La rama pasa a `feat/una-etiqueta-en-pruebas`, encima de `main` con el entorno de pruebas. §8: el despliegue es en pruebas, con `--env=pruebas` en cada paso y los Chatwoot de prueba prendidos. Los scripts de datos y el parche de n8n adoptaron el marco de entornos. |
 | 0.1 | 2026-12-08 | Política de una sola etiqueta, `gestion_humana` y `fuera_de_horario`, atributo `en_historial`, catálogo de Chatwoot y scripts de datos. Especificación de las bandejas y las aprobaciones. |
@@ -220,7 +221,7 @@ El orden:
 - **P-1:** reagendar no cobra otra vez.
 - **P-2:** `venta_perdida` va al Historial, igual que `venta_exitosa`. La conversación se resuelve y, si el lead vuelve a escribir, nace un lead extra.
 - **P-3:** fuera de horario va al Listado con `fuera_de_horario`, y el asistente no responde. Una falla del modelo va al Listado sin etiqueta, igual que con el asistente apagado; el aviso al equipo se mantiene. Ninguno de los dos entra a Leads por atender.
-- **P-4:** la tarjeta «Leads calificados» sigue siendo `interesado`, acumulada. «Citas agendadas» (`cita_agendada` + `cita_agendada_humano`) y «Cierre de ventas» (`venta_exitosa`) cuentan la etapa actual. Se quita el selector «Hitos acumulados / Etapa actual».
+- **P-4 (✅ implementado, 2026-12-15):** la tarjeta «Leads calificados» sigue siendo `interesado`, acumulada. «Citas agendadas» y «Cierre de ventas» cuentan la etapa actual. Se quitó el selector «Hitos acumulados / Etapa actual» de `ExecutiveOverview.tsx`: cada tarjeta fija su propio modo en `useDashboardData.ts` (`buildDashboardStageCounts` llamado una vez en `cumulative` para calificados y otra en `current_stage` para citas/ventas), en vez de un modo global por selector. Prueba: `tests/features/executiveOverviewKpiMode.test.mjs`.
 
 ## 10. Hallazgos que cambian el «cómo»
 
