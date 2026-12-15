@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { config } from "@/config";
 
 /**
  * Renders the guides' tiny markup subset — **bold**, `code`, [text](url) —
@@ -18,8 +19,23 @@ import { cn } from "@/lib/utils";
 const TOKEN = /(\*\*[^*]+\*\*|`[^`]+`|\[(?:\*\*[^*]+\*\*|[^\]])+\]\([^)\s]+\))/g;
 const APP_HOST = /^https?:\/\/(?:www\.)?(?:simplialeads\.com|leads\.simpliaconsulting\.com|simplia-leads-saas\.gerencia-49f\.workers\.dev)/i;
 
+/**
+ * `{{SUPABASE_HOST}}` es el host del Supabase del entorno en el que corre la app.
+ * No se escribe a mano en las guías: el build de pruebas se niega a publicar un
+ * JavaScript que lleve el host de producción.
+ */
+const SUPABASE_HOST = (() => {
+    try {
+        return new URL(config.supabase.url).host;
+    } catch {
+        return "";
+    }
+})();
+
+const fillPlaceholders = (text: string): string => text.replaceAll("{{SUPABASE_HOST}}", SUPABASE_HOST);
+
 const renderInline = (text: string, keyPrefix: string): ReactNode[] =>
-    text.split(TOKEN).filter(Boolean).map((part, index) => {
+    fillPlaceholders(text).split(TOKEN).filter(Boolean).map((part, index) => {
         const key = `${keyPrefix}-${index}`;
         if (part.startsWith("**") && part.endsWith("**")) {
             return <strong key={key} className="font-semibold text-foreground">{part.slice(2, -2)}</strong>;
