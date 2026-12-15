@@ -213,7 +213,8 @@ export const FollowUpCampaignForm = ({ settings, saving, onSave }: FollowUpCampa
                     <CardTitle className="text-base">Recordatorios</CardTitle>
                     <CardDescription>
                         El reloj empieza en el último mensaje del lead, no en el del asistente. Si el lead responde, la
-                        campaña se detiene sola.
+                        campaña se detiene sola. Un lead que ya recibió el primer y el segundo recordatorio no los
+                        vuelve a recibir: cada paso se envía como máximo una vez por conversación.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -285,63 +286,6 @@ export const FollowUpCampaignForm = ({ settings, saving, onSave }: FollowUpCampa
                                 )}
                             </>
                         )}
-                    </div>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-base">Ajuste fino</CardTitle>
-                    <CardDescription>
-                        Los valores por defecto sirven para la mayoría de negocios. Cámbialos solo si sabes qué
-                        efecto quieres.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1">
-                        <Label htmlFor="quiet" className="text-xs">
-                            No escribir si el lead habló hace menos de
-                        </Label>
-                        <div className="flex items-center gap-2">
-                            <Input
-                                id="quiet"
-                                type="number"
-                                min={0}
-                                max={120}
-                                step={1}
-                                className="w-28"
-                                value={Number.isFinite(draft.quietRecentMinutes) ? draft.quietRecentMinutes : ''}
-                                onChange={(event) => update({ quietRecentMinutes: Number.parseInt(event.target.value, 10) })}
-                            />
-                            <span className="text-sm text-muted-foreground">minutos</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            Evita interrumpir a alguien que todavía está conversando.
-                        </p>
-                        {errors.quietRecentMinutes && (
-                            <p className="text-xs text-destructive">{errors.quietRecentMinutes}</p>
-                        )}
-                    </div>
-
-                    <div className="space-y-1">
-                        <Label htmlFor="grace" className="text-xs">Margen para enviar con retraso</Label>
-                        <div className="flex items-center gap-2">
-                            <Input
-                                id="grace"
-                                type="number"
-                                min={5}
-                                max={60}
-                                step={1}
-                                className="w-28"
-                                value={Number.isFinite(draft.graceMinutes) ? draft.graceMinutes : ''}
-                                onChange={(event) => update({ graceMinutes: Number.parseInt(event.target.value, 10) })}
-                            />
-                            <span className="text-sm text-muted-foreground">minutos</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            Pasado ese margen el recordatorio ya no sale: llegar tarde es peor que no llegar.
-                        </p>
-                        {errors.graceMinutes && <p className="text-xs text-destructive">{errors.graceMinutes}</p>}
                     </div>
                 </CardContent>
             </Card>
