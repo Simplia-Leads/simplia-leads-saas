@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 |---|---|
-| Versión | 1.2 |
-| Fecha | 2026-11-19 |
+| Versión | 1.3 |
+| Fecha | 2026-12-15 |
 | Estado | **En producción desde el 2026-10-26** (con confirmación del usuario): migración `20261026120000`, `onboarding-bre-api` v155 y `qualification-runtime-api` v28 (ambas con `verify_jwt = false`), frontend `6332132` en `simplialeads.com`. Los asistentes ya publicados no cambian hasta que cada negocio genere y publique de nuevo. |
 | Alcance | Onboarding (`/configuracion-inicial`), Ajustes → Asistente de Ventas (mismo editor), motor de calificación (`qualification-runtime-api` + SQL) y compilador de prompt. |
 | Origen | Pedido del negocio: GAP 1 («Datos que pedirá» aparecía después de «Qué preguntar antes» y nadie descubría que se podían pedir datos según la respuesta) y GAP 2 (nadie descubría que una respuesta podía llevar a otra pregunta), con el prototipo `Tu embudo de ventas.html` como guía de UI. |
@@ -26,6 +26,7 @@
 11. **«Pedir datos antes de pasar al equipo»** (2026-11-18; desde el 2026-11-19 en cualquier salida que pasa a una persona, también «Si no responde ninguna opción clara» y la respuesta libre): en «¿Qué pasa con cada respuesta?» esa salida tiene la casilla. Marcada, aparece en el paso de datos («… → pasa a tu equipo después de pedir los datos») con su propia lista de datos, que arranca con los generales de la agenda, y el aviso «pasa a una persona sin pedir datos» desaparece. Cambiar el destino de esa salida desmarca la casilla y borra su lista. Detalle: [`../qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md`](../qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §8.
 12. **«Cómo conversa el asistente»** (2026-11-19): el último subpaso de los datos del onboarding, con preguntas filtro y sin ellas. Reúne «Pedir los datos en varios mensajes» y «Ofrecer contacto con un asesor sin agendar» con la conversación del negocio al lado; la vista simulada de las preguntas también muestra las respuestas que pasan al equipo pidiendo datos. Se puede saltar con «Ahora no». Detalle: manual §8 y §18.
 13. **Cada salida al equipo elige sus datos** (2026-11-19): por ejemplo, en P1 «sin respuesta clara» solo el celular y en P2 «Otro seguro» solo el nombre. Se marcan de todos los datos definidos, o con «Agregar otro dato». El resumen muestra «Antes de avisar a tu equipo pide: …». Avisos: una salida al equipo sin ningún dato, y datos solo del equipo que ninguna salida pide (al guardar se apagan).
+14. **El mapa de preguntas se ve a la vista** (2026-12-15): el resumen (onboarding y Ajustes → Asistente de Ventas) pinta el mapa debajo de «Mapa de tus preguntas» (`QualifyingMapDiagram`, zoom y scroll por dentro, altura acotada) y «Ampliar mapa» lo abre en el diálogo a pantalla amplia. Sin preguntas solo se ve el estado vacío. Antes era un botón pequeño «Ver mapa». Guarda: `qualifyingMapVisible.test.mjs`.
 
 ## 2. Modelo de datos
 

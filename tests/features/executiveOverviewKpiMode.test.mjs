@@ -75,3 +75,4 @@ test("ExecutiveOverview ya no tiene el selector global de modo de métricas", ()
     assert.ok(!source.includes("DashboardMetricMode"), "no debe importarse el tipo de modo global");
 });
 await import("./adminViewBanner.test.mjs");
+await import("./qualifyingMapVisible.test.mjs");
