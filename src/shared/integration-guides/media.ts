@@ -10,6 +10,19 @@ import type { GuideMediaManifest, GuideMediaRef, GuideVideo, ResolvedGuideMedia 
 export const GUIDE_MEDIA_HOST = "https://videos.simpliaconsulting.com";
 
 /**
+ * Capturas estáticas que se sirven desde el propio sitio (`public/guias-imagenes/`) en vez de R2.
+ * Existen para las capturas CENSURADAS a mano (nombres de portafolio, ids, teléfono): son pocas,
+ * pesan poco y no necesitan el pipeline de optimización de los clips. Cada una declara su tamaño
+ * para reservar el espacio antes de cargar. Una ruta que no esté aquí no se pinta.
+ */
+export const LOCAL_GUIDE_IMAGE_PREFIX = "/guias-imagenes/";
+export const LOCAL_GUIDE_IMAGES: Record<string, { width: number; height: number }> = {
+    "/guias-imagenes/meta-messaging-accounts.png": { width: 1892, height: 762 },
+    "/guias-imagenes/meta-datasets-portafolio.png": { width: 1888, height: 831 },
+    "/guias-imagenes/meta-datasets-cuenta-publicitaria.png": { width: 1877, height: 657 },
+};
+
+/**
  * Maps an original asset name (as written in the guide decks, e.g.
  * `whatsapp-step1-abrir-integraciones.gif`) to the optimized files the app
  * actually loads. Returns null when the manifest has no entry, so a missing
@@ -20,6 +33,10 @@ export const resolveGuideMedia = (
     ref: GuideMediaRef | null | undefined,
 ): ResolvedGuideMedia | null => {
     if (!ref) return null;
+    if (ref.src.startsWith(LOCAL_GUIDE_IMAGE_PREFIX)) {
+        const local = LOCAL_GUIDE_IMAGES[ref.src];
+        return local ? { kind: "image", src: ref.src, width: local.width, height: local.height, alt: ref.alt } : null;
+    }
     const item = manifest.items[ref.src];
     if (!item) return null;
     const url = (file: string) => `${GUIDE_MEDIA_HOST}/${manifest.prefix}/${file}`;

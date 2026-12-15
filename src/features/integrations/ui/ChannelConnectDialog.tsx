@@ -129,7 +129,7 @@ export const ChannelConnectDialog = ({ slug, label, open, onOpenChange, onConnec
                             {slug === "whatsapp" && "Necesitas una cuenta de WhatsApp Business con Meta Cloud API. Copia los datos desde tu panel de Meta for Developers."}
                         </DialogDescription>
                         {guideIdForChannel(slug) && (
-                            <IntegrationGuideButton guideId={guideIdForChannel(slug)!} label="¿Primera vez? Ver guía paso a paso" variant="link" className="h-auto justify-start p-0" />
+                            <IntegrationGuideButton guideId={guideIdForChannel(slug)!} label="¿Primera vez? Ver guía paso a paso" className="self-start" />
                         )}
                         {slug === "web_widget" && (
                             <WebsiteInstallationGuideButton label="¿Primera vez? Ver manual de instalación" className="h-auto justify-start border-0 p-0 shadow-none" />
