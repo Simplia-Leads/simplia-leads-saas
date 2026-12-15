@@ -14,9 +14,12 @@ export const INTEGRATION_GUIDE_IDS = [
     "tiktok",
     "gmail",
     "outlook",
+    "whatsapp-nombre-foto",
     "meta-ads",
+    "meta-crear-app",
     "meta-ads-manager",
     "meta-capi",
+    "meta-asociar-dataset",
     "meta-whatsapp-anuncio",
     "openai-key",
 ] as const;

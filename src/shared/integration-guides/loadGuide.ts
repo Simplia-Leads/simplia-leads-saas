@@ -12,9 +12,12 @@ const LOADERS: Record<IntegrationGuideId, () => Promise<{ default: IntegrationGu
     tiktok: () => import("./data/tiktok"),
     gmail: () => import("./data/gmail"),
     outlook: () => import("./data/outlook"),
+    "whatsapp-nombre-foto": () => import("./data/whatsapp-nombre-foto"),
     "meta-ads": () => import("./data/meta-ads"),
+    "meta-crear-app": () => import("./data/meta-crear-app"),
     "meta-ads-manager": () => import("./data/meta-ads-manager"),
     "meta-capi": () => import("./data/meta-capi"),
+    "meta-asociar-dataset": () => import("./data/meta-asociar-dataset"),
     "meta-whatsapp-anuncio": () => import("./data/meta-whatsapp-anuncio"),
     "openai-key": () => import("./data/openai-key"),
 };

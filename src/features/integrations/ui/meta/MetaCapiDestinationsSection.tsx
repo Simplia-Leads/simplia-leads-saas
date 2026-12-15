@@ -1,19 +1,12 @@
-import { MessageCircle, RefreshCw } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
-import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
-import { useMetaCapiConfig } from "@/hooks/useMetaCapiConfig";
 import type { MetaCapiConfig, SaveMetaCapiConfigParams } from "@/domain/meta/metaCapiConfig";
 
 const fieldClassName = "grid gap-2";
-
-/** La ruta exacta de Meta para asociar un conjunto a mano, del manual v9. */
-const MANUAL_ASSIGNMENT_PATH = "Configuración del negocio → Orígenes de datos → Conjuntos de datos "
-    + "→ tu conjunto → Activos conectados → Conectar activos";
 
 interface MetaCapiDestinationsSectionProps {
     form: SaveMetaCapiConfigParams;
@@ -43,32 +36,16 @@ export const MetaCapiDestinationsSection = ({
     normalizedSiteUrl,
     messagingDatasetNotice,
 }: MetaCapiDestinationsSectionProps) => {
-    const chatwootAccountId = useChatwootAccountId();
-    const {
-        verifyAssignment,
-        assignmentResult,
-        assignmentError,
-        verifyingAssignment,
-    } = useMetaCapiConfig(chatwootAccountId !== null);
-
     const wabaTyped = (form.whatsappBusinessAccountId || "").trim();
     const wabaSaved = Boolean(config.messagingDatasetId) && wabaTyped === config.whatsappBusinessAccountId;
 
     // Crear el conjunto no basta: sin asociarlo a la cuenta publicitaria los avisos llegan pero no
-    // sirven para optimizar campañas. El caché de `datasetAssignment` puede estar viejo, así que
-    // «Verificar en Meta» lee el estado real.
-    const describeAssignment = (key: "principal" | "whatsapp", datasetId: string) => {
-        const fresh = assignmentResult?.assignments.find((entry) => entry.key === key);
-        if (fresh) {
-            if (!fresh.checked) return fresh.error || "No se pudo verificar en Meta.";
-            return fresh.assigned
-                ? `Asociada a la cuenta publicitaria ${fresh.adAccountId || ""}`.trim()
-                : `Sin asociación. Hazlo en Meta: ${MANUAL_ASSIGNMENT_PATH}.`;
-        }
+    // sirven para optimizar campañas. Esto solo repite lo que quedó guardado; la comprobación real
+    // contra Meta, y el botón para asociarlo, viven en «Conjuntos en tu cuenta publicitaria».
+    const describeAssignment = (datasetId: string) => {
         const cached = config.datasetAssignment?.[datasetId];
-        if (cached?.assigned) return `Asociada a la cuenta publicitaria ${cached.ad_account_id || ""}`.trim();
-        if (cached?.error) return `Falta asociarla. Hazlo en Meta: ${MANUAL_ASSIGNMENT_PATH}.`;
-        return "Sin verificar. Pulsa «Verificar en Meta».";
+        if (cached?.assigned) return `Asociado a la cuenta publicitaria ${cached.ad_account_id || ""}`.trim();
+        return "Revisa si está en tu cuenta publicitaria en «Conjuntos en tu cuenta publicitaria», más abajo.";
     };
 
     return (
@@ -123,7 +100,7 @@ export const MetaCapiDestinationsSection = ({
 
                 {config.datasetId ? (
                     <p className="mt-3 text-xs text-muted-foreground" role="status">
-                        Conjunto {config.datasetId} · {describeAssignment("principal", config.datasetId)}
+                        Conjunto {config.datasetId} · {describeAssignment(config.datasetId)}
                     </p>
                 ) : null}
             </section>
@@ -168,7 +145,7 @@ export const MetaCapiDestinationsSection = ({
                 {wabaTyped ? (
                     <p className="mt-3 text-xs text-muted-foreground" role="status">
                         {wabaSaved
-                            ? `Conjunto de WhatsApp ${config.messagingDatasetId} · ${describeAssignment("whatsapp", config.messagingDatasetId)}`
+                            ? `Conjunto de WhatsApp ${config.messagingDatasetId} · ${describeAssignment(config.messagingDatasetId)}`
                             : "Guarda para crear el conjunto de WhatsApp. Puede tardar un minuto: Meta lo crea en ese momento."}
                     </p>
                 ) : null}
@@ -179,31 +156,6 @@ export const MetaCapiDestinationsSection = ({
                     </Alert>
                 ) : null}
             </section>
-
-            <div className="flex flex-wrap items-center gap-2">
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="gap-2"
-                    disabled={!config.configured || verifyingAssignment}
-                    onClick={() => { void verifyAssignment().catch(() => undefined); }}
-                >
-                    <RefreshCw className={`h-3.5 w-3.5 ${verifyingAssignment ? "animate-spin" : ""}`} />
-                    {verifyingAssignment ? "Consultando a Meta..." : "Verificar en Meta"}
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                    Comprueba, en Meta, si tus conjuntos están asociados a la cuenta publicitaria.
-                </p>
-            </div>
-
-            {assignmentError ? (
-                <Alert variant="destructive">
-                    <AlertDescription>
-                        {assignmentError instanceof Error ? assignmentError.message : String(assignmentError)}
-                    </AlertDescription>
-                </Alert>
-            ) : null}
 
             {/* Fuera de alcance por ahora (24-nov-2026): Messenger, Instagram y TikTok se avisan
                 igual, como conversación, pero sin intentar saber de qué anuncio vinieron. */}

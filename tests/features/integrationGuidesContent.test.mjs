@@ -25,14 +25,21 @@ const { guideIdForChannel } = jiti("../../src/shared/integration-guides/channelG
 const root = new URL("../../", import.meta.url);
 const guides = INTEGRATION_GUIDE_IDS.map((id) => jiti(`../../src/shared/integration-guides/data/${id}.ts`).default);
 
-assert.equal(guides.length, 12, "there are exactly 12 approved guides");
+assert.equal(guides.length, 15, "there are exactly 15 approved guides");
 
 /**
  * Guides whose captures are not produced yet carry written steps instead of
  * per-step clips. Mirrors GUIDES_WITHOUT_CAPTURES in the generator: a deck that
  * silently lost its `.gif-step` slides must still fail here.
  */
-const WITHOUT_CAPTURES = new Set(["meta-ads-manager", "meta-whatsapp-anuncio"]);
+const WITHOUT_CAPTURES = new Set([
+    "meta-ads-manager",
+    "meta-whatsapp-anuncio",
+    "meta-crear-app",
+    "meta-capi",
+    "meta-asociar-dataset",
+    "whatsapp-nombre-foto",
+]);
 
 const mediaRefs = (guide) => [
     guide.cover, guide.howItWorksArt, guide.benefitsArt, guide.requirementsArt, guide.faqArt,

@@ -336,6 +336,92 @@ export const verifyDatasetAssignment = async (params: {
     }
 };
 
+// Los conjuntos de datos que Meta tiene ASOCIADOS a la cuenta publicitaria (`act_X/adspixels`),
+// con el nombre que ve el negocio en Events Manager. Sirve para que la pantalla le muestre lo que
+// hay realmente dentro de su cuenta y lo compare con los dos conjuntos de Simplia Leads: el que
+// el negocio crea a mano y el de WhatsApp, que Meta nombra «... Event Data». Solo lee. Nunca lanza.
+export const listAdAccountDatasets = async (params: {
+    graphVersion?: unknown;
+    accessToken: unknown;
+    adAccountId: unknown;
+}): Promise<{ checked: boolean; datasets: Array<{ id: string; name: string }>; error: string }> => {
+    const adAccountId = cleanText(params.adAccountId).replace(/^act_/, "");
+    const token = normalizeAccessToken(params.accessToken);
+    const empty = { checked: false, datasets: [] as Array<{ id: string; name: string }>, error: "" };
+    if (!adAccountId) return empty;
+    if (!token) return { ...empty, error: "Falta el token de acceso de Meta." };
+
+    const version = normalizeVersion(params.graphVersion);
+    try {
+        const url = new URL(`https://graph.facebook.com/${version}/act_${encodeURIComponent(adAccountId)}/adspixels`);
+        url.searchParams.set("access_token", token);
+        url.searchParams.set("fields", "id,name");
+        url.searchParams.set("limit", "200");
+        const response = await fetch(url.toString(), { headers: { Accept: "application/json" } });
+        const text = await response.text();
+        let body: UnknownRecord = {};
+        try { body = text ? JSON.parse(text) : {}; } catch { body = {}; }
+        if (!response.ok) {
+            const reason = cleanText(asRecord(body.error).message) || cleanText(text).slice(0, 200);
+            return { ...empty, error: `No se pudo leer los conjuntos de tu cuenta publicitaria: ${reason}` };
+        }
+        const rows = Array.isArray(body.data) ? body.data : [];
+        const datasets = rows
+            .map((row: unknown) => ({ id: cleanText(asRecord(row).id), name: cleanText(asRecord(row).name) }))
+            .filter((row: { id: string }) => row.id);
+        return { checked: true, datasets, error: "" };
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { ...empty, error: message.slice(0, 200) };
+    }
+};
+
+const asRecord = (value: unknown): UnknownRecord =>
+    value && typeof value === "object" && !Array.isArray(value) ? (value as UnknownRecord) : {};
+
+export type DatasetAssignmentTarget = { key: string; datasetId: string };
+export type DatasetAssignmentCheck = { checked: boolean; assigned: boolean; adAccountId: string; error: string };
+
+export type DatasetAssignmentRow = {
+    key: string;
+    datasetId: string;
+    /** El nombre que Meta le da al conjunto dentro de la cuenta publicitaria; vacío si no aparece. */
+    datasetName: string;
+    checked: boolean;
+    assigned: boolean;
+    /** Si el conjunto aparece en la lista de la cuenta publicitaria (segunda prueba, independiente). */
+    inList: boolean;
+    adAccountId: string;
+    error: string;
+};
+
+// Junta las dos lecturas que hacemos a Meta sobre cada conjunto: `shared_accounts` (¿está asignado
+// a esta cuenta?) y la lista `adspixels` de la cuenta. Basta con que UNA de las dos diga que sí para
+// darlo por asociado: son vistas distintas del mismo hecho y Meta tarda en reflejar un cambio en
+// una antes que en la otra. Si ninguna pudo consultarse, no se afirma nada: `checked` queda en false
+// y el error explica por qué, en vez de mostrar «sin asociar» por un fallo nuestro.
+export const mergeDatasetAssignments = (params: {
+    targets: DatasetAssignmentTarget[];
+    checks: DatasetAssignmentCheck[];
+    listed: { checked: boolean; datasets: Array<{ id: string; name: string }>; error: string };
+    adAccountId: string;
+}): DatasetAssignmentRow[] =>
+    params.targets.map((target, index) => {
+        const check = params.checks[index] ?? { checked: false, assigned: false, adAccountId: params.adAccountId, error: "" };
+        const found = params.listed.datasets.find((dataset) => dataset.id === target.datasetId);
+        const checked = check.checked || params.listed.checked;
+        return {
+            key: target.key,
+            datasetId: target.datasetId,
+            datasetName: found?.name ?? "",
+            checked,
+            assigned: check.assigned || Boolean(found),
+            inList: Boolean(found),
+            adAccountId: params.adAccountId,
+            error: checked ? "" : check.error || params.listed.error,
+        };
+    });
+
 // Descubre la pagina de Facebook y la cuenta de Instagram del negocio con el token que ya
 // tenemos, para no pedirle al dueno dos identificadores mas. Solo lee.
 export const discoverMessagingAssets = async (params: {
