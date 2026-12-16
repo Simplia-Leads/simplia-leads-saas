@@ -53,6 +53,14 @@ test("«sin respuesta» deja solo las que terminan en un mensaje del cliente", (
     assert.deepEqual(ids({ unansweredOnly: true }), ["1", "4"]);
 });
 
+test("«sin etiqueta» deja solo lo que el asistente todavía no clasificó, y apagarlo lo devuelve todo", () => {
+    assert.deepEqual(ids({ withoutLabel: true }), ["4"]);
+    assert.equal(hasConversationListFilters({ ...EMPTY_CONVERSATION_LIST_FILTERS, withoutLabel: true }), true);
+    assert.deepEqual(ids({ withoutLabel: true, unansweredOnly: true }), ["4"], "se combina con los demás filtros");
+    assert.deepEqual(ids({ withoutLabel: true, labels: ["interesado"] }), [], "sin etiqueta excluye a «tiene alguna de estas»");
+    assert.deepEqual(ids({ withoutLabel: false }), ["1", "2", "3", "4"]);
+});
+
 test("etiquetas: «tiene alguna» es O", () => {
     assert.deepEqual(ids({ labels: ["interesado", "tiene_dudas"], labelMode: "any" }), ["1", "2", "3"]);
 });

@@ -9,6 +9,8 @@
  * - **«Sin respuesta»** es una conversación cuyo último mensaje visible lo escribió el cliente. Una respuesta
  *   del asistente cuenta como respuesta: es lo que el cliente ve. Para «nadie del equipo le respondió» existe
  *   «Leads por atender».
+ * - **«Sin etiqueta»** elige las conversaciones que no traen ninguna (las que el asistente todavía no clasificó). Es
+ *   excluyente con el filtro de etiquetas: una conversación sin etiqueta no puede tener «alguna de estas».
  * - **Etiquetas**, tres modos: «tiene alguna» (OR), «tiene todas» (AND) y «solo estas» (las etiquetas de la
  *   conversación son exactamente las elegidas, ni una más). Con ninguna etiqueta elegida, el filtro no aplica.
  * - **Campaña** sale de `campana`, después `utm_campaign` y después `origen`: el mismo orden que los reportes
@@ -24,6 +26,8 @@ export const PRODUCT_NONE = "__sin_producto__";
 
 export type ConversationListFilters = {
     unansweredOnly: boolean;
+    /** Solo las conversaciones sin ninguna etiqueta. */
+    withoutLabel: boolean;
     /** "" = todas. */
     campaign: string;
     labels: string[];
@@ -36,6 +40,7 @@ export type ConversationListFilters = {
 
 export const EMPTY_CONVERSATION_LIST_FILTERS: ConversationListFilters = {
     unansweredOnly: false,
+    withoutLabel: false,
     campaign: "",
     labels: [],
     labelMode: "any",
@@ -67,6 +72,7 @@ const fold = (value: string) => value.trim().toLowerCase();
 
 export const hasConversationListFilters = (filters: ConversationListFilters): boolean =>
     filters.unansweredOnly
+    || filters.withoutLabel
     || filters.campaign !== ""
     || filters.labels.length > 0
     || filters.product !== ""
@@ -92,6 +98,7 @@ export const matchesConversationListFilters = (
     filters: ConversationListFilters,
 ): boolean => {
     if (filters.unansweredOnly && subject.lastMessageRole !== "incoming") return false;
+    if (filters.withoutLabel && subject.labels.some((label) => fold(label) !== "")) return false;
     if (!matchesOptional(subject.campaign, filters.campaign, CAMPAIGN_NONE)) return false;
     if (!matchesOptional(subject.product, filters.product, PRODUCT_NONE)) return false;
     if (filters.status !== "" && fold(subject.status) !== fold(filters.status)) return false;
