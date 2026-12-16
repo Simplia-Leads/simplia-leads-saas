@@ -16,6 +16,9 @@ import {
 const OUTCOME_CLASS: Record<LeadHistoryOutcome, string> = {
     appointment: "border-violet-300 bg-violet-50 text-violet-700",
     sale: "border-emerald-300 bg-emerald-50 text-emerald-700",
+    lost: "border-rose-300 bg-rose-50 text-rose-700",
+    resolved: "border-sky-300 bg-sky-50 text-sky-700",
+    migration: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
     sent_to_history: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
 };
 

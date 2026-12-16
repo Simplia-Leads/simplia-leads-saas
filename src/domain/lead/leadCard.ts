@@ -279,12 +279,18 @@ export const describeLeadToAttend = (lead: LeadToAttend): string => {
 
 // --- Historial de leads (2026-12-01) ------------------------------------------------------------------
 
-/** Cómo salió un lead de «Leads por atender» (`public.lead_attend_outcomes`). */
-export type LeadHistoryOutcome = "appointment" | "sale" | "sent_to_history";
+/**
+ * Cómo salió un lead de «Leads por atender» (`public.lead_history_entries`, `lead_history` v2). `lost`,
+ * `resolved` y `migration` llegaron con la fase 4 de `docs/operacion/BANDEJAS_Y_APROBACIONES.md`.
+ */
+export type LeadHistoryOutcome = "appointment" | "sale" | "lost" | "resolved" | "migration" | "sent_to_history";
 
 export const LEAD_HISTORY_OUTCOME_LABEL: Record<LeadHistoryOutcome, string> = {
     appointment: "Cita agendada",
     sale: "Venta exitosa",
+    lost: "Venta perdida",
+    resolved: "Resuelto",
+    migration: "Migrado",
     sent_to_history: "Enviado al historial",
 };
 
@@ -298,10 +304,24 @@ export interface LeadHistoryEntry {
     leadName: string | null;
     contact: string | null;
     product: string | null;
+    /** Id de la fila de `lead_history_entries`; vacío en lo que solo vive en el registro anterior. */
+    entryId?: string | null;
+    /** La etiqueta con la que salió (`cita_agendada_humano`, `venta_exitosa`, `venta_perdida`, o la del embudo). */
+    exitLabel?: string | null;
+    /** De dónde vino la salida (`resolved`, `sale`, `lost`, `migration`, `sent_to_history`). */
+    origin?: string | null;
+    amount?: number | null;
+    /** `YYYY-MM-DD` y `HH:MM`: la fecha y hora de la cita o del cierre que el asesor registró. */
+    eventDate?: string | null;
+    eventTime?: string | null;
 }
 
+const LEAD_HISTORY_OUTCOMES: readonly LeadHistoryOutcome[] = [
+    "appointment", "sale", "lost", "resolved", "migration", "sent_to_history",
+];
+
 export const parseLeadHistoryOutcome = (value: unknown): LeadHistoryOutcome =>
-    value === "appointment" || value === "sale" ? value : "sent_to_history";
+    LEAD_HISTORY_OUTCOMES.find((item) => item === value) ?? "sent_to_history";
 
 /** «Hace 3 h», «hace 2 días». Para ver de un vistazo quién lleva más tiempo esperando. */
 export const formatWaitingTime = (since: string, now: number = Date.now()): string => {

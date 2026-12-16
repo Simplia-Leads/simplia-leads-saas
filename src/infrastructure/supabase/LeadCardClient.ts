@@ -38,6 +38,12 @@ type LeadHistoryRow = {
     lead_name: string | null;
     contact: string | null;
     product: string | null;
+    entry_id?: string | null;
+    exit_label?: string | null;
+    origin?: string | null;
+    amount?: number | string | null;
+    event_date?: string | null;
+    event_time?: string | null;
 };
 
 const ASSIGNED_BY_VALUES: readonly LeadAssignedBy[] = ["auto", "admin", "transfer", "claim"];
@@ -117,6 +123,12 @@ export const leadCardClient = {
             leadName: row.lead_name ?? null,
             contact: row.contact ?? null,
             product: row.product ?? null,
+            entryId: row.entry_id ?? null,
+            exitLabel: row.exit_label ?? null,
+            origin: row.origin ?? null,
+            amount: row.amount === null || row.amount === undefined ? null : Number(row.amount),
+            eventDate: row.event_date ?? null,
+            eventTime: row.event_time ? String(row.event_time).slice(0, 5) : null,
         }));
     },
 
