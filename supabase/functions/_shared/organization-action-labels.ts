@@ -66,6 +66,21 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     // Conversaciones por rol e Historial de leads (2026-12-01, fase A).
     send_lead_to_history: "Envió un lead al historial",
     assign_lead_to_member: "Le mandó un lead a un asesor",
+    // Bandejas y aprobaciones (2026-12-15, lead-workflow-api).
+    lead_send_to_listado: "Envió un lead al Listado",
+    lead_send_to_advisor: "Envió un lead a otro asesor",
+    lead_assign_from_listado: "Asignó un lead del Listado a un asesor",
+    lead_request_lead: "Pidió o tomó un lead",
+    lead_resolve: "Resolvió un lead",
+    lead_return_to_attend: "Regresó un lead del Historial a Leads por atender",
+    lead_register_sale: "Registró una venta desde el Historial o Citas Agendadas",
+    lead_mark_sale_lost: "Marcó una venta como perdida",
+    lead_request_follow_up: "Pidió o tomó el seguimiento de un lead de la Cola",
+    lead_assign_follow_up: "Asignó el seguimiento de un lead de la Cola",
+    lead_send_to_my_tray: "Se llevó un lead de la Cola a su bandeja",
+    lead_approval_decided: "Aprobó una solicitud de un asesor (o quedó «Ya no aplica»)",
+    lead_approval_rejected: "No aprobó una solicitud de un asesor",
+    lead_sync_history_mirror: "Reflejó el Historial en Chatwoot",
     // Reparto por asesor (2026-11-30).
     set_member_products: "Cambió los productos de un asesor",
     set_member_lead_settings: "Cambió cómo recibe leads un asesor",

@@ -48,7 +48,7 @@ export const ACTING_FOR_HEADER = 'x-acting-for-user';
  * `Access-Control-Allow-Headers`, o el preflight lo rechaza y toda llamada desde view-as falla:
  * `tests/features/actingForHeaderScope.test.mjs` lo comprueba. La REST de Supabase devuelve cualquier encabezado.
  */
-export const ACTING_FOR_EDGE_FUNCTIONS = ['chatwoot-proxy', 'onboarding-bre-api'] as const;
+export const ACTING_FOR_EDGE_FUNCTIONS = ['chatwoot-proxy', 'onboarding-bre-api', 'lead-workflow-api'] as const;
 // Cada RPC de esta lista lee el encabezado con `public.lead_acting_for_member()` (lo comprueba
 // actingForHeaderScope.test.mjs). PostgREST admite cualquier encabezado en su CORS.
 export const ACTING_FOR_RPCS = ['save_manual_sale_v2', 'send_lead_to_history', 'assign_lead_to_member'] as const;
