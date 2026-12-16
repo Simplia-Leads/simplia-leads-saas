@@ -5,7 +5,26 @@ type FunctionErrorPayload = {
     error?: unknown;
     message?: unknown;
     details?: unknown;
+    /** Identificador estable que algunas funciones agregan junto al texto (p. ej. `acting_for_required`). */
+    code?: unknown;
 };
+
+/**
+ * El error de una Edge Function: su texto, el estado HTTP y el `code` que la función haya mandado. Sigue siendo un
+ * `Error` con el mismo `message` de siempre, así que quien solo lee el mensaje no cambia; quien necesita decidir qué
+ * mostrar (p. ej. pedirle a Simplia que elija a nombre de quién registra) lee `code`.
+ */
+export class EdgeFunctionError extends Error {
+    readonly status?: number;
+    readonly code?: string;
+
+    constructor(message: string, options: { status?: number; code?: string } = {}) {
+        super(message);
+        this.name = "EdgeFunctionError";
+        this.status = options.status;
+        this.code = options.code;
+    }
+}
 
 type FunctionErrorWithContext = Error & {
     context?: Response;
@@ -41,7 +60,8 @@ const readFunctionError = async (error: unknown, functionName: string) => {
     }
 
     const message = payloadMessage(payload) || typedError?.message || `No se pudo ejecutar ${functionName}.`;
-    return { message, status };
+    const code = typeof payload?.code === "string" && payload.code ? payload.code : undefined;
+    return { message, status, code };
 };
 
 // A page here fires several Edge Function calls in parallel on load (e.g.
@@ -127,7 +147,7 @@ export const invokeAuthenticatedFunction = async <T>(
     let result = await invoke(false);
     if (result.error) {
         const firstError = await readFunctionError(result.error, functionName);
-        if (firstError.status !== 401) throw new Error(firstError.message);
+        if (firstError.status !== 401) throw new EdgeFunctionError(firstError.message, { status: firstError.status, code: firstError.code });
 
         result = await invoke(true);
         if (result.error) {
@@ -147,7 +167,7 @@ export const invokeAuthenticatedFunction = async <T>(
                     throw new Error("Tu sesion ya no es valida. Inicia sesion nuevamente.");
                 }
             }
-            throw new Error(retryError.message);
+            throw new EdgeFunctionError(retryError.message, { status: retryError.status, code: retryError.code });
         }
     }
 

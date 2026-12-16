@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import { invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
+import { EdgeFunctionError, invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
 import type {
     ApprovalCounts,
     ApprovalDecision,
@@ -20,10 +20,10 @@ import type { LeadWorkflowAction } from '@/domain/lead/leadWorkflowRules';
  */
 const FUNCTION_NAME = 'lead-workflow-api';
 
-type ActionResponse = { ok: boolean; error?: string };
+type ActionResponse = { ok: boolean; error?: string; code?: string };
 
 const ensureOk = <T extends ActionResponse>(result: T, fallback: string): T => {
-    if (!result?.ok) throw new Error(result?.error || fallback);
+    if (!result?.ok) throw new EdgeFunctionError(result?.error || fallback, { code: result?.code });
     return result;
 };
 
@@ -115,4 +115,50 @@ export async function fetchPreviousLead(
     return row
         ? { previousConversationId: row.previous_conversation_id, exitLabel: row.exit_label, closedAt: row.closed_at }
         : null;
+}
+
+/** Una cita agendada por una persona que lleva otro asesor (la consulta del Historial, solo para pedirla). */
+export interface OtherAdvisorAppointment {
+    conversationId: string;
+    leadName: string | null;
+    contact: string | null;
+    product: string | null;
+    ownerUserId: string | null;
+    ownerName: string | null;
+    eventDate: string | null;
+    eventTime: string | null;
+    closedAt: string;
+}
+
+/**
+ * «Consultar citas agendadas de otro asesor»: busca por nombre, celular, id o fecha entre las citas que una persona
+ * agendó y siguen en el Historial de otros asesores. RPC `search_human_appointments`: pide al menos 3 caracteres y
+ * devuelve como mucho 20, para que no sirva de listado de los leads ajenos. Lo único que se puede hacer con un
+ * resultado es «Pedir este lead» (`request_lead`).
+ */
+export async function searchOtherAdvisorAppointments(
+    organizationId: string,
+    query: string,
+): Promise<OtherAdvisorAppointment[]> {
+    const { data, error } = await supabase.rpc('search_human_appointments' as never, {
+        p_organization_id: organizationId,
+        p_query: query,
+    } as never);
+    if (error) throw new Error(error.message);
+    type Row = {
+        conversation_id: string; lead_name: string | null; contact: string | null; product: string | null;
+        owner_user_id: string | null; owner_name: string | null; event_date: string | null; event_time: string | null;
+        closed_at: string;
+    };
+    return ((data as unknown as Row[] | null) || []).map((row) => ({
+        conversationId: row.conversation_id,
+        leadName: row.lead_name ?? null,
+        contact: row.contact ?? null,
+        product: row.product ?? null,
+        ownerUserId: row.owner_user_id ?? null,
+        ownerName: row.owner_name ?? null,
+        eventDate: row.event_date ?? null,
+        eventTime: row.event_time ? String(row.event_time).slice(0, 5) : null,
+        closedAt: row.closed_at,
+    }));
 }
