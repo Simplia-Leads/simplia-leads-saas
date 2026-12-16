@@ -152,3 +152,6 @@ test("el claim de correo solo toma campañas `email`", () => {
     assert.match(due, /r\.email is not null/);
     assert.match(sql, /public\.email_campaign_readiness\(v_org\)/, "el cupo sale de la misma función que muestra la pantalla");
 });
+
+// Cupo del buzón compartido entre el asistente y las campañas por correo (reserva, espejo TS ↔ SQL en PGlite).
+await import("./emailQuotaAssistantReserve.test.mjs");
