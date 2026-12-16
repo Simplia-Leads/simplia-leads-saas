@@ -123,3 +123,8 @@ test("el historial entiende las tres salidas y un lead asignado explica qué hac
     assert.match(describeLeadToAttend({ ...base, assignedUserId: "u1", assignedBy: "admin" }), /administrador/);
     assert.match(describeLeadToAttend({ ...base, assignedUserId: "u1", assignedBy: "transfer" }), /traspasaron/);
 });
+
+// Bandejas y aprobaciones, fase 4 (docs/operacion/BANDEJAS_Y_APROBACIONES.md): se registran aquí porque package.json no se toca.
+await import("./leadWorkflowRules.test.mjs");
+await import("./leadWorkflowSql.test.mjs");
+await import("./leadWorkflowApiGuards.test.mjs");

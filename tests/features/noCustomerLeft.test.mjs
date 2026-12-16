@@ -333,14 +333,24 @@ test("el aviso manda a la pestaña donde de verdad está la clave de OpenAI", ()
     assert.match(message, /Asistente de Ventas → Cuenta y objetivo/);
 });
 
-test("«Leads para atender» suelta el incidente en cuanto alguien le responde al cliente", () => {
+test("«Leads para atender» (v3) soltaba el incidente en cuanto alguien le respondía al cliente", () => {
     // Antes solo miraba qualification_turns, y la etapa de datos no escribe ahí: quedaba marcado hasta 3 días.
+    // La v4 (20261216100000, P-3 de BANDEJAS_Y_APROBACIONES.md) ya no lista incidentes: van al Listado. La regla de la
+    // v3 queda comprobada en su migración, que es lo que sigue vivo para quien aún no aplicó la v4.
     const dir = new URL("../../supabase/migrations/", import.meta.url);
-    const latest = readdirSync(dir).filter((file) => file.endsWith(".sql")).sort().reverse()
-        .map((file) => readFileSync(new URL(file, dir), "utf8"))
-        .find((sql) => sql.includes("create or replace function public.leads_to_attend"));
-    assert.match(latest, /m\.message_direction = 'outgoing'/);
-    assert.match(latest, /m\.created_at_chatwoot > i\.created_at \+ interval '30 seconds'/, "el margen deja fuera el aviso del propio incidente");
+    const v3 = readFileSync(new URL("20261201150000_lead_history_and_attend_scope.sql", dir), "utf8");
+    assert.match(v3, /m\.message_direction = 'outgoing'/);
+    assert.match(v3, /m\.created_at_chatwoot > i\.created_at \+ interval '30 seconds'/, "el margen deja fuera el aviso del propio incidente");
+});
+
+test("«Leads por atender» v4 no lista fallas del asistente ni mensajes fuera de horario (van al Listado)", () => {
+    const dir = new URL("../../supabase/migrations/", import.meta.url);
+    const v4 = readFileSync(new URL("20261216100000_lead_history_and_approvals.sql", dir), "utf8");
+    const body = v4.slice(v4.indexOf("create or replace function public.leads_to_attend"), v4.indexOf("-- 5 ----"));
+    assert.ok(body.length > 500, "se encontró el cuerpo de la v4");
+    assert.doesNotMatch(body, /assistant_incidents/);
+    assert.doesNotMatch(body, /fuera_de_horario|out_of_hours/);
+    assert.match(body, /cv\.labels && array\['tiene_dudas', 'gestion_humana'\]/);
 });
 
 test("la lista explica los dos motivos nuevos", () => {
