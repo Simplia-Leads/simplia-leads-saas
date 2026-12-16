@@ -116,3 +116,29 @@ test("vista previa: el aviso sale con la respuesta que sigue al primer dato, una
     const none = bot(preview.buildConversationPreview({ objective: "meetings", fields: [], splitLeadRequest: false }));
     assert(none.every((text) => !text.includes(domain.DEFAULT_LOPDP_TEXT)));
 });
+
+test("la derivación con «Pedir datos antes de pasar al equipo» lleva el aviso, una sola vez (2026-12-15)", async () => {
+    const runtime = await read("supabase/functions/qualification-runtime-api/index.ts");
+    const handoff = runtime.slice(runtime.indexOf("const handoffAfterData = async"), runtime.indexOf("const presentLeadStep = async"));
+    // Reserva la marca solo si la derivación se guardó ahora y solo si el aviso todavía no salió con un dato anterior.
+    assert.match(handoff, /const lopdPending = committedNow && Boolean\(turnMessageId\) && await claimLopdWithFirstData\(request, turnMessageId as string\);/);
+    assert.match(handoff, /lopdPending: lopdPending \? true : undefined/);
+    const patch = await import("../../scripts/n8n_lopd_en_derivacion_2026-12-15.mjs");
+    for (const flow of ["citas", "reuniones"]) {
+        const workflow = JSON.parse(await read(`n8n/workflows/${flow}.json`));
+        const direct = workflow.nodes.find((node) => node.name === "QUALIFICATION_DIRECT_REPLY").parameters.jsCode;
+        assert(direct.includes(patch.MARK), `${flow}: el JSON versionado ya lleva el parche`);
+        assert(direct.includes(patch.NEW_BRANCH), `${flow}: la rama final es la del parche`);
+        assert.match(direct, /r\.handoffAfterData === true && r\.lopdPending === true/);
+        // El parche es idempotente y solo toca ese nodo.
+        const again = patch.patchWorkflow(structuredClone(workflow));
+        assert.deepEqual(again, workflow, `${flow}: un segundo parche no cambia nada`);
+        const before = structuredClone(workflow);
+        const node = before.nodes.find((item) => item.name === "QUALIFICATION_DIRECT_REPLY");
+        node.parameters.jsCode = node.parameters.jsCode.replace(patch.NEW_BRANCH, patch.OLD_BRANCH).replace(/\/\/ LOPD_EN_DERIVACION_2026_12_15[^\n]*\n/g, "");
+        const patched = patch.patchWorkflow(structuredClone(before));
+        assert.deepEqual(patched, workflow, `${flow}: viejo + parche = lo versionado`);
+        const changed = patched.nodes.filter((item, index) => JSON.stringify(item) !== JSON.stringify(before.nodes[index])).map((item) => item.name);
+        assert.deepEqual(changed, ["QUALIFICATION_DIRECT_REPLY"], `${flow}: el parche solo toca QUALIFICATION_DIRECT_REPLY`);
+    }
+});
