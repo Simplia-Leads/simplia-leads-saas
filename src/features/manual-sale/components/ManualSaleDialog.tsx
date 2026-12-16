@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     Dialog,
     DialogContent,
@@ -31,7 +31,9 @@ import { useAuth } from "@/context/useAuth";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { ensureActingForMember } from "@/hooks/useActingForMember";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
-import { validateManualSaleRow } from "../model/manualSaleValidation";
+import { toManualSaleSubmitRow, validateManualSaleRow } from "../model/manualSaleValidation";
+import { bulkGoesToApproval } from "@/domain/lead/leadBulkSubmit";
+import { ResponsableSelect } from "@/shared/ui/team/ResponsableSelect";
 import { ManualSaleBulkPanel } from "./ManualSaleBulkPanel";
 import type { ManualSaleFormValues } from "../domain/manualSaleTypes";
 import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
@@ -51,9 +53,12 @@ interface ManualSaleDialogProps {
 }
 
 export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) {
-    const { user, organizationId, planTier, isAdminViewingAs } = useAuth();
-    // «Responsable» vacío = quien la registra (decisión del dueño, 2026-12-01). Nulo si Simplia mira el negocio.
-    const { currentMemberName } = useOrganizationMembers();
+    const { role, planTier, isAdminViewingAs } = useAuth();
+    // «Responsable» es obligatorio (decisión del dueño, 2026-12-15) y llega prellenado con quien registra. Nulo si
+    // Simplia mira el negocio sin elegir a un miembro.
+    const { currentMemberUserId, responsableOptions, bulkMembers } = useOrganizationMembers();
+    // Un asesor no guarda la venta: la manda a aprobación.
+    const goesToApproval = bulkGoesToApproval(role, isAdminViewingAs);
     const [open, setOpen] = useState(false);
     const [mode, setMode] = useState<"single" | "bulk">("single");
     const [step, setStep] = useState<"form" | "confirm" | "saving">("form");
@@ -68,7 +73,13 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
         sale_origin: "",
     }));
 
-    const effectiveResponsable = values.responsable?.trim() || currentMemberName || "";
+    // Prellena el responsable con quien registra, una sola vez y solo si todavía no se eligió a nadie.
+    useEffect(() => {
+        if (!currentMemberUserId) return;
+        setValues((prev) => (prev.responsable ? prev : { ...prev, responsable: currentMemberUserId }));
+    }, [currentMemberUserId]);
+
+    const responsableLabel = responsableOptions.find((option) => option.value === values.responsable)?.label ?? "";
 
     const handleChange = (field: keyof ManualSaleFormValues, val: string) => {
         setValues((prev) => ({ ...prev, [field]: val }));
@@ -84,14 +95,14 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
             fecha_monto_operacion: getGuayaquilDateString(),
             monto_operacion: "",
             agencia: "",
-            responsable: "",
+            responsable: currentMemberUserId ?? "",
             sale_origin: "",
         });
     };
 
     const handleContinueToConfirm = (event: React.FormEvent) => {
         event.preventDefault();
-        const errors = validateManualSaleRow(values);
+        const errors = validateManualSaleRow(values, bulkMembers);
         if (errors.length > 0) {
             toast.error(errors[0]);
             return;
@@ -109,18 +120,29 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
         }
         setStep("saving");
         try {
-            const amountParsed = parseAmountValue(values.monto_operacion);
-            const saveResult = await manualSaleRepository.saveManualSale({
-                nombre_completo: values.nombre_completo.trim(),
-                cedula: values.cedula?.trim() || "",
-                celular: values.celular?.trim() || "",
-                fecha_monto_operacion: values.fecha_monto_operacion.trim(),
-                monto_operacion_raw: values.monto_operacion.trim() || String(amountParsed.number),
-                monto_operacion_numero: amountParsed.number,
-                agencia: values.agencia?.trim() || "",
-                responsable: effectiveResponsable,
-                target_label: "venta_exitosa",
-            }, organizationId || '', user?.id);
+            const response = await manualSaleRepository.submit([toManualSaleSubmitRow(values, bulkMembers)]);
+
+            if (response.mode === "approval") {
+                if (!response.requestId) {
+                    const refused = response.rejected[0]?.reason || "El servidor no aceptó la venta.";
+                    toast.error(refused, { duration: 8000 });
+                    setStep("confirm");
+                    return;
+                }
+                toast.success("Enviada a aprobación. Un administrador la revisa en Aprobaciones y, cuando la apruebe, queda registrada.", { duration: 8000 });
+                setOpen(false);
+                handleReset();
+                onSuccess?.();
+                return;
+            }
+
+            const outcome = response.outcomes[0];
+            if (!outcome || outcome.status === "invalid" || outcome.status === "error") {
+                toast.error(outcome?.reason || "No se pudo guardar la venta.", { duration: 8000 });
+                setStep("confirm");
+                return;
+            }
+            const savedConversationId = outcome.conversationId;
 
             toast.success("¡Venta manual guardada exitosamente!");
             setOpen(false);
@@ -129,13 +151,13 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
 
             // Meta CAPI: la venta manual no pasaba por aquí (SL-PMO gap conocido). No
             // bloquea el guardado si falla, mismo criterio que "Venta exitosa" de la cola.
-            if (planTier !== "trial") {
+            if (planTier !== "trial" && savedConversationId !== undefined) {
                 const leadPayload: MetaCapiLeadPayload = {
-                    id: saveResult.conversationId,
+                    id: savedConversationId,
                     fullName: values.nombre_completo.trim(),
                     phone: values.celular?.trim() || "",
-                    conversationId: saveResult.conversationId,
-                    meetingId: saveResult.conversationId,
+                    conversationId: savedConversationId,
+                    meetingId: savedConversationId,
                 };
                 metaCapiClient.sendEvent({
                     eventKind: "sale",
@@ -339,14 +361,16 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                             <div className="space-y-2">
                                 <Label htmlFor="responsable" className="flex items-center gap-1">
                                     <UserCircle className="w-3.5 h-3.5 text-muted-foreground" />
-                                    Responsable <span className="text-xs text-muted-foreground font-normal">(Opcional)</span>
+                                    Responsable <span className="text-destructive">*</span>
                                 </Label>
-                                <Input
-                                    id="responsable"
-                                    placeholder={currentMemberName ? `Si lo dejas vacío: ${currentMemberName}` : "Ej. Carlos Asesor"}
-                                    value={values.responsable}
-                                    onChange={(event) => handleChange("responsable", event.target.value)}
+                                <ResponsableSelect
+                                    options={responsableOptions}
+                                    value={values.responsable || null}
+                                    onChange={(userId) => handleChange("responsable", userId)}
+                                    ariaLabel="Responsable de la venta"
+                                    invalid={!values.responsable}
                                 />
+                                <p className="text-xs text-muted-foreground">La venta queda en el Historial de esta persona.</p>
                             </div>
                         </div>
 
@@ -403,14 +427,18 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                                 </div>
                                 <div>
                                     <dt className="text-xs text-muted-foreground font-medium">Responsable:</dt>
-                                    <dd>{effectiveResponsable || <span className="italic text-muted-foreground">No ingresado</span>}</dd>
+                                    <dd>{responsableLabel || <span className="italic text-muted-foreground">No elegido</span>}</dd>
                                 </div>
                             </dl>
                         </div>
 
                         <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 p-3 rounded-lg border border-amber-200 dark:bg-amber-950/20 dark:border-amber-900">
                             <AlertCircle className="w-4 h-4 shrink-0" />
-                            <span>Esta acción creará el registro contable en la BDD y generará el evento de auditoría correspondiente.</span>
+                            <span>
+                                {goesToApproval
+                                    ? "Esta venta no se guarda todavía: un administrador la revisa en Aprobaciones y, cuando la aprueba, queda registrada."
+                                    : "Esta acción creará el registro contable en la BDD y generará el evento de auditoría correspondiente."}
+                            </span>
                         </div>
 
                         <DialogFooter className="gap-2 sm:gap-0">
@@ -429,7 +457,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                                 disabled={step === "saving"}
                             >
                                 {step === "saving" && <Loader2 className="w-4 h-4 animate-spin" />}
-                                Confirmar y Subir Venta
+                                {goesToApproval ? "Enviar a aprobación" : "Confirmar y Subir Venta"}
                             </Button>
                         </DialogFooter>
                     </div>

@@ -1,3 +1,4 @@
+import { LEAD_BULK_MAX_ROWS_PER_FILE } from "@/domain/lead/leadBulkRules";
 import type { ManualSaleFormValues } from "./manualSaleTypes";
 
 export interface ManualSaleTemplateColumn {
@@ -66,15 +67,14 @@ export const MANUAL_SALE_TEMPLATE_COLUMNS: ManualSaleTemplateColumn[] = [
     {
         key: "responsable",
         header: "Responsable",
-        required: false,
-        hint: "Opcional.",
+        required: true,
+        hint: "Obligatorio: una persona del equipo (nombre o correo, como aparece en la hoja Equipo). La venta queda en el Historial de esa persona.",
         example: "Carlos Asesor",
     },
 ];
 
-export const MANUAL_SALE_BULK_MAX_ROWS = 500;
+export const MANUAL_SALE_BULK_MAX_ROWS = LEAD_BULK_MAX_ROWS_PER_FILE;
 export const MANUAL_SALE_BULK_MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-export const MANUAL_SALE_BULK_CHUNK_SIZE = 5;
 
 export interface ManualSaleBulkRow {
     rowNumber: number;

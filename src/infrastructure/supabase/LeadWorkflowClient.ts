@@ -7,11 +7,15 @@ import type {
     ApprovalListQuery,
     ApprovalListResult,
     FollowupEligibilityView,
+    BulkSubmitResult,
     HistoryMirrorResult,
     LeadActionInput,
     LeadActionResult,
+    LeadImportSubmitRow,
     LeadWorkflowPort,
+    ManualSaleSubmitRow,
 } from '@/application/lead-workflow/ports';
+import type { BulkRowOutcome, BulkSummary } from '@/domain/lead/leadBulkRules';
 import type { LeadWorkflowAction } from '@/domain/lead/leadWorkflowRules';
 
 /**
@@ -39,6 +43,22 @@ const readEligibility = (raw: Record<string, unknown>): FollowupEligibilityView 
 
 const readFollowup = (raw: unknown): (FollowupEligibilityView & { enrolled: boolean }) | null =>
     raw && typeof raw === 'object' ? { ...readEligibility(raw as Record<string, unknown>), enrolled: (raw as { enrolled?: unknown }).enrolled === true } : null;
+const readBulkResult = (raw: ActionResponse & Record<string, unknown>, fallback: string): BulkSubmitResult => {
+    const result = ensureOk(raw, fallback);
+    if (result.mode === 'approval') {
+        return {
+            mode: 'approval',
+            requestId: (result.requestId as string | null) ?? null,
+            rowCount: Number(result.rowCount ?? 0),
+            rejected: Array.isArray(result.rejected) ? (result.rejected as BulkRowOutcome[]) : [],
+        };
+    }
+    return {
+        mode: 'direct',
+        outcomes: Array.isArray(result.outcomes) ? (result.outcomes as BulkRowOutcome[]) : [],
+        summary: result.summary as BulkSummary,
+    };
+};
 
 export const leadWorkflowClient: LeadWorkflowPort = {
     async performLeadAction(action: LeadWorkflowAction, input: LeadActionInput): Promise<LeadActionResult> {
@@ -97,7 +117,23 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             status: 'approved',
             labels: Array.isArray(result.labels) ? (result.labels as string[]) : [],
             assignedUserId: (result.assignedUserId as string | null) ?? null,
+            ...(result.summary ? { summary: result.summary as BulkSummary } : {}),
         };
+    },
+
+    async submitManualSales(rows: ManualSaleSubmitRow[]): Promise<BulkSubmitResult> {
+        return readBulkResult(await invokeAuthenticatedFunction<ActionResponse & Record<string, unknown>>(FUNCTION_NAME, {
+            action: 'manual_sale',
+            rows,
+        }), 'No se pudieron registrar las ventas.');
+    },
+
+    async submitLeadImport(rows: LeadImportSubmitRow[], options: { defaultCallingCode?: string } = {}): Promise<BulkSubmitResult> {
+        return readBulkResult(await invokeAuthenticatedFunction<ActionResponse & Record<string, unknown>>(FUNCTION_NAME, {
+            action: 'import_leads',
+            rows,
+            ...(options.defaultCallingCode ? { defaultCallingCode: options.defaultCallingCode } : {}),
+        }), 'No se pudieron importar los leads.');
     },
 
     async syncHistoryMirror(limit?: number): Promise<HistoryMirrorResult> {

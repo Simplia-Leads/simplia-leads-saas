@@ -12,6 +12,8 @@
  *   - de un lead:   send_to_listado · send_to_advisor · assign_from_listado · request_lead · resolve ·
  *                   return_to_attend · register_sale · mark_sale_lost · request_follow_up · assign_follow_up ·
  *                   send_to_my_tray
+ *   - cargas:       manual_sale · import_leads (fase 7: un administrador las ejecuta al momento; un asesor las
+ *                   pide y `decide_approval` las ejecuta con la carga guardada, con el mismo código)
  *   - aprobaciones: list_approvals · approval_counts · decide_approval (solo administradores)
  *   - datos migrados: sync_history_mirror (solo administradores)
  *   - seguimiento automático desde el Historial: followup_eligibility · enroll_followup (y `resolve` con
@@ -22,6 +24,7 @@
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
+import { toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootAccess, type ChatwootConversationAccess } from "../_shared/bot-labels.ts";
 import { ACTING_FOR_HEADER, decideLeadActorForLead, parseActingForHeader } from "../_shared/lead-actor.ts";
 import { enrollFollowup, evaluateFollowupForLead } from "../_shared/followup-enrollment.ts";
@@ -63,6 +66,21 @@ import {
     type LeadWorkflowCaller,
     type PlanParams,
 } from "../_shared/lead-workflow-rules.ts";
+import {
+    assertBulkSize,
+    buildBulkResultRecord,
+    coerceImportLeadRow,
+    coerceManualSaleRow,
+    createBulkPorts,
+    executeImportRows,
+    executeManualSaleRows,
+    hasRetryableFailure,
+    prepareImportRows,
+    prepareManualSaleRows,
+    resolveImportCallingCode,
+    type BulkResultRecord,
+} from "../_shared/lead-bulk-executor.ts";
+import { summarizeBulkOutcomes, type BulkRowOutcome } from "../_shared/lead-bulk-rules.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { hasOperationalOrganizationAccess, resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
@@ -191,6 +209,16 @@ interface ApprovalRow {
     created_at: string;
 }
 
+const isRecord = (value: unknown): value is UnknownRecord => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const isBulkType = (type: unknown): type is "manual_sale" | "import_leads" => type === "manual_sale" || type === "import_leads";
+
+/** Las filas guardadas en la carga de una solicitud de venta manual o de importación. */
+const bulkRowsOf = (payload: UnknownRecord | null): UnknownRecord[] =>
+    Array.isArray(payload?.rows) ? (payload!.rows as unknown[]).filter((row): row is UnknownRecord => Boolean(row) && typeof row === "object") : [];
+
+const BULK_PREVIEW_ROWS = 10;
+
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return fail(405, "Método no permitido.");
@@ -270,6 +298,7 @@ serve(async (req) => {
                 row.requester_user_id,
                 row.decided_by,
                 cleanText(row.payload?.targetUserId) || null,
+                ...(Array.isArray(row.payload?.responsibleIds) ? (row.payload!.responsibleIds as unknown[]).map(cleanText) : []),
             ]).filter((id): id is string => isUuid(id)))];
             const names = new Map<string, string>();
             if (memberIds.length) {
@@ -316,6 +345,24 @@ serve(async (req) => {
                         eventDate: typeof payload.eventDate === "string" ? payload.eventDate : null,
                         note: typeof payload.note === "string" ? payload.note : null,
                     },
+                    // Una venta manual o una importación: cuántas filas, a quién se asignan y las primeras filas.
+                    bulk: isBulkType(row.type)
+                        ? {
+                            rowCount: bulkRowsOf(payload).length,
+                            totalAmount: typeof payload.totalAmount === "number" ? payload.totalAmount : null,
+                            responsibleNames: (Array.isArray(payload.responsibleIds) ? (payload.responsibleIds as unknown[]) : [])
+                                .map((id) => (isUuid(id) ? names.get(id) ?? null : null))
+                                .filter((name): name is string => Boolean(name)),
+                            rows: bulkRowsOf(payload).slice(0, BULK_PREVIEW_ROWS).map((bulkRow) => ({
+                                name: cleanText(bulkRow.fullName) || null,
+                                amount: typeof bulkRow.amount === "number" ? bulkRow.amount : null,
+                                date: cleanText(bulkRow.saleDate) || cleanText(bulkRow.lastInteraction) || null,
+                                channel: cleanText(bulkRow.channel) || null,
+                                responsibleName: isUuid(bulkRow.responsibleUserId) ? names.get(bulkRow.responsibleUserId as string) ?? null : null,
+                            })),
+                            result: isRecord(payload.result) ? payload.result : null,
+                        }
+                        : null,
                     decidedByName: row.decided_by ? names.get(row.decided_by) ?? null : null,
                     decidedAt: row.decided_at,
                     decisionReason: row.decision_reason,
@@ -425,6 +472,96 @@ serve(async (req) => {
             });
         }
 
+        // ===== Venta manual e importar leads (fase 7) ==================================================
+        // Un administrador las ejecuta al momento; un asesor las pide (una aprobación con la carga completa) y
+        // `decide_approval` las ejecuta después con el mismo código. Cada fila se valida en el servidor aunque la
+        // pantalla ya lo haya hecho.
+        if (action === "manual_sale" || action === "import_leads") {
+            if (!caller.isLeadAdmin && !caller.isAdvisor) return fail(403, "Tu rol no puede gestionar leads.");
+            const isImport = action === "import_leads";
+            const rawRows = Array.isArray(body.rows) ? body.rows : [];
+            const sizeProblem = assertBulkSize(rawRows);
+            if (sizeProblem) return fail(400, sizeProblem);
+            const decided = await decideActor(null);
+            if (!decided.ok) {
+                return fail(decided.status, decided.error, { code: decided.status === 409 ? "acting_for_required" : "acting_for_invalid" });
+            }
+            const actor: LeadActorIds = {
+                actorUserId: decided.actorUserId,
+                creditedUserId: decided.creditedUserId,
+                onBehalfOfUserId: decided.onBehalfOfUserId,
+            };
+            const access = await chatwootAccess();
+            if (access instanceof Response) return access;
+
+            return await auditedAction(audit(isImport ? "lead_import_leads" : "lead_manual_sale"), async () => {
+                const ports = createBulkPorts({ supabase, access, organizationId: caller.organizationId, actor });
+                const callingCode = isImport ? await resolveImportCallingCode(supabase, caller.organizationId, body.defaultCallingCode) : "";
+
+                // --- Un asesor: se guarda la carga y espera a un administrador ---------------------------
+                if (!caller.isLeadAdmin) {
+                    const activeMemberIds = new Set((await ports.team()).keys());
+                    const rejected: BulkRowOutcome[] = [];
+                    const kept: UnknownRecord[] = [];
+                    if (isImport) {
+                        for (const item of prepareImportRows(rawRows, activeMemberIds, callingCode)) {
+                            if (item.outcome) rejected.push(item.outcome);
+                            else kept.push(coerceImportLeadRow(rawRows[item.index]) as UnknownRecord);
+                        }
+                    } else {
+                        prepareManualSaleRows(rawRows, activeMemberIds).forEach((item, index) => {
+                            if (item.errors.length) rejected.push({ index, status: "invalid", reason: item.errors[0] });
+                            else kept.push(coerceManualSaleRow(rawRows[index]) as UnknownRecord);
+                        });
+                    }
+                    if (kept.length === 0) {
+                        return {
+                            response: jsonResponse({ ok: true, mode: "approval", requestId: null, type: action, alreadyPending: false, rowCount: 0, rejected }),
+                            resourceType: "lead_bulk",
+                        };
+                    }
+                    const totalAmount = isImport ? null : kept.reduce((sum, row) => sum + (typeof row.amount === "number" ? row.amount : 0), 0);
+                    const { data: created, error: insertError } = await db.from("lead_approval_requests")
+                        .insert({
+                            organization_id: caller.organizationId,
+                            type: action,
+                            conversation_id: null,
+                            requester_user_id: actor.creditedUserId,
+                            actor_user_id: actor.actorUserId,
+                            on_behalf_of_user_id: actor.onBehalfOfUserId,
+                            payload: {
+                                rows: kept,
+                                rowCount: kept.length,
+                                responsibleIds: [...new Set(kept.map((row) => cleanText(row.responsibleUserId)).filter(Boolean))],
+                                ...(totalAmount !== null ? { totalAmount: Math.round(totalAmount * 100) / 100 } : {}),
+                                ...(isImport ? { callingCode } : {}),
+                            } as Json,
+                        })
+                        .select("id")
+                        .single();
+                    if (insertError) throw new Error(insertError.message);
+                    return {
+                        response: jsonResponse({ ok: true, mode: "approval", requestId: created?.id ?? null, type: action, alreadyPending: false, rowCount: kept.length, rejected }),
+                        resourceType: "lead_bulk",
+                        onBehalfOfUserId: actor.onBehalfOfUserId,
+                        newValue: { pidio_aprobacion: action, solicitud: created?.id ?? null, filas: kept.length, descartadas: rejected.length },
+                    };
+                }
+
+                // --- Un administrador: directo -----------------------------------------------------------
+                const outcomes = isImport
+                    ? await executeImportRows(ports, rawRows, { defaultCallingCode: callingCode })
+                    : await executeManualSaleRows(ports, rawRows);
+                const summary = summarizeBulkOutcomes(outcomes);
+                return {
+                    response: jsonResponse({ ok: true, mode: "direct", outcomes, summary }),
+                    resourceType: "lead_bulk",
+                    onBehalfOfUserId: actor.onBehalfOfUserId,
+                    newValue: { filas: rawRows.length, ...summary },
+                };
+            });
+        }
+
         // ===== Decidir una solicitud ==================================================================
         if (action === "decide_approval") {
             if (!caller.isLeadAdmin) return fail(403, "Solo un administrador puede decidir una solicitud.");
@@ -499,6 +636,62 @@ serve(async (req) => {
                         newValue: settledAuditValue({ ya_no_aplica: why }),
                     };
                 };
+
+                // Una venta manual o una importación: no son de un lead. Se ejecuta la carga guardada con el mismo
+                // código que usa el administrador cuando lo hace directo.
+                if (isBulkType(type)) {
+                    const requesterId = request.requester_user_id;
+                    if (!(await isActiveMember(supabase, caller.organizationId, requesterId))) {
+                        return await markObsolete("La persona que lo pidió ya no está activa en el negocio.");
+                    }
+                    const bulkAccess = await chatwootAccess();
+                    if (bulkAccess instanceof Response) return { response: bulkAccess };
+                    const bulkRows = bulkRowsOf(payload);
+                    if (bulkRows.length === 0) return await markObsolete("La solicitud no trae filas.");
+                    if (!(await settle("approved", reason))) {
+                        return { response: fail(409, "Esa solicitud ya se resolvió."), resourceType: "lead_bulk" };
+                    }
+                    // Lo que hace el administrador cuenta para quien lo pidió, y las filas van a su nombre.
+                    const bulkActor: LeadActorIds = {
+                        actorUserId: caller.userId,
+                        creditedUserId: requesterId,
+                        onBehalfOfUserId: requesterId === caller.userId ? null : requesterId,
+                    };
+                    const revertToPending = async () => {
+                        await db.from("lead_approval_requests")
+                            .update({ status: "pending", decided_by: null, decided_at: null, decision_reason: null, updated_at: new Date().toISOString() })
+                            .eq("id", request.id)
+                            .eq("status", "approved");
+                    };
+                    try {
+                        const ports = createBulkPorts({ supabase, access: bulkAccess, organizationId: caller.organizationId, actor: bulkActor });
+                        const outcomes = type === "import_leads"
+                            ? await executeImportRows(ports, bulkRows, { defaultCallingCode: cleanText(payload.callingCode) })
+                            : await executeManualSaleRows(ports, bulkRows);
+                        if (hasRetryableFailure(outcomes)) {
+                            // Algo técnico falló en alguna fila: vuelve a pendiente. Repetir es seguro (no duplica).
+                            await revertToPending();
+                            return {
+                                response: fail(502, "No se pudieron guardar todas las filas. La solicitud sigue pendiente: vuelve a aprobarla en unos minutos."),
+                                resourceType: "lead_bulk",
+                                errorMessage: outcomes.filter((outcome) => outcome.status === "error").map((outcome) => outcome.reason).join(" | ").slice(0, 500),
+                            };
+                        }
+                        const record: BulkResultRecord = buildBulkResultRecord(outcomes);
+                        await db.from("lead_approval_requests")
+                            .update({ payload: toJson({ ...payload, result: record }) })
+                            .eq("id", request.id);
+                        return {
+                            response: jsonResponse({ ok: true, status: "approved", summary: record.summary, problems: record.problems }),
+                            resourceType: "lead_bulk",
+                            onBehalfOfUserId: bulkActor.onBehalfOfUserId,
+                            newValue: settledAuditValue({ filas: bulkRows.length, ...record.summary }),
+                        };
+                    } catch (error) {
+                        await revertToPending();
+                        throw error;
+                    }
+                }
 
                 if (!type || !approvalAction || !conversationId || !CHATWOOT_CONVERSATION.test(conversationId)) {
                     return await markObsolete("Este tipo de solicitud todavía no se aprueba desde aquí.");

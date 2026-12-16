@@ -55,6 +55,15 @@ export function isLeadAdminRole(role: string | null | undefined): boolean {
   return role === 'company_owner' || role === 'company_admin' || role === 'project_admin';
 }
 
+/**
+ * Importar leads y registrar una venta manual (fase 7, 2026-12-16): lo hace quien atiende leads. El administrador
+ * del negocio (y Simplia mirando el negocio) guarda al momento; el asesor manda una solicitud que un administrador
+ * aprueba en la pestaña Aprobaciones. Marketing y el lector no atienden leads: no lo ven.
+ */
+export function canRegisterLeadWork(role: string | null | undefined, isAdminViewingAs = false): boolean {
+  return isAdminViewingAs || isLeadAdminRole(role) || role === 'operator';
+}
+
 /** Customer-side organization settings, billing and team management. */
 export function canManageOrganization(role: string | null): boolean {
   return role === 'company_owner' || role === 'company_admin';

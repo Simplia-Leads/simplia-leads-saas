@@ -629,10 +629,13 @@ export const revalidateApproval = (
         case "sale_won":
         case "sale_lost":
             return inbox === "citas_agendadas" ? { valid: true } : obsolete(`El lead ya no está en Citas Agendadas (ahora está en ${WHERE[inbox]}).`);
+        // Una carga completa (venta manual, importación) no depende de dónde esté un lead: cada fila se vuelve a
+        // validar al ejecutarla (responsable activo, datos) y repetirla no duplica nada.
         case "manual_sale":
         case "import_leads":
+            return { valid: true };
         case "availability":
-            return obsolete("Este tipo de solicitud todavía no se aprueba desde aquí.");
+            return obsolete("Las solicitudes de disponibilidad se aprueban desde su propia pestaña, con el reparto de los leads.");
     }
 };
 
