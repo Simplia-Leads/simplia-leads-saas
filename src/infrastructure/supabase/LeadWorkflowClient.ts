@@ -6,6 +6,7 @@ import type {
     ApprovalDecisionResult,
     ApprovalListQuery,
     ApprovalListResult,
+    FollowupEligibilityView,
     HistoryMirrorResult,
     LeadActionInput,
     LeadActionResult,
@@ -26,6 +27,18 @@ const ensureOk = <T extends ActionResponse>(result: T, fallback: string): T => {
     if (!result?.ok) throw new EdgeFunctionError(result?.error || fallback, { code: result?.code });
     return result;
 };
+
+const readEligibility = (raw: Record<string, unknown>): FollowupEligibilityView => ({
+    eligible: raw.eligible === true,
+    canEnroll: raw.canEnroll === true,
+    deliveryAvailable: raw.deliveryAvailable === true,
+    headline: typeof raw.headline === 'string' ? raw.headline : '',
+    reasons: Array.isArray(raw.reasons) ? (raw.reasons as unknown[]).filter((reason): reason is string => typeof reason === 'string') : [],
+    steps: Array.isArray(raw.steps) ? (raw.steps as FollowupEligibilityView['steps']) : [],
+});
+
+const readFollowup = (raw: unknown): (FollowupEligibilityView & { enrolled: boolean }) | null =>
+    raw && typeof raw === 'object' ? { ...readEligibility(raw as Record<string, unknown>), enrolled: (raw as { enrolled?: unknown }).enrolled === true } : null;
 
 export const leadWorkflowClient: LeadWorkflowPort = {
     async performLeadAction(action: LeadWorkflowAction, input: LeadActionInput): Promise<LeadActionResult> {
@@ -48,6 +61,7 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             historyEntryId: (result.historyEntryId as string | null) ?? null,
             conversationResolved: result.conversationResolved === true,
             conversationReopened: result.conversationReopened === true,
+            followup: readFollowup(result.followup),
         };
     },
 
@@ -95,6 +109,29 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             'No se pudo reflejar el Historial.',
         );
         return { synced: result.synced ?? 0, failed: result.failed ?? 0, remaining: result.remaining ?? 0 };
+    },
+
+    async getFollowupEligibility(conversationId: string, label?: string) {
+        const result = ensureOk(
+            await invokeAuthenticatedFunction<ActionResponse & Record<string, unknown>>(FUNCTION_NAME, {
+                action: 'followup_eligibility',
+                conversationId,
+                ...(label ? { label } : {}),
+            }),
+            'No se pudo leer el seguimiento automático de este lead.',
+        );
+        return { ...readEligibility(result), inHistory: result.inHistory === true };
+    },
+
+    async enrollFollowup(conversationId: string) {
+        const result = ensureOk(
+            await invokeAuthenticatedFunction<ActionResponse & Record<string, unknown>>(FUNCTION_NAME, {
+                action: 'enroll_followup',
+                conversationId,
+            }),
+            'No se pudo inscribir el lead en el seguimiento automático.',
+        );
+        return { ...readEligibility(result), enrollmentId: (result.enrollmentId as string | null) ?? null };
     },
 };
 

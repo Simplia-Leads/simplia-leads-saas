@@ -1,7 +1,7 @@
 # Campañas por correo (desde el buzón del negocio)
 
-**Versión:** 1.4
-**Fecha:** 2026-12-15
+**Versión:** 1.5
+**Fecha:** 2026-12-17
 **Estado:** **En producción desde el 2026-11-23** (migración, secreto, funciones y frontend; §10). **Falta la QA en vivo**, que hará el dueño en Prodeseg Test.
 
 ## Control del documento
@@ -12,6 +12,7 @@
 | 1.1 | 2026-11-23 | Desplegado: migración ensayada con `rollback` y aplicada, tipos regenerados (solo cambió el orden de una relación), secreto creado y las cinco funciones desplegadas (§10). Estado inicial de los negocios de prueba en §10. |
 | 1.2 | 2026-11-24 | El correo pasa a ser un módulo propio de `/campanas`, «Correo», con las subpestañas «Campañas» y «Plantillas». Las ocho pestañas en una sola fila se montaban unas sobre otras. Los valores de `?tab=` no cambiaron. |
 | 1.3 | 2026-11-25 | Nota en §2: por qué este módulo no puede migrar a los servidores MCP de Google (el toolset de Gmail MCP no tiene herramienta de envío y no admite encabezados, así que no hay forma de poner `List-Unsubscribe`), y que el techo real del módulo es el cupo del buzón, no la cuota de la API. Ver [`MANDATO_MCP_GOOGLE_WORKSPACE_2027.md`](../integraciones/MANDATO_MCP_GOOGLE_WORKSPACE_2027.md). |
+| 1.5 | 2026-12-17 | Campaña de asesor: una campaña de correo puede enviar las respuestas a los «Leads por atender» de un asesor (§8). El cruce de respuestas ahora también es por el correo del contacto. Migración `20261217200000` (sin aplicar). |
 | 1.4 | 2026-12-15 | El cupo diario del buzón se reparte entre el asistente y las campañas: reserva del asistente, conteo de lo que gasta cada uno y tarjeta «Límites de tu correo» con citas vs reuniones y qué pasa al agotarse (§2). Migración `20261215150000`. |
 
 ## 1. Qué es y quién envía
@@ -189,6 +190,7 @@ Migración `20261120120000_email_campaigns.sql`:
 | `campaigns.kind = 'email'`, más `email_template_id`, `email_snapshot`, `sender_name`, `reply_to` y `pause_reason` | La campaña de correo. `pause_reason` queda en `null` si la pausó una persona. |
 | `campaign_recipients.email`, `unsubscribed_at` | Destinatario de correo (`channel = 'email'`). Restricción única `(campaign_id, email)`. |
 | `campaign_imports.email_column`, `consent_attested_by/at` | Lista de Excel con correos y la declaración de consentimiento. |
+| `campaigns.advisor_user_id`, `campaign_recipients.advisor_route_*` | Campaña de asesor (migración `20261217200000`): las respuestas pasan a «Leads por atender» de esa persona. Detalle en [`CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §7 bis. **Límite:** la app no lee el buzón del negocio, así que la respuesta solo se detecta si entra a un inbox de Chatwoot con el mismo correo del contacto; el editor lo avisa. |
 | `campaign_suppressions.email`, `source_campaign_id` | «No contactar» por correo. `phone_e164` pasa a ser nullable y la restricción única es `(organization_id, email)`. |
 | `email_templates` | Plantillas por bloques. Se borran con `deleted_at`, y el nombre es único por negocio. |
 | `campaign_email_assets` + bucket `campaign-email-assets` | Imágenes de las plantillas (bucket público, 1 MB). |

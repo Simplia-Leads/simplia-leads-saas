@@ -28,6 +28,29 @@ export interface LeadActionInput {
     amount?: number;
     /** Un motivo o comentario, de hasta unos cientos de caracteres. */
     note?: string;
+    /** `resolve` con «solicita información» o «interesado»: inscribir al lead en el seguimiento automático. */
+    enrollFollowup?: boolean;
+}
+
+/** Un recordatorio del seguimiento automático y qué pasará con él. */
+export interface FollowupStepView {
+    key: "step_1" | "step_2";
+    label: string;
+    status: "will_send" | "already_sent" | "too_late" | "window_closes" | "no_message";
+}
+
+/**
+ * Si un lead se puede inscribir en el seguimiento automático y, sobre todo, POR QUÉ SÍ O POR QUÉ NO. El servidor lo
+ * arma (`followup-enrollment-rules.ts`) y la pantalla lo muestra tal cual.
+ */
+export interface FollowupEligibilityView {
+    eligible: boolean;
+    /** `eligible` y el envío desde el Historial está encendido: habilita el botón. */
+    canEnroll: boolean;
+    deliveryAvailable: boolean;
+    headline: string;
+    reasons: string[];
+    steps: FollowupStepView[];
 }
 
 export type LeadActionResult =
@@ -38,6 +61,8 @@ export type LeadActionResult =
         historyEntryId: string | null;
         conversationResolved: boolean;
         conversationReopened: boolean;
+        /** Solo si se pidió inscribirlo al resolver: qué pasó con la inscripción. */
+        followup: (FollowupEligibilityView & { enrolled: boolean }) | null;
     }
     | {
         mode: "approval";
@@ -114,4 +139,7 @@ export interface LeadWorkflowPort {
     getApprovalCounts(): Promise<ApprovalCounts>;
     decideApproval(requestId: string, decision: ApprovalDecision, reason?: string): Promise<ApprovalDecisionResult>;
     syncHistoryMirror(limit?: number): Promise<HistoryMirrorResult>;
+    /** `label`: la etiqueta con la que se va a resolver (el lead todavía no está en el Historial). */
+    getFollowupEligibility(conversationId: string, label?: string): Promise<FollowupEligibilityView & { inHistory: boolean }>;
+    enrollFollowup(conversationId: string): Promise<FollowupEligibilityView & { enrollmentId: string | null }>;
 }

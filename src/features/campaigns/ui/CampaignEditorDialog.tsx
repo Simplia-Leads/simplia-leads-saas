@@ -48,6 +48,7 @@ import {
     useVariableCoverage,
 } from '../hooks/useCampaigns';
 import { WhatsappBubblePreview } from './WhatsappTemplatesTab';
+import { CampaignAdvisorField } from '@/features/campaigns/ui/CampaignAdvisorField';
 import { CampaignAudiencePicker } from './CampaignAudiencePicker';
 
 const IMPORT_CHUNK = 500;
@@ -599,6 +600,7 @@ export const CampaignEditorDialog = ({
     const [batchSize, setBatchSize] = useState(initialCampaign?.batchSize ?? 100);
     const [batchInterval, setBatchInterval] = useState(initialCampaign?.batchIntervalMinutes ?? 10);
     const [scheduledAt, setScheduledAt] = useState(toLocalInput(initialCampaign?.scheduledAt ?? null));
+    const [advisorUserId, setAdvisorUserId] = useState<string | null>(initialCampaign?.advisorUserId ?? null);
     const [importColumns, setImportColumns] = useState<string[]>([]);
     const [busy, setBusy] = useState(false);
     const isDraft = !campaign || campaign.status === 'draft';
@@ -622,6 +624,7 @@ export const CampaignEditorDialog = ({
         batchSize,
         batchIntervalMinutes: batchInterval,
         scheduledAt: fromLocalInput(scheduledAt),
+        advisorUserId,
     };
     const errors = validateCampaignDraft(
         { ...input, scheduledAtMs: scheduledMs, templateVariableKeys: variableKeys },
@@ -874,6 +877,11 @@ export const CampaignEditorDialog = ({
                                 Envía solo a personas que aceptaron recibir tus mensajes.
                             </p>
                         )}
+                    </section>
+
+                    <section className="space-y-3">
+                        <p className="text-sm font-medium">5. Respuestas</p>
+                        <CampaignAdvisorField idPrefix="cmp" value={advisorUserId} onChange={setAdvisorUserId} channelNoun="chat" />
                     </section>
 
                     {errors.length > 0 && (

@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { readLeadImportFile, type ParsedLeadImportFile } from '@/lib/leadImport';
 import { formatDateTime } from '@/lib/leadDisplay';
+import { CampaignAdvisorField } from '@/features/campaigns/ui/CampaignAdvisorField';
 import { CAMPAIGN_CHANNEL_RULES, type CampaignChannelKind, isCampaignChannelKind } from '@/domain/campaigns/channelWindows';
 import {
     type CampaignAudienceSource,
@@ -490,6 +491,7 @@ export const EmailCampaignEditorDialog = ({
     const [mapping, setMapping] = useState<CampaignVariableMapping>(initialCampaign?.variableMapping ?? {});
     const [senderName, setSenderName] = useState(initialCampaign?.senderName || businessName);
     const [replyTo, setReplyTo] = useState(initialCampaign?.replyTo ?? '');
+    const [advisorUserId, setAdvisorUserId] = useState<string | null>(initialCampaign?.advisorUserId ?? null);
     const [scheduledAt, setScheduledAt] = useState(toLocalInput(initialCampaign?.scheduledAt ?? null));
     const [importColumns, setImportColumns] = useState<string[]>([]);
     const [previewMode, setPreviewMode] = useState<'with' | 'without'>('with');
@@ -515,6 +517,7 @@ export const EmailCampaignEditorDialog = ({
         emailTemplateId: templateId,
         senderName,
         replyTo,
+        advisorUserId,
     };
     const errors = validateCampaignDraft({ ...input, scheduledAtMs: scheduledMs, templateVariableKeys: variableKeys }, limits, Date.now());
 
@@ -708,6 +711,11 @@ export const EmailCampaignEditorDialog = ({
                             Escribe solo a personas que te contactaron o aceptaron recibir tus correos. Quien se da de baja no vuelve a recibir
                             campañas de tu negocio.
                         </p>
+                    </section>
+
+                    <section className="space-y-3">
+                        <p className="text-sm font-medium">6. Respuestas</p>
+                        <CampaignAdvisorField idPrefix="ecmp" value={advisorUserId} onChange={setAdvisorUserId} channelNoun="correo" />
                     </section>
 
                     {errors.length > 0 && (

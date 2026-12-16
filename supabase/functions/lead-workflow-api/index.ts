@@ -14,6 +14,8 @@
  *                   send_to_my_tray
  *   - aprobaciones: list_approvals · approval_counts · decide_approval (solo administradores)
  *   - datos migrados: sync_history_mirror (solo administradores)
+ *   - seguimiento automático desde el Historial: followup_eligibility · enroll_followup (y `resolve` con
+ *     `enrollFollowup: true`)
  *
  * Administrador = dueño, administrador del negocio, administrador del asistente o Simplia en «Entrar como
  * administrador». Se despliega con el `verify_jwt` por defecto: es una función de usuario, no de un cron.
@@ -22,6 +24,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { resolveOrganizationChatwootAccess, type ChatwootConversationAccess } from "../_shared/bot-labels.ts";
 import { ACTING_FOR_HEADER, decideLeadActorForLead, parseActingForHeader } from "../_shared/lead-actor.ts";
+import { enrollFollowup, evaluateFollowupForLead } from "../_shared/followup-enrollment.ts";
+import type { FollowupEligibility } from "../_shared/followup-enrollment-rules.ts";
 import {
     executeLeadPlan,
     isActiveMember,
@@ -42,6 +46,7 @@ import {
     isApprovalCategory,
     isApprovalType,
     isLeadAdminRole,
+    isFollowupEnrollableLabel,
     isLeadWorkflowAction,
     leadInbox,
     parseSaleAmount,
@@ -157,6 +162,16 @@ const AUDIT_ACTION: Record<LeadWorkflowAction, string> = {
 
 /** Las acciones que mandan el lead a un asesor elegido. */
 const TARGETED: readonly LeadWorkflowAction[] = ["send_to_advisor", "assign_from_listado", "assign_follow_up"];
+
+/** Lo que la pantalla necesita de la elegibilidad: la conclusión, los motivos y cada recordatorio. Sin tiempos crudos. */
+const followupView = (eligibility: FollowupEligibility) => ({
+    eligible: eligibility.eligible,
+    canEnroll: eligibility.canEnroll,
+    deliveryAvailable: eligibility.deliveryAvailable,
+    headline: eligibility.headline,
+    reasons: eligibility.reasons,
+    steps: eligibility.steps.map((step) => ({ key: step.key, label: step.label, status: step.status })),
+});
 
 const chatwootProblem = (error: unknown): boolean => errorMessage(error).startsWith("Chatwoot rechazó");
 
@@ -336,6 +351,77 @@ serve(async (req) => {
                 scope: caller.isLeadAdmin ? "all" : "mine",
                 total,
                 byCategory,
+            });
+        }
+
+        // ===== Seguimiento automático desde el Historial ==============================================
+        // `followup_eligibility` explica si se puede inscribir y por qué (también desde «Resuelto», antes de que el
+        // lead esté en el Historial); `enroll_followup` inscribe a un lead que YA está en el Historial.
+        if (action === "followup_eligibility" || action === "enroll_followup") {
+            if (!caller.isLeadAdmin && !caller.isAdvisor) return fail(403, "Tu rol no puede gestionar leads.");
+            const conversationId = cleanText(body.conversationId);
+            if (!CHATWOOT_CONVERSATION.test(conversationId)) return fail(400, "Falta la conversación.");
+            const { data: entry } = await db.from("lead_history_entries")
+                .select("id, owner_user_id, exit_label")
+                .eq("organization_id", caller.organizationId)
+                .eq("conversation_id", conversationId)
+                .is("returned_at", null)
+                .maybeSingle();
+            const entryOwner = (entry?.owner_user_id as string | null | undefined) ?? null;
+            if (!caller.isLeadAdmin) {
+                // Un asesor solo mira o inscribe lo suyo: su entrada del Historial o un lead que tiene asignado.
+                let isMine = Boolean(entry) && entryOwner === caller.userId;
+                if (!entry) {
+                    const { data: assignment } = await supabase.from("lead_assignments")
+                        .select("assigned_user_id")
+                        .eq("organization_id", caller.organizationId)
+                        .eq("conversation_id", conversationId)
+                        .eq("status", "open")
+                        .maybeSingle();
+                    isMine = assignment?.assigned_user_id === caller.userId;
+                }
+                if (!isMine) return fail(403, "Ese lead lo atiende otra persona.");
+            }
+
+            if (action === "followup_eligibility") {
+                // Del Historial rige la etiqueta de la entrada; desde «Resuelto», la que se va a elegir.
+                const label = entry ? String(entry.exit_label) : cleanText(body.label) || null;
+                const { eligibility } = await evaluateFollowupForLead(db, caller.organizationId, conversationId, label);
+                return jsonResponse({ ok: true, inHistory: Boolean(entry), ...followupView(eligibility) });
+            }
+
+            if (!entry) return fail(409, "El lead tiene que estar en el Historial para inscribirlo en el seguimiento automático.");
+            const decided = await decideActor(entryOwner);
+            if (!decided.ok) {
+                return fail(decided.status, decided.error, { code: decided.status === 409 ? "acting_for_required" : "acting_for_invalid" });
+            }
+            return await auditedAction(audit("lead_enroll_followup"), async () => {
+                const evaluation = await evaluateFollowupForLead(db, caller.organizationId, conversationId, String(entry.exit_label));
+                if (!evaluation.eligibility.canEnroll) {
+                    return {
+                        response: fail(409, [evaluation.eligibility.headline, ...evaluation.eligibility.reasons].join(" "), {
+                            code: "followup_not_eligible",
+                            ...followupView(evaluation.eligibility),
+                        }),
+                        resourceType: "lead",
+                        resourceId: conversationId,
+                    };
+                }
+                const enrollmentId = await enrollFollowup(db, {
+                    organizationId: caller.organizationId,
+                    conversationId,
+                    evaluation,
+                    enrolledBy: decided.actorUserId,
+                    ownerUserId: decided.creditedUserId,
+                    onBehalfOfUserId: decided.onBehalfOfUserId,
+                });
+                return {
+                    response: jsonResponse({ ok: true, enrollmentId, ...followupView(evaluation.eligibility) }),
+                    resourceType: "lead",
+                    resourceId: conversationId,
+                    onBehalfOfUserId: decided.onBehalfOfUserId,
+                    newValue: { etiqueta: String(entry.exit_label), recordatorios: evaluation.eligibility.steps.filter((step) => step.status === "will_send").length },
+                };
             });
         }
 
@@ -676,10 +762,41 @@ serve(async (req) => {
             const plan = planLeadEffect(action, params);
             try {
                 const result = await executeLeadPlan({ supabase, access, organizationId: caller.organizationId, conversationId, state, plan, actor });
+                // «Resuelto» con «solicita información» o «interesado» puede pedir el seguimiento automático. La
+                // resolución ya quedó hecha: si no se puede inscribir, se dice por qué y el lead queda en el Historial.
+                let followup: Record<string, unknown> | null = null;
+                if (action === "resolve" && body.enrollFollowup === true && isFollowupEnrollableLabel(plan.label)) {
+                    try {
+                        const evaluation = await evaluateFollowupForLead(db, caller.organizationId, conversationId, plan.label);
+                        const enrollmentId = evaluation.eligibility.canEnroll
+                            ? await enrollFollowup(db, {
+                                organizationId: caller.organizationId,
+                                conversationId,
+                                evaluation,
+                                enrolledBy: actor.actorUserId,
+                                ownerUserId: actor.creditedUserId,
+                                onBehalfOfUserId: actor.onBehalfOfUserId,
+                            })
+                            : null;
+                        followup = { enrolled: Boolean(enrollmentId), ...followupView(evaluation.eligibility) };
+                    } catch (followupError) {
+                        console.error("lead-workflow-api: inscribir en el seguimiento (no bloqueante):", errorMessage(followupError));
+                        followup = {
+                            enrolled: false,
+                            eligible: false,
+                            canEnroll: false,
+                            deliveryAvailable: false,
+                            headline: "El lead quedó resuelto, pero no pudimos inscribirlo.",
+                            reasons: ["Puedes inscribirlo después desde el Historial."],
+                            steps: [],
+                        };
+                    }
+                }
                 return {
                     response: jsonResponse({
                         ok: true,
                         mode: "direct",
+                        ...(followup ? { followup } : {}),
                         labels: result.labels,
                         assignedUserId: result.assignedUserId,
                         historyEntryId: result.historyEntryId,
@@ -697,6 +814,7 @@ serve(async (req) => {
                         // Solo el monto y las fechas que el asesor escribió; nunca datos del cliente.
                         ...(amount !== null ? { monto: amount } : {}),
                         ...(eventDate ? { fecha: eventDate } : {}),
+                        ...(followup?.enrolled === true ? { inscrito_en_seguimiento: true } : {}),
                     },
                 };
             } catch (error) {

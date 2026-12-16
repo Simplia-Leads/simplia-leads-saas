@@ -8,6 +8,9 @@ import type { LeadViewCapabilities, ConversationSurface } from "@/domain/convers
 import type { LeadAttendStatus } from "@/domain/lead/leadCard";
 import type { LeadWorkflowAction } from "@/domain/lead/leadWorkflowRules";
 import type { ResponsableOption } from "@/shared/ui/team/ResponsableSelect";
+import { FollowupEligibilityNotice } from "@/features/conversations/components/FollowupEligibilityNotice";
+import { useFollowupEligibility } from "@/features/conversations/hooks/useFollowupEligibility";
+import { useFollowupEnrollment } from "@/features/conversations/hooks/useFollowupEnrollment";
 import {
     AdvisorPickerDialog,
     ConfirmLeadActionDialog,
@@ -19,6 +22,8 @@ type LeadWorkflowActionsPanelProps = {
     surface: ConversationSurface;
     capabilities: LeadViewCapabilities;
     leadName: string;
+    /** La conversación abierta: con ella se consulta e inscribe el seguimiento automático. */
+    conversationId: string | null;
     /** Estado en «Leads por atender». Nulo fuera de esa bandeja. */
     attendStatus: LeadAttendStatus | null;
     /** Todas las personas del equipo («grupo · nombre · correo», administradores primero). */
@@ -57,6 +62,7 @@ export const LeadWorkflowActionsPanel = ({
     surface,
     capabilities,
     leadName,
+    conversationId,
     attendStatus,
     responsableOptions,
     currentOwnerId,
@@ -69,6 +75,10 @@ export const LeadWorkflowActionsPanel = ({
 }: LeadWorkflowActionsPanelProps) => {
     const [dialog, setDialog] = useState<OpenDialog>(null);
     const { actions } = capabilities;
+    // Historial: el lead que salió como «solicita información» o «interesado» se puede inscribir en el seguimiento.
+    const followupOffered = surface === "historial" && capabilities.canFollowUp;
+    const followup = useFollowupEligibility(conversationId, null, followupOffered);
+    const enrollment = useFollowupEnrollment();
     const closeDialog = (open: boolean) => { if (!open) setDialog(null); };
     const otherAdvisors = responsableOptions.filter((option) => option.value !== currentOwnerId);
 
@@ -85,7 +95,7 @@ export const LeadWorkflowActionsPanel = ({
     const lost = available("mark_sale_lost");
     const back = available("return_to_attend");
 
-    const hasAnything = Boolean(resolve || toListado || toAdvisor || assign || request || sale || lost || back || capabilities.canChangeLabel);
+    const hasAnything = Boolean(resolve || toListado || toAdvisor || assign || request || sale || lost || back || capabilities.canChangeLabel || followupOffered);
     if (!attendStatus && !hasAnything && !showActingForSelector) {
         return surface === "listado" && capabilities.inbox !== "listado" ? (
             <div className="border-b px-4 py-3 text-xs text-muted-foreground">
@@ -186,6 +196,28 @@ export const LeadWorkflowActionsPanel = ({
                 </section>
             )}
 
+            {followupOffered && (
+                <section className="space-y-2" aria-label="Seguimiento automático">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Seguimiento automático</p>
+                    <FollowupEligibilityNotice loading={followup.loading} error={followup.error} eligibility={followup.eligibility} />
+                    {followup.eligibility && !followup.eligibility.eligible ? null : (
+                        <Button
+                            type="button"
+                            size="sm"
+                            className="justify-start gap-2"
+                            disabled={busy || enrollment.busy || !followup.eligibility?.canEnroll || !conversationId}
+                            onClick={() => {
+                                if (!conversationId) return;
+                                void enrollment.enroll(conversationId).then((done) => { if (done) followup.refresh(); });
+                            }}
+                        >
+                            <Send className="h-4 w-4" />
+                            Inscribir en el seguimiento automático
+                        </Button>
+                    )}
+                </section>
+            )}
+
             {surface === "historial" && (back || sale || lost || toAdvisor) && (
                 <section className="space-y-2" aria-label="Acciones del Historial">
                     <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Qué hacer con este lead</p>
@@ -225,6 +257,7 @@ export const LeadWorkflowActionsPanel = ({
                 open={dialog === "resolve"}
                 onOpenChange={closeDialog}
                 leadName={leadName}
+                conversationId={conversationId}
                 responsableOptions={responsableOptions}
                 defaultResponsibleId={defaultResponsibleId}
                 responsibleOptional={responsibleOptional}

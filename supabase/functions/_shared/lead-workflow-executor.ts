@@ -23,12 +23,16 @@ import {
     writeExplicitLabel,
     type LiveConversation,
 } from "./lead-workflow-chatwoot.ts";
+import { hasActiveFollowupEnrollment } from "./followup-enrollment.ts";
 import {
     withExplicitLabel,
     type LeadEffectPlan,
     type LeadWorkflowSnapshot,
+    planHistoryMirror,
     planLeadEffect,
+    planReturnToListado,
     newMessageBehavior,
+    resolvesConversation,
 } from "./lead-workflow-rules.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -267,13 +271,21 @@ const patchSnapshotRow = async (
 };
 
 /**
- * Un lead del Historial vuelve a escribir. Si salió con una etiqueta que NO resuelve la conversación
- * (`solicita_informacion`, `interesado`, `desinteresado`), regresa a «Leads por atender» del mismo asesor con
- * `gestion_humana`. Con `cita_agendada_humano`, `venta_exitosa` o `venta_perdida` la conversación está resuelta:
- * Chatwoot abre otra (el «lead extra») y esta no se toca.
+ * Un lead del Historial vuelve a escribir (docs/operacion/BANDEJAS_Y_APROBACIONES.md §6). `newMessageBehavior`
+ * decide a dónde:
+ *   - `duplicate` (cita humana, venta exitosa o venta perdida): NO se reabre. La conversación está resuelta y Chatwoot
+ *     abre otra (el «lead extra», que empieza en el Listado y cuya Ficha enlaza a este por el contacto,
+ *     `lead_previous_lead`). Si el espejo con Chatwoot quedó pendiente (datos migrados: `chatwoot_synced_at` nulo) y
+ *     la conversación sigue abierta, el mensaje cayó aquí: se refleja el Historial ahora (etiqueta, `en_historial` y
+ *     conversación resuelta), para que el siguiente mensaje sí abra el lead extra y este no quede a medias.
+ *   - `return_to_listado`: salió con otra etiqueta y tiene una inscripción vigente en el seguimiento automático.
+ *     Responde gracias al recordatorio: vuelve al Listado y el asistente lo retoma (la inscripción queda `replied`
+ *     por el disparador de `lead_history_entries`).
+ *   - `return_to_attend`: cualquier otro. Regresa a «Leads por atender» de su asesor con `gestion_humana`.
  *
- * Mejor esfuerzo y barato: una consulta por mensaje entrante, sobre el índice parcial de entradas abiertas; el
- * acceso a Chatwoot solo se resuelve si de verdad hay algo que devolver (`getAccess`). Devuelve `true` si regresó.
+ * Mejor esfuerzo y barato: una consulta por mensaje entrante, sobre el índice parcial de entradas abiertas; la
+ * inscripción solo se consulta si hay algo que devolver y el acceso a Chatwoot solo se resuelve si de verdad hay
+ * algo que escribir (`getAccess`). Devuelve `true` si el lead salió del Historial.
  */
 export const returnHistoryLeadOnCustomerMessage = async (
     supabase: SupabaseClient,
@@ -283,25 +295,48 @@ export const returnHistoryLeadOnCustomerMessage = async (
 ): Promise<boolean> => {
     const db = leadWorkflowDb(supabase);
     const { data: entry } = await db.from("lead_history_entries")
-        .select("id, owner_user_id, exit_label")
+        .select("id, owner_user_id, exit_label, chatwoot_synced_at")
         .eq("organization_id", organizationId)
         .eq("conversation_id", conversationId)
         .is("returned_at", null)
         .maybeSingle();
-    if (!entry || newMessageBehavior(entry.exit_label) !== "return_to_attend") return false;
+    if (!entry) return false;
+
+    const exitLabel = String(entry.exit_label);
+    const unresolved = !resolvesConversation(exitLabel);
+    const enrolled = unresolved && await hasActiveFollowupEnrollment(db, organizationId, conversationId);
+    const behavior = newMessageBehavior(exitLabel, enrolled);
+
+    if (behavior === "duplicate") {
+        // Espejo pendiente: refléjalo una vez (idempotente) para que el próximo mensaje abra el lead extra.
+        if (entry.chatwoot_synced_at) return false;
+        const access = await getAccess();
+        if (!access) return false;
+        const state = await readLeadState(supabase, access, organizationId, conversationId);
+        if (!state) return false;
+        await executeLeadPlan({
+            supabase, access, organizationId, conversationId, state,
+            plan: planHistoryMirror(exitLabel),
+            actor: { actorUserId: null, creditedUserId: null, onBehalfOfUserId: null },
+        });
+        await db.from("lead_history_entries").update({ chatwoot_synced_at: new Date().toISOString() }).eq("id", entry.id);
+        return false;
+    }
 
     const access = await getAccess();
     if (!access) return false;
     const state = await readLeadState(supabase, access, organizationId, conversationId);
     if (!state) return false;
-    const ownerActive = await isActiveMember(supabase, organizationId, (entry.owner_user_id as string | null) ?? null);
-    const plan = planLeadEffect("return_to_attend", {
-        creditedUserId: (entry.owner_user_id as string | null) ?? "",
-        fromHistory: true,
-        historyOwnerUserId: ownerActive ? (entry.owner_user_id as string) : null,
-    });
+    const ownerUserId = (entry.owner_user_id as string | null) ?? null;
+    const plan = behavior === "return_to_listado"
+        ? planReturnToListado(exitLabel)
+        : planLeadEffect("return_to_attend", {
+            creditedUserId: ownerUserId ?? "",
+            fromHistory: true,
+            historyOwnerUserId: (await isActiveMember(supabase, organizationId, ownerUserId)) ? ownerUserId : null,
+        });
     // El sistema actúa por el dueño del lead: no hay una persona que haya pulsado nada.
-    const actor: LeadActorIds = { actorUserId: null, creditedUserId: (entry.owner_user_id as string | null) ?? null, onBehalfOfUserId: null };
+    const actor: LeadActorIds = { actorUserId: null, creditedUserId: ownerUserId, onBehalfOfUserId: null };
     await executeLeadPlan({ supabase, access, organizationId, conversationId, state, plan, actor });
     return true;
 };

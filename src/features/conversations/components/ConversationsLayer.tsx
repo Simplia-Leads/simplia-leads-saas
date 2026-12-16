@@ -956,6 +956,7 @@ const ConversationsLayer = () => {
                         surface={surface}
                         capabilities={viewingCapabilities}
                         leadName={getLeadName(viewingLead)}
+                        conversationId={viewingConv ? String(viewingConv.id) : null}
                         attendStatus={surface === 'atender' && viewingAttendEntry ? leadAttendStatus(viewingAttendEntry) : null}
                         responsableOptions={responsableOptions}
                         currentOwnerId={viewingOwnerId}

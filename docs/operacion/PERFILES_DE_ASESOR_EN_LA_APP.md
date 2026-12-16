@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.8 |
-| Fecha | 2026-12-15 |
+| Versión | 1.10 |
+| Fecha | 2026-12-17 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.10 | 2026-12-17 | Fase 9 de bandejas: las respuestas a una **campaña de asesor** caen en sus «Leads por atender»; en el Historial, el dueño o un administrador pueden **inscribir** un lead en el seguimiento automático (con la explicación de por qué sí o por qué no) y un lead inscrito que responde vuelve al Listado (§1) |
 | 1.8 | 2026-12-15 | Fase 5 de bandejas: el asesor ve el Listado en solo lectura, «Resuelto» y las salidas con aprobación, banda «Viendo los leads de», consulta de citas de otro asesor (§1) |
 | 1.7 | 2026-12-15 | Apagarse ya no manda correo: la solicitud se ve en Aprobaciones → Disponibilidad (§4 bis) |
 | 1.6 | 2026-12-15 | Seguimiento con bandejas y aprobaciones (fase 6): el asesor pide y el administrador decide en Cola de Trabajo Diaria y Citas Agendadas; «Responsable» de los formularios como desplegable (§1 bis, §4 ter) |
@@ -47,6 +48,17 @@ Sin `view` en la URL, el administrador abre el Listado y el asesor su bandeja.
   `cita_agendada_humano`: **«Registrar venta»** (monto y fecha), **«Venta perdida»** y **«Enviar a otro asesor»** (con
   aprobación para el asesor). Se filtra por etiqueta de salida. Si el contacto ya tuvo otro lead cerrado, la Ficha lo enlaza
   (a un asesor solo como enlace si es suyo).
+- **Seguimiento automático desde el Historial (fase 9):** con `solicita_informacion` o `interesado`, el dueño del lead o un
+  administrador ve «Seguimiento automático» en la ventana del Historial, y la casilla «¿Quieres hacerle seguimiento
+  automático?» al resolver. Antes de inscribir, la pantalla **explica por qué sí o por qué no** (ventana del canal,
+  recordatorios ya enviados, canal con el asistente apagado, lead desinteresado…; `FollowupEligibilityNotice`). El
+  asesor solo inscribe lo suyo. Si el lead inscrito responde, vuelve al Listado; si no estaba inscrito, a su «Leads por
+  atender». Con cita humana, venta exitosa o venta perdida el lead **no se reabre**: se abre un lead extra, enlazado en la
+  Ficha. El envío de los recordatorios desde el Historial sigue apagado hasta aplicar el cambio de
+  `BANDEJAS_Y_APROBACIONES.md` §5 «Fase 9».
+- **Campañas de asesor:** si el administrador armó una campaña `para` un asesor, quienes responden caen en la bandeja
+  «Leads por atender» de esa persona (con `gestion_humana`), salvo que el lead ya tenga otro asesor, esté en el Historial
+  o tenga una cita del asistente. Se elige en Campañas, sección «Respuestas».
 - **«Consultar citas agendadas de otro asesor»** (solo asesores): busca por nombre, celular, ID o fecha con al menos 3
   caracteres y devuelve como mucho 20 (`public.search_human_appointments`, migración `20261216125000`). Lo único que se
   puede hacer con un resultado es **«Pedir este lead»**.

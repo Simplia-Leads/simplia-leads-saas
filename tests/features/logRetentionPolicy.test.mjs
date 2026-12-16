@@ -48,6 +48,9 @@ const NEVER_PURGED_BY_AGE = [
     // etiqueta, monto y fecha) y `lead_approval_requests` la evidencia de lo que un administrador aprobó o rechazó.
     "public.lead_history_entries",
     "public.lead_approval_requests",
+    // Fase 9 (2026-12-17): inscripciones de leads del Historial en el seguimiento automático. Evidencia de a quién se le
+    // escribió y hasta cuándo valía; la vigente (`active`) además bloquea una segunda inscripción.
+    "public.followup_enrollments",
     // Solicitudes para dejar de recibir leads (2026-12-01): la pendiente es estado vivo (bloquea otra) y la resuelta
     // es la evidencia de a quién pasaron los leads de un asesor.
     "public.lead_availability_requests",

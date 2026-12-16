@@ -525,10 +525,47 @@ const validateCampaignInput = async (
     if (errors.length > 0) throw new HttpError(400, errors.join(" "));
 };
 
+/**
+ * Campaña de asesor (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5): a quién le llegan las respuestas. `undefined` =
+ * el cuerpo no trae el campo (no se toca); `null` = campaña normal; un id = un miembro ACTIVO del negocio. La
+ * columna `advisor_user_id` (migración 20261217200000) todavía no está en `database.types.ts`, así que se escribe
+ * por un acceso sin tipos.
+ */
+const readCampaignAdvisor = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    body: UnknownRecord,
+): Promise<string | null | undefined> => {
+    if (!Object.prototype.hasOwnProperty.call(body, "advisorUserId")) return undefined;
+    const raw = cleanText(body.advisorUserId);
+    if (!raw) return null;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)) {
+        throw new HttpError(400, "Elige un asesor del equipo.");
+    }
+    const { data } = await supabase.from("organization_members").select("user_id")
+        .eq("organization_id", organizationId).eq("user_id", raw).eq("status", "active").maybeSingle();
+    if (!data) throw new HttpError(400, "El asesor de la campaña tiene que ser un miembro activo del equipo.");
+    return raw;
+};
+
+const saveCampaignAdvisor = async <T extends { id: string }>(
+    supabase: SupabaseClient,
+    campaign: T,
+    advisorUserId: string | null | undefined,
+): Promise<T & { advisor_user_id: string | null }> => {
+    if (advisorUserId === undefined) return { ...campaign, advisor_user_id: (campaign as { advisor_user_id?: string | null }).advisor_user_id ?? null };
+    // deno-lint-ignore no-explicit-any
+    const untyped = supabase as any;
+    const { error } = await untyped.from("campaigns").update({ advisor_user_id: advisorUserId }).eq("id", campaign.id);
+    if (error) throw new Error(error.message);
+    return { ...campaign, advisor_user_id: advisorUserId };
+};
+
 const createCampaign = async (supabase: SupabaseClient, organizationId: string, userId: string, body: UnknownRecord) => {
     const limits = await loadLimits(supabase);
     const input = readCampaignInput(body);
     await validateCampaignInput(supabase, organizationId, input, limits);
+    const advisorUserId = await readCampaignAdvisor(supabase, organizationId, body);
     const { data, error } = await supabase.from("campaigns").insert({
         organization_id: organizationId,
         kind: input.kind,
@@ -546,7 +583,7 @@ const createCampaign = async (supabase: SupabaseClient, organizationId: string, 
         updated_by: userId,
     }).select("*").single();
     if (error) throw new Error(error.message);
-    return data;
+    return await saveCampaignAdvisor(supabase, data, advisorUserId);
 };
 
 /** Columnas de una campaña por correo; vacías en las de WhatsApp. */
@@ -574,7 +611,8 @@ const updateCampaign = async (supabase: SupabaseClient, organizationId: string, 
         audienceSource: campaign.audience_source as CampaignAudienceSource,
     };
     await validateCampaignInput(supabase, organizationId, input, limits);
-    const { data, error } = await supabase.from("campaigns").update({
+    const advisorUserId = await readCampaignAdvisor(supabase, organizationId, body);
+    const { data: updated, error } = await supabase.from("campaigns").update({
         name: input.name,
         message_text: input.kind === "window" ? input.messageText.trim() : "",
         template_id: input.kind === "template" ? input.templateId : null,
@@ -588,6 +626,7 @@ const updateCampaign = async (supabase: SupabaseClient, organizationId: string, 
         updated_by: userId,
     }).eq("id", campaign.id).select("*").single();
     if (error) throw new Error(error.message);
+    const data = await saveCampaignAdvisor(supabase, updated, advisorUserId);
     if (campaign.status === "scheduled") {
         const start = data.scheduled_at && Date.parse(data.scheduled_at) > Date.now() ? data.scheduled_at : new Date().toISOString();
         await rescheduleBatches(supabase, campaign.id, start);
