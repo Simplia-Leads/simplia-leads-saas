@@ -233,6 +233,7 @@ export const requestActivation = async (): Promise<void> => {
 
 import type { ChannelSlug } from "@/domain/channels/channelCatalog";
 import type { ChannelProviderStatus } from "@/domain/channels/channelHealth";
+import type { WebsiteWhatsAppInvite } from "@/domain/channels/websiteWhatsAppInvite";
 
 export type ChatwootChannelType = ChannelSlug;
 
@@ -266,6 +267,11 @@ export interface ChatwootChannel {
     offHoursNoticeEnabled: boolean;
     /** Aviso «te responderemos lo antes posible» con el asistente apagado. Sin dato = apagado. */
     botOffNoticeEnabled: boolean;
+    /**
+     * Invitación a WhatsApp del canal Sitio web (2026-12-15): el primer mensaje de cada conversación nueva la
+     * recibe una sola vez. `null` en los demás canales; sin dato (función sin desplegar) = apagada.
+     */
+    websiteWhatsAppInvite: WebsiteWhatsAppInvite | null;
 }
 
 /** Por qué no se pudieron leer los canales, cuando el fallo es de Chatwoot. */
@@ -330,6 +336,7 @@ export const listChannels = async (): Promise<ChannelsSnapshot> => {
             botEnabled: channel.botEnabled !== false,
             offHoursNoticeEnabled: channel.offHoursNoticeEnabled !== false,
             botOffNoticeEnabled: channel.botOffNoticeEnabled === true,
+            websiteWhatsAppInvite: channel.websiteWhatsAppInvite ?? null,
         })),
         chatwootConfigured: result.chatwootConfigured ?? false,
         planTier: result.planTier ?? null,
@@ -458,6 +465,33 @@ export const setChannelNoticeEnabled = async (
     });
     if (!result.ok) throw new Error(result.error || "No se pudo cambiar el aviso de este canal.");
     return result.enabled ?? enabled;
+};
+
+interface SetWebsiteWhatsAppInviteResponse {
+    ok: boolean;
+    error?: string;
+    invite?: WebsiteWhatsAppInvite;
+}
+
+/**
+ * Guarda la invitación a WhatsApp del canal Sitio web: mensaje y enlace (el servidor valida de nuevo: solo
+ * wa.me o api.whatsapp.com/send, mensaje de hasta 300 caracteres y sin HTML).
+ */
+export const setWebsiteWhatsAppInvite = async (
+    inboxId: number,
+    invite: WebsiteWhatsAppInvite,
+    channelName?: string,
+): Promise<WebsiteWhatsAppInvite> => {
+    const result = await invokeAuthenticatedFunction<SetWebsiteWhatsAppInviteResponse>(FUNCTION_NAME, {
+        action: "set_website_whatsapp_invite",
+        inboxId,
+        enabled: invite.enabled,
+        message: invite.message,
+        whatsappUrl: invite.whatsappUrl,
+        channelName: channelName ?? null,
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo guardar la invitación a WhatsApp.");
+    return result.invite ?? invite;
 };
 
 export const deleteChannel = async (inboxId: number): Promise<void> => {

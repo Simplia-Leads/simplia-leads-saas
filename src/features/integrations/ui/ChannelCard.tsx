@@ -16,6 +16,7 @@ import { ChannelConnectDialog } from "./ChannelConnectDialog";
 import { ChannelReconnectDialog } from "./ChannelReconnectDialog";
 import { ChannelOAuthHandoffDialog } from "./ChannelOAuthHandoffDialog";
 import { ChannelBotSwitch } from "./ChannelBotSwitch";
+import { WebsiteWhatsAppInviteBlock } from "./WebsiteWhatsAppInviteBlock";
 import { isOauthHandoffChannel } from "../model/integrationsModel";
 
 const CHANNEL_ICONS: Record<ChannelSlug, typeof Globe> = {
@@ -196,6 +197,9 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                                     : <Trash2 className="h-4 w-4 text-destructive" />}
                             </Button>
                         </div>
+                        {entry.slug === "web_widget" && (
+                            <WebsiteWhatsAppInviteBlock channel={channel} onChanged={onChanged} />
+                        )}
                     </div>
                 ))}
             </CardContent>

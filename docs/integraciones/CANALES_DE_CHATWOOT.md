@@ -3,8 +3,8 @@
 | Campo | Valor |
 |-------|-------|
 | Estado | Implementado y desplegado en producción |
-| Versión | 4.5 |
-| Fecha | 2 de diciembre de 2026 |
+| Versión | 4.7 |
+| Fecha | 15 de diciembre de 2026 |
 | Responsable | Simplia — Producto y Tecnología |
 | Audiencia | Producto, Soporte/Operaciones, Desarrollo |
 | Decisión de producto | `docs/business/SL-PMO-013_Conexion_Asistida_Canales_Meta_v1.0.md` (hoy es autoservicio, sin ticket: ver §0) |
@@ -34,6 +34,7 @@ Módulo cliente en `/integraciones` (sidebar, solo `company_owner` / `company_ad
 | 4.4 | 2026-11-16 | §4.4 documenta el **paso cero del negocio**: su portafolio comercial de Meta (Business Manager) tiene que existir antes de conectar cualquier canal de Meta, con la guía en video que se le entrega (tramos 1:26–5:00 y 8:08–9:30) y el detalle de qué roles hacen falta. Se deja escrito, además, que con el portafolio listo el Embedded Signup **crea la app de Meta for Developers por sí solo** y el cliente únicamente agrega el número: nada de tokens ni IDs a mano, que es solo la vía manual de §4.1. Es lo que afirman ahora los dos entregables de arranque (SL-ONB-003 y SL-ONB-004). |
 | **4.5** | **2026-12-02** | **Asistente de Ventas por canal (§5.3).** Cada canal listado tiene su interruptor «Asistente de Ventas». Apagado, los mensajes de ese canal no llegan al asistente y Campañas → Seguimiento automático no escribe ahí; lo atiende el equipo. Tabla `public.organization_channel_bot_settings` (sin fila = encendido), acción `set_channel_bot_enabled`, `botEnabled` en `list_channels`. Pedido del dueño: «puede estar activo WhatsApp e Instagram pero Facebook desactivado». |
 | **4.6** | **2026-12-15** | **Tres interruptores por canal (§5.3 bis).** Además del asistente, cada canal tiene el aviso «estamos fuera de horario» (asistente encendido) y el aviso «te responderemos lo antes posible» (asistente apagado). Un canal que el negocio conecta desde Integraciones entra con los tres apagados. Migración `20261215120000`, acción `set_channel_notice_enabled`. Pedido del dueño tras revisar Metrovalores y Prodeseg. |
+| **4.7** | **2026-12-15** | **Invitación a WhatsApp del canal Sitio web (§5.3 ter).** El negocio escribe un mensaje y pega su enlace de WhatsApp (`wa.me`); el primer mensaje de cada conversación nueva del chat del sitio web lo recibe una sola vez. Lo manda `chatwoot-label-webhook` por la API de Chatwoot, sin modelo y sin tocar n8n. Migración `20261215140000` (pendiente de aplicar), acción `set_website_whatsapp_invite`. |
 
 ---
 
@@ -229,6 +230,18 @@ Cada canal tiene **tres interruptores**; el segundo cambia según el primero:
 - **Consecuencia:** un canal nuevo que el negocio conecta no responde hasta que encienda el asistente en esa fila. Si «no responde» en un canal recién conectado, es esto.
 
 - **Al eliminar el canal** se borra también su ajuste.
+
+### 5.3 ter. Invitación a WhatsApp en el chat del sitio web (2026-12-15)
+
+Pedido del dueño: «cuando se conecta el chat de la web, el asistente siempre debe enviar en el primer mensaje una invitación a su WhatsApp con el link, para que pasen a WhatsApp». En la tarjeta del canal **Sitio web** (Integraciones → Canales) hay un bloque «Invitar a WhatsApp»: interruptor, **mensaje editable** (con un texto sugerido), **enlace de WhatsApp** y una vista previa de lo que ve el visitante.
+
+- **Cuándo sale:** en el **primer mensaje entrante** de una conversación nueva de ese chat, **una sola vez** y nunca más. Sale antes de que el asistente responda, y el asistente sigue igual que en los demás canales. **No sale** si el asistente está apagado en ese canal (un canal nuevo entra con el asistente apagado: la invitación espera a que lo enciendan), si el contacto tiene marcado `agente` (una persona ya lo atiende) o si la conversación ya tenía mensajes del visitante antes de encender la función (no se invita a conversaciones que ya existían).
+- **Qué se manda:** el mensaje del negocio y, en otra línea, el enlace. El enlace **no** va dentro del mensaje: se concatena al enviar (`buildWebsiteInviteMessage`), así nunca queda partido ni duplicado.
+- **Validación** (`src/domain/channels/websiteWhatsAppInvite.ts` ↔ `_shared/website-whatsapp-invite.ts`, copia exacta, guarda `websiteWhatsAppInvite.test.mjs`): el enlace es solo `https://wa.me/<dígitos>` o `https://api.whatsapp.com/send?phone=<dígitos>` (7 a 15 dígitos, sin `+`, sin parámetros); el mensaje es texto plano de hasta 300 caracteres, sin `<`, `>` ni caracteres de control, y se pinta siempre como texto (nunca HTML). La valida la pantalla, `organization-integrations-api` y la base (`CHECK` en las columnas).
+- **Datos:** tres columnas en `public.organization_channel_bot_settings` (`website_whatsapp_invite_enabled` default `false`, `_message`, `_url`): sin fila o apagado no se manda nada, así que **aplicar la migración no cambia ningún canal**. La acción `set_website_whatsapp_invite` (administrador del negocio, auditada en Ajustes → Actividad como «Cambió la invitación a WhatsApp del chat del sitio web») solo acepta el inbox de tipo Sitio web y no toca los otros interruptores. `list_channels` devuelve `websiteWhatsAppInvite` solo para ese canal.
+- **Una sola vez:** `public.claim_website_whatsapp_invite` (solo `service_role`) reserva antes de enviar. Su llave única `(organization_id, chatwoot_conversation_id)` en `public.website_whatsapp_invites` garantiza una invitación aunque Chatwoot reintente la entrega o lleguen dos mensajes a la vez; si hay un mensaje entrante anterior en `cw.messages_v2` deja una fila `skipped` y no invita. **Esa tabla nunca se purga por antigüedad** (clase E de `RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`): borrar una fila reinvitaría a una conversación vieja. `sendWebsiteWhatsAppInvite` (`_shared/channel-bot.ts`) nunca lanza: un fallo no hace reintentar el webhook de sincronización; queda `failed` con el motivo.
+- **Por qué en el webhook y no en n8n (decisión):** `chatwoot-label-webhook` es la única entrada al asistente y ya envía el aviso de «asistente apagado» por la API de Chatwoot con el mismo patrón. Hacerlo en n8n habría exigido tocar los dos flujos de producción (`citas` y `reuniones`, ~195 nodos cada uno) y repetir la lógica de «una sola vez»; en el webhook no usa modelo, no se cobra y n8n no cambió (`N8N_WORKFLOW.md` sin cambios). Limitación conocida: el mensaje sale como mensaje saliente de Chatwoot, no como un turno del asistente, así que el historial de memoria del asistente (`n8n_chat_histories`) no lo ve.
+- **Al subir a producción:** (1) `npx supabase db push --remote --yes` con `20261215140000`; (2) redesplegar `chatwoot-label-webhook` y `organization-integrations-api` (ambas importan `_shared/channel-bot.ts`; respetar su `verify_jwt` vivo); (3) regenerar `supabase/functions/_shared/database.types.ts` con `node scripts/gen-database-types.mjs` (necesita acceso a la base: hasta entonces las funciones tratan las columnas nuevas sin tipos, como con `channel_off_notices`); (4) `public.website_whatsapp_invites` es una tabla con `organization_id`: cuando exista en producción y se refresque la foto `tests/features/cloneCatalog.*.json`, decidirla en `TABLE_PLAN` (`scripts/pruebas/clone-plan.mjs`): se omite (registro de invitaciones ya mandadas a visitantes reales). Hoy no puede estar ahí porque `cloneOrganizationsPlan` exige que toda entrada exista en la foto de producción. (5) QA en vivo pendiente, solo en un negocio de prueba (el visitante escribe por el widget): invitación en el primer mensaje, ninguna en el segundo, ninguna con el asistente apagado.
 
 ---
 
