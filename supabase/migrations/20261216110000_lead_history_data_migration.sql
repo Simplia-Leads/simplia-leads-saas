@@ -75,7 +75,7 @@ select cv.organization_id, cv.chatwoot_conversation_id::text, cv.chatwoot_contac
     'venta_exitosa', 'sale',
     case when btrim(cv.monto_operacion) ~ '^[0-9]{1,12}([.,][0-9]{1,4})?$'
          then replace(btrim(cv.monto_operacion), ',', '.')::numeric end,
-    public.lead_workflow_safe_date(cv.fecha_monto_operacion),
+    public.lead_workflow_safe_date(cv.fecha_monto_operacion::text),
     coalesce(cv.last_activity_at_chatwoot, cv.last_message_at, cv.created_at),
     case when cv.chatwoot_conversation_id < 0 then now() end
 from cw.conversations_current_v2 cv
