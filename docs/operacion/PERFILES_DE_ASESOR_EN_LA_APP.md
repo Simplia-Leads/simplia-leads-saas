@@ -240,8 +240,8 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
 | `src/hooks/useQueueAssignments.ts` | El mapa de asignaciones, los asesores y con quién arranca la vista |
 | `public.lead_assignment_advisors(uuid)` (mig. `20261127130000`) | Los asesores del equipo, no solo quien ya tiene un lead |
 | `src/shared/conversation/conversationsView.ts` | Las vistas de cada quien (`allowedConversationsViews`, `resolveConversationsView`) |
-| `public.leads_to_attend(uuid)` (mig. `20261201150000`) | «Leads por atender»: lo del motor más las asignaciones abiertas, sin lo que ya salió; al asesor solo lo suyo |
-| `public.lead_history(uuid, …)` y `public.lead_attend_outcomes` (mig. `20261201150000`) | «Historial de leads»: cómo salió cada lead y quién lo gestionó |
+| `public.leads_to_attend(uuid)` (mig. `20261201150000`; **v4 en `20261216100000`, construida y sin aplicar**) | «Leads por atender»: la v3 lee lo del motor más las asignaciones abiertas; la v4 lee la etiqueta viva `tiene_dudas`/`gestion_humana` y la asignación, sin lo que ya salió. Al asesor solo lo suyo |
+| `public.lead_history(uuid, …)` y `public.lead_attend_outcomes` (mig. `20261201150000`; **v2 y `lead_history_entries` en `20261216100000`**) | «Historial de leads»: cómo salió cada lead y quién lo gestionó. La v2 lee `lead_history_entries` (con etiqueta de salida, monto y fecha) más lo que `lead_attend_outcomes` siga recibiendo; las acciones nuevas van por `lead-workflow-api` (`BANDEJAS_Y_APROBACIONES.md` §5) |
 | `public.send_lead_to_history`, `public.assign_lead_to_member`, `public.close_lead_to_history` | Enviar al historial, Enviar a un asesor, y la salida que deja `chatwoot-proxy` al registrar una cita o una venta |
 | `src/features/conversations/components/LeadsToAttendTable.tsx`, `LeadHistoryTable.tsx`, `LeadAttendActionsPanel.tsx` | La bandeja, el historial y el panel de estado del diálogo |
 | `tests/features/leadHistoryScope.test.mjs` | Guarda: el recorte por rol vive en el servidor, las salidas cierran la asignación, «a nombre de» se lee en cada RPC |
