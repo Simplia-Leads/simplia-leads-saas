@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQueueAssignments } from '@/hooks/useQueueAssignments';
-import { AdvisorSwitcher } from '@/shared/ui/dashboard/AdvisorSwitcher';
-import { ADVISOR_SCOPE_ALL, ADVISOR_SCOPE_UNASSIGNED } from '@/domain/followup/advisorScope';
-import { RefreshCw, DollarSign, CalendarDays, AlertTriangle, UserCheck, History } from 'lucide-react';
+import { ADVISOR_SCOPE_ALL } from '@/domain/followup/advisorScope';
+import { RefreshCw, AlertTriangle, UserCheck, History } from 'lucide-react';
 import { useLeadsToAttend } from '@/features/conversations/hooks/useLeadsToAttend';
 import { useLeadHistory } from '@/features/conversations/hooks/useLeadHistory';
+import { useLeadWorkflowActions } from '@/features/conversations/hooks/useLeadWorkflowActions';
+import { usePreviousLead } from '@/features/conversations/hooks/usePreviousLead';
 import { LeadsToAttendTable } from '@/features/conversations/components/LeadsToAttendTable';
 import { LeadHistoryTable } from '@/features/conversations/components/LeadHistoryTable';
-import { LeadAttendActionsPanel } from '@/features/conversations/components/LeadAttendActionsPanel';
+import { LeadConversationDialog } from '@/features/conversations/components/LeadConversationDialog';
+import { LeadWorkflowActionsPanel } from '@/features/conversations/components/LeadWorkflowActionsPanel';
+import { AdvisorViewBand } from '@/features/conversations/components/AdvisorViewBand';
 import { MyAvailabilityToggle } from '@/features/conversations/components/MyAvailabilityToggle';
 import { AvailabilityRequestsBanner } from '@/features/conversations/components/AvailabilityRequestsBanner';
 import { ConversationListFilterBar } from '@/features/conversations/components/ConversationListFilterBar';
@@ -20,8 +23,6 @@ import {
     withConversationsView,
     type ConversationsView,
 } from '@/shared/conversation/conversationsView';
-import { assignLeadToMember, sendLeadToHistory } from '@/infrastructure/supabase/LeadAssignmentsClient';
-import { ensureActingForMember } from '@/hooks/useActingForMember';
 import {
     EMPTY_CONVERSATION_LIST_FILTERS,
     collectConversationFilterOptions,
@@ -31,24 +32,23 @@ import {
     type ConversationListFilters,
 } from '@/domain/conversation/conversationListFilters';
 import {
+    exitLabelOfHistoryLead,
+    resolveLeadViewCapabilities,
+    type ConversationSurface,
+} from '@/domain/conversation/leadViewActions';
+import {
     EMPTY_LEAD_ATTEND_FILTERS,
     filterLeadsToAttend,
     leadAttendStatus,
     type LeadHistoryEntry,
     type LeadToAttend,
 } from '@/domain/lead/leadCard';
+import { BOT_LADDER_LABELS, readEnHistorial } from '@/domain/lead/labelPolicy';
+import type { LeadWorkflowAction } from '@/domain/lead/leadWorkflowRules';
+import type { LeadActionInput } from '@/application/lead-workflow/ports';
 import { useOrganizationMembers } from '@/hooks/useOrganizationMembers';
+import { useActingForMember } from '@/hooks/useActingForMember';
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
-import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
-import { useHumanFlowConfig } from "@/features/followup/hooks/useHumanFlowConfig";
-import {
-    AppointmentFormValue,
-    buildWorkflowFieldPayload,
-    formatAppointmentFieldValue,
-    getAppointmentFieldInitialValue,
-    validateAppointmentFieldValue,
-} from "@/features/followup/model/leadActionQueueModel";
-import { WorkflowField } from "@/features/followup/components/WorkflowField";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -71,11 +71,6 @@ import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
 import type { MetaCapiEventKind, MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 import { friendlyErrorMessage } from "@/lib/displayCopy";
 import { ManualSaleDialog } from "@/features/manual-sale/components/ManualSaleDialog";
-
-type WorkflowModalStep = "closed" | "edit" | "confirm" | "saving";
-
-const getWorkflowString = (value: unknown, fallback = "") =>
-    String(value ?? fallback).trim();
 import { useDashboardContext } from '@/context/useDashboardContext';
 import { useAuth } from '@/context/useAuth';
 import type { MinifiedConversation } from '@/services/StorageService';
@@ -84,7 +79,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
     AlertCircle,
     Clock,
@@ -117,9 +111,7 @@ import {
 import { formatBusinessLabel } from '@/lib/displayCopy';
 import { getVisibleTabs, isAdmin } from '@/domain/auth/permissions';
 import { ConversationComposer } from '@/shared/ui/conversation/ConversationComposer';
-import { LeadCardPanel } from '@/shared/ui/lead-card/LeadCardPanel';
 import { useLeadCard } from '@/hooks/useLeadCard';
-import { ConversationMessageList } from '@/shared/ui/conversation/ConversationMessageList';
 import { isAgentHandoffEnabled } from '@/shared/conversation/composerModel';
 import { loadConversationHistory } from '@/shared/conversation/loadConversationHistory';
 import { useLeadConversationActions } from '@/hooks/useLeadConversationActions';
@@ -131,6 +123,9 @@ import {
 import { TablePaginationControls } from '@/shared/ui/dashboard/TablePaginationControls';
 import { toast } from 'sonner';
 import type { ConversationMessage, Inbox } from '@/domain/lead';
+
+const getWorkflowString = (value: unknown, fallback = "") =>
+    String(value ?? fallback).trim();
 
 const dayStartUnix = (date?: Date) => {
     if (!date) return 0;
@@ -165,12 +160,13 @@ const ConversationsLayer = () => {
     }, [defaultAdvisorFilter]);
     // «Disponible para recibir leads» solo tiene sentido para quien entra en el reparto.
     const isRoutedAdvisor = Boolean(currentUserId) && advisorOptions.some((advisor) => advisor.userId === currentUserId);
-    const allowedViews = allowedConversationsViews(seesEverything);
+    const allowedViews = allowedConversationsViews();
 
-    // Las vistas de la pestaña (2026-12-01): Listado (solo administradores), Leads por atender e Historial de leads.
-    // Viven en la URL porque los correos de derivación abren directamente «Leads por atender» (`?view=atender`).
-    // Se relee en cada navegación del router (`location.key`) y NO al tocar el segmento, que escribe con
-    // `replaceState` igual que las pestañas. Un asesor que pide el Listado cae en su bandeja.
+    // Las vistas de la pestaña: Listado, Leads por atender e Historial de leads, para todos los roles; lo que cambia
+    // por rol es lo que cada una ofrece (el asesor ve el Listado en solo lectura). Viven en la URL porque los correos
+    // de derivación abren directamente «Leads por atender» (`?view=atender`). Se relee en cada navegación del router
+    // (`location.key`) y NO al tocar el segmento, que escribe con `replaceState` igual que las pestañas. Sin `view`,
+    // el administrador abre el Listado y el asesor su bandeja.
     const readViewFromUrl = () => resolveConversationsView(
         new URLSearchParams(window.location.search).get(CONVERSATIONS_VIEW_PARAM),
         seesEverything,
@@ -181,7 +177,7 @@ const ConversationsLayer = () => {
     }, [location.key, location.search, seesEverything]);
     const changeView = (next: ConversationsView) => {
         if (!allowedViews.includes(next)) return;
-        const search = withConversationsView(window.location.search, next);
+        const search = withConversationsView(window.location.search, next, seesEverything);
         window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
         setView(next);
     };
@@ -192,12 +188,14 @@ const ConversationsLayer = () => {
         () => filterLeadsToAttend(leadsToAttend.leads, { ...EMPTY_LEAD_ATTEND_FILTERS, advisor: advisorFilter }).length,
         [leadsToAttend.leads, advisorFilter],
     );
-    // Una cita o una venta cuentan para quien las registra (decisión del dueño, 2026-12-01).
-    const { currentMemberName } = useOrganizationMembers();
+    // «Grupo · nombre · correo» de cada persona del equipo: la banda «Viendo los leads de» y los desplegables de
+    // asesor y de responsable. `currentMemberName` es quien registra (en view-as, el miembro elegido).
+    const { responsableOptions } = useOrganizationMembers();
+    const actingFor = useActingForMember();
     const [listFilters, setListFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
     // Escribir se habilita exactamente para los roles a los que ya se les
     // despliega esta pestaña — así el permiso no se puede desincronizar de la
-    // navegación (hoy: platform_admin, company_owner, company_admin, project_admin).
+    // navegación (hoy: platform_admin, company_owner, company_admin, project_admin, operator).
     const canUseConversationPanel = getVisibleTabs(role).includes('chats');
     // Registrar una venta manual escribe `monto_operacion` y alimenta Meta CAPI: es del negocio, no
     // de quien atiende. Antes no tenía candado porque solo entraban administradores a esta pantalla.
@@ -211,11 +209,9 @@ const ConversationsLayer = () => {
         dataSource,
         liveError,
         historicalError,
-        tagSettings,
         labels: allAvailableLabels,
         replaceConversation,
         refetch: refetchContext,
-        updateTagSettings,
     } = useDashboardContext();
 
     // El Historial de leads usa el rango de fechas del dashboard y solo se pide con la vista abierta.
@@ -234,23 +230,6 @@ const ConversationsLayer = () => {
         replaceConversation,
         refetchContext,
         refetchDashboard: () => {},
-    });
-
-    const {
-        attributeDefinitionMap,
-    } = useFollowupAttributeDefinitions({ conversations });
-
-    const {
-        manualLabels,
-        configuredAppointmentFields,
-        configuredSaleFields,
-        humanAppointmentTargetLabel,
-        humanSaleTargetLabel,
-    } = useHumanFlowConfig({
-        tagSettings,
-        allAvailableLabels,
-        attributeDefinitionMap,
-        updateTagSettings,
     });
 
     const [search, setSearch] = useState('');
@@ -377,21 +356,11 @@ const ConversationsLayer = () => {
         if (page !== windowedConversations.page) setPage(windowedConversations.page);
     }, [page, windowedConversations.page]);
 
-    // --- WORKFLOW STATE & FUNCTIONS ---
+    // --- CAMBIAR ETIQUETA EN EL LISTADO (solo un administrador, solo las de la escalera) ---
     const [selectedLead, setSelectedLead] = useState<MinifiedConversation | null>(null);
     const [isTagDialogOpen, setIsTagDialogOpen] = useState(false);
     const [isTagConfirmOpen, setIsTagConfirmOpen] = useState(false);
     const [newTag, setNewTag] = useState<string>("");
-
-    const [operationLead, setOperationLead] = useState<MinifiedConversation | null>(null);
-    const [operationValues, setOperationValues] = useState<Record<string, AppointmentFormValue>>({});
-    const [operationModalStep, setOperationModalStep] = useState<WorkflowModalStep>("closed");
-    const [isSavingOperation, setIsSavingOperation] = useState(false);
-
-    const [appointmentLead, setAppointmentLead] = useState<MinifiedConversation | null>(null);
-    const [appointmentValues, setAppointmentValues] = useState<Record<string, AppointmentFormValue>>({});
-    const [appointmentModalStep, setAppointmentModalStep] = useState<WorkflowModalStep>("closed");
-    const [isSavingAppointment, setIsSavingAppointment] = useState(false);
 
     const buildMetaCapiLeadPayload = useCallback((lead: MinifiedConversation, meetingId?: unknown): MetaCapiLeadPayload => {
         const channel = getChannelName(lead);
@@ -438,80 +407,10 @@ const ConversationsLayer = () => {
         }
     }, [buildMetaCapiLeadPayload, getChannelName, planTier]);
 
-    const closeAppointmentWorkflow = (force = false) => {
-        if (isSavingAppointment && !force) return;
-        setAppointmentModalStep("closed");
-        setAppointmentLead(null);
-        setAppointmentValues({});
-    };
-
-    const closeOperationWorkflow = (force = false) => {
-        if (isSavingOperation && !force) return;
-        setOperationModalStep("closed");
-        setOperationLead(null);
-        setOperationValues({});
-    };
-
-    const openAppointmentDialog = (lead: MinifiedConversation) => {
-        if (configuredAppointmentFields.length === 0) {
-            toast.error("Configura primero los campos de cita agendada en la seccion de flujo humano");
-            return;
-        }
-
-        const attrs = getAttrs(lead);
-        const nextValues = configuredAppointmentFields.reduce<Record<string, AppointmentFormValue>>((acc, field) => {
-            const rawValue = attrs[field.key];
-            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue, currentMemberName);
-            return acc;
-        }, {});
-
-        setAppointmentLead(lead);
-        setAppointmentValues(nextValues);
-        setAppointmentModalStep("edit");
-    };
-
-    const openOperationDialog = (lead: MinifiedConversation) => {
-        if (configuredSaleFields.length === 0) {
-            toast.error("Configura primero los campos de venta exitosa en la seccion de flujo humano");
-            return;
-        }
-
-        const attrs = getAttrs(lead);
-        const nextValues = configuredSaleFields.reduce<Record<string, AppointmentFormValue>>((acc, field) => {
-            const rawValue =
-                field.key === "fecha_monto_operacion"
-                    ? lead.timestamp || lead.created_at ? formatDateTime(lead.timestamp || lead.created_at).split(' ')[0] : getGuayaquilDateString()
-                    : attrs[field.key];
-            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue, currentMemberName);
-            return acc;
-        }, {});
-
-        setOperationLead(lead);
-        setOperationValues(nextValues);
-        setOperationModalStep("edit");
-    };
-
     const handleOpenTagChange = (lead: MinifiedConversation) => {
         setSelectedLead(lead);
         setNewTag("");
         setIsTagDialogOpen(true);
-    };
-
-    const handleConfirmTagChange = () => {
-        if (!newTag || !selectedLead) return;
-        const normalizedTag = newTag.toLowerCase().replace(/_/g, " ");
-        const isAppointment = newTag === humanAppointmentTargetLabel || normalizedTag.includes("agenda cita") || normalizedTag.includes("cita agendada");
-        const isSale = newTag === humanSaleTargetLabel || normalizedTag.includes("venta exitosa");
-
-        if (isAppointment) {
-            setIsTagDialogOpen(false);
-            openAppointmentDialog(selectedLead);
-        } else if (isSale) {
-            setIsTagDialogOpen(false);
-            openOperationDialog(selectedLead);
-        } else {
-            setIsTagConfirmOpen(true);
-        }
     };
 
     const executeTagChange = async () => {
@@ -538,127 +437,7 @@ const ConversationsLayer = () => {
             toast.error(friendlyErrorMessage("changeStatus"));
         }
     };
-
-    const handleAppointmentFormConfirm = () => {
-        if (!appointmentLead) return;
-
-        const invalidField = configuredAppointmentFields
-            .map((field) => ({
-                field,
-                error: validateAppointmentFieldValue(field, appointmentValues[field.key])
-            }))
-            .find((result) => result.error);
-
-        if (invalidField?.error) {
-            toast.error(invalidField.error);
-            return;
-        }
-        setAppointmentModalStep("confirm");
-    };
-
-    const executeAppointmentConfirm = async () => {
-        if (!appointmentLead) return;
-        setIsSavingAppointment(true);
-        setAppointmentModalStep("saving");
-        try {
-            const appointmentPayload = buildWorkflowFieldPayload(configuredAppointmentFields, appointmentValues, currentMemberName);
-
-            await applyLeadWorkflowUpdate({
-                lead: appointmentLead as any,
-                nextLabels: [humanAppointmentTargetLabel],
-                contactAttributePatch: appointmentPayload,
-                conversationAttributePatch: appointmentPayload,
-                rawPayload: {
-                    action: "schedule_human_appointment",
-                    fields: appointmentPayload,
-                    target_label: humanAppointmentTargetLabel
-                },
-                successMessage: "Cita guardada correctamente"
-            });
-
-            const appointmentDate = getWorkflowString(appointmentPayload.fecha_visita, getGuayaquilDateString());
-            const appointmentTime = getWorkflowString(appointmentPayload.hora_visita, getGuayaquilTimeString());
-            const appointmentMeetingId = appointmentPayload.meeting_id || appointmentPayload.id || appointmentLead.id;
-
-            closeAppointmentWorkflow(true);
-            // La cita saca al lead de «Leads por atender» y lo pasa al Historial (chatwoot-proxy → close_lead_to_history).
-            refreshLeadViews();
-            void sendMetaCapiWorkflowEvent({
-                eventKind: "appointment",
-                lead: appointmentLead,
-                appointmentDate,
-                appointmentTime,
-                meetingId: appointmentMeetingId,
-            });
-        } catch (appointmentError) {
-            console.error("Error confirming human appointment:", appointmentError);
-            toast.error(friendlyErrorMessage("saveAppointment"));
-            setAppointmentModalStep("confirm");
-        } finally {
-            setIsSavingAppointment(false);
-        }
-    };
-
-    const handleOperationFormConfirm = () => {
-        if (!operationLead) return;
-
-        const invalidField = configuredSaleFields
-            .map((field) => ({
-                field,
-                error: validateAppointmentFieldValue(field, operationValues[field.key])
-            }))
-            .find((result) => result.error);
-
-        if (invalidField?.error) {
-            toast.error(invalidField.error);
-            return;
-        }
-        setOperationModalStep("confirm");
-    };
-
-    const executeOperationConfirm = async () => {
-        if (!operationLead) return;
-        setIsSavingOperation(true);
-        setOperationModalStep("saving");
-        try {
-            const salePayload = buildWorkflowFieldPayload(configuredSaleFields, operationValues, currentMemberName);
-
-            await applyLeadWorkflowUpdate({
-                lead: operationLead as any,
-                nextLabels: [humanSaleTargetLabel],
-                contactAttributePatch: salePayload,
-                conversationAttributePatch: salePayload,
-                rawPayload: {
-                    action: "confirm_operation",
-                    fields: salePayload,
-                    target_label: humanSaleTargetLabel
-                },
-                successMessage: "Venta guardada correctamente"
-            });
-
-            const operationDate = getWorkflowString(salePayload.fecha_monto_operacion, getGuayaquilDateString());
-            const operationTime = getGuayaquilTimeString();
-            const operationMeetingId = salePayload.meeting_id || salePayload.id || operationLead.id;
-
-            closeOperationWorkflow(true);
-            // La venta saca al lead de «Leads por atender» y lo pasa al Historial (chatwoot-proxy → close_lead_to_history).
-            refreshLeadViews();
-            void sendMetaCapiWorkflowEvent({
-                eventKind: "sale",
-                lead: operationLead,
-                appointmentDate: operationDate,
-                appointmentTime: operationTime,
-                meetingId: operationMeetingId,
-            });
-        } catch (operationError) {
-            console.error("Error confirming operation:", operationError);
-            toast.error(friendlyErrorMessage("saveSale"));
-            setOperationModalStep("confirm");
-        } finally {
-            setIsSavingOperation(false);
-        }
-    };
-    // --- END WORKFLOW STATE & FUNCTIONS ---
+    // --- END CAMBIAR ETIQUETA ---
 
     // El lead que se está viendo, pero leído SIEMPRE de la lista viva del
     // contexto: tras cambiar la etiqueta o el checkbox `agente`,
@@ -769,52 +548,89 @@ const ConversationsLayer = () => {
         // pasa por el router, así que no vuelve a disparar esto.
     }, [conversations, location.key, location.search, role, seesEverything, leadsToAttend.loaded, leadsToAttend.leads]);
 
-    // --- Estado del lead y «Enviar a un asesor» (2026-12-01) -----------------------------------------------------
-    // El lead abierto, si está en «Leads por atender»: entonces se ofrecen su estado y las tres salidas al historial.
+    // --- Lo que se puede hacer con el lead abierto (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5) ---------------
+    // La vista en la que se abrió manda: el Listado y el Historial son de solo lectura, y «Leads por atender» tiene la
+    // caja para escribir. Qué botones salen lo decide `resolveLeadViewCapabilities`, con las mismas reglas del servidor.
+    const surface: ConversationSurface = view;
     const viewingAttendEntry = useMemo(
         () => (viewingConv ? leadsToAttend.leads.find((item) => item.conversationId === String(viewingConv.id)) ?? null : null),
         [viewingConv, leadsToAttend.leads],
     );
-    const viewingAdvisorId = viewingConv
-        ? viewingAttendEntry?.assignedUserId ?? assignmentByConversation.get(String(viewingConv.id))?.advisorUserId ?? null
-        : null;
-    const [savingLeadAction, setSavingLeadAction] = useState(false);
+    const viewingHistoryEntry = useMemo(
+        () => (viewingConv ? leadHistory.entries.find((item) => item.conversationId === String(viewingConv.id)) ?? null : null),
+        [viewingConv, leadHistory.entries],
+    );
+    const viewingOwnerId = !viewingConv ? null : surface === 'historial'
+        ? viewingHistoryEntry?.creditedUserId ?? null
+        : viewingAttendEntry?.assignedUserId ?? assignmentByConversation.get(String(viewingConv.id))?.advisorUserId ?? null;
+    // Quien registra: en «Entrar como administrador», el miembro que Simplia eligió; si no, quien tiene la sesión.
+    const actingUserId = isAdminViewingAs ? actingFor?.userId ?? null : currentUserId;
+    const viewingCapabilities = useMemo(
+        () => (viewingLead
+            ? resolveLeadViewCapabilities({
+                surface,
+                userId: actingUserId,
+                isLeadAdmin: seesEverything,
+                labels: viewingLead.labels || [],
+                enHistorial: readEnHistorial(getAttrs(viewingLead)),
+                ownerUserId: viewingOwnerId,
+                historyExitLabel: viewingHistoryEntry ? exitLabelOfHistoryLead(viewingHistoryEntry, viewingLead.labels || []) : null,
+            })
+            : null),
+        [viewingLead, surface, actingUserId, seesEverything, viewingOwnerId, viewingHistoryEntry],
+    );
+    // El botón «Cambiar etiqueta» de cada fila del Listado: solo un administrador, y solo si el lead sigue en el Listado.
+    const canChangeListadoLabel = (lead: MinifiedConversation): boolean => resolveLeadViewCapabilities({
+        surface: 'listado',
+        userId: actingUserId,
+        isLeadAdmin: seesEverything,
+        labels: lead.labels || [],
+        enHistorial: readEnHistorial(getAttrs(lead)),
+        ownerUserId: null,
+        historyExitLabel: null,
+    }).canChangeLabel;
+    const previousLead = usePreviousLead(viewingConv ? Number(viewingConv.id) : null);
+    const { run: runLeadAction, busy: workflowBusy, actingForRequired } = useLeadWorkflowActions();
+    // Solo Simplia, y solo cuando el servidor pidió elegir a nombre de quién registra (un lead sin dueño).
+    const showActingForSelector = isAdminViewingAs && actingForRequired;
+    const viewingBusy = workflowBusy;
 
-    const handleSendToHistory = async () => {
-        if (!viewingConv || !organizationId) return;
-        try {
-            ensureActingForMember(isAdminViewingAs);
-        } catch {
-            return;
-        }
-        setSavingLeadAction(true);
-        try {
-            await sendLeadToHistory(organizationId, String(viewingConv.id));
-            toast.success('Lead enviado al historial');
+    const performLeadAction = async (
+        action: LeadWorkflowAction,
+        input: Omit<LeadActionInput, 'conversationId'>,
+        conversation: MinifiedConversation | null = viewingConv,
+    ): Promise<boolean> => {
+        if (!conversation) return false;
+        const result = await runLeadAction(action, { ...input, conversationId: String(conversation.id) });
+        if (!result) return false;
+        refreshLeadViews();
+        // Directo: el lead ya cambió de bandeja, así que la ventana se cierra. A aprobación: el lead sigue donde estaba.
+        if (result.mode === 'direct') {
+            if (action === 'resolve' && input.label === 'cita_agendada_humano') {
+                void sendMetaCapiWorkflowEvent({
+                    eventKind: 'appointment',
+                    lead: conversation,
+                    appointmentDate: input.eventDate ?? getGuayaquilDateString(),
+                    appointmentTime: input.eventTime ?? getGuayaquilTimeString(),
+                });
+            }
+            if (action === 'register_sale') {
+                void sendMetaCapiWorkflowEvent({
+                    eventKind: 'sale',
+                    lead: conversation,
+                    appointmentDate: input.eventDate ?? getGuayaquilDateString(),
+                    appointmentTime: getGuayaquilTimeString(),
+                });
+            }
             setViewingConv(null);
-            refreshLeadViews();
-        } catch (sendError) {
-            console.error('Error sending lead to history:', sendError);
-            toast.error(sendError instanceof Error && sendError.message ? sendError.message : 'No se pudo enviar el lead al historial');
-        } finally {
-            setSavingLeadAction(false);
         }
+        return true;
     };
 
-    const handleAssignLead = async (userId: string) => {
-        if (!viewingConv || !organizationId) return;
-        setSavingLeadAction(true);
-        try {
-            await assignLeadToMember(organizationId, String(viewingConv.id), userId);
-            const advisorName = advisorOptions.find((advisor) => advisor.userId === userId)?.displayName ?? 'el asesor';
-            toast.success(`Lead enviado a ${advisorName}: ya aparece en sus leads por atender`);
-            refreshLeadViews();
-        } catch (assignError) {
-            console.error('Error assigning lead:', assignError);
-            toast.error(assignError instanceof Error && assignError.message ? assignError.message : 'No se pudo mandar el lead al asesor');
-        } finally {
-            setSavingLeadAction(false);
-        }
+    const closeViewing = () => {
+        setViewingConv(null);
+        // Al cerrar, «Leads por atender» refleja lo que se hizo (respondido → Activo).
+        if (view === 'atender') void leadsToAttend.reload();
     };
 
     return (
@@ -823,8 +639,8 @@ const ConversationsLayer = () => {
             <AvailabilityRequestsBanner enabled={seesEverything} onChanged={refreshLeadViews} />
             <Card className="border-border bg-card">
                 <CardHeader className="pb-4 border-b space-y-4">
-                    {/* Las vistas de cada quien (2026-12-01): el administrador tiene las tres; el asesor solo su
-                        bandeja y su historial. «Leads por atender» es a donde lleva el correo de derivación. */}
+                    {/* Las tres vistas son de todos; lo que cada una ofrece cambia por rol. «Leads por atender» es a donde
+                        lleva el correo de derivación. */}
                     <div role="tablist" aria-label="Vista de Conversaciones" className="flex w-fit max-w-full flex-wrap rounded-xl border bg-muted/40 p-1">
                         {allowedViews.map((option) => {
                             const Icon = option === 'listado' ? MessageSquare : option === 'atender' ? UserCheck : History;
@@ -856,7 +672,7 @@ const ConversationsLayer = () => {
                             <CardDescription>
                                 {seesEverything
                                     ? 'La bandeja de cada asesor: lo que el asistente le pasó al equipo (pidió una persona, se derivó, faltan datos, no pudo responder) y lo que un administrador le mandó. Primero lo más urgente.'
-                                    : 'Tu bandeja: los leads que te tocan. Primero lo más urgente; respóndeles y, al terminar, marca cómo salieron.'}
+                                    : 'Tu bandeja: los leads que te tocan. Primero lo más urgente; respóndeles y, al terminar, márcalos como resueltos.'}
                             </CardDescription>
                         </div>
                     ) : view === 'historial' ? (
@@ -867,8 +683,8 @@ const ConversationsLayer = () => {
                             </CardTitle>
                             <CardDescription>
                                 {seesEverything
-                                    ? 'Los leads que ya se gestionaron, en las fechas de arriba: con quién y cómo salieron.'
-                                    : 'Los leads que ya gestionaste, en las fechas de arriba.'}
+                                    ? 'Los leads que una persona cerró, en las fechas de arriba: con quién y con qué etiqueta salieron.'
+                                    : 'Los leads que ya cerraste, en las fechas de arriba. Aquí también puedes consultar y pedir las citas de otro asesor.'}
                             </CardDescription>
                         </div>
                     ) : (
@@ -879,6 +695,7 @@ const ConversationsLayer = () => {
                                 Listado de Conversaciones
                             </CardTitle>
                             <CardDescription>
+                                {!seesEverything && <span className="mr-2">Solo lectura: lo atiende el asistente. Si quieres un lead, ábrelo y pídelo.</span>}
                                 Total encontrado: <span className="font-bold text-foreground">{windowedConversations.total}</span>
                                 {windowedConversations.total > 0 && (
                                     <span> · página {windowedConversations.page} de {windowedConversations.pageCount}</span>
@@ -916,17 +733,15 @@ const ConversationsLayer = () => {
                     </div>
                     )}
 
-                    {/* De quién son los leads que se ven: solo para quien ve todo el negocio, y solo en «Leads por atender» e
-                        «Historial de leads». El Listado muestra todas las conversaciones del negocio, sin pastillas
-                        (decisión del dueño, 2026-12-01). Un asesor ve lo suyo y nada más, y eso lo recorta el servidor. */}
+                    {/* De quién son los leads que se ven: la banda «Viendo los leads de: grupo · nombre · correo», solo para
+                        quien ve todo el negocio y solo en «Leads por atender» e «Historial de leads». El Listado muestra todas
+                        las conversaciones del negocio, sin banda. Un asesor ve lo suyo y nada más: lo recorta el servidor. */}
                     <div className="flex flex-wrap items-center gap-3">
                         {seesEverything && view !== 'listado' && (
-                            <AdvisorSwitcher
-                                advisors={advisorOptions}
+                            <AdvisorViewBand
+                                responsableOptions={responsableOptions}
                                 value={advisorFilter}
                                 onChange={setAdvisorFilter}
-                                currentUserId={currentUserId}
-                                unassignedValue={ADVISOR_SCOPE_UNASSIGNED}
                             />
                         )}
                         <MyAvailabilityToggle isAdvisor={isRoutedAdvisor} />
@@ -957,6 +772,12 @@ const ConversationsLayer = () => {
                             resolveName={resolveHistoryName}
                             onOpen={openHistoryEntry}
                             onRefresh={() => void leadHistory.reload()}
+                            onRequestLead={async (conversationId) => {
+                                const result = await runLeadAction('request_lead', { conversationId });
+                                if (result) refreshLeadViews();
+                                return Boolean(result);
+                            }}
+                            requestBusy={workflowBusy}
                         />
                     ) : loading ? (
                         <div className="flex flex-col items-center justify-center py-24 gap-4">
@@ -1055,15 +876,17 @@ const ConversationsLayer = () => {
                                                                             <span className="text-xs text-muted-foreground">Sin estado</span>
                                                                         )}
                                                                     </div>
-                                                                    <Button 
-                                                                        variant="outline" 
-                                                                        size="sm" 
-                                                                        className="h-7 text-xs flex items-center gap-1 mt-1 w-fit border-primary/20 hover:bg-primary/5"
-                                                                        onClick={() => handleOpenTagChange(lead)}
-                                                                    >
-                                                                        <RefreshCw className="h-3 w-3" />
-                                                                        Cambiar estado
-                                                                    </Button>
+                                                                    {canChangeListadoLabel(lead) && (
+                                                                        <Button
+                                                                            variant="outline"
+                                                                            size="sm"
+                                                                            className="h-7 text-xs flex items-center gap-1 mt-1 w-fit border-primary/20 hover:bg-primary/5"
+                                                                            onClick={() => handleOpenTagChange(lead)}
+                                                                        >
+                                                                            <RefreshCw className="h-3 w-3" />
+                                                                            Cambiar etiqueta
+                                                                        </Button>
+                                                                    )}
                                                                 </div>
                                                             </td>
                                                             <td className="px-6 py-4">
@@ -1113,301 +936,72 @@ const ConversationsLayer = () => {
                 </CardContent>
             </Card>
 
-            <Dialog
+            <LeadConversationDialog
                 open={!!viewingConv}
-                onOpenChange={(open) => {
-                    if (open) return;
-                    setViewingConv(null);
-                    // Al cerrar, «Leads por atender» refleja lo que se hizo (respondido → Activo, cambio de estado).
-                    if (view === 'atender') void leadsToAttend.reload();
-                }}
-            >
-                {/* Columna flex acotada al viewport (dvh, no vh: en móvil la barra
-                    de direcciones cambia el alto y vh dejaría el composer fuera de
-                    pantalla). El historial es la ÚNICA parte que scrollea; cabecera,
-                    composer y pie quedan siempre visibles. */}
-                <DialogContent className="flex h-[92dvh] w-[96vw] max-w-[1600px] flex-col gap-0 overflow-hidden p-0">
-                    <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
-                        <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-                            <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
-                            <span className="truncate">Historial de: {viewingConv ? getLeadName(viewingConv) : ''}</span>
-                        </DialogTitle>
-                        {viewingConv && getLeadNameHint(viewingConv) && (
-                            <p className="text-xs text-muted-foreground">{getLeadNameHint(viewingConv)}</p>
-                        )}
-                        <DialogDescription className="text-xs sm:text-sm">
-                            Mensajes disponibles del lead. Responde, cambia la etiqueta o el estado del agente desde aquí mismo.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    {/* El chat ocupa todo el alto/ancho disponible; a la derecha
-                        (solo en pantallas sm+, en móvil sigue apilado) queda todo
-                        lo demás — estado, seguimiento manual y responder — en su
-                        propia columna angosta con scroll propio. */}
-                    <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-                        <ScrollArea className="min-h-0 flex-1 bg-muted/10">
-                            <ConversationMessageList messages={messages} loading={loadingHistory} />
-                        </ScrollArea>
-
-                        <div className="flex w-full shrink-0 flex-col border-t sm:w-[420px] sm:border-l sm:border-t-0">
-                            <ScrollArea className="min-h-0 flex-1">
-                                {viewingLead && (
-                                    <LeadAttendActionsPanel
-                                        attendStatus={viewingAttendEntry ? leadAttendStatus(viewingAttendEntry) : null}
-                                        seesEverything={seesEverything}
-                                        advisors={advisorOptions}
-                                        currentAdvisorId={viewingAdvisorId}
-                                        busy={savingLeadAction || isSavingAppointment || isSavingOperation}
-                                        onAppointment={() => openAppointmentDialog(viewingLead)}
-                                        onSale={() => openOperationDialog(viewingLead)}
-                                        onSendToHistory={handleSendToHistory}
-                                        onAssign={handleAssignLead}
-                                    />
-                                )}
-                                <LeadCardPanel card={leadCard.card} loading={leadCard.loading} />
-                                {viewingLead && (
-                                    <ConversationComposer
-                                        planTier={planTier}
-                                        canUseConversationPanel={canUseConversationPanel}
-                                        hasChatwootConversation={Boolean(getChatwootUrl(viewingLead))}
-                                        isWhatsapp={isWhatsappChannel(viewingLead, getChannelName(viewingLead))}
-                                        messages={messages}
-                                        labels={viewingLead.labels || []}
-                                        agentHandoffEnabled={isAgentHandoffEnabled(viewingLead)}
-                                        sending={sendingMessage}
-                                        savingHandoff={savingAgentHandoff}
-                                        onSend={(content) => sendMessage(viewingLead, content)}
-                                        onToggleAgentHandoff={(enabled) => toggleAgentHandoff(viewingLead, enabled)}
-                                        onChangeLabel={() => handleOpenTagChange(viewingLead)}
-                                    />
-                                )}
-                            </ScrollArea>
-                        </div>
-                    </div>
-
-                    <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                                setViewingConv(null);
-                                if (view === 'atender') void leadsToAttend.reload();
-                            }}
-                        >
-                            Cerrar
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog
-                open={appointmentModalStep !== "closed"}
-                onOpenChange={(open) => {
-                    if (!open) closeAppointmentWorkflow();
-                }}
-            >
-                <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
-                    <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
-                        <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-                            <CalendarDays className="h-5 w-5 shrink-0 text-violet-600" />
-                            Marcar cita agendada
-                        </DialogTitle>
-                        <DialogDescription className="text-xs sm:text-sm">
-                            Completa los campos configurados para guardar los datos del cliente y cambiar el estado a{" "}
-                            <strong>{formatBusinessLabel(humanAppointmentTargetLabel)}</strong>.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
-                        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-                            <div className="font-semibold">{appointmentLead ? getLeadName(appointmentLead) : ""}</div>
-                            <div className="text-xs text-muted-foreground">
-                                ID {appointmentLead?.id} · {appointmentLead ? getChannelName(appointmentLead) : ""}
-                            </div>
-                        </div>
-
-                        {appointmentModalStep === "edit" ? (
-                            <div className="space-y-4">
-                                {configuredAppointmentFields.map((field) => (
-                                    <WorkflowField
-                                        key={field.key}
-                                        field={field}
-                                        value={appointmentValues[field.key]}
-                                        onValueChange={(key, val) => setAppointmentValues(prev => ({...prev, [key]: val}))}
-                                        fieldIdPrefix="appointment"
-                                    />
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="space-y-4">
-                                <p className="text-sm text-muted-foreground">
-                                    Vas a guardar la cita agendada de <strong>{appointmentLead ? getLeadName(appointmentLead) : ""}</strong> y cambiar el estado a{" "}
-                                    <strong>{formatBusinessLabel(humanAppointmentTargetLabel)}</strong>.
-                                </p>
-                                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                                    <p className="mb-2 font-semibold">Datos que se guardarán</p>
-                                    <div className="space-y-1">
-                                        {configuredAppointmentFields.map((field) => (
-                                            <div key={`confirm-appointment-${field.key}`}>
-                                                <span className="font-medium">{field.label}:</span>{" "}
-                                                <span>{formatAppointmentFieldValue(field, appointmentValues[field.key])}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                                {appointmentModalStep === "saving" && (
-                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                        Guardando cambios...
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
-                        {appointmentModalStep === "edit" ? (
-                            <>
-                                <Button variant="ghost" onClick={() => closeAppointmentWorkflow()}>Cancelar</Button>
-                                <Button className="bg-violet-600 hover:bg-violet-700" onClick={handleAppointmentFormConfirm}>
-                                    Guardar cita
-                                </Button>
-                            </>
-                        ) : (
-                            <>
-                                <Button
-                                    variant="ghost"
-                                    onClick={() => setAppointmentModalStep("edit")}
-                                    disabled={isSavingAppointment}
-                                >
-                                    Volver
-                                </Button>
-                                <Button
-                                    className="bg-violet-600 hover:bg-violet-700"
-                                    onClick={() => executeAppointmentConfirm()}
-                                    disabled={isSavingAppointment}
-                                >
-                                    {isSavingAppointment ? "Guardando..." : "Confirmar cita"}
-                                </Button>
-                            </>
-                        )}
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog
-                open={operationModalStep !== "closed"}
-                onOpenChange={(open) => {
-                    if (!open) closeOperationWorkflow();
-                }}
-            >
-                <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
-                    <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
-                        <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-                            <DollarSign className="h-5 w-5 shrink-0 text-emerald-600" />
-                            Confirmar operación
-                        </DialogTitle>
-                        <DialogDescription className="text-xs sm:text-sm">
-                            Completa los campos configurados para marcar este lead como{" "}
-                            <strong>{formatBusinessLabel(humanSaleTargetLabel)}</strong>.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
-                        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-                            <div className="font-semibold">{operationLead ? getLeadName(operationLead) : ""}</div>
-                            <div className="text-xs text-muted-foreground">
-                                ID {operationLead?.id} · {operationLead ? getChannelName(operationLead) : ""}
-                            </div>
-                        </div>
-
-                        {operationModalStep === "edit" ? (
-                            <div className="space-y-4">
-                                {configuredSaleFields.map((field) => (
-                                    <WorkflowField
-                                        key={field.key}
-                                        field={field}
-                                        value={operationValues[field.key]}
-                                        onValueChange={(key, val) => setOperationValues(prev => ({...prev, [key]: val}))}
-                                        fieldIdPrefix="sale"
-                                    />
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="space-y-4">
-                                <p className="text-sm text-muted-foreground">
-                                    Vas a confirmar la venta de <strong>{operationLead ? getLeadName(operationLead) : ""}</strong> y cambiar el estado a{" "}
-                                    <strong>{formatBusinessLabel(humanSaleTargetLabel)}</strong>.
-                                </p>
-                                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-                                    <p className="mb-2 font-semibold">Datos que se guardarán</p>
-                                    <div className="space-y-1">
-                                        {configuredSaleFields.map((field) => (
-                                            <div key={`confirm-sale-${field.key}`}>
-                                                <span className="font-medium">{field.label}:</span>{" "}
-                                                <span>{formatAppointmentFieldValue(field, operationValues[field.key])}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                                {operationModalStep === "saving" && (
-                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                        Guardando cambios...
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t px-4 py-3 sm:px-6">
-                        {operationModalStep === "edit" ? (
-                            <>
-                                <Button variant="ghost" onClick={() => closeOperationWorkflow()}>Cancelar</Button>
-                                <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={handleOperationFormConfirm}>
-                                    Confirmar
-                                </Button>
-                            </>
-                        ) : (
-                            <>
-                                <Button
-                                    variant="ghost"
-                                    onClick={() => setOperationModalStep("edit")}
-                                    disabled={isSavingOperation}
-                                >
-                                    Volver
-                                </Button>
-                                <Button
-                                    className="bg-emerald-600 hover:bg-emerald-700"
-                                    onClick={() => executeOperationConfirm()}
-                                    disabled={isSavingOperation}
-                                >
-                                    {isSavingOperation ? "Guardando..." : "Confirmar venta"}
-                                </Button>
-                            </>
-                        )}
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                onClose={closeViewing}
+                surface={surface}
+                title={viewingConv ? getLeadName(viewingConv) : ''}
+                nameHint={viewingConv ? getLeadNameHint(viewingConv) || null : null}
+                messages={messages}
+                loadingHistory={loadingHistory}
+                card={leadCard.card}
+                cardLoading={leadCard.loading}
+                previousLead={previousLead}
+                canOpenPreviousLead={Boolean(previousLead) && (
+                    seesEverything || leadHistory.entries.some((entry) => entry.conversationId === previousLead?.previousConversationId)
+                )}
+                onOpenPreviousLead={(conversationId) => openConversationById(conversationId, null)}
+                actions={viewingLead && viewingCapabilities ? (
+                    <LeadWorkflowActionsPanel
+                        surface={surface}
+                        capabilities={viewingCapabilities}
+                        leadName={getLeadName(viewingLead)}
+                        attendStatus={surface === 'atender' && viewingAttendEntry ? leadAttendStatus(viewingAttendEntry) : null}
+                        responsableOptions={responsableOptions}
+                        currentOwnerId={viewingOwnerId}
+                        defaultResponsibleId={isAdminViewingAs ? actingFor?.userId ?? viewingOwnerId : viewingOwnerId ?? currentUserId}
+                        responsibleOptional={!seesEverything}
+                        busy={viewingBusy}
+                        showActingForSelector={showActingForSelector}
+                        onChangeLabel={() => handleOpenTagChange(viewingLead)}
+                        onAction={(action, input) => performLeadAction(action, input)}
+                    />
+                ) : null}
+                composer={viewingLead && viewingCapabilities?.canWrite ? (
+                    <ConversationComposer
+                        planTier={planTier}
+                        canUseConversationPanel={canUseConversationPanel}
+                        hasChatwootConversation={Boolean(getChatwootUrl(viewingLead))}
+                        isWhatsapp={isWhatsappChannel(viewingLead, getChannelName(viewingLead))}
+                        messages={messages}
+                        labels={viewingLead.labels || []}
+                        agentHandoffEnabled={isAgentHandoffEnabled(viewingLead)}
+                        sending={sendingMessage}
+                        savingHandoff={savingAgentHandoff}
+                        onSend={(content) => sendMessage(viewingLead, content)}
+                        onToggleAgentHandoff={(enabled) => toggleAgentHandoff(viewingLead, enabled)}
+                    />
+                ) : null}
+            />
 
             <Dialog open={isTagDialogOpen} onOpenChange={setIsTagDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Cambiar estado</DialogTitle>
+                        <DialogTitle>Cambiar etiqueta</DialogTitle>
                         <DialogDescription>
-                            Selecciona un estado. Los estados actuales se reemplazarán por el estado elegido.
+                            Elige una de las etiquetas del asistente. La etiqueta actual se reemplaza por la elegida.
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="py-6 space-y-4">
                         <div className="space-y-2">
-                            <label className="text-sm font-medium">Nuevo estado</label>
+                            <label className="text-sm font-medium">Nueva etiqueta</label>
                             <Select onValueChange={setNewTag} value={newTag}>
                                 <SelectTrigger>
-                                    <SelectValue placeholder="Seleccionar estado..." />
+                                    <SelectValue placeholder="Seleccionar etiqueta..." />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {manualLabels.map((label) => (
+                                    {BOT_LADDER_LABELS.map((label) => (
                                         <SelectItem key={`manual-label-${label}`} value={label}>
                                             {formatBusinessLabel(label)}
                                         </SelectItem>
@@ -1421,10 +1015,10 @@ const ConversationsLayer = () => {
                         <Button variant="outline" onClick={() => setIsTagDialogOpen(false)}>Cancelar</Button>
                         <Button
                             disabled={!newTag}
-                            onClick={handleConfirmTagChange}
+                            onClick={() => { setIsTagDialogOpen(false); setIsTagConfirmOpen(true); }}
                             className="bg-amber-600 hover:bg-amber-700"
                         >
-                            Cambiar estado
+                            Cambiar etiqueta
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -1435,16 +1029,16 @@ const ConversationsLayer = () => {
                     <AlertDialogHeader>
                         <AlertDialogTitle className="flex items-center gap-2">
                             <AlertTriangle className="h-5 w-5 text-amber-500" />
-                            Confirmar cambio de estado
+                            Confirmar cambio de etiqueta
                         </AlertDialogTitle>
                         <AlertDialogDescription className="space-y-4 pt-2">
                             <p>
-                                Vas a reemplazar todos los estados actuales de <strong>{selectedLead ? getLeadName(selectedLead) : ""}</strong> por{" "}
+                                Vas a reemplazar la etiqueta actual de <strong>{selectedLead ? getLeadName(selectedLead) : ""}</strong> por{" "}
                                 <Badge variant="secondary">{formatBusinessLabel(newTag)}</Badge>. ¿Estás seguro?
                             </p>
                             <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-sm">
-                                <p className="font-bold mb-1">Recuerda</p>
-                                <p>Si cambias a un estado de cita o agendamiento, revisa antes que la información necesaria del cliente quede actualizada.</p>
+                                <p className="font-bold mb-1">Solo la escalera del asistente</p>
+                                <p>Para pasar el lead a una persona, usa «Asignar a un asesor». Citas y ventas se registran desde Leads por atender y el Historial.</p>
                             </div>
                         </AlertDialogDescription>
                     </AlertDialogHeader>

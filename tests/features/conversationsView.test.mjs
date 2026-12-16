@@ -59,21 +59,31 @@ test("cambiar de vista conserva lo demás de la URL, y el listado quita el pará
     assert.equal(parseConversationsView("historial"), "historial");
 });
 
-// Decisión del dueño (2026-12-01): el administrador ve el Listado, «Leads por atender» e «Historial de leads»; el
-// asesor solo su bandeja y su historial. Un enlace al Listado (o sin vista) lleva al asesor a su bandeja.
-test("el administrador tiene las tres vistas; el asesor no tiene el Listado", () => {
-    assert.deepEqual([...allowedConversationsViews(true)], ["listado", "atender", "historial"]);
-    assert.deepEqual([...allowedConversationsViews(false)], ["atender", "historial"]);
+// Bandejas y aprobaciones, fase 5 (2026-12-15): las tres vistas son de todos. El asesor ve el Listado en solo
+// lectura (revierte la decisión del 2026-12-01) y arranca en su bandeja; el administrador, en el Listado.
+test("las tres vistas son de todos los roles", () => {
+    assert.deepEqual([...allowedConversationsViews()], ["listado", "atender", "historial"]);
     assert.equal(CONVERSATIONS_VIEW_LABEL.atender, "Leads por atender");
     assert.equal(CONVERSATIONS_VIEW_LABEL.historial, "Historial de leads");
 });
 
-test("la URL pide una vista y cada quien abre la que tiene", () => {
+test("la URL pide una vista y se abre; sin vista, cada quien arranca donde trabaja", () => {
     assert.equal(resolveConversationsView(null, true), "listado");
     assert.equal(resolveConversationsView("historial", true), "historial");
     assert.equal(resolveConversationsView(null, false), "atender", "el asesor arranca en su bandeja");
-    assert.equal(resolveConversationsView("listado", false), "atender", "el asesor nunca abre el Listado");
+    assert.equal(resolveConversationsView("listado", false), "listado", "el asesor sí abre el Listado, en solo lectura");
     assert.equal(resolveConversationsView("atender", false), "atender", "el correo de derivación sigue funcionando");
     assert.equal(resolveConversationsView("historial", false), "historial");
     assert.equal(resolveConversationsView("otra", false), "atender");
+    assert.equal(resolveConversationsView("otra", true), "listado");
 });
+
+test("al cambiar de vista, la de siempre de cada quien quita el parámetro y el Listado del asesor se escribe", () => {
+    assert.equal(withConversationsView("tab=chats&view=atender", "listado", true), "tab=chats");
+    assert.equal(withConversationsView("tab=chats", "listado", false), "tab=chats&view=listado", "sin `view` el asesor abriría su bandeja");
+    assert.equal(withConversationsView("tab=chats&view=listado", "atender", false), "tab=chats");
+    assert.equal(resolveConversationsView(new URLSearchParams(withConversationsView("tab=chats", "listado", false)).get("view"), false), "listado");
+});
+
+// Fase 5: las pantallas de Conversaciones se registran aquí porque package.json no se toca.
+await import("./conversationsScreens.test.mjs");

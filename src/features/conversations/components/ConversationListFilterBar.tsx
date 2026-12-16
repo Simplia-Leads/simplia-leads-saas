@@ -61,9 +61,25 @@ export const ConversationListFilterBar = ({ filters, options, onChange }: Conver
                 </Label>
             </div>
 
+            {/* «Sin etiqueta»: lo que el asistente todavía no clasificó. Excluye al filtro de etiquetas. */}
+            <div className="flex h-9 items-center gap-2 rounded-md border px-3">
+                <Checkbox
+                    id="conversations-without-label"
+                    checked={filters.withoutLabel}
+                    onCheckedChange={(checked) => set(checked === true ? { withoutLabel: true, labels: [] } : { withoutLabel: false })}
+                />
+                <Label
+                    htmlFor="conversations-without-label"
+                    className="cursor-pointer text-sm font-normal"
+                    title="Conversaciones que todavía no tienen ninguna etiqueta."
+                >
+                    Sin etiqueta
+                </Label>
+            </div>
+
             <Popover>
                 <PopoverTrigger asChild>
-                    <Button type="button" variant="outline" className="h-9 gap-2 text-sm font-normal">
+                    <Button type="button" variant="outline" className="h-9 gap-2 text-sm font-normal" disabled={filters.withoutLabel}>
                         <Tags className="h-4 w-4" />
                         {filters.labels.length === 0 ? "Etiquetas" : `${modeLabel}: ${filters.labels.length}`}
                         <ChevronDown className="h-3.5 w-3.5 opacity-60" />
