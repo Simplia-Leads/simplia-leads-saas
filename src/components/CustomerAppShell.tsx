@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Bot, CircleHelp, Clock3, LayoutDashboard, LogOut, Megaphone, Plug, Settings, UserRoundX } from 'lucide-react';
+import { Bot, CircleHelp, Clock3, LayoutDashboard, LogOut, Megaphone, Plug, Settings, ShieldCheck, UserRoundX } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +13,7 @@ import {
     SidebarHeader,
     SidebarInset,
     SidebarMenu,
+    SidebarMenuBadge,
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarProvider,
@@ -20,7 +21,8 @@ import {
     SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/context/useAuth';
-import { canManageOrganization } from '@/domain/auth/permissions';
+import { canManageOrganization, isLeadAdminRole } from '@/domain/auth/permissions';
+import { useApprovalCounts } from '@/hooks/useApprovals';
 import { hasInternalCapability } from '@/domain/auth/internalPermissions';
 import { roleLabel } from '@/domain/auth/roleLabels';
 import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/CustomerServiceNoticeBanner';
@@ -37,6 +39,7 @@ import {
 
 const PAGE_TITLES: Record<string, string> = {
     '/': 'Dashboard',
+    '/aprobaciones': 'Aprobaciones',
     '/ayuda': 'Centro de Ayuda',
     '/ajustes': 'Ajustes',
     '/ajustes/cuenta': 'Ajustes · Cuenta',
@@ -52,6 +55,7 @@ const PAGE_TITLES: Record<string, string> = {
 
 const NAV_ICONS: Record<CustomerNavItemId, typeof LayoutDashboard> = {
     dashboard: LayoutDashboard,
+    approvals: ShieldCheck,
     help: CircleHelp,
     settings: Settings,
     'sales-assistant': Bot,
@@ -66,6 +70,9 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
     // completo tal cual lo vería ese negocio, sin importar que platform_admin no
     // sea company_owner/company_admin.
     const canManage = canManageOrganization(role) || isAdminViewingAs;
+    // Aprobaciones: administradores de leads (incluye al Administrador de proyecto) y Simplia en view-as.
+    const canApprove = isLeadAdminRole(role) || isAdminViewingAs;
+    const { counts: approvalCounts } = useApprovalCounts(canApprove);
     const trialActive = accessState?.status === 'trial_active';
     const pageTitle = PAGE_TITLES[pathname] ?? 'SimpliaLeads';
     const canPurgeContacts = isAdminViewingAs && (
@@ -73,7 +80,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
         || hasInternalCapability(internalRoles, 'manage_clients')
     );
 
-    const navItems = getCustomerNavItems(canManage).map((item) => ({
+    const navItems = getCustomerNavItems(canManage, canApprove).map((item) => ({
         ...item,
         icon: NAV_ICONS[item.id],
     }));
@@ -113,6 +120,11 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                                                 <span>{item.label}</span>
                                             </Link>
                                         </SidebarMenuButton>
+                                        {item.id === 'approvals' && (approvalCounts?.total ?? 0) > 0 ? (
+                                            <SidebarMenuBadge aria-label={`${approvalCounts?.total} solicitudes pendientes`}>
+                                                {approvalCounts && approvalCounts.total > 99 ? '99+' : approvalCounts?.total}
+                                            </SidebarMenuBadge>
+                                        ) : null}
                                     </SidebarMenuItem>
                                 ))}
                             </SidebarMenu>

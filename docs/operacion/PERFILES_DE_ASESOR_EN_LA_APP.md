@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.6 |
+| Versión | 1.8 |
 | Fecha | 2026-12-15 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
@@ -17,7 +17,9 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
-| 1.6 | 2026-12-15 | Fase 5 de bandejas: el asesor ve el Listado en solo lectura, «Resuelto» y las salidas con aprobación, banda «Viendo los leads de», consulta de citas de otro asesor (§1) |
+| 1.8 | 2026-12-15 | Fase 5 de bandejas: el asesor ve el Listado en solo lectura, «Resuelto» y las salidas con aprobación, banda «Viendo los leads de», consulta de citas de otro asesor (§1) |
+| 1.7 | 2026-12-15 | Apagarse ya no manda correo: la solicitud se ve en Aprobaciones → Disponibilidad (§4 bis) |
+| 1.6 | 2026-12-15 | Seguimiento con bandejas y aprobaciones (fase 6): el asesor pide y el administrador decide en Cola de Trabajo Diaria y Citas Agendadas; «Responsable» de los formularios como desplegable (§1 bis, §4 ter) |
 | 1.5 | 2026-12-08 | Grupos del equipo: invitar exige grupo, «Actualizar contacto» y el desplegable «grupo · nombre · correo» (§1 bis) |
 
 ## 1. Qué ve cada quien en Conversaciones
@@ -87,8 +89,10 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
 - **Desplegable de responsable/asesor** (`ResponsableSelect`, `src/shared/ui/team/`): solo personas activas del
   equipo, **administradores primero** (Propietario, Administrador, Administrador de proyecto; `isLeadAdminRole`) y
   cada una como **«grupo · nombre · correo»** (`memberOptionLabel`, `orderResponsableCandidates` en
-  `src/domain/team/memberGroups.ts`). Hoy lo usa la banda de Simplia «a nombre de» (§3 bis); la importación, la
-  venta manual y Citas Agendadas lo usarán cuando el responsable sea obligatorio.
+  `src/domain/team/memberGroups.ts`). Lo usan la banda de Simplia «a nombre de» (§3 bis), «Asignar seguimiento» y el responsable de la venta en
+  Seguimiento (solo el administrador lo ve) y el «Responsable» de los formularios de cita y venta de
+  Conversaciones (`WorkflowField`, que guarda el nombre). La importación y la venta manual lo usarán cuando el
+  responsable sea obligatorio.
 
 ## 2. Dónde se impone, y su límite
 
@@ -203,7 +207,7 @@ En Conversaciones, quien recibe leads ve **«Disponible para recibir leads»**. 
 lead nuevo (vacaciones, enfermedad).
 
 **Apagarlo no es directo** (decisión del dueño, 2026-12-01): abre «Pedir dejar de recibir leads» y la solicitud
-llega a los administradores por correo y en Conversaciones. Mientras nadie la apruebe sigue disponible, y la puede
+llega a los administradores dentro de la app, en el módulo **Aprobaciones → Disponibilidad** y su contador (sin correo, desde 2026-12-15), y todavía en el aviso de Conversaciones. Mientras nadie la apruebe sigue disponible, y la puede
 cancelar. Al aprobar, el administrador reparte sus «Leads por atender» entre otros asesores y él queda Ausente; si
 no la aprueba, lo ve junto a su interruptor. **Prenderse sí es directo** (RPC `set_my_lead_availability`, que solo
 toca `available` y solo la fila de quien llama). Peso, turno y productos los decide el dueño en Ajustes → Equipo →
@@ -219,9 +223,14 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
     Vacío = quien registra.
   - El estándar (`DEFAULT_TAG_CONFIG`) **no** lo pide, y aun así se pone (`buildWorkflowFieldPayload`).
   - Un «Responsable» vacío nunca se envía como `""`, porque borraría el que el lead ya tenía.
+  - **Desde el 2026-12-15 es un desplegable** de personas del equipo (`ResponsableSelect`), no texto libre: se
+    guarda el nombre de la persona elegida. Un texto de antes que no coincide con nadie se muestra tal cual.
   - **Simplia en «Entrar como administrador» no es miembro**: se pone el nombre del miembro que eligió en la
     banda (§3 bis), nunca el de Simplia.
-- **«Cambiar estado» ya no ofrece `cita_agendada` ni `seguimiento_humano`** (`manualStageLabels`,
+- **Seguimiento ya no tiene «Cambiar estado» ni «Cita agendada»** (2026-12-15): una cita humana se registra con
+  «Resuelto» en Leads por atender, y las dos tablas actúan con `lead-workflow-api` (el asesor pide, el administrador
+  decide; `docs/operacion/BANDEJAS_Y_APROBACIONES.md` §5).
+- **El menú «Cambiar estado» (el que queda fuera de Seguimiento) no ofrece `cita_agendada` ni `seguimiento_humano`** (`manualStageLabels`,
   `leadActionQueueModel.ts`). Las pone solo el sistema:
   - `cita_agendada`, los nodos de reserva del asistente; una persona usa `cita_agendada_humano`, que pide
     fecha y hora;

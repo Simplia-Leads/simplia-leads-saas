@@ -1,15 +1,7 @@
 import { useMemo, useState, useCallback } from "react";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
-import {
-    Loader2,
-    RefreshCw,
-    AlertTriangle,
-    DollarSign,
-    CalendarDays,
-    Check
-} from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { useDashboardContext } from "@/context/useDashboardContext";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { DashboardQueueLead } from "@/application/dashboard";
@@ -33,58 +25,29 @@ import {
     getLeadPhone,
     getRawLeadPhone,
 } from "@/lib/leadDisplay";
-import {
-    formatBusinessLabel,
-    friendlyErrorMessage
-} from "@/lib/displayCopy";
 import { ManualSaleDialog } from "@/features/manual-sale/components/ManualSaleDialog";
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogDescription,
-    DialogFooter
-} from "@/components/ui/dialog";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import {
-    AppointmentFormValue,
-    AttributeDefinition,
-    buildWorkflowFieldPayload,
     calculateSalesTotal,
     filterQueueBySearch,
     filterSalesRows,
-    formatAppointmentFieldValue,
-    getAppointmentFieldInitialValue,
-    validateAppointmentFieldValue,
 } from "@/features/followup/model/leadActionQueueModel";
+import {
+    buildSaleResultRequest,
+    isFollowupLeadAdmin,
+    type SaleResultForm,
+} from "@/features/followup/model/followupActionsModel";
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { useAppointmentStatusEvent } from "@/features/followup/hooks/useAppointmentStatusEvent";
+import { useFollowupLeadActions, usePendingFollowupApprovals } from "@/features/followup/hooks/useFollowupLeadActions";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { useFollowupAttributeDefinitions } from "@/features/followup/hooks/useFollowupAttributeDefinitions";
 import { useLeadMessageHistory } from "@/features/followup/hooks/useLeadMessageHistory";
 import { useHumanFlowConfig } from "@/features/followup/hooks/useHumanFlowConfig";
 import { useSalesReportExport } from "@/features/followup/hooks/useSalesReportExport";
-import { WorkflowField } from "./WorkflowField";
 import { FollowupQueueTable } from "./FollowupQueueTable";
+import { ColaRowActions, CitasRowActions } from "./FollowupRowActions";
+import { ActingForRequiredDialog, AssignFollowUpDialog, SaleResultDialog } from "./FollowupActionDialogs";
 import { SalesReportPanel } from "./SalesReportPanel";
 import { HumanFlowConfigPanel } from "./HumanFlowConfigPanel";
 import { LeadMessageHistoryDialog } from "./LeadMessageHistoryDialog";
@@ -106,8 +69,6 @@ type QueueLead = Omit<DashboardQueueLead, "id" | "labels" | "meta" | "source"> &
         name?: unknown;
         raw_payload?: unknown;
     };
-
-type WorkflowModalStep = "closed" | "edit" | "confirm" | "saving";
 
 const getWorkflowString = (value: unknown, fallback = "") =>
     String(value ?? fallback).trim();
@@ -147,11 +108,7 @@ const LeadActionQueue = () => {
         saveHumanConfig,
         hasHumanConfigChanges,
         mergedLabels,
-        manualLabels,
-        configuredAppointmentFields,
-        configuredSaleFields,
         humanFollowupQueueTags,
-        humanAppointmentTargetLabel,
         humanSalesQueueTags,
         humanSaleTargetLabel,
     } = useHumanFlowConfig({
@@ -163,7 +120,6 @@ const LeadActionQueue = () => {
 
     const [isHumanConfigOpen, setIsHumanConfigOpen] = useState(false);
 
-    const [selectedLead, setSelectedLead] = useState<QueueLead | null>(null);
     const {
         historyLead,
         isHistoryOpen,
@@ -176,10 +132,10 @@ const LeadActionQueue = () => {
     } = useLeadMessageHistory<QueueLead>();
 
     // Leído SIEMPRE de la lista viva del contexto, no del snapshot que capturó
-    // openHistory: tras guardar el toggle de `agente` o un cambio de etiqueta,
-    // replaceConversation() deja esa conversación al día en `conversations`, pero
-    // sin esta relectura el diálogo seguía mostrando el estado de ANTES del
-    // guardado. Mismo arreglo que ya usa ConversationsLayer.tsx para viewingLead.
+    // openHistory: tras guardar el toggle de `agente`, replaceConversation() deja esa
+    // conversación al día en `conversations`, pero sin esta relectura el diálogo seguía
+    // mostrando el estado de ANTES del guardado. Mismo arreglo que ya usa
+    // ConversationsLayer.tsx para viewingLead.
     const liveHistoryLead = useMemo(() => {
         if (!historyLead) return null;
         return (conversations.find((item) => Number(item.id) === Number(historyLead.id)) as typeof historyLead) || historyLead;
@@ -197,26 +153,13 @@ const LeadActionQueue = () => {
         applyLeadWorkflowUpdate,
     });
 
-    const [isTagDialogOpen, setIsTagDialogOpen] = useState(false);
-    const [isTagConfirmOpen, setIsTagConfirmOpen] = useState(false);
-    const [newTag, setNewTag] = useState<string>("");
-
     const [followUpSearch, setFollowUpSearch] = useState("");
     // Mismo criterio que en Conversaciones: registrar ventas es del negocio, no de quien atiende.
     const canManageLeadSales = isAdmin(role) || role === "project_admin" || isAdminViewingAs;
-    // La cita o la venta cuentan para quien las registra (decisión del dueño, 2026-12-01).
-    const { currentMemberName } = useOrganizationMembers();
+    // El administrador de leads decide solo; el asesor pide y un administrador aprueba (fase 6, 2026-12-15).
+    const isLeadAdmin = isFollowupLeadAdmin(role, isAdminViewingAs);
+    const { responsableOptions } = useOrganizationMembers();
     const [scheduledSearch, setScheduledSearch] = useState("");
-
-    const [operationLead, setOperationLead] = useState<QueueLead | null>(null);
-    const [operationValues, setOperationValues] = useState<Record<string, AppointmentFormValue>>({});
-    const [operationModalStep, setOperationModalStep] = useState<WorkflowModalStep>("closed");
-    const [isSavingOperation, setIsSavingOperation] = useState(false);
-
-    const [appointmentLead, setAppointmentLead] = useState<QueueLead | null>(null);
-    const [appointmentValues, setAppointmentValues] = useState<Record<string, AppointmentFormValue>>({});
-    const [appointmentModalStep, setAppointmentModalStep] = useState<WorkflowModalStep>("closed");
-    const [isSavingAppointment, setIsSavingAppointment] = useState(false);
 
     const [salesStartDate, setSalesStartDate] = useState("");
     const [salesEndDate, setSalesEndDate] = useState("");
@@ -347,257 +290,53 @@ const LeadActionQueue = () => {
         getChannelName,
     });
 
-    const closeAppointmentWorkflow = (force = false) => {
-        if (isSavingAppointment && !force) return;
-        setAppointmentModalStep("closed");
-        setAppointmentLead(null);
-        setAppointmentValues({});
+    // --- Acciones de las dos tablas: todas pasan por `lead-workflow-api` (fase 6, 2026-12-15) -------------
+    const refreshAfterAction = useCallback(async () => {
+        await Promise.allSettled([refetchContext(), refetch()]);
+    }, [refetchContext, refetch]);
+    const {
+        busyLeadId,
+        perform,
+        actingForOpen,
+        retryAfterActingFor,
+        cancelActingFor,
+    } = useFollowupLeadActions({ onChanged: refreshAfterAction });
+    const pendingFollowUp = usePendingFollowupApprovals("cola", !isLeadAdmin);
+    const pendingSales = usePendingFollowupApprovals("citas", !isLeadAdmin);
+
+    const [assignLead, setAssignLead] = useState<QueueLead | null>(null);
+    const [saleLead, setSaleLead] = useState<QueueLead | null>(null);
+
+    const leadSummary = useCallback((lead: QueueLead | null) => lead
+        ? { name: getLeadName(lead), detail: `ID ${lead.id} - ${getLeadPhone(lead, getChannelName(lead))} - ${getChannelName(lead)}` }
+        : null, [getChannelName]);
+
+    const handleAssignConfirm = async (targetUserId: string) => {
+        if (!assignLead) return;
+        await perform(
+            { action: "assign_follow_up", input: { conversationId: String(assignLead.id), targetUserId } },
+            () => setAssignLead(null),
+        );
     };
 
-    const closeOperationWorkflow = (force = false) => {
-        if (isSavingOperation && !force) return;
-        setOperationModalStep("closed");
-        setOperationLead(null);
-        setOperationValues({});
+    const handleSaleResultConfirm = async (form: SaleResultForm) => {
+        if (!saleLead) return;
+        const lead = saleLead;
+        const { action, input } = buildSaleResultRequest(lead.id, form, isLeadAdmin);
+        await perform({ action, input }, (result) => {
+            setSaleLead(null);
+            // `lead-workflow-api` no avisa a Meta: una venta registrada directo sigue mandando su evento desde aquí.
+            if (result.mode === "direct" && action === "register_sale") {
+                void sendMetaCapiWorkflowEvent({
+                    eventKind: "sale",
+                    lead,
+                    appointmentDate: getWorkflowString(input.eventDate, getGuayaquilDateString()),
+                    appointmentTime: getGuayaquilTimeString(),
+                    meetingId: lead.id,
+                });
+            }
+        });
     };
-
-    const openAppointmentDialog = (lead: QueueLead) => {
-        if (configuredAppointmentFields.length === 0) {
-            toast.error("Configura primero los campos de cita agendada en la seccion de flujo humano");
-            return;
-        }
-
-        const attrs = getAttrs(lead);
-        const nextValues = configuredAppointmentFields.reduce<Record<string, AppointmentFormValue>>((acc, field) => {
-            const rawValue = attrs[field.key];
-            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue, currentMemberName);
-            return acc;
-        }, {});
-
-        setAppointmentLead(lead);
-        setAppointmentValues(nextValues);
-        setAppointmentModalStep("edit");
-    };
-
-    const handleAppointmentValueChange = (key: string, value: AppointmentFormValue) => {
-        setAppointmentValues((prev) => ({
-            ...prev,
-            [key]: value
-        }));
-    };
-
-    const handleAppointmentFormConfirm = () => {
-        if (!appointmentLead) return;
-
-        const invalidField = configuredAppointmentFields
-            .map((field) => ({
-                field,
-                error: validateAppointmentFieldValue(field, appointmentValues[field.key])
-            }))
-            .find((result) => result.error);
-
-        if (invalidField?.error) {
-            toast.error(invalidField.error);
-            return;
-        }
-
-        setAppointmentModalStep("confirm");
-    };
-
-    const executeAppointmentConfirm = async () => {
-        if (!appointmentLead) return;
-
-        setIsSavingAppointment(true);
-        setAppointmentModalStep("saving");
-        try {
-            const appointmentPayload = buildWorkflowFieldPayload(configuredAppointmentFields, appointmentValues, currentMemberName);
-
-            await applyLeadWorkflowUpdate({
-                lead: appointmentLead,
-                nextLabels: [humanAppointmentTargetLabel],
-                contactAttributePatch: appointmentPayload,
-                conversationAttributePatch: appointmentPayload,
-                rawPayload: {
-                    action: "schedule_human_appointment",
-                    fields: appointmentPayload,
-                    target_label: humanAppointmentTargetLabel
-                },
-                successMessage: "Cita guardada correctamente"
-            });
-
-            const appointmentDate = getWorkflowString(appointmentPayload.fecha_visita, getGuayaquilDateString());
-            const appointmentTime = getWorkflowString(appointmentPayload.hora_visita, getGuayaquilTimeString());
-            const appointmentMeetingId = appointmentPayload.meeting_id || appointmentPayload.id || appointmentLead.id;
-
-            closeAppointmentWorkflow(true);
-            void sendMetaCapiWorkflowEvent({
-                eventKind: "appointment",
-                lead: appointmentLead,
-                appointmentDate,
-                appointmentTime,
-                meetingId: appointmentMeetingId,
-            });
-        } catch (appointmentError) {
-            console.error("Error confirming human appointment:", appointmentError);
-            toast.error(friendlyErrorMessage("saveAppointment"));
-            setAppointmentModalStep("confirm");
-        } finally {
-            setIsSavingAppointment(false);
-        }
-    };
-
-    const openOperationDialog = (lead: QueueLead) => {
-        if (configuredSaleFields.length === 0) {
-            toast.error("Configura primero los campos de venta exitosa en la seccion de flujo humano");
-            return;
-        }
-
-        const attrs = getAttrs(lead);
-        const nextValues = configuredSaleFields.reduce<Record<string, AppointmentFormValue>>((acc, field) => {
-            const rawValue =
-                field.key === "fecha_monto_operacion"
-                    ? getLeadOperationDate(lead) || attrs[field.key] || getGuayaquilDateString()
-                    : attrs[field.key];
-            acc[field.key] = getAppointmentFieldInitialValue(field, rawValue, currentMemberName);
-            return acc;
-        }, {});
-
-        setOperationLead(lead);
-        setOperationValues(nextValues);
-        setOperationModalStep("edit");
-    };
-
-    const handleOperationValueChange = (key: string, value: AppointmentFormValue) => {
-        setOperationValues((prev) => ({
-            ...prev,
-            [key]: value
-        }));
-    };
-
-    const handleOperationFormConfirm = () => {
-        if (!operationLead) return;
-
-        const invalidField = configuredSaleFields
-            .map((field) => ({
-                field,
-                error: validateAppointmentFieldValue(field, operationValues[field.key])
-            }))
-            .find((result) => result.error);
-
-        if (invalidField?.error) {
-            toast.error(invalidField.error);
-            return;
-        }
-
-        setOperationModalStep("confirm");
-    };
-
-    const executeOperationConfirm = async () => {
-        if (!operationLead) return;
-
-        setIsSavingOperation(true);
-        setOperationModalStep("saving");
-        try {
-            const salePayload = buildWorkflowFieldPayload(configuredSaleFields, operationValues, currentMemberName);
-
-            await applyLeadWorkflowUpdate({
-                lead: operationLead,
-                nextLabels: [humanSaleTargetLabel],
-                contactAttributePatch: salePayload,
-                conversationAttributePatch: salePayload,
-                rawPayload: {
-                    action: "confirm_operation",
-                    fields: salePayload,
-                    target_label: humanSaleTargetLabel
-                },
-                successMessage: "Venta guardada correctamente"
-            });
-
-            const operationDate = getWorkflowString(salePayload.fecha_monto_operacion, getGuayaquilDateString());
-            const operationTime = getGuayaquilTimeString();
-            const operationMeetingId = salePayload.meeting_id || salePayload.id || operationLead.id;
-
-            closeOperationWorkflow(true);
-            void sendMetaCapiWorkflowEvent({
-                eventKind: "sale",
-                lead: operationLead,
-                appointmentDate: operationDate,
-                appointmentTime: operationTime,
-                meetingId: operationMeetingId,
-            });
-        } catch (operationError) {
-            console.error("Error confirming operation:", operationError);
-            toast.error(friendlyErrorMessage("saveSale"));
-            setOperationModalStep("confirm");
-        } finally {
-            setIsSavingOperation(false);
-        }
-    };
-
-    const handleOpenTagChange = (lead: QueueLead) => {
-        setSelectedLead(lead);
-        setNewTag("");
-        setIsTagDialogOpen(true);
-    };
-
-    const handleConfirmTagChange = () => {
-        if (!newTag || !selectedLead) return;
-        const normalizedTag = newTag.toLowerCase().replace(/_/g, " ");
-        const isAppointment = newTag === humanAppointmentTargetLabel || normalizedTag.includes("agenda cita") || normalizedTag.includes("cita agendada");
-        const isSale = newTag === humanSaleTargetLabel || normalizedTag.includes("venta exitosa");
-
-        if (isAppointment) {
-            setIsTagDialogOpen(false);
-            openAppointmentDialog(selectedLead);
-        } else if (isSale) {
-            setIsTagDialogOpen(false);
-            openOperationDialog(selectedLead);
-        } else {
-            setIsTagConfirmOpen(true);
-        }
-    };
-
-    const executeTagChange = async () => {
-        if (!selectedLead || !newTag) return;
-
-        try {
-            await applyLeadWorkflowUpdate({
-                lead: selectedLead,
-                nextLabels: [newTag],
-                rawPayload: {
-                    action: "change_followup_status",
-                    selected_label: newTag
-                },
-                successMessage: `Estado cambiado a: ${newTag}`
-            });
-
-            setIsTagDialogOpen(false);
-            setIsTagConfirmOpen(false);
-            setNewTag("");
-            setSelectedLead(null);
-        } catch (tagError) {
-            console.error("Error changing tag:", tagError);
-            toast.error(friendlyErrorMessage("changeStatus"));
-        }
-    };
-
-    const renderAppointmentField = (field: AttributeDefinition) =>
-        <WorkflowField
-            key={field.key}
-            field={field}
-            value={appointmentValues[field.key]}
-            onValueChange={handleAppointmentValueChange}
-            fieldIdPrefix="appointment"
-        />;
-
-    const renderSaleField = (field: AttributeDefinition) =>
-        <WorkflowField
-            key={field.key}
-            field={field}
-            value={operationValues[field.key]}
-            onValueChange={handleOperationValueChange}
-            fieldIdPrefix="sale"
-        />;
 
     if (loading) {
         return (
@@ -661,14 +400,21 @@ const LeadActionQueue = () => {
 
             <FollowupQueueTable<QueueLead>
                 title="Cola de Trabajo Diaria"
-                description="Leads en seguimiento humano, para todo el equipo. De aquí pasan a cita agendada por una persona."
+                description={isLeadAdmin
+                    ? "Leads que el seguimiento automático pasó al equipo y todavía no tienen asesor. Quédate con uno o asígnalo: pasa a «Leads por atender»."
+                    : "Leads que el seguimiento automático pasó al equipo y todavía no tienen asesor. Pide el seguimiento de uno: un administrador lo aprueba y pasa a tu «Leads por atender»."}
                 configuredTags={humanFollowupQueueTags}
                 leads={followUpQueue}
-                primaryActionLabel="Cita agendada"
-                primaryActionIcon={CalendarDays}
-                primaryActionClassName="border-violet-300 text-violet-700 hover:bg-violet-50"
-                onPrimaryAction={openAppointmentDialog}
-                onChangeStatus={handleOpenTagChange}
+                renderRowActions={(lead) => (
+                    <ColaRowActions
+                        isLeadAdmin={isLeadAdmin}
+                        pending={pendingFollowUp.has(String(lead.id))}
+                        busy={busyLeadId === String(lead.id)}
+                        onRequest={() => { void perform({ action: "request_follow_up", input: { conversationId: String(lead.id) } }); }}
+                        onSendToMyTray={() => { void perform({ action: "send_to_my_tray", input: { conversationId: String(lead.id) } }); }}
+                        onAssign={() => setAssignLead(lead)}
+                    />
+                )}
                 onOpenHistory={openHistory}
                 getChannelName={getChannelName}
                 searchValue={followUpSearch}
@@ -677,23 +423,24 @@ const LeadActionQueue = () => {
 
             <FollowupQueueTable<QueueLead>
                 title="Citas Agendadas"
-                description="Leads que ya estan en etapa de cita y desde aqui pueden confirmarse como venta exitosa."
+                description="Leads con una cita que agendó el asistente. Cuando se concreta, registra la venta exitosa o la venta perdida: el lead pasa a su Historial."
                 configuredTags={humanSalesQueueTags}
                 leads={scheduledAppointmentsQueue}
-                primaryActionLabel="Venta exitosa"
-                primaryActionIcon={DollarSign}
-                primaryActionClassName="border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-                onPrimaryAction={openOperationDialog}
-                onChangeStatus={handleOpenTagChange}
+                renderRowActions={(lead) => (
+                    <CitasRowActions
+                        isLeadAdmin={isLeadAdmin}
+                        pending={pendingSales.has(String(lead.id))}
+                        busy={busyLeadId === String(lead.id)}
+                        markingStatus={markingLeadId === lead.id}
+                        onSaleResult={() => setSaleLead(lead)}
+                        onMarkCompleted={() => { void markAppointmentStatus(lead.id, "completed"); }}
+                        onMarkNoShow={() => { void markAppointmentStatus(lead.id, "no_show"); }}
+                    />
+                )}
                 onOpenHistory={openHistory}
                 getChannelName={getChannelName}
                 searchValue={scheduledSearch}
                 onSearchChange={setScheduledSearch}
-                appointmentStatusActions={{
-                    markingLeadId,
-                    onMarkCompleted: (lead) => { void markAppointmentStatus(lead.id, "completed"); },
-                    onMarkNoShow: (lead) => { void markAppointmentStatus(lead.id, "no_show"); },
-                }}
             />
 
             <SalesReportPanel
@@ -711,188 +458,31 @@ const LeadActionQueue = () => {
                 updateTagSettings={updateTagSettings}
             />
 
-            <Dialog
-                open={appointmentModalStep !== "closed"}
-                onOpenChange={(open) => {
-                    if (!open) closeAppointmentWorkflow();
-                }}
-            >
-                <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <CalendarDays className="h-5 w-5 text-violet-600" />
-                            Marcar cita agendada
-                        </DialogTitle>
-                        <DialogDescription>
-                            Completa los campos configurados para guardar los datos del cliente y cambiar el estado a {formatBusinessLabel(humanAppointmentTargetLabel)}.
-                        </DialogDescription>
-                    </DialogHeader>
+            <AssignFollowUpDialog
+                open={assignLead !== null}
+                lead={leadSummary(assignLead)}
+                options={responsableOptions}
+                busy={assignLead !== null && busyLeadId === String(assignLead.id)}
+                onCancel={() => setAssignLead(null)}
+                onConfirm={(targetUserId) => { void handleAssignConfirm(targetUserId); }}
+            />
 
-                    <div className="space-y-4 py-4">
-                        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-                            <div className="font-semibold">{appointmentLead ? getLeadName(appointmentLead) : ""}</div>
-                            <div className="text-xs text-muted-foreground">
-                                ID {appointmentLead?.id} - {appointmentLead ? getLeadPhone(appointmentLead, getChannelName(appointmentLead)) : ""} - {appointmentLead ? getChannelName(appointmentLead) : ""}
-                            </div>
-                        </div>
+            <SaleResultDialog
+                open={saleLead !== null}
+                lead={leadSummary(saleLead)}
+                isLeadAdmin={isLeadAdmin}
+                options={responsableOptions}
+                defaultDate={getGuayaquilDateString()}
+                busy={saleLead !== null && busyLeadId === String(saleLead.id)}
+                onCancel={() => setSaleLead(null)}
+                onConfirm={(form) => { void handleSaleResultConfirm(form); }}
+            />
 
-                        {appointmentModalStep === "edit" && (
-                            <div className="max-h-[60vh] overflow-y-auto pr-4">
-                                <div className="space-y-4">
-                                    {configuredAppointmentFields.map(renderAppointmentField)}
-                                </div>
-                            </div>
-                        )}
-
-                        {appointmentModalStep !== "edit" && (
-                            <div className="space-y-4">
-                                <p className="text-sm text-muted-foreground">
-                                    Vas a guardar la cita agendada de <strong>{appointmentLead ? getLeadName(appointmentLead) : ""}</strong> y cambiar el estado a{" "}
-                                    <strong>{formatBusinessLabel(humanAppointmentTargetLabel)}</strong>.
-                                </p>
-                                <div className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900">
-                                    <p className="font-semibold mb-2">Datos que se guardarán</p>
-                                    <div className="space-y-1">
-                                        {configuredAppointmentFields.map((field) => (
-                                            <div key={`confirm-appointment-${field.key}`}>
-                                                <span className="font-medium">{field.label}:</span>{" "}
-                                                <span>{formatAppointmentFieldValue(field, appointmentValues[field.key])}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                                <p className="text-sm text-muted-foreground">
-                                    El lead saldrá de la cola actual y quedará con el estado <strong>{formatBusinessLabel(humanAppointmentTargetLabel)}</strong>.
-                                </p>
-                                {appointmentModalStep === "saving" && (
-                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                        Guardando cambios...
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    <DialogFooter>
-                        {appointmentModalStep === "edit" ? (
-                            <>
-                                <Button variant="outline" onClick={() => closeAppointmentWorkflow()}>Cancelar</Button>
-                                <Button className="bg-violet-600 hover:bg-violet-700" onClick={handleAppointmentFormConfirm}>
-                                    Guardar cita
-                                </Button>
-                            </>
-                        ) : (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    onClick={() => setAppointmentModalStep("edit")}
-                                    disabled={isSavingAppointment}
-                                >
-                                    Volver
-                                </Button>
-                                <Button
-                                    className="bg-violet-600 hover:bg-violet-700"
-                                    onClick={() => executeAppointmentConfirm()}
-                                    disabled={isSavingAppointment}
-                                >
-                                    {isSavingAppointment ? "Guardando..." : "Confirmar cita"}
-                                </Button>
-                            </>
-                        )}
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog
-                open={operationModalStep !== "closed"}
-                onOpenChange={(open) => {
-                    if (!open) closeOperationWorkflow();
-                }}
-            >
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <DollarSign className="h-5 w-5 text-emerald-600" />
-                            Confirmar operación
-                        </DialogTitle>
-                        <DialogDescription>
-                            Completa los campos configurados para marcar este lead como {formatBusinessLabel(humanSaleTargetLabel).toLowerCase()}.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="space-y-4 py-4">
-                        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-                            <div className="font-semibold">{operationLead ? getLeadName(operationLead) : ""}</div>
-                            <div className="text-xs text-muted-foreground">
-                                ID {operationLead?.id} - {operationLead ? getLeadPhone(operationLead, getChannelName(operationLead)) : ""} - {operationLead ? getChannelName(operationLead) : ""}
-                            </div>
-                        </div>
-
-                        {operationModalStep === "edit" && (
-                            <div className="max-h-[60vh] overflow-y-auto pr-4">
-                                <div className="space-y-4">
-                                    {configuredSaleFields.map(renderSaleField)}
-                                </div>
-                            </div>
-                        )}
-
-                        {operationModalStep !== "edit" && (
-                            <div className="space-y-4">
-                                <p className="text-sm text-muted-foreground">
-                                    Vas a confirmar la venta de <strong>{operationLead ? getLeadName(operationLead) : ""}</strong> y cambiar el estado a{" "}
-                                    <strong>{formatBusinessLabel(humanSaleTargetLabel)}</strong>.
-                                </p>
-                                <div className="rounded-lg border bg-emerald-50 p-3 text-sm text-emerald-900">
-                                    <p className="font-semibold mb-2">Datos que se guardarán</p>
-                                    <div className="space-y-1">
-                                        {configuredSaleFields.map((field) => (
-                                            <div key={`confirm-sale-${field.key}`}>
-                                                <span className="font-medium">{field.label}:</span>{" "}
-                                                <span>{formatAppointmentFieldValue(field, operationValues[field.key])}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                                {operationModalStep === "saving" && (
-                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                        Guardando cambios...
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    <DialogFooter>
-                        {operationModalStep === "edit" ? (
-                            <>
-                                <Button variant="outline" onClick={() => closeOperationWorkflow()}>Cancelar</Button>
-                                <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={handleOperationFormConfirm}>
-                                    Confirmar
-                                </Button>
-                            </>
-                        ) : (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    onClick={() => setOperationModalStep("edit")}
-                                    disabled={isSavingOperation}
-                                >
-                                    Volver
-                                </Button>
-                                <Button
-                                    className="bg-emerald-600 hover:bg-emerald-700"
-                                    onClick={() => executeOperationConfirm()}
-                                    disabled={isSavingOperation}
-                                >
-                                    {isSavingOperation ? "Guardando..." : "Confirmar venta"}
-                                </Button>
-                            </>
-                        )}
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <ActingForRequiredDialog
+                open={actingForOpen}
+                onCancel={cancelActingFor}
+                onRetry={() => { void retryAfterActingFor(); }}
+            />
 
             <LeadMessageHistoryDialog
                 isOpen={isHistoryOpen}
@@ -907,76 +497,7 @@ const LeadActionQueue = () => {
                 savingHandoff={savingAgentHandoff}
                 onSend={(content) => sendMessage(liveHistoryLead, content)}
                 onToggleAgentHandoff={(enabled) => toggleAgentHandoff(liveHistoryLead, enabled)}
-                onChangeLabel={liveHistoryLead ? () => handleOpenTagChange(liveHistoryLead) : undefined}
             />
-
-            <Dialog open={isTagDialogOpen} onOpenChange={setIsTagDialogOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Cambiar estado</DialogTitle>
-                        <DialogDescription>
-                            Selecciona un estado. Los estados actuales se reemplazarán por el estado elegido.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="py-6 space-y-4">
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium">Nuevo estado</label>
-                            <Select onValueChange={setNewTag} value={newTag}>
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Seleccionar estado..." />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {manualLabels.map((label) => (
-                                        <SelectItem key={`manual-label-${label}`} value={label}>
-                                            {formatBusinessLabel(label)}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </div>
-
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsTagDialogOpen(false)}>Cancelar</Button>
-                        <Button
-                            disabled={!newTag}
-                            onClick={handleConfirmTagChange}
-                            className="bg-amber-600 hover:bg-amber-700"
-                        >
-                            Cambiar estado
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <AlertDialog open={isTagConfirmOpen} onOpenChange={setIsTagConfirmOpen}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle className="flex items-center gap-2">
-                            <AlertTriangle className="h-5 w-5 text-amber-500" />
-                            Confirmar cambio de estado
-                        </AlertDialogTitle>
-                        <AlertDialogDescription className="space-y-4 pt-2">
-                            <p>
-                                Vas a reemplazar todos los estados actuales de <strong>{selectedLead ? getLeadName(selectedLead) : ""}</strong> por{" "}
-                                <Badge variant="secondary">{formatBusinessLabel(newTag)}</Badge>. ¿Estás seguro?
-                            </p>
-                            <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-sm">
-                                <p className="font-bold mb-1">Recuerda</p>
-                                <p>Si cambias a un estado de cita o agendamiento, revisa antes que la información necesaria del cliente quede actualizada.</p>
-                                <p className="mt-2">Después del cambio, este lead puede desaparecer de esta vista si ya no coincide con los estados configurados para la tabla actual.</p>
-                            </div>
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                        <AlertDialogAction onClick={executeTagChange} className="bg-amber-600 hover:bg-amber-700">
-                            Sí, confirmar cambio
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
         </div>
     );
 };

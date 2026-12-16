@@ -94,16 +94,10 @@ test("la función acepta «Entrar como administrador»", () => {
     assert.match(fn, /resolveRequestOrganization\(/);
 });
 
-test("el correo a los administradores dice quién, cuántos leads y lleva a Conversaciones", () => {
-    const { buildAvailabilityRequestEmail, availabilityRequestLink } = jiti("../../supabase/functions/_shared/availability-request-email.ts");
-    const email = buildAvailabilityRequestEmail({
-        businessName: "Test 3", advisorName: "Paolo", note: "Vacaciones <del 5 al 12>", pendingLeads: 7,
-        dashboardUrl: "https://simplialeads.com/",
-    });
-    assert.equal(availabilityRequestLink("https://simplialeads.com/"), "https://simplialeads.com/?tab=chats&view=atender");
-    assert.equal(email.link, "https://simplialeads.com/?tab=chats&view=atender");
-    assert.match(email.subject, /Paolo pidió dejar de recibir leads – Test 3/);
-    assert.match(email.text, /7 leads por atender/);
-    assert.match(email.text, /Revisar/);
-    assert.match(email.html, /Vacaciones &lt;del 5 al 12&gt;/, "el motivo se escapa");
+test("el aviso a los administradores es el módulo Aprobaciones, ya no un correo (2026-12-15)", () => {
+    const code = fn.replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.ok(!/sendSimpliaEmail|notifyManagers|ses-email/.test(code), "request_off ya no envía correo");
+    // La pestaña «Disponibilidad» lista lo mismo que `list_pending`, y el contador lo suma `lead-workflow-api`.
+    assert.match(read("src/features/approvals/ui/AvailabilityApprovalsPanel.tsx"), /usePendingAvailabilityRequests/);
+    assert.match(read("supabase/functions/lead-workflow-api/index.ts"), /byCategory\.disponibilidad \+= count \?\? 0;/);
 });

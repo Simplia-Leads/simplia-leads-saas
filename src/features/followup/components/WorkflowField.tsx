@@ -11,19 +11,61 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
+import { ResponsableSelect, type ResponsableOption } from "@/shared/ui/team/ResponsableSelect";
 import {
     getAppointmentFieldExample,
     getFieldTypeLabel,
     isOptionalWorkflowField,
+    isResponsibleField,
     type AppointmentFormValue,
     type AttributeDefinition,
 } from "../model/leadActionQueueModel";
+import { findResponsibleMember, responsibleNameOf } from "../model/followupActionsModel";
 
 type WorkflowFieldProps = {
     field: AttributeDefinition;
     value: AppointmentFormValue | undefined;
     onValueChange: (key: string, value: AppointmentFormValue) => void;
     fieldIdPrefix: string;
+};
+
+/** Un valor que no coincide con nadie del equipo (texto libre de antes) se muestra tal cual, sin perderlo. */
+const LEGACY_RESPONSIBLE_VALUE = "__texto_anterior__";
+
+/**
+ * «Responsable» como desplegable de personas del equipo («grupo · nombre · correo», administradores primero). El
+ * formulario sigue guardando el NOMBRE: es lo que leen Operación, los reportes y `chatwoot-proxy`.
+ */
+const ResponsibleMemberSelect = ({
+    value,
+    onValueChange,
+}: {
+    value: string;
+    onValueChange: (name: string) => void;
+}) => {
+    const { members, responsableOptions, loading } = useOrganizationMembers();
+    const selected = findResponsibleMember(members, value);
+    const legacy = value.trim() && !selected ? value.trim() : "";
+    const options: ResponsableOption[] = legacy
+        ? [{ value: LEGACY_RESPONSIBLE_VALUE, label: legacy }, ...responsableOptions]
+        : responsableOptions;
+
+    return (
+        <ResponsableSelect
+            options={options}
+            value={selected?.userId ?? (legacy ? LEGACY_RESPONSIBLE_VALUE : null)}
+            onChange={(userId) => {
+                if (userId === LEGACY_RESPONSIBLE_VALUE) return;
+                const member = members.find((item) => item.userId === userId);
+                if (member) onValueChange(responsibleNameOf(member));
+            }}
+            disabled={loading}
+            placeholder="Elige a una persona del equipo"
+            ariaLabel="Responsable"
+            className="w-full"
+        />
+    );
 };
 
 export const WorkflowField = ({
@@ -66,6 +108,18 @@ export const WorkflowField = ({
             )}
         </div>
     );
+
+    if (isResponsibleField(field)) {
+        return (
+            <div className="space-y-2">
+                {commonLabel}
+                <ResponsibleMemberSelect
+                    value={String(value || "")}
+                    onValueChange={(name) => onValueChange(field.key, name)}
+                />
+            </div>
+        );
+    }
 
     if (field.options.length > 0) {
         return (

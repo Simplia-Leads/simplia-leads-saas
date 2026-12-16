@@ -66,7 +66,9 @@ export const DEFAULT_TAG_CONFIG: TagConfig = {
     unqualifiedTags: ["desinteresado"],
     humanFollowupQueueTags: ["seguimiento_humano"],
     humanAppointmentTargetLabel: "cita_agendada_humano",
-    humanSalesQueueTags: ["cita_agendada", "cita_agendada_humano"],
+    // Citas Agendadas (Seguimiento) solo lista lo que agendó el asistente. Una cita que agenda una persona
+    // (`cita_agendada_humano`) vive en el Historial y cuenta en el embudo por `appointmentTags`, no aquí.
+    humanSalesQueueTags: ["cita_agendada"],
     humanSaleTargetLabel: "venta_exitosa",
     // Campos que se piden al marcar a mano una cita o una venta. Son un estándar
     // fijo, igual que el embudo de arriba: desde que "Configurar flujo humano"

@@ -3,16 +3,18 @@
 | Campo | Valor |
 |---|---|
 | Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
-| Versión | 0.6 |
+| Versión | 0.8 |
 | Fecha | 2026-12-15 |
-| Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-13 (§8, «Lo que quedó hecho»); a producción no suben solas. **La fase 4 (datos y API, sin pantallas) está construida en la rama `feat/c1-bandejas-api` y sin aplicar en ninguna base** (§5 «Backend», §7, §8): falta aplicar sus dos migraciones y desplegar `lead-workflow-api`. **La fase 5 (pantallas de Conversaciones) está construida en la rama `feat/c2-pantallas`** (§5 «Pantallas de Conversaciones»; añade la migración `20261216125000_search_human_appointments.sql`, sin aplicar). Seguimiento y el módulo Aprobaciones (fases 6 y 8) siguen por construir. **P-4 ya está implementado** en el dashboard (§9). |
+| Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-13 (§8); a producción no suben solas. **La fase 4 (datos y API) está aplicada y desplegada en pruebas** (2026-12-15). **Las pantallas de Conversaciones (fase 5), Seguimiento (fase 6) y el módulo Aprobaciones (fase 8) están construidas** en las ramas `feat/c2-pantallas`, `feat/c3-pantallas` y `feat/c4-pantallas`, que se integran juntas (la fase 5 trae la migración `20261216125000_search_human_appointments.sql`, sin aplicar). **P-4 ya está implementado** en el dashboard (§9). |
 | Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
 
 ### Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
-| 0.6 | 2026-12-15 | Fase 5 construida: pantallas de Conversaciones (Listado, Leads por atender e Historial), el asesor ve el Listado en solo lectura, `EdgeFunctionError.code`, filtro «Sin etiqueta», banda «Viendo los leads de», consulta de citas de otro asesor (`search_human_appointments`). |
+| 0.8 | 2026-12-15 | Fase 5 construida: pantallas de Conversaciones (Listado, Leads por atender e Historial), el asesor ve el Listado en solo lectura, `EdgeFunctionError.code`, filtro «Sin etiqueta», banda «Viendo los leads de», consulta de citas de otro asesor (`search_human_appointments`). |
+| 0.7 | 2026-12-15 | Fase 8 construida: módulo «Aprobaciones» (`/aprobaciones`, pestañas por categoría, contador, paginación contra el servidor) y las solicitudes de apagarse dejan de mandar correo. §5 describe lo construido; §8 suma `lead-availability-api` a lo que se redespliega. |
+| 0.6 | 2026-12-15 | Fase 6 construida (pantallas de Seguimiento): Cola de Trabajo Diaria y Citas Agendadas llaman a `lead-workflow-api` por `useFollowupLeadActions`; columna «Campaña» y sin «Número»; `humanSalesQueueTags` pasa a `["cita_agendada"]`; ventana «Resultado de la venta»; «Responsable» como desplegable en `WorkflowField`; pregunta de «a nombre de» ante `acting_for_required`. §5 «Seguimiento» describe lo construido. |
 | 0.5 | 2026-12-15 | Fase 4 construida (datos y API, sin pantallas): `lead_history_entries`, `lead_approval_requests`, `leads_to_attend` v4, `lead_history` v2, la migración de datos, la función `lead-workflow-api` con sus 15 acciones, el regreso del lead del Historial en `chatwoot-label-webhook` y el cliente `LeadWorkflowClient`. §5 describe el backend como quedó (y deja por construir solo las pantallas); §7 y §8 listan lo que se aplica y se despliega. |
 | 0.4 | 2026-12-15 | P-4 implementado: `ExecutiveOverview.tsx` ya no tiene el selector «Hitos acumulados / Etapa actual»; «Leads calificados» queda fija en acumulado y «Citas agendadas»/«Cierre de ventas» en etapa vigente (`src/features/dashboard/hooks/useDashboardData.ts`). |
 | 0.3 | 2026-12-13 | Desplegado en pruebas: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot y las 49 conversaciones de varias etiquetas (§8, «Lo que quedó hecho»). Trampa nueva: el generador de campañas buscaba su flujo por nombre y creó un duplicado. |
@@ -140,7 +142,7 @@ Respuesta de una acción de un lead: `{ ok, mode: 'direct', labels, assignedUser
 
 **Pruebas:** `leadWorkflowRules.test.mjs` (tabla de rutas, planes de efecto, revalidación, «a nombre de», parche de la fila), `leadWorkflowSql.test.mjs` (las dos migraciones en PGlite: base vacía, idempotencia, reparto, Historial, v4 y v2, permisos) y `leadWorkflowApiGuards.test.mjs` (CORS, listas de view-as, grants, `on conflict`, el webhook). Las tres se registran al final de `leadHistoryScope.test.mjs`.
 
-### Pantallas de Conversaciones (fase 5, construida)
+### Pantallas de Conversaciones y Seguimiento (fases 5 y 6, construidas)
 
 Código: `src/features/conversations/` (`ConversationsLayer`, `LeadConversationDialog`, `LeadWorkflowActionsPanel`, `LeadActionDialogs`, `AdvisorViewBand`, `OtherAdvisorAppointmentsPanel`), reglas en `src/domain/conversation/leadViewActions.ts` y `leadActionForms.ts` y `src/domain/lead/leadHistoryFilters.ts`. Qué botón sale lo decide `decideLeadWorkflowRoute` (la función del servidor), así que la pantalla nunca ofrece lo que el servidor rechazaría. Las tres vistas son de todos los roles; sin `view`, el administrador abre el Listado y el asesor su bandeja.
 
@@ -172,27 +174,41 @@ Código: `src/features/conversations/` (`ConversationsLayer`, `LeadConversationD
 
 **Se quitó lo reemplazado:** `LeadAttendActionsPanel` («Cita agendada / Venta exitosa / Enviar al historial» como acciones directas), `AdvisorSwitcher` (las pastillas), y las ventanas de cita y venta del Listado (`assign_lead_to_member` y `send_lead_to_history` siguen en SQL, pero la app ya no las llama).
 
-**Seguimiento → Cola de Trabajo Diaria**
-- Entra solo `seguimiento_humano`, sin reparto.
-- **El asesor** pide «Solicitar seguimiento del lead», con aprobación.
-- **El administrador** usa «Enviar a mi bandeja» o «Asignar seguimiento».
+**Seguimiento → Cola de Trabajo Diaria** (construido, fase 6)
+- Entra solo `seguimiento_humano`, sin reparto. Columnas: nombre (con ID y teléfono), canal, **campaña** (`campana` → `utm_campaign` → `origen`, el mismo orden del Listado; «Sin campaña» si no hay), producto, historial de mensajes, URL, acciones, fecha de ingreso y última interacción. «Número» ya no es columna.
+- **El asesor** pide «Solicitar seguimiento del lead» (`request_follow_up`, con aprobación): el botón pasa a «Enviado a aprobación», también al recargar (`usePendingFollowupApprovals` lee sus solicitudes pendientes de la categoría `cola`).
+- **El administrador** usa «Enviar a mi bandeja» (`send_to_my_tray`) o «Asignar seguimiento» (`assign_follow_up`, con `ResponsableSelect`).
 - Cualquiera de las dos termina en Leads por atender con `gestion_humana`.
+- Ya no tiene «Cambiar estado» ni «Cita agendada»: una cita humana se registra con «Resuelto» en Leads por atender.
 
-**Seguimiento → Citas Agendadas**
-- Entra solo `cita_agendada`: `humanSalesQueueTags` pasa a `["cita_agendada"]` en `DEFAULT_TAG_CONFIG`.
-- La ventana ofrece «Venta exitosa» (monto y fecha) y «Venta perdida». El desplegable de responsable solo lo ve el administrador.
-- El asesor lo pide con aprobación. Al aprobarse, el lead pasa a su Historial; con venta exitosa, además, se resuelve la conversación.
+**Seguimiento → Citas Agendadas** (construido, fase 6)
+- Entra solo `cita_agendada`: `humanSalesQueueTags` es `["cita_agendada"]` en `DEFAULT_TAG_CONFIG`. La cita de una persona (`cita_agendada_humano`) vive en el Historial y sigue contando en el embudo por `appointmentTags`.
+- Las columnas son las de la Cola. «Completada» y «No se presentó» siguen como estaban.
+- «Resultado de la venta» abre una ventana con «Venta exitosa» (monto y fecha → `register_sale`) y «Venta perdida» (motivo opcional → `mark_sale_lost`). El desplegable de responsable solo lo ve el administrador; vacío no se manda.
+- El asesor lo pide con aprobación (`sale_won` / `sale_lost`). Al aprobarse, el lead pasa a su Historial; con venta exitosa, además, se resuelve la conversación.
+- **Meta CAPI:** `lead-workflow-api` no avisa a Meta. La venta registrada directo (administrador) sigue mandando su evento `sale` desde la pantalla, igual que antes; **una venta que se aprueba después no lo manda todavía** (pendiente de la fase 8, donde se ejecuta la aprobación).
+
+**Simplia en «Entrar como administrador»:** sobre un lead sin dueño, el servidor responde 409 `acting_for_required`. La pantalla abre `ActingForRequiredDialog` (el mismo `ActingForMemberSelect` de la banda) y repite la acción en cuanto elige miembro. Reconoce el error por `code` o, mientras `invokeAuthenticatedFunction` solo conserve el mensaje, por el texto fijo de `_shared/lead-actor.ts`.
+
+**«Responsable» en los formularios de cita y venta** (`WorkflowField`): es un desplegable de personas del equipo (`ResponsableSelect`, «grupo · nombre · correo», administradores primero) en lugar de texto libre. Se sigue guardando el nombre en `responsable`. El formulario de venta manual (`ManualSaleDialog`) y su carga masiva siguen con texto: son de la fase 7.
+
+Guarda: `tests/features/followupBandejas.test.mjs` (registrada al final de `followupModel.test.mjs`).
 
 **«A nombre de»**
 - Lo que hace un administrador sobre el lead de un asesor **cuenta para ese asesor**: `credited` es el dueño y `actor` es quien pulsó.
 - Simplia ve el selector solo para acciones sin dueño. Sobre un lead con dueño actúa como ese dueño.
 - Se amplía `_shared/lead-actor.ts`.
 
-**Módulo «Aprobaciones»** (barra lateral de los administradores, con contador)
-- Una pestaña por categoría: Listado, Leads por atender, Historial, Cola de Trabajo, Citas Agendadas, Venta manual, Importar leads y Disponibilidad. Las solicitudes de apagarse dejan de enviar correo.
-- Cada solicitud se **revalida** al aprobarla. Si ya no aplica, queda «Ya no aplica», con el motivo.
-- Solo una solicitud pendiente por lead y tipo.
-- Tabla `lead_approval_requests`: es evidencia y nunca se purga por edad.
+**Módulo «Aprobaciones»** (fase 8, construido; `src/features/approvals/`, ruta `/aprobaciones`)
+- **Quién lo ve:** los administradores de leads (Propietario, Administrador y Administrador de proyecto, `isLeadAdminRole`) y Simplia en «Entrar como administrador». Va en la barra lateral **justo después del Dashboard** (`Dashboard, Aprobaciones, Ayuda, Ajustes, Asistente de Ventas, Integraciones, Campañas`), con el contador de pendientes (`approval_counts`: se refresca cada 2 minutos y nunca con la pestaña oculta). El asesor no lo ve: no hay enlace y la ruta (`ProtectedRoute`) lo manda al Dashboard. El Administrador de proyecto lo ve aunque no tenga Integraciones ni Campañas.
+- **Una pestaña por categoría** (`?tab=listado|leads_por_atender|historial|cola|citas_agendadas|venta_manual|importar_leads|disponibilidad`), cada una con su contador y un filtro **Pendientes / Todas** (`?estado=todas`). Cada fila trae el lead (nombre, contacto y «Ver conversación», que abre `/?tab=chats&view=…&conversation=<id>` dentro de la app, nunca Chatwoot), quién pide, qué pide (frase por tipo, `describeApprovalRequest`), la fecha y **Aprobar / Rechazar** con un motivo opcional. Lo ya decidido muestra su estado, quién lo decidió y el motivo; **«Ya no aplica»** sale con el porqué que dio la revalidación del servidor.
+- **Paginación contra el servidor** (`docs/architecture/PAGINACION_DE_LISTAS.md`): `list_approvals` con `limit = 20` y `offset`, y `buildApprovalsPageState` arma el mismo estado que `buildWindowedListState` para `TablePaginationControls`. Cambiar de pestaña o de filtro vuelve a la página 1. Venta manual e Importar leads dicen «Todavía no hay solicitudes de este tipo» hasta que lleguen sus pantallas de origen (fase 7).
+- **«Disponibilidad» no pasa por `decide_approval`** (devolvería «Ya no aplica»): aprobar exige repartir los «Leads por atender» del asesor, así que la pestaña lista `lead-availability-api` → `list_pending` y abre `RedistributeLeadsDialog` (aprobar, repartir o rechazar), igual que el aviso de Conversaciones. No se pagina (una solicitud abierta por asesor) y no tiene vista «Todas»: lo ya resuelto queda en Ajustes → Actividad.
+- **Sin correo.** Las solicitudes de apagarse **dejan de enviar el correo `TEAM-AVAILABILITY-REQUEST`**: se borraron `notifyManagers` de `lead-availability-api` y la plantilla `_shared/availability-request-email.ts`. El aviso es la pestaña y el contador. (La plantilla nunca llegó al catálogo `docs/email/email-catalog.json`, así que no hay ficha que retirar.)
+- **Simplia en view-as:** la banda de «Entrar como administrador» (`ActingForMemberSelect`) ya cubre esta pantalla, y `lead-workflow-api` está en `ADMIN_VIEW_EDGE_FUNCTIONS` y en `ACTING_FOR_EDGE_FUNCTIONS`. **`decide_approval` no necesita `x-acting-for-user`**: quien decide queda registrado como `actor` (Simplia) y lo que se aprueba cuenta para quien lo pidió. La página lo explica con una nota para Simplia; la banda solo hace falta para las acciones directas sobre un lead (fases 5 y 6).
+- Cada solicitud se **revalida** al aprobarla (`decide_approval`, §5 «Backend»). Solo una solicitud pendiente por lead y tipo. Tabla `lead_approval_requests`: evidencia, nunca se purga por edad.
+- **Pendiente de la fase 5 (Conversaciones):** el aviso `AvailabilityRequestsBanner.tsx` de Conversaciones sigue listando las solicitudes con su botón «Revisar». Debe quedar como un aviso que **lleva a `/aprobaciones?tab=disponibilidad`** (o retirarse), para que haya un solo sitio donde aprobar. Hoy ambos funcionan y usan el mismo reparto, así que no hay conflicto mientras tanto.
+- Guarda: `tests/features/approvalsModule.test.mjs` (registrada al final de `actingForHeaderScope.test.mjs`).
 
 ## 6. Cuando el lead vuelve a escribir
 
@@ -233,7 +249,7 @@ El orden:
 
 1. `npm run check`.
 2. Migraciones: `npx supabase db push --remote --yes` contra el proyecto de pruebas. **La fase 1 no trae ninguna**: su única migración (`20261208100000`, los ids negativos) ya está viva en los dos entornos. **La fase 4 trae dos** (y la fase 5 una tercera, `20261216125000_search_human_appointments.sql`, después de ellas), en este orden: `20261216100000_lead_history_and_approvals.sql` (tablas y funciones) y `20261216110000_lead_history_data_migration.sql` (datos). Después de aplicarlas: `node scripts/gen-database-types.mjs` (sin él, `lead-workflow-executor.ts` sigue usando el acceso sin tipos `LeadWorkflowDb`; al regenerar, se puede tipar) y las tandas de `sync_history_mirror`.
-3. Funciones: **las 4 de la fase 1**, que son exactamente las que importan los archivos de `_shared` que cambian (`bot-labels`, `chatwoot-provisioning`, `handoff-email`, `label-policy`, `lead-assignment`): `qualification-runtime-api`, `qualification-handoff-dispatcher`, `chatwoot-label-webhook` y `organization-integrations-api`. Con la fase 4 se suma `lead-workflow-api` (con su `verify_jwt` por defecto: no es de un cron) y se **vuelve a desplegar `chatwoot-label-webhook`**, que ahora importa `_shared/lead-workflow-executor.ts` para regresar al lead del Historial. El comando es `node scripts/pruebas/preparar-proyecto.mjs --env=pruebas --pasos=funciones --funciones=<nombres> --apply`, que usa el `verify_jwt` vivo de producción y, para las de los cron, ninguno.
+3. Funciones: **las 4 de la fase 1**, que son exactamente las que importan los archivos de `_shared` que cambian (`bot-labels`, `chatwoot-provisioning`, `handoff-email`, `label-policy`, `lead-assignment`): `qualification-runtime-api`, `qualification-handoff-dispatcher`, `chatwoot-label-webhook` y `organization-integrations-api`. **Con la fase 8, `lead-availability-api` se vuelve a desplegar** (ya no manda correo y ya no importa `ses-email`/`environment`). Con la fase 4 se suma `lead-workflow-api` (con su `verify_jwt` por defecto: no es de un cron) y se **vuelve a desplegar `chatwoot-label-webhook`**, que ahora importa `_shared/lead-workflow-executor.ts` para regresar al lead del Historial. El comando es `node scripts/pruebas/preparar-proyecto.mjs --env=pruebas --pasos=funciones --funciones=<nombres> --apply`, que usa el `verify_jwt` vivo de producción y, para las de los cron, ninguno.
 4. n8n: `node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_one_label_2026-12-08.mjs --env=pruebas` (solo compara) y después `--apply`; luego `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --check --env=pruebas`.
 5. Flujo de campañas: su generador con `--env=pruebas --apply`. **Busca el flujo por id y nunca crea uno** (ver la trampa de abajo).
 
