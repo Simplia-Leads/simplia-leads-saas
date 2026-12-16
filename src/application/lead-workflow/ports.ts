@@ -1,0 +1,117 @@
+import type {
+    ApprovalCategory,
+    ApprovalStatus,
+    LeadWorkflowAction,
+    ResolveLabel,
+} from "@/domain/lead/leadWorkflowRules";
+
+/**
+ * Puerto de las acciones de bandejas y aprobaciones (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5).
+ * Lo implementa `src/infrastructure/supabase/LeadWorkflowClient.ts` sobre la Edge Function `lead-workflow-api`.
+ * Las pantallas llaman a un hook que usa este puerto; nunca a Supabase.
+ */
+
+/** Lo que cada acción de un lead puede llevar. Lo que sobra para una acción, el servidor lo ignora. */
+export interface LeadActionInput {
+    conversationId: string;
+    /** `send_to_advisor`, `assign_from_listado` y `assign_follow_up`: a quién se le manda. */
+    targetUserId?: string;
+    /** `resolve`: la etiqueta con la que sale del trabajo en curso. */
+    label?: ResolveLabel;
+    /** `YYYY-MM-DD`. Obligatoria al resolver con cita y al registrar una venta. */
+    eventDate?: string;
+    /** `HH:MM`. Obligatoria al resolver con cita. */
+    eventTime?: string;
+    /** Quien se lleva el crédito de la cita o la venta; vacío = quien lo registra. */
+    responsibleUserId?: string;
+    /** `register_sale`: el monto de la operación. */
+    amount?: number;
+    /** Un motivo o comentario, de hasta unos cientos de caracteres. */
+    note?: string;
+}
+
+export type LeadActionResult =
+    | {
+        mode: "direct";
+        labels: string[];
+        assignedUserId: string | null;
+        historyEntryId: string | null;
+        conversationResolved: boolean;
+        conversationReopened: boolean;
+    }
+    | {
+        mode: "approval";
+        requestId: string | null;
+        type: string;
+        /** `true` si ya había una solicitud abierta del mismo tipo para ese lead: no se duplica. */
+        alreadyPending: boolean;
+    };
+
+export interface ApprovalListQuery {
+    /** `pending` por defecto; `all` trae todos los estados. */
+    status?: ApprovalStatus | "all";
+    category?: ApprovalCategory;
+    limit?: number;
+    offset?: number;
+}
+
+export interface ApprovalItem {
+    id: string;
+    type: string;
+    typeLabel: string;
+    category: ApprovalCategory | null;
+    categoryLabel: string | null;
+    status: ApprovalStatus;
+    conversationId: string | null;
+    leadName: string | null;
+    leadContact: string | null;
+    requesterUserId: string | null;
+    requesterName: string | null;
+    detail: {
+        targetUserId: string | null;
+        targetName: string | null;
+        amount: number | null;
+        eventDate: string | null;
+        note: string | null;
+    };
+    decidedByName: string | null;
+    decidedAt: string | null;
+    decisionReason: string | null;
+    createdAt: string;
+}
+
+export interface ApprovalListResult {
+    items: ApprovalItem[];
+    total: number;
+    limit: number;
+    offset: number;
+}
+
+export interface ApprovalCounts {
+    /** `all` para un administrador; `mine` para un asesor (solo lo que pidió él). */
+    scope: "all" | "mine";
+    total: number;
+    byCategory: Record<ApprovalCategory, number>;
+}
+
+export type ApprovalDecision = "approve" | "reject";
+
+export type ApprovalDecisionResult =
+    | { status: "approved"; labels: string[]; assignedUserId: string | null }
+    | { status: "rejected" }
+    /** La solicitud ya no aplica (el lead cambió): queda cerrada y se dice por qué. */
+    | { status: "obsolete"; reason: string };
+
+export interface HistoryMirrorResult {
+    synced: number;
+    failed: number;
+    remaining: number;
+}
+
+export interface LeadWorkflowPort {
+    performLeadAction(action: LeadWorkflowAction, input: LeadActionInput): Promise<LeadActionResult>;
+    listApprovals(query?: ApprovalListQuery): Promise<ApprovalListResult>;
+    getApprovalCounts(): Promise<ApprovalCounts>;
+    decideApproval(requestId: string, decision: ApprovalDecision, reason?: string): Promise<ApprovalDecisionResult>;
+    syncHistoryMirror(limit?: number): Promise<HistoryMirrorResult>;
+}

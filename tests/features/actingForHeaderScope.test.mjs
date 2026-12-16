@@ -44,7 +44,7 @@ test("cada función que recibe el encabezado lo admite en su CORS", () => {
             allowHeaders.includes(ACTING_FOR_HEADER) || allowHeaders.includes("${ACTING_FOR_HEADER}"),
             `${fn}: falta ${ACTING_FOR_HEADER} en Access-Control-Allow-Headers`,
         );
-        assert.match(source, /decideLeadActor\(/, `${fn}: recibe el encabezado pero no decide el actor`);
+        assert.match(source, /decideLeadActor(ForLead)?\(/, `${fn}: recibe el encabezado pero no decide el actor`);
     }
 });
 

@@ -73,3 +73,40 @@ export const decideLeadActor = (input: LeadActorInput): LeadActorDecision => {
 
     return { ok: true, actorUserId: input.realUserId, creditedUserId: input.realUserId, onBehalfOfUserId: null };
 };
+
+export interface LeadOwnerActorInput extends LeadActorInput {
+    /** Administrador de leads (dueño, administrador del negocio o del asistente) o Simplia. */
+    callerIsLeadAdmin: boolean;
+    /** El asesor dueño del lead (asignación abierta o entrada de Historial), o null si nadie lo tiene. */
+    leadOwnerUserId: string | null;
+    /** ¿El dueño sigue siendo miembro activo del negocio? Lo resuelve quien llama. */
+    leadOwnerIsActiveMember: boolean;
+}
+
+/**
+ * Quién cuenta cuando se actúa sobre un lead que YA tiene dueño (bandejas y aprobaciones, 2026-12-15).
+ *
+ * - Lo que hace un administrador sobre el lead de un asesor **cuenta para ese asesor**: `creditedUserId` es el
+ *   dueño y `actorUserId` quien pulsó. Si son distintos se guarda también «a nombre de» (`onBehalfOfUserId`), igual
+ *   que cuando Simplia registra por un miembro.
+ * - Simplia en view-as no elige miembro cuando el lead tiene dueño: **actúa como ese dueño**, y el encabezado, si
+ *   viniera, no cambia nada (pero un encabezado de quien no es Simplia sigue siendo un 403).
+ * - Un asesor solo actúa sobre lo suyo, y cuenta para sí mismo.
+ * - Sin dueño, o con un dueño que ya no está activo, rige la regla de siempre (`decideLeadActor`): Simplia tiene
+ *   que elegir miembro.
+ */
+export const decideLeadActorForLead = (input: LeadOwnerActorInput): LeadActorDecision => {
+    if (parseActingForHeader(input.actingForHeader) && !input.isPlatformAdmin) {
+        return { ok: false, status: 403, error: "Solo Simplia puede registrar cambios a nombre de otra persona." };
+    }
+    const owner = input.leadOwnerUserId;
+    if (owner && input.leadOwnerIsActiveMember && input.callerIsLeadAdmin) {
+        return {
+            ok: true,
+            actorUserId: input.realUserId,
+            creditedUserId: owner,
+            onBehalfOfUserId: owner === input.realUserId ? null : owner,
+        };
+    }
+    return decideLeadActor(input);
+};

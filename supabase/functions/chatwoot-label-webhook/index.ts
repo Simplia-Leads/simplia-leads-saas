@@ -17,6 +17,7 @@ import {
     sendWebsiteWhatsAppInvite,
 } from "../_shared/channel-bot.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { returnHistoryLeadOnCustomerMessage } from "../_shared/lead-workflow-executor.ts";
 import { applyCampaignFromAdReferral } from "../_shared/campaign-from-ad.ts";
 import { readSharedMetaCredential } from "../_shared/meta-credential.ts";
 
@@ -612,6 +613,23 @@ serve(async (req) => {
                         access: noticeAccess,
                     });
                 }
+            }
+
+            // Un lead del Historial que vuelve a escribir (docs/operacion/BANDEJAS_Y_APROBACIONES.md §6): si salió
+            // con una etiqueta que no resolvió la conversación, regresa a «Leads por atender» de su asesor con
+            // `gestion_humana`. Mejor esfuerzo: nunca hace reintentar el webhook de sincronización.
+            try {
+                const returningConversationId = optionalNumber(body.conversation?.id ?? body.conversation_id);
+                if (returningConversationId) {
+                    await returnHistoryLeadOnCustomerMessage(
+                        supabase,
+                        () => resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId),
+                        organizationId,
+                        String(returningConversationId),
+                    );
+                }
+            } catch (returnError) {
+                console.error("No se pudo regresar el lead del Historial (no bloqueante):", returnError);
             }
 
             // Invitación a WhatsApp del canal «Sitio web» (2026-12-15): en el PRIMER mensaje de una conversación

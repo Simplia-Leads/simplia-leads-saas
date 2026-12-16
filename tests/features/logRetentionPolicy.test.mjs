@@ -44,6 +44,10 @@ const NEVER_PURGED_BY_AGE = [
     // Historial de leads (2026-12-01): cómo salió cada lead de «Leads por atender» y quién lo gestionó. Es lo único
     // que alimenta esa vista; purgarla vaciaría el historial de cada asesor sin que nadie lo notara.
     "public.lead_attend_outcomes",
+    // Bandejas y aprobaciones (2026-12-15): `lead_history_entries` es el Historial de leads (quién lo cerró, con qué
+    // etiqueta, monto y fecha) y `lead_approval_requests` la evidencia de lo que un administrador aprobó o rechazó.
+    "public.lead_history_entries",
+    "public.lead_approval_requests",
     // Solicitudes para dejar de recibir leads (2026-12-01): la pendiente es estado vivo (bloquea otra) y la resuelta
     // es la evidencia de a quién pasaron los leads de un asesor.
     "public.lead_availability_requests",
