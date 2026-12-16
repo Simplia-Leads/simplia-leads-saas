@@ -1,0 +1,307 @@
+/**
+ * Ejecuta el plan de una acción sobre un lead (`planLeadEffect`): escribe en Chatwoot, en el Historial y en la
+ * asignación. La comparten `lead-workflow-api` (directo y al aprobar una solicitud) y `chatwoot-label-webhook`
+ * (un lead del Historial que vuelve a escribir).
+ *
+ * Orden: primero Chatwoot (la etiqueta manda en qué bandeja vive el lead) y después la base. Si la base falla tras
+ * escribir en Chatwoot, la acción devuelve error y se puede repetir: todos los pasos son idempotentes.
+ *
+ * Las tablas y las funciones nuevas (`lead_history_entries`, `lead_workflow_*`) todavía no están en
+ * `database.types.ts`: el archivo se regenera con `node scripts/gen-database-types.mjs` DESPUÉS de aplicar la
+ * migración 20261216100000, nunca a mano. Mientras tanto se llaman por `LeadWorkflowDb`, un acceso sin tipos
+ * deliberado y de un solo archivo. Al regenerar, este tipo se puede reemplazar por el cliente tipado.
+ */
+import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "./database.types.ts";
+import type { ChatwootConversationAccess } from "./bot-labels.ts";
+import {
+    buildSnapshotUpdate,
+    readLiveConversation,
+    setConversationStatus,
+    writeContactAttributes,
+    writeConversationAttributes,
+    writeExplicitLabel,
+    type LiveConversation,
+} from "./lead-workflow-chatwoot.ts";
+import {
+    withExplicitLabel,
+    type LeadEffectPlan,
+    type LeadWorkflowSnapshot,
+    planLeadEffect,
+    newMessageBehavior,
+} from "./lead-workflow-rules.ts";
+
+type SupabaseClient = ReturnType<typeof createClient<Database>>;
+type UnknownRecord = Record<string, unknown>;
+
+// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type LeadWorkflowDb = any;
+
+export const leadWorkflowDb = (supabase: SupabaseClient): LeadWorkflowDb => supabase as unknown as LeadWorkflowDb;
+
+const cleanText = (value: unknown): string => String(value ?? "").trim();
+
+export interface LeadActorIds {
+    /** Quién pulsó. Nulo cuando lo hace el sistema (un lead del Historial que vuelve a escribir). */
+    actorUserId: string | null;
+    creditedUserId: string | null;
+    onBehalfOfUserId: string | null;
+}
+
+export interface LeadStateRead {
+    snapshot: LeadWorkflowSnapshot;
+    live: LiveConversation;
+    /** La entrada abierta del Historial, si la hay. */
+    historyEntry: { id: string; ownerUserId: string | null; exitLabel: string } | null;
+    /** El asesor de la asignación abierta, si la hay. */
+    assignmentOwnerUserId: string | null;
+}
+
+/** Lee dónde está un lead: Chatwoot en vivo (etiquetas, `en_historial`, estado) y la base (dueño, Historial). */
+export const readLeadState = async (
+    supabase: SupabaseClient,
+    access: ChatwootConversationAccess,
+    organizationId: string,
+    conversationId: string,
+): Promise<LeadStateRead | null> => {
+    const db = leadWorkflowDb(supabase);
+    const live = await readLiveConversation(access, conversationId);
+    if (!live) return null;
+    const [{ data: assignment }, { data: entry }] = await Promise.all([
+        supabase.from("lead_assignments")
+            .select("assigned_user_id")
+            .eq("organization_id", organizationId)
+            .eq("conversation_id", conversationId)
+            .eq("status", "open")
+            .maybeSingle(),
+        db.from("lead_history_entries")
+            .select("id, owner_user_id, exit_label")
+            .eq("organization_id", organizationId)
+            .eq("conversation_id", conversationId)
+            .is("returned_at", null)
+            .maybeSingle(),
+    ]);
+    const historyEntry = entry
+        ? { id: String(entry.id), ownerUserId: (entry.owner_user_id as string | null) ?? null, exitLabel: String(entry.exit_label) }
+        : null;
+    const assignmentOwner = (assignment?.assigned_user_id as string | null | undefined) ?? null;
+    return {
+        live,
+        historyEntry,
+        assignmentOwnerUserId: assignmentOwner,
+        snapshot: {
+            labels: live.labels,
+            enHistorial: live.enHistorial || Boolean(historyEntry),
+            ownerUserId: historyEntry ? historyEntry.ownerUserId : assignmentOwner,
+            historyOpen: Boolean(historyEntry),
+            historyExitLabel: historyEntry?.exitLabel ?? null,
+        },
+    };
+};
+
+/** Miembro activo del negocio (para un destino de envío o un dueño). */
+export const isActiveMember = async (supabase: SupabaseClient, organizationId: string, userId: string | null): Promise<boolean> => {
+    if (!userId) return false;
+    const { data } = await supabase
+        .from("organization_members")
+        .select("user_id")
+        .eq("organization_id", organizationId)
+        .eq("user_id", userId)
+        .eq("status", "active")
+        .maybeSingle();
+    return Boolean(data);
+};
+
+export const memberDisplayName = async (supabase: SupabaseClient, userId: string | null): Promise<string | null> => {
+    if (!userId) return null;
+    const { data } = await supabase.from("user_profiles").select("display_name, email").eq("id", userId).maybeSingle();
+    return cleanText(data?.display_name) || cleanText(data?.email).split("@")[0] || null;
+};
+
+export interface ExecuteResult {
+    labels: string[];
+    assignedUserId: string | null;
+    historyEntryId: string | null;
+    chatwootResolved: boolean;
+    chatwootReopened: boolean;
+}
+
+export interface ExecuteInput {
+    supabase: SupabaseClient;
+    access: ChatwootConversationAccess;
+    organizationId: string;
+    conversationId: string;
+    state: LeadStateRead;
+    plan: LeadEffectPlan;
+    actor: LeadActorIds;
+    /** El destino de un envío o de un regreso con asesor ya decidido. */
+    productHint?: string | null;
+}
+
+/** Aplica el plan. Ver el orden y la idempotencia en la cabecera del archivo. */
+export const executeLeadPlan = async (input: ExecuteInput): Promise<ExecuteResult> => {
+    const { supabase, access, organizationId, conversationId, state, plan, actor } = input;
+    const db = leadWorkflowDb(supabase);
+    const { live } = state;
+
+    // 1. Chatwoot ------------------------------------------------------------------------------------------
+    const target = withExplicitLabel(live.labels, plan.label);
+    const labelChanged = target.length !== live.labels.length || target.some((label, index) => label !== live.labels[index]);
+    const labels = labelChanged ? await writeExplicitLabel(access, conversationId, live.labels, plan.label) : [...live.labels];
+
+    const conversationPatch: UnknownRecord = { ...plan.attributes };
+    if (plan.enHistorial !== live.enHistorial || Object.keys(plan.attributes).length) conversationPatch.en_historial = plan.enHistorial;
+    // `en_historial` solo se escribe si cambia; los datos de la cita o la venta, siempre que vengan.
+    if (Object.keys(conversationPatch).length) await writeConversationAttributes(access, conversationId, conversationPatch);
+
+    const contactPatch: UnknownRecord = { ...plan.attributes };
+    if (plan.agenteOff && live.contactAttributes.agente === true) contactPatch.agente = false;
+    if (live.contactId && Object.keys(contactPatch).length) {
+        await writeContactAttributes(access, live.contactId, live.contactAttributes, contactPatch);
+    }
+
+    let chatwootResolved = false;
+    let chatwootReopened = false;
+    if (plan.conversation === "resolve" && live.status !== "resolved") {
+        await setConversationStatus(access, conversationId, "resolved");
+        chatwootResolved = true;
+    } else if (plan.conversation === "reopen" && live.status === "resolved") {
+        await setConversationStatus(access, conversationId, "open");
+        chatwootReopened = true;
+    }
+
+    // 2. La base -------------------------------------------------------------------------------------------
+    if (plan.releaseHandoff) {
+        const { error } = await db.rpc("lead_workflow_release_handoff", {
+            p_organization_id: organizationId,
+            p_conversation_id: conversationId,
+        });
+        if (error) throw new Error(error.message);
+    }
+
+    let historyEntryId: string | null = null;
+    if (plan.history.kind === "return") {
+        const { error } = await db.rpc("lead_workflow_return_history", {
+            p_organization_id: organizationId,
+            p_conversation_id: conversationId,
+            p_returned_by: actor.actorUserId,
+        });
+        if (error) throw new Error(error.message);
+    } else if (plan.history.kind === "open") {
+        const history = plan.history;
+        const { data, error } = await db.rpc("lead_workflow_open_history", {
+            p_organization_id: organizationId,
+            p_conversation_id: conversationId,
+            p_exit_label: history.exitLabel,
+            p_origin: history.origin,
+            p_owner_user_id: history.ownerUserId,
+            p_actor_user_id: actor.actorUserId,
+            p_on_behalf_of_user_id: actor.onBehalfOfUserId,
+            p_amount: history.amount,
+            p_event_date: history.eventDate,
+            p_event_time: history.eventTime,
+            p_contact_id: live.contactId,
+            p_mirror_synced: true,
+        });
+        if (error) throw new Error(error.message);
+        historyEntryId = data ? String(data) : null;
+    }
+
+    let assignedUserId: string | null = null;
+    if (plan.assignment.kind === "assign") {
+        const { error } = await db.rpc("lead_workflow_assign", {
+            p_organization_id: organizationId,
+            p_conversation_id: conversationId,
+            p_user_id: plan.assignment.userId,
+            p_assigned_by: plan.assignment.assignedBy,
+        });
+        if (error) throw new Error(error.message);
+        assignedUserId = plan.assignment.userId;
+    } else if (plan.assignment.kind === "assign_auto") {
+        const { data, error } = await db.rpc("lead_workflow_assign_auto", {
+            p_organization_id: organizationId,
+            p_conversation_id: conversationId,
+            p_product_value: input.productHint ?? null,
+        });
+        if (error) throw new Error(error.message);
+        assignedUserId = data ? String(data) : null;
+    } else if (plan.assignment.kind === "close" && plan.history.kind !== "open") {
+        // Con una entrada de Historial la función ya cerró la asignación.
+        const { error } = await supabase.rpc("close_lead_assignment", {
+            p_organization_id: organizationId,
+            p_conversation_id: conversationId,
+        });
+        if (error) throw new Error(error.message);
+    }
+
+    // 3. La fila que lee el dashboard, para que la bandeja cambie al instante (el webhook la confirma después).
+    await patchSnapshotRow(db, organizationId, conversationId, { labels, conversation: conversationPatch, contact: contactPatch });
+
+    return { labels, assignedUserId, historyEntryId, chatwootResolved, chatwootReopened };
+};
+
+/** Mejor esfuerzo: si falla, el webhook de Chatwoot deja la fila al día en segundos. */
+const patchSnapshotRow = async (
+    db: LeadWorkflowDb,
+    organizationId: string,
+    conversationId: string,
+    patch: { labels: string[]; conversation: UnknownRecord; contact: UnknownRecord },
+) => {
+    try {
+        if (!/^\d+$/.test(conversationId)) return;
+        const table = db.schema("cw").from("conversations_current_v2");
+        const { data: row } = await table
+            .select("labels, custom_attributes, contact_custom_attributes, conversation_custom_attributes, meta")
+            .eq("organization_id", organizationId)
+            .eq("chatwoot_conversation_id", Number(conversationId))
+            .maybeSingle();
+        if (!row) return;
+        await db.schema("cw").from("conversations_current_v2")
+            .update(buildSnapshotUpdate(row, patch))
+            .eq("organization_id", organizationId)
+            .eq("chatwoot_conversation_id", Number(conversationId));
+    } catch (error) {
+        console.error("No se pudo parchar la fila de la conversación (no bloqueante):", error instanceof Error ? error.message : String(error));
+    }
+};
+
+/**
+ * Un lead del Historial vuelve a escribir. Si salió con una etiqueta que NO resuelve la conversación
+ * (`solicita_informacion`, `interesado`, `desinteresado`), regresa a «Leads por atender» del mismo asesor con
+ * `gestion_humana`. Con `cita_agendada_humano`, `venta_exitosa` o `venta_perdida` la conversación está resuelta:
+ * Chatwoot abre otra (el «lead extra») y esta no se toca.
+ *
+ * Mejor esfuerzo y barato: una consulta por mensaje entrante, sobre el índice parcial de entradas abiertas; el
+ * acceso a Chatwoot solo se resuelve si de verdad hay algo que devolver (`getAccess`). Devuelve `true` si regresó.
+ */
+export const returnHistoryLeadOnCustomerMessage = async (
+    supabase: SupabaseClient,
+    getAccess: () => Promise<ChatwootConversationAccess | null>,
+    organizationId: string,
+    conversationId: string,
+): Promise<boolean> => {
+    const db = leadWorkflowDb(supabase);
+    const { data: entry } = await db.from("lead_history_entries")
+        .select("id, owner_user_id, exit_label")
+        .eq("organization_id", organizationId)
+        .eq("conversation_id", conversationId)
+        .is("returned_at", null)
+        .maybeSingle();
+    if (!entry || newMessageBehavior(entry.exit_label) !== "return_to_attend") return false;
+
+    const access = await getAccess();
+    if (!access) return false;
+    const state = await readLeadState(supabase, access, organizationId, conversationId);
+    if (!state) return false;
+    const ownerActive = await isActiveMember(supabase, organizationId, (entry.owner_user_id as string | null) ?? null);
+    const plan = planLeadEffect("return_to_attend", {
+        creditedUserId: (entry.owner_user_id as string | null) ?? "",
+        fromHistory: true,
+        historyOwnerUserId: ownerActive ? (entry.owner_user_id as string) : null,
+    });
+    // El sistema actúa por el dueño del lead: no hay una persona que haya pulsado nada.
+    const actor: LeadActorIds = { actorUserId: null, creditedUserId: (entry.owner_user_id as string | null) ?? null, onBehalfOfUserId: null };
+    await executeLeadPlan({ supabase, access, organizationId, conversationId, state, plan, actor });
+    return true;
+};
