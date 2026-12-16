@@ -685,9 +685,14 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 if (error) throw error;
                 committedNow = committed?.status === "ok";
             }
+            // El aviso de protección de datos viaja con la derivación (2026-12-15): quien dio todos sus datos en un solo
+            // mensaje no pasó por ninguna pregunta que lo llevara. Una vez por lead: un reintento no lo repite, y si ya
+            // salió con un dato anterior tampoco (n8n lo pega con `lopdPending`, `QUALIFICATION_DIRECT_REPLY`).
+            const lopdPending = committedNow && Boolean(turnMessageId) && await claimLopdWithFirstData(request, turnMessageId as string);
             return {
                 stage, handoffTeamId, requestId: request.id, promptVersionId: request.prompt_version_id,
                 action: "handoff", status: "handoff", duplicate: !committedNow, notifyHuman: committedNow,
+                lopdPending: lopdPending ? true : undefined,
                 // «Sin respuesta clara» que pide datos conserva su motivo (no_match); una opción, configured_option.
                 handoffReason: request.state?.handoffReason === "no_match" ? "no_match" : "configured_option", handoffAfterData: true, noted: false,
                 question: null, selectedOptionKeys: [], captures: state.captures || {},

@@ -10,11 +10,16 @@ import { drainBotEventDeliveries } from "../_shared/bot-event-delivery.ts";
 import {
     contactHasHumanAgent,
     incomingMessageInboxId,
+    isWebWidgetEvent,
     loadChannelNoticeSettings,
+    loadWebsiteWhatsAppInvite,
     sendBotOffNotice,
+    sendWebsiteWhatsAppInvite,
 } from "../_shared/channel-bot.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 import { returnHistoryLeadOnCustomerMessage } from "../_shared/lead-workflow-executor.ts";
+import { applyCampaignFromAdReferral } from "../_shared/campaign-from-ad.ts";
+import { readSharedMetaCredential } from "../_shared/meta-credential.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -627,6 +632,27 @@ serve(async (req) => {
                 console.error("No se pudo regresar el lead del Historial (no bloqueante):", returnError);
             }
 
+            // Invitación a WhatsApp del canal «Sitio web» (2026-12-15): en el PRIMER mensaje de una conversación
+            // nueva el visitante recibe el mensaje del negocio con su enlace de WhatsApp, antes de la respuesta del
+            // asistente, una sola vez (`claim_website_whatsapp_invite`). Solo con el asistente encendido en el canal
+            // y sin «agente» en el contacto (una persona ya lo atiende). No usa el modelo y nunca lanza.
+            if (!channelBotOff && !contactHasHumanAgent(body) && isWebWidgetEvent(body)) {
+                const websiteInvite = await loadWebsiteWhatsAppInvite(supabase, organizationId, chatwootAccountId, incomingInboxId);
+                if (websiteInvite?.enabled) {
+                    const inviteAccess = await resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId)
+                        .catch(() => null);
+                    await sendWebsiteWhatsAppInvite(supabase, {
+                        organizationId,
+                        chatwootAccountId,
+                        conversationId: optionalNumber(body.conversation?.id ?? body.conversation_id),
+                        inboxId: incomingInboxId,
+                        messageId: optionalNumber(body.id ?? body.message?.id),
+                        invite: websiteInvite,
+                        access: inviteAccess,
+                    });
+                }
+            }
+
             if (!channelBotOff && (deliveryMapping as { bot_delivery_mode?: string } | null)?.bot_delivery_mode === "durable") {
                 const { data: n8nMapping, error: n8nMappingError } = await supabase
                     .from("integration_project_ids")
@@ -1008,6 +1034,29 @@ serve(async (req) => {
             };
         } catch (discoveryError) {
             console.warn("Dashboard discovery refresh failed after webhook:", discoveryError);
+        }
+
+        // `campana` se llena sola cuando el lead entra por un anuncio (2026-12-15): lee el `referral` del
+        // mensaje y, si el contacto no tiene campaña, escribe la que devuelve Graph (o el título del anuncio).
+        // Va al final y fuera del camino de la respuesta: nunca retrasa la sincronización ni la hace fallar.
+        if (isIncomingMessage) {
+            const campaignTask = applyCampaignFromAdReferral({
+                body,
+                getChatwootAccess: () => resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId),
+                getMetaCredential: async () => {
+                    const credential = await readSharedMetaCredential(supabase, organizationId);
+                    return credential.accessToken
+                        ? { accessToken: credential.accessToken, graphVersion: credential.graphVersion }
+                        : null;
+                },
+            }).then((result) => {
+                if (result.outcome === "written" || result.outcome === "failed") {
+                    console.log("[campana-anuncio] resultado", result);
+                }
+            }).catch(() => undefined);
+            const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil?: (task: Promise<unknown>) => void } }).EdgeRuntime;
+            if (typeof edgeRuntime?.waitUntil === "function") edgeRuntime.waitUntil(campaignTask);
+            else await campaignTask;
         }
 
         return new Response(JSON.stringify({
