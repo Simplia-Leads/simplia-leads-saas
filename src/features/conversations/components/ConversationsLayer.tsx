@@ -637,7 +637,7 @@ const ConversationsLayer = () => {
     return (
         <div className="space-y-6">
             {/* Asesores que pidieron dejar de recibir leads: solo lo ve quien administra el negocio (2026-12-01). */}
-            <AvailabilityRequestsBanner enabled={seesEverything} onChanged={refreshLeadViews} />
+            <AvailabilityRequestsBanner enabled={seesEverything} />
             <Card className="border-border bg-card">
                 <CardHeader className="pb-4 border-b space-y-4">
                     {/* Las tres vistas son de todos; lo que cada una ofrece cambia por rol. «Leads por atender» es a donde
