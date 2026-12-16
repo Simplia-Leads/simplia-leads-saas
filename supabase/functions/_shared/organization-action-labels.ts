@@ -82,6 +82,7 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     lead_approval_decided: "Aprobó una solicitud de un asesor (o quedó «Ya no aplica»)",
     lead_approval_rejected: "No aprobó una solicitud de un asesor",
     lead_sync_history_mirror: "Reflejó el Historial en Chatwoot",
+    lead_enroll_followup: "Inscribió un lead del Historial en el seguimiento automático",
     // Reparto por asesor (2026-11-30).
     set_member_products: "Cambió los productos de un asesor",
     set_member_lead_settings: "Cambió cómo recibe leads un asesor",

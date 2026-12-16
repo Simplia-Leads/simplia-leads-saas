@@ -130,6 +130,25 @@ reclamo no la toma: los recordatorios hablan con la voz del asistente. Lo decide
 `cw.conversations_current_v2`, con el casteo `chatwoot_conversation_id::text`, nunca al revés (§8.ter).
 Detalle del interruptor: `docs/integraciones/CANALES_DE_CHATWOOT.md` §5.3.
 
+### Inscribir a un lead del Historial (fase 9, 2026-12-17)
+
+Una persona puede inscribir en el seguimiento automático a un lead que cerró como «solicita información» o «interesado» (casilla en «Resuelto» o botón en la ventana del lead del Historial; `docs/operacion/BANDEJAS_Y_APROBACIONES.md` §5 «Fase 9»). La inscripción vive en `public.followup_enrollments` y **no cambia las reglas de esta campaña**: la pantalla las evalúa y se lo explica a quien inscribe (`_shared/followup-enrollment-rules.ts`):
+
+- solo dentro de la ventana del canal (`campaign_channel_*` ↔ `channelWindows.ts`) y siempre antes de las 24 h del último mensaje del cliente;
+- los dos recordatorios se evalúan por separado: el que ya salió (cualquier fila de `n8n_followups_sent` para su llave) nunca se repite, el vencido no se manda y el que cae después de cerrada la ventana no cabe. Si ya salieron los dos, el lead no se puede inscribir; si solo cabe uno, la pantalla lo dice;
+- nada retroactivo (`enabled_at`), y nada en un canal con el asistente apagado.
+
+Si el lead responde, vuelve del Historial al Listado y el asistente lo retoma; si no estaba inscrito, vuelve a «Leads por atender».
+
+**El envío desde el Historial NO está activo y el reclamo no se tocó.** `claim_due_followups` solo reclama conversaciones con `n8n_chat_histories.pipeline_stage` de las últimas 24 h, y «Lead Still Eligible?» de n8n descarta a quien tenga el atributo `en_historial = true`. Un lead del Historial inscrito, tal cual está hoy, no recibiría ningún mensaje. Por eso la llave `billing_settings.followup_enrollment.delivery_enabled` nace en `false` y el botón de la pantalla queda deshabilitado, con la explicación visible.
+
+**Cambio mínimo propuesto, NO aplicado (lo decide el dueño; no es el flujo «Simplia Waitlist»):**
+1. `claim_due_followups`: sumar al reclamo las conversaciones con una inscripción `active` (`followup_enrollments`), leyendo el último mensaje del cliente de `cw.messages_v2` (no hay `pipeline_stage` de un lead que lleva días en el Historial) y devolviendo una columna `enrolled`. Agregar una columna cambia el tipo de retorno: `drop function` con su firma viva exacta y `create`, con marcador, y la prueba de paridad correspondiente. El resto (`ON CONFLICT DO NOTHING` sobre `n8n_followups_sent`, `enabled_at`, canal apagado, horario) no cambia.
+2. n8n (`scripts/n8n_followup_campaigns_workflow.mjs`, nunca a mano): en «Lead Still Eligible?», dejar pasar `en_historial` cuando el reclamo trae `enrolled = true`; `TERMINAL_LABELS` y el resto de las exclusiones (`tiene_dudas`, `gestion_humana`, `venta_perdida`) siguen igual. Pasa por `n8n_guarded_deploy`, primero en pruebas.
+3. Encender la llave del negocio o global.
+
+Hasta entonces, inscribir deja evidencia y vuelve al Listado si el lead escribe, pero no envía nada.
+
 ### Nada retroactivo: `enabled_at`
 
 **Encender la campaña no reescribe el pasado.** Solo se actúa sobre conversaciones cuyo último

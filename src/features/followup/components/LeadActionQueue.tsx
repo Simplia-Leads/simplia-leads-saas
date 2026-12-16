@@ -6,7 +6,7 @@ import { useDashboardContext } from "@/context/useDashboardContext";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { DashboardQueueLead } from "@/application/dashboard";
 import { useAuth } from "@/context/useAuth";
-import { getVisibleTabs, isAdmin } from "@/domain/auth/permissions";
+import { canRegisterLeadWork, getVisibleTabs, isAdmin } from "@/domain/auth/permissions";
 import { useLeadConversationActions } from "@/hooks/useLeadConversationActions";
 import { DateRangePicker } from "@/shared/ui/dashboard/DateRangePicker";
 import { ChannelSelector } from "@/shared/ui/dashboard/ChannelSelector";
@@ -154,8 +154,8 @@ const LeadActionQueue = () => {
     });
 
     const [followUpSearch, setFollowUpSearch] = useState("");
-    // Mismo criterio que en Conversaciones: registrar ventas es del negocio, no de quien atiende.
-    const canManageLeadSales = isAdmin(role) || role === "project_admin" || isAdminViewingAs;
+    // Mismo criterio que en Conversaciones (fase 7): el administrador guarda la venta al momento y el asesor la manda a aprobación.
+    const canManageLeadSales = canRegisterLeadWork(role, isAdminViewingAs);
     // El administrador de leads decide solo; el asesor pide y un administrador aprueba (fase 6, 2026-12-15).
     const isLeadAdmin = isFollowupLeadAdmin(role, isAdminViewingAs);
     const { responsableOptions } = useOrganizationMembers();
@@ -369,9 +369,7 @@ const LeadActionQueue = () => {
                 </div>
 
                 <div className="flex items-center gap-2 w-full lg:w-auto lg:ml-auto justify-end">
-                    {/* Registrar una venta manual escribe `monto_operacion` y alimenta Meta CAPI: es
-                        del negocio, no de quien atiende. No tenía candado de rol, y con el asesor
-                        entrando a Conversaciones desde 2026-11-27 eran dos puertas abiertas. */}
+                    {/* La venta manual la registra quien atiende: un asesor la manda a aprobación (fase 7, 2026-12-16). */}
                     {canManageLeadSales && <ManualSaleDialog onSuccess={() => refetch()} />}
                     <TabExportMenu tabId="followup" compact />
                     <Button variant="outline" size="icon" onClick={refetch} title="Actualizar datos">

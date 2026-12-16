@@ -112,6 +112,8 @@ export interface Campaign {
     replyTo: string;
     /** Por qué se pausó sola (email_auth_failed, email_blocked); null si la pausó una persona. */
     pauseReason: string | null;
+    /** Campaña de asesor: a quién le llegan las respuestas (nulo = campaña normal). */
+    advisorUserId: string | null;
     variableMapping: CampaignVariableMapping;
     audienceFilters: CampaignAudienceFilters;
     batchSize: number;
@@ -271,6 +273,7 @@ const mapCampaign = (row: Row): Campaign => ({
     senderName: text(row.sender_name),
     replyTo: text(row.reply_to),
     pauseReason: nullableText(row.pause_reason),
+    advisorUserId: nullableText(row.advisor_user_id),
     variableMapping: record(row.variable_mapping) as CampaignVariableMapping,
     audienceFilters: mapFilters(row.audience_filters),
     batchSize: num(row.batch_size),
@@ -845,6 +848,8 @@ export interface CampaignInput {
     emailTemplateId?: string | null;
     senderName?: string;
     replyTo?: string;
+    /** Campaña de asesor. `null` la deja normal; omitido no cambia lo guardado. */
+    advisorUserId?: string | null;
 }
 
 const campaignPayload = (input: CampaignInput): Row => ({

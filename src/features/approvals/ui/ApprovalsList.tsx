@@ -15,6 +15,9 @@ import {
     approvalStatusLabel,
     buildApprovalsPageState,
     describeApprovalRequest,
+    describeBulkProblems,
+    describeBulkResult,
+    describeBulkRow,
     type ApprovalStatusFilter,
 } from '../model/approvalsModel';
 import { DecideApprovalDialog } from './DecideApprovalDialog';
@@ -88,10 +91,9 @@ export const ApprovalsList = ({ category, status }: { category: ApprovalCategory
         );
     }
     if (total === 0) {
-        const neverUsed = category === 'venta_manual' || category === 'importar_leads';
         return (
             <div className="rounded-xl border border-dashed bg-card px-6 py-12 text-center text-sm text-muted-foreground">
-                {neverUsed || status === 'all'
+                {status === 'all'
                     ? 'Todavía no hay solicitudes de este tipo.'
                     : `No hay solicitudes pendientes en ${approvalCategoryLabel(category)}.`}
             </div>
@@ -130,6 +132,28 @@ export const ApprovalsList = ({ category, status }: { category: ApprovalCategory
                                     <TableCell className="align-top">{item.requesterName ?? 'Un asesor'}</TableCell>
                                     <TableCell className="max-w-sm align-top">
                                         <p>{describeApprovalRequest(item)}</p>
+                                        {item.bulk && item.bulk.rows.length > 0 ? (
+                                            <details className="mt-1 text-xs text-muted-foreground">
+                                                <summary className="cursor-pointer font-medium text-foreground">Ver las filas</summary>
+                                                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                                    {item.bulk.rows.map((row, index) => <li key={index}>{describeBulkRow(row)}</li>)}
+                                                </ul>
+                                                {item.bulk.rowCount > item.bulk.rows.length ? (
+                                                    <p className="mt-1">… y {item.bulk.rowCount - item.bulk.rows.length} más.</p>
+                                                ) : null}
+                                            </details>
+                                        ) : null}
+                                        {describeBulkResult(item) ? (
+                                            <div className="mt-1 text-xs text-muted-foreground">
+                                                <p className="font-medium text-foreground">Resultado: {describeBulkResult(item)}</p>
+                                                {describeBulkProblems(item).lines.length ? (
+                                                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                                        {describeBulkProblems(item).lines.map((line) => <li key={line}>{line}</li>)}
+                                                        {describeBulkProblems(item).hidden > 0 ? <li>… y {describeBulkProblems(item).hidden} más.</li> : null}
+                                                    </ul>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
                                         {item.detail.note ? (
                                             <p className="mt-1 text-xs text-muted-foreground">Nota: «{item.detail.note}»</p>
                                         ) : null}

@@ -7,6 +7,7 @@ import {
     type OrganizationMemberName,
 } from '@/infrastructure/supabase/OrganizationActionLogClient';
 import { memberOptionLabel, orderResponsableCandidates } from '@/domain/team/memberGroups';
+import type { BulkMember } from '@/domain/lead/leadBulkRules';
 import type { ResponsableOption } from '@/shared/ui/team/ResponsableSelect';
 
 /** El nombre con el que se muestra a un miembro: su nombre, o su correo si no puso nombre. */
@@ -45,10 +46,22 @@ export const useOrganizationMembers = () => {
         })),
         [members],
     );
+    // Las personas que pueden ser responsables en una carga (venta manual, importar leads): solo activas.
+    const bulkMembers = useMemo<BulkMember[]>(
+        () => orderResponsableCandidates(members).map((member) => ({
+            userId: member.userId,
+            displayName: member.displayName,
+            email: member.email,
+            groupName: member.groupName,
+        })),
+        [members],
+    );
     return {
         members,
         activeMembers,
         responsableOptions,
+        bulkMembers,
+        currentMemberUserId: isAdminViewingAs ? actingFor?.userId ?? null : me?.userId ?? null,
         currentMemberName: isAdminViewingAs ? actingFor?.name ?? null : memberDisplayName(me),
         loading: query.isLoading,
     };

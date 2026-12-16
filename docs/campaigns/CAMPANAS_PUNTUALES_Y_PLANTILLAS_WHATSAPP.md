@@ -1,7 +1,7 @@
 # Campañas puntuales y plantillas de WhatsApp
 
-**Versión:** 1.6
-**Fecha:** 2026-11-24
+**Versión:** 1.7
+**Fecha:** 2026-12-17
 **Estado:** En producción.
 - 2026-11-09: migración `20261109190000` y primer latido del worker a las 23:14 UTC, sin errores.
 - 2026-11-16: migraciones `20261116120000` (variables con datos del lead) y `20261116150000` (quitar leads a mano), `campaigns-api` v4 y `campaign-dispatch-worker` v2. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
@@ -16,6 +16,7 @@
 | 1.3 | 2026-11-16 | Variables de plantilla (§4.1): fuente «dato del lead» (producto, ciudad, cita, sede), decisión obligatoria si falta el dato (respaldo o no enviarle), cobertura antes de lanzar, y fin del «-» en mensajes con datos vacíos. Migración `20261116120000`. |
 | 1.4 | 2026-11-16 | Ver la audiencia de «Leads que ya escribieron» y quitar leads a mano (§4.2). Migración `20261116150000`. |
 | 1.5 | 2026-11-20 | Campañas por correo, en el mismo módulo y con las mismas tablas: manual aparte en [`CAMPANAS_POR_CORREO.md`](CAMPANAS_POR_CORREO.md). Arreglo de la importación de Excel: la restricción única `(campaign_id, phone_e164)` ya no es un índice parcial (§6). Migración `20261120120000`. |
+| 1.7 | 2026-12-17 | Campañas de asesor (§7 bis): `campaigns.advisor_user_id`, cola `campaign_recipients.advisor_route_*` y asignación de las respuestas a los «Leads por atender» del asesor; `reconcile_campaign_replies` cruza también por correo. Migración `20261217200000` (sin aplicar). |
 | 1.6 | 2026-11-24 | `/campanas` en dos niveles: cuatro módulos (Seguimiento automático, WhatsApp y chats, Correo, Historial) con subpestañas dentro de WhatsApp y de Correo; «Costos» pasa a «WhatsApp y chats». Las ocho pestañas en una fila se montaban unas sobre otras. `?tab=` no cambió (§1). |
 
 ## 1. Qué es
@@ -212,8 +213,18 @@ En «Leads que ya escribieron» (ventana abierta o plantilla), junto al contador
 
 1. Si el destinatario tiene conversación (campañas desde conversaciones): primer mensaje entrante en esa conversación después de `sent_at`.
 2. Si no (Excel): busca contactos de Chatwoot cuyo `phone_number`, en dígitos, coincide con el celular, y el primer mensaje entrante de sus conversaciones después de `sent_at`.
+3. Si el destinatario tiene correo (campañas de correo): lo mismo, cruzando por el `email` del contacto en minúsculas.
 
 Guarda `replied_at`, `reply_conversation_id` y los primeros 280 caracteres de la respuesta. «No respondió» = `sent` sin `replied_at`. En el detalle, «Ver conversación» abre el historial en la misma página (`CampaignConversationDialog`, con `loadConversationHistory`), no con el enlace `/?tab=chats&conversation=`, que solo encuentra conversaciones dentro de la ventana de fechas del dashboard.
+
+### 7 bis. Campaña de asesor (2026-12-17)
+
+Una campaña, de WhatsApp o de correo, puede hacerse **para un asesor**. En la sección «Respuestas» del editor, quien la arma (propietario o administrador) elige a un miembro activo; vacío = campaña normal. Se guarda en `campaigns.advisor_user_id` y `campaigns-api` rechaza a quien no sea miembro activo del negocio.
+
+- **Qué pasa con una respuesta:** `reconcile_campaign_replies` la deja en `campaign_recipients.advisor_route_state = 'pending'`. En la misma pasada, `campaign-dispatch-worker` llama a `routeCampaignAdvisorReplies`: reclama la cola (`claim_campaign_advisor_routes`), lee el lead vivo y, si está libre, lo asigna al asesor (`gestion_humana`, `assigned_by = 'admin'`), de modo que aparece en **su** «Leads por atender». El administrador lo sigue viendo todo.
+- **Qué NO hace:** no le quita el lead a otro asesor (`kept_owner`), no toca un lead que ya está en el Historial (rige §6 de `BANDEJAS_Y_APROBACIONES.md`: vuelve o abre un lead extra) ni una cita que agendó el asistente (`booked`). El motivo de cada fila queda en `advisor_route_outcome`; un error de Chatwoot devuelve la fila a la cola y a los 5 intentos queda `failed`.
+- **Correo:** el cruce se hace por el correo del contacto (índice `contacts_current_v2_email_lower_idx`), porque la campaña de correo no guarda celular. La app no lee el buzón del negocio: solo se detecta la respuesta si entra a un inbox de Chatwoot con ese correo.
+- Guardas: `campaignAdvisorRoutingSql.test.mjs` (PGlite) y `leadReentryAndFollowup.test.mjs`. Funciones a redesplegar: `campaigns-api`, `campaign-dispatch-worker`.
 
 ## 8. Planes, costos y límites
 

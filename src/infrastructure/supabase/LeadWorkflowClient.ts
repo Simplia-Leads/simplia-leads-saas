@@ -6,11 +6,16 @@ import type {
     ApprovalDecisionResult,
     ApprovalListQuery,
     ApprovalListResult,
+    FollowupEligibilityView,
+    BulkSubmitResult,
     HistoryMirrorResult,
     LeadActionInput,
     LeadActionResult,
+    LeadImportSubmitRow,
     LeadWorkflowPort,
+    ManualSaleSubmitRow,
 } from '@/application/lead-workflow/ports';
+import type { BulkRowOutcome, BulkSummary } from '@/domain/lead/leadBulkRules';
 import type { LeadWorkflowAction } from '@/domain/lead/leadWorkflowRules';
 
 /**
@@ -25,6 +30,34 @@ type ActionResponse = { ok: boolean; error?: string; code?: string };
 const ensureOk = <T extends ActionResponse>(result: T, fallback: string): T => {
     if (!result?.ok) throw new EdgeFunctionError(result?.error || fallback, { code: result?.code });
     return result;
+};
+
+const readEligibility = (raw: Record<string, unknown>): FollowupEligibilityView => ({
+    eligible: raw.eligible === true,
+    canEnroll: raw.canEnroll === true,
+    deliveryAvailable: raw.deliveryAvailable === true,
+    headline: typeof raw.headline === 'string' ? raw.headline : '',
+    reasons: Array.isArray(raw.reasons) ? (raw.reasons as unknown[]).filter((reason): reason is string => typeof reason === 'string') : [],
+    steps: Array.isArray(raw.steps) ? (raw.steps as FollowupEligibilityView['steps']) : [],
+});
+
+const readFollowup = (raw: unknown): (FollowupEligibilityView & { enrolled: boolean }) | null =>
+    raw && typeof raw === 'object' ? { ...readEligibility(raw as Record<string, unknown>), enrolled: (raw as { enrolled?: unknown }).enrolled === true } : null;
+const readBulkResult = (raw: ActionResponse & Record<string, unknown>, fallback: string): BulkSubmitResult => {
+    const result = ensureOk(raw, fallback);
+    if (result.mode === 'approval') {
+        return {
+            mode: 'approval',
+            requestId: (result.requestId as string | null) ?? null,
+            rowCount: Number(result.rowCount ?? 0),
+            rejected: Array.isArray(result.rejected) ? (result.rejected as BulkRowOutcome[]) : [],
+        };
+    }
+    return {
+        mode: 'direct',
+        outcomes: Array.isArray(result.outcomes) ? (result.outcomes as BulkRowOutcome[]) : [],
+        summary: result.summary as BulkSummary,
+    };
 };
 
 export const leadWorkflowClient: LeadWorkflowPort = {
@@ -48,6 +81,7 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             historyEntryId: (result.historyEntryId as string | null) ?? null,
             conversationResolved: result.conversationResolved === true,
             conversationReopened: result.conversationReopened === true,
+            followup: readFollowup(result.followup),
         };
     },
 
@@ -83,7 +117,23 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             status: 'approved',
             labels: Array.isArray(result.labels) ? (result.labels as string[]) : [],
             assignedUserId: (result.assignedUserId as string | null) ?? null,
+            ...(result.summary ? { summary: result.summary as BulkSummary } : {}),
         };
+    },
+
+    async submitManualSales(rows: ManualSaleSubmitRow[]): Promise<BulkSubmitResult> {
+        return readBulkResult(await invokeAuthenticatedFunction<ActionResponse & Record<string, unknown>>(FUNCTION_NAME, {
+            action: 'manual_sale',
+            rows,
+        }), 'No se pudieron registrar las ventas.');
+    },
+
+    async submitLeadImport(rows: LeadImportSubmitRow[], options: { defaultCallingCode?: string } = {}): Promise<BulkSubmitResult> {
+        return readBulkResult(await invokeAuthenticatedFunction<ActionResponse & Record<string, unknown>>(FUNCTION_NAME, {
+            action: 'import_leads',
+            rows,
+            ...(options.defaultCallingCode ? { defaultCallingCode: options.defaultCallingCode } : {}),
+        }), 'No se pudieron importar los leads.');
     },
 
     async syncHistoryMirror(limit?: number): Promise<HistoryMirrorResult> {
@@ -95,6 +145,29 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             'No se pudo reflejar el Historial.',
         );
         return { synced: result.synced ?? 0, failed: result.failed ?? 0, remaining: result.remaining ?? 0 };
+    },
+
+    async getFollowupEligibility(conversationId: string, label?: string) {
+        const result = ensureOk(
+            await invokeAuthenticatedFunction<ActionResponse & Record<string, unknown>>(FUNCTION_NAME, {
+                action: 'followup_eligibility',
+                conversationId,
+                ...(label ? { label } : {}),
+            }),
+            'No se pudo leer el seguimiento automático de este lead.',
+        );
+        return { ...readEligibility(result), inHistory: result.inHistory === true };
+    },
+
+    async enrollFollowup(conversationId: string) {
+        const result = ensureOk(
+            await invokeAuthenticatedFunction<ActionResponse & Record<string, unknown>>(FUNCTION_NAME, {
+                action: 'enroll_followup',
+                conversationId,
+            }),
+            'No se pudo inscribir el lead en el seguimiento automático.',
+        );
+        return { ...readEligibility(result), enrollmentId: (result.enrollmentId as string | null) ?? null };
     },
 };
 

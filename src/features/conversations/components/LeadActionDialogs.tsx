@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +14,9 @@ import {
     type SaleRequest,
 } from "@/domain/conversation/leadActionForms";
 import { getGuayaquilDateString } from "@/lib/guayaquilTime";
+import { isFollowupEnrollableLabel } from "@/domain/lead/leadWorkflowRules";
+import { FollowupEligibilityNotice } from "@/features/conversations/components/FollowupEligibilityNotice";
+import { useFollowupEligibility } from "@/features/conversations/hooks/useFollowupEligibility";
 import { ResponsableSelect, type ResponsableOption } from "@/shared/ui/team/ResponsableSelect";
 
 /**
@@ -60,6 +64,8 @@ type ResolveLeadDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     leadName: string;
+    /** La conversación que se resuelve: con ella se consulta si se puede inscribir en el seguimiento automático. */
+    conversationId: string | null;
     responsableOptions: ResponsableOption[];
     /** Quien registra (o el dueño del lead, si lo resuelve un administrador): la cita cuenta para él por defecto. */
     defaultResponsibleId: string | null;
@@ -70,17 +76,19 @@ type ResolveLeadDialogProps = {
 };
 
 export const ResolveLeadDialog = ({
-    open, onOpenChange, leadName, responsableOptions, defaultResponsibleId, responsibleOptional, busy, onSubmit,
+    open, onOpenChange, leadName, conversationId, responsableOptions, defaultResponsibleId, responsibleOptional, busy, onSubmit,
 }: ResolveLeadDialogProps) => {
     const [label, setLabel] = useState("");
     const [eventDate, setEventDate] = useState("");
     const [eventTime, setEventTime] = useState("");
     const [responsibleUserId, setResponsibleUserId] = useState("");
+    const [enrollFollowup, setEnrollFollowup] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!open) return;
         setLabel("");
+        setEnrollFollowup(false);
         setEventDate("");
         setEventTime("");
         setResponsibleUserId(defaultResponsibleId ?? "");
@@ -88,10 +96,14 @@ export const ResolveLeadDialog = ({
     }, [open, defaultResponsibleId]);
 
     const withAppointment = label === "cita_agendada_humano";
+    // «Solicita información» e «Interesado» ofrecen el seguimiento automático, explicando si se puede y por qué.
+    const offersFollowup = isFollowupEnrollableLabel(label);
+    const followup = useFollowupEligibility(conversationId, offersFollowup ? label : null, open && offersFollowup);
 
     const submit = async () => {
         const built = buildResolveRequest({
             label, eventDate, eventTime, responsibleUserId, fallbackResponsibleUserId: defaultResponsibleId,
+            enrollFollowup: enrollFollowup && Boolean(followup.eligibility?.canEnroll),
         });
         if ("error" in built) { setError(built.error); return; }
         setError(null);
@@ -123,6 +135,23 @@ export const ResolveLeadDialog = ({
                     </SelectContent>
                 </Select>
             </div>
+            {offersFollowup && (
+                <section className="space-y-3" aria-label="Seguimiento automático">
+                    <p className="text-sm font-medium">¿Quieres hacerle seguimiento automático?</p>
+                    <FollowupEligibilityNotice loading={followup.loading} error={followup.error} eligibility={followup.eligibility} />
+                    <div className="flex items-start gap-2">
+                        <Checkbox
+                            id="resolve-enroll-followup"
+                            checked={enrollFollowup && Boolean(followup.eligibility?.canEnroll)}
+                            disabled={!followup.eligibility?.canEnroll}
+                            onCheckedChange={(checked) => setEnrollFollowup(checked === true)}
+                        />
+                        <Label htmlFor="resolve-enroll-followup" className="text-sm font-normal leading-snug">
+                            Sí, inscribirlo en el seguimiento automático. Si responde, vuelve al Listado y el asistente lo retoma.
+                        </Label>
+                    </div>
+                </section>
+            )}
             {withAppointment && (
                 <>
                     <div className="grid grid-cols-2 gap-3">

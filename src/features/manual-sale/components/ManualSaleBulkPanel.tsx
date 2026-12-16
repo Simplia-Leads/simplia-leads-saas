@@ -23,12 +23,13 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                         <AlertDescription>
                             Descarga la plantilla, complétala y súbela. Cada fila se valida antes de guardar: una fila
                             con un dato obligatorio vacío o inválido no se carga, pero el resto del archivo sigue
-                            adelante. Máximo {MANUAL_SALE_BULK_MAX_ROWS} filas y {Math.round(MANUAL_SALE_BULK_MAX_FILE_SIZE_BYTES / (1024 * 1024))} MB por archivo.
+                            adelante. La columna «Responsable» es obligatoria: escribe a una persona del equipo (la hoja «Equipo» de la plantilla
+                            las lista). Máximo {MANUAL_SALE_BULK_MAX_ROWS} filas y {Math.round(MANUAL_SALE_BULK_MAX_FILE_SIZE_BYTES / (1024 * 1024))} MB por archivo.
                         </AlertDescription>
                     </Alert>
 
                     <div className="grid gap-3 sm:grid-cols-2">
-                        <Button type="button" variant="outline" className="gap-2" onClick={downloadManualSaleBulkTemplate}>
+                        <Button type="button" variant="outline" className="gap-2" onClick={() => downloadManualSaleBulkTemplate(bulk.bulkMembers)}>
                             <Download className="h-4 w-4" />
                             Descargar plantilla
                         </Button>
@@ -44,6 +45,13 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                             />
                         </label>
                     </div>
+
+                    {bulk.goesToApproval && (
+                        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                            Estas ventas no se guardan al momento: un administrador las revisa en Aprobaciones y, cuando las
+                            aprueba, quedan registradas.
+                        </p>
+                    )}
 
                     <p className="text-xs text-muted-foreground">
                         El envío a Meta CAPI de las ventas cargadas así se procesa automáticamente en segundo plano,
@@ -101,9 +109,11 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                     ) : (
                         <Alert className="border-emerald-200 bg-emerald-50/70">
                             <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-                            <AlertTitle className="text-emerald-900">Listo para guardar {bulk.validRows.length} ventas</AlertTitle>
+                            <AlertTitle className="text-emerald-900">{bulk.goesToApproval ? "Listo para enviar" : "Listo para guardar"} {bulk.validRows.length} ventas</AlertTitle>
                             <AlertDescription className="text-emerald-900">
-                                Las {bulk.invalidRows.length} filas con error no se cargarán. Sumarán directamente al dashboard.
+                                Las {bulk.invalidRows.length} filas con error no se cargarán. {bulk.goesToApproval
+                                    ? "Se enviarán a aprobación y sumarán al dashboard cuando un administrador las apruebe."
+                                    : "Sumarán directamente al dashboard."}
                             </AlertDescription>
                         </Alert>
                     )}
@@ -116,7 +126,7 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                             disabled={bulk.validRows.length === 0}
                             onClick={bulk.handleProcess}
                         >
-                            Confirmar y guardar {bulk.validRows.length} ventas
+                            {bulk.goesToApproval ? "Enviar a aprobación" : "Confirmar y guardar"} {bulk.validRows.length} ventas
                         </Button>
                     </div>
                 </div>
@@ -140,27 +150,29 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                             />
                         </div>
                         <div className="mt-3 flex gap-4 text-xs">
-                            <span className="text-emerald-700">{bulk.savedCount} guardadas</span>
+                            {bulk.savedCount > 0 && <span className="text-emerald-700">{bulk.savedCount} guardadas</span>}
+                            {bulk.approvalCount > 0 && <span className="text-amber-700">{bulk.approvalCount} enviadas a aprobación</span>}
+                            {bulk.skippedCount > 0 && <span className="text-muted-foreground">{bulk.skippedCount} sin cambios</span>}
                             {bulk.failedCount > 0 && <span className="text-rose-700">{bulk.failedCount} con error</span>}
                         </div>
                     </div>
 
-                    {bulk.step === "done" && bulk.failedCount > 0 && (
+                    {bulk.step === "done" && bulk.failedCount + bulk.skippedCount > 0 && (
                         <div className="max-h-48 overflow-y-auto rounded-lg border">
                             <table className="w-full text-left text-xs">
                                 <thead className="sticky top-0 bg-muted/60">
                                     <tr>
                                         <th className="px-3 py-2">Fila</th>
                                         <th className="px-3 py-2">Nombre</th>
-                                        <th className="px-3 py-2">Error</th>
+                                        <th className="px-3 py-2">Motivo</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {bulk.results.filter((row) => row.status === "failed").map((row) => (
+                                    {bulk.results.filter((row) => row.status === "failed" || row.status === "skipped").map((row) => (
                                         <tr key={row.rowNumber} className="border-t">
                                             <td className="px-3 py-2 font-semibold">{row.rowNumber}</td>
                                             <td className="px-3 py-2">{row.values.nombre_completo || "—"}</td>
-                                            <td className="px-3 py-2 text-rose-700">{row.saveError}</td>
+                                            <td className={row.status === "failed" ? "px-3 py-2 text-rose-700" : "px-3 py-2 text-muted-foreground"}>{row.saveError}</td>
                                         </tr>
                                     ))}
                                 </tbody>

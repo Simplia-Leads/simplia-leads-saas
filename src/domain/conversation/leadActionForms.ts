@@ -5,6 +5,7 @@
  */
 import {
     RESOLVE_LABELS,
+    isFollowupEnrollableLabel,
     parseSaleAmount,
     validateResolveInput,
     validateSaleInput,
@@ -29,6 +30,8 @@ export interface ResolveFormValues {
     responsibleUserId: string;
     /** Quien registra: si no eligió responsable, la cita cuenta para esta persona. */
     fallbackResponsibleUserId: string | null;
+    /** Pidió inscribir al lead en el seguimiento automático. Solo vale con «solicita información» o «interesado». */
+    enrollFollowup?: boolean;
 }
 
 /** Lo que se manda, o por qué no se puede mandar. Se distingue con `"error" in resultado`. */
@@ -39,6 +42,8 @@ export interface ResolveRequest {
     eventDate?: string;
     eventTime?: string;
     responsibleUserId?: string;
+    /** Inscribir al lead en el seguimiento automático al resolverlo (el servidor explica si no se pudo). */
+    enrollFollowup?: boolean;
 }
 
 /** «Resuelto»: con cita pide fecha, hora y responsable (por defecto, quien registra); sin cita no manda nada más. */
@@ -46,7 +51,9 @@ export const buildResolveRequest = (values: ResolveFormValues): FormResult<Resol
     const label = values.label as ResolveLabel;
     if (label !== "cita_agendada_humano") {
         const problem = validateResolveInput({ label });
-        return problem ? { ok: false, error: problem } : { ok: true, input: { label } };
+        if (problem) return { ok: false, error: problem };
+        const enroll = values.enrollFollowup === true && isFollowupEnrollableLabel(label);
+        return { ok: true, input: { label, ...(enroll ? { enrollFollowup: true } : {}) } };
     }
     const responsibleUserId = values.responsibleUserId.trim() || values.fallbackResponsibleUserId?.trim() || "";
     const eventDate = values.eventDate.trim();

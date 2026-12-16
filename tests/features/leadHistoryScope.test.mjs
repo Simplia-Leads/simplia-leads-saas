@@ -128,3 +128,13 @@ test("el historial entiende las tres salidas y un lead asignado explica qué hac
 await import("./leadWorkflowRules.test.mjs");
 await import("./leadWorkflowSql.test.mjs");
 await import("./leadWorkflowApiGuards.test.mjs");
+// Fase 9 (reingreso, campañas de asesor y seguimiento desde el Historial): mismo motivo, package.json no se toca.
+await import("./leadReentryAndFollowup.test.mjs");
+await import("./followupEnrollmentsSql.test.mjs");
+await import("./campaignAdvisorRoutingSql.test.mjs");
+
+// Bandejas y aprobaciones, fase 7 (docs/operacion/BANDEJAS_Y_APROBACIONES.md): importar leads y venta manual con responsable.
+await import("./leadBulkRules.test.mjs");
+await import("./leadBulkExecutor.test.mjs");
+await import("./leadBulkApiGuards.test.mjs");
+await import("./leadBulkSql.test.mjs");

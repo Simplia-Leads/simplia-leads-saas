@@ -48,11 +48,27 @@ export const RESOLVING_LABELS = ["cita_agendada_humano", "venta_exitosa", "venta
 export const resolvesConversation = (label: unknown): boolean =>
     typeof label === "string" && (RESOLVING_LABELS as readonly string[]).includes(label);
 
-export type NewMessageBehavior = "duplicate" | "return_to_attend";
+/**
+ * Qué pasa cuando el lead de un Historial vuelve a escribir (docs/operacion/BANDEJAS_Y_APROBACIONES.md §6):
+ *   - `duplicate`: salió con cita humana, venta exitosa o venta perdida. NO se reabre (sus KPI no se tocan): la
+ *     conversación está resuelta y Chatwoot abre otra, el «lead extra», que empieza en el Listado.
+ *   - `return_to_listado`: salió con otra etiqueta y una persona lo inscribió en el seguimiento automático, que sigue
+ *     vigente. Responde gracias a ese recordatorio: vuelve al Listado y el asistente lo retoma.
+ *   - `return_to_attend`: cualquier otro caso. Regresa a «Leads por atender» de su asesor con `gestion_humana`.
+ */
+export type NewMessageBehavior = "duplicate" | "return_to_listado" | "return_to_attend";
 
-/** Qué pasa cuando el lead de un Historial vuelve a escribir. */
-export const newMessageBehavior = (exitLabel: unknown): NewMessageBehavior =>
-    resolvesConversation(exitLabel) ? "duplicate" : "return_to_attend";
+/** `followupEnrolled`: el lead tiene una inscripción vigente en el seguimiento automático. */
+export const newMessageBehavior = (exitLabel: unknown, followupEnrolled = false): NewMessageBehavior => {
+    if (resolvesConversation(exitLabel)) return "duplicate";
+    return followupEnrolled ? "return_to_listado" : "return_to_attend";
+};
+
+/** Con estas etiquetas de salida se puede inscribir un lead del Historial en el seguimiento automático. */
+export const FOLLOWUP_ENROLLABLE_LABELS = ["solicita_informacion", "interesado"] as const;
+
+export const isFollowupEnrollableLabel = (label: unknown): boolean =>
+    typeof label === "string" && (FOLLOWUP_ENROLLABLE_LABELS as readonly string[]).includes(label);
 
 export type HistoryOrigin = "resolved" | "sale" | "lost" | "migration" | "sent_to_history";
 
@@ -521,6 +537,49 @@ export const planHistoryMirror = (exitLabel: string): LeadEffectPlan => ({
     attributes: {},
 });
 
+/**
+ * Un lead del Historial, inscrito en el seguimiento automático, responde: vuelve al Listado con la etiqueta con la
+ * que salió, la entrada del Historial se cierra, «Seguimiento manual» se apaga y la solicitud de calificación sale de
+ * `handoff`, para que el asistente retome la conversación (docs/operacion/BANDEJAS_Y_APROBACIONES.md §6).
+ */
+export const planReturnToListado = (exitLabel: string): LeadEffectPlan => ({
+    ...baseListed(exitLabel),
+    agenteOff: true,
+    releaseHandoff: true,
+    history: { kind: "return" },
+});
+
+// --- Respuestas a una campaña de asesor -----------------------------------------------------------------
+
+export type CampaignReplySkip = "in_history" | "advisor_already_owner" | "kept_owner" | "booked";
+
+export type CampaignReplyRoute = { kind: "assign" } | { kind: "skip"; reason: CampaignReplySkip };
+
+/**
+ * Una campaña creada para un asesor: quien responde pasa a SUS «Leads por atender». Nunca le quita el lead a otro
+ * asesor, no toca lo que ya está en el Historial (ahí rige §6: vuelve, o abre un lead extra) ni una cita que el
+ * asistente ya agendó.
+ */
+export const decideCampaignReplyRoute = (snapshot: LeadWorkflowSnapshot, advisorUserId: string): CampaignReplyRoute => {
+    const inbox = leadInbox(snapshot);
+    if (inbox === "historial") return { kind: "skip", reason: "in_history" };
+    if (inbox === "citas_agendadas") return { kind: "skip", reason: "booked" };
+    if (inbox === "leads_por_atender" && snapshot.ownerUserId) {
+        return { kind: "skip", reason: snapshot.ownerUserId === advisorUserId ? "advisor_already_owner" : "kept_owner" };
+    }
+    return { kind: "assign" };
+};
+
+/**
+ * Lo que se escribe cuando la respuesta se asigna al asesor de la campaña: lo asigna un administrador (la campaña
+ * la armó él), así que queda `assigned_by = 'admin'` y entra a «Leads por atender» como `gestion_humana`. Un lead
+ * que ya estaba ahí sin dueño (`tiene_dudas`) conserva su etiqueta: pidió una persona y eso no se pierde.
+ */
+export const planCampaignReplyAssignment = (snapshot: LeadWorkflowSnapshot, advisorUserId: string): LeadEffectPlan => ({
+    ...baseListed(leadInbox(snapshot) === "leads_por_atender" ? dominantLabel(snapshot.labels) ?? "gestion_humana" : "gestion_humana"),
+    assignment: { kind: "assign", userId: advisorUserId, assignedBy: "admin" },
+});
+
 // --- Revalidar una solicitud al aprobarla --------------------------------------------------------------
 
 export type Revalidation = { valid: true } | { valid: false; reason: string };
@@ -570,10 +629,13 @@ export const revalidateApproval = (
         case "sale_won":
         case "sale_lost":
             return inbox === "citas_agendadas" ? { valid: true } : obsolete(`El lead ya no está en Citas Agendadas (ahora está en ${WHERE[inbox]}).`);
+        // Una carga completa (venta manual, importación) no depende de dónde esté un lead: cada fila se vuelve a
+        // validar al ejecutarla (responsable activo, datos) y repetirla no duplica nada.
         case "manual_sale":
         case "import_leads":
+            return { valid: true };
         case "availability":
-            return obsolete("Este tipo de solicitud todavía no se aprueba desde aquí.");
+            return obsolete("Las solicitudes de disponibilidad se aprueban desde su propia pestaña, con el reparto de los leads.");
     }
 };
 

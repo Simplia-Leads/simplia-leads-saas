@@ -12,6 +12,7 @@ import { BOT_LADDER_LABELS, inboxForLabels, type LeadInbox } from "../lead/label
 import {
     decideLeadWorkflowRoute,
     historyExitLabelOf,
+    isFollowupEnrollableLabel,
     type LeadWorkflowAction,
     type LeadWorkflowSnapshot,
 } from "../lead/leadWorkflowRules";
@@ -61,6 +62,11 @@ export interface LeadViewCapabilities {
     canChangeLabel: boolean;
     labelOptions: readonly string[];
     actions: Record<OfferedAction, ActionAvailability>;
+    /**
+     * «Seguimiento automático» en la ventana de un lead del Historial: solo con «solicita información» o
+     * «interesado», y solo para su dueño o un administrador. La pantalla pregunta al servidor si se puede y por qué.
+     */
+    canFollowUp: boolean;
 }
 
 const snapshotFor = (context: LeadViewContext): LeadWorkflowSnapshot => {
@@ -119,6 +125,9 @@ export const resolveLeadViewCapabilities = (context: LeadViewContext): LeadViewC
         canChangeLabel: context.surface === "listado" && context.isLeadAdmin && inbox === "listado",
         labelOptions: BOT_LADDER_LABELS,
         actions,
+        canFollowUp: context.surface === "historial"
+            && isFollowupEnrollableLabel(context.historyExitLabel)
+            && (context.isLeadAdmin || (Boolean(context.userId) && context.ownerUserId === context.userId)),
     };
 };
 
@@ -138,7 +147,7 @@ export const exitLabelOfHistoryLead = (
 /** El aviso que ve quien pulsó, según el servidor lo haya hecho o lo haya mandado a aprobación. */
 export const leadActionNotice = (
     action: LeadWorkflowAction,
-    result: { mode: "direct" } | { mode: "approval"; alreadyPending: boolean },
+    result: { mode: "direct"; followup?: { enrolled: boolean; headline: string } | null } | { mode: "approval"; alreadyPending: boolean },
 ): string => {
     if (result.mode === "approval") {
         return result.alreadyPending
@@ -150,7 +159,10 @@ export const leadActionNotice = (
         case "send_to_advisor": return "Lead enviado al asesor: ya aparece en sus leads por atender.";
         case "assign_from_listado": return "Lead asignado: ya aparece en los leads por atender del asesor.";
         case "request_lead": return "El lead ahora es tuyo: lo ves en tus leads por atender.";
-        case "resolve": return "Lead resuelto: quedó en el Historial.";
+        case "resolve":
+            if (result.followup?.enrolled) return "Lead resuelto: quedó en el Historial y entró al seguimiento automático.";
+            if (result.followup) return `Lead resuelto: quedó en el Historial. No se inscribió en el seguimiento automático. ${result.followup.headline}`.trim();
+            return "Lead resuelto: quedó en el Historial.";
         case "return_to_attend": return "El lead volvió a Leads por atender.";
         case "register_sale": return "Venta registrada.";
         case "mark_sale_lost": return "Venta perdida registrada.";

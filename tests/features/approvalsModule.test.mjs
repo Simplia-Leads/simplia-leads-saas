@@ -177,7 +177,8 @@ test("«Disponibilidad» no pasa por decide_approval: usa el reparto de siempre"
 
 test("las pestañas sin solicitudes dicen «Todavía no hay solicitudes de este tipo»", () => {
     const list = read("src/features/approvals/ui/ApprovalsList.tsx");
-    assert.match(list, /category === 'venta_manual' \|\| category === 'importar_leads'/);
+    // Fase 7: venta manual e importar leads ya se aprueban aquí, así que su pestaña vacía dice lo mismo que las demás.
+    assert.ok(!/category === 'venta_manual' \|\| category === 'importar_leads'/.test(list));
     assert.match(list, /Todavía no hay solicitudes de este tipo\./);
     assert.match(list, /Cargando solicitudes/);
     assert.match(list, /role="alert"/);
