@@ -85,7 +85,7 @@ export const useDashboardData = (filtersOrMonth: DashboardFilters | Date | null 
             const unqualifiedTags = overrideTags.unqualifiedTags || globalTagSettings.unqualifiedTags;
             const humanFollowupQueueTags = overrideTags.humanFollowupQueueTags || globalTagSettings.humanFollowupQueueTags || ['seguimiento_humano'];
             const humanAppointmentTargetLabel = overrideTags.humanAppointmentTargetLabel || globalTagSettings.humanAppointmentTargetLabel || 'cita_agendada_humano';
-            const humanSalesQueueTags = overrideTags.humanSalesQueueTags || globalTagSettings.humanSalesQueueTags || ['cita_agendada', 'cita_agendada_humano'];
+            const humanSalesQueueTags = overrideTags.humanSalesQueueTags || globalTagSettings.humanSalesQueueTags || ['cita_agendada'];
             const humanSaleTargetLabel = overrideTags.humanSaleTargetLabel || globalTagSettings.humanSaleTargetLabel || 'venta_exitosa';
 
             console.log(`[Dashboard] Range: ${globalStart.toLocaleDateString()} -> ${globalEnd.toLocaleDateString()}`);
