@@ -17,6 +17,8 @@ import {
     sendWebsiteWhatsAppInvite,
 } from "../_shared/channel-bot.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { applyCampaignFromAdReferral } from "../_shared/campaign-from-ad.ts";
+import { readSharedMetaCredential } from "../_shared/meta-credential.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1014,6 +1016,29 @@ serve(async (req) => {
             };
         } catch (discoveryError) {
             console.warn("Dashboard discovery refresh failed after webhook:", discoveryError);
+        }
+
+        // `campana` se llena sola cuando el lead entra por un anuncio (2026-12-15): lee el `referral` del
+        // mensaje y, si el contacto no tiene campaña, escribe la que devuelve Graph (o el título del anuncio).
+        // Va al final y fuera del camino de la respuesta: nunca retrasa la sincronización ni la hace fallar.
+        if (isIncomingMessage) {
+            const campaignTask = applyCampaignFromAdReferral({
+                body,
+                getChatwootAccess: () => resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId),
+                getMetaCredential: async () => {
+                    const credential = await readSharedMetaCredential(supabase, organizationId);
+                    return credential.accessToken
+                        ? { accessToken: credential.accessToken, graphVersion: credential.graphVersion }
+                        : null;
+                },
+            }).then((result) => {
+                if (result.outcome === "written" || result.outcome === "failed") {
+                    console.log("[campana-anuncio] resultado", result);
+                }
+            }).catch(() => undefined);
+            const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil?: (task: Promise<unknown>) => void } }).EdgeRuntime;
+            if (typeof edgeRuntime?.waitUntil === "function") edgeRuntime.waitUntil(campaignTask);
+            else await campaignTask;
         }
 
         return new Response(JSON.stringify({
