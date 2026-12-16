@@ -419,3 +419,6 @@ test("aunque el negocio no pida «Responsable» (el estándar no lo pide), la ci
     assert.deepEqual(buildWorkflowFieldPayload([fechaField], { fecha_visita: "2026-12-01" }, "  "),
         { fecha_visita: "2026-12-01" }, "Simplia mirando un negocio no es un miembro: no se inventa nombre");
 });
+
+// Seguimiento con bandejas y aprobaciones, fase 6 (docs/operacion/BANDEJAS_Y_APROBACIONES.md): se registra aqui porque package.json no se toca.
+await import("./followupBandejas.test.mjs");
