@@ -1,0 +1,310 @@
+import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+    buildResolveRequest,
+    buildSaleRequest,
+    resolveLabelOptions,
+    type ResolveRequest,
+    type SaleRequest,
+} from "@/domain/conversation/leadActionForms";
+import { getGuayaquilDateString } from "@/lib/guayaquilTime";
+import { ResponsableSelect, type ResponsableOption } from "@/shared/ui/team/ResponsableSelect";
+
+/**
+ * Las ventanas de las acciones de un lead (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5). Cada una valida con las
+ * reglas de dominio (`leadActionForms`), que son las mismas del servidor, y entrega a su `onSubmit` lo que hay que
+ * mandar; la llamada y los avisos son de quien las abre. `onSubmit` devuelve si quedó hecho, para cerrar la ventana.
+ */
+
+type DialogShellProps = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    title: string;
+    description: string;
+    busy: boolean;
+    submitLabel: string;
+    submitDisabled?: boolean;
+    onSubmit: () => void;
+    error?: string | null;
+    children: React.ReactNode;
+};
+
+const DialogShell = ({ open, onOpenChange, title, description, busy, submitLabel, submitDisabled, onSubmit, error, children }: DialogShellProps) => (
+    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
+        <DialogContent className="max-w-md">
+            <DialogHeader>
+                <DialogTitle>{title}</DialogTitle>
+                <DialogDescription>{description}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">{children}</div>
+            {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
+            <DialogFooter>
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancelar</Button>
+                <Button type="button" disabled={busy || submitDisabled} onClick={onSubmit}>
+                    {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {submitLabel}
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+);
+
+// --- «Resuelto» ----------------------------------------------------------------------------------------
+
+type ResolveLeadDialogProps = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    leadName: string;
+    responsableOptions: ResponsableOption[];
+    /** Quien registra (o el dueño del lead, si lo resuelve un administrador): la cita cuenta para él por defecto. */
+    defaultResponsibleId: string | null;
+    /** Un asesor no tiene que tocar el responsable: ya viene puesto con quien registra. */
+    responsibleOptional: boolean;
+    busy: boolean;
+    onSubmit: (request: ResolveRequest) => Promise<boolean>;
+};
+
+export const ResolveLeadDialog = ({
+    open, onOpenChange, leadName, responsableOptions, defaultResponsibleId, responsibleOptional, busy, onSubmit,
+}: ResolveLeadDialogProps) => {
+    const [label, setLabel] = useState("");
+    const [eventDate, setEventDate] = useState("");
+    const [eventTime, setEventTime] = useState("");
+    const [responsibleUserId, setResponsibleUserId] = useState("");
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        setLabel("");
+        setEventDate("");
+        setEventTime("");
+        setResponsibleUserId(defaultResponsibleId ?? "");
+        setError(null);
+    }, [open, defaultResponsibleId]);
+
+    const withAppointment = label === "cita_agendada_humano";
+
+    const submit = async () => {
+        const built = buildResolveRequest({
+            label, eventDate, eventTime, responsibleUserId, fallbackResponsibleUserId: defaultResponsibleId,
+        });
+        if ("error" in built) { setError(built.error); return; }
+        setError(null);
+        if (await onSubmit(built.input)) onOpenChange(false);
+    };
+
+    return (
+        <DialogShell
+            open={open}
+            onOpenChange={onOpenChange}
+            title="Resuelto"
+            description={`Elige cómo quedó ${leadName}. Sale de Leads por atender y queda en el Historial de leads.`}
+            busy={busy}
+            submitLabel="Resolver lead"
+            submitDisabled={!label}
+            onSubmit={() => void submit()}
+            error={error}
+        >
+            <div className="space-y-2">
+                <Label htmlFor="resolve-label">¿Cómo quedó el lead?</Label>
+                <Select value={label} onValueChange={(value) => { setLabel(value); setError(null); }}>
+                    <SelectTrigger id="resolve-label" aria-label="Etiqueta con la que se resuelve">
+                        <SelectValue placeholder="Elige una etiqueta" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {resolveLabelOptions().map((option) => (
+                            <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+            {withAppointment && (
+                <>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-2">
+                            <Label htmlFor="resolve-date">Fecha de la cita</Label>
+                            <Input id="resolve-date" type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="resolve-time">Hora</Label>
+                            <Input id="resolve-time" type="time" value={eventTime} onChange={(event) => setEventTime(event.target.value)} />
+                        </div>
+                    </div>
+                    <div className="space-y-2">
+                        <Label>Responsable{responsibleOptional ? " (opcional)" : ""}</Label>
+                        <ResponsableSelect
+                            options={responsableOptions}
+                            value={responsibleUserId || null}
+                            onChange={setResponsibleUserId}
+                            ariaLabel="Responsable de la cita"
+                            className="w-full"
+                        />
+                        <p className="text-[11px] text-muted-foreground">
+                            {responsibleOptional
+                                ? "Si no eliges a nadie, la cita cuenta a tu nombre."
+                                : "La cita cuenta para esta persona."}
+                        </p>
+                    </div>
+                </>
+            )}
+        </DialogShell>
+    );
+};
+
+// --- «Registrar venta» ---------------------------------------------------------------------------------
+
+type RegisterSaleDialogProps = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    leadName: string;
+    busy: boolean;
+    onSubmit: (request: SaleRequest) => Promise<boolean>;
+};
+
+export const RegisterSaleDialog = ({ open, onOpenChange, leadName, busy, onSubmit }: RegisterSaleDialogProps) => {
+    const [amount, setAmount] = useState("");
+    const [eventDate, setEventDate] = useState("");
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        setAmount("");
+        setEventDate(getGuayaquilDateString());
+        setError(null);
+    }, [open]);
+
+    const submit = async () => {
+        const built = buildSaleRequest({ amount, eventDate, responsibleUserId: "" });
+        if ("error" in built) { setError(built.error); return; }
+        setError(null);
+        if (await onSubmit(built.input)) onOpenChange(false);
+    };
+
+    return (
+        <DialogShell
+            open={open}
+            onOpenChange={onOpenChange}
+            title="Registrar venta"
+            description={`La cita de ${leadName} pasa a venta exitosa y la conversación se resuelve.`}
+            busy={busy}
+            submitLabel="Registrar venta"
+            onSubmit={() => void submit()}
+            error={error}
+        >
+            <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                    <Label htmlFor="sale-amount">Monto</Label>
+                    <Input id="sale-amount" inputMode="decimal" placeholder="0.00" value={amount} onChange={(event) => setAmount(event.target.value)} />
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="sale-date">Fecha de la venta</Label>
+                    <Input id="sale-date" type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} />
+                </div>
+            </div>
+        </DialogShell>
+    );
+};
+
+// --- «Enviar a otro asesor» / «Asignar a un asesor» ---------------------------------------------------
+
+type AdvisorPickerDialogProps = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    title: string;
+    description: string;
+    submitLabel: string;
+    /** El dueño de hoy no se ofrece: mandárselo a la misma persona no cambia nada. */
+    options: ResponsableOption[];
+    busy: boolean;
+    onSubmit: (targetUserId: string) => Promise<boolean>;
+};
+
+export const AdvisorPickerDialog = ({ open, onOpenChange, title, description, submitLabel, options, busy, onSubmit }: AdvisorPickerDialogProps) => {
+    const [target, setTarget] = useState("");
+
+    useEffect(() => {
+        if (open) setTarget("");
+    }, [open]);
+
+    return (
+        <DialogShell
+            open={open}
+            onOpenChange={onOpenChange}
+            title={title}
+            description={description}
+            busy={busy}
+            submitLabel={submitLabel}
+            submitDisabled={!target}
+            onSubmit={() => void (async () => { if (await onSubmit(target)) onOpenChange(false); })()}
+        >
+            <div className="space-y-2">
+                <Label>Asesor</Label>
+                <ResponsableSelect
+                    options={options}
+                    value={target || null}
+                    onChange={setTarget}
+                    placeholder="Elige al asesor"
+                    ariaLabel="Asesor que recibe el lead"
+                    className="w-full"
+                />
+            </div>
+        </DialogShell>
+    );
+};
+
+// --- Confirmaciones ------------------------------------------------------------------------------------
+
+type ConfirmLeadActionDialogProps = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    title: string;
+    description: string;
+    /** Si se pasa, hay una segunda confirmación con este texto antes de ejecutar (acciones difíciles de deshacer). */
+    secondStep?: { title: string; description: string; confirmLabel: string };
+    confirmLabel: string;
+    busy: boolean;
+    destructive?: boolean;
+    onConfirm: () => Promise<boolean>;
+};
+
+/** Confirma una acción. Con `secondStep` pide una segunda confirmación: «Regresar a Leads por atender» la lleva. */
+export const ConfirmLeadActionDialog = ({
+    open, onOpenChange, title, description, secondStep, confirmLabel, busy, destructive, onConfirm,
+}: ConfirmLeadActionDialogProps) => {
+    const [step, setStep] = useState<1 | 2>(1);
+
+    useEffect(() => {
+        if (open) setStep(1);
+    }, [open]);
+
+    const onSecondStep = secondStep !== undefined && step === 1;
+    const current = onSecondStep || !secondStep ? { title, description, confirmLabel: secondStep ? "Continuar" : confirmLabel } : secondStep;
+
+    const confirm = async () => {
+        if (onSecondStep) { setStep(2); return; }
+        if (await onConfirm()) onOpenChange(false);
+    };
+
+    return (
+        <DialogShell
+            open={open}
+            onOpenChange={onOpenChange}
+            title={current.title}
+            description={current.description}
+            busy={busy}
+            submitLabel={current.confirmLabel}
+            onSubmit={() => void confirm()}
+        >
+            {destructive && step === 2 && (
+                <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                    Esta es la última confirmación.
+                </p>
+            )}
+        </DialogShell>
+    );
+};
