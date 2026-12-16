@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.8 |
-| Fecha | 2026-12-15 |
+| Versión | 1.9 |
+| Fecha | 2026-12-16 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.9 | 2026-12-16 | Fase 7 de bandejas: el asesor puede importar leads y registrar una venta manual, y un administrador lo aprueba (§5 deja de vedarle la venta manual); el responsable de la venta manual y del lead importado es obligatorio y del equipo (§1 bis) |
 | 1.8 | 2026-12-15 | Fase 5 de bandejas: el asesor ve el Listado en solo lectura, «Resuelto» y las salidas con aprobación, banda «Viendo los leads de», consulta de citas de otro asesor (§1) |
 | 1.7 | 2026-12-15 | Apagarse ya no manda correo: la solicitud se ve en Aprobaciones → Disponibilidad (§4 bis) |
 | 1.6 | 2026-12-15 | Seguimiento con bandejas y aprobaciones (fase 6): el asesor pide y el administrador decide en Cola de Trabajo Diaria y Citas Agendadas; «Responsable» de los formularios como desplegable (§1 bis, §4 ter) |
@@ -91,8 +92,9 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   cada una como **«grupo · nombre · correo»** (`memberOptionLabel`, `orderResponsableCandidates` en
   `src/domain/team/memberGroups.ts`). Lo usan la banda de Simplia «a nombre de» (§3 bis), «Asignar seguimiento» y el responsable de la venta en
   Seguimiento (solo el administrador lo ve) y el «Responsable» de los formularios de cita y venta de
-  Conversaciones (`WorkflowField`, que guarda el nombre). La importación y la venta manual lo usarán cuando el
-  responsable sea obligatorio.
+  Conversaciones (`WorkflowField`, que guarda el nombre). **La venta manual** (formulario y columna del Excel) y
+  **«Importar leads»** (el «Asesor») lo usan desde la fase 7 (2026-12-16) y ahí es **obligatorio**: la venta queda en el
+  Historial de esa persona y el lead entra a su «Leads por atender».
 
 ## 2. Dónde se impone, y su límite
 
@@ -161,7 +163,8 @@ conversación desde la que se hicieron (`leadConversationId`), así que también
     intentar nada (`ensureActingForMember`).
   - **Qué no lo pide:** campañas y configuración.
 - **La venta manual ya no confía en el navegador:** `cw.save_manual_sale_v2` usa `auth.uid()` (o el miembro
-  elegido), no el `p_user_id` que manda el cliente, y deja su fila en Actividad.
+  elegido), no el `p_user_id` que manda el cliente, y deja su fila en Actividad. Desde la fase 7 la llama
+  `lead-workflow-api` con `service_role` (sin `auth.uid()`), y el `p_user_id` es el responsable al que se le cuenta.
 
 **Nunca se guarda el contenido**: de una respuesta solo su longitud, y de una edición solo los
 NOMBRES de los campos. Es la regla de `organization_action_log` (nada crudo del cliente).
@@ -242,9 +245,11 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
 
 ## 5. Lo que sigue bloqueado
 
-- **Registrar una venta manual** pasó a exigir dueño/admin/`project_admin`. No tenía candado de rol y
-  escribe `monto_operacion` y alimenta Meta CAPI; con el asesor entrando a Conversaciones eran dos
-  puertas abiertas en vez de una.
+- **Registrar una venta manual e importar leads: el asesor ya puede, con aprobación** (fase 7, 2026-12-16; decisión
+  del dueño). Escriben `monto_operacion` y alimentan Meta CAPI, así que lo que pide un asesor **no se guarda hasta que
+  un administrador lo aprueba** en Aprobaciones (`lead-workflow-api`, acciones `manual_sale` e `import_leads`); un
+  administrador lo guarda al momento. Marketing y el lector siguen sin verlo. Detalle:
+  [`BANDEJAS_Y_APROBACIONES.md`](./BANDEJAS_Y_APROBACIONES.md) §5, «Importar leads y Venta manual».
 - **Prueba gratuita:** responder sigue devolviendo 403 desde el servidor (`chatwoot-proxy`).
 - **Tiempo de respuesta y desempeño por persona:** están en Operación desde el 2026-12-01
   ([`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`](./TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md)). Miden a
