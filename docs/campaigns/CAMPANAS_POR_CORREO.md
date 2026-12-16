@@ -12,7 +12,7 @@
 | 1.1 | 2026-11-23 | Desplegado: migración ensayada con `rollback` y aplicada, tipos regenerados (solo cambió el orden de una relación), secreto creado y las cinco funciones desplegadas (§10). Estado inicial de los negocios de prueba en §10. |
 | 1.2 | 2026-11-24 | El correo pasa a ser un módulo propio de `/campanas`, «Correo», con las subpestañas «Campañas» y «Plantillas». Las ocho pestañas en una sola fila se montaban unas sobre otras. Los valores de `?tab=` no cambiaron. |
 | 1.3 | 2026-11-25 | Nota en §2: por qué este módulo no puede migrar a los servidores MCP de Google (el toolset de Gmail MCP no tiene herramienta de envío y no admite encabezados, así que no hay forma de poner `List-Unsubscribe`), y que el techo real del módulo es el cupo del buzón, no la cuota de la API. Ver [`MANDATO_MCP_GOOGLE_WORKSPACE_2027.md`](../integraciones/MANDATO_MCP_GOOGLE_WORKSPACE_2027.md). |
-| 1.4 | 2026-12-15 | El cupo diario del buzón se reparte entre el asistente y las campañas: reserva del asistente, conteo de lo que gasta cada uno y tarjeta «Límites de tu correo» con citas vs reuniones y qué pasa al agotarse (§2). Migración `20261215140000`. |
+| 1.4 | 2026-12-15 | El cupo diario del buzón se reparte entre el asistente y las campañas: reserva del asistente, conteo de lo que gasta cada uno y tarjeta «Límites de tu correo» con citas vs reuniones y qué pasa al agotarse (§2). Migración `20261215150000`. |
 
 ## 1. Qué es y quién envía
 
@@ -198,7 +198,7 @@ Migración `20261120120000_email_campaigns.sql`:
 | `campaign_email_audience` / `_candidates` / `_audience_stats` / `_variable_coverage` | Audiencia del dashboard con correo. |
 | `campaign_materialize_email_recipients`, `claim_email_campaign_recipients`, `pause_email_sending` | Lanzamiento y envío (solo `service_role`). |
 | `billing_settings.campaign_limits.email` | `{tiers: {gmail_consumer, google_workspace, microsoft_365: {providerDailyLimit, dailyCap, perMinute}}, warmup: [...], runSeconds, testEmailsPerDay, assistantReserve: {percent, min}, assistantEmailsPerBooking}`. Sin `assistantReserve` (o roto) valen 20, 10 y 2. |
-| `email_campaign_quota_split(...)` | Reparto del cupo entre el asistente y las campañas (migración `20261215140000`, §2). Más el índice `scheduled_appointments_org_created_idx`, que usa el conteo de reservas. |
+| `email_campaign_quota_split(...)` | Reparto del cupo entre el asistente y las campañas (migración `20261215150000`, §2). Más el índice `scheduled_appointments_org_created_idx`, que usa el conteo de reservas. |
 
 La RLS es igual que en el resto de Campañas: el negocio lee con `can_access_organization_data`, y solo `service_role` escribe. Las tablas nuevas nunca se purgan por antigüedad (`logRetentionPolicy`). El borrado de negocio devuelve también las rutas de `campaign-email-assets` (§12 y [`BORRADO_DE_NEGOCIO.md`](../operacion/BORRADO_DE_NEGOCIO.md)).
 

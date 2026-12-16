@@ -29,7 +29,7 @@ const test = (name, fn) => results.push(Promise.resolve().then(fn).then(
 ));
 
 const read = (file) => readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
-const MIGRATION = "supabase/migrations/20261215140000_email_quota_assistant_reserve.sql";
+const MIGRATION = "supabase/migrations/20261215150000_email_quota_assistant_reserve.sql";
 const migration = read(MIGRATION);
 const original = read("supabase/migrations/20261120120000_email_campaigns.sql");
 
