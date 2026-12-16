@@ -49,8 +49,10 @@ Decisión del dueño: un asesor no puede dejar sus leads por atender sin dueño.
    envía la solicitud (`lead-availability-api` → `request_off`). **Sigue disponible** hasta que la aprueben y la
    puede cancelar. `set_my_lead_availability` ya rechaza `false`; prenderse sigue siendo directo y cancela una
    solicitud abierta.
-2. **Los administradores se enteran** por correo (`TEAM-AVAILABILITY-REQUEST`, a dueño, administrador del negocio y
-   administrador del asistente) y por el aviso arriba de Conversaciones, con el botón **Revisar**.
+2. **Los administradores se enteran en la app** (desde el 2026-12-15, **sin correo**): la solicitud aparece en el módulo
+   **Aprobaciones → Disponibilidad** (`/aprobaciones?tab=disponibilidad`) y suma al contador de la barra lateral. Antes
+   llegaba también un correo (`TEAM-AVAILABILITY-REQUEST`); se retiró con su plantilla. Conversaciones conserva el aviso
+   con el botón **Revisar** hasta que su pantalla se actualice (`BANDEJAS_Y_APROBACIONES.md` §5).
 3. **Al revisar** (`RedistributeLeadsDialog`) ven cuántos leads por atender tiene (`lead_advisor_attend_conversations`:
    sus asignaciones abiertas, sin la Cola de Trabajo Diaria) y eligen:
 
