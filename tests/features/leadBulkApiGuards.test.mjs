@@ -179,6 +179,8 @@ test("el prefijo de la migración es único y posterior a las de la fase anterio
     const files = fs.readdirSync(path.join(root, "supabase", "migrations")).filter((file) => file.endsWith(".sql"));
     const prefix = MIGRATION.slice(0, 14);
     assert.equal(files.filter((file) => file.startsWith(prefix)).length, 1);
-    const previous = files.filter((file) => file.startsWith("2026121") && file !== MIGRATION).sort().pop();
+    // Solo las de las fases 4 y 5 (20261216…) van antes: esta migración redefine `lead_history` y `save_manual_sale_v2`
+    // y es la única de la fase 7. Las de la fase 9 (20261217200000 en adelante) no tocan esas funciones.
+    const previous = files.filter((file) => file.startsWith("20261216")).sort().pop();
     assert.ok(previous < MIGRATION, `${previous} debe ir antes`);
 });
