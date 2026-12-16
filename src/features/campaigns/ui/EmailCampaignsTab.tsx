@@ -4,7 +4,6 @@ import { CheckCircle2, CircleAlert, Gauge, Loader2, Mail, Plus, ShieldOff, Trash
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Progress } from '@/components/ui/progress';
 import { formatDateTime } from '@/lib/leadDisplay';
 import {
     canCreateEmailCampaigns,
@@ -77,11 +76,33 @@ const Stat = ({ label, value, hint }: { label: string; value: ReactNode; hint?: 
     </div>
 );
 
-/** «Límites de tu correo»: tope del proveedor, cupo de SimpliaLeads, calentamiento y costo. */
+/** Barra de las últimas 24 h: campañas, asistente y lo que queda apartado para el asistente. */
+const UsageBar = ({ readiness }: { readiness: EmailCampaignReadiness }) => {
+    const cap = Math.max(1, readiness.dailyCap);
+    const pct = (value: number) => `${Math.min(100, Math.max(0, (value / cap) * 100))}%`;
+    const assistantSpent = Math.min(readiness.assistantUsed, readiness.assistantHeld);
+    const assistantSpare = Math.max(0, readiness.assistantHeld - assistantSpent);
+    return (
+        <div className="space-y-2" aria-label="Uso del cupo diario del correo">
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#F5F5F8] ring-1 ring-[#DFDDED]">
+                <div className="bg-[#773AFB]" style={{ width: pct(readiness.sentLast24h) }} title="Campañas" />
+                <div className="bg-[#071D4F]" style={{ width: pct(assistantSpent) }} title="Asistente" />
+                <div className="bg-[#DFDDED]" style={{ width: pct(assistantSpare) }} title="Apartado para el asistente" />
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#5F6F8C]">
+                <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-[#773AFB]" />Campañas: <strong>{readiness.sentLast24h.toLocaleString('es')}</strong></span>
+                <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-[#071D4F]" />Asistente: <strong>{assistantSpent.toLocaleString('es')}</strong> de {readiness.assistantReserve.toLocaleString('es')} reservados</span>
+                <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-[#DFDDED]" />Apartado sin usar: <strong>{assistantSpare.toLocaleString('es')}</strong></span>
+            </div>
+        </div>
+    );
+};
+
+/** «Límites de tu correo»: el cupo del buzón que comparten el asistente y las campañas, calentamiento y costo. */
 const QuotaCard = ({ readiness }: { readiness: EmailCampaignReadiness }) => {
-    const used = Math.min(readiness.dailyCap, readiness.sentLast24h);
     const warming = readiness.warmupCap !== null;
     const lastWarmupDay = readiness.warmupSchedule.length;
+    const assistantOverReserve = readiness.assistantUsed > readiness.assistantReserve;
     return (
         <Card>
             <CardHeader>
@@ -93,14 +114,14 @@ const QuotaCard = ({ readiness }: { readiness: EmailCampaignReadiness }) => {
             </CardHeader>
             <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <Stat label="Quedan hoy" value={readiness.remainingToday.toLocaleString('es')}
-                        hint={`${used.toLocaleString('es')} de ${readiness.dailyCap.toLocaleString('es')} en las últimas 24 h`} />
-                    <Stat label="Cupo diario" value={readiness.dailyCap.toLocaleString('es')}
+                    <Stat label="Quedan hoy para campañas" value={readiness.remainingToday.toLocaleString('es')}
+                        hint={`Ya descontado lo apartado para el asistente (${readiness.assistantHeld.toLocaleString('es')})`} />
+                    <Stat label="Cupo diario del correo" value={readiness.dailyCap.toLocaleString('es')}
                         hint={warming ? `Calentamiento: día ${readiness.warmupDay} de ${lastWarmupDay}` : `Tu proveedor permite ${readiness.providerDailyLimit.toLocaleString('es')}`} />
                     <Stat label="Ritmo" value={`${readiness.perMinute}/min`} hint="Un buzón no aguanta ráfagas" />
                     <Stat label="Costo por envío" value="$0" hint="Incluido en tu plan de Google o Microsoft" />
                 </div>
-                <Progress value={readiness.dailyCap > 0 ? (used / readiness.dailyCap) * 100 : 0} />
+                <UsageBar readiness={readiness} />
                 {readiness.blockedUntil && readiness.blockReason && (
                     <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                         {EMAIL_BLOCK_REASON_LABELS[readiness.blockReason]}
@@ -109,12 +130,56 @@ const QuotaCard = ({ readiness }: { readiness: EmailCampaignReadiness }) => {
                             : ''}
                     </p>
                 )}
-                <div className="space-y-1.5 text-sm text-[#5F6F8C]">
-                    <p>
-                        Dejamos tu cupo por debajo del tope de {readiness.providerDailyLimit.toLocaleString('es')} correos al día de tu proveedor
-                        porque <strong>ese mismo correo envía las confirmaciones de tu asistente</strong>: si el proveedor lo bloquea, también
-                        se caen las citas. Lo que no cabe hoy sale mañana, solo.
-                    </p>
+                <div className="space-y-3 text-sm text-[#5F6F8C]">
+                    <div className="space-y-1.5 rounded-xl border border-[#DFDDED] bg-[#F5F5F8] p-3">
+                        <p className="font-medium text-[#071D4F]">Un solo correo para el asistente y las campañas</p>
+                        <p>
+                            Las campañas salen del mismo Gmail o Outlook que conectaste en Integraciones → Correo, y ese mismo correo es el que
+                            usa tu asistente para confirmar las reservas (un correo al cliente y un aviso a tu negocio por cada una).
+                        </p>
+                        <ul className="list-disc space-y-0.5 pl-5">
+                            <li>
+                                <strong>Si tu negocio agenda citas:</strong> el asistente puede agendar sin correo, pero entonces no manda
+                                confirmaciones. Para enviar campañas por correo, y para que el asistente confirme por correo, conecta aquí tu Gmail
+                                o tu Outlook. Es una sola conexión para las dos cosas.
+                            </li>
+                            <li>
+                                <strong>Si tu negocio agenda reuniones:</strong> ya lo tienes conectado, porque el asistente lo necesita para
+                                crear la reunión y enviar el enlace. Las campañas usan ese mismo correo, así que se reparten el cupo del día.
+                            </li>
+                        </ul>
+                    </div>
+                    <div className="space-y-1.5">
+                        <p className="font-medium text-[#071D4F]">Cómo se reparte el cupo de hoy</p>
+                        <p>
+                            Del cupo de {readiness.dailyCap.toLocaleString('es')} correos, apartamos <strong>{readiness.assistantReserve.toLocaleString('es')}</strong> solo
+                            para tu asistente: las campañas no los pueden usar. En las últimas 24 h el asistente guardó{' '}
+                            <strong>{readiness.assistantBookings24h.toLocaleString('es')}</strong> {readiness.assistantBookings24h === 1 ? 'reserva' : 'reservas'}
+                            {' '}(unos <strong>{readiness.assistantUsed.toLocaleString('es')}</strong> correos, es una estimación porque no se registra cada envío)
+                            {assistantOverReserve
+                                ? ' y ya pasó su reserva: lo que gasta de más se descuenta del cupo de las campañas.'
+                                : readiness.assistantUsed === 0
+                                    ? ': todavía no ha usado su reserva.'
+                                    : ', dentro de su reserva.'}
+                            {' '}Las campañas llevan <strong>{readiness.sentLast24h.toLocaleString('es')}</strong> enviados y pueden enviar{' '}
+                            <strong>{readiness.remainingToday.toLocaleString('es')}</strong> más.
+                        </p>
+                    </div>
+                    <div className="space-y-1.5">
+                        <p className="font-medium text-[#071D4F]">Si el cupo de hoy se acaba</p>
+                        <ul className="list-disc space-y-0.5 pl-5">
+                            <li>
+                                <strong>Las campañas se pausan solas</strong> y lo que no salió continúa mañana, sin que hagas nada.
+                            </li>
+                            <li>
+                                <strong>Tu asistente no se detiene:</strong> no tiene un tope propio, la reserva se guarda igual y el correo de
+                                confirmación sigue saliendo mientras tu proveedor (Gmail u Outlook) lo permita. Dejamos tu cupo por debajo del tope
+                                de {readiness.providerDailyLimit.toLocaleString('es')} correos al día de tu proveedor justamente para que haya margen. Si aun así tu
+                                proveedor rechazara un correo, la reserva igual queda guardada, pero esa confirmación por correo puede no
+                                llegar ese día.
+                            </li>
+                        </ul>
+                    </div>
                     {warming && (
                         <p>
                             Calentamiento: un correo nuevo que de golpe envía cientos de mensajes termina en spam. Por eso el cupo sube de a poco

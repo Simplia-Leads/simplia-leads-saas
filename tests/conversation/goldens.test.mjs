@@ -1065,6 +1065,39 @@ for (const flow of FLOWS) {
         assert.equal(handoff.handoffReason, 'no_match');
     });
 
+    // Dueño, 2026-12-15: quien da sus datos y pasa al equipo también recibe el aviso de protección de datos, una sola vez.
+    // Antes la derivación (`handoff` tras «Pedir datos antes de pasar al equipo») nunca lo llevaba si todo llegaba junto.
+    test(`${flow}: P2 «Otro seguro» pide el nombre y la derivación lleva el aviso de protección de datos, una sola vez`, async () => {
+        const conversation = createConversation({ fixture: perExit(), flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        const data = await conversation.send('Otro seguro');
+        assert.equal(data.handoffAfterData, true);
+        assert.notEqual(data.lopd, true, 'sin ningún dato todavía no hay aviso');
+        conversation.values.set('full_name', 'Ana Pérez');
+        const handoff = await conversation.send('me llamo Ana Pérez');
+        assert.equal(handoff.action, 'handoff');
+        assert.equal(handoff.lopdPending, true);
+        assert.match(handoff.text, /^🔒 Al compartir sus datos, acepta que sean tratados[^\n]*\n\nGracias por contarnos\. Ya le avisé a nuestro equipo/);
+        assert.equal(handoff.text.match(/protección de datos/gi).length, 1);
+        const again = await conversation.send('gracias');
+        assert.doesNotMatch(again.text ?? '', /protección de datos/i, 'ya salió: no se repite');
+    });
+
+    test(`${flow}: P2 «Otro seguro»: si el aviso ya salió con un dato anterior, la derivación no lo repite`, async () => {
+        const conversation = createConversation({ fixture: perExit(), flow, model: models.undecided });
+        await conversation.send('Quiero una cotización');
+        await conversation.send('Otro seguro');
+        // El cliente ya compartió un dato y el aviso ya salió en la respuesta que lo siguió.
+        conversation.values.set('phone', '0991234567');
+        const next = await conversation.send('mi celular es 0991234567');
+        assert.notEqual(next.lopdPending, true, 'mientras falte un dato, el aviso va con la pregunta (lopd), no con la derivación');
+        conversation.values.set('full_name', 'Ana Pérez');
+        const handoff = await conversation.send('me llamo Ana Pérez');
+        assert.equal(handoff.action, 'handoff');
+        assert.notEqual(handoff.lopdPending, true);
+        assert.doesNotMatch(handoff.text, /protección de datos/i);
+    });
+
     test(`${flow}: P2 «Otro seguro» pide solo el nombre; sin la casilla deriva directo como siempre`, async () => {
         const conversation = createConversation({ fixture: perExit(), flow, model: models.undecided });
         await conversation.send('Quiero una cotización');

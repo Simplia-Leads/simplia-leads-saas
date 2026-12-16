@@ -132,8 +132,11 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             if (step.fields.length) return { ...step, handoffAfterData: true };
             const state = { ...request.state, status: 'handoff', nodeKey: null, attempts: 0, pendingOptionKeys: [] };
             commit(state, 'handoff');
+            // El aviso de protección de datos viaja con la derivación si todavía no salió (`lopdPending`, 2026-12-15).
+            const lopdPending = lopd.lopdNoticeDue({ alreadyNotified: lopdNotified, fieldKeys: [...values.keys()] });
+            if (lopdPending) lopdNotified = true;
             return { action: 'handoff', status: 'handoff', handoffReason: request.state?.handoffReason === 'no_match' ? 'no_match' : 'configured_option', handoffAfterData: true,
-                bookingAvailable: policy.canResumeBooking(tree, state) };
+                bookingAvailable: policy.canResumeBooking(tree, state), ...(lopdPending ? { lopdPending } : {}) };
         }
         const offer = contact.contactOfferSettings(tree.config);
         if (offer.enabled && offer.moment === 'data' && !contactOffered && step.fields.length) {
