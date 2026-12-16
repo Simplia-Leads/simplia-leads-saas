@@ -10,8 +10,11 @@ import { drainBotEventDeliveries } from "../_shared/bot-event-delivery.ts";
 import {
     contactHasHumanAgent,
     incomingMessageInboxId,
+    isWebWidgetEvent,
     loadChannelNoticeSettings,
+    loadWebsiteWhatsAppInvite,
     sendBotOffNotice,
+    sendWebsiteWhatsAppInvite,
 } from "../_shared/channel-bot.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 import { applyCampaignFromAdReferral } from "../_shared/campaign-from-ad.ts";
@@ -607,6 +610,27 @@ serve(async (req) => {
                         conversationId: optionalNumber(body.conversation?.id ?? body.conversation_id),
                         inboxId: incomingInboxId,
                         access: noticeAccess,
+                    });
+                }
+            }
+
+            // Invitación a WhatsApp del canal «Sitio web» (2026-12-15): en el PRIMER mensaje de una conversación
+            // nueva el visitante recibe el mensaje del negocio con su enlace de WhatsApp, antes de la respuesta del
+            // asistente, una sola vez (`claim_website_whatsapp_invite`). Solo con el asistente encendido en el canal
+            // y sin «agente» en el contacto (una persona ya lo atiende). No usa el modelo y nunca lanza.
+            if (!channelBotOff && !contactHasHumanAgent(body) && isWebWidgetEvent(body)) {
+                const websiteInvite = await loadWebsiteWhatsAppInvite(supabase, organizationId, chatwootAccountId, incomingInboxId);
+                if (websiteInvite?.enabled) {
+                    const inviteAccess = await resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId)
+                        .catch(() => null);
+                    await sendWebsiteWhatsAppInvite(supabase, {
+                        organizationId,
+                        chatwootAccountId,
+                        conversationId: optionalNumber(body.conversation?.id ?? body.conversation_id),
+                        inboxId: incomingInboxId,
+                        messageId: optionalNumber(body.id ?? body.message?.id),
+                        invite: websiteInvite,
+                        access: inviteAccess,
                     });
                 }
             }
