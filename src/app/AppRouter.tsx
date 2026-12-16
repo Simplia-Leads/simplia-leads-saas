@@ -21,6 +21,7 @@ const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Team = lazy(() => import("@/pages/Team"));
 const FacturacionPage = lazy(() => import("@/pages/FacturacionPage"));
+const ApprovalsPage = lazy(() => import("@/features/approvals/ui/ApprovalsPage"));
 const HelpCenterPage = lazy(() => import("@/features/help-center/ui/HelpCenterPage"));
 const SettingsPage = lazy(() => import("@/features/settings/ui/SettingsPage"));
 const SettingsIndexRedirect = lazy(() => import("@/features/settings/ui/SettingsPage")
@@ -68,6 +69,14 @@ export const AppRouter = () => (
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/team" element={<PreservingRedirect to="/ajustes/equipo" />} />
                 <Route path="/facturacion" element={<PreservingRedirect to="/ajustes/facturacion" />} />
+                <Route
+                    path="/aprobaciones"
+                    element={
+                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin', 'project_admin']}>
+                            <CustomerAppShell><ApprovalsPage /></CustomerAppShell>
+                        </ProtectedRoute>
+                    }
+                />
                 <Route
                     path="/ayuda"
                     element={

@@ -68,3 +68,6 @@ test("la RPC que lo recibe lo lee y valida en la base", () => {
     const sql = fs.readFileSync(path.join(dir, latest), "utf8");
     assert.match(sql, /lead_acting_for_member\(p_organization_id\)/, `${latest}: la venta manual no resuelve el miembro`);
 });
+
+// Módulo Aprobaciones, fase 8 (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5): se registra aquí porque package.json no se toca.
+await import("./approvalsModule.test.mjs");
