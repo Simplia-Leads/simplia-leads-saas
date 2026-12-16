@@ -48,15 +48,24 @@ propio panel de Conversaciones, el botón equivalente **se quitó** en vez de en
 hay ningún lugar más adentro de la app al que mandar a alguien que ya está viendo ese historial
 completo.
 
-### Las dos vistas de Conversaciones y sus filtros (2026-12-01)
+### Las tres vistas de Conversaciones y sus filtros (2026-12-15)
 
-Arriba de la tarjeta hay un segmento **«Listado de conversaciones | Leads por atender (N)»**. La vista vive
-en la URL (`?view=atender`, `src/shared/conversation/conversationsView.ts`) porque la abren el correo de
-derivación y el aviso de «el asistente falló». Se relee en cada navegación del router (`location.key`) y el
-segmento escribe con `replaceState`, igual que las pestañas del dashboard. `DashboardLayout` borra `view` al
-salir de Conversaciones. Las pastillas de asesor y «Disponible para recibir leads» se comparten entre las dos
-vistas. «Leads por atender» está documentada en
-[`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md).
+Arriba de la tarjeta hay un segmento **«Listado de conversaciones | Leads por atender (N) | Historial de leads»**, para
+todos los roles. La vista vive en la URL (`?view=atender`, `src/shared/conversation/conversationsView.ts`) porque la
+abren el correo de derivación y el aviso de «el asistente falló»; sin `view`, el administrador abre el Listado y el
+asesor su bandeja. Se relee en cada navegación del router (`location.key`) y el segmento escribe con `replaceState`,
+igual que las pestañas del dashboard. `DashboardLayout` borra `view` al salir de Conversaciones. «Disponible para
+recibir leads» se comparte entre las vistas; la banda **«Viendo los leads de: grupo · nombre · correo»** es solo del
+administrador y solo de «Leads por atender» e «Historial». «Leads por atender» está documentada en
+[`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md) y el reparto de roles en
+[`PERFILES_DE_ASESOR_EN_LA_APP.md`](../operacion/PERFILES_DE_ASESOR_EN_LA_APP.md) §1.
+
+**La ventana de un lead** (`LeadConversationDialog.tsx`) tiene dos subpestañas, **Conversación** y **Ficha del lead**.
+La caja para escribir y «Seguimiento manual» (`ConversationComposer`) solo aparecen en «Leads por atender»; en el
+Listado y el Historial la conversación es de solo lectura. A la derecha van las acciones de esa vista
+(`LeadWorkflowActionsPanel`), que decide `resolveLeadViewCapabilities` con las mismas reglas del servidor. El botón
+**«Cambiar etiqueta»** del Listado es solo del administrador y solo ofrece la escalera del asistente
+(`BOT_LADDER_LABELS`); pasar un lead a una persona es **«Asignar a un asesor»**.
 
 **Un enlace con `view=atender` y una conversación fuera del rango de fechas** se abre igual, solo con el id, y
 el panel carga ficha y mensajes desde la base: esa lista es una cola de 30 días que no depende de las fechas.
@@ -65,6 +74,7 @@ Sin `view=atender` se mantiene el aviso «todavía no está sincronizada».
 **Filtros del Listado** (`ConversationListFilterBar.tsx`; reglas puras en
 `src/domain/conversation/conversationListFilters.ts`; guarda `tests/domain/conversationListFilters.test.mjs`):
 
+- **Sin etiqueta:** conversaciones que no traen ninguna (las que el asistente todavía no clasificó); excluye al filtro de etiquetas.
 - **Sin respuesta:** el último mensaje visible lo escribió el cliente. Una respuesta del asistente cuenta
   como respuesta, porque es lo que ve el cliente; «nadie del equipo le respondió» está en «Leads por atender».
 - **Etiquetas**, en tres modos:
