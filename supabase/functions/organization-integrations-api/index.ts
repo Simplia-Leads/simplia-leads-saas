@@ -43,8 +43,10 @@ import { resolveOrgPlanTier, resolveOrgPlanTierOrThrow } from "../_shared/plan-t
 import {
     loadChannelNoticeSettingsByInbox,
     loadDisabledBotInboxIds,
+    loadWebsiteWhatsAppInvitesByInbox,
     seedNewChannelNoticeSettings,
 } from "../_shared/channel-bot.ts";
+import { EMPTY_WEBSITE_WHATSAPP_INVITE, validateWebsiteWhatsAppInvite } from "../_shared/website-whatsapp-invite.ts";
 import { DEFAULT_CHANNEL_NOTICE_SETTINGS } from "../_shared/channel-service-notices.ts";
 import { probeOpenAiKey } from "../_shared/openai-key-probe.ts";
 import { isSelfHostedChatwootInstance, resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
@@ -2499,7 +2501,7 @@ serve(async (req) => {
                 .eq("chatwoot_account_id", access.accountId);
             const provenanceInboxIds = new Set(((provenanceRows ?? []) as UnknownRecord[]).map((row) => Number(row.chatwoot_inbox_id)));
 
-            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier, botOffInboxIds, noticeSettingsByInbox] = await Promise.all([
+            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier, botOffInboxIds, noticeSettingsByInbox, websiteInvitesByInbox] = await Promise.all([
                 loadChannelProviderStatus(supabase),
                 loadLastInboundByInbox(supabase, profile.organizationId, access.accountId),
                 // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
@@ -2508,6 +2510,9 @@ serve(async (req) => {
                 // Los dos avisos de cada canal (2026-12-15). Si falla la lectura, la lista sigue con los valores de siempre.
                 loadChannelNoticeSettingsByInbox(supabase, profile.organizationId, access.accountId)
                     .catch(() => new Map<number, typeof DEFAULT_CHANNEL_NOTICE_SETTINGS>()),
+                // Invitación a WhatsApp del canal Sitio web (2026-12-15). Si falla la lectura, sale apagada y vacía.
+                loadWebsiteWhatsAppInvitesByInbox(supabase, profile.organizationId, access.accountId)
+                    .catch(() => new Map<number, typeof EMPTY_WEBSITE_WHATSAPP_INVITE>()),
             ]);
 
             // Se devuelven TODOS los inboxes, no solo los tipos conocidos: el
@@ -2539,6 +2544,10 @@ serve(async (req) => {
                     // (con el asistente apagado). Sin fila: el primero encendido y el segundo apagado, como antes.
                     offHoursNoticeEnabled: (noticeSettingsByInbox.get(inbox.id) ?? DEFAULT_CHANNEL_NOTICE_SETTINGS).offHoursNoticeEnabled,
                     botOffNoticeEnabled: (noticeSettingsByInbox.get(inbox.id) ?? DEFAULT_CHANNEL_NOTICE_SETTINGS).botOffNoticeEnabled,
+                    // Solo el canal Sitio web tiene invitación a WhatsApp; los demás devuelven null.
+                    websiteWhatsAppInvite: slug === "web_widget"
+                        ? (websiteInvitesByInbox.get(inbox.id) ?? EMPTY_WEBSITE_WHATSAPP_INVITE)
+                        : null,
                 };
             });
 
@@ -2971,6 +2980,73 @@ serve(async (req) => {
                     previousValue: { notice, enabled: previousEnabled },
                     newValue: { notice, enabled, channelName: cleanText(body.channelName) || null },
                     response: jsonResponse({ ok: true, inboxId, notice, enabled }),
+                };
+            });
+        }
+
+        // Invitación a WhatsApp del canal «Sitio web» (2026-12-15): mensaje editable + enlace de WhatsApp que el
+        // asistente manda UNA vez, en el primer mensaje de cada conversación nueva del widget
+        // (`chatwoot-label-webhook`). El dominio valida: solo wa.me o api.whatsapp.com/send, mensaje de hasta 300
+        // caracteres y sin HTML. Guardar no toca los demás interruptores del canal.
+        if (action === "set_website_whatsapp_invite") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede cambiar la invitación a WhatsApp." }, { status: 403 }) };
+                }
+                const inboxId = normalizeAccountId(body.inboxId);
+                if (!inboxId) {
+                    return { response: jsonResponse({ ok: false, error: "inboxId es obligatorio." }, { status: 400 }) };
+                }
+                const validation = validateWebsiteWhatsAppInvite({
+                    enabled: body.enabled,
+                    message: body.message,
+                    whatsappUrl: body.whatsappUrl,
+                });
+                if (!validation.ok) {
+                    return { response: jsonResponse({ ok: false, error: validation.error }, { status: 400 }) };
+                }
+                const invite = validation.value;
+                const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+                if (!access) {
+                    return { response: jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 }) };
+                }
+                const inboxes = await listChatwootInboxes(access.baseUrl, access.accountId, access.apiToken);
+                const target = inboxes.find((inbox) => inbox.id === inboxId);
+                if (!target || resolveChannelSlug(target.channelType) !== "web_widget") {
+                    return { response: jsonResponse({ ok: false, error: "La invitación a WhatsApp solo aplica al canal Sitio web." }, { status: 400 }) };
+                }
+                // Las tres columnas son de la migración 20261215140000; los tipos generados las conocen cuando llega a producción.
+                // deno-lint-ignore no-explicit-any
+                const store = supabase as unknown as { from: (table: string) => any };
+                const { data: previous } = await store
+                    .from("organization_channel_bot_settings")
+                    .select("website_whatsapp_invite_enabled, website_whatsapp_invite_message, website_whatsapp_invite_url")
+                    .eq("organization_id", profile.organizationId)
+                    .eq("chatwoot_account_id", access.accountId)
+                    .eq("chatwoot_inbox_id", inboxId)
+                    .maybeSingle();
+                const { error: saveError } = await store
+                    .from("organization_channel_bot_settings")
+                    .upsert({
+                        organization_id: profile.organizationId,
+                        chatwoot_account_id: access.accountId,
+                        chatwoot_inbox_id: inboxId,
+                        website_whatsapp_invite_enabled: invite.enabled,
+                        website_whatsapp_invite_message: invite.message || null,
+                        website_whatsapp_invite_url: invite.whatsappUrl || null,
+                        updated_at: new Date().toISOString(),
+                        updated_by: profile.userId,
+                    }, { onConflict: "organization_id,chatwoot_account_id,chatwoot_inbox_id" });
+                if (saveError) throw saveError;
+                return {
+                    resourceType: "channel",
+                    resourceId: String(inboxId),
+                    previousValue: {
+                        enabled: previous?.website_whatsapp_invite_enabled === true,
+                        whatsappUrl: typeof previous?.website_whatsapp_invite_url === "string" ? previous.website_whatsapp_invite_url : null,
+                    },
+                    newValue: { enabled: invite.enabled, whatsappUrl: invite.whatsappUrl || null, channelName: cleanText(body.channelName) || null },
+                    response: jsonResponse({ ok: true, inboxId, invite }),
                 };
             });
         }

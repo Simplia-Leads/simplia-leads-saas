@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 2.0 |
-| **Fecha** | 2026-12-15 (2.0: el aviso de protección de datos sale con el primer dato; 1.9: ir directo a la rama de las preguntas filtro) |
+| **Versión** | 2.1 |
+| **Fecha** | 2026-12-15 (2.1: la derivación tras «Pedir datos antes de pasar al equipo» lleva el aviso; 2.0: el aviso de protección de datos sale con el primer dato; 1.9: ir directo a la rama de las preguntas filtro) |
 | **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
 
@@ -82,11 +82,12 @@ después de que el cliente comparte **cualquier dato** (nombre, incluso a medias
 correo o un campo de «Datos del lead»), no al final:
 - al inicio, junto a «Mucho gusto, {nombre}» o antes de pedir el apellido;
 - en la etapa de datos, delante de la pregunta del siguiente dato (`lopd: true` en `ask_field`);
-- si el cliente lo da todo junto, delante de los horarios (`lopdPending`, lo pega n8n).
+- si el cliente lo da todo junto, delante de los horarios (`lopdPending`, lo pega n8n);
+- con «Pedir datos antes de pasar al equipo», si lo da todo junto, delante del aviso de derivación
+  (`handoffAfterData` manda `lopdPending`; `QUALIFICATION_DIRECT_REPLY` lo antepone).
 
-Queda marcada (`_lopd_notified`, `lopdNoticeDue`) y no se repite, ni en la confirmación.
-Límite conocido: con «Pedir datos antes de pasar al equipo», si los datos llegan completos en un
-solo mensaje la derivación no lleva el aviso (n8n no lo pega en `handoff`).
+Queda marcada (`_lopd_notified`, `lopdNoticeDue`) y no se repite, ni en la derivación ni en la
+confirmación. Si el aviso ya salió con un dato anterior, la derivación no lo repite.
 
 ## 4. Preguntas filtro
 

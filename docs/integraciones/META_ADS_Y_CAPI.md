@@ -1,7 +1,7 @@
 # Meta Ads Insights y Meta CAPI
 
 > Manual del módulo. Decisión de producto: `docs/business/SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md`.
-> Última actualización: 2026-12-15 (selector «Consultar ctwa_clid» en la prueba; antes: credencial única, Graph v25.0, permisos 1/3/6, panel de prueba separado).
+> Última actualización: 2026-12-15 (`campana` se llena sola desde el anuncio, §11; selector «Consultar ctwa_clid» en la prueba; antes: credencial única, Graph v25.0, permisos 1/3/6, panel de prueba separado).
 > Versión simple para el cliente (guías separadas, §10): `GUIA_META_ADS.html`, `GUIA_META_CREAR_APP.html`, `GUIA_META_CAPI.html`, `GUIA_META_ASOCIAR_DATASET.html`, `GUIA_META_WHATSAPP_ANUNCIO.html`, `GUIA_META_ADS_MANAGER.html` y `GUIA_WHATSAPP_NOMBRE_FOTO.html`, todas en `docs/onboarding-cliente/guias-simples-integraciones/`.
 
 **No confundir con los canales de Meta.** Facebook e Instagram como canales de *conversación* se conectan en `/integraciones` → pestaña **Canales** y se documentan en `CANALES_DE_CHATWOOT.md`. Este documento trata la **publicidad**: el rendimiento de las campañas y los eventos de conversión.
@@ -266,8 +266,9 @@ Dónde buscar la prueba en Meta: el escenario principal sale con `action_source:
 | Informe (solo lectura) | `src/features/meta-ads/components/MetaCampaignInsightsTable.tsx` |
 | Ayuda del campo de WhatsApp | `src/components/meta/MetaWhatsAppAttributionInfo.tsx` (idéntico en los 4 repos del CRM) |
 | Selector de clics | `src/features/integrations/ui/meta/AdClickPickerDialog.tsx`, `src/domain/meta/adClickPicker.ts`, `_shared/meta-ad-click-list.ts` |
+| `campana` desde el anuncio (§11) | `src/domain/meta/campaignFromReferral.ts` ↔ `_shared/campaign-from-referral.ts`, `_shared/campaign-from-ad.ts`, llamado desde `chatwoot-label-webhook` |
 | Backend | `supabase/functions/meta-campaign-insights/`, `meta-capi/`, `meta-capi-bot/`, `meta-capi-sweeper/`, `organization-integrations-api/`, `_shared/meta-event-source-url.ts`, `_shared/meta-capi-payload.ts`, `_shared/meta-capi-transport.ts`, `_shared/meta-capi-errors.ts`, `_shared/meta-credential.ts`, `_shared/meta-graph-version.ts`, `_shared/meta-token-check.ts`, `_shared/plan-tier.ts`, `_shared/meta-secrets.ts` |
-| Pruebas | `tests/features/metaCapiPayload.test.mjs`, `metaGraphVersionParity.test.mjs`, `metaTokenScopes.test.mjs`, `metaAdAccountDatasets.test.mjs`, `metaAdClickPicker.test.mjs` (`npm run test:features`) |
+| Pruebas | `tests/features/metaCapiPayload.test.mjs`, `metaGraphVersionParity.test.mjs`, `metaTokenScopes.test.mjs`, `metaAdAccountDatasets.test.mjs`, `metaAdClickPicker.test.mjs`, `campaignFromReferral.test.mjs` (`npm run test:features`) |
 | Guías del negocio | `GUIA_META_ADS.html` (crear la app y el token), `GUIA_META_CAPI.html` (el conjunto principal), `GUIA_META_ADS_MANAGER.html` (leer los resultados), `GUIA_META_WHATSAPP_ANUNCIO.html` (atribución de WhatsApp) |
 | Material de origen (v9) | [`fuentes_meta_v9/`](fuentes_meta_v9/README.md) — los manuales del dueño y los subtítulos de las 5 videoguías. **Es la fuente, no el runbook**: si contradicen esto, manda esto |
 | Gate de n8n | `scripts/n8n_add_meta_capi_gate.mjs`, reglas en `scripts/verify-n8n.mjs` |
@@ -375,6 +376,35 @@ Decisión del dueño: una guía por tarea, no una sola larga por tarjeta. Son **
 **Dónde sale el ID del WABA:** Meta Business Suite → Configuración → Cuentas → **Cuentas de mensajería (Messaging accounts)** → la cuenta → bajo su nombre. Puede salir sin nombre («none») o con el número: se confirma en la pestaña «Cuentas de WhatsApp». Al guardarlo, SimpliaLeads crea el conjunto, cuyo nombre en Meta **siempre termina en «Event Data»**. Si no aparece en Events Manager, el selector de arriba a la derecha debe estar en el **portafolio general**, no en una cuenta publicitaria (con una cuenta elegida solo se ven los conjuntos ya asociados a ella).
 
 **Capturas censuradas en el repositorio** (público): `public/guias-imagenes/` (`meta-messaging-accounts.png`, `meta-datasets-portafolio.png`, `meta-datasets-cuenta-publicitaria.png`). Tienen tapados los nombres de portafolios y cuentas publicitarias, los IDs de datasets, Page/Instagram ID, y el teléfono y el ID del WABA salvo las últimas cifras. Se sirven desde el propio sitio y no desde R2: `media.ts` acepta rutas `/guias-imagenes/…` solo si están declaradas en `LOCAL_GUIDE_IMAGES` (con su tamaño), y `integrationGuidesContent.test.mjs` exige que cada una exista y que no haya archivos sin declarar. **Una captura nueva se censura antes de copiarla aquí**; nunca se versiona una con datos reales.
+
+## 11. De dónde sale `campana` (2026-12-15)
+
+Pedido del dueño: que el asistente llene solo el atributo `campana` del contacto cuando la persona entra por un anuncio, **con el nombre de campaña que se pueda averiguar**, sin que nadie lo escriba. Antes la llenaban solo la importación de leads o una persona a mano. El Listado de Conversaciones sigue leyendo `campana` → `utm_campaign` → `origen` (`conversationListFilters.ts`).
+
+**Cómo funciona** (sin modelo; `chatwoot-label-webhook` → `_shared/campaign-from-ad.ts`):
+
+1. Llega un mensaje **entrante** (`message_created`) con `content_attributes.referral` de un anuncio y el lead no tiene `campana` (contacto ni conversación).
+2. Se relee el contacto en Chatwoot con el token del negocio (el payload puede ir un mensaje atrás) y se vuelve a comprobar: **un valor humano o de importación nunca se pisa**. Con `campana` escrita no hace nada y no gasta una llamada a Graph. Como la escritura solo ocurre con `campana` vacía, el atributo se llena **una sola vez** por contacto.
+3. El nombre sale, en este orden, de: **la campaña que devuelve Graph** (`GET /{ad-id}?fields=campaign{name}`, permiso `ads_read`, con la credencial compartida de Meta del negocio, `readSharedMetaCredential`, versión de `meta-graph-version.ts`, token en el encabezado) → **el título del anuncio** (`headline` / `ads_context_data.ad_title`) → **el id** que trae el referral. Sin token de Meta, con un token sin permiso, un anuncio de otra cuenta, un error de red o un tiempo agotado cae al siguiente escalón: nunca bloquea nada.
+4. Escribe `PUT /contacts/{id}` con `custom_attributes` = los actuales + `campana` (Chatwoot reemplaza o combina según la versión; mandar todos es seguro). El `contact_updated` que Chatwoot dispara lo sincroniza a `cw.conversations_current_v2.campana` y deja el cambio en `conversation_attribute_history`.
+
+La llamada va **al final del webhook y fuera del camino de la respuesta** (`EdgeRuntime.waitUntil`): la sincronización del mensaje y el asistente nunca esperan a Graph. El negocio se resuelve por token + cuenta como todo el webhook (nunca solo por `account_id`). Los `console.*` del módulo solo llevan el estado HTTP o el resultado, nunca tokens ni ids de anuncio, contacto o conversación.
+
+Reglas puras en `src/domain/meta/campaignFromReferral.ts` ↔ `_shared/campaign-from-referral.ts` (copia exacta, `campaignFromReferralParity`). Guarda: `tests/features/campaignFromReferral.test.mjs` (en `metaSuite`).
+
+**Qué trae cada canal** (investigado en el código del repositorio y en la documentación pública de Meta y de Chatwoot; no se tuvo acceso a datos reales de Facebook, Instagram ni TikTok):
+
+| Canal | ¿Hay dato? | Qué trae |
+|---|---|---|
+| **WhatsApp**, clic a WhatsApp desde un anuncio | **Sí, ya está en la base** | `referral` del mensaje: `source_id` (id del **anuncio**), `source_type` (`ad` o `post`), `headline`, `source_url`, `ctwa_clid` y datos de imagen o video. Chatwoot lo guarda tal cual en `content_attributes.referral` (es lo que ya lee Meta CAPI). **No trae el nombre de la campaña**: por eso se le pregunta a Graph con el `source_id`. Si `source_type` es `post`, el id es el de una publicación y no se consulta a Graph (se usa el título). Meta manda el `referral` **solo en el primer mensaje** del anuncio, y desde un anuncio en Estados de WhatsApp no manda `ctwa_clid` |
+| **Facebook (Messenger)**, clic a Messenger | **Solo si Chatwoot lo guarda; de serie no** | Meta envía `referral` con `source = ADS`, `type = OPEN_THREAD`, `ad_id` y `ads_context_data` (`ad_title`, `photo_url`, `video_url`, `post_id`, `product_id`). En una conversación nueva llega por `messaging_postbacks`/`messages`; en un hilo que ya existía, por `messaging_referrals`. Chatwoot **de serie no lo guarda** (varios forks lo agregan a `content_attributes.referral`). El código ya lo lee con esa forma; **hasta que el Chatwoot del negocio lo guarde, no hay nada que leer** |
+| **Instagram**, clic a mensajes de Instagram | **Igual que Facebook** | Mismo esquema de `referral` que Messenger (confirmado por un fork de Chatwoot que lo prueba con anuncios de Instagram; la página de Meta de `messaging_referrals` no lo aclara). Meta no distingue Instagram de Facebook dentro del `referral`: el canal sale del inbox |
+| **TikTok** | **No** | No hay dato de anuncio: ni TikTok ni Chatwoot mandan un `referral` ni un equivalente, y la integración de TikTok de Chatwoot no trae atribución de campaña. `campana` queda vacía y el fallback del Listado (`utm_campaign` → `origen`) sigue igual. Para saberlo habría que usar parámetros UTM en el enlace del anuncio, que solo existen en el sitio web |
+| **Sitio web** y **Telegram** | No | Sin anuncios de Meta de por medio. El sitio web puede traer UTM en otro camino, fuera de este |
+
+**Hallazgos negativos.** (1) No existe un campo de «nombre de campaña» en ningún `referral`: el `source_id` es del anuncio, nunca de la campaña; sin Graph solo se puede mostrar el título del anuncio. (2) Un enlace `m.me` corto (`source = SHORTLINK`) o un `ref` suelto **no es un anuncio** y no se toma como campaña. (3) Una app propia de Meta que reciba los webhooks directamente para sacar el `ad_id` se descartó por la misma razón que en `CANALES_DE_CHATWOOT.md` (revisión larga de Meta y punto de fallo compartido).
+
+**Pendiente.** Comprobar con un anuncio real de Facebook e Instagram si el Chatwoot del negocio guarda el `referral`; con un solo anuncio y `SELECT content_attributes->'referral' FROM cw.messages_v2` se sabe. Despliegue: `chatwoot-label-webhook` (la copia de `_shared/` viaja dentro de la función). Los negocios ya aprovisionados conservan la descripción vieja del atributo `campana` en Chatwoot hasta que se reaprovisionen.
 
 ## Prueba en vivo y paso a producción (2026-12-15)
 
