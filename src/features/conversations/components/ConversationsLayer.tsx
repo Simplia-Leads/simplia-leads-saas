@@ -71,6 +71,7 @@ import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
 import type { MetaCapiEventKind, MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 import { friendlyErrorMessage } from "@/lib/displayCopy";
 import { ManualSaleDialog } from "@/features/manual-sale/components/ManualSaleDialog";
+import { LeadImportDialog } from "@/features/import";
 import { useDashboardContext } from '@/context/useDashboardContext';
 import { useAuth } from '@/context/useAuth';
 import type { MinifiedConversation } from '@/services/StorageService';
@@ -109,7 +110,7 @@ import {
     normalize
 } from '@/lib/leadDisplay';
 import { formatBusinessLabel } from '@/lib/displayCopy';
-import { getVisibleTabs, isAdmin } from '@/domain/auth/permissions';
+import { canRegisterLeadWork, getVisibleTabs } from '@/domain/auth/permissions';
 import { ConversationComposer } from '@/shared/ui/conversation/ConversationComposer';
 import { useLeadCard } from '@/hooks/useLeadCard';
 import { isAgentHandoffEnabled } from '@/shared/conversation/composerModel';
@@ -197,9 +198,9 @@ const ConversationsLayer = () => {
     // despliega esta pestaña — así el permiso no se puede desincronizar de la
     // navegación (hoy: platform_admin, company_owner, company_admin, project_admin, operator).
     const canUseConversationPanel = getVisibleTabs(role).includes('chats');
-    // Registrar una venta manual escribe `monto_operacion` y alimenta Meta CAPI: es del negocio, no
-    // de quien atiende. Antes no tenía candado porque solo entraban administradores a esta pantalla.
-    const canManageLeadSales = isAdmin(role) || role === 'project_admin' || isAdminViewingAs;
+    // Importar leads y registrar una venta manual (fase 7, 2026-12-16): los dos botones salen en las tres vistas. El
+    // administrador guarda al momento; el asesor manda una solicitud y un administrador la aprueba (pestaña Aprobaciones).
+    const showLeadWorkActions = canRegisterLeadWork(role, isAdminViewingAs);
     const {
         conversations,
         inboxes,
@@ -710,10 +711,6 @@ const ConversationsLayer = () => {
                         </div>
 
                         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                            {/* Registrar una venta manual mueve dinero y no tenía ningún candado de
-                                rol: con el asesor entrando aquí desde 2026-11-27, se restringe a
-                                quien administra el negocio. */}
-                            {canManageLeadSales && <ManualSaleDialog onSuccess={() => refetchContext()} />}
                             <Badge variant="outline" className="h-9 justify-center px-3">
                                 {dataSource === 'HYBRID' ? 'Datos en vivo + historial' : dataSource === 'API_ONLY' ? 'Datos en vivo' : 'Historial disponible'}
                             </Badge>
@@ -745,6 +742,13 @@ const ConversationsLayer = () => {
                             />
                         )}
                         <MyAvailabilityToggle isAdvisor={isRoutedAdvisor} />
+                        {/* Las dos cargas de leads: salen en las tres vistas. El asesor las manda a aprobación. */}
+                        {showLeadWorkActions && (
+                            <div className="ml-auto flex flex-wrap items-center gap-2">
+                                <LeadImportDialog onSuccess={refreshLeadViews} />
+                                <ManualSaleDialog onSuccess={() => { refetchContext(); refreshLeadViews(); }} />
+                            </div>
+                        )}
                     </div>
 
                     {view === 'listado' && (

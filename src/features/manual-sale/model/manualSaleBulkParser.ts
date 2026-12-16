@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { chooseCsvEncoding, findHeaderRowIndex, getFileType } from "@/features/import/model/importParser";
-import { isBlankCell, normalizeCell, normalizeText } from "@/features/import/model/importNormalizers";
+import { isBlankCell, normalizeCell, normalizeDateOnlyCell, normalizeText } from "@/features/import/model/importNormalizers";
+import type { BulkMember } from "@/domain/lead/leadBulkRules";
 import { validateManualSaleRow } from "./manualSaleValidation";
 import {
     MANUAL_SALE_BULK_MAX_ROWS,
@@ -12,22 +13,9 @@ import type { ManualSaleFormValues } from "../domain/manualSaleTypes";
 
 const nonEmptyCount = (row: unknown[] = []) => row.filter((cell) => !isBlankCell(cell)).length;
 
-// Una celda de fecha puede llegar como texto ("2026-11-20") o, si Excel la formateó como fecha,
-// como un objeto Date (en zona local). normalizeCell(Date) usa toISOString(), que trae hora y
-// "Z" — la RPC espera solo AAAA-MM-DD, así que la fecha se extrae aparte, antes de normalizar.
-const normalizeDateCell = (value: unknown) => {
-    if (value instanceof Date) {
-        const year = value.getFullYear();
-        const month = String(value.getMonth() + 1).padStart(2, "0");
-        const day = String(value.getDate()).padStart(2, "0");
-        return `${year}-${month}-${day}`;
-    }
-    return normalizeCell(value);
-};
-
 export class ManualSaleBulkFileError extends Error {}
 
-export const readManualSaleBulkFile = async (file: File): Promise<ManualSaleBulkParseResult> => {
+export const readManualSaleBulkFile = async (file: File, members: readonly BulkMember[]): Promise<ManualSaleBulkParseResult> => {
     const fileType = getFileType(file.name);
     const buffer = await file.arrayBuffer();
     const encodingResult = fileType === "csv" ? chooseCsvEncoding(buffer) : undefined;
@@ -88,7 +76,7 @@ export const readManualSaleBulkFile = async (file: File): Promise<ManualSaleBulk
     const getCell = (row: unknown[], key: keyof ManualSaleFormValues) => {
         const columnIndex = columnIndexFor(key);
         if (columnIndex === undefined) return "";
-        return key === "fecha_monto_operacion" ? normalizeDateCell(row[columnIndex]) : normalizeCell(row[columnIndex]);
+        return key === "fecha_monto_operacion" ? normalizeDateOnlyCell(row[columnIndex]) : normalizeCell(row[columnIndex]);
     };
 
     const rows: ManualSaleBulkRow[] = dataRows.map((row, index) => {
@@ -108,7 +96,7 @@ export const readManualSaleBulkFile = async (file: File): Promise<ManualSaleBulk
             // que ya se descontó — así el número coincide con lo que el usuario ve en Excel.
             rowNumber: headerRowIndex + index + 2,
             values,
-            errors: validateManualSaleRow(values),
+            errors: validateManualSaleRow(values, members),
         };
     });
 

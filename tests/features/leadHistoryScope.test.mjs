@@ -128,3 +128,9 @@ test("el historial entiende las tres salidas y un lead asignado explica qué hac
 await import("./leadWorkflowRules.test.mjs");
 await import("./leadWorkflowSql.test.mjs");
 await import("./leadWorkflowApiGuards.test.mjs");
+
+// Bandejas y aprobaciones, fase 7 (docs/operacion/BANDEJAS_Y_APROBACIONES.md): importar leads y venta manual con responsable.
+await import("./leadBulkRules.test.mjs");
+await import("./leadBulkExecutor.test.mjs");
+await import("./leadBulkApiGuards.test.mjs");
+await import("./leadBulkSql.test.mjs");

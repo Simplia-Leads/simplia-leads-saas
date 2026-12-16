@@ -1,3 +1,4 @@
+import type { BulkRowOutcome, BulkSummary, ImportLeadRowInput, ManualSaleRowInput } from "@/domain/lead/leadBulkRules";
 import type {
     ApprovalCategory,
     ApprovalStatus,
@@ -74,10 +75,34 @@ export interface ApprovalItem {
         eventDate: string | null;
         note: string | null;
     };
+    /** Solo en una venta manual o una importación: la carga que pidió el asesor. */
+    bulk: ApprovalBulkDetail | null;
     decidedByName: string | null;
     decidedAt: string | null;
     decisionReason: string | null;
     createdAt: string;
+}
+
+/** Lo que se ve de una carga (venta manual o importación) en Aprobaciones. */
+export interface ApprovalBulkDetail {
+    rowCount: number;
+    /** Suma de los montos (solo ventas manuales). */
+    totalAmount: number | null;
+    /** A quién se asignan las filas (solo importaciones) o a quién se le cuentan (ventas). */
+    responsibleNames: string[];
+    /** Las primeras filas, para decidir sin abrir un archivo. */
+    rows: Array<{
+        name: string | null;
+        amount: number | null;
+        date: string | null;
+        channel: string | null;
+        responsibleName: string | null;
+    }>;
+    /** Lo que pasó al aprobarla: cuántas filas quedaron y cuáles no (no hay datos del cliente aquí). */
+    result: {
+        summary: BulkSummary;
+        problems: Array<{ row: number; status: string; reason: string }>;
+    } | null;
 }
 
 export interface ApprovalListResult {
@@ -97,10 +122,29 @@ export interface ApprovalCounts {
 export type ApprovalDecision = "approve" | "reject";
 
 export type ApprovalDecisionResult =
-    | { status: "approved"; labels: string[]; assignedUserId: string | null }
+    | { status: "approved"; labels: string[]; assignedUserId: string | null; summary?: BulkSummary }
     | { status: "rejected" }
     /** La solicitud ya no aplica (el lead cambió): queda cerrada y se dice por qué. */
     | { status: "obsolete"; reason: string };
+
+/** Una carga de ventas manuales o de leads importados. Lo que el servidor valida otra vez. */
+export type ManualSaleSubmitRow = ManualSaleRowInput;
+export type LeadImportSubmitRow = ImportLeadRowInput;
+
+export type BulkSubmitResult =
+    | {
+        mode: "direct";
+        outcomes: BulkRowOutcome[];
+        summary: BulkSummary;
+    }
+    | {
+        mode: "approval";
+        /** Nulo si ninguna fila sirvió (todo vino en `rejected`). */
+        requestId: string | null;
+        rowCount: number;
+        /** Las filas que el servidor descartó antes de guardar la solicitud. */
+        rejected: BulkRowOutcome[];
+    };
 
 export interface HistoryMirrorResult {
     synced: number;
@@ -114,4 +158,8 @@ export interface LeadWorkflowPort {
     getApprovalCounts(): Promise<ApprovalCounts>;
     decideApproval(requestId: string, decision: ApprovalDecision, reason?: string): Promise<ApprovalDecisionResult>;
     syncHistoryMirror(limit?: number): Promise<HistoryMirrorResult>;
+    /** Venta manual: un administrador la guarda al momento; un asesor la pide (aprobación). Hasta 100 filas por llamada. */
+    submitManualSales(rows: ManualSaleSubmitRow[]): Promise<BulkSubmitResult>;
+    /** Importar leads: igual. `defaultCallingCode` completa los teléfonos escritos sin código de país. */
+    submitLeadImport(rows: LeadImportSubmitRow[], options?: { defaultCallingCode?: string }): Promise<BulkSubmitResult>;
 }

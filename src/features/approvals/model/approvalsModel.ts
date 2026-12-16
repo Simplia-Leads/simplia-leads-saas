@@ -6,7 +6,8 @@ import {
     type ApprovalStatus,
 } from '@/domain/lead/leadWorkflowRules';
 import { clampPage, WINDOWED_LIST_PAGE_SIZE, type WindowedListPaginationMeta } from '@/lib/windowedList';
-import type { ApprovalItem } from '@/application/lead-workflow/ports';
+import type { ApprovalBulkDetail, ApprovalItem } from '@/application/lead-workflow/ports';
+import { describeBulkSummary } from '@/domain/lead/leadBulkRules';
 
 /**
  * Modelo puro del módulo «Aprobaciones» (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5): pestañas, filtro de estado,
@@ -88,7 +89,7 @@ export const formatApprovalEventDate = (value: string | null): string | null => 
 };
 
 /** Qué pide, en una frase clara. Nunca lleva datos del cliente. */
-export const describeApprovalRequest = (item: Pick<ApprovalItem, 'type' | 'detail' | 'requesterName'>): string => {
+export const describeApprovalRequest = (item: Pick<ApprovalItem, 'type' | 'detail' | 'requesterName'> & { bulk?: ApprovalBulkDetail | null }): string => {
     const who = item.requesterName?.trim() || 'Un asesor';
     const target = item.detail.targetName?.trim() || 'otro asesor';
     const amount = formatApprovalAmount(item.detail.amount);
@@ -104,15 +105,59 @@ export const describeApprovalRequest = (item: Pick<ApprovalItem, 'type' | 'detai
         case 'history_request': return `${who} pide este lead del Historial.`;
         case 'sale_won': return `${who} registra una venta exitosa${saleSuffix ? ` ${saleSuffix}` : ''}.`;
         case 'sale_lost': return `${who} registra una venta perdida.`;
-        case 'manual_sale': return `${who} registra una venta manual${saleSuffix ? ` ${saleSuffix}` : ''}.`;
-        case 'import_leads': return `${who} quiere importar leads.`;
+        case 'manual_sale': {
+            const bulk = item.bulk;
+            if (!bulk) return `${who} registra una venta manual${saleSuffix ? ` ${saleSuffix}` : ''}.`;
+            const total = formatApprovalAmount(bulk.totalAmount);
+            return `${who} registra ${bulk.rowCount} ${bulk.rowCount === 1 ? 'venta manual' : 'ventas manuales'}${total ? ` por ${total}` : ''}.`;
+        }
+        case 'import_leads': {
+            const bulk = item.bulk;
+            if (!bulk) return `${who} quiere importar leads.`;
+            const advisors = bulk.responsibleNames.length ? ` para ${bulk.responsibleNames.join(', ')}` : '';
+            return `${who} quiere importar ${bulk.rowCount} ${bulk.rowCount === 1 ? 'lead' : 'leads'}${advisors}.`;
+        }
         case 'availability': return `${who} quiere dejar de recibir leads.`;
     }
 };
 
 /** Un lead sin nombre se muestra por su contacto, y sin ninguno de los dos, por su número de conversación. */
-export const approvalLeadTitle = (item: Pick<ApprovalItem, 'leadName' | 'leadContact' | 'conversationId'>): string =>
-    item.leadName?.trim() || item.leadContact?.trim() || (item.conversationId ? `Conversación ${item.conversationId}` : 'Sin lead');
+export const approvalLeadTitle = (item: Pick<ApprovalItem, 'leadName' | 'leadContact' | 'conversationId'> & { type?: string; bulk?: ApprovalBulkDetail | null }): string => {
+    // Una carga no es de un lead: se titula por lo que es y por cuántas filas trae.
+    if (item.bulk) {
+        const count = item.bulk.rowCount;
+        return item.type === 'import_leads'
+            ? `Importación de ${count} ${count === 1 ? 'lead' : 'leads'}`
+            : `Venta manual de ${count} ${count === 1 ? 'fila' : 'filas'}`;
+    }
+    return item.leadName?.trim() || item.leadContact?.trim() || (item.conversationId ? `Conversación ${item.conversationId}` : 'Sin lead');
+};
+
+/** Una fila de la carga, en una línea: «Nombre · $1.500,00 · 5 dic 2026 · Responsable». */
+export const describeBulkRow = (row: ApprovalBulkDetail['rows'][number]): string =>
+    [
+        row.name?.trim() || 'Sin nombre',
+        formatApprovalAmount(row.amount),
+        row.channel?.trim() || null,
+        formatApprovalEventDate(row.date),
+        row.responsibleName?.trim() ? `Responsable: ${row.responsibleName.trim()}` : null,
+    ].filter(Boolean).join(' · ');
+
+/** Lo que pasó al aprobar una carga: «3 nuevas, 1 descartada.», o `null` si todavía no se decidió. */
+export const describeBulkResult = (item: Pick<ApprovalItem, 'type' | 'bulk'>): string | null => {
+    const result = item.bulk?.result;
+    if (!result) return null;
+    return describeBulkSummary(result.summary, item.type === 'import_leads' ? { one: 'lead', many: 'leads' } : { one: 'venta', many: 'ventas' });
+};
+
+/** Las filas de una carga que no se guardaron, en una línea cada una (hasta 5: el resto se cuenta, no se pinta). */
+export const describeBulkProblems = (item: Pick<ApprovalItem, 'bulk'>, limit = 5): { lines: string[]; hidden: number } => {
+    const problems = item.bulk?.result?.problems ?? [];
+    return {
+        lines: problems.slice(0, limit).map((problem) => `Fila ${problem.row}: ${problem.reason}`),
+        hidden: Math.max(0, problems.length - limit),
+    };
+};
 
 // --- Paginación contra el servidor ----------------------------------------------------------------------
 
