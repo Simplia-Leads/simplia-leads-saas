@@ -28,8 +28,8 @@ const formatDate = (iso: string | null) => {
 const STATUS_CLASS: Record<ApprovalItem['status'], string> = {
     pending: 'border-amber-300 bg-amber-50 text-amber-900',
     approved: 'border-emerald-300 bg-emerald-50 text-emerald-900',
-    rejected: 'border-slate-300 bg-slate-50 text-slate-700',
-    obsolete: 'border-slate-300 bg-slate-100 text-slate-700',
+    rejected: 'border-border bg-muted text-muted-foreground',
+    obsolete: 'border-border bg-muted text-foreground',
 };
 
 interface PendingDecision {
