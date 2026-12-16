@@ -1039,7 +1039,7 @@ const REGLAS = [
         porque: "2026-11-05 (mapa de la conversación): quien pedía una persona quedaba convencido de que solo le quedaba esperar, aunque decir «quiero agendar» lo retoma. El aviso lo dice solo si es cierto, y el modelo no puede contradecirlo.",
         check: (w) => {
             const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
-            return /r\.bookingAvailable === true/.test(reply) && /output = handoffText \+ resumeLine;/.test(reply)
+            return /r\.bookingAvailable === true/.test(reply) && /output = (?:handoffLopd \+ )?handoffText \+ resumeLine;/.test(reply)
                 && (nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "").includes("runtime.bookingAvailable === true");
         },
     },
