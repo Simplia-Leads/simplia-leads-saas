@@ -9,6 +9,9 @@
  *   - del asesor:          my_status · request_off · cancel_request
  *   - de un administrador: list_pending · preview · approve · reject
  *
+ * Aviso: ya no se manda correo a los administradores (2026-12-15). La solicitud aparece en el módulo «Aprobaciones»
+ * (pestaña «Disponibilidad») y en su contador de la barra lateral.
+ *
  * Administrador = dueño, administrador del negocio, administrador del asistente o Simplia en «Entrar como
  * administrador» (misma lista que `lead_attend_sees_everything`). Cada escritura queda en organization_action_log.
  * Prenderse sigue siendo la RPC `set_my_lead_availability`, que ya no deja apagar.
@@ -17,9 +20,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
-import { sendSimpliaEmail } from "../_shared/ses-email.ts";
-import { buildAvailabilityRequestEmail } from "../_shared/availability-request-email.ts";
-import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 const serve = Deno.serve;
@@ -122,40 +122,6 @@ const isAvailable = async (supabase: SupabaseClient, organizationId: string, use
     return data?.available !== false;
 };
 
-/** Avisa a quienes pueden aprobar. Nunca tumba la solicitud: perder el correo es preferible a perder la solicitud. */
-const notifyManagers = async (
-    supabase: SupabaseClient,
-    organizationId: string,
-    advisorName: string,
-    note: string | null,
-    pendingLeads: number,
-) => {
-    try {
-        const { data: managers } = await supabase
-            .from("organization_members")
-            .select("user_id, role")
-            .eq("organization_id", organizationId)
-            .eq("status", "active")
-            .in("role", ["company_owner", "company_admin", "project_admin"]);
-        const ids = (managers || []).map((row) => row.user_id);
-        if (!ids.length) return;
-        const { data: profiles } = await supabase.from("user_profiles").select("email").in("id", ids);
-        const to = [...new Set((profiles || []).map((row) => cleanText(row.email).toLowerCase()).filter((email) => email.includes("@")))];
-        if (!to.length) return;
-        const { data: organization } = await supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle();
-        const email = buildAvailabilityRequestEmail({
-            businessName: cleanText(organization?.name),
-            advisorName,
-            note,
-            pendingLeads,
-            dashboardUrl: resolveAppBaseUrl(),
-        });
-        await sendSimpliaEmail({ role: "operations", to, subject: email.subject, html: email.html, text: email.text });
-    } catch (error) {
-        console.error("No se pudo avisar a los administradores (no bloqueante):", errorMessage(error));
-    }
-};
-
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return jsonResponse({ ok: false, error: "Método no permitido." }, { status: 405 });
@@ -228,8 +194,7 @@ serve(async (req) => {
                     .single();
                 if (insertError || !created) throw new Error(insertError?.message || "No se pudo registrar la solicitud.");
                 const pendingLeads = await pendingLeadCount(supabase, caller.organizationId, caller.userId);
-                const names = await memberNames(supabase, [caller.userId]);
-                await notifyManagers(supabase, caller.organizationId, names.get(caller.userId) || "Un asesor", note, pendingLeads);
+                // Sin correo (2026-12-15): el aviso es la pestaña «Disponibilidad» del módulo Aprobaciones y su contador.
                 return {
                     response: jsonResponse({ ok: true, requestId: created.id, pendingLeads }),
                     resourceType: "member",

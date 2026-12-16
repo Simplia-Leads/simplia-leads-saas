@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.7 | 2026-12-15 | Apagarse ya no manda correo: la solicitud se ve en Aprobaciones → Disponibilidad (§4 bis) |
 | 1.6 | 2026-12-15 | Seguimiento con bandejas y aprobaciones (fase 6): el asesor pide y el administrador decide en Cola de Trabajo Diaria y Citas Agendadas; «Responsable» de los formularios como desplegable (§1 bis, §4 ter) |
 | 1.5 | 2026-12-08 | Grupos del equipo: invitar exige grupo, «Actualizar contacto» y el desplegable «grupo · nombre · correo» (§1 bis) |
 
@@ -193,7 +194,7 @@ En Conversaciones, quien recibe leads ve **«Disponible para recibir leads»**. 
 lead nuevo (vacaciones, enfermedad).
 
 **Apagarlo no es directo** (decisión del dueño, 2026-12-01): abre «Pedir dejar de recibir leads» y la solicitud
-llega a los administradores por correo y en Conversaciones. Mientras nadie la apruebe sigue disponible, y la puede
+llega a los administradores dentro de la app, en el módulo **Aprobaciones → Disponibilidad** y su contador (sin correo, desde 2026-12-15), y todavía en el aviso de Conversaciones. Mientras nadie la apruebe sigue disponible, y la puede
 cancelar. Al aprobar, el administrador reparte sus «Leads por atender» entre otros asesores y él queda Ausente; si
 no la aprueba, lo ve junto a su interruptor. **Prenderse sí es directo** (RPC `set_my_lead_availability`, que solo
 toca `available` y solo la fila de quien llama). Peso, turno y productos los decide el dueño en Ajustes → Equipo →
