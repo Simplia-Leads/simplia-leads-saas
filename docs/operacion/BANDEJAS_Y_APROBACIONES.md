@@ -3,15 +3,16 @@
 | Campo | Valor |
 |---|---|
 | Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
-| Versión | 0.5 |
+| Versión | 0.6 |
 | Fecha | 2026-12-15 |
-| Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-13 (§8, «Lo que quedó hecho»); a producción no suben solas. **La fase 4 (datos y API, sin pantallas) está construida en la rama `feat/c1-bandejas-api` y sin aplicar en ninguna base** (§5 «Backend», §7, §8): falta aplicar sus dos migraciones y desplegar `lead-workflow-api`. Las pantallas de las bandejas y el módulo Aprobaciones (fases 5, 6 y 8) siguen por construir. **P-4 ya está implementado** en el dashboard (§9). |
+| Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-13 (§8, «Lo que quedó hecho»); a producción no suben solas. **La fase 4 (datos y API, sin pantallas) está construida en la rama `feat/c1-bandejas-api` y sin aplicar en ninguna base** (§5 «Backend», §7, §8): falta aplicar sus dos migraciones y desplegar `lead-workflow-api`. **Las pantallas de Seguimiento (fase 6: Cola de Trabajo Diaria y Citas Agendadas) están construidas en la rama `feat/c3-pantallas`.** Las pantallas de Conversaciones (fase 5) y el módulo Aprobaciones (fase 8) siguen por construir en este documento. **P-4 ya está implementado** en el dashboard (§9). |
 | Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
 
 ### Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 0.6 | 2026-12-15 | Fase 6 construida (pantallas de Seguimiento): Cola de Trabajo Diaria y Citas Agendadas llaman a `lead-workflow-api` por `useFollowupLeadActions`; columna «Campaña» y sin «Número»; `humanSalesQueueTags` pasa a `["cita_agendada"]`; ventana «Resultado de la venta»; «Responsable» como desplegable en `WorkflowField`; pregunta de «a nombre de» ante `acting_for_required`. §5 «Seguimiento» describe lo construido. |
 | 0.5 | 2026-12-15 | Fase 4 construida (datos y API, sin pantallas): `lead_history_entries`, `lead_approval_requests`, `leads_to_attend` v4, `lead_history` v2, la migración de datos, la función `lead-workflow-api` con sus 15 acciones, el regreso del lead del Historial en `chatwoot-label-webhook` y el cliente `LeadWorkflowClient`. §5 describe el backend como quedó (y deja por construir solo las pantallas); §7 y §8 listan lo que se aplica y se despliega. |
 | 0.4 | 2026-12-15 | P-4 implementado: `ExecutiveOverview.tsx` ya no tiene el selector «Hitos acumulados / Etapa actual»; «Leads calificados» queda fija en acumulado y «Citas agendadas»/«Cierre de ventas» en etapa vigente (`src/features/dashboard/hooks/useDashboardData.ts`). |
 | 0.3 | 2026-12-13 | Desplegado en pruebas: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot y las 49 conversaciones de varias etiquetas (§8, «Lo que quedó hecho»). Trampa nueva: el generador de campañas buscaba su flujo por nombre y creó un duplicado. |
@@ -139,7 +140,7 @@ Respuesta de una acción de un lead: `{ ok, mode: 'direct', labels, assignedUser
 
 **Pruebas:** `leadWorkflowRules.test.mjs` (tabla de rutas, planes de efecto, revalidación, «a nombre de», parche de la fila), `leadWorkflowSql.test.mjs` (las dos migraciones en PGlite: base vacía, idempotencia, reparto, Historial, v4 y v2, permisos) y `leadWorkflowApiGuards.test.mjs` (CORS, listas de view-as, grants, `on conflict`, el webhook). Las tres se registran al final de `leadHistoryScope.test.mjs`.
 
-### Pantallas (por construir)
+### Pantallas (Seguimiento construido; Conversaciones y Aprobaciones por construir)
 
 **Listado**
 - Muestra lo del asistente y lo sin etiqueta. Suma el filtro «Sin etiqueta».
@@ -174,16 +175,25 @@ Respuesta de una acción de un lead: `{ ok, mode: 'direct', labels, assignedUser
   - «Enviar a otro asesor», con aprobación.
 - El filtro «Consultar citas agendadas de otro asesor» busca por nombre, celular, id o fecha. Su única acción es «Pedir este lead», con aprobación.
 
-**Seguimiento → Cola de Trabajo Diaria**
-- Entra solo `seguimiento_humano`, sin reparto.
-- **El asesor** pide «Solicitar seguimiento del lead», con aprobación.
-- **El administrador** usa «Enviar a mi bandeja» o «Asignar seguimiento».
+**Seguimiento → Cola de Trabajo Diaria** (construido, fase 6)
+- Entra solo `seguimiento_humano`, sin reparto. Columnas: nombre (con ID y teléfono), canal, **campaña** (`campana` → `utm_campaign` → `origen`, el mismo orden del Listado; «Sin campaña» si no hay), producto, historial de mensajes, URL, acciones, fecha de ingreso y última interacción. «Número» ya no es columna.
+- **El asesor** pide «Solicitar seguimiento del lead» (`request_follow_up`, con aprobación): el botón pasa a «Enviado a aprobación», también al recargar (`usePendingFollowupApprovals` lee sus solicitudes pendientes de la categoría `cola`).
+- **El administrador** usa «Enviar a mi bandeja» (`send_to_my_tray`) o «Asignar seguimiento» (`assign_follow_up`, con `ResponsableSelect`).
 - Cualquiera de las dos termina en Leads por atender con `gestion_humana`.
+- Ya no tiene «Cambiar estado» ni «Cita agendada»: una cita humana se registra con «Resuelto» en Leads por atender.
 
-**Seguimiento → Citas Agendadas**
-- Entra solo `cita_agendada`: `humanSalesQueueTags` pasa a `["cita_agendada"]` en `DEFAULT_TAG_CONFIG`.
-- La ventana ofrece «Venta exitosa» (monto y fecha) y «Venta perdida». El desplegable de responsable solo lo ve el administrador.
-- El asesor lo pide con aprobación. Al aprobarse, el lead pasa a su Historial; con venta exitosa, además, se resuelve la conversación.
+**Seguimiento → Citas Agendadas** (construido, fase 6)
+- Entra solo `cita_agendada`: `humanSalesQueueTags` es `["cita_agendada"]` en `DEFAULT_TAG_CONFIG`. La cita de una persona (`cita_agendada_humano`) vive en el Historial y sigue contando en el embudo por `appointmentTags`.
+- Las columnas son las de la Cola. «Completada» y «No se presentó» siguen como estaban.
+- «Resultado de la venta» abre una ventana con «Venta exitosa» (monto y fecha → `register_sale`) y «Venta perdida» (motivo opcional → `mark_sale_lost`). El desplegable de responsable solo lo ve el administrador; vacío no se manda.
+- El asesor lo pide con aprobación (`sale_won` / `sale_lost`). Al aprobarse, el lead pasa a su Historial; con venta exitosa, además, se resuelve la conversación.
+- **Meta CAPI:** `lead-workflow-api` no avisa a Meta. La venta registrada directo (administrador) sigue mandando su evento `sale` desde la pantalla, igual que antes; **una venta que se aprueba después no lo manda todavía** (pendiente de la fase 8, donde se ejecuta la aprobación).
+
+**Simplia en «Entrar como administrador»:** sobre un lead sin dueño, el servidor responde 409 `acting_for_required`. La pantalla abre `ActingForRequiredDialog` (el mismo `ActingForMemberSelect` de la banda) y repite la acción en cuanto elige miembro. Reconoce el error por `code` o, mientras `invokeAuthenticatedFunction` solo conserve el mensaje, por el texto fijo de `_shared/lead-actor.ts`.
+
+**«Responsable» en los formularios de cita y venta** (`WorkflowField`): es un desplegable de personas del equipo (`ResponsableSelect`, «grupo · nombre · correo», administradores primero) en lugar de texto libre. Se sigue guardando el nombre en `responsable`. El formulario de venta manual (`ManualSaleDialog`) y su carga masiva siguen con texto: son de la fase 7.
+
+Guarda: `tests/features/followupBandejas.test.mjs` (registrada al final de `followupModel.test.mjs`).
 
 **«A nombre de»**
 - Lo que hace un administrador sobre el lead de un asesor **cuenta para ese asesor**: `credited` es el dueño y `actor` es quien pulsó.
