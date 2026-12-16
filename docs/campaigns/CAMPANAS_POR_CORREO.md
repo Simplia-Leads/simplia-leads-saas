@@ -1,7 +1,7 @@
 # Campañas por correo (desde el buzón del negocio)
 
-**Versión:** 1.3
-**Fecha:** 2026-11-25
+**Versión:** 1.4
+**Fecha:** 2026-12-15
 **Estado:** **En producción desde el 2026-11-23** (migración, secreto, funciones y frontend; §10). **Falta la QA en vivo**, que hará el dueño en Prodeseg Test.
 
 ## Control del documento
@@ -12,6 +12,7 @@
 | 1.1 | 2026-11-23 | Desplegado: migración ensayada con `rollback` y aplicada, tipos regenerados (solo cambió el orden de una relación), secreto creado y las cinco funciones desplegadas (§10). Estado inicial de los negocios de prueba en §10. |
 | 1.2 | 2026-11-24 | El correo pasa a ser un módulo propio de `/campanas`, «Correo», con las subpestañas «Campañas» y «Plantillas». Las ocho pestañas en una sola fila se montaban unas sobre otras. Los valores de `?tab=` no cambiaron. |
 | 1.3 | 2026-11-25 | Nota en §2: por qué este módulo no puede migrar a los servidores MCP de Google (el toolset de Gmail MCP no tiene herramienta de envío y no admite encabezados, así que no hay forma de poner `List-Unsubscribe`), y que el techo real del módulo es el cupo del buzón, no la cuota de la API. Ver [`MANDATO_MCP_GOOGLE_WORKSPACE_2027.md`](../integraciones/MANDATO_MCP_GOOGLE_WORKSPACE_2027.md). |
+| 1.4 | 2026-12-15 | El cupo diario del buzón se reparte entre el asistente y las campañas: reserva del asistente, conteo de lo que gasta cada uno y tarjeta «Límites de tu correo» con citas vs reuniones y qué pasa al agotarse (§2). Migración `20261215140000`. |
 
 ## 1. Qué es y quién envía
 
@@ -54,6 +55,18 @@ Investigado el 2026-11-20. El cupo de SimpliaLeads queda **por debajo** del tope
 - **Tipo de cuenta:** sale del dominio de la cuenta conectada (`email_campaign_readiness`). Si no se sabe qué cuenta es (una conexión de Google anterior al permiso `openid email`), se aplica el cupo más bajo hasta que el negocio reconecte. No hay forma de detectar un Workspace en prueba, y la pantalla lo dice.
 - **Calentamiento:** desde el primer envío de campaña, el cupo diario es 50, 100, 200, 400 y 800 en los días 1 a 5 (`warmup`). Después queda el cupo completo. Un buzón que de golpe manda 1 500 correos termina en spam.
 - **Ventana móvil de 24 h**, igual que la de Google y Microsoft. Cuentan los enviados, los reclamados y los correos de prueba. Lo que no cabe hoy sale mañana, solo; el editor lo estima con `estimateEmailDelivery`.
+- **El buzón lo comparten el asistente y las campañas** (2026-12-15). El asistente manda desde el mismo Gmail o Outlook la confirmación al cliente y el aviso al negocio de cada reserva (`Send appointment confirmation` / `Send business appointment notification` en `citas`, y los equivalentes de `reuniones`), así que el cupo se reparte:
+
+  ```text
+  reserva    = min(cupo, max(min, ceil(cupo × percent / 100)))        # 20 %, mínimo 10 (assistantReserve)
+  apartado   = min(cupo, max(reserva, consumo del asistente))
+  campañas   = max(0, cupo − enviados por campañas y pruebas − apartado)
+  ```
+
+  `cupo` es el `dailyCap` del día (calentamiento incluido). Las campañas nunca tocan la reserva, y lo que el asistente gasta por encima de ella le resta a las campañas. **`remainingToday` de `email_campaign_readiness` ya es el cupo de las campañas:** por eso `claim_email_campaign_recipients`, `estimateEmailDelivery` y «Enviarme una prueba» lo respetan sin cambios. La aritmética está en `public.email_campaign_quota_split` (una sola fuente) y su espejo es `splitEmailQuota` (`emailCampaignQuota.ts`); `tests/features/emailQuotaAssistantReserve.test.mjs` corre el SQL en PGlite y lo compara con el espejo.
+- **Cuánto gastó el asistente es una estimación.** Nadie registra cada correo que sale del buzón (ni n8n ni `scheduled_appointments`: sus columnas `reminder_5h_*` y `pre_meeting_email_*` no las escribe nada). La mejor señal disponible: reservas guardadas en `scheduled_appointments` en las últimas 24 h × `assistantEmailsPerBooking` (2: cliente + negocio). Una reserva cancelada también envió su correo, así que cuenta. Los recordatorios y las cancelaciones no entran. Si algún día se registra cada envío del asistente, se cambia solo ese `count(*)` en `email_campaign_readiness`.
+- **El asistente no tiene tope propio.** `resolveSchedulingMode` (`_shared/scheduling-integration.ts`) solo mira si el correo está conectado: ni el cupo ni las campañas lo mandan a `no_email`. El asistente se frena solo si el proveedor rechaza el envío por su propio tope (columna «Tope del proveedor»), y por eso el cupo de SimpliaLeads queda por debajo. Qué pasa entonces, leído del flujo versionado: en `citas` la reserva ya está guardada (`create new appointment` va antes de `Send appointment confirmation`); en `Send appointment confirmation` el envío por Microsoft captura el error (`sent: false`), pero el de Gmail **no** tiene `try/catch` ni `onError`, así que un rechazo de Gmail hace fallar el nodo y se pierde lo que sigue en esa ejecución (aviso al negocio y respuesta al cliente de ese turno; lo atrapa `Technical Support`, que avisa a Simplia, no al negocio). En `reuniones`, si falla `Create an event` rige `CALENDAR_FAILURE` (la reunión se guarda igual, se avisa y queda `calendar_failure`, `N8N_WORKFLOW.md` §77). **No es la degradación automática a «sin correo»**; endurecer ese envío de Gmail en n8n queda en §13.
+- **Qué dice la pantalla** («Límites de tu correo», `EmailCampaignsTab.tsx`): una barra de 24 h con campañas, asistente y apartado sin usar («Asistente: N de M reservados»); la explicación de citas vs reuniones (un negocio de citas puede agendar sin correo, pero para que el asistente confirme por correo y para enviar campañas debe conectar el suyo; uno de reuniones ya lo tiene, porque lo necesita para el calendario); y qué pasa al agotarse (las campañas se pausan y siguen mañana; el asistente no se detiene).
 - **Ritmo:** el worker envía en serie por negocio, a `60/perMinute` segundos entre correos, y en cada corrida reclama a lo sumo `perMinute × runSeconds / 60` (30 con 20/min y 90 s). El techo de 30/min es el de Exchange Online.
 - **Pruebas:** hasta `testEmailsPerDay` (10) al día, y cuentan en el cupo.
 
@@ -184,7 +197,8 @@ Migración `20261120120000_email_campaigns.sql`:
 | `email_campaign_readiness(org)` | Requisitos y cupo. **Fuente única** para la UI y el claim. |
 | `campaign_email_audience` / `_candidates` / `_audience_stats` / `_variable_coverage` | Audiencia del dashboard con correo. |
 | `campaign_materialize_email_recipients`, `claim_email_campaign_recipients`, `pause_email_sending` | Lanzamiento y envío (solo `service_role`). |
-| `billing_settings.campaign_limits.email` | `{tiers: {gmail_consumer, google_workspace, microsoft_365: {providerDailyLimit, dailyCap, perMinute}}, warmup: [...], runSeconds, testEmailsPerDay}`. |
+| `billing_settings.campaign_limits.email` | `{tiers: {gmail_consumer, google_workspace, microsoft_365: {providerDailyLimit, dailyCap, perMinute}}, warmup: [...], runSeconds, testEmailsPerDay, assistantReserve: {percent, min}, assistantEmailsPerBooking}`. Sin `assistantReserve` (o roto) valen 20, 10 y 2. |
+| `email_campaign_quota_split(...)` | Reparto del cupo entre el asistente y las campañas (migración `20261215140000`, §2). Más el índice `scheduled_appointments_org_created_idx`, que usa el conteo de reservas. |
 
 La RLS es igual que en el resto de Campañas: el negocio lee con `can_access_organization_data`, y solo `service_role` escribe. Las tablas nuevas nunca se purgan por antigüedad (`logRetentionPolicy`). El borrado de negocio devuelve también las rutas de `campaign-email-assets` (§12 y [`BORRADO_DE_NEGOCIO.md`](../operacion/BORRADO_DE_NEGOCIO.md)).
 
@@ -268,6 +282,7 @@ order by created_at desc;
 
 ## 13. Pendiente
 
+- Registrar cada correo que envía el asistente (hoy se estima por reservas, §2) y envolver en `try/catch` el envío de Gmail de `Send appointment confirmation` en `citas` para que un rechazo degrade a «sin correo» como el de Microsoft. Es un parche de n8n (`scripts/n8n_guarded_deploy.mjs`), no hecho.
 - Varios remitentes (alias de Gmail o buzones compartidos de Microsoft): exige permisos más amplios.
 - Ver rebotes y respuestas dentro de la app: exige un permiso restringido de Gmail con CASA.
 - Mover las imágenes a R2 si el egress lo pide.
