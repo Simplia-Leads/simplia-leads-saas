@@ -222,7 +222,7 @@ En Conversaciones, quien recibe leads ve **«Disponible para recibir leads»**. 
 lead nuevo (vacaciones, enfermedad).
 
 **Apagarlo no es directo** (decisión del dueño, 2026-12-01): abre «Pedir dejar de recibir leads» y la solicitud
-llega a los administradores dentro de la app, en el módulo **Aprobaciones → Disponibilidad** y su contador (sin correo, desde 2026-12-15), y todavía en el aviso de Conversaciones. Mientras nadie la apruebe sigue disponible, y la puede
+llega a los administradores dentro de la app, en el módulo **Aprobaciones → Disponibilidad** y su contador (sin correo, desde 2026-12-15); el aviso de Conversaciones solo lleva a esa pestaña. Mientras nadie la apruebe sigue disponible, y la puede
 cancelar. Al aprobar, el administrador reparte sus «Leads por atender» entre otros asesores y él queda Ausente; si
 no la aprueba, lo ve junto a su interruptor. **Prenderse sí es directo** (RPC `set_my_lead_availability`, que solo
 toca `available` y solo la fila de quien llama). Peso, turno y productos los decide el dueño en Ajustes → Equipo →
