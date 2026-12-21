@@ -1,31 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Loader2, MapPin, RefreshCw, Save } from "lucide-react";
+import { Loader2, RefreshCw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { type BreOperationalObjective, type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { OPERATIONAL_INFO_SEALS } from "@/features/onboarding-bre/model/onboardingBreModel";
-import { projectKey, LoadingOverlay, SelectableOptionCard, toSpanishError, InfoSeal } from "@/features/onboarding-bre/ui/shared/wizardShared";
+import { projectKey, LoadingOverlay, toSpanishError, InfoSeal } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
+import { OBJECTIVE_CHOICES, ObjectiveOptionCards } from "@/shared/ui/onboarding/ObjectiveOptions";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
-
-// Customer-facing wording. Meetings work with Google Meet or Microsoft Teams
-// since 2026-09-18 (the model's OBJECTIVE_OPTIONS text still says only Meet).
-const OPTIONS: Array<{ value: BreOperationalObjective; label: string; description: string; next: string }> = [
-    {
-        value: "appointments",
-        label: "Citas presenciales",
-        description: "El cliente agenda y va a tu local, sede, oficina o punto de atención.",
-        next: "Después defines tus horarios y, en tus preguntas, cuáles respuestas son sedes.",
-    },
-    {
-        value: "meetings",
-        label: "Reuniones online",
-        description: "El cliente agenda una videollamada contigo, por Google Meet o Microsoft Teams.",
-        next: "Después configuras tu horario y la duración de cada reunión.",
-    },
-];
 
 export const ObjectiveStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: (objective: BreOperationalObjective) => void }) => {
     const queryClient = useQueryClient();
@@ -59,7 +43,7 @@ export const ObjectiveStep = ({ project, onSaved }: { project: OnboardingBreProj
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
-    const selected = OPTIONS.find((option) => option.value === objective);
+    const selected = OBJECTIVE_CHOICES.find((option) => option.value === objective);
     return (
         <StepFrame draft={draftStateOf(draft)}>
             <div className="space-y-5">
@@ -77,18 +61,7 @@ export const ObjectiveStep = ({ project, onSaved }: { project: OnboardingBreProj
                     </Alert>
                 )}
                 <div className="flex items-center justify-end"><InfoSeal info={OPERATIONAL_INFO_SEALS.objective} /></div>
-                <div className="grid gap-3 md:grid-cols-2" role="radiogroup" aria-label="Qué quieres lograr">
-                    {OPTIONS.map((option) => (
-                        <SelectableOptionCard
-                            key={option.value}
-                            selected={objective === option.value}
-                            icon={option.value === "meetings" ? CalendarDays : MapPin}
-                            label={option.label}
-                            description={option.description}
-                            onClick={() => draft.setValue(option.value)}
-                        />
-                    ))}
-                </div>
+                <ObjectiveOptionCards value={objective} onSelect={draft.setValue} />
                 {selected && <p className="text-sm text-muted-foreground">{selected.next}</p>}
                 <div className="flex flex-col items-end gap-2">
                     <Button size="lg" className="min-h-12" disabled={mutation.isPending || baseContextPending} onClick={() => mutation.mutate()}>

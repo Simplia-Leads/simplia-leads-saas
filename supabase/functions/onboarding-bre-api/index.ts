@@ -353,6 +353,12 @@ const validateMoney = (metric: any, label: string) => {
     }
 };
 
+// LTV y CAC son opcionales (2026-12-21): vacíos pasan; con algo escrito deben ser válidos.
+const moneyMetricIsEmpty = (metric: any) => !metric || typeof metric !== "object"
+    || (metric.mode === "range"
+        ? (metric.min === null || metric.min === undefined) && (metric.max === null || metric.max === undefined)
+        : metric.value === null || metric.value === undefined);
+
 const validateInternalData = (data: any) => {
     const allowedModels = new Set([
         "Venta única",
@@ -370,8 +376,8 @@ const validateInternalData = (data: any) => {
         "Otro",
     ]);
     validateMoney(data?.averageTicket, "El ticket promedio");
-    validateMoney(data?.ltv, "El LTV");
-    validateMoney(data?.cac, "El CAC");
+    if (!moneyMetricIsEmpty(data?.ltv)) validateMoney(data?.ltv, "El LTV");
+    if (!moneyMetricIsEmpty(data?.cac)) validateMoney(data?.cac, "El CAC");
     assert(Array.isArray(data?.businessModels) && data.businessModels.length > 0, "Selecciona al menos un modelo de negocio.");
     assert(new Set(data.businessModels).size === data.businessModels.length, "No repitas modelos de negocio.");
     assert(data.businessModels.every((model: unknown) => allowedModels.has(String(model))), "Selecciona únicamente modelos de negocio válidos.");
@@ -893,6 +899,9 @@ const plainValue = (value: unknown) => {
     if (value && typeof value === "object") return JSON.stringify(value);
     return String(value ?? "").trim();
 };
+
+// Los campos de contexto que ya tienen su propio módulo en Ajustes: «Datos del negocio» no los toca.
+const BUSINESS_CONTEXT_OWN_MODULE_KEYS = new Set(["communication_tone", "faqs", "general_restrictions"]);
 
 const getContextValue = (fields: any[], key: string) => plainValue(fields.find((field) => (field.field_key || field.key) === key)?.value);
 
@@ -3563,8 +3572,6 @@ const formatInternalDataForPrompt = (internalData: any) => {
         "",
         "Usa estos datos solo como criterio interno para entender el valor comercial del lead. No los menciones al usuario salvo que el negocio lo haya publicado o el flujo lo pida explícitamente.",
         formatMoneyRangeForPrompt(internalData?.averageTicket, "Ticket promedio"),
-        formatMoneyRangeForPrompt(internalData?.ltv, "LTV aproximado"),
-        formatMoneyRangeForPrompt(internalData?.cac, "CAC aproximado"),
         `Modelo de negocio: ${businessModels.length ? businessModels.join(", ") : "no registrado"}.`,
     ].join("\n");
 };
@@ -8607,6 +8614,8 @@ serve(async (req) => {
                     name: String(entry.name),
                     content: templateRuntimeToEditorText(entry.content),
                     group: entry.group,
+                    // Solo las FAQs lo traen: la pantalla arma con él «Cuándo la usa el asistente».
+                    ...(entry.group === "faq" ? { question: String(entry.question || "") } : {}),
                     hasOverride: overridesByKey.has(String(entry.name)),
                 }));
                 // Acceso por clave dinámica (`monday_enabled`, `tuesday_start`...): el tipo
@@ -8642,6 +8651,16 @@ serve(async (req) => {
                         emojiMode: data.style.emoji_mode,
                     },
                     faqs: getContextValue(data.fields, "faqs") || "",
+                    // Todo lo que el negocio ve en «Revisa lo que encontramos», para editarlo desde Ajustes.
+                    businessContext: data.fields
+                        .filter((field: any) => !BUSINESS_CONTEXT_OWN_MODULE_KEYS.has(String(field.field_key))
+                            && (field.status !== "not_found" || field.required_for_base))
+                        .map((field: any) => ({
+                            key: String(field.field_key),
+                            category: String(field.category || ""),
+                            value: field.value ?? null,
+                            status: String(field.status || ""),
+                        })),
                     restrictions: {
                         general: getContextValue(data.fields, "general_restrictions") || "",
                     },
@@ -8706,7 +8725,7 @@ serve(async (req) => {
 
             if (action === "update_bot_settings_module") {
                 const moduleKey = String(body.module || "");
-                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "lead_messages", "contact_offer", "locations", "agenda", "restrictions"]);
+                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "lead_messages", "contact_offer", "locations", "agenda", "restrictions", "business_context"]);
                 assert(settingsModules.has(moduleKey), "Módulo de ajustes no soportado.");
                 const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
                 const summary: Record<string, unknown> = {};
@@ -8785,6 +8804,37 @@ serve(async (req) => {
                     // El aviso de protección de datos ya no se edita aquí (2026-12-15): lo que el negocio ya tenía guardado se
                     // conserva y sigue alimentando PLANTILLA_LOPDP; un texto de aviso que mande una pantalla vieja se ignora.
                     summary.restrictionsLength = restrictions.length;
+                }
+
+                // «Datos del negocio» (2026-12-21): los campos que el scraper o el negocio dejaron en el contexto, editables desde
+                // Ajustes. Solo cambia el valor de filas que ya existen: no toca el avance del onboarding ni borra nada (a
+                // diferencia de `save_context_field`, que reabre el contexto base). Tono, FAQs y restricciones tienen su módulo.
+                if (moduleKey === "business_context") {
+                    const updates = Array.isArray(payload.fields) ? payload.fields : [];
+                    assert(updates.length > 0 && updates.length <= 60, "No hay datos del negocio para guardar.");
+                    const { data: currentFields, error: currentFieldsError } = await bre.from("context_fields")
+                        .select("id,field_key").eq("project_id", project.id);
+                    if (currentFieldsError) throw currentFieldsError;
+                    const idByKey = new Map<string, string>((currentFields || []).map((row: any) => [String(row.field_key), String(row.id)]));
+                    const updatedKeys: string[] = [];
+                    for (const update of updates) {
+                        const fieldKey = String(update?.fieldKey || "");
+                        const fieldId = idByKey.get(fieldKey);
+                        assert(fieldId && !BUSINESS_CONTEXT_OWN_MODULE_KEYS.has(fieldKey), "Ese dato no se puede editar aquí.");
+                        const value = update?.value;
+                        const isEmpty = value === undefined || value === null || (Array.isArray(value) ? value.length === 0 : String(typeof value === "object" ? JSON.stringify(value) : value).trim() === "");
+                        assert(!isEmpty, "Un dato del negocio no puede quedar vacío.");
+                        assertDb(await bre.from("context_fields").update({
+                            value,
+                            origin: "user",
+                            confidence: "high",
+                            status: "corrected",
+                            contradiction: false,
+                            updated_by: user.id,
+                        }).eq("id", fieldId));
+                        updatedKeys.push(fieldKey);
+                    }
+                    summary.updatedFields = updatedKeys;
                 }
 
                 if (moduleKey === "filters") {

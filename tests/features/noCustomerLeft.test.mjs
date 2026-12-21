@@ -309,7 +309,8 @@ test("el aviso urgente lleva a resolverlo: recargar saldo o cambiar la clave", (
     assert.match(banner, /summary\.cause === "invalid_key"[\s\S]*\/asistente-de-ventas\?tab=cuenta/);
     const page = readFileSync(new URL("../../src/features/sales-assistant/ui/SalesAssistantPage.tsx", import.meta.url), "utf8");
     assert.match(page, /SALES_ASSISTANT_TABS = \['disponibilidad', 'cuenta', 'asistente'\]/, "?tab=cuenta abre Cuenta y objetivo");
-    assert.match(page, /defaultValue=\{initialTab\}/);
+    assert.match(page, /useState\(initialTab\)/);
+    assert.match(page, /<Tabs value=\{topTab\}/);
 });
 
 test("el aviso reconoce la clave rechazada con el texto literal que guardó la prueba en vivo", () => {

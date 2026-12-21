@@ -13,12 +13,12 @@ const test = (name, fn) => {
     }
 };
 
-test('Datos del negocio es la primera pestaña y usa el módulo internal_data', () => {
+test('«Tus números de venta» (antes «Datos del negocio») usa el módulo internal_data y va después de los datos del negocio', () => {
     const config = read('src/features/sales-assistant/ui/BotAssistantConfigSection.tsx');
     const form = read('src/features/sales-assistant/ui/BusinessDataForm.tsx');
-    assert.match(config, /useState\('internal_data'\)/, 'arranca en «Datos del negocio»');
-    assert.ok(config.indexOf('value="internal_data"') < config.indexOf('value="behavior"'));
-    assert.match(config, />Datos del negocio</);
+    assert.match(config, /: 'business_context'\);/, 'arranca en «Datos del negocio»');
+    assert.ok(config.indexOf("key: 'business_context'") < config.indexOf("key: 'internal_data'"));
+    assert.match(config, /label: 'Tus números de venta'/);
     assert.match(form, /onSave\('internal_data', \{ data \}\)/);
     assert.match(form, /Información privada/);
 });
@@ -46,3 +46,4 @@ test('la frontera HTTP decodifica para editar y canonicaliza antes de persistir'
     assert.match(page, /promptBlockContentForDisplay\(block\.blockKey, block\.before\)/);
     assert.match(page, /promptBlockContentForDisplay\(block\.blockKey, block\.after\)/);
 });
+await import('./appIgualOnboarding.test.mjs');

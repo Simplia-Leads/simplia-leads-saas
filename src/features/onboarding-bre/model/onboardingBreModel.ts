@@ -326,13 +326,13 @@ export const INTERNAL_INFO_SEALS = {
     ltv: {
         definition: "Valor total aproximado que un cliente genera durante toda su relación con el negocio.",
         examples: ["USD 1.200 durante 12 meses", "USD 400 por cuatro compras al año"],
-        reason: "Permite estimar el valor de largo plazo de un lead convertido.",
+        reason: "Opcional. Es para tu propia referencia: no cambia cómo responde el asistente.",
         expectedFormat: "Moneda y un valor positivo o un rango mínimo/máximo.",
     },
     cac: {
         definition: "Costo total aproximado de conseguir un cliente nuevo.",
         examples: ["USD 25", "USD 30 a 50 en campañas pagadas"],
-        reason: "Da contexto sobre la eficiencia comercial y el impacto esperado del asistente.",
+        reason: "Opcional. Es para tu propia referencia: no cambia cómo responde el asistente.",
         expectedFormat: "Moneda y un valor positivo o un rango mínimo/máximo.",
     },
     businessModels: {
