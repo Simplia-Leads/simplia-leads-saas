@@ -49,7 +49,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 
 | Documento | Qué es | Estado |
 |---|---|---|
-| `Manual_Integral_Correos_SimpliaLeads_Brand_V2.md` / `.docx` | Catálogo integral de 68 variantes y 11 familias: proceso, disparador, audiencia, asunto, contenido, CTA, código fuente, evidencia QA, mantenimiento y rollback | 🟢; entrega real pendiente de bandeja QA |
+| `Manual_Integral_Correos_SimpliaLeads_Brand_V2.md` / `.docx` | Catálogo integral de 69 variantes y 11 familias: proceso, disparador, audiencia, asunto, contenido, CTA, código fuente, evidencia QA, mantenimiento y rollback | 🟢; entrega real pendiente de bandeja QA |
 | `email-catalog.json` / `email-evidence-manifest.json` | Fuentes estructuradas y reproducibles del manual y de sus 79 evidencias | 🟢 |
 | `deployment-2026-08-06.json` | Revisiones previas y actuales del Worker/Edge Functions, hashes Auth, smoke tests y límites externos verificados | 🟢; n8n y entrega de bandeja QA pendientes por credenciales dedicadas |
 | `MIGRACION_RESEND_A_SES.md` | Migración del transporte de correo de Resend a Amazon SES (SMTP), retirada de Resend y runbook de alta manual de dominios remitentes | 🟢 |
@@ -126,6 +126,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `BILLING_PAYMENTS_TEST_PLAN.md` / `.docx` | Plan de pruebas (caja negra/blanca) + matriz de ejecución §8 con resultados | 🟢 |
 | `QA_CHECKLIST_MANUAL_PAGOS.md` / `.docx` | Checklist manual (navegador) previo a producción | 🟢 |
 | `CHECKOUT_UI_4_PASOS.md` | UI del checkout público: acordeón de 4 pasos, T&C separados del pago, y las trampas (`required` + paso plegado, la Cajita que no se puede desmontar) | 🟢 |
+| `SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md` | Cobro de la segunda cuota del onboarding desde `/admin` (tabla `organization_one_time_charges`, COB-15, mora) y pago con tarjeta (Cajita) de los negocios con sesión, para esa cuota y para las mensualidades; reglas de confirmación y qué no se probó | 🟡 construido en `feat/segunda-cuota`, sin desplegar |
 
 ## `help-center/` — Centro de Ayuda, soporte y videos (🟢 vivos)
 | Documento | Qué es | Estado |

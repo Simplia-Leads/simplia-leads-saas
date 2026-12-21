@@ -1,0 +1,87 @@
+# Segunda cuota del onboarding y pago con tarjeta de los negocios
+
+| Campo | Valor |
+| --- | --- |
+| Estado | Construido en la rama `feat/segunda-cuota`; **sin desplegar ni aplicar migración**, pendiente de «a producción» |
+| Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql` |
+| Función | `payments-onboarding-api` (acciones nuevas) y `send-billing-reminders` (recordatorios COB-15) |
+| Correo | `COB-15` («Segunda cuota de tu onboarding, por entrega de MVP»), catálogo en `docs/email/` |
+| Relacionado | `PAYPHONE_GOLIVE_ESTADO.md`, `docs/billing/FACTURACION_AL_CLIENTE.md`, `docs/admin/METRICAS_FINANCIERAS_SIMPLIALEADS.md` |
+
+## 1. Qué resuelve
+
+1. **Cobrar la segunda cuota del onboarding.** La opción «2 pagos» del checkout (`billing_settings.onboarding_fee_options`, `payments = 2`) cobra la primera cuota al contratar y la segunda **cuando Simplia entrega el MVP**. Antes no había ningún camino para cobrarla. Ahora Simplia la envía a cobrar desde `/admin` y el negocio la paga en Facturación.
+2. **Pagar con tarjeta estando dentro de la app.** El negocio ya podía pagar por transferencia; ahora puede pagar con tarjeta (Cajita de PayPhone) **tanto la segunda cuota como las mensualidades**.
+
+## 2. Modelo de datos
+
+- Tabla `organization_one_time_charges`: un cobro único por negocio (`kind = 'onboarding_installment'`, `installment_number`). Estados `pending`, `in_review`, `paid`, `void`. El «Vencida» **no se guarda**: se deriva de `due_at` (`oneTimeChargeDisplayState`).
+- Un solo cobro vivo por negocio, tipo y número (índice único parcial `status <> 'void'`): enviar dos veces es idempotente.
+- `payment_intents` ahora tiene **tres orígenes** (`checkout_intent_id`, `billing_period_id`, `one_time_charge_id`) y el CHECK exige **exactamente uno** (`num_nonnulls(...) = 1`). Un índice único parcial permite **un solo intento abierto por cobro**.
+- `billing_notification_deliveries.one_time_charge_id` y `tax_documents.one_time_charge_id` enlazan correos y comprobante de cobro.
+- El importe sale **siempre del servidor**: `resolveSecondInstallment` (`_shared/onboarding-installment.ts`) lee la foto del checkout (`onboarding_fee_snapshot`), y suma IVA solo si la opción lo lleva. El navegador nunca manda un monto.
+
+## 3. Recorrido
+
+### 3.1 /admin (Suscripciones → detalle del negocio → «Segunda cuota de onboarding»)
+
+- «Enviar a cobrar»: diálogo con subtotal, IVA, total, plazo (7 días) y a qué correo se avisa. Pide **2FA** (step-up `send_onboarding_second_installment`) y queda en la auditoría de Simplia (`onboarding_installment.issued`) y del negocio (`issue_onboarding_second_installment`).
+- Si el correo falla, **el cobro queda creado igual** y la pantalla lo dice.
+- Estados visibles: Pendiente, En revisión, Pagada, Vencida, Anulada.
+- «Anular cobro» (step-up `void_one_time_charge`, motivo obligatorio): cancela los intentos abiertos y los avisos en cola. **Un cobro pagado no se anula, y uno con una tarjeta en verificación tampoco** (primero se resuelve ese pago). Después de anular se reevalúa la suspensión (`suspend_overdue_subscriptions`), así un negocio bloqueado solo por esa cuota se reactiva.
+- La revisión de pagos (Activaciones → Pagos) muestra el origen «Segunda cuota de onboarding». Aprobar y rechazar pasan por maker/checker como siempre; rechazar pausa los recordatorios 24 h, pedir información 48 h.
+
+### 3.2 Facturación del negocio
+
+- Arriba, la tarjeta **«Cobros por pagar»** (`PendingChargesSection`), con «Pagar con tarjeta» y «Pagar por transferencia».
+- Ese mismo bloque (`MemberPaymentBlock`) paga también las mensualidades de «Pagos e historial».
+- Solo el propietario y el administrador del negocio pagan con la app (`requireBillingManager`); un administrador de Simplia «entrando como administrador» también.
+- Un pago con tarjeta que el servidor no pudo comprobar muestra: «Recibimos tu pago con tarjeta. Lo estamos verificando y te avisamos por correo».
+
+## 4. El pago con tarjeta con sesión
+
+Acciones `prepare_member_payphone_cajita` y `confirm_member_payphone_cajita` (apagadas con `billing_settings.billing_collection_features.payphone_box_member_enabled`; la migración la deja en `true`).
+
+1. **Preparar:** el servidor crea el intento (proveedor `payphone`, vigencia 1 h), cancela los anteriores sin pagar y devuelve la configuración de la Cajita. `responseUrl` = `/ajustes/facturacion`.
+2. **El navegador paga y confirma** contra PayPhone (esquiva el geo-bloqueo) y le cuenta el resultado a `confirm_member_payphone_cajita`.
+3. **El servidor decide** con `decideMemberCardConfirmation` (`_shared/member-card-confirmation.ts`, función pura probada):
+
+| Caso | Resultado |
+| --- | --- |
+| El servidor preguntó a PayPhone, aprobado y **monto exacto** (±1 centavo) | Se aprueba. |
+| El servidor preguntó y el monto no coincide | **Nunca se aprueba:** queda «En verificación» y se avisa a Simplia con el monto cobrado. |
+| El servidor **no pudo preguntar** y el navegador dice «aprobado» | «En verificación»: pago en revisión, aviso a Simplia con el número de transacción. |
+| Lo anterior, pero el intento ya estaba `canceled`/`expired`/`rejected` | **Se revive** a «En verificación» para no perder el dinero; aviso una sola vez. |
+| El cobro ya estaba pagado por otra vía | Solo el aviso «posible pago doble». **Nunca se aprueba dos veces.** |
+| Repetir el retorno | No cambia nada ni repite avisos. |
+
+4. En /admin, un pago con tarjeta sin confirmar muestra el **número de transacción** y «Verifica este pago en tu panel de PayPhone antes de aprobar».
+
+Si la Url de respuesta estática del panel de PayPhone (`/checkout/status`) recibe el retorno, `CheckoutLookupPage` lo reenvía a Facturación cuando la entrada guardada en el navegador es de un miembro (`kind: "member"` en `pp_cajita_tx_*`). El webhook de PayPhone ignora estos intentos (`unverifiable`): los confirma el retorno con sesión.
+
+## 5. Mora y recordatorios
+
+- `suspend_overdue_subscriptions` (política v2) ahora considera también la **cuota más antigua pendiente y sin pausa**, con los mismos umbrales (`past_due_after_days`, `suspend_after_days`). Un cobro que **todavía no vence** no bloquea nada ni impide reactivar; solo cuenta una deuda vencida (`pending` o `in_review` con días >= `past_due_after_days`).
+- `enqueue_one_time_charge_reminders`: recordatorios COB-15 a los días 1, 3 y 5 de vencida (sin correo extra el día 8). No salen si el cobro está en revisión, pausado, pagado o anulado. Lo llama `send-billing-reminders` junto al barrido de mora, sin que su fallo frene lo demás, y respeta `notifications_enabled`/`dry_run`.
+- El aviso inmediato al enviar a cobrar y los correos «comprobante recibido / pago confirmado / rechazado» (COB-09 a COB-12) usan el mismo mecanismo transaccional de siempre; en el de pago confirmado (COB-12) «este período» se lee «esta cuota».
+- **Los casos de cobranza internos** (`billing_collection_cases`, días 15 y 30) siguen siendo solo de mensualidades: no hay caso para cobros únicos todavía.
+
+## 6. Seguridad y auditoría
+
+- Acciones de /admin con capacidad de finanzas (`PAYMENTS_ADMIN_ACTION_CAPABILITIES`) y step-up atado a acción, recurso y carga.
+- Acciones del negocio auditadas en `organization_action_log` (etiquetas en `organizationActionLabels.ts` ↔ `organization-action-labels.ts`).
+- `void_one_time_charge`, `approve_one_time_charge_payment` e `issue_one_time_charge` son `security definer` solo para `service_role`; la tabla tiene RLS y solo la leen propietario, administrador de la cuenta y administradores de plataforma.
+- La tabla nace con `on delete cascade` desde la organización (cubierta por `organizationPurgeCoverage`), se copia a pruebas (`clone-plan.mjs`) y es evidencia de cobro: clase D en `RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`, nunca se purga por edad.
+
+## 7. Pruebas
+
+- `tests/features/oneTimeChargeSql.test.mjs` (PGlite): emisión idempotente y concurrente, CHECK de tres orígenes, un intento abierto por cobro, aprobación idempotente, anulación, mora a los días 0/1/7/8/20, reactivación solo sin deuda vencida, recordatorios y negocios sin cobros idénticos a la función original.
+- `tests/features/oneTimeChargePure.test.mjs`: cálculo de la cuota y decisiones de la confirmación con tarjeta (incluido revivir un intento cerrado y el posible pago doble).
+- `tests/features/oneTimeChargeUi.test.mjs`: textos y reglas de las pantallas, y que el step-up de /admin coincida con el del servidor.
+- Se ejecutan desde `paymentsActionsRegistry.test.mjs`, que ya está en `npm run test:features`.
+
+## 8. Qué NO se hizo y por qué
+
+- **Pagos con tarjeta reales:** no se probó ninguno. Pendiente una prueba con un negocio de prueba y $1 antes de «a producción» (mismo criterio del smoke test de `PAYPHONE_GOLIVE_ESTADO.md`).
+- **Casos de cobranza de cobros únicos** (días 15 y 30): fuera de alcance.
+- **Recarga tokenizada:** sigue sin existir.
