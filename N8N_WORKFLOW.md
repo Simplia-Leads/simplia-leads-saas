@@ -1272,3 +1272,38 @@ La política:
 - `scripts/migrate_single_label_2026-12-08.mjs` deja una etiqueta en las 73 conversaciones. Todas son de negocios de prueba. Se corre **después** de desplegar n8n: con el flujo anterior, el siguiente turno volvería a sumar `interesado`.
 
 **Estado:** versionado en la rama `feat/una-etiqueta-y-bandejas`. Sale junto con las bandejas; hasta ese despliegue, lo vivo sigue con la regla anterior.
+
+---
+
+## §84 — La sede y su horario salen de las preguntas, no del modelo · 2026-12-21
+
+**Por qué.** La sede de una cita salía del prompt y su horario era el de «Reglas de tiempo», que en citas el negocio ni ve (por defecto, lunes a viernes de 9 a 17). Ahora la sede es la respuesta que el cliente eligió y manda su horario. Comportamiento: [manual](docs/qualification/MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §21.
+
+**Qué manda el runtime** (`qualification-runtime-api`, `advance`), solo en citas y solo si el cliente eligió una sede:
+- `location` (nombre, dirección, horario, Maps, referencias) y `durationMinutes`; `freeSlots` ya viene con el horario y el cupo de esa sede;
+- `action: location_info` con `text`: respuesta sin modelo a «¿dónde están?» o a una hora en que esa sede no atiende;
+- en `authorize_booking`, `reason: outside_branch_hours` y `message` si la cita queda fuera.
+
+**Qué cambió en n8n** (`scripts/n8n_sede_y_horario_2026-12-21.mjs`, marca `SEDE_Y_HORARIO_2026_12_21`):
+
+| Nodo | Cambio |
+|---|---|
+| `QUALIFICATION_RUNTIME_ADVANCE` | `location_info` se responde directo. Manda `lastAssistant`: de ahí sale el día cuando el cliente solo da la hora |
+| `QUALIFICATION_DIRECT_REPLY` | Redacta `location_info`. Si alguna respuesta tiene varias líneas, las opciones van separadas por una línea en blanco |
+| `BOT_BUILD_REQUEST` | Una línea en las instrucciones del turno: «LA SEDE DE LA CITA YA ESTÁ ELEGIDA…». Es el único texto nuevo que ve el modelo |
+| `BOT_PARSE_RESPONSE` | La confirmación lleva el nombre de esa sede y no confirma fuera de su horario. Va antes de `SLOT_FULL_GUARD` |
+| `QUALIFICATION_PREPAY_GATE` (solo citas) y `QUALIFICATION_FINAL_BOOKING_GATE` | Mandan `appointmentDate` y `appointmentTime` a `authorize_booking` |
+| `QUALIFICATION_BOOKING_BLOCKED` | Si el runtime trae `message`, el cliente recibe ese texto |
+| `RESPONSE_CHUNKER_FINAL` (solo citas) | Los datos de una sede llegan enteros y tal cual, sin partirse entre mensajes. Su lista blanca no cambió: esas líneas se apartan antes |
+
+Son 8 nodos en citas y 6 en reuniones, que nunca recibe `location`. Ninguna sticky note.
+
+**Trampa.** `EXTRACT_CONFIRMATION_TEMPLATE` devuelve sus campos en la raíz en citas y dentro de `output` en reuniones: las barreras leen los dos.
+
+**Orden al publicar:** migraciones, este parche y después `qualification-runtime-api`. Con la función nueva y el flujo viejo, `location_info` iría al modelo. Con el flujo nuevo y la función vieja no cambia nada.
+
+**Sin sedes no cambia nada:** 20 900 turnos sobre los árboles publicados de todos los negocios, por los dos flujos, dan el mismo texto byte a byte que antes del parche.
+
+**Pruebas:** `tests/features/branchHoursN8n.test.mjs` (código real de los nodos), `branchQuestions.test.mjs` y las conversaciones de sedes de `goldens.test.mjs`.
+
+**Estado:** versionado en `feat/motor-sql-v3`. No aplicado en vivo, ni en pruebas ni en producción.

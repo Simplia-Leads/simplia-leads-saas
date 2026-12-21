@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **Versión** | 1.6 |
-| **Fecha** | 2026-12-10 (1.6: la negación no se corrige sin un caso real; 1.5: ir directo a la rama de las preguntas filtro cuando un solo camino lleva ahí) |
+| **Versión** | 1.7 |
+| **Fecha** | 2026-12-21 (1.7: preguntas sobre las sedes, hora fuera del horario de la sede y volver después de una cita que ya pasó; 1.6: la negación no se corrige sin un caso real; 1.5: ir directo a la rama de las preguntas filtro cuando un solo camino lleva ahí) |
 | **Alcance** | Todos los negocios, citas y reuniones. Motor de calificación y nodos directos de n8n |
 | **Dónde se comprueba** | `tests/conversation/matrix.test.mjs`, dentro de `npm run check`. Sin modelo y sin costo |
-| **Relacionado** | [Manual del asistente](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) · [Contrato conversacional](../qa/CONTRATO_CONVERSACIONAL.md) · `N8N_WORKFLOW.md` §79 |
+| **Relacionado** | [Manual del asistente](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) · [Contrato conversacional](../qa/CONTRATO_CONVERSACIONAL.md) · `N8N_WORKFLOW.md` §79 y §84 |
 
 ## Para qué sirve
 
@@ -52,6 +52,7 @@ También se reconocen fuera de ese módulo: pedir agendar (`wantsToBook`), una d
 | Duda o queja sola | Ofrece una persona | Ofrece una persona | Ofrece una persona | Responde | Ofrece una persona | Ofrece una persona |
 | No entiende | Explica la pregunta | Explica la pregunta | Ofrece una persona | Responde | Ofrece una persona | Ofrece una persona |
 | Pide una persona | Deriva | Deriva | Deriva | «Ya le avisé» | Deriva | Solicitud nueva y deriva |
+| Pregunta por las sedes (citas con sedes) | Las muestra sin modelo y sigue en su pregunta | Igual | Informa y vuelve a pedir | Responde el modelo | Responde el modelo | Asistente normal |
 | Pregunta | Responde y repite, o queda en su rama si un solo camino lleva ahí | Responde y repite | Responde y vuelve a pedir | Responde | Responde | Asistente normal |
 | Otra cosa | Reformula, luego al destino configurado | Es la respuesta | La lee como el dato | Responde | Responde | Asistente normal |
 
@@ -78,9 +79,23 @@ Decisión del dueño del 2026-12-10, a partir de Metrovalores: su cliente escrib
 | Pregunta sobre una opción en pantalla | «¿qué son las obligaciones?» con los instrumentos en pantalla | Responde y repite: preguntar qué es algo no es elegirlo |
 | Cambio de rama | eligiendo qué comprar: «mejor quiero vender acciones» | Vender → Acciones |
 
-**Límites:** se lee igual de estricto que «ya lo dijo» (nombre completo o sinónimo, sin número ni negación, una sola coincidencia). Solo deduce en preguntas de una opción y solo por opciones que siguen a otra pregunta. Una salida final (agenda, equipo, no aplica) nunca se deduce. Lo nombrado dentro de una pregunta del cliente se guarda aparte (`state.questionMentions`) y solo sirve para deducir. El paso deducido queda con `source: "inferred"`.
+**Límites:** se lee igual de estricto que «ya lo dijo» (nombre completo o sinónimo, sin número ni negación, una sola coincidencia). Solo deduce en preguntas de una opción y solo por opciones que siguen a otra pregunta. Una salida final (agenda, equipo, no aplica) nunca se deduce. De una respuesta de varias líneas cuenta la primera y, si es sede, también su nombre. Lo nombrado dentro de una pregunta del cliente se guarda aparte (`state.questionMentions`) y solo sirve para deducir. El paso deducido queda con `source: "inferred"`.
 
 **Lo comprueban** los goldens literales de Metrovalores (`tests/conversation/goldens.test.mjs`) y la invariante «va a su rama si solo una lleva ahí; si no, pregunta sin gastar intentos», sobre los árboles reales de todos los negocios.
+
+## Sedes, solo en citas
+
+Detalle en el [manual](./MANUAL_DEL_ASISTENTE_DE_VENTAS.md) §21. Todo sale sin modelo (`_shared/branch-questions.ts`, `_shared/agenda-slots.ts`).
+
+| Momento | Ejemplo | Qué hace |
+|---|---|---|
+| Al empezar o con una pregunta en pantalla | «¿dónde tienen agencias?» | Lista por ciudad y queda en «¿De qué ciudad nos escribe?» |
+| Igual | «Quito» después de esa lista | Las sedes de Quito, con todos sus datos |
+| Igual | «quiero una cita en Condado Shopping» | Salta a esa sede y pide los datos |
+| Igual | «¿dónde queda la sede Norte?» | Sus datos y «¿Desea agendar su cita en esta sede?» |
+| Faltan datos | «¿qué horario tienen?» | El de su sede, y vuelve a pedir el dato |
+| Eligiendo la hora | «el sábado a las 4», cerrado a esa hora | El horario de esa sede ese día y horas libres |
+| Cualquiera | «¿tienen en Otavalo?», sin sede ahí | Lo responde el modelo con las preguntas frecuentes |
 
 ## Retomar
 
@@ -104,6 +119,7 @@ Cancelar, cambiar la hora y las preguntas siguen con el asistente normal. **Pedi
 
 - **Otro producto:** un deseo («busco», «estoy buscando», «quiero», «me gustaría», «también quiero»…) más el nombre completo de otra opción del árbol. La solicitud nueva **arranca en esa ruta** (`afterBookingRouteChange`): conserva las respuestas que siguen valiendo, no repite la primera pregunta y pide solo los datos de esa ruta.
 - **Pedir agendar sin nombrar otro producto:** la solicitud nueva vuelve a recorrer las preguntas desde la primera.
+- **Si su cita ya pasó, o el equipo ya resolvió su caso:** también lo reabren un «sí, agendemos» o un día con hora, siempre desde la primera pregunta. Con la cita todavía por venir, ese mismo mensaje es del asistente normal, que la reagenda.
 
 La solicitud nueva **solo hereda los datos que no dependen de una ruta** (nombre, teléfono, correo, identificación, ciudad). Lo que aplicaba a esa ruta (una placa, unas edades) es de la reserva anterior.
 
@@ -163,7 +179,7 @@ Un error del asistente nunca descarta a nadie. Si vuelve después de decir que n
 
 - Si la pide, en cualquier etapa. Una frase («quiero hablar con alguien») o la palabra sola («persona»).
 - Si acepta la oferta, y solo en el mensaje siguiente a esa oferta. Un «sí» más adelante ya contesta otra cosa.
-- Si eligió una opción configurada para derivar. **Si esa salida tiene «Pedir datos antes de pasar al equipo»** (una opción, «sin respuesta clara» o una respuesta libre), primero pide solo los datos que eligió esa salida (sin correo ni ciudad forzados) y después deriva; no se cobra como SQL salvo que pida una persona (manual, §8).
+- Si eligió una opción configurada para derivar. **Si esa salida tiene «Pedir datos antes de pasar al equipo»** (una opción, «sin respuesta clara» o una respuesta libre), primero pide solo los datos que eligió esa salida (en reuniones, correo y ciudad se omiten si no los da) y después deriva (manual, §8). Qué salidas quedan registradas como SQL calificado: manual, §22.
 - **Con «Ofrecer contacto con un asesor sin agendar» encendida** (opción del negocio), mientras se piden los datos o se elige la hora: «solo envíeme la cotización», «sin agendar», «que me contacten». Un «sí» suelto no cuenta. Detalle en el manual, §8.
 - Tras dos respuestas sin relación, cuando el negocio no configuró otro destino. **Si lo configuró, se respeta:** seguir con otra pregunta, calificar o descartar. Una pregunta bloqueante nunca se salta. Hasta el 2026-11-05 este ajuste no se aplicaba y siempre derivaba.
 
