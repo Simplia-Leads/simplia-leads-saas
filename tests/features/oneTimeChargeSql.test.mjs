@@ -380,7 +380,7 @@ test("se reactiva solo cuando no queda ninguna deuda", async () => {
 
     const reviewing = await makeSuspended();
     const reviewCharge = (await issue(db, reviewing)).charge;
-    await db.query("update public.organization_one_time_charges set status = 'in_review' where id = $1", [reviewCharge.id]);
+    await db.query("update public.organization_one_time_charges set status = 'in_review', due_at = now() - interval '3 days' where id = $1", [reviewCharge.id]);
 
     const stillOwes = await makeSuspended();
     const settled = (await issue(db, stillOwes)).charge;
@@ -393,9 +393,43 @@ test("se reactiva solo cuando no queda ninguna deuda", async () => {
 
     await db.query("select public.suspend_overdue_subscriptions()");
     assert.equal(await subscriptionStatus(db, paidOnly), "active");
-    assert.equal(await subscriptionStatus(db, reviewing), "suspended", "en revisión sigue siendo deuda");
+    assert.equal(await subscriptionStatus(db, reviewing), "suspended", "en revisión y vencida sigue siendo deuda");
     assert.equal(await subscriptionStatus(db, stillOwes), "suspended", "el período impago mantiene la suspensión");
     assert.equal(await subscriptionStatus(db, voided), "active");
+});
+
+test("pagar la mensualidad reactiva si la segunda cuota todavía no vence; si ya venció sigue bloqueado; al anularla se reactiva", async () => {
+    const db = await buildDatabase();
+    const suspendedWithPeriod = async () => {
+        const orgId = await makeOrg(db, { status: "suspended" });
+        await db.query("update public.organization_subscriptions set metadata = $2::jsonb where organization_id = $1", [orgId, JSON.stringify({ billing_dunning: true })]);
+        const { rows } = await db.query("insert into public.organization_billing_periods (organization_id, period_end) values ($1, now() - interval '9 days') returning id", [orgId]);
+        return { orgId, periodId: rows[0].id };
+    };
+    const payPeriod = (periodId) => db.query("update public.organization_billing_periods set payment_status = 'paid' where id = $1", [periodId]);
+
+    const notDue = await suspendedWithPeriod();
+    const notDueCharge = (await issue(db, notDue.orgId)).charge;
+    await db.query("update public.organization_one_time_charges set due_at = now() + interval '5 days' where id = $1", [notDueCharge.id]);
+
+    const overdue = await suspendedWithPeriod();
+    const overdueCharge = (await issue(db, overdue.orgId)).charge;
+    await setDueDaysAgo(db, overdueCharge.id, 3);
+
+    const reviewing = await suspendedWithPeriod();
+    const reviewingCharge = (await issue(db, reviewing.orgId)).charge;
+    await db.query("update public.organization_one_time_charges set status = 'in_review', due_at = now() - interval '3 days' where id = $1", [reviewingCharge.id]);
+
+    for (const item of [notDue, overdue, reviewing]) await payPeriod(item.periodId);
+    await db.query("select public.suspend_overdue_subscriptions()");
+    assert.equal(await subscriptionStatus(db, notDue.orgId), "active", "cuota sin vencer: no mantiene la suspensión");
+    assert.equal(await subscriptionStatus(db, overdue.orgId), "suspended", "cuota vencida: sigue bloqueado");
+    assert.equal(await subscriptionStatus(db, reviewing.orgId), "suspended", "cuota vencida en revisión: sigue bloqueado");
+
+    await db.query("select public.void_one_time_charge($1, 'Cuota anulada por Simplia', null)", [overdueCharge.id]);
+    await db.query("select public.suspend_overdue_subscriptions()");
+    assert.equal(await subscriptionStatus(db, overdue.orgId), "active", "al anular la cuota vencida se reactiva");
+    assert.equal(await subscriptionStatus(db, reviewing.orgId), "suspended");
 });
 
 test("un negocio sin cobros recibe lo mismo que con la función anterior", async () => {

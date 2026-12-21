@@ -86,8 +86,8 @@ test("un monto distinto nunca se aprueba y avisa una sola vez", () => {
 
 test("si el servidor no pudo preguntar y el navegador dice aprobado queda en verificación", () => {
     const down = { reachable: false };
-    assert.deepEqual(decide({ server: down }), { outcome: "verifying", notify: true });
-    assert.deepEqual(decide({ server: down, intentStatus: "pending_review" }), { outcome: "verifying", notify: false }, "no repite avisos");
+    assert.deepEqual(decide({ server: down }), { outcome: "verifying", notify: true, revive: false });
+    assert.deepEqual(decide({ server: down, intentStatus: "pending_review" }), { outcome: "verifying", notify: false, revive: false }, "no repite avisos");
     assert.deepEqual(decide({ server: down, client: "declined" }), { outcome: "canceled", reason: "client_declined" });
     assert.deepEqual(decide({ server: down, client: "unknown" }), { outcome: "undetermined" });
 });
@@ -100,12 +100,35 @@ test("si PayPhone dice que no se cobró se cancela y el negocio puede reintentar
 test("repetir el retorno no cambia nada", () => {
     assert.deepEqual(decide({ intentStatus: "approved" }), { outcome: "already_approved" });
     assert.deepEqual(decide({ intentStatus: "approved", server: { reachable: false }, client: "declined" }), { outcome: "already_approved" });
-    assert.deepEqual(decide({ intentStatus: "canceled", server: { reachable: false } }), { outcome: "closed" });
+    assert.deepEqual(decide({ intentStatus: "canceled", server: { reachable: false }, client: "unknown" }), { outcome: "closed" });
 });
 
 test("un cobro que PayPhone sí capturó se aprueba aunque el intento haya expirado", () => {
     assert.deepEqual(decide({ intentStatus: "expired" }), { outcome: "approve" });
     assert.deepEqual(decide({ intentStatus: "canceled", server: { reachable: true, approved: true, amountCents: 1 } }), { outcome: "amount_mismatch", notify: true });
+});
+
+test("pagó en una ventana cuyo intento ya estaba cerrado: no se pierde el dinero, se avisa una vez", () => {
+    const down = { reachable: false };
+    for (const intentStatus of ["canceled", "expired", "rejected"]) {
+        assert.deepEqual(decide({ intentStatus, server: down }), { outcome: "verifying", notify: true, revive: true }, intentStatus);
+    }
+    // Revivido queda en pending_review: el siguiente retorno ya no avisa.
+    assert.deepEqual(decide({ intentStatus: "pending_review", server: down }), { outcome: "verifying", notify: false, revive: false });
+    // Sin que el navegador diga «aprobado» no hay nada que rescatar.
+    assert.deepEqual(decide({ intentStatus: "canceled", server: down, client: "unknown" }), { outcome: "closed" });
+    assert.deepEqual(decide({ intentStatus: "canceled", server: down, client: "declined" }), { outcome: "closed" });
+});
+
+test("si el cobro ya estaba pagado, la tarjeta cobrada no se aprueba dos veces: posible pago doble", () => {
+    const paid = { targetAlreadyPaid: true };
+    assert.deepEqual(decide({ ...paid }), { outcome: "possible_double_payment", notify: true }, "el servidor confirma aprobado");
+    assert.deepEqual(decide({ ...paid, intentStatus: "pending_review" }), { outcome: "possible_double_payment", notify: true });
+    assert.deepEqual(decide({ ...paid, knownDoublePayment: true }), { outcome: "possible_double_payment", notify: false }, "una sola vez");
+    assert.deepEqual(decide({ ...paid, intentStatus: "canceled", server: { reachable: false } }), { outcome: "possible_double_payment", notify: true });
+    assert.deepEqual(decide({ ...paid, server: { reachable: false }, client: "declined" }), { outcome: "canceled", reason: "client_declined" }, "sin indicios de cobro no hay alarma");
+    assert.deepEqual(decide({ ...paid, server: { reachable: true, approved: false, amountCents: 0 } }), { outcome: "canceled", reason: "payphone_declined" });
+    assert.deepEqual(decide({ ...paid, intentStatus: "approved" }), { outcome: "already_approved" });
 });
 
 test("lo que reporta el navegador se interpreta con el código de PayPhone", () => {

@@ -554,7 +554,9 @@ grant execute on function public.admin_reopen_payment_review_state(uuid, uuid, t
 --      (misma configuración `recurring_dunning`, política v2).
 --    - `in_review` o con `dunning_paused_until` futuro no escala por ese cobro.
 --    - Varias deudas: manda la más vencida que no esté pausada.
---    - Se reactiva solo cuando no queda NINGUNA deuda (período o cobro pendiente o en revisión).
+--    - Se reactiva solo cuando no queda ninguna deuda vencida: ni período pendiente ni cobro `pending` o
+--      `in_review` ya vencido (un cobro que todavía no vence no mantiene la suspensión).
+--    - Quien anula un cobro (`void_one_time_charge`) vuelve a llamar a esta función, como al aprobar un pago.
 -- ============================================================
 create or replace function public.suspend_overdue_subscriptions()
 returns integer
@@ -616,10 +618,14 @@ begin
         order by p.period_end asc
         limit 1;
 
+        -- Solo una deuda VENCIDA impide reactivar: un cobro enviado que todavía no vence no deja suspendido
+        -- a quien ya pagó lo atrasado.
         select exists (
             select 1 from public.organization_one_time_charges c
             where c.organization_id = sub.organization_id
               and c.status in ('pending', 'in_review')
+              and (now() at time zone tz)::date - (c.due_at at time zone tz)::date
+                  >= coalesce((cfg ->> 'past_due_after_days')::integer, 1)
         ) into has_charge_debt;
 
         if oldest_unpaid.id is null and not has_charge_debt then
