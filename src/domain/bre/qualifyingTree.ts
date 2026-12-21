@@ -16,6 +16,14 @@
  * importar de src/). La paridad la cubre tests/features/qualifyingTreeParity.test.mjs.
  */
 
+import {
+    formatLocationForCustomer,
+    isCompleteQualifyingLocation,
+    validateQualifyingLocations,
+    type QualifyingLocation,
+} from "./qualifyingLocations";
+
+/** `multi_choice` ya no se ofrece ni se guarda; el runtime sigue leyéndolo en instantáneas viejas. */
 export type QualifyingAnswerKind = "single_choice" | "multi_choice" | "free_text";
 /** `end_branch` is retained only to load trees created before explicit outcomes. */
 export type QualifyingOutcome = "continue" | "qualify" | "handoff" | "disqualify" | "end_branch";
@@ -100,6 +108,17 @@ export interface QualifyingOption {
      * salida elige los suyos. `null`/ausente = como antes: datos generales para el equipo + extras de la salida.
      */
     handoffFieldKeys?: string[] | null;
+    /**
+     * Solo en citas: esta respuesta ES una sede o agencia (nombre, ubicación y horario semanal; Google Maps y
+     * referencias opcionales). `null`/ausente = una respuesta cualquiera. Solo una sede completa, o una respuesta
+     * que llega después de una, puede continuar hacia la cita.
+     */
+    location?: QualifyingLocation | null;
+    /**
+     * Solo con `outcome: "handoff"`: el producto del catálogo con el que se relaciona esta salida, para repartir el
+     * lead entre los asesores que lo atienden. Se guarda por NOMBRE (el id del catálogo cambia al guardarlo).
+     */
+    relatedProductName?: string | null;
     // Hubo un `catalogItemId` que vinculaba la opcion con una ficha del
     // catalogo por id, en vez de por texto. Se retiro el 2026-08-24: ninguna
     // UI lo escribio jamas (0 de 11 filas en produccion, 11 dias despues de
@@ -138,6 +157,10 @@ export interface QualifyingQuestion {
     /** Respuesta libre que pasa al equipo pidiendo antes estos datos (2026-11-19). */
     completionCollectDataBeforeHandoff?: boolean;
     completionHandoffFieldKeys?: string[] | null;
+    /** Producto relacionado cuando «Después de su respuesta» pasa al equipo (solo con `completionOutcome: "handoff"`). */
+    completionRelatedProductName?: string | null;
+    /** Producto relacionado cuando «Si no responde ninguna opción clara» pasa al equipo (solo con `fallbackOutcome: "handoff"`). */
+    fallbackRelatedProductName?: string | null;
     displayOrder?: number;
     options: QualifyingOption[];
 }
@@ -167,6 +190,12 @@ export const QUALIFYING_MAX_NODES = 20;
 export const QUALIFYING_MAX_DEPTH = QUALIFYING_MAX_NODES;
 export const QUALIFYING_MIN_OPTIONS = 2;
 export const QUALIFYING_MAX_OPTIONS = 8;
+/**
+ * Una respuesta puede llevar varias líneas: la primera es su nombre (lo que el cliente elige y lo que el asistente
+ * compara) y las demás son detalles que el cliente también lee. Mismos topes que el CHECK de `bre.qualifying_options`.
+ */
+export const QUALIFYING_ANSWER_NAME_MAX_LENGTH = 120;
+export const QUALIFYING_ANSWER_MAX_LENGTH = 600;
 
 export const emptyQualifyingTree = (): QualifyingTree => ({
     config: { enabled: false, maxQuestionsPerConversation: 3, askAllQuestions: true },
@@ -320,10 +349,9 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
 
     const keys = new Set<string>();
     for (const [index, question] of questions.entries()) {
-        // El negocio nunca ve la clave interna (`pregunta_1`), así que nombrar
-        // la pregunta por ella convertía el aviso en jerga. Se usa su propio
-        // texto y, cuando todavía no lo tiene —el caso de error más común—,
-        // su posición, igual que la numera el editor.
+        // Espejo de src/domain/bre/qualifyingTree.ts: el negocio nunca ve la
+        // clave interna, así que el aviso nombra la pregunta por su texto y,
+        // si todavía no lo tiene, por su posición.
         const label = (question.question || "").trim() || `Pregunta ${index + 1} (sin texto)`;
 
         if (!NODE_KEY_PATTERN.test(question.nodeKey || "")) {
@@ -338,7 +366,8 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
         if (text.length < 5 || text.length > 300) {
             errors.push(`Pregunta "${label}": el texto debe tener entre 5 y 300 caracteres.`);
         }
-        if (/nombre completo|apellidos?|correo electr[oó]nico|e-?mail|tel[eé]fono|celular|c[eé]dula|documento de identidad|n[uú]mero de identificaci[oó]n|direcci[oó]n de domicilio|\bedad\b|\bciudad\b|\bplaca\b/i.test(text)) {
+        // «Ciudad» no está en la lista (2026-12-20): preguntar la ciudad para elegir la sede es un camino, no un dato del lead.
+        if (/nombre completo|apellidos?|correo electr[oó]nico|e-?mail|tel[eé]fono|celular|c[eé]dula|documento de identidad|n[uú]mero de identificaci[oó]n|direcci[oó]n de domicilio|\bedad\b|\bplaca\b/i.test(text)) {
             errors.push(`Pregunta "${label}": parece pedir datos personales. Configúralos en Datos del lead.`);
         }
 
@@ -464,6 +493,78 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
     return errors;
 };
 
+/** El árbol de «Qué preguntar antes» es obligatorio: sin al menos una pregunta no se termina el onboarding ni se publica. */
+export const QUALIFYING_REQUIRED_MESSAGE = "Agrega al menos una pregunta en «Qué preguntar antes» para continuar.";
+
+export interface QualifyingSaveContext {
+    /** Sin objetivo conocido no se juzga lo que depende de él (sedes). */
+    objective?: "appointments" | "meetings" | null;
+    /**
+     * Nombres del catálogo del proyecto. Si se pasa, cada producto relacionado debe existir en él; sin lista no se
+     * comprueba (publicar no debe fallar porque después borraron un producto).
+     */
+    catalogProductNames?: readonly string[] | null;
+    /** Por defecto `true`: el árbol es obligatorio. */
+    requireQuestions?: boolean;
+}
+
+/** Mismo plegado que usa la comparación de nombres de producto en todo el repo. */
+export const foldProductName = (value: string): string => value.normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Las reglas con las que se GUARDA y se PUBLICA un árbol (2026-12-20): `validateQualifyingTree` más lo que ya no se
+ * acepta («Varias opciones»), lo que pide cada tipo de respuesta (sedes en citas, producto solo hacia el equipo)
+ * y que haya al menos una pregunta. `validateQualifyingTree` sigue siendo la validación estructural: lo que se lee
+ * de una instantánea vieja no se rechaza por las reglas nuevas.
+ */
+export const validateQualifyingTreeForSave = (tree: QualifyingTree, context: QualifyingSaveContext = {}): string[] => {
+    if (context.requireQuestions !== false && (!tree.config.enabled || !tree.questions.length)) {
+        return [QUALIFYING_REQUIRED_MESSAGE];
+    }
+    const errors = validateQualifyingTree(tree);
+    if (!tree.config.enabled) return errors;
+
+    const labelOf = (question: QualifyingQuestion, index: number) =>
+        (question.question || "").trim() || `Pregunta ${index + 1} (sin texto)`;
+    const catalog = context.catalogProductNames ? new Set(context.catalogProductNames.map(foldProductName)) : null;
+    const checkProduct = (place: string, product: string | null | undefined, hands: boolean) => {
+        const name = (product ?? "").trim();
+        if (!name) return;
+        if (!hands) errors.push(`${place}: solo puedes relacionar un producto cuando la respuesta pasa al equipo humano.`);
+        else if (name.length > 200) errors.push(`${place}: el nombre del producto admite hasta 200 caracteres.`);
+        else if (catalog && !catalog.has(foldProductName(name))) {
+            errors.push(`${place}: el producto «${name}» ya no está en tu catálogo. Elige otro o quita la relación.`);
+        }
+    };
+
+    tree.questions.forEach((question, index) => {
+        const label = labelOf(question, index);
+        if (question.answerKind === "multi_choice") {
+            errors.push(`Pregunta "${label}": «Varias opciones» ya no existe. Elige «Opciones» o «Respuesta libre».`);
+        }
+        for (const option of question.options) {
+            const place = `Pregunta "${label}", opción "${option.label?.trim() || option.optionKey || "(sin nombre)"}"`;
+            checkProduct(place, option.relatedProductName, option.outcome === "handoff");
+            const answer = (option.label ?? "").trim();
+            const [answerName = ""] = answer.split(/\r?\n/);
+            if (answerName.trim().length > QUALIFYING_ANSWER_NAME_MAX_LENGTH) {
+                errors.push(`${place}: la primera línea de la respuesta (su nombre) admite hasta ${QUALIFYING_ANSWER_NAME_MAX_LENGTH} caracteres.`);
+            }
+            if (answer.length > QUALIFYING_ANSWER_MAX_LENGTH) {
+                errors.push(`${place}: la respuesta admite hasta ${QUALIFYING_ANSWER_MAX_LENGTH} caracteres en total.`);
+            }
+        }
+        checkProduct(`Pregunta "${label}", «Después de su respuesta»`, question.completionRelatedProductName,
+            question.answerKind === "free_text" && !question.nextQuestionKey && question.completionOutcome === "handoff");
+        checkProduct(`Pregunta "${label}", «Si no responde ninguna opción clara»`, question.fallbackRelatedProductName,
+            !question.isRequired && question.fallbackOutcome === "handoff");
+    });
+
+    errors.push(...validateQualifyingLocations(tree, context.objective ?? null));
+    return errors;
+};
+
 const consequenceOf = (option: QualifyingOption, numberOf: Map<string, number>): string => {
     if (option.outcome === "disqualify") {
         // Antes decía "explica con amabilidad que no aplica", texto libre: el
@@ -477,6 +578,25 @@ const consequenceOf = (option: QualifyingOption, numberOf: Map<string, number>):
     const target = option.nextQuestionKey ? numberOf.get(option.nextQuestionKey) : undefined;
     return target ? `ir a P${target}` : "DERIVA A HUMANO";
 };
+
+const LISTING_INDENT = " ".repeat(9);
+
+/**
+ * Una alternativa en la lista numerada del prompt. Una respuesta con saltos de línea mantiene sus líneas debajo del
+ * número, y una sede lleva debajo sus datos completos (los mismos que recibe el cliente). Con una respuesta de una
+ * sola línea y sin sede es exactamente la línea de siempre.
+ */
+const optionListing = (option: QualifyingOption, position: number): string[] => {
+    const [first, ...rest] = option.label.trim().split(/\r?\n/);
+    const lines = [`      ${position + 1}. ${first}`, ...rest.map((line) => `${LISTING_INDENT}${line.trim()}`)];
+    if (isCompleteQualifyingLocation(option.location)) {
+        lines.push(...formatLocationForCustomer(option.location).split("\n").map((line) => `${LISTING_INDENT}${line}`));
+    }
+    return lines;
+};
+
+/** El texto de una opción en una sola línea, para citarlo entre comillas. */
+const inlineLabel = (option: QualifyingOption): string => option.label.trim().replace(/\s*\n\s*/g, " ");
 
 /**
  * Qué hacer cuando la respuesta no encaja con ninguna opción.
@@ -580,6 +700,9 @@ export const buildQualifyingTreeBlock = (
         // respuestas de la anterior y agendaba la segunda a ciegas.
         "- OTRO AGENDAMIENTO EN LA MISMA CONVERSACIÓN: si ya se confirmó una cita o reunión y el usuario pide agendar OTRA, vuelve a recorrer el árbol desde P1 para esa nueva solicitud. Las respuestas anteriores pertenecen a la cita ya confirmada y no se reutilizan.",
         "- Sin tope de preguntas por conversación: sigue únicamente las transiciones de la rama elegida hasta CALIFICA, DERIVA A HUMANO o NO APLICA. Nunca saltes a agenda por haber hecho cierto número de preguntas ni preguntes nodos de otras ramas.",
+        ...(ordered.some((question) => question.options.some((option) => isCompleteQualifyingLocation(option.location)))
+            ? ["- SEDES: la alternativa que lleva debajo Nombre, Ubicación, Horario de atención (y, si existen, Google maps y Referencias) es una sede. Cuando el cliente la elija o la pida, envíale esos datos tal cual, un dato por línea, sin resumirlos ni cambiar el horario. No inventes sedes ni horarios."]
+            : []),
     ].join("\n");
 
     const nodes = ordered.map((question, index) => {
@@ -612,7 +735,7 @@ export const buildQualifyingTreeBlock = (
         lines.push("    Alternativas internas, en este orden. Preséntalas en una frase o con viñetas SIN números:");
         const options = sortByOrder(question.options);
         options.forEach((option, position) => {
-            lines.push(`      ${position + 1}. ${option.label.trim()}`);
+            lines.push(...optionListing(option, position));
         });
 
         lines.push("    Transiciones:");
@@ -620,7 +743,7 @@ export const buildQualifyingTreeBlock = (
             const capture = option.captureVariable
                 ? ` -> ${option.captureVariable} = "${(option.captureValue || "").trim()}"`
                 : "";
-            lines.push(`    - Si responde «${position + 1}» o «${option.label.trim()}»${capture} -> ${consequenceOf(option, numberOf)}`);
+            lines.push(`    - Si responde «${position + 1}» o «${inlineLabel(option)}»${capture} -> ${consequenceOf(option, numberOf)}`);
         });
 
         if (multi) {
@@ -684,4 +807,27 @@ export const buildQualifyingTreeBlock = (
     ].join("\n"));
 
     return parts.join("\n\n");
+};
+
+/**
+ * La pregunta con sus respuestas tal como las lee el cliente: el texto, y debajo cada opción numerada (o con viñeta).
+ * Una respuesta con saltos de línea los conserva y una sede lleva debajo sus datos completos: Nombre, Ubicación,
+ * Horario de atención, Google maps y Referencias. Es lo que muestra la vista previa de la pantalla. Una pregunta
+ * abierta no lleva opciones.
+ */
+export const renderQualifyingQuestionForCustomer = (
+    question: QualifyingQuestion,
+    style: "numbered" | "bullets" = "numbered",
+): string => {
+    const text = question.question.trim();
+    if (question.answerKind === "free_text") return text;
+    const blocks = sortByOrder(question.options).map((option, position) => {
+        const [first, ...rest] = option.label.trim().split(/\r?\n/);
+        const lines = [`${style === "numbered" ? `${position + 1}. ` : "• "}${first}`, ...rest.map((line) => line.trim())];
+        if (isCompleteQualifyingLocation(option.location)) lines.push(...formatLocationForCustomer(option.location).split("\n"));
+        return lines;
+    });
+    // Con una sede o una respuesta de varias líneas, una línea en blanco separa cada opción.
+    const roomy = blocks.some((lines) => lines.length > 1);
+    return `${text}\n\n${blocks.map((lines) => lines.join("\n")).join(roomy ? "\n\n" : "\n")}`;
 };

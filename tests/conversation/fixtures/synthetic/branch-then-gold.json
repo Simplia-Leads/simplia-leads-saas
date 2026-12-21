@@ -1,0 +1,248 @@
+{
+  "business": "Arquetipo joyería que pregunta después de la sede",
+  "objective": "appointments",
+  "agenda": {
+    "timezone": "America/Guayaquil",
+    "durationMinutes": 30,
+    "intervalMinutes": 30,
+    "capacityPerSlot": 1,
+    "weeklyHours": [
+      {
+        "day": "monday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "tuesday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "wednesday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "thursday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "friday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "saturday",
+        "enabled": false,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "sunday",
+        "enabled": false,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      }
+    ]
+  },
+  "tree": {
+    "config": {
+      "enabled": true,
+      "askAllQuestions": true,
+      "maxQuestionsPerConversation": 5
+    },
+    "questions": [
+      {
+        "isRoot": true,
+        "isRequired": true,
+        "answerKind": "single_choice",
+        "nodeKey": "sede",
+        "question": "¿En cuál de estas sedes desea agendar?",
+        "displayOrder": 1,
+        "fallbackOutcome": "handoff",
+        "options": [
+          {
+            "optionKey": "norte",
+            "label": "Sede Norte\nCon parqueadero propio",
+            "outcome": "continue",
+            "nextQuestionKey": "oro",
+            "displayOrder": 1,
+            "location": {
+              "name": "Sede Norte",
+              "address": "Av. Inventada N60",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                }
+              ],
+              "mapsUrl": null,
+              "references": null
+            }
+          },
+          {
+            "optionKey": "valle",
+            "label": "Sede Valle",
+            "outcome": "continue",
+            "nextQuestionKey": "oro",
+            "displayOrder": 2,
+            "location": {
+              "name": "Sede Valle",
+              "address": "Av. Inventada V70",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "11:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "11:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "11:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "11:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "11:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "13:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "11:00",
+                  "endTime": "19:00"
+                }
+              ],
+              "mapsUrl": null,
+              "references": null
+            }
+          }
+        ]
+      },
+      {
+        "isRoot": false,
+        "isRequired": true,
+        "answerKind": "single_choice",
+        "nodeKey": "oro",
+        "question": "¿Tiene joyas de oro?",
+        "displayOrder": 2,
+        "fallbackOutcome": "handoff",
+        "fallbackCollectDataBeforeHandoff": true,
+        "options": [
+          {
+            "optionKey": "si",
+            "label": "Sí, tengo joyas de oro",
+            "outcome": "qualify",
+            "displayOrder": 1,
+            "aliases": [
+              "sí"
+            ]
+          },
+          {
+            "optionKey": "plata",
+            "label": "Solo tengo joyas de plata",
+            "outcome": "handoff",
+            "collectDataBeforeHandoff": true,
+            "displayOrder": 2
+          },
+          {
+            "optionKey": "nada",
+            "label": "Ninguna por ahora",
+            "outcome": "disqualify",
+            "displayOrder": 3
+          }
+        ]
+      }
+    ]
+  },
+  "leadFields": [
+    {
+      "fieldKey": "full_name",
+      "label": "Nombre completo",
+      "enabled": true,
+      "required": true,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false
+    },
+    {
+      "fieldKey": "phone",
+      "label": "Celular",
+      "enabled": true,
+      "required": true,
+      "customKey": null,
+      "valueType": "phone",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false
+    }
+  ]
+}

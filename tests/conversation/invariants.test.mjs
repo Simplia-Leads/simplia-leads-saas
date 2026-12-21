@@ -104,7 +104,8 @@ for (const flow of FLOWS) {
                         assert.equal(conversation.request.status, 'qualified');
                         const after = await conversation.send(`mejor ${other.label}`);
                         const label = `${step.node.nodeKey}: ${step.answer.label} → ${other.label}`;
-                        assert.equal(after.routeChangedTo, other.label, label);
+                        // Una respuesta puede traer varias líneas: se nombra por la primera.
+                        assert.equal(after.routeChangedTo, other.label.split('\n')[0], label);
                         const changed = after.path.find((item) => item.nodeKey === step.node.nodeKey);
                         assert.deepEqual(changed?.optionKeys, [other.optionKey], label);
                         if (step.answer.captureVariable && step.answer.captureValue && step.answer.captureValue !== other.captureValue) {
@@ -214,9 +215,38 @@ for (const flow of FLOWS) {
             assert.equal(before?.nodeKey, root.nodeKey);
             for (const consulta of ['¿Cuánto cuesta el servicio?', '¿Qué horario de atención tienen?']) {
                 const after = await conversation.send(consulta);
-                assert.equal(after.action, 'answer_catalog');
+                // Con sedes en las preguntas, el horario se responde sin modelo; el recorrido tampoco se mueve.
+                const known = /horario/.test(consulta) && fixture.tree.questions.some((item) => item.options.some((option) => option.location));
+                assert.equal(after.action, known ? 'location_info' : 'answer_catalog');
                 assert.deepEqual(conversation.request.state, before);
             }
+        });
+
+        // SQL calificado v3 (docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md): lo produce responder una opción o la respuesta
+        // libre que termina las preguntas; nunca «Si no responde ninguna opción clara», y nunca dos por solicitud.
+        optionRootTest(`${name}: ninguna solicitud produce dos SQL y ninguna salida sin respuesta clara produce uno`, async () => {
+            for (const route of routes) {
+                const conversation = createConversation({ fixture, flow, model: models.unavailable });
+                await drive(conversation, route, answerStyles.label);
+                const routeName = route.steps.map((step) => step.answer?.label ?? FREE_ANSWER).join(' → ');
+                const { exit } = conversation.request.state;
+                assert.ok(exit, `${routeName}: la salida queda registrada`);
+                assert.equal(exit.outcome, route.end === 'handoff_data' ? 'handoff' : route.end, routeName);
+                const before = conversation.sqls.length;
+                conversation.give('phone', '0990000000');
+                conversation.give('full_name', 'Ana Pérez');
+                await conversation.send('ese es mi número');
+                assert.ok(conversation.sqls.length <= 1, routeName);
+                assert.equal(conversation.sqls.length, route.end === 'disqualify' ? 0 : 1, routeName);
+                if (route.end === 'handoff') assert.equal(before, 1, `${routeName}: sin pedir datos cuenta de inmediato`);
+                if (route.end === 'qualify' || route.end === 'handoff_data') assert.equal(before, 0, `${routeName}: hasta el primer dato no cuenta`);
+            }
+            const lost = createConversation({ fixture, flow, model: models.undecided });
+            await lost.send(START);
+            for (const message of ['asdfgh', 'qwerty', 'zxcvbn']) await lost.send(message);
+            lost.give('phone', '0990000000');
+            if (lost.request.state?.exit) assert.equal(lost.request.state.exit.kind, 'fallback');
+            assert.deepEqual(lost.sqls, [], 'sin una respuesta clara no hay SQL, aunque dé un dato');
         });
 
         optionRootTest(`${name}: no entender la pregunta la explica, sin gastar intentos`, async () => {

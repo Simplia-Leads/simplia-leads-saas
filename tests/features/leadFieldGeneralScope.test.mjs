@@ -66,7 +66,7 @@ test("el SQL compara la etapa como jsonb, igual que `=== true`, y no exige corre
 
 test("el runtime usa la etapa al pedir datos y no al olvidar una ruta", () => {
     const runtime = read("supabase/functions/qualification-runtime-api/index.ts");
-    assert.match(runtime, /const toTeam = request\.state\?\.handoffAfterData === true;\s+const enabled = fields\.filter\(\(field\) => field\.enabled === true\s+&& leadFieldApplies\(field, request\.state\?\.captures, request\.state\?\.path, toTeam, request\.state\?\.handoffFieldKeys\)\);/);
+    assert.match(runtime, /const toTeam = request\.state\?\.handoffAfterData === true;\s+const enabled = fields\.filter\(\(field\) => field\.enabled === true\s+&& leadFieldApplies\(field, request\.state\?\.captures, request\.state\?\.path, toTeam, request\.state\?\.handoffFieldKeys\)\)\s+\/\/[^\n]+\s+\.map\(\(field\) => \(\{ \.\.\.field, required: leadFieldIsRequired\(field, request\.objective, toTeam\) \}\)\);/);
     assert.match(runtime, /if \(request\.objective === "meetings" && !toTeam\) \{/);
     assert.match(runtime, /const forgetAbandonedRouteValues = async[\s\S]{0,200}!leadFieldConditionMatches\(field, request\.state\?\.captures, request\.state\?\.path\)/);
     assert.match(runtime, /\.filter\(\(field\) => !leadFieldConditionMatches\(field, \{\}, \[\]\)\)/);

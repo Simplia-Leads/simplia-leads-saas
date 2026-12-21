@@ -1,5 +1,6 @@
 import type { CatalogItem, CatalogLimits } from "@/domain/bre/catalog";
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
+import type { Weekday, WeeklyHour } from "@/domain/bre/qualifyingLocations";
 
 import type { InternalBusinessData, MoneyMetric } from '@/domain/business/internalBusinessData';
 
@@ -182,21 +183,10 @@ export interface BreLocationV1 {
     references: BreLocationReferenceV1[];
 }
 
-export type BreWeekday =
-    | "monday"
-    | "tuesday"
-    | "wednesday"
-    | "thursday"
-    | "friday"
-    | "saturday"
-    | "sunday";
-
-export interface BreWeeklyHourV1 {
-    day: BreWeekday;
-    enabled: boolean;
-    startTime: string;
-    endTime: string;
-}
+// Misma forma que `bre.agenda_configs.weekly_hours`; la comparten el horario
+// de la agenda y el de cada sede de «Qué preguntar antes».
+export type BreWeekday = Weekday;
+export type BreWeeklyHourV1 = WeeklyHour;
 
 export interface BreAgendaConfigV1 {
     timezone: string;

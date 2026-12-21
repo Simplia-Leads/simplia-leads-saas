@@ -61,3 +61,6 @@ test('la ventana respeta cupos ocupados y se resume en rangos', () => {
     assert.ok(text.length < 2500, 'cabe en el prompt: ' + text.length);
     assert.equal(renderAvailabilityWindow([{ date: '2026-11-12', label: 'jueves 12/11/2026', slots: ['10:00'] }], 30), '- jueves 12/11/2026: 10:00');
 });
+
+// Van con esta prueba para no alargar la lista de package.json.
+await import("./branchQuestions.test.mjs");

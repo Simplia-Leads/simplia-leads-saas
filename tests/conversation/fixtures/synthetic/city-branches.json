@@ -1,0 +1,423 @@
+{
+  "business": "Arquetipo joyería con sedes por ciudad",
+  "objective": "appointments",
+  "agenda": {
+    "timezone": "America/Guayaquil",
+    "durationMinutes": 30,
+    "intervalMinutes": 30,
+    "capacityPerSlot": 1,
+    "weeklyHours": [
+      {
+        "day": "monday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "tuesday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "wednesday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "thursday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "friday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "saturday",
+        "enabled": false,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "sunday",
+        "enabled": false,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      }
+    ]
+  },
+  "tree": {
+    "config": {
+      "enabled": true,
+      "askAllQuestions": true,
+      "maxQuestionsPerConversation": 5
+    },
+    "questions": [
+      {
+        "isRoot": true,
+        "isRequired": true,
+        "answerKind": "single_choice",
+        "nodeKey": "ciudad",
+        "question": "¿De qué ciudad nos escribe?",
+        "displayOrder": 1,
+        "fallbackOutcome": "handoff",
+        "options": [
+          {
+            "optionKey": "quito",
+            "label": "Quito",
+            "outcome": "continue",
+            "nextQuestionKey": "sede_quito",
+            "displayOrder": 1
+          },
+          {
+            "optionKey": "cuenca",
+            "label": "Cuenca",
+            "outcome": "continue",
+            "nextQuestionKey": "sede_cuenca",
+            "displayOrder": 2
+          },
+          {
+            "optionKey": "otra",
+            "label": "Otra ciudad",
+            "outcome": "handoff",
+            "displayOrder": 3
+          }
+        ]
+      },
+      {
+        "isRoot": false,
+        "isRequired": true,
+        "answerKind": "single_choice",
+        "nodeKey": "sede_quito",
+        "question": "¿En cuál de estas sedes desea agendar?",
+        "displayOrder": 2,
+        "options": [
+          {
+            "optionKey": "condado",
+            "label": "Centro comercial Condado Shopping",
+            "outcome": "qualify",
+            "displayOrder": 1,
+            "aliases": [
+              "El Condado"
+            ],
+            "location": {
+              "name": "Centro comercial Condado Shopping",
+              "address": "Av. Inventada N10 y Calle Uno, Quito",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "14:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                }
+              ],
+              "mapsUrl": "https://maps.example.com/condado",
+              "references": "Planta baja, junto a la entrada principal"
+            }
+          },
+          {
+            "optionKey": "quicentro",
+            "label": "Quicentro Sur",
+            "outcome": "qualify",
+            "displayOrder": 2,
+            "location": {
+              "name": "Quicentro Sur",
+              "address": "Av. Inventada S20 y Calle Dos, Quito",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "20:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "20:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "20:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "20:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "20:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "20:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "10:00",
+                  "endTime": "20:00"
+                }
+              ],
+              "mapsUrl": null,
+              "references": null
+            }
+          },
+          {
+            "optionKey": "sanluis",
+            "label": "San Luis Shopping",
+            "outcome": "qualify",
+            "displayOrder": 3,
+            "location": {
+              "name": "San Luis Shopping",
+              "address": "Av. Inventada E30 y Calle Tres, Quito",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "18:00"
+                }
+              ],
+              "mapsUrl": null,
+              "references": "Segundo piso"
+            }
+          }
+        ]
+      },
+      {
+        "isRoot": false,
+        "isRequired": true,
+        "answerKind": "single_choice",
+        "nodeKey": "sede_cuenca",
+        "question": "¿En cuál de estas sedes desea agendar?",
+        "displayOrder": 3,
+        "options": [
+          {
+            "optionKey": "rio",
+            "label": "Mall del Río",
+            "outcome": "qualify",
+            "displayOrder": 1,
+            "location": {
+              "name": "Mall del Río",
+              "address": "Av. Inventada O40, Cuenca",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": false,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "10:00",
+                  "endTime": "19:00"
+                }
+              ],
+              "mapsUrl": null,
+              "references": null
+            }
+          },
+          {
+            "optionKey": "remigio",
+            "label": "Remigio Plaza",
+            "outcome": "qualify",
+            "displayOrder": 2,
+            "location": {
+              "name": "Remigio Plaza",
+              "address": "Av. Inventada O50, Cuenca",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                }
+              ],
+              "mapsUrl": null,
+              "references": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "leadFields": [
+    {
+      "fieldKey": "full_name",
+      "label": "Nombre completo",
+      "enabled": true,
+      "required": true,
+      "customKey": null,
+      "valueType": "text",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false
+    },
+    {
+      "fieldKey": "phone",
+      "label": "Celular",
+      "enabled": true,
+      "required": true,
+      "customKey": null,
+      "valueType": "phone",
+      "isSensitive": false,
+      "captureTiming": "when_scheduling",
+      "choiceOptions": [],
+      "blocksEarlyFlow": false
+    }
+  ]
+}

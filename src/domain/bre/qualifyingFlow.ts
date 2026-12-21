@@ -111,7 +111,8 @@ export const exitDestination = (tree: QualifyingTree, ref: LeadFieldExitRef): Fl
 const exitLabel = (question: QualifyingQuestion, ref: LeadFieldExitRef): string => {
     if (ref.exit === "fallback") return "Sin respuesta clara";
     if (ref.exit === "completion") return "Respuesta libre";
-    return question.options.find((option) => option.optionKey === ref.optionKey)?.label.trim() || "Opción sin texto";
+    // Una respuesta puede llevar varias líneas: la primera es su nombre.
+    return question.options.find((option) => option.optionKey === ref.optionKey)?.label.trim().split(/\r?\n/)[0].trim() || "Opción sin texto";
 };
 
 /** Todas las salidas del árbol, en orden P1..Pn y luego por opción. */
@@ -555,15 +556,18 @@ const patchExit = (
                 ...question,
                 fallbackOutcome: (outcome ?? null) as QualifyingQuestion["fallbackOutcome"],
                 fallbackQuestionKey: nextQuestionKey ?? null,
+                // El producto relacionado solo existe mientras la salida pasa al equipo.
+                fallbackRelatedProductName: outcome === "handoff" ? question.fallbackRelatedProductName : null,
             };
         }
         if (ref.exit === "completion") {
             return nextQuestionKey
-                ? { ...question, nextQuestionKey, completionOutcome: null }
+                ? { ...question, nextQuestionKey, completionOutcome: null, completionRelatedProductName: null }
                 : {
                     ...question,
                     nextQuestionKey: null,
                     completionOutcome: (outcome ?? "handoff") as QualifyingQuestion["completionOutcome"],
+                    completionRelatedProductName: (outcome ?? "handoff") === "handoff" ? question.completionRelatedProductName : null,
                 };
         }
         return {
@@ -573,6 +577,7 @@ const patchExit = (
                     ...option, outcome: (outcome ?? "handoff") as QualifyingOption["outcome"], nextQuestionKey: nextQuestionKey ?? null,
                     // Pedir datos antes de derivar solo existe mientras la opción pasa al equipo.
                     collectDataBeforeHandoff: (outcome ?? "handoff") === "handoff" ? option.collectDataBeforeHandoff : false,
+                    relatedProductName: (outcome ?? "handoff") === "handoff" ? option.relatedProductName : null,
                 }
                 : option),
         };

@@ -17,7 +17,7 @@ Referencia canónica del runtime actual: modelos, claves, responsabilidades y co
 | Modelo | Uso activo |
 | --- | --- |
 | `gpt-5.4` | Normalización del contexto scrapeado y AI Brain del onboarding. |
-| `gpt-5.4-mini` | Validación del onboarding, Geo Enricher y reportes de la app. |
+| `gpt-5.4-mini` | Validación del onboarding y reportes de la app. |
 | `gpt-4.1-mini` | Conversación del bot de n8n, clasificación de respuestas ambiguas a preguntas filtro y extracción de datos del lead. Se configura en `billing_settings.bot_model`. |
 | `text-embedding-3-small` | Indexación y consulta del RAG de documentos y catálogo. |
 | `whisper-1` | Transcripción de notas de voz en los bots de Citas y Reuniones. |
@@ -29,7 +29,7 @@ No hay otro modelo OpenAI activo en el runtime del producto. Los nombres que apa
 | Clave | Propietario del costo | Superficie | Almacenamiento |
 | --- | --- | --- | --- |
 | `OPENAI_API_KEY` | Simplia | Toda la IA del onboarding | Supabase Secrets y GCP Secret Manager |
-| `openai_api_key_app` | Simplia, Project separado por cliente | Reportes de la app y Geo Enricher desde Asistente de Ventas | Vault por organización |
+| `openai_api_key_app` | Simplia, Project separado por cliente | Reportes de la app | Vault por organización |
 | `openai_api_key_bot` | Simplia durante demo; cliente después de contratar | Bot n8n, clasificador, RAG de consulta y audio | Vault por organización |
 | `openai_api_key_qa` | Simplia | Lo mismo que `_bot`, pero en **toda** conversación marcada como de QA, más el visitante simulado del arnés | Vault por organización |
 
@@ -66,8 +66,6 @@ Reglas:
 | Normalizador de contexto | `BRE_NORMALIZATION_MODEL`, default `gpt-5.4` | Global | Después del scraping; convierte contenido público en contexto comercial estructurado. |
 | AI Brain | `BRE_BRAIN_MODEL`, default `gpt-5.4` | Global | Al generar una versión del asistente; produce decisiones estructuradas. |
 | Validación de campo | `BRE_VALIDATION_MODEL`, default `gpt-5.4-mini` | Global | Al validar respuestas editadas en el onboarding. |
-| Geo Enricher: alta de sedes | `BRE_GEO_ENRICHER_MODEL`, default `gpt-5.4-mini` | Global | Al guardar ubicaciones durante el onboarding. |
-| Geo Enricher: refresco | Igual al anterior | Global | Al generar el asistente si las referencias geográficas requieren actualización. |
 | Indexación RAG | `text-embedding-3-small` | Global | Al indexar documentos, contexto o catálogo desde onboarding. |
 
 El scraper web/social no llama a un LLM para recorrer las fuentes. Primero extrae contenido y después el normalizador usa `gpt-5.4`. El compilador del prompt, el matcher y las recomendaciones determinísticas no llaman a OpenAI.
@@ -81,11 +79,10 @@ Ubicaciones del código:
 
 ### 3.2 Asistente de Ventas dentro de la app
 
-De los nueve módulos configurables, solo `locations` (Sedes) consume IA:
+Ninguno de los módulos configurables consume IA (las sedes se marcan dentro de «Qué preguntar antes», sin zonas ni referencias generadas):
 
 | Módulo | IA |
 | --- | --- |
-| `locations` | Geo Enricher con `BRE_GEO_ENRICHER_MODEL`, default `gpt-5.4-mini`; usa la clave app y la global como respaldo. |
 | `internal_data`, `behavior`, `faqs`, `templates`, `filters`, `lead_fields`, `agenda`, `restrictions` | No. Guardan configuración y recompilan candidatos de forma determinística. |
 
 El guardado de catálogo desde la app genera embeddings con `text-embedding-3-small` usando la clave app, con respaldo global. Publicar o revertir una versión no consume IA.
@@ -147,7 +144,7 @@ Los siguientes comportamientos son de código, SQL o servicios externos y no deb
 - ayuda contextual del onboarding “¿Te ayudo?”, basada en búsqueda local;
 - render de archivos CSV, XLSX y PDF.
 
-Los identificadores `deterministic-ai-brain-v1`, `deterministic-geo-enricher-v1` y `deterministic-matcher-builder-v1` son nombres de fallbacks o artefactos determinísticos; no son modelos contratados.
+Los identificadores `deterministic-ai-brain-v1` y `deterministic-matcher-builder-v1` son nombres de fallbacks o artefactos determinísticos; no son modelos contratados.
 
 ## 5. Modelos que aparecen en el repositorio pero no están activos
 
@@ -168,7 +165,6 @@ Los identificadores `deterministic-ai-brain-v1`, `deterministic-geo-enricher-v1`
 | Normalizador | `BRE_NORMALIZATION_MODEL` en Cloud Run Job; mantener el mismo valor en Supabase para auditoría | Actualizar configuración del Job |
 | AI Brain | Supabase Secret `BRE_BRAIN_MODEL` | No |
 | Validación | Supabase Secret `BRE_VALIDATION_MODEL` | No |
-| Geo Enricher | Supabase Secret `BRE_GEO_ENRICHER_MODEL` | No |
 | Reportes | Variables `OPENAI_REPORT_MODEL*` | No |
 | Bot conversacional, clasificador y extracción de datos del lead | `billing_settings.bot_model` para todos; `qualification_runtime_rollouts.bot_model` para un negocio, que tiene prioridad. El runtime lo entrega a n8n. Si cambia para todos, actualizar también `billing_settings.bot_cost_estimate` | No |
 | RAG | Constante `text-embedding-3-small` en indexación y ambos workflows | Sí, si se modifica |
@@ -197,9 +193,6 @@ Durante demo la carga Simplia desde `/admin`. Después del pago, el negocio debe
 - `normalize_context`
 - `ai_brain`
 - `validate_answer`
-- `geo_enricher`
-- `geo_enricher_refresh_on_generate`
-- `geo_enricher_settings_update`
 - `matcher_config_builder` — determinístico, no IA
 
 La tabla no registra tokens/costo y no cubre reportes ni n8n. El costo por organización se controla mediante el Project de OpenAI de la app y la cuenta/clave del bot.

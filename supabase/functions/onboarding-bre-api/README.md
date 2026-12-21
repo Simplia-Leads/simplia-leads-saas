@@ -13,7 +13,6 @@ supabase functions deploy onboarding-bre-api --no-verify-jwt
 - `BRE_NORMALIZATION_MODEL` (por defecto `gpt-5.4`; en esta función etiqueta auditoría, mientras el worker elige el modelo real)
 - `BRE_BRAIN_MODEL` (por defecto `gpt-5.4`)
 - `BRE_VALIDATION_MODEL` (por defecto `gpt-5.4-mini`)
-- `BRE_GEO_ENRICHER_MODEL` (por defecto `gpt-5.4-mini`)
 
 Los embeddings de documentos y catálogo usan `text-embedding-3-small`. El inventario canónico de modelos y claves está en `docs/architecture/Uso_de_IA_y_Modelo_de_Costos_SimpliaLeads.md`.
 
