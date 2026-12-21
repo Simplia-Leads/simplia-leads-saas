@@ -1,7 +1,7 @@
 import type { CatalogItem } from "@/domain/bre/catalog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { buildCatalogConversationPreview } from "@/features/onboarding-bre/model/catalogConversationPreview";
+import { buildCatalogConversationPreview } from "@/domain/bre/catalogConversationPreview";
 import { WhatsAppChatPreview } from "@/shared/ui/onboarding/examples/WhatsAppChatPreview";
 
 export const CatalogConversationPreview = ({ items, businessName }: { items: CatalogItem[]; businessName: string }) => {
