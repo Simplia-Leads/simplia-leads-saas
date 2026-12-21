@@ -132,3 +132,9 @@ export const PAYMENT_PROVIDER_LABELS: Record<string, string> = {
     stripe: "Stripe",
     ppm: "PPM",
 };
+
+export const PAYMENT_ORIGIN_LABELS: Record<"initial" | "recurring" | "one_time_charge", string> = {
+    initial: "Pago inicial",
+    recurring: "Mensualidad",
+    one_time_charge: "Segunda cuota de onboarding",
+};

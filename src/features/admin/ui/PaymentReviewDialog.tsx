@@ -20,6 +20,8 @@ import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrast
 import type { AdminPaymentDetail, AdminPaymentListItem, PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
 import { PAYMENT_INTENT_STATUS_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
 import { taxIdLocalName } from "@/domain/billing/taxId";
+import { cardPaymentReviewNotes } from "@/features/admin/model/cardPaymentReview";
+import { PAYMENT_ORIGIN_LABELS } from "@/features/admin/model/statusLabels";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -174,7 +176,12 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
     const [holdDays, setHoldDays] = useState("3");
     const checkout = detail?.payment.checkout_intents as Record<string, unknown> | undefined;
     const billingContext = detail?.billingContext;
+    const isCharge = billingContext?.origin === "one_time_charge" || payment.origin === "one_time_charge";
+    // Mensualidad y segunda cuota comparten el contexto del negocio (organización + datos fiscales), no el del checkout.
     const isRecurring = billingContext?.origin === "recurring" || payment.origin === "recurring";
+    const usesOrganizationContext = isRecurring || isCharge;
+    const charge = billingContext?.charge as Record<string, unknown> | undefined;
+    const cardNotes = cardPaymentReviewNotes(detail?.payment);
     const organization = billingContext?.organization as Record<string, unknown> | undefined;
     const billingProfile = billingContext?.billingProfile as Record<string, unknown> | undefined;
     const period = billingContext?.period as Record<string, unknown> | undefined;
@@ -276,7 +283,7 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
         }}>
             <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>{isRecurring ? "Revisión de pago recurrente" : "Revisión de pago inicial"}</DialogTitle>
+                    <DialogTitle>{isCharge ? "Revisión de la segunda cuota de onboarding" : isRecurring ? "Revisión de pago recurrente" : "Revisión de pago inicial"}</DialogTitle>
                     <DialogDescription>
                         Valida el comprobante contra el banco real antes de aprobar. La carga del archivo no equivale a pago recibido.
                     </DialogDescription>
@@ -289,19 +296,35 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                 ) : (
                     <div className="space-y-5">
                         <div className="grid gap-3 rounded-lg border bg-muted/30 p-4 text-sm sm:grid-cols-2">
-                            <div><span className="text-muted-foreground">Negocio</span><p className="font-semibold">{isRecurring ? valueText(organization, "name") : valueText(checkout, "business_name")}</p></div>
-                            <div><span className="text-muted-foreground">{taxIdLocalName(isRecurring ? valueText(billingProfile, "tax_id_country") : valueText(checkout, "tax_id_country"))}</span><p className="font-semibold">{isRecurring ? valueText(billingProfile, "tax_id") : valueText(checkout, "tax_id")}</p></div>
-                            <div><span className="text-muted-foreground">Razón social</span><p className="font-semibold">{isRecurring ? valueText(billingProfile, "razon_social") : valueText(checkout, "razon_social")}</p></div>
-                            <div><span className="text-muted-foreground">Dirección fiscal</span><p className="font-semibold">{(isRecurring ? valueText(billingProfile, "direccion") : valueText(checkout, "direccion")) || "—"}</p></div>
-                            <div><span className="text-muted-foreground">Correo facturación</span><p className="font-semibold">{(isRecurring ? valueText(billingProfile, "billing_email") : valueText(checkout, "billing_email") || valueText(checkout, "admin_email")) || "—"}</p></div>
-                            <div><span className="text-muted-foreground">{isRecurring ? "Período" : "Plan"}</span><p className="font-semibold">{isRecurring ? `${valueText(period, "period_start")} – ${valueText(period, "period_end")}` : `${valueText(checkout, "plan_name_snapshot")} · ${valueText(checkout, "billing_cycle")}`}</p></div>
-                            <div><span className="text-muted-foreground">Plan</span><p className="font-semibold">{isRecurring ? valueText(period, "plan_code") : valueText(checkout, "plan_name_snapshot")}</p></div>
+                            <div><span className="text-muted-foreground">Negocio</span><p className="font-semibold">{usesOrganizationContext ? valueText(organization, "name") : valueText(checkout, "business_name")}</p></div>
+                            <div><span className="text-muted-foreground">{taxIdLocalName(usesOrganizationContext ? valueText(billingProfile, "tax_id_country") : valueText(checkout, "tax_id_country"))}</span><p className="font-semibold">{usesOrganizationContext ? valueText(billingProfile, "tax_id") : valueText(checkout, "tax_id")}</p></div>
+                            <div><span className="text-muted-foreground">Razón social</span><p className="font-semibold">{usesOrganizationContext ? valueText(billingProfile, "razon_social") : valueText(checkout, "razon_social")}</p></div>
+                            <div><span className="text-muted-foreground">Dirección fiscal</span><p className="font-semibold">{(usesOrganizationContext ? valueText(billingProfile, "direccion") : valueText(checkout, "direccion")) || "—"}</p></div>
+                            <div><span className="text-muted-foreground">Correo facturación</span><p className="font-semibold">{(usesOrganizationContext ? valueText(billingProfile, "billing_email") : valueText(checkout, "billing_email") || valueText(checkout, "admin_email")) || "—"}</p></div>
+                            <div><span className="text-muted-foreground">Origen</span><p className="font-semibold">{PAYMENT_ORIGIN_LABELS[isCharge ? "one_time_charge" : isRecurring ? "recurring" : "initial"]}</p></div>
+                            {isCharge ? (
+                                <div><span className="text-muted-foreground">Vence</span><p className="font-semibold">{valueText(charge, "due_at").slice(0, 10) || "—"}</p></div>
+                            ) : (
+                                <>
+                                    <div><span className="text-muted-foreground">{usesOrganizationContext ? "Período" : "Plan"}</span><p className="font-semibold">{usesOrganizationContext ? `${valueText(period, "period_start")} – ${valueText(period, "period_end")}` : `${valueText(checkout, "plan_name_snapshot")} · ${valueText(checkout, "billing_cycle")}`}</p></div>
+                                    <div><span className="text-muted-foreground">Plan</span><p className="font-semibold">{usesOrganizationContext ? valueText(period, "plan_code") : valueText(checkout, "plan_name_snapshot")}</p></div>
+                                </>
+                            )}
                             <div><span className="text-muted-foreground">Referencia</span><p className="font-semibold">{valueText(detail.payment, "provider_reference")}</p></div>
                             <div><span className="text-muted-foreground">Subtotal</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "amount_subtotal_usd"))}</p></div>
                             <div><span className="text-muted-foreground">IVA</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "tax_usd"))}</p></div>
                             <div><span className="text-muted-foreground">Total</span><p className="font-semibold">{money.format(valueNumber(detail.payment, "total_amount_usd"))}</p></div>
                             <div><span className="text-muted-foreground">Estado</span><p><Badge variant={paymentIntentStatusVariant(valueText(detail.payment, "status") as PaymentIntentStatus)}>{PAYMENT_INTENT_STATUS_LABELS[valueText(detail.payment, "status") as PaymentIntentStatus] ?? valueText(detail.payment, "status")}</Badge></p></div>
                         </div>
+
+                        {(cardNotes.transactionId || cardNotes.warnings.length > 0) && (
+                            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                                {cardNotes.transactionId && (
+                                    <p>Pago con tarjeta. Número de transacción PayPhone: <strong>{cardNotes.transactionId}</strong></p>
+                                )}
+                                {cardNotes.warnings.map((warning) => <p key={warning} className="font-medium">{warning}</p>)}
+                            </div>
+                        )}
 
                         <div>
                             <h3 className="mb-2 font-semibold">Comprobantes</h3>
@@ -330,7 +353,7 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                             )}
                         </div>
 
-                        {!isRecurring && <div>
+                        {!usesOrganizationContext && <div>
                             <h3 className="mb-2 font-semibold">T&C aceptados</h3>
                             {detail.terms.length === 0 ? (
                                 <p className="text-sm text-muted-foreground">No hay aceptación registrada.</p>
@@ -467,7 +490,7 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                             Cerrar
                         </Button>
                         <div className="flex flex-wrap justify-end gap-2">
-                            {detail && isRecurring && canReopenReview && (
+                            {detail && usesOrganizationContext && canReopenReview && (
                                 <Button
                                     type="button"
                                     variant="outline"
