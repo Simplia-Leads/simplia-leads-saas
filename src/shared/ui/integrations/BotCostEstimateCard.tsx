@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Coins, Lightbulb, Loader2 } from "lucide-react";
+import { formatCostPerMessage } from "@/domain/bre/costDisplay";
 import { getBotCostEstimate } from "@/infrastructure/supabase/BotCostEstimateClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,11 +21,11 @@ const readCurrency = (): string => {
     }
 };
 
-/** Montos pequeños con dos cifras significativas («US$ 0,0025»); los grandes, con dos decimales. */
-const money = (value: number, currency: string, small = false) => new Intl.NumberFormat("es-EC", {
+const money = (value: number, currency: string) => new Intl.NumberFormat("es-EC", {
     style: "currency",
     currency,
-    ...(small ? { minimumSignificantDigits: 2, maximumSignificantDigits: 2 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
 }).format(value);
 
 /**
@@ -101,7 +102,7 @@ export const BotCostEstimateCard = ({
             <CardContent className="space-y-4">
                 <div className="rounded-xl border bg-white p-4">
                     <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Por mensaje</p>
-                    <p className="mt-1 text-2xl font-bold text-[#071D4F]">{money(perMessage, activeCurrency, true)}</p>
+                    <p className="mt-1 text-2xl font-bold text-[#071D4F]">{formatCostPerMessage(perMessage, activeCurrency)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">Cada respuesta de tu asistente: <strong>{money(perMessage * 1000, activeCurrency)}</strong> por cada 1.000 mensajes.</p>
                 </div>
                 <div className="space-y-2 rounded-xl bg-muted/40 p-3">

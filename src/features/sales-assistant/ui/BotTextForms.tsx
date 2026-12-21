@@ -8,6 +8,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { EMOJI_MODE_OPTIONS, OPERATIONAL_INFO_SEALS } from '@/features/onboarding-bre/model/onboardingBreModel';
+import { parseRestrictions, restrictionsAreValid, serializeRestrictions } from '@/domain/bre/restrictions';
+import { RestrictionsEditor } from '@/shared/ui/onboarding/RestrictionsEditor';
 import { ToneAndEmojiPicker } from '@/shared/ui/onboarding/ToneAndEmojiPicker';
 import {
     faqEntryIsComplete,
@@ -234,20 +236,22 @@ export const FaqsForm = ({
     );
 };
 
-const RESTRICTIONS_PLACEHOLDER = [
-    'Una regla por línea. Ejemplos:',
-    '• No dar precios que no estén en el catálogo.',
-    '• No prometer descuentos, plazos ni resultados.',
-    '• No hablar de la competencia.',
-    '• No dar diagnósticos ni asesoría legal o médica.',
-].join('\n');
-
 export const RestrictionsForm = ({
     restrictions,
+    templates,
+    businessName,
     saving,
     onSave,
-}: { restrictions: BotSettings['restrictions']; saving: boolean; onSave: SaveHandler }) => {
-    const [general, setGeneral] = useState(restrictions.general);
+}: {
+    restrictions: BotSettings['restrictions'];
+    templates?: BotTemplateEntry[];
+    businessName?: string;
+    saving: boolean;
+    onSave: SaveHandler;
+}) => {
+    // Se guarda lo de siempre: un texto con una regla por línea. Aquí se edita como lista.
+    const [items, setItems] = useState<string[]>(() => parseRestrictions(restrictions.general));
+    const noHelp = templates?.find((template) => template.name === 'PLANTILLA_NO_AYUDA')?.content;
 
     return (
         <FormShell
@@ -258,24 +262,11 @@ export const RestrictionsForm = ({
                 className="space-y-4"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    void onSave('restrictions', { restrictions: general }).catch(() => undefined);
+                    void onSave('restrictions', { restrictions: serializeRestrictions(items) }).catch(() => undefined);
                 }}
             >
-                <div className="space-y-1">
-                    <Label htmlFor="bot-restrictions">Restricciones generales</Label>
-                    <Textarea
-                        id="bot-restrictions"
-                        value={general}
-                        onChange={(e) => setGeneral(e.target.value)}
-                        rows={6}
-                        placeholder={RESTRICTIONS_PLACEHOLDER}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                        Escribe una regla por línea, corta y concreta: qué NO debe decir o hacer el asistente.
-                        El aviso de protección de datos no va aquí: el asistente lo envía solo, una vez, apenas el cliente comparte su primer dato.
-                    </p>
-                </div>
-                <SaveButton saving={saving} disabled={general.trim().length < 3} />
+                <RestrictionsEditor items={items} onChange={setItems} businessName={businessName} template={noHelp} />
+                <SaveButton saving={saving} disabled={!restrictionsAreValid(items)} />
             </form>
         </FormShell>
     );
