@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Construido en la rama `feat/segunda-cuota`; **sin desplegar ni aplicar migración**, pendiente de «a producción» |
+| Estado | **En pruebas desde el 2026-12-21** (PR #115); en producción, pendiente de «a producción» |
 | Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql` |
 | Función | `payments-onboarding-api` (acciones nuevas) y `send-billing-reminders` (recordatorios COB-15) |
 | Correo | `COB-15` («Segunda cuota de tu onboarding, por entrega de MVP»), catálogo en `docs/email/` |
@@ -85,3 +85,19 @@ Si la Url de respuesta estática del panel de PayPhone (`/checkout/status`) reci
 - **Pagos con tarjeta reales:** no se probó ninguno. Pendiente una prueba con un negocio de prueba y $1 antes de «a producción» (mismo criterio del smoke test de `PAYPHONE_GOLIVE_ESTADO.md`).
 - **Casos de cobranza de cobros únicos** (días 15 y 30): fuera de alcance.
 - **Recarga tokenizada:** sigue sin existir.
+
+## Comprobado en pruebas (2026-12-21)
+
+Ciclo completo en la base real de pruebas, dentro de una transacción que se deshizo:
+
+| Paso | Resultado |
+| --- | --- |
+| Enviar a cobrar dos veces | Un solo cobro vivo, con IVA y 7 días de plazo |
+| De 1 a 7 días de vencida | Suscripción en «pago vencido» |
+| 8 días de vencida | Suscripción bloqueada |
+| Anular | Suscripción activa otra vez |
+
+- **Negocio para probar:** `testpayhone` tiene en pruebas un contrato de 2 pagos ($450 + IVA), puesto a mano para esto. Los demás negocios de pruebas son de pago único: ahí la sección dice que no aplica.
+- **Los recordatorios no salen en pruebas:** `billing_collection_features.dry_run` está en `true` allá (solo los calcula) y en `false` en producción. El correo de «Enviar a cobrar» sí sale.
+- **En producción** el único contrato de 2 pagos es el de Metrovalores.
+- **Sin probar:** un pago con tarjeta de punta a punta y la llegada de los correos.
