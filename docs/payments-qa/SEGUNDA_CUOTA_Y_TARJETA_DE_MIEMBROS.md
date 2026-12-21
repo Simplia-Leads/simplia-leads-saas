@@ -65,6 +65,13 @@ Si la Url de respuesta estática del panel de PayPhone (`/checkout/status`) reci
 
 Ahora la vista **se guarda por pestaña** (`sessionStorage['sl-admin-view']`, `src/lib/adminViewContext.ts`) y se restaura al cargar, junto con la cuenta y la URL de Chatwoot. Armar la vista sigue exigiendo verificación extra y queda auditado: recargar continúa la vista ya armada, no arma una nueva. Y un `platform_admin` sin vista armada ya no se queda en ninguna ruta del cliente (`isSimpliaPortalRoute` en `ProtectedRoute`): vuelve al portal. Guarda: `tests/features/adminViewSession.test.mjs`.
 
+### Qué exige PayPhone para poder probar (documentación oficial, leída el 2026-12-21)
+
+- **La Cajita está atada al dominio registrado** en la app de PayPhone («Dominio Web», en Configuración): «solo el dominio registrado puede acceder a nuestros botones de pago Payphone. Si intentas abrir desde otro dominio, el acceso será bloqueado» → error «Acceso denegado o dominio no permitido». La documentación **no dice** si un subdominio cuenta como el mismo dominio, ni si se pueden registrar varios. **Para probar en `pruebas.simplialeads.com` hay que registrar ese dominio** en la app de PayPhone cuyas credenciales usa el entorno de pruebas.
+- **El modo Prueba no mueve dinero:** «todas tus transacciones serán aprobadas, pero no se conectarán a ningún procesador bancario. Puedes usar tus tarjetas (Visa, Mastercard, Diners Club y Discover válidas) sin que se realice ningún cobro real, o usar datos ficticios que cumplan con los requisitos de cada campo». **No existe una tarjeta de prueba publicada:** valen datos ficticios con formato válido. Las transacciones salen en «Probadores → Transacciones».
+- Los **«Probadores»** son opcionales y sirven para simular pagos **desde la app de Payphone** de un usuario personal invitado; no son necesarios para pagar con tarjeta.
+- **PayPhone reversa sola la transacción si la confirmación no llega en 5 minutos**, y el formulario caduca a los 10 minutos de cargarse. Nuestro retorno confirma de inmediato, pero un navegador cerrado a mitad de camino acaba en un reverso de PayPhone, no en un pago perdido.
+
 ## 5. Mora y recordatorios
 
 - `suspend_overdue_subscriptions` (política v2) ahora considera también la **cuota más antigua pendiente y sin pausa**, con los mismos umbrales (`past_due_after_days`, `suspend_after_days`). Un cobro que **todavía no vence** no bloquea nada ni impide reactivar; solo cuenta una deuda vencida (`pending` o `in_review` con días >= `past_due_after_days`).
