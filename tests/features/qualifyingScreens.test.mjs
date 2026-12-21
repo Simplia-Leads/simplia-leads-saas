@@ -113,7 +113,7 @@ test("«Puede continuar hacia la cita» se desactiva con su explicación, tambi�
 test("al desmarcar una sede, la salida que ya no vale se avisa en esa respuesta y no se cambia sola", () => {
     assert.match(wizard, /wrongQualify/);
     assert.match(overview, /invalidQualifyExits\(tree, objective\)/);
-    assert.match(overview, /Ya no puede continuar hacia la cita/);
+    assert.match(overview, /No puede continuar hacia la cita/);
     assert.doesNotMatch(read("src/domain/bre/qualifyingEditor.ts").split("export const invalidQualifyExits")[1].split("\n// ----")[0], /setExitDestination|outcome:/);
 });
 
@@ -284,6 +284,11 @@ test("sin anchos fijos que desborden a 375 px y con el foco y las etiquetas cuid
         assert.doesNotMatch(source, /\bw-\[(?:[4-9]\d\d|\d{4,})px\]|\bmin-w-\[(?:[4-9]\d\d)px\]/, `${name} no fija anchos grandes`);
     }
     assert.match(wizard, /sm:grid-cols-\[minmax\(0,1fr\)_minmax\(240px,320px\)\]/, "en móvil la salida apila el texto y el selector");
+    // Medido en un navegador a 375 px: estos cuatro desbordaban la pantalla.
+    assert.match(locationBlock, /<fieldset className="grid min-w-0 grid-cols-\[minmax\(0,1fr\)\]/);
+    assert.match(read("src/shared/ui/forms/WeeklyScheduleEditor.tsx"), /grid-cols-\[minmax\(0,1fr\)_minmax\(0,1fr\)\]/);
+    assert.match(read("src/shared/ui/forms/WeeklyScheduleEditor.tsx"), /whitespace-normal[^"]*text-primary" onClick=\{copyFirstOpenDay\}/);
+    assert.match(read("src/shared/ui/qualifying/QualifyingMapDiagram.tsx"), /flex flex-wrap items-center gap-1" aria-label="Controles del mapa"/);
     assert.match(productRelation, /<Label htmlFor=\{selectId\}/);
     assert.match(productRelation, /htmlFor=\{`\$\{idBase\}-check`\}/);
     assert.match(productRelation, /aria-describedby=\{helpId\}/);

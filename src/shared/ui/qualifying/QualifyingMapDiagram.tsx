@@ -227,7 +227,7 @@ export const QualifyingMapDiagram = ({ questions, numbering, expanded = false }:
             <div className="flex flex-wrap gap-3 text-xs text-[#5F6F8C]" aria-label="Leyenda del mapa">
                 <span>🟣 Pregunta</span><span>🟢 Puede agendar</span><span>🟠 Avisar al equipo</span><span>⚪ No aplica</span>
             </div>
-            <div className="flex items-center gap-1" aria-label="Controles del mapa">
+            <div className="flex flex-wrap items-center gap-1" aria-label="Controles del mapa">
                 <Button type="button" variant="outline" size="sm" onClick={() => changeZoom(zoom - 0.2)} aria-label="Alejar mapa" disabled={zoom <= MIN_ZOOM}><Minus className="h-4 w-4" /></Button>
                 <span className="min-w-12 text-center text-xs text-[#5F6F8C]">{Math.round(zoom * 100)}%</span>
                 <Button type="button" variant="outline" size="sm" onClick={() => changeZoom(zoom + 0.2)} aria-label="Acercar mapa" disabled={zoom >= MAX_ZOOM}><Plus className="h-4 w-4" /></Button>

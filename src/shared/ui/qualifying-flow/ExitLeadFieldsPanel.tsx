@@ -149,7 +149,7 @@ export const ExitLeadFieldsPanel = ({
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-4 px-4 pb-4">
                 {toTeam ? (
-                    <fieldset className="space-y-2">
+                    <fieldset className="min-w-0 space-y-2">
                         <legend className="text-sm font-semibold text-[#071D4F]">¿Qué datos pide esta respuesta antes de avisar a tu equipo?</legend>
                         <p className="text-xs leading-5 text-muted-foreground">
                             Elige solo los que tu equipo necesita para este caso. Cada respuesta que pasa a tu equipo tiene su
@@ -205,7 +205,7 @@ export const ExitLeadFieldsPanel = ({
                                 <p className="mt-2 text-xs text-muted-foreground">{MEETING_REQUIRED_REASON}</p>
                             </div>
                         )}
-                        <fieldset className="space-y-2">
+                        <fieldset className="min-w-0 space-y-2">
                             <legend className="text-sm font-semibold text-[#071D4F]">Datos extra de esta ruta</legend>
                             {candidates.length === 0 && teamOnly.length === 0 && <p className="text-xs text-muted-foreground">Todos tus datos ya se piden en todas las rutas. Crea un dato propio si esta ruta necesita algo más.</p>}
                             <div className="grid gap-2 sm:grid-cols-2">

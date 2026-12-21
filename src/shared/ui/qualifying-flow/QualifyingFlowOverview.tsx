@@ -93,7 +93,7 @@ export const QualifyingFlowOverview = ({
             <Card className="shadow-card">
                 <CardContent className="flex flex-wrap items-start gap-4 p-5">
                     <ClipboardList className="mt-1 h-6 w-6 flex-none text-primary" aria-hidden />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-48">
                         <p className="font-semibold text-[#071D4F]">Datos generales</p>
                         <p className="mt-1 text-sm leading-6 text-muted-foreground">
                             Se piden a todo cliente que llegue a la agenda: {general.length ? names(general).join(", ") : "ninguno todavía"}.
@@ -147,8 +147,8 @@ export const QualifyingFlowOverview = ({
                                     <div className="flex flex-wrap items-start gap-2">
                                         <Badge variant={reachable ? "default" : "destructive"}>{reachable ? questionLabel(question.nodeKey) : "No alcanzable"}</Badge>
                                         {question.isRoot && <Badge variant="outline">Inicio</Badge>}
-                                        <p className="min-w-0 flex-1 font-medium text-[#071D4F]">{question.question.trim() || "Pregunta sin texto"}</p>
-                                        <Button type="button" variant="outline" size="sm" className="min-h-10" onClick={() => onEditQuestion(question.nodeKey)}><Pencil className="mr-1 h-4 w-4" />Editar</Button>
+                                        <p className="order-last min-w-0 basis-full font-medium text-[#071D4F] sm:order-none sm:basis-0 sm:flex-1">{question.question.trim() || "Pregunta sin texto"}</p>
+                                        <Button type="button" variant="outline" size="sm" className="ml-auto min-h-10 sm:ml-0" onClick={() => onEditQuestion(question.nodeKey)}><Pencil className="mr-1 h-4 w-4" />Editar</Button>
                                         <Button type="button" variant="ghost" size="icon" aria-label={`Eliminar ${questionLabel(question.nodeKey)}`} onClick={() => { setReplacement("handoff"); setDeleteKey(question.nodeKey); }}><Trash2 className="h-4 w-4" /></Button>
                                     </div>
                                     {deepQuestion?.nodeKey === question.nodeKey && (
@@ -186,7 +186,7 @@ export const QualifyingFlowOverview = ({
                                                         <span className="flex basis-full items-center gap-1 pl-4 text-xs text-destructive"><AlertTriangle className="h-3 w-3" aria-hidden />{product.kind === "missing" ? `El producto «${product.name}» ya no está en tu catálogo` : "Elige el producto o quita la relación"}</span>
                                                     )}
                                                     {invalidExitIds.has(exit.id) && (
-                                                        <span className="flex basis-full items-center gap-1 pl-4 text-xs text-destructive"><AlertTriangle className="h-3 w-3" aria-hidden />Ya no puede continuar hacia la cita: esta respuesta ya no pasa por una sede. Cámbiale el destino.</span>
+                                                        <span className="flex basis-full items-center gap-1 pl-4 text-xs text-destructive"><AlertTriangle className="h-3 w-3" aria-hidden />No puede continuar hacia la cita: falta una sede completa en esta respuesta o antes. Completa la sede o cámbiale el destino.</span>
                                                     )}
                                                     {exit.destination.kind === "end_branch" && <span className="flex items-center gap-1 text-xs text-destructive"><AlertTriangle className="h-3 w-3" aria-hidden />Revisa este destino</span>}
                                                 </li>

@@ -143,7 +143,7 @@ export const AnswerLocationBlock = ({
                             onChange={(event) => patch({ address: event.target.value })}
                         />
                     </div>
-                    <fieldset className="grid gap-1.5">
+                    <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
                         <legend className="text-xs font-medium text-[#071D4F]">Horario de atención *</legend>
                         <WeeklyScheduleEditor
                             idPrefix={`${idBase}-hours`}
