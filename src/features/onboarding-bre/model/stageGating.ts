@@ -1,6 +1,6 @@
 import type { OnboardingBreProjectV1 } from "../domain/types";
 import { QUALIFYING_REQUIRED_MESSAGE } from "../../../domain/bre/qualifyingTree";
-import type { WizardStage } from "./onboardingParts";
+import { isLegacyWizardStage, type LegacyWizardStage, type WizardStage } from "./onboardingParts";
 
 /**
  * Which onboarding steps can be opened, and which already hold real data.
@@ -16,7 +16,7 @@ export const isQualifyingEnabled = (project: OnboardingBreProjectV1): boolean =>
 export const hasQualifyingQuestions = (project: OnboardingBreProjectV1): boolean =>
     isQualifyingEnabled(project) && (project.qualifyingTree?.questions.length ?? 0) > 0;
 
-export const canVisitWizardStage = (project: OnboardingBreProjectV1, target: WizardStage): boolean => {
+export const canVisitWizardStage = (project: OnboardingBreProjectV1, target: WizardStage | LegacyWizardStage): boolean => {
     const baseDone = Boolean(project.completionEvent);
     if (target === "before_start") return true;
     if (target === "sources") return true;
@@ -30,9 +30,8 @@ export const canVisitWizardStage = (project: OnboardingBreProjectV1, target: Wiz
     // datos → generar. Lo ya guardado sigue abierto: un proyecto que armó sus
     // preguntas con el orden anterior no queda bloqueado fuera de ellas.
     if (target === "objective") return baseDone;
-    // «Tus sedes» y «Datos que pedirá» ya no son pasos (2026-12-20): se
-    // marcan dentro de «Qué preguntar antes».
-    if (target === "locations" || target === "lead_fields") return false;
+    // «Tus sedes» y «Datos que pedirá» ya no son pasos: se marcan dentro de «Qué preguntar antes».
+    if (isLegacyWizardStage(target)) return false;
     if (target === "agenda") return Boolean(project.operationalObjective);
     if (target === "style") return Boolean(project.agendaConfig) || Boolean(project.stylePreference);
     if (target === "qualifying") return (baseDone || Boolean(project.internalData))
@@ -96,7 +95,7 @@ const businessContextBlocker = (project: OnboardingBreProjectV1): WizardStageBlo
  */
 export const wizardStageBlocker = (
     project: OnboardingBreProjectV1,
-    target: WizardStage,
+    target: WizardStage | LegacyWizardStage,
 ): WizardStageBlocker | null => {
     if (canVisitWizardStage(project, target)) {
         return null;
@@ -141,7 +140,7 @@ export const wizardStageBlocker = (
             actionStage: "objective",
         };
     }
-    if (target === "locations" || target === "lead_fields") {
+    if (isLegacyWizardStage(target)) {
         return {
             message: "Las sedes y los datos del lead se configuran dentro de «Qué preguntar antes».",
             actionLabel: "Ir a mis preguntas",
@@ -196,9 +195,7 @@ export const isWizardStageFilled = (project: OnboardingBreProjectV1, target: Wiz
         // Con preguntas activas el paso incluye los datos: sin datos guardados no está completo.
         case "qualifying": return hasQualifyingQuestions(project) && project.leadCaptureFields.length > 0;
         case "objective": return Boolean(project.operationalObjective);
-        case "locations": return false;
         case "agenda": return Boolean(project.agendaConfig);
-        case "lead_fields": return false;
         case "style": return Boolean(project.stylePreference);
         case "generate": return Boolean(project.promptVersion);
         case "review": return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);

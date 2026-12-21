@@ -14,13 +14,19 @@ export type WizardStage =
     | "catalog"
     | "qualifying"
     | "objective"
-    | "locations"
     | "agenda"
-    | "lead_fields"
     | "style"
     | "generate"
     | "review"
     | "connect";
+
+/**
+ * «Tus sedes» y «Datos que pedirá» ya no son pasos (2026-12-21): las sedes se marcan en las respuestas de «Qué
+ * preguntar antes» y los datos se eligen ahí mismo. El nombre sobrevive solo para que un enlace viejo, un borrador o el
+ * `current_step` de un proyecto en marcha aterricen en el paso que los reemplazó.
+ */
+export type LegacyWizardStage = "locations" | "lead_fields";
+export const isLegacyWizardStage = (value: unknown): value is LegacyWizardStage => value === "locations" || value === "lead_fields";
 
 export const WIZARD_STAGE_ORDER: WizardStage[] = [
     "before_start",
@@ -30,11 +36,9 @@ export const WIZARD_STAGE_ORDER: WizardStage[] = [
     "internal",
     "catalog",
     "objective",
-    "locations",
     "agenda",
     "style",
     "qualifying",
-    "lead_fields",
     "generate",
     "review",
     "connect",
@@ -68,7 +72,7 @@ export const ONBOARDING_PARTS: OnboardingPart[] = [
         // también durante view-as, en vez de como una pantalla huérfana.
         // Orden 2026-10-26: primero lo que define el negocio (objetivo, tiempo,
         // tono) y al final la conversación que lo usa (preguntas + datos).
-        stages: ["objective", "locations", "agenda", "style", "qualifying", "lead_fields", "generate", "review"],
+        stages: ["objective", "agenda", "style", "qualifying", "generate", "review"],
     },
     {
         id: "activate",
@@ -88,9 +92,7 @@ export const STAGE_SHORT_LABELS: Record<WizardStage, string> = {
     catalog: "Qué vendes",
     qualifying: "Qué preguntar antes",
     objective: "Qué quieres lograr",
-    locations: "Tus sedes",
     agenda: "Reglas de tiempo",
-    lead_fields: "Datos que pedirá",
     style: "Tono y emojis",
     generate: "Revisa y crea",
     review: "Revisión técnica",
@@ -103,12 +105,8 @@ export const STAGE_SHORT_LABELS: Record<WizardStage, string> = {
  */
 export const OPTIONAL_STAGES: ReadonlySet<WizardStage> = new Set<WizardStage>();
 
-/**
- * «Tus sedes» y «Datos que pedirá» ya no son pasos: las sedes se marcan dentro
- * de «Qué preguntar antes» y los datos se eligen ahí mismo. Un enlace o un
- * borrador guardado con esos nombres aterriza en el paso que los reemplazó.
- */
-export const resolveLegacyStage = (stage: WizardStage): WizardStage => {
+/** Un enlace o un borrador guardado con un nombre viejo aterriza en el paso que lo reemplazó. */
+export const resolveLegacyStage = (stage: WizardStage | LegacyWizardStage): WizardStage => {
     if (stage === "locations") return "agenda";
     if (stage === "lead_fields") return "qualifying";
     return stage;
@@ -122,22 +120,16 @@ export type StageContext = {
     /** Stages the current viewer can see at all (review is platform-admin only). */
     visibleStages: WizardStage[];
     objective: "appointments" | "meetings" | null | undefined;
-    /** Con preguntas activadas, los datos se eligen dentro de «Qué preguntar antes». */
+    /** Los datos se eligen dentro de «Qué preguntar antes». */
     qualifyingEnabled?: boolean;
 };
 
 /** Technical review follows the authenticated role, including admin view-as. */
 export const canSeeTechnicalReview = (role: string | null | undefined): boolean => role === "platform_admin";
 
-/**
- * Whether a stage belongs to this business's path. «locations» y «lead_fields»
- * se conservan en el tipo por los enlaces viejos, pero ya no son pasos.
- */
-export const isStageApplicable = (stage: WizardStage, context: StageContext): boolean => {
-    if (!context.visibleStages.includes(stage)) return false;
-    if (stage === "locations" || stage === "lead_fields") return false;
-    return true;
-};
+/** Whether a stage belongs to this business's path. Los pasos que ya no existen nunca aplican. */
+export const isStageApplicable = (stage: WizardStage | LegacyWizardStage, context: StageContext): boolean =>
+    !isLegacyWizardStage(stage) && context.visibleStages.includes(stage);
 
 export const applicableStagesForPart = (part: OnboardingPart, context: StageContext): WizardStage[] =>
     part.stages.filter((stage) => isStageApplicable(stage, context));
@@ -186,12 +178,10 @@ export const lockedReason = (stage: WizardStage): string => {
         case "internal": return "Se abre cuando agregues tu página web.";
         case "catalog": return "Se abre cuando guardes tus números de venta.";
         case "objective": return "Se abre cuando terminemos de preparar la información de tu negocio.";
-        case "locations": return "Se abre cuando elijas citas presenciales.";
         case "agenda": return "Se abre cuando elijas qué quieres lograr.";
         case "style": return "Se abre cuando guardes tus reglas de tiempo.";
         case "qualifying": return "Se abre cuando elijas el tono de tu asistente.";
-        case "lead_fields": return "Se abre cuando decidas si harás preguntas antes de agendar.";
-        case "generate": return "Se abre cuando elijas los datos que pedirá tu asistente.";
+        case "generate": return "Se abre cuando termines tus preguntas y los datos que pedirá tu asistente.";
         case "review":
         case "connect": return "Se abre cuando crees tu asistente.";
         default: return "Todavía no está disponible.";

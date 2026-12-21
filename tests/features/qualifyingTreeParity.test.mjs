@@ -154,3 +154,5 @@ test("el espejo declara de dónde viene", () => {
 await import("./qualifyingLocationsParity.test.mjs");
 // SQL calificado v3: la regla en sus tres copias y su registro en Postgres.
 await import("./qualificationSqlV3.test.mjs");
+// Pantallas de «Qué preguntar antes» (2026-12-21).
+await import("./qualifyingScreens.test.mjs");

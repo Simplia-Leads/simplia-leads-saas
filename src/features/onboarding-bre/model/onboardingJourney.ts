@@ -1,4 +1,4 @@
-import { isWizardStage, type WizardStage } from "./onboardingParts";
+import { isLegacyWizardStage, isWizardStage, resolveLegacyStage, type WizardStage } from "./onboardingParts";
 
 export type OnboardingSection = "business" | "funnel" | "activate";
 
@@ -98,10 +98,10 @@ const STAGE_BY_STEP: Record<OnboardingStepId, WizardStage> = {
     "business.internal": "internal",
     "business.catalog": "catalog",
     "funnel.objective": "objective",
-    "funnel.locations": "locations",
+    "funnel.locations": "agenda",
     "funnel.schedule": "agenda",
     "funnel.qualifying": "qualifying",
-    "funnel.lead-data": "lead_fields",
+    "funnel.lead-data": "qualifying",
     "funnel.style": "style",
     "funnel.summary": "generate",
     "activate.google": "connect",
@@ -123,9 +123,7 @@ const DEFAULT_ROUTE_BY_STAGE: Record<WizardStage, OnboardingRouteId> = {
     catalog: "business.catalog",
     qualifying: "funnel.qualifying",
     objective: "funnel.objective",
-    locations: "funnel.locations",
     agenda: "funnel.schedule",
-    lead_fields: "funnel.lead-data",
     style: "funnel.style",
     generate: "funnel.summary",
     review: "admin.review",
@@ -144,6 +142,7 @@ export const stageForRouteId = (routeId: OnboardingRouteId): WizardStage => {
 export const normalizeOnboardingRouteId = (value: unknown): OnboardingRouteId | null => {
     if (isOnboardingRouteId(value)) return value;
     if (isWizardStage(value)) return routeIdForStage(value);
+    if (isLegacyWizardStage(value)) return routeIdForStage(resolveLegacyStage(value));
     return null;
 };
 
@@ -158,9 +157,8 @@ export const isOnboardingRouteApplicable = (
     objective: "appointments" | "meetings" | null | undefined,
     qualifyingEnabled = false,
 ) => {
-    // Desde 2026-12-20 las sedes y los datos del lead viven dentro de «Qué
-    // preguntar antes»: esas dos rutas siguen existiendo solo para que un
-    // enlace viejo no dé error.
+    // Las sedes y los datos del lead viven dentro de «Qué preguntar antes»:
+    // esas dos rutas siguen existiendo solo para que un enlace viejo no dé error.
     void objective;
     void qualifyingEnabled;
     return routeId !== "funnel.locations" && routeId !== "funnel.lead-data";

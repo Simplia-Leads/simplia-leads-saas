@@ -53,9 +53,7 @@ import { InternalStep } from "@/features/onboarding-bre/ui/steps/InternalStep";
 import { CatalogStep } from "@/features/onboarding-bre/ui/steps/CatalogStep";
 import { QualifyingStep } from "@/features/onboarding-bre/ui/steps/QualifyingStep";
 import { ObjectiveStep } from "@/features/onboarding-bre/ui/steps/ObjectiveStep";
-import { LocationsStep } from "@/features/onboarding-bre/ui/steps/LocationsStep";
 import { AgendaStep } from "@/features/onboarding-bre/ui/steps/AgendaStep";
-import { LeadFieldsStep } from "@/features/onboarding-bre/ui/steps/LeadFieldsStep";
 import { StyleStep } from "@/features/onboarding-bre/ui/steps/StyleStep";
 import { GenerateStep } from "@/features/onboarding-bre/ui/steps/GenerateStep";
 import { ConnectStep } from "@/features/onboarding-bre/ui/steps/ConnectStep";
@@ -181,7 +179,7 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             // Orden 2026-10-26: … agenda → estilo → preguntas (+ datos) → generar.
             else if (project.currentStep === "lead_fields" || project.currentStep === "qualifying") next = "qualifying";
             else if (project.currentStep === "style") next = "style";
-            else if (project.currentStep === "agenda") next = "agenda";
+            else if (project.currentStep === "agenda" || project.currentStep === "locations") next = "agenda";
             else if (project.currentStep === "objective" || project.status === "base_context_complete") next = "objective";
             // Catálogo/Preguntas filtro no dependen del scraping (no leen
             // context_fields) — si ya guardó Datos internos, al recargar la
@@ -437,13 +435,11 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
                 )}
                 {stage === "internal" && <InternalStep project={project} onSaved={() => advanceFrom("catalog")} />}
                 {stage === "catalog" && <CatalogStep project={project} onSaved={() => advanceFrom("objective")} />}
-                {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => advanceFrom(savedObjective === "meetings" ? "agenda" : "locations")} />}
-                {stage === "locations" && (project.operationalObjective?.objective === "appointments" ? <LocationsStep project={project} onSaved={() => advanceFrom("agenda")} /> : <AgendaStep project={project} onSaved={() => advanceFrom("style")} />)}
+                {stage === "objective" && <ObjectiveStep project={project} onSaved={(savedObjective) => advanceFrom("agenda")} />}
                 {stage === "agenda" && <AgendaStep project={project} onSaved={() => advanceFrom("style")} />}
                 {stage === "style" && <StyleStep project={project} onSaved={() => advanceFrom("qualifying")} />}
                 {/* Con preguntas, los datos se guardan dentro del mismo paso y se va directo a crear. */}
-                {stage === "qualifying" && <QualifyingStep project={project} onSaved={(enabled) => advanceFrom(enabled ? "generate" : "lead_fields")} />}
-                {stage === "lead_fields" && <LeadFieldsStep project={project} onSaved={() => advanceFrom("generate")} />}
+                {stage === "qualifying" && <QualifyingStep project={project} onSaved={() => advanceFrom("generate")} />}
                 {stage === "generate" && (
                     <GenerateStep
                         project={project}

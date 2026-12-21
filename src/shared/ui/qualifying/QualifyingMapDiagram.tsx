@@ -2,7 +2,9 @@ import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "
 import { Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { QualifyingEditorQuestion, QualifyingEditorNumbering } from "./QualifyingTreeEditor";
+import { answerName } from "@/domain/bre/qualifyingEditor";
+import type { QualifyingQuestion } from "@/domain/bre/qualifyingTree";
+import type { QualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
 
 type Kind = "question" | "qualify" | "handoff" | "disqualify" | "missing";
 type DiagramNode = { id: string; x: number; y: number; title: string; detail: string; kind: Kind };
@@ -43,7 +45,7 @@ const wrap = (value: string, maxChars: number, maxLines: number): string[] => {
     return shown;
 };
 
-const buildDiagram = (questions: QualifyingEditorQuestion[], numbering?: Record<string, QualifyingEditorNumbering>) => {
+const buildDiagram = (questions: QualifyingQuestion[], numbering?: Record<string, QualifyingQuestionNumbering>) => {
     const byKey = new Map(questions.map((question) => [question.nodeKey, question]));
     const root = questions.find((question) => question.isRoot);
     const nodes: DiagramNode[] = [];
@@ -53,7 +55,7 @@ const buildDiagram = (questions: QualifyingEditorQuestion[], numbering?: Record<
     let row = 0;
     let maxDepth = 0;
 
-    const place = (question: QualifyingEditorQuestion, depth: number): DiagramNode => {
+    const place = (question: QualifyingQuestion, depth: number): DiagramNode => {
         const prior = placed.get(question.nodeKey);
         if (prior) return prior;
         const node: DiagramNode = {
@@ -67,7 +69,7 @@ const buildDiagram = (questions: QualifyingEditorQuestion[], numbering?: Record<
         maxDepth = Math.max(maxDepth, depth);
         const branches = question.answerKind === "free_text"
             ? [{ label: "Cuando responde", next: question.nextQuestionKey, result: question.completionOutcome }]
-            : question.options.map((option) => ({ label: option.label || "Opción sin texto", next: option.nextQuestionKey, result: option.outcome }));
+            : question.options.map((option) => ({ label: answerName(option.label) || "Opción sin texto", next: option.nextQuestionKey, result: option.outcome }));
         if (!question.isRequired) branches.push({ label: "Sin respuesta", next: question.fallbackQuestionKey, result: question.fallbackOutcome });
         const childRows: number[] = [];
         for (const [index, branch] of branches.entries()) {
@@ -106,8 +108,8 @@ const nodeColors: Record<Kind, { fill: string; stroke: string }> = {
 };
 
 export const QualifyingMapDiagram = ({ questions, numbering, expanded = false }: {
-    questions: QualifyingEditorQuestion[];
-    numbering?: Record<string, QualifyingEditorNumbering>;
+    questions: QualifyingQuestion[];
+    numbering?: Record<string, QualifyingQuestionNumbering>;
     expanded?: boolean;
 }) => {
     const [selected, setSelected] = useState<string | null>(null);
@@ -225,7 +227,7 @@ export const QualifyingMapDiagram = ({ questions, numbering, expanded = false }:
             <div className="flex flex-wrap gap-3 text-xs text-[#5F6F8C]" aria-label="Leyenda del mapa">
                 <span>🟣 Pregunta</span><span>🟢 Puede agendar</span><span>🟠 Avisar al equipo</span><span>⚪ No aplica</span>
             </div>
-            <div className="flex items-center gap-1" aria-label="Controles del mapa">
+            <div className="flex flex-wrap items-center gap-1" aria-label="Controles del mapa">
                 <Button type="button" variant="outline" size="sm" onClick={() => changeZoom(zoom - 0.2)} aria-label="Alejar mapa" disabled={zoom <= MIN_ZOOM}><Minus className="h-4 w-4" /></Button>
                 <span className="min-w-12 text-center text-xs text-[#5F6F8C]">{Math.round(zoom * 100)}%</span>
                 <Button type="button" variant="outline" size="sm" onClick={() => changeZoom(zoom + 0.2)} aria-label="Acercar mapa" disabled={zoom >= MAX_ZOOM}><Plus className="h-4 w-4" /></Button>
@@ -293,7 +295,7 @@ export const QualifyingMapDiagram = ({ questions, numbering, expanded = false }:
             <ul className="mt-2 space-y-1 text-[#5F6F8C]">
                 {selectedQuestion.answerKind === "free_text"
                     ? <li>Respuesta libre → {selectedQuestion.nextQuestionKey ? `siguiente pregunta` : outcome(selectedQuestion.completionOutcome).title}</li>
-                    : selectedQuestion.options.map((option) => <li key={option.optionKey}>• {option.label || "Opción sin texto"} → {option.nextQuestionKey ? `siguiente pregunta` : outcome(option.outcome).title}</li>)}
+                    : selectedQuestion.options.map((option) => <li key={option.optionKey}>• {answerName(option.label) || "Opción sin texto"} → {option.nextQuestionKey ? `siguiente pregunta` : outcome(option.outcome).title}</li>)}
                 {!selectedQuestion.isRequired && <li>• Sin respuesta → {selectedQuestion.fallbackQuestionKey ? "siguiente pregunta" : outcome(selectedQuestion.fallbackOutcome).title}</li>}
             </ul>
         </div>}

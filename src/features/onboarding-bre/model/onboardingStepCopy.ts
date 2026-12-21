@@ -63,10 +63,10 @@ export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
     },
     qualifying: {
         title: "¿Qué necesitas saber antes de agendar?",
-        purpose: "Decide si tu asistente hará preguntas antes de pasar a la cita o reunión. Si las activas, cada respuesta puede llevar a otra pregunta, a tu equipo o a la agenda, y en cada respuesta que llega a la agenda eliges qué datos pedir.",
-        example: "«¿Qué seguro te interesa?» Vehicular → pregunta por el valor del auto → agenda pidiendo nombre, correo y placa.",
+        purpose: "Define las preguntas que tu asistente hace antes de pasar a la cita o reunión. Cada respuesta puede llevar a otra pregunta, a tu equipo o a la agenda; en cada una eliges qué datos pedir y, si atiendes citas, cuáles respuestas son sedes.",
+        example: "«¿En cuál de estas sedes deseas agendar?» Sede Norte → agenda pidiendo nombre, correo y placa.",
         check: "Cada pregunta trata una sola cosa, cada respuesta tiene un destino y sabes qué datos se piden en cada ruta.",
-        fallback: "Es opcional. Si no necesitas filtrar a nadie, desactiva las preguntas y elige los datos en el paso siguiente.",
+        fallback: "Hace falta al menos una pregunta. Si dudas, empieza con el ejemplo que te proponemos y edítalo: puedes ajustarlo después.",
     },
     objective: {
         title: "¿Qué quieres que pase al final de la conversación?",
@@ -75,26 +75,12 @@ export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
         check: "La opción coincide con cómo atiendes de verdad a tus clientes.",
         fallback: "Elige cómo atiendes la mayoría de las veces. Si cambia, podrás modificarlo después desde Asistente de Ventas.",
     },
-    locations: {
-        title: "¿Dónde atiendes?",
-        purpose: "Tu asistente usa tus sedes para dar la dirección correcta y ofrecer horarios en cada una.",
-        example: "Sede La Carolina · Av. Amazonas N34-120 · Lunes a viernes de 9:00 a 17:00.",
-        check: "Cada sede tiene dirección y horario, y su enlace de Google Maps abre el lugar correcto.",
-        fallback: "Empieza con tu sede principal; puedes agregar las demás cuando quieras.",
-    },
     agenda: {
         title: "¿Cada cuánto se puede agendar?",
         purpose: "Define cada cuánto empieza una cita y cuántas personas atiendes a la misma hora, para que tu asistente no ofrezca horas imposibles.",
         example: "Una cita cada 30 minutos, hasta 2 clientes a la misma hora.",
         check: "Las horas del ejemplo coinciden con las que de verdad puedes atender.",
         fallback: "Si no estás seguro, empieza con 30 minutos y 1 persona por hora; puedes ajustarlo después.",
-    },
-    lead_fields: {
-        title: "¿Qué datos debe pedir tu asistente?",
-        purpose: "Son los datos del cliente que tu asistente pide para confirmar la cita y avisarte. Si más adelante activas preguntas filtro, podrás pedir datos distintos según cada respuesta.",
-        example: "Nombre completo y correo, para enviarle la confirmación.",
-        check: "Solo pides lo que de verdad usas. Cada dato muestra para qué sirve.",
-        fallback: "Si dudas, deja nombre y correo: pedir menos datos hace que más clientes terminen de agendar.",
     },
     style: {
         title: "¿Cómo debe escribir tu asistente?",
@@ -106,7 +92,7 @@ export const ONBOARDING_STEP_COPY: Record<WizardStage, StageCopy> = {
     generate: {
         title: "Crea tu asistente",
         purpose: "Confirma el resumen y genera tu asistente con toda la información que configuraste.",
-        example: "Citas presenciales · cada 30 minutos · pide nombre y correo · emojis moderados.",
+        example: "Citas presenciales · cada 30 minutos · 2 preguntas · pide nombre y correo · emojis moderados.",
         check: "El resumen coincide con tu negocio. Si algo no está bien, vuelve a ese paso desde la lista de arriba.",
         fallback: "Crear el asistente puede tardar unos minutos. Si falla, inténtalo de nuevo: tu información sigue guardada.",
     },

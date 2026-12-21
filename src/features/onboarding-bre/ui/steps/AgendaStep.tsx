@@ -19,7 +19,7 @@ import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { AgendaDayPreview } from "@/shared/ui/onboarding/examples/AgendaDayPreview";
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
-import { WeeklyScheduleEditor } from "@/features/onboarding-bre/ui/shared/WeeklyScheduleEditor";
+import { WeeklyScheduleEditor } from "@/shared/ui/forms/WeeklyScheduleEditor";
 
 const MEETING_SUB_STEPS = ["horario", "reglas"] as const;
 
@@ -71,7 +71,7 @@ export const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProject
     };
 
     // Preview: appointments show a fictitious morning at one location (their
-    // real hours live in Sedes); meetings show their first open weekday.
+    // real hours live in each sede of «Qué preguntar antes»); meetings show their first open weekday.
     const firstOpenDay = agenda.weeklyHours.find((item) => item.enabled);
     const preview = isAppointments
         ? { dayLabel: "una sede de ejemplo", hoursLabel: "09:00 a 12:00", slots: slotStartTimes("09:00", "12:00", agenda.startIntervalMinutes) }

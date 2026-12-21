@@ -16,7 +16,7 @@ const test = (name, fn) => {
 test('Datos del negocio es la primera pestaña y usa el módulo internal_data', () => {
     const config = read('src/features/sales-assistant/ui/BotAssistantConfigSection.tsx');
     const form = read('src/features/sales-assistant/ui/BusinessDataForm.tsx');
-    assert.match(config, /defaultValue="internal_data"/);
+    assert.match(config, /useState\('internal_data'\)/, 'arranca en «Datos del negocio»');
     assert.ok(config.indexOf('value="internal_data"') < config.indexOf('value="behavior"'));
     assert.match(config, />Datos del negocio</);
     assert.match(form, /onSave\('internal_data', \{ data \}\)/);

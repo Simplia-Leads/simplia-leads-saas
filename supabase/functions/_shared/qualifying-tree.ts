@@ -199,6 +199,12 @@ export const QUALIFYING_MAX_NODES = 20;
 export const QUALIFYING_MAX_DEPTH = QUALIFYING_MAX_NODES;
 export const QUALIFYING_MIN_OPTIONS = 2;
 export const QUALIFYING_MAX_OPTIONS = 8;
+/**
+ * Una respuesta puede llevar varias líneas: la primera es su nombre (lo que el cliente elige y lo que el asistente
+ * compara) y las demás son detalles que el cliente también lee. Mismos topes que el CHECK de `bre.qualifying_options`.
+ */
+export const QUALIFYING_ANSWER_NAME_MAX_LENGTH = 120;
+export const QUALIFYING_ANSWER_MAX_LENGTH = 600;
 
 export const emptyQualifyingTree = (): QualifyingTree => ({
     config: { enabled: false, maxQuestionsPerConversation: 3, askAllQuestions: true },
@@ -549,6 +555,14 @@ export const validateQualifyingTreeForSave = (tree: QualifyingTree, context: Qua
         for (const option of question.options) {
             const place = `Pregunta "${label}", opción "${option.label?.trim() || option.optionKey || "(sin nombre)"}"`;
             checkProduct(place, option.relatedProductName, option.outcome === "handoff");
+            const answer = (option.label ?? "").trim();
+            const [answerName = ""] = answer.split(/\r?\n/);
+            if (answerName.trim().length > QUALIFYING_ANSWER_NAME_MAX_LENGTH) {
+                errors.push(`${place}: la primera línea de la respuesta (su nombre) admite hasta ${QUALIFYING_ANSWER_NAME_MAX_LENGTH} caracteres.`);
+            }
+            if (answer.length > QUALIFYING_ANSWER_MAX_LENGTH) {
+                errors.push(`${place}: la respuesta admite hasta ${QUALIFYING_ANSWER_MAX_LENGTH} caracteres en total.`);
+            }
         }
         checkProduct(`Pregunta "${label}", «Después de su respuesta»`, question.completionRelatedProductName,
             question.answerKind === "free_text" && !question.nextQuestionKey && question.completionOutcome === "handoff");
