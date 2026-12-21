@@ -46,3 +46,4 @@ test('la frontera HTTP decodifica para editar y canonicaliza antes de persistir'
     assert.match(page, /promptBlockContentForDisplay\(block\.blockKey, block\.before\)/);
     assert.match(page, /promptBlockContentForDisplay\(block\.blockKey, block\.after\)/);
 });
+await import('./appIgualOnboarding.test.mjs');
