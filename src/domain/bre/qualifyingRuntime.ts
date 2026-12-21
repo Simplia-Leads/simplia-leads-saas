@@ -1,3 +1,5 @@
+import { isCompleteQualifyingLocation } from "./qualifyingLocations";
+import type { QualifyingLocation } from "./qualifyingLocations";
 import { normalizeHandoffFieldKeys } from "./qualifyingTree";
 import type {
     QualifyingOption,
@@ -50,6 +52,14 @@ export interface QualifyingRuntimeState {
      * the team plus the exit's extras (exits saved before per-exit lists existed).
      */
     handoffFieldKeys?: string[];
+    /**
+     * How the filter questions ended (2026-12-21). Only an exit of the tree writes it: asking for a person, a
+     * promise of the model or a cancellation never do. Gone as soon as the route is reopened. The qualified SQL
+     * is decided from it (`sqlRuleForExit`).
+     */
+    exit?: QualifyingExit;
+    /** The last answer of the route that is a branch of the business: where the appointment is, whatever the model says. */
+    location?: QualifyingRouteLocation;
     /** Times a handoff of this request was undone (capped: see MAX_HANDOFF_REOPENS). */
     reopenCount?: number;
     /** Times the visitor changed an answer already given (capped: see MAX_ROUTE_CHANGES). */
@@ -73,6 +83,31 @@ export interface QualifyingPathStep {
     exit: "option" | "completion" | "fallback";
     optionKeys: string[];
     source?: QualifyingStepSource;
+}
+
+/** The branch the visitor chose and the answer it comes from. */
+export interface QualifyingRouteLocation extends QualifyingLocation {
+    nodeKey: string;
+    optionKey: string;
+}
+
+export interface QualifyingExit {
+    /** `fallback` = «Si no responde ninguna opción clara»: whatever its destination, it is never a qualified SQL. */
+    kind: "option" | "completion" | "fallback";
+    nodeKey: string;
+    optionKeys: string[];
+    /** What the visitor answered, as evidence: the title of the option or their own words. Null in a fallback. */
+    answer: string | null;
+    outcome: "qualify" | "handoff" | "disqualify";
+    /** The exit asks for data before handing off («Pedir datos antes de pasar al equipo»). */
+    collectData: boolean;
+    source: QualifyingStepSource;
+    /** Product the business tied to this exit (only exits to the team have one). */
+    relatedProductName: string | null;
+    location: QualifyingRouteLocation | null;
+    /** Visitor message that produced it and when. The engine is pure: the caller adds both. */
+    messageId?: string;
+    at?: string;
 }
 
 export interface QualifyingTurn {
@@ -130,6 +165,32 @@ const withoutHandoffAfterData = (state: QualifyingRuntimeState): QualifyingRunti
     return copy;
 };
 
+const MAX_EXIT_ANSWER = 300;
+
+/** What a tree exit knows about itself before its destination is resolved. */
+type ExitAnswer = Pick<QualifyingExit, "kind" | "nodeKey" | "optionKeys" | "answer" | "source"> & { relatedProductName?: string | null };
+
+const routeLocation = (tree: QualifyingTree, path: QualifyingPathStep[] | undefined): QualifyingRouteLocation | null => {
+    for (const step of [...(path ?? [])].reverse()) {
+        const option = step.exit === "option"
+            ? findQuestion(tree, step.nodeKey)?.options.find((item) =>
+                step.optionKeys.includes(item.optionKey) && isCompleteQualifyingLocation(item.location))
+            : null;
+        if (option?.location) return { ...option.location, nodeKey: step.nodeKey, optionKey: option.optionKey };
+    }
+    return null;
+};
+
+/** `state.location` always follows the route: a change of answer or a reentry can leave it without a branch. */
+const withRouteLocation = <T extends QualifyingRuntimeState | null>(tree: QualifyingTree, state: T): T => {
+    if (!state) return state;
+    const location = routeLocation(tree, state.path);
+    if (!location && !state.location) return state;
+    const copy: QualifyingRuntimeState = { ...state };
+    delete copy.location;
+    return { ...copy, ...(location ? { location } : {}) } as T;
+};
+
 const terminal = (
     state: QualifyingRuntimeState,
     tree: QualifyingTree,
@@ -137,8 +198,18 @@ const terminal = (
     handoffReason: QualifyingHandoffReason = "configured_option",
     collectDataBeforeHandoff = false,
     handoffFieldKeys: string[] | null = null,
+    answer: ExitAnswer | null = null,
 ): QualifyingDecision => {
     const base = withoutHandoffAfterData(state);
+    // Without an answer of the tree (a person was asked for while giving the data) the exit already taken stays.
+    if (answer && (outcome === "qualify" || outcome === "handoff" || outcome === "disqualify")) {
+        base.exit = {
+            kind: answer.kind, nodeKey: answer.nodeKey, optionKeys: answer.optionKeys, answer: answer.answer, outcome,
+            collectData: outcome === "handoff" && collectDataBeforeHandoff, source: answer.source,
+            relatedProductName: outcome === "handoff" ? answer.relatedProductName?.trim() || null : null,
+            location: routeLocation(tree, state.path),
+        };
+    }
     // «Pedir datos antes de pasar al equipo»: the data stage first, the handoff when it is complete. An option,
     // «no clear answer» or a free-text answer can ask for it; asking for a person never waits for data.
     if (outcome === "handoff" && collectDataBeforeHandoff && handoffReason !== "human_request") {
@@ -164,13 +235,17 @@ const transition = (
     nextQuestionKey: string | null | undefined,
     collectDataBeforeHandoff = false,
     handoffFieldKeys: string[] | null = null,
+    answer: ExitAnswer | null = null,
 ): QualifyingDecision => {
-    if (outcome !== "continue") return terminal(state, tree, outcome, "configured_option", collectDataBeforeHandoff, handoffFieldKeys);
+    if (outcome !== "continue") {
+        return terminal(state, tree, outcome, "configured_option", collectDataBeforeHandoff, handoffFieldKeys, answer);
+    }
     const next = nextQuestionKey ? findQuestion(tree, nextQuestionKey) : null;
+    // A tree that goes on to nowhere is broken, not an exit the business chose: it hands off without one.
     if (!next) return terminal(state, tree, "handoff");
-    return decision("ask", {
-        ...withoutHandoffAfterData(state), nodeKey: next.nodeKey, attempts: 0, pendingOptionKeys: [],
-    }, tree);
+    const open = withoutHandoffAfterData(state);
+    delete open.exit;
+    return decision("ask", { ...open, nodeKey: next.nodeKey, attempts: 0, pendingOptionKeys: [] }, tree);
 };
 
 // ---------------------------------------------------------------------------
@@ -245,9 +320,33 @@ const tokenMatches = (answer: string, label: string): boolean => {
         .some((candidate) => candidate.length >= 4 && editDistance(answer, candidate, substitutionCost) <= allowed);
 };
 
-/** The option's label plus the other ways the business said its customers name it («carro»). */
-const optionNames = (option: QualifyingOption): string[] =>
-    [option.label, ...(option.aliases ?? []).map((alias) => alias.trim()).filter(Boolean)];
+/** An answer can have several lines (a branch with its address): only the first one is its name. */
+export const optionTitle = (option: Pick<QualifyingOption, "label">): string => option.label.trim().split(/\r?\n/)[0].trim();
+
+/** Words that say «a branch» without saying which one. */
+const PLACE_WORDS = /\b(?:sedes?|agencias?|sucursal(?:es)?|locales|local|tiendas?|oficinas?|centro comercial|cc|mall)\b/g;
+const PLACE_PREFIXES = ["sede", "agencia", "sucursal", "local", "tienda", "oficina", "centro comercial", "mall"];
+
+/**
+ * How a visitor names a branch: «Sede Condado Shopping» is also «Condado Shopping». When a single word is left
+ * («Sede Norte») it only counts with a word that says it is a branch («la agencia norte»): on its own, «norte» is
+ * where someone lives. In front of the question it does count (`shown`), because it answers it.
+ */
+const branchNames = (option: QualifyingOption, shown: boolean): string[] => {
+    if (!isCompleteQualifyingLocation(option.location)) return [];
+    const names = new Set<string>([option.location.name]);
+    for (const full of [option.location.name, optionTitle(option)]) {
+        const bare = fold(full).replace(PLACE_WORDS, " ").replace(/\s+/g, " ").trim();
+        if (!bare || bare === fold(full)) continue;
+        if (shown || coreTokens(bare).length > 1) names.add(bare);
+        else for (const prefix of PLACE_PREFIXES) names.add(`${prefix} ${bare}`);
+    }
+    return [...names];
+};
+
+/** The option's title plus the other ways the business said its customers name it («carro»), and its branch. */
+const optionNames = (option: QualifyingOption, shown = true): string[] =>
+    [optionTitle(option), ...(option.aliases ?? []).map((alias) => alias.trim()).filter(Boolean), ...branchNames(option, shown)];
 
 const coreTokens = (value: string): string[] => {
     const tokens = fold(value).split(" ").filter(Boolean);
@@ -284,7 +383,7 @@ const distinctiveTokens = (tokens: string[]): string[] => {
 /** «Sí» or «no» answers the only option that opens with that word («Sí, quiero», «No tengo seguro»). */
 const yesNoOption = (options: QualifyingOption[], folded: string): QualifyingOption | null => {
     if (folded !== "si" && folded !== "no") return null;
-    const opening = options.filter((option) => fold(option.label).startsWith(`${folded} `));
+    const opening = options.filter((option) => fold(optionTitle(option)).startsWith(`${folded} `));
     return opening.length === 1 ? opening[0] : null;
 };
 
@@ -300,7 +399,7 @@ export const answersOptionExactly = (question: QualifyingQuestion, text: string)
     if (indexes) return indexes.length > 0 && indexes.every((index) => index >= 0 && index < options.length);
     if (!folded) {
         const emojis = text.match(/\p{Extended_Pictographic}/gu) || [];
-        return options.filter((option) => emojis.some((emoji) => option.label.includes(emoji))).length === 1;
+        return options.filter((option) => emojis.some((emoji) => optionTitle(option).includes(emoji))).length === 1;
     }
     return options.some((option) => optionNames(option).some((name) => fold(name) === folded)) || yesNoOption(options, folded) !== null;
 };
@@ -314,7 +413,7 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
     const options = orderedOptions(question);
     if (ALL_OF_THEM.test(fold(text))) {
         return question.answerKind === "multi_choice"
-            ? options.filter((option) => !coreTokens(option.label).some((token) => NEGATIONS.has(token) || CATCH_ALL_TOKENS.has(token)))
+            ? options.filter((option) => !coreTokens(optionTitle(option)).some((token) => NEGATIONS.has(token) || CATCH_ALL_TOKENS.has(token)))
                 .map((option) => option.optionKey)
             : [];
     }
@@ -326,7 +425,7 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
     // An answer made of emojis ("🚗") selects the only option that carries it.
     const emojis = text.match(/\p{Extended_Pictographic}/gu) || [];
     if (emojis.length) {
-        const byEmoji = options.filter((option) => emojis.some((emoji) => option.label.includes(emoji)));
+        const byEmoji = options.filter((option) => emojis.some((emoji) => optionTitle(option).includes(emoji)));
         if (byEmoji.length === 1 && !fold(text)) return [byEmoji[0].optionKey];
     }
     const folded = fold(text);
@@ -341,7 +440,7 @@ export const matchQualifyingOptionKeys = (question: QualifyingQuestion, text: st
     if (!meaningful.length || meaningful.length > 6) return [];
     // An option worded as a negation ("No estoy seguro") only answers with its exact label:
     // "estoy buscando un seguro" shares words with it and means the opposite.
-    const affirmative = options.filter((option) => !coreTokens(option.label).some((token) => NEGATIONS.has(token)));
+    const affirmative = options.filter((option) => !coreTokens(optionTitle(option)).some((token) => NEGATIONS.has(token)));
     const scored = affirmative.map((option) => {
         // The best of its names: «carro» answers «Seguro Vehicular» when the business declared it.
         const score = Math.max(...optionNames(option).map((name) => {
@@ -370,7 +469,7 @@ export const matchMentionedOptionKey = (question: QualifyingQuestion, text: stri
     if (tokens.some((token) => NEGATIONS.has(token))) return null;
     const meaningful = tokens.filter((token) => !GENERIC_TOKENS.has(token) && token.length >= 3);
     if (meaningful.length > 8) return null;
-    const hits = orderedOptions(question).filter((option) => optionNames(option).some((name) => {
+    const hits = orderedOptions(question).filter((option) => optionNames(option, false).some((name) => {
         const label = coreTokens(name);
         // A label made only of generic words ("Para mí") has nothing to compare word by word: it counts only if the message
         // ends exactly like that. "para mi esposa" is someone else. One word ("Sí") never: any sentence can end that way.
@@ -526,10 +625,14 @@ const noMatch = (
 ): QualifyingDecision => {
     const omitted = /^(?:prefiero no(?: responder)?|no quiero responder|omitir|saltar|sin respuesta|no tengo|no aplica)$/i
         .test(fold(response));
+    const answer: ExitAnswer = {
+        kind: "fallback", nodeKey: question.nodeKey, optionKeys: [], answer: null, source: "code",
+        relatedProductName: question.fallbackRelatedProductName,
+    };
     if (!question.isRequired && omitted) {
         return transition(tree, recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }),
             question.fallbackOutcome ?? "handoff", question.fallbackQuestionKey,
-            question.fallbackCollectDataBeforeHandoff === true, normalizeHandoffFieldKeys(question.fallbackHandoffFieldKeys));
+            question.fallbackCollectDataBeforeHandoff === true, normalizeHandoffFieldKeys(question.fallbackHandoffFieldKeys), answer);
     }
     if (state.attempts < 1) return decision("clarify", { ...state, attempts: 1 }, tree);
     // Twice with something that fits nothing: where the business said it should go. A blocking
@@ -538,11 +641,13 @@ const noMatch = (
     // «Si no responde ninguna opción clara» → al equipo, pidiendo antes los datos que eligió el negocio (2026-11-19).
     if (!question.isRequired && destination === "handoff" && question.fallbackCollectDataBeforeHandoff === true) {
         return terminal(recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }), tree,
-            "handoff", "no_match", true, normalizeHandoffFieldKeys(question.fallbackHandoffFieldKeys));
+            "handoff", "no_match", true, normalizeHandoffFieldKeys(question.fallbackHandoffFieldKeys), answer);
     }
-    if (question.isRequired || !destination || destination === "handoff") return terminal(state, tree, "handoff", "no_match");
+    if (question.isRequired || !destination || destination === "handoff") {
+        return terminal(state, tree, "handoff", "no_match", false, null, answer);
+    }
     return transition(tree, recordStep(state, { nodeKey: question.nodeKey, exit: "fallback", optionKeys: [] }),
-        destination, question.fallbackQuestionKey);
+        destination, question.fallbackQuestionKey, false, null, answer);
 };
 
 /**
@@ -618,7 +723,10 @@ const stepQualifyingTurn = (
         const answered = recordStep({ ...current, captures }, { nodeKey: question.nodeKey, exit: "completion", optionKeys: [], source });
         return transition(tree, answered, question.nextQuestionKey ? "continue" : question.completionOutcome, question.nextQuestionKey,
             !question.nextQuestionKey && question.completionCollectDataBeforeHandoff === true,
-            normalizeHandoffFieldKeys(question.completionHandoffFieldKeys));
+            normalizeHandoffFieldKeys(question.completionHandoffFieldKeys), {
+                kind: "completion", nodeKey: question.nodeKey, optionKeys: [], answer: value.slice(0, MAX_EXIT_ANSWER), source,
+                relatedProductName: question.completionRelatedProductName,
+            });
     }
 
     const options = selectedOptions(question, turn);
@@ -652,7 +760,10 @@ const stepQualifyingTurn = (
             { nodeKey: question.nodeKey, exit: "option", optionKeys: pending, source },
         );
         const result = transition(tree, nextState, selected.outcome, selected.nextQuestionKey, selected.collectDataBeforeHandoff === true,
-            normalizeHandoffFieldKeys(selected.handoffFieldKeys));
+            normalizeHandoffFieldKeys(selected.handoffFieldKeys), {
+                kind: "option", nodeKey: question.nodeKey, optionKeys: pending, answer: optionTitle(selected), source,
+                relatedProductName: selected.relatedProductName,
+            });
         return { ...result, selectedOptionKeys: pending };
     }
     if (question.answerKind === "single_choice" && options.length !== 1) return noMatch(tree, current, question, turn.text);
@@ -670,7 +781,11 @@ const stepQualifyingTurn = (
     });
     const first = options[0];
     const result = transition(tree, nextState, first.outcome, first.nextQuestionKey, first.collectDataBeforeHandoff === true,
-        normalizeHandoffFieldKeys(first.handoffFieldKeys));
+        normalizeHandoffFieldKeys(first.handoffFieldKeys), {
+            kind: "option", nodeKey: question.nodeKey, optionKeys: options.map((option) => option.optionKey),
+            answer: options.map(optionTitle).join(", "), source,
+            relatedProductName: first.relatedProductName,
+        });
     return { ...result, selectedOptionKeys: options.map((option) => option.optionKey) };
 };
 
@@ -714,7 +829,7 @@ export const advanceQualifyingTurn = (
         && namesLaterOption(tree, result.state.nodeKey, turn.text)) {
         result = { ...result, state: { ...result.state, mentions: remember(result.state.mentions, turn.text) } };
     }
-    return { ...result, selectedOptionKeys: keys };
+    return { ...result, state: withRouteLocation(tree, result.state), selectedOptionKeys: keys };
 };
 
 /**
@@ -764,7 +879,7 @@ export const positionForQuestion = (
     if (text.trim() && state.nodeKey && namesLaterOption(tree, state.nodeKey, text)) {
         state = { ...state, questionMentions: rememberMention(state.questionMentions, text) };
     }
-    return { ...decision("ask", state, tree), selectedOptionKeys: keys };
+    return { ...decision("ask", withRouteLocation(tree, state), tree), selectedOptionKeys: keys };
 };
 
 const leadsToBooking = (
@@ -848,18 +963,18 @@ export const resolveReentry = (
     const kept = path.slice(0, keep);
     const dropped = path.slice(keep + 1).flatMap((step) => {
         const question = findQuestion(tree, step.nodeKey);
-        return (question?.options ?? []).filter((option) => step.optionKeys.includes(option.optionKey)).map((option) => option.label);
+        return (question?.options ?? []).filter((option) => step.optionKeys.includes(option.optionKey)).map(optionTitle);
     });
     let mentions = state?.mentions ?? [];
     for (const label of dropped) mentions = remember(mentions, label);
-    return {
+    return withRouteLocation<QualifyingRuntimeState>(tree, {
         status: "active", nodeKey, attempts: 0, pendingOptionKeys: [],
         captures: rebuildCaptures(tree, kept, state?.captures ?? {}),
         path: kept,
         ...(mentions.length ? { mentions } : {}),
         reopenCount: (state?.reopenCount ?? 0) + 1,
         ...(state?.routeChanges ? { routeChanges: state.routeChanges } : {}),
-    };
+    });
 };
 
 /** A visitor can change an answer this many times per request, so it can never become a loop. */
@@ -895,18 +1010,18 @@ export const resolveRouteChange = (
     const changeAt = (index: number, question: QualifyingQuestion, optionKey: string, inferred: boolean): QualifyingRouteChange => {
         const kept = path.slice(0, index);
         const answeredAfter = path.slice(index + 1).flatMap((later) => (findQuestion(tree, later.nodeKey)?.options ?? [])
-            .filter((option) => later.optionKeys.includes(option.optionKey)).map((option) => option.label));
+            .filter((option) => later.optionKeys.includes(option.optionKey)).map(optionTitle));
         return {
             optionKey,
-            label: question.options.find((option) => option.optionKey === optionKey)?.label ?? "",
-            state: {
+            label: optionTitle(question.options.find((option) => option.optionKey === optionKey) ?? { label: "" }),
+            state: withRouteLocation<QualifyingRuntimeState>(tree, {
                 status: "active", nodeKey: question.nodeKey, attempts: 0, pendingOptionKeys: [],
                 captures: rebuildCaptures(tree, kept, state?.captures ?? {}),
                 path: kept,
                 ...(answeredAfter.length ? { mentions: answeredAfter.slice(-MAX_MENTIONS) } : {}),
                 routeChanges: routeChanges + 1,
                 ...(state?.reopenCount ? { reopenCount: state.reopenCount } : {}),
-            },
+            }),
             ...(inferred ? { inferred } : {}),
         };
     };

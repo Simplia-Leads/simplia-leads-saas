@@ -152,3 +152,5 @@ test("el espejo declara de dónde viene", () => {
 
 // Sedes, producto y migración (2026-12-20): sus pruebas viven aparte y se registran aquí.
 await import("./qualifyingLocationsParity.test.mjs");
+// SQL calificado v3: la regla en sus tres copias y su registro en Postgres.
+await import("./qualificationSqlV3.test.mjs");
