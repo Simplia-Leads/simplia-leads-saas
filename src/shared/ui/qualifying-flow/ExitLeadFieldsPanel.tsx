@@ -90,9 +90,7 @@ export const ExitLeadFieldsPanel = ({
 
     // Hacia el equipo, correo y ciudad se piden o no; hacia la reunión van siempre y no se tocan.
     const optionalToTeam = (field: LeadCaptureField) => toTeam && isMeetingRequiredLeadField(field.fieldKey, objective);
-    const requiredPill = (field: LeadCaptureField) => optionalToTeam(field) ? (
-        <span className="rounded-full border border-dashed px-3 py-1 text-xs font-medium text-muted-foreground">Si lo pides, es obligatorio</span>
-    ) : (
+    const requiredPill = (field: LeadCaptureField) => optionalToTeam(field) ? null : (
         <button
             type="button"
             aria-pressed={field.required}
@@ -175,7 +173,7 @@ export const ExitLeadFieldsPanel = ({
                         <Button type="button" variant="outline" className="min-h-11" onClick={() => setCreating(true)}>
                             <Plus className="mr-1 h-4 w-4" />Agregar otro dato
                         </Button>
-                        <p className="text-xs text-muted-foreground">«Obligatorio» u «Opcional» se aplica al dato en todas las respuestas donde lo pidas.</p>
+                        <p className="text-xs text-muted-foreground">«Obligatorio» u «Opcional» se aplica al dato en todas las respuestas donde lo pidas{objective === "meetings" ? ", menos correo y ciudad" : ""}.</p>
                     </fieldset>
                 ) : (
                     <>

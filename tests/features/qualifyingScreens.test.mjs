@@ -152,6 +152,7 @@ test("hacia la reunión, correo y ciudad aparecen obligatorios y fijos con su ra
     assert.match(exitPanel, /optionalToTeam\(field\)/);
     assert.match(exitPanel, />Opcional<\/span>/);
     assert.match(exitPanel, /TEAM_OPTIONAL_NOTE/);
+    assert.doesNotMatch(exitPanel, /Si lo pides, es obligatorio/, "hacia el equipo nunca frenan el paso");
 });
 
 test("«No aplica» aclara que el lead queda como desinteresado", () => {

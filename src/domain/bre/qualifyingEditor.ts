@@ -297,7 +297,8 @@ export const exitDataRule = (objective: EditorObjective, destination: FlowDestin
 };
 
 export const MEETING_REQUIRED_REASON = "Se pide siempre hacia la reunión: hace falta para crear y enviar la invitación.";
-export const TEAM_OPTIONAL_NOTE = "Hacia el equipo es opcional: se pide solo si lo activas.";
+/** El motor hace lo mismo: hacia el equipo, correo y ciudad se piden una vez y nunca frenan el paso. */
+export const TEAM_OPTIONAL_NOTE = "Hacia tu equipo, correo y ciudad son opcionales: se piden solo si los activas y, si el cliente no los da, igual pasa a tu equipo.";
 export const DISQUALIFY_NOTE = "El lead queda como desinteresado. No se piden datos.";
 
 // ---------------------------------------------------------------------------
