@@ -273,7 +273,7 @@ test("el mensaje de error de la API de sedes no puede aparecer en pantalla", () 
 });
 
 test("en Ajustes la pestaña se llama «Qué preguntar antes» y ya no hay pestaña de sedes", () => {
-    assert.match(appSection, /<TabsTrigger value="qualifying">Qué preguntar antes<\/TabsTrigger>/);
+    assert.match(appSection, /key: 'qualifying', label: 'Qué preguntar antes'/);
     assert.doesNotMatch(appSection, /value="locations"/);
 });
 

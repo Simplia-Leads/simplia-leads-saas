@@ -167,6 +167,14 @@ Ocho arreglos de interfaz. Ninguno toca backend, migraciones, n8n ni el prompt.
 
 **Verificado en navegador real** (Playwright + sesión minteada contra Clínica Buena Vida, solo lectura: ningún guardado): menú abierto en las 6 pantallas, `border-radius: 4px` en las casillas, `business.review` ya no rebota, la franja aparece con el nombre correcto del paso y el botón de Gaps se relabela a «Volver a «X»», un destino no visitable se ignora, el aviso sale arriba al centro a 16 px y la página baja sola hasta el error.
 
+## 9 bis. Un componente por paso, compartido con la app (2026-12-21)
+
+Regla del dueño: «todas las cosas de la app tienen la misma interfaz del onboarding». Cada paso es un componente de presentación en `src/shared/ui/` y las dos pantallas lo usan (prueba `appIgualOnboardingScreens`): Tus números de venta (`SalesNumbersEditor`), Qué vendes (`CatalogWorkspace`, con `OnboardingCatalogItems` y `CatalogConversationPreview`), Qué quieres lograr (`ObjectiveOptionCards`), Reglas de tiempo (`AgendaRulesEditor`), Tono y emojis (`ToneAndEmojiPicker`, con un espacio `extra` donde irá el trato de tú o usted), Restricciones (`RestrictionsEditor`) y la tarjeta de cada dato en «Revisa lo que encontramos» (`ContextFieldCard`). Las reglas puras viven en `src/domain/bre/` (`restrictions`, `agendaPreview`, `catalogConversationPreview`, `costDisplay`). Lo que cambia entre pantallas es quién guarda: el onboarding guarda cada paso; la app lo deja como borrador del asistente.
+
+- **Restricciones:** una regla por campo, «Agregar restricción», y debajo de cada una un chat de ejemplo sin modelo. En el onboarding vive en la pregunta de «Revisa lo que encontramos» sobre restricciones generales. El texto guardado sigue siendo una regla por línea.
+- **LTV y CAC son opcionales** (no bloquean el paso, no entran al prompt). El ticket promedio y el modelo de negocio siguen siendo obligatorios.
+- **Costo estimado** en centavos («0,24 centavos»).
+
 ## 10. Pendiente
 
 - Guía censurada para la clave de OpenAI; guía para «Sitio web».
