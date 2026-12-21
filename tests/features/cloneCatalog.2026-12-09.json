@@ -4,7 +4,8 @@
     "Formato de cada línea: tabla|columnas de inquilino (organization_id, project_id)|tablas de las que cuelga por llave foránea.",
     "La usa tests/features/cloneOrganizationsPlan.test.mjs para comprobar que scripts/pruebas/clone-plan.mjs decide cada tabla de un negocio.",
     "La herramienta hace la misma comprobación contra el catálogo VIVO de pruebas antes de copiar: esta foto no hace falta mantenerla al día para que la copia sea segura.",
-    "Se añadió a mano la tabla public.organization_one_time_charges (migración 20261215121000) antes de que llegue a producción."
+    "Se añadió a mano la tabla public.organization_one_time_charges (migración 20261215121000) antes de que llegue a producción.",
+    "Se añadió a mano la tabla public.qualification_sql_events (migración 20261220130000) antes de que llegue a producción."
   ],
   "tables": [
     "bre.agenda_configs|project_id|auth.users,bre.projects",
@@ -201,6 +202,7 @@
     "public.qualification_requests|organization_id,project_id|bre.projects,bre.prompt_versions,public.organizations",
     "public.qualification_runtime_alerts|organization_id,project_id|bre.projects,public.organizations",
     "public.qualification_runtime_rollouts|organization_id|auth.users,public.organizations",
+    "public.qualification_sql_events|organization_id,project_id|bre.projects,public.organizations,public.qualification_requests",
     "public.qualification_turns||public.qualification_requests",
     "public.scheduled_appointments|organization_id|bre.projects,public.lead_payment_intents,public.organizations",
     "public.step_up_challenges||auth.users",
