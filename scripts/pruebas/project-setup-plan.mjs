@@ -102,7 +102,6 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     META_GRAPH_API_VERSION: codeDefault(),
     WHATSAPP_GRAPH_VERSION: codeDefault(),
     BRE_BRAIN_MODEL: codeDefault(),
-    BRE_GEO_ENRICHER_MODEL: codeDefault(),
     BRE_NORMALIZATION_MODEL: codeDefault(),
     BRE_VALIDATION_MODEL: codeDefault(),
     OPENAI_REPORT_MODEL: codeDefault(),

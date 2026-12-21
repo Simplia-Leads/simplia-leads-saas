@@ -35,8 +35,6 @@ El inventario siguiente contiene todas las superficies activas. Scraping, compil
 | Normalizador de contexto | Lee el sitio y redes públicas del negocio y arma su contexto comercial (hasta ~120.000 caracteres de entrada — la llamada más grande del sistema) | `gpt-5.4` |
 | AI Brain | Decide filtros, reglas y textos legales del bot | `gpt-5.4` |
 | Validación de campo | Valida cada dato que el operador confirma (≈11 por onboarding) | `gpt-5.4-mini` |
-| Geo Enricher (alta) | Enriquece las sedes con referencias geográficas | `gpt-5.4-mini` |
-| Geo Enricher (refresco) | Vuelve a correr si las referencias quedaron vencidas | `gpt-5.4-mini` |
 | Embeddings del RAG | Indexa documentos, contexto y catálogo | `text-embedding-3-small` |
 
 Volumen: **una vez por negocio nuevo**. Es costo de venta.

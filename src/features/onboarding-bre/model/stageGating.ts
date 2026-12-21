@@ -1,5 +1,5 @@
 import type { OnboardingBreProjectV1 } from "../domain/types";
-import { QUALIFYING_REQUIRED_MESSAGE } from "@/domain/bre/qualifyingTree";
+import { QUALIFYING_REQUIRED_MESSAGE } from "../../../domain/bre/qualifyingTree";
 import type { WizardStage } from "./onboardingParts";
 
 /**

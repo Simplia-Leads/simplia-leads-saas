@@ -149,3 +149,6 @@ test("el espejo declara de dónde viene", () => {
     const mirror = readFileSync(path.join(root, "supabase/functions/_shared/qualifying-tree.ts"), "utf8");
     assert.match(mirror, /ESPEJO EXACTO de src\/domain\/bre\/qualifyingTree\.ts/);
 });
+
+// Sedes, producto y migración (2026-12-20): sus pruebas viven aparte y se registran aquí.
+await import("./qualifyingLocationsParity.test.mjs");

@@ -40,10 +40,8 @@
 | | `internal` | Tus números de venta | 4 submódulos + calculadora |
 | | `business.catalog` | Qué vendes | Tarjetas y modal propios del onboarding · importación con el editor existente |
 | Tu embudo de ventas | `funnel.objective` | Qué quieres lograr | Citas presenciales / Reuniones online (Google Meet **o** Microsoft Teams) |
-| | `locations` | Tus sedes (solo citas) | Una sede a la vez + «usar el horario del primer día en todos» |
 | | `agenda` | Reglas de tiempo | Etiquetas simples + horas reales que ofrecerá |
-| | `funnel.qualifying` | Qué preguntar antes (Opcional) | Activación sí/no · recomendación · una pregunta por pantalla · mapa en diálogo · «Cómo conversa el asistente» al final |
-| | `lead_fields` | Datos que pedirá | Estándar · propios + chat en vivo; avisos largos plegados (texto intacto) · «Cómo conversa el asistente» al final |
+| | `funnel.qualifying` | Qué preguntar antes (obligatorio) | Recomendación · una pregunta por pantalla · sedes y datos del lead dentro de cada respuesta · mapa en diálogo · «Cómo conversa el asistente» al final |
 | | `style` | Tono y emojis | Vista previa de WhatsApp por opción |
 | | `funnel.summary` | Revisa y genera | Resumen legible derivado de datos existentes; no crea un objeto nuevo |
 | Tu embudo de ventas | `admin.review` | Revisión técnica | Solo `platform_admin`, también en view-as |

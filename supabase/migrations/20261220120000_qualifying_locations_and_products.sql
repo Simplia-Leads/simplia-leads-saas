@@ -20,7 +20,7 @@ immutable
 set search_path = ''
 as $$
     select case
-        when jsonb_typeof(p_hours) <> 'array' then false
+        when p_hours is null or jsonb_typeof(p_hours) <> 'array' then false
         else
             jsonb_array_length(p_hours) between 1 and 7
             and exists (
@@ -65,7 +65,7 @@ alter table bre.qualifying_options
             is_location
             and nullif(btrim(location_name), '') is not null and char_length(location_name) <= 120
             and nullif(btrim(location_address), '') is not null and char_length(location_address) <= 300
-            and bre.qualifying_weekly_hours_valid(location_weekly_hours)
+            and coalesce(bre.qualifying_weekly_hours_valid(location_weekly_hours), false)
             and (location_maps_url is null or (location_maps_url ~* '^https?://[^[:space:]]+$' and char_length(location_maps_url) <= 500))
             and (location_references is null or char_length(location_references) <= 500)
         )
@@ -75,7 +75,7 @@ alter table bre.qualifying_options drop constraint if exists qualifying_options_
 alter table bre.qualifying_options
     add constraint qualifying_options_related_product_check check (
         related_product_name is null
-        or (outcome = 'handoff' and nullif(btrim(related_product_name), '') is not null and char_length(related_product_name) <= 200)
+        or (coalesce(outcome = 'handoff', false) and nullif(btrim(related_product_name), '') is not null and char_length(related_product_name) <= 200)
     );
 
 alter table bre.qualifying_questions
@@ -86,7 +86,7 @@ alter table bre.qualifying_questions drop constraint if exists qualifying_questi
 alter table bre.qualifying_questions
     add constraint qualifying_questions_completion_related_product_check check (
         completion_related_product_name is null
-        or (completion_outcome = 'handoff' and nullif(btrim(completion_related_product_name), '') is not null
+        or (coalesce(completion_outcome = 'handoff', false) and nullif(btrim(completion_related_product_name), '') is not null
             and char_length(completion_related_product_name) <= 200)
     );
 
@@ -94,7 +94,7 @@ alter table bre.qualifying_questions drop constraint if exists qualifying_questi
 alter table bre.qualifying_questions
     add constraint qualifying_questions_fallback_related_product_check check (
         fallback_related_product_name is null
-        or (fallback_outcome = 'handoff' and nullif(btrim(fallback_related_product_name), '') is not null
+        or (coalesce(fallback_outcome = 'handoff', false) and nullif(btrim(fallback_related_product_name), '') is not null
             and char_length(fallback_related_product_name) <= 200)
     );
 

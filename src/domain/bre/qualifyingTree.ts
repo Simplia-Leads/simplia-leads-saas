@@ -360,7 +360,8 @@ export const validateQualifyingTree = (tree: QualifyingTree): string[] => {
         if (text.length < 5 || text.length > 300) {
             errors.push(`Pregunta "${label}": el texto debe tener entre 5 y 300 caracteres.`);
         }
-        if (/nombre completo|apellidos?|correo electr[oó]nico|e-?mail|tel[eé]fono|celular|c[eé]dula|documento de identidad|n[uú]mero de identificaci[oó]n|direcci[oó]n de domicilio|\bedad\b|\bciudad\b|\bplaca\b/i.test(text)) {
+        // «Ciudad» no está en la lista (2026-12-20): preguntar la ciudad para elegir la sede es un camino, no un dato del lead.
+        if (/nombre completo|apellidos?|correo electr[oó]nico|e-?mail|tel[eé]fono|celular|c[eé]dula|documento de identidad|n[uú]mero de identificaci[oó]n|direcci[oó]n de domicilio|\bedad\b|\bplaca\b/i.test(text)) {
             errors.push(`Pregunta "${label}": parece pedir datos personales. Configúralos en Datos del lead.`);
         }
 
