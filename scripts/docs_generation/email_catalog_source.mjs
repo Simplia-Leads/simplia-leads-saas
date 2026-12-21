@@ -98,6 +98,7 @@ const billingCopy = [
   ["COB-12", "Pago confirmado", "Tu pago fue confirmado", "Pago confirmado", "No quedan acciones pendientes para el período."],
   ["COB-13", "Reactivación", "Tu pago fue confirmado y el servicio está activo", "Tu servicio está activo nuevamente", "La suspensión por cobranza fue retirada."],
   ["COB-14", "Documento generado", "Comprobante de cobro {{invoiceNumber}} disponible", "Comprobante de cobro disponible", "El documento por {{amount}} ya se puede revisar y descargar."],
+  ["COB-15", "Segunda cuota del onboarding (emisión y mora)", "Segunda cuota de tu onboarding, por entrega de MVP", "Segunda cuota de tu onboarding", "Se cobra con la entrega del MVP: tienes 7 días para pagarla con tarjeta o por transferencia desde Facturación; si vence, se recuerda los días 1, 3 y 5."],
   ["CON-01", "90% SQL", "Estás cerca de tu cupo de SQLs calificados", "Aviso de consumo", "El consumo llegó al 90% del cupo incluido."],
   ["CON-02", "100% SQL", "Superaste tu cupo de SQLs calificados", "Ya generaste excedentes", "Los SQLs adicionales se cobran a la tarifa vigente y se confirman al cierre."],
   ["CON-03", "90% WhatsApp", "Estás cerca de tu cupo de mensajes de WhatsApp", "Aviso de consumo", "El consumo llegó al 90% del cupo incluido."],

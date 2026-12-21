@@ -1,6 +1,6 @@
 # Manual Integral de Correos SimpliaLeads — Brand V2
 
-**Versión:** 2.0 · **Fecha de corte:** 2026-10-20 · **Estado:** fuente viva
+**Versión:** 2.0 · **Fecha de corte:** 2026-12-21 · **Estado:** fuente viva
 
 > Este manual documenta las comunicaciones de producto, Auth, facturación, soporte, reportes, operación y asistente. Todos los ejemplos usan datos sintéticos de “Empresa Aurora”. No contiene tokens, enlaces firmados vigentes, RUC, conversaciones privadas ni correos reales.
 
@@ -9,7 +9,7 @@
 - **Resend / Edge Functions:** renderizador canónico `renderSimpliaEmailV2` produce HTML compatible y texto plano. `sendResendEmail` normaliza remitentes y añade etiquetas no sensibles.
 - **Supabase Auth/GoTrue:** plantillas versionadas en el repositorio y aplicadas con un PATCH limitado a claves `mailer_subjects_*` y `mailer_templates_*`.
 - **n8n/Gmail:** los workflows conservan credenciales, conexiones, `binaryMode`, `errorWorkflow`, Calendar y estado activo. Las comunicaciones al lead usan co-branding del negocio y el pie “Gestionado con SimpliaLeads”.
-- **Evidencia:** 68/68 variantes tienen entrega QA confirmada por el proveedor. Las capturas son del payload exacto enviado, con datos sintéticos; el manifiesto conserva solo hashes y fechas.
+- **Evidencia:** 68/69 variantes tienen entrega QA confirmada por el proveedor. Las capturas son del payload exacto enviado, con datos sintéticos; el manifiesto conserva solo hashes y fechas.
 
 ### Contrato visual Brand V2
 
@@ -48,6 +48,7 @@ Fondo `#F5F5F8`, superficie `#FFFFFF`, navy `#071D4F`, violeta `#773AFB/#8F64F4`
 | COB-12 | billing | customer | Pago confirmado | Tu pago fue confirmado | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-13 | billing | customer | Reactivación | Tu pago fue confirmado y el servicio está activo | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-14 | billing | customer | Documento generado | Comprobante de cobro {{invoiceNumber}} disponible | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-15 | billing | customer | Segunda cuota del onboarding (emisión y mora) | Segunda cuota de tu onboarding, por entrega de MVP | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | CON-01 | consumption | customer | 90% SQL | Estás cerca de tu cupo de SQLs calificados | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | CON-02 | consumption | customer | 100% SQL | Superaste tu cupo de SQLs calificados | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | CON-03 | consumption | customer | 90% WhatsApp | Estás cerca de tu cupo de mensajes de WhatsApp | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
@@ -1532,6 +1533,40 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Evidencia.** Escritorio: `docs/email/evidence/COB-14-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
+### COB-15 — Segunda cuota de tu onboarding
+
+**Proceso y momento.** Cobranza recurrente. Segunda cuota del onboarding (emisión y mora).
+
+**Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
+
+**Motivo.** Se cobra con la entrega del MVP: tienes 7 días para pagarla con tarjeta o por transferencia desde Facturación; si vence, se recuerda los días 1, 3 y 5.
+
+**Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
+
+**Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
+
+**Asunto exacto.** Segunda cuota de tu onboarding, por entrega de MVP
+
+**Preheader.** Segunda cuota de tu onboarding
+
+**Título.** Segunda cuota de tu onboarding
+
+**Contenido completo.** Se cobra con la entrega del MVP: tienes 7 días para pagarla con tarjeta o por transferencia desde Facturación; si vence, se recuerda los días 1, 3 y 5.
+
+**Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
+
+**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+
+**Adjuntos.** Ninguno.
+
+**Reintentos e idempotencia.** Outbox persistente; reintento con backoff y máximo configurado. billing_notification_deliveries.idempotency_key y evento único por período/destinatario.
+
+**Fallo.** Queda failed con next_attempt_at y last_error; nunca duplica el evento.
+
+**Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
+
+**Evidencia.** Escritorio: `docs/email/evidence/COB-15-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: pending_render.
+
 ## 9. Consumo
 
 ### CON-01 — Aviso de consumo
@@ -2488,5 +2523,5 @@ Gestionado con SimpliaLeads.
 
 ### Criterio de publicación
 
-La evidencia de esta edición queda cerrada con 68/68 variantes confirmadas como delivered y capturas del payload exacto. Un estado suppressed, bounced, complained o failed invalida la campaña y nunca cuenta como evidencia.
+La evidencia de esta edición queda cerrada con 68/69 variantes confirmadas como delivered y capturas del payload exacto. Un estado suppressed, bounced, complained o failed invalida la campaña y nunca cuenta como evidencia.
 
