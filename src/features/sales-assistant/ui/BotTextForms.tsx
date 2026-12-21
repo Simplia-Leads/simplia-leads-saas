@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { EMOJI_MODE_OPTIONS, OPERATIONAL_INFO_SEALS } from '@/features/onboarding-bre/model/onboardingBreModel';
+import { ToneAndEmojiPicker } from '@/shared/ui/onboarding/ToneAndEmojiPicker';
 import {
     faqEntryIsComplete,
     parseFaqEntries,
@@ -56,7 +58,7 @@ export const BehaviorForm = ({
 
     return (
         <FormShell
-            title="Comportamiento y tono"
+            title="Tono y emojis"
             description="Cómo se comunica tu asistente con los leads."
         >
             <form
@@ -66,34 +68,24 @@ export const BehaviorForm = ({
                     void onSave('behavior', { tone, emojiMode }).catch(() => undefined);
                 }}
             >
-                <div className="space-y-1">
-                    <Label htmlFor="bot-tone">Tono de comunicación</Label>
-                    <Textarea
-                        id="bot-tone"
-                        value={tone}
-                        onChange={(e) => setTone(e.target.value)}
-                        rows={3}
-                        placeholder="Ej.: profesional, cercano y comercial; trato de usted."
-                    />
-                </div>
-                <div className="space-y-1">
-                    <Label>Uso de emojis</Label>
-                    <Select value={emojiMode} onValueChange={(value) => setEmojiMode(value as BotSettings['behavior']['emojiMode'])}>
-                        <SelectTrigger className="w-full sm:w-72"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="moderate">Moderado (recomendado)</SelectItem>
-                            <SelectItem value="commercial_only">Solo en mensajes comerciales</SelectItem>
-                            <SelectItem value="none">Sin emojis</SelectItem>
-                        </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground">
-                        {emojiMode === 'none'
-                            ? 'Ningún mensaje lleva emojis: también se quitan los que pusiste en productos, servicios o preguntas filtro.'
-                            : emojiMode === 'commercial_only'
-                                ? 'El asistente añade emojis solo en la bienvenida y en mensajes comerciales; los que pusiste en productos y preguntas filtro se conservan.'
-                                : 'Cada mensaje lleva al menos un emoji: se conservan los tuyos y el asistente añade otros coherentes donde falten.'}
-                    </p>
-                </div>
+                <ToneAndEmojiPicker
+                    value={emojiMode}
+                    onChange={setEmojiMode}
+                    options={EMOJI_MODE_OPTIONS}
+                    infoSeal={OPERATIONAL_INFO_SEALS.stylePreference}
+                    extra={(
+                        <div className="space-y-1">
+                            <Label htmlFor="bot-tone">Tono de comunicación</Label>
+                            <Textarea
+                                id="bot-tone"
+                                value={tone}
+                                onChange={(e) => setTone(e.target.value)}
+                                rows={3}
+                                placeholder="Ej.: profesional, cercano y comercial; trato de usted."
+                            />
+                        </div>
+                    )}
+                />
                 <SaveButton saving={saving} disabled={tone.trim().length < 3} />
             </form>
         </FormShell>
