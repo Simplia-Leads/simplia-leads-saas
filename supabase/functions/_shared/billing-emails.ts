@@ -237,6 +237,8 @@ export const renderBillingTransactionalEmail = (input: {
     organizationName?: string;
     amountUsd?: unknown;
     visibleComment?: string;
+    /** El pago es de la segunda cuota del onboarding, no de una mensualidad: cambia el «período» por «cuota». */
+    oneTimeCharge?: boolean;
     appBaseUrl?: string;
 }): BillingEmailRenderResult => {
     const name = input.organizationName ? ` <strong>${escapeHtml(input.organizationName)}</strong>` : "";
@@ -262,7 +264,7 @@ export const renderBillingTransactionalEmail = (input: {
         "COB-12": {
             subject: "Tu pago fue confirmado",
             title: "Pago confirmado",
-            paragraphs: [`Hola${name}, confirmamos tu pago${input.amountUsd === undefined ? "" : ` por <strong>${money(input.amountUsd)}</strong>`}.`, "No quedan acciones pendientes para este período."],
+            paragraphs: [`Hola${name}, confirmamos tu pago${input.amountUsd === undefined ? "" : ` por <strong>${money(input.amountUsd)}</strong>`}.`, input.oneTimeCharge ? "No quedan acciones pendientes para esta cuota." : "No quedan acciones pendientes para este período."],
         },
         "COB-13": {
             subject: "Tu pago fue confirmado y el servicio está activo",

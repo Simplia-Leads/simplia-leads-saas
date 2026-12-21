@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
-import { renderBillingTransactionalEmail, renderInitialPaymentReceiptEmail, renderInvoiceAvailableEmail } from "../_shared/billing-emails.ts";
+import { renderBillingTransactionalEmail, renderInitialPaymentReceiptEmail, renderInvoiceAvailableEmail, renderOneTimeChargeEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { normalizeAntiAbuseEmail, isDisposableEmailDomain } from "../_shared/anti-abuse-email.ts";
@@ -20,7 +20,22 @@ import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { logAuditEvent } from "../_shared/audit-log.ts";
-import { auditedAction } from "../_shared/organization-action-log.ts";
+import { auditedAction, logOrgActionEvent } from "../_shared/organization-action-log.ts";
+import {
+    ONBOARDING_INSTALLMENT_KIND,
+    SECOND_INSTALLMENT_CONCEPT,
+    SECOND_INSTALLMENT_NUMBER,
+    oneTimeChargeDisplayState,
+    resolveMemberPaymentTarget,
+    resolveSecondInstallment,
+    secondInstallmentSkipMessage,
+} from "../_shared/onboarding-installment.ts";
+import {
+    clientCardReportFrom,
+    decideMemberCardConfirmation,
+    type CardIntentStatus,
+    type ServerCardCheck,
+} from "../_shared/member-card-confirmation.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveIncludedLeads, resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
@@ -78,6 +93,9 @@ const ADMIN_ACTIONS = new Set([
     "admin_list_collection_cases",
     "admin_update_collection_case",
     "admin_decide_approval_request",
+    "admin_get_onboarding_second_installment",
+    "admin_send_onboarding_second_installment",
+    "admin_void_one_time_charge",
 ]);
 
 // Fase D del RBAC interno: todo lo de este archivo es dominio Finanzas —
@@ -101,6 +119,9 @@ const PAYMENTS_ADMIN_ACTION_CAPABILITIES: Record<string, InternalCapability[]> =
     admin_resume_billing_dunning: FINANCE_WRITE,
     admin_list_collection_cases: FINANCE_READ,
     admin_update_collection_case: FINANCE_WRITE,
+    admin_get_onboarding_second_installment: FINANCE_READ,
+    admin_send_onboarding_second_installment: FINANCE_WRITE,
+    admin_void_one_time_charge: FINANCE_WRITE,
     // Decide (aprueba/rechaza) las solicitudes de admin_approve_payment/
     // admin_reject_payment de abajo — ver el ejecutor "review_payment" junto
     // a reviewPayment. Extensión de Fase D, docs/admin/RBAC_INTERNO_SIMPLIALEADS.md §14.
@@ -117,6 +138,8 @@ const MEMBER_ACTIONS = new Set([
     "submit_recurring_for_review",
     "prepare_recurring_payphone_payment",
     "confirm_recurring_payphone_payment",
+    "prepare_member_payphone_cajita",
+    "confirm_member_payphone_cajita",
     "list_my_invoices",
     "get_my_invoice",
     "get_my_invoice_pdf",
@@ -499,7 +522,7 @@ const sendInternalPaymentAlert = async (params: {
     supabase: SupabaseClient;
     req?: Request;
     event: "proof_received" | "payment_confirmed";
-    origin: "initial" | "trial_conversion" | "recurring";
+    origin: "initial" | "trial_conversion" | "recurring" | "one_time_charge";
     businessName: string;
     amountUsd: unknown;
     provider: string;
@@ -507,6 +530,7 @@ const sendInternalPaymentAlert = async (params: {
     externalTransactionId?: string;
     paymentIntentId: string;
     billingPeriodId?: string;
+    oneTimeChargeId?: string;
     checkoutIntentId?: string;
     source?: string;
 }) => {
@@ -516,10 +540,11 @@ const sendInternalPaymentAlert = async (params: {
         const appBaseUrl = publicOrigin(params.req);
         const amount = `$${asNumber(params.amountUsd).toFixed(2)}`;
         const isConfirmed = params.event === "payment_confirmed";
-        const originLabel: Record<"initial" | "trial_conversion" | "recurring", string> = {
+        const originLabel: Record<"initial" | "trial_conversion" | "recurring" | "one_time_charge", string> = {
             initial: "pago inicial",
             trial_conversion: "conversión de prueba",
             recurring: "mensualidad recurrente",
+            one_time_charge: "segunda cuota del onboarding",
         };
         const providerLabel = cleanText(params.provider) === "payphone" ? "PayPhone" : "transferencia bancaria";
         const references = [
@@ -527,11 +552,12 @@ const sendInternalPaymentAlert = async (params: {
             params.externalTransactionId ? `Transacción externa: <strong>${cleanText(params.externalTransactionId)}</strong>.` : "",
             `Payment intent: <strong>${cleanText(params.paymentIntentId)}</strong>.`,
             params.billingPeriodId ? `Período: <strong>${cleanText(params.billingPeriodId)}</strong>.` : "",
+            params.oneTimeChargeId ? `Cobro: <strong>${cleanText(params.oneTimeChargeId)}</strong>.` : "",
             params.checkoutIntentId ? `Checkout: <strong>${cleanText(params.checkoutIntentId)}</strong>.` : "",
         ].filter(Boolean);
         const templateId = isConfirmed
             ? "PAY-INTERNAL-PAYMENT-CONFIRMED"
-            : params.origin === "recurring"
+            : params.origin === "recurring" || params.origin === "one_time_charge"
                 ? "PAY-RECURRING-INTERNAL-REVIEW"
                 : "PAY-INITIAL-INTERNAL-REVIEW";
 
@@ -612,7 +638,8 @@ const resolveBillingContact = async (supabase: SupabaseClient, organizationId: s
 const sendBillingBestEffort = async (params: {
     supabase: SupabaseClient;
     organizationId: string;
-    billingPeriodId: string;
+    billingPeriodId?: string;
+    oneTimeChargeId?: string;
     cycleDueAt: string;
     to: string;
     fallbackEmail?: string;
@@ -621,6 +648,7 @@ const sendBillingBestEffort = async (params: {
     organizationName?: string;
     amountUsd?: unknown;
     visibleComment?: string;
+    oneTimeCharge?: boolean;
     idempotencyKey: string;
 }) => {
     try {
@@ -630,12 +658,14 @@ const sendBillingBestEffort = async (params: {
             organizationName: params.organizationName,
             amountUsd: params.amountUsd,
             visibleComment: params.visibleComment,
+            oneTimeCharge: params.oneTimeCharge ?? Boolean(params.oneTimeChargeId),
             appBaseUrl: resolveAppBaseUrl(),
         });
         return await sendAuditedBillingEmail({
             supabase: params.supabase,
             organizationId: params.organizationId,
             billingPeriodId: params.billingPeriodId,
+            oneTimeChargeId: params.oneTimeChargeId,
             cycleDueAt: params.cycleDueAt,
             eventCode: params.eventCode ?? params.templateCode.toLowerCase(),
             templateCode: params.templateCode,
@@ -1589,12 +1619,19 @@ const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
         ? (body.statusFilter as unknown[]).map((value) => cleanText(value)).filter(Boolean)
         : [];
     const origin = cleanText(body.origin);
+    const originFilters: Record<string, string> = {
+        initial: "checkout_intent_id.not.is.null",
+        recurring: "billing_period_id.not.is.null",
+        one_time_charge: "one_time_charge_id.not.is.null",
+    };
+    // `origins` pide varios a la vez (la revisión de pagos muestra el inicial y la segunda cuota juntos).
+    const requestedOrigins = (Array.isArray(body.origins) ? body.origins as unknown[] : [origin])
+        .map((value) => cleanText(value)).filter((value) => value in originFilters);
     let query = supabase
         .from("payment_intents")
-        .select("id, checkout_intent_id, billing_period_id, organization_id, provider, status, provider_reference, total_amount_usd, created_at, updated_at, checkout_intents(id, status, business_name, razon_social, tax_id, tax_id_country, admin_email, billing_email, plan_code_snapshot, plan_name_snapshot, billing_cycle, total_amount_usd, created_at), organization_billing_periods(id, organization_id, period_start, period_end, plan_code, total_amount_usd, payment_status)")
+        .select("*, checkout_intents(id, status, business_name, razon_social, tax_id, tax_id_country, admin_email, billing_email, plan_code_snapshot, plan_name_snapshot, billing_cycle, total_amount_usd, created_at), organization_billing_periods(id, organization_id, period_start, period_end, plan_code, total_amount_usd, payment_status)")
         .order("updated_at", { ascending: false });
-    if (origin === "initial") query = query.not("checkout_intent_id", "is", null);
-    if (origin === "recurring") query = query.not("billing_period_id", "is", null);
+    if (requestedOrigins.length) query = query.or(requestedOrigins.map((value) => originFilters[value]).join(","));
     if (statusFilter.length) {
         query = query.in("status", statusFilter);
     } else {
@@ -1612,13 +1649,19 @@ const listPayments = async (supabase: SupabaseClient, body: UnknownRecord) => {
         : [{ data: [] as UnknownRecord[] }, { data: [] as UnknownRecord[] }];
     const organizationById = new Map(((organizations ?? []) as UnknownRecord[]).map((row) => [cleanText(row.id), row]));
     const billingProfileById = new Map(((billingProfiles ?? []) as UnknownRecord[]).map((row) => [cleanText(row.organization_id), row]));
+    const chargeIds = Array.from(new Set(rows.map((row) => cleanText(row.one_time_charge_id)).filter(Boolean)));
+    const { data: chargeRows } = chargeIds.length
+        ? await supabase.from(CHARGES_TABLE).select("id,organization_id,installment_number,status,total_usd,due_at,issued_at").in("id", chargeIds)
+        : { data: [] as UnknownRecord[] };
+    const chargeById = new Map(((chargeRows ?? []) as unknown as UnknownRecord[]).map((row) => [cleanText(row.id), row]));
     return {
         ok: true,
         items: rows.map((row) => {
             const organizationId = cleanText(row.organization_id);
             return {
                 ...row,
-                origin: cleanText(row.billing_period_id) ? "recurring" : "initial",
+                origin: cleanText(row.one_time_charge_id) ? "one_time_charge" : cleanText(row.billing_period_id) ? "recurring" : "initial",
+                one_time_charge: chargeById.get(cleanText(row.one_time_charge_id)) ?? null,
                 organization: organizationById.get(organizationId) ?? null,
                 billing_profile: billingProfileById.get(organizationId) ?? null,
             };
@@ -1639,7 +1682,9 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
 
     const typedPayment = payment as UnknownRecord;
     const recurringPeriod = typedPayment.organization_billing_periods as UnknownRecord | undefined;
-    const recurringOrganizationId = cleanText(typedPayment.organization_id) || cleanText(recurringPeriod?.organization_id);
+    const detailChargeId = cleanText(typedPayment.one_time_charge_id);
+    const detailCharge = detailChargeId ? await fetchCharge(supabase, detailChargeId) : null;
+    const recurringOrganizationId = cleanText(typedPayment.organization_id) || cleanText(recurringPeriod?.organization_id) || cleanText(detailCharge?.organization_id);
     const [{ data: proofs, error: proofsError }, { data: reviews, error: reviewsError }, { data: terms, error: termsError }, { data: taxDocs, error: taxError }, { data: organization }, { data: billingProfile }, { data: deliveries }, { data: holds }, { data: attempts }] = await Promise.all([
         supabase.from("payment_proofs").select("*").eq("payment_intent_id", paymentIntentId).order("uploaded_at", { ascending: false }),
         supabase.from("payment_reviews").select("*").eq("payment_intent_id", paymentIntentId).order("reviewed_at", { ascending: false }),
@@ -1657,7 +1702,9 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
             : Promise.resolve({ data: null }),
         recurringPeriod
             ? supabase.from("billing_notification_deliveries").select("*").eq("billing_period_id", cleanText(recurringPeriod.id)).order("created_at", { ascending: false })
-            : Promise.resolve({ data: [] as UnknownRecord[] }),
+            : detailCharge
+                ? supabase.from("billing_notification_deliveries").select("*").eq("one_time_charge_id" as never, detailChargeId).order("created_at", { ascending: false })
+                : Promise.resolve({ data: [] as UnknownRecord[] }),
         recurringPeriod
             ? supabase.from("billing_dunning_holds").select("*").eq("billing_period_id", cleanText(recurringPeriod.id)).order("created_at", { ascending: false })
             : Promise.resolve({ data: [] as UnknownRecord[] }),
@@ -1692,6 +1739,12 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
             deliveries: deliveries ?? [],
             holds: holds ?? [],
             chargeAttempts: attempts ?? [],
+        } : detailCharge ? {
+            origin: "one_time_charge",
+            organization,
+            billingProfile,
+            charge: chargeWithState(detailCharge),
+            deliveries: deliveries ?? [],
         } : { origin: "initial" },
     };
 };
@@ -2019,6 +2072,16 @@ const reviewPayment = async (
         throw new Error("El pago no está pendiente de revisión. El cliente debe enviar un comprobante vigente.");
     }
 
+    // Origen cobro único (segunda cuota del onboarding): ruta paralela, igual que la recurrente.
+    if (cleanText(typedPayment.one_time_charge_id)) {
+        const charge = await fetchCharge(supabase, cleanText(typedPayment.one_time_charge_id));
+        if (!charge) throw new Error("El cobro de este pago no existe.");
+        if (status === "approved") {
+            return await approveOneTimeChargePayment(supabase, typedPayment, charge, { reviewerUserId, internalComment, req });
+        }
+        return await rejectOneTimeChargePayment(supabase, reviewerUserId, typedPayment, charge, status, { visibleComment, internalComment });
+    }
+
     // Origen recurrente (período): ruta paralela que NO toca el flujo del checkout inicial.
     const recurringPeriod = typedPayment.organization_billing_periods as UnknownRecord | undefined;
     if (cleanText(typedPayment.billing_period_id) && recurringPeriod) {
@@ -2211,9 +2274,10 @@ const resendPaymentNotification = async (
     }
     const period = typed.organization_billing_periods as UnknownRecord | undefined;
     const periodId = cleanText(typed.billing_period_id);
-    const organizationId = cleanText(typed.organization_id) || cleanText(period?.organization_id);
-    if (!periodId || !period || !organizationId) {
-        throw new Error("El reenvío auditable está disponible para pagos recurrentes.");
+    const resendCharge = cleanText(typed.one_time_charge_id) ? await fetchCharge(supabase, cleanText(typed.one_time_charge_id)) : null;
+    const organizationId = cleanText(typed.organization_id) || cleanText(period?.organization_id) || cleanText(resendCharge?.organization_id);
+    if (!organizationId || (!(periodId && period) && !resendCharge)) {
+        throw new Error("El reenvío auditable está disponible para mensualidades y cobros únicos.");
     }
     const { data: review, error: reviewError } = await supabase.from("payment_reviews")
         .select("visible_comment").eq("payment_intent_id", paymentIntentId)
@@ -2226,14 +2290,14 @@ const resendPaymentNotification = async (
     const delivery = await sendBillingBestEffort({
         supabase,
         organizationId,
-        billingPeriodId: periodId,
-        cycleDueAt: cleanText(period.period_end),
+        ...(resendCharge ? { oneTimeChargeId: cleanText(resendCharge.id) } : { billingPeriodId: periodId }),
+        cycleDueAt: cleanText(resendCharge ? resendCharge.due_at : period?.period_end),
         to: billingContact.email,
         fallbackEmail: billingContact.ownerEmail,
         templateCode,
         eventCode,
         organizationName: billingContact.organizationName,
-        amountUsd: period.total_amount_usd,
+        amountUsd: resendCharge ? resendCharge.total_usd : period?.total_amount_usd,
         visibleComment: cleanText((review as UnknownRecord | null)?.visible_comment),
         idempotencyKey: `billing/payment/${paymentIntentId}/${status}`,
     });
@@ -2285,7 +2349,13 @@ const reconcilePayphoneTransaction = async (
     if (!payment) throw new Error("No existe un pago PayPhone con esa referencia.");
     const typed = payment as UnknownRecord;
     const checkout = typed.checkout_intents as UnknownRecord | undefined;
-    if (!checkout) throw new Error("El pago PayPhone no tiene checkout asociado.");
+    if (!checkout) {
+        // Pago de un miembro (mensualidad o segunda cuota): lo confirma el retorno con sesión, no el webhook.
+        throw Object.assign(
+            new Error("El pago PayPhone es de un miembro del negocio; se confirma al volver a Facturación."),
+            { unverifiable: true },
+        );
+    }
     if (cleanText(typed.status) === "approved") {
         return { status: "approved", alreadyProcessed: true, paymentIntentId: cleanText(typed.id) };
     }
@@ -2707,7 +2777,7 @@ const requireOrganizationMember = async (supabase: SupabaseClient, req: Request)
         .from("user_profiles").select("current_organization_id, role").eq("id", userId).maybeSingle();
     const adminViewOrganizationId = cleanText(req.headers.get("x-admin-view-organization")) || null;
     if (cleanText((profile as UnknownRecord | null)?.role) === "platform_admin" && adminViewOrganizationId) {
-        return { userId, email: userData.user.email ?? "", organizationId: adminViewOrganizationId };
+        return { userId, email: userData.user.email ?? "", organizationId: adminViewOrganizationId, viaAdminView: true };
     }
     const organizationId = cleanText((profile as UnknownRecord | null)?.current_organization_id);
     if (!organizationId) throw Object.assign(new Error("El usuario no tiene organización activa."), { status: 403 });
@@ -2715,7 +2785,7 @@ const requireOrganizationMember = async (supabase: SupabaseClient, req: Request)
         .from("organization_members").select("organization_id")
         .eq("user_id", userId).eq("organization_id", organizationId).maybeSingle();
     if (!membership) throw Object.assign(new Error("No perteneces a esta organización."), { status: 403 });
-    return { userId, email: userData.user.email ?? "", organizationId };
+    return { userId, email: userData.user.email ?? "", organizationId, viaAdminView: false };
 };
 
 const authenticatedClient = (req: Request): SupabaseClient => {
@@ -2964,8 +3034,10 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             ? await breakdownFor(period.period_start, period.period_end) : null,
     })));
     const collectionFeatures = (settings.get("billing_collection_features") ?? {}) as UnknownRecord;
+    const oneTimeCharges = await listMyOneTimeCharges(supabase, member.organizationId);
     return {
         ok: true,
+        oneTimeCharges,
         periods: periodsWithBreakdown.map((p) => ({
             ...p,
             payment: ((payments ?? []) as UnknownRecord[]).find(
@@ -2986,45 +3058,31 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             manualBank: true,
             payphoneSingle: collectionFeatures.payphone_single_charge_enabled === true,
             payphoneTokenized: collectionFeatures.payphone_tokenized_enabled === true,
+            payphoneBox: collectionFeatures.payphone_box_member_enabled === true,
         },
     };
 };
 
-// Abre (o reutiliza) el intent recurrente de un período para que el negocio pueda pagarlo.
-const startRecurringPayment = async (supabase: SupabaseClient, member: { organizationId: string }, body: UnknownRecord) => {
-    const billingPeriodId = cleanText(body.billingPeriodId);
-    if (!billingPeriodId) throw new Error("billingPeriodId es obligatorio.");
-    const { data: period } = await supabase
-        .from("organization_billing_periods").select("*")
-        .eq("id", billingPeriodId).eq("organization_id", member.organizationId).maybeSingle();
-    if (!period) throw new Error("Período no encontrado.");
-    const typedPeriod = period as UnknownRecord;
-    if (cleanText(typedPeriod.payment_status) !== "pending") throw new Error("Este período ya no requiere pago.");
+// Abre (o reutiliza) el intent de un período (mensualidad) o de un cobro único (segunda cuota del onboarding)
+// para que el negocio pueda pagarlo por transferencia.
+const startRecurringPayment = async (supabase: SupabaseClient, member: MemberContext, body: UnknownRecord) => {
+    const target = await loadMemberPaymentTarget(supabase, member, body);
+    if (target.kind === "one_time_charge") await requireBillingManager(supabase, member);
+    if (!target.payable) throw new Error(target.kind === "billing_period" ? "Este período ya no requiere pago." : "Este cobro ya no requiere pago.");
 
-    const existing = await openRecurringIntentFor(supabase, billingPeriodId);
+    const existing = await openIntentForTarget(supabase, target);
     if (existing) return { ok: true, paymentIntentId: cleanText(existing.id), status: cleanText(existing.status) };
 
-    const total = asNumber(typedPeriod.total_amount_usd);
-    const { subtotalUsd: subtotal, taxUsd: tax } = sharedSplitIvaFromTotal(total, await resolveIvaRate(supabase));
-    const { data: created, error } = await supabase.from("payment_intents").insert({
-        billing_period_id: billingPeriodId,
-        organization_id: member.organizationId,
+    const created = await insertTargetIntent(supabase, member, target, {
         provider: "manual_bank",
-        status: "awaiting_payment",
-        provider_reference: paymentReference(),
-        currency: "USD",
-        amount_subtotal_usd: subtotal,
-        tax_usd: tax,
-        total_amount_usd: total,
-        due_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-        metadata: { source: "recurring_manual" },
-    }).select("id, status").single();
-    if (error) throw new Error(error.message);
-    return { ok: true, paymentIntentId: cleanText((created as UnknownRecord).id), status: "awaiting_payment" };
+        dueAt: new Date(Date.now() + ONE_TIME_CHARGE_DUE_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+        metadata: { source: target.kind === "billing_period" ? "recurring_manual" : "one_time_manual" },
+    });
+    return { ok: true, paymentIntentId: created.id, status: "awaiting_payment" };
 };
 
 // Sube un comprobante al intent recurrente abierto (reusa el patrón de uploadPaymentProof).
-const uploadRecurringProof = async (supabase: SupabaseClient, member: { organizationId: string }, body: UnknownRecord) => {
+const uploadRecurringProof = async (supabase: SupabaseClient, member: MemberContext, body: UnknownRecord) => {
     const paymentIntentId = cleanText(body.paymentIntentId);
     if (!paymentIntentId) throw new Error("paymentIntentId es obligatorio.");
     const { data: payment } = await supabase
@@ -3032,7 +3090,12 @@ const uploadRecurringProof = async (supabase: SupabaseClient, member: { organiza
         .eq("id", paymentIntentId).eq("organization_id", member.organizationId).maybeSingle();
     if (!payment) throw new Error("Pago no encontrado.");
     const typed = payment as UnknownRecord;
-    if (!cleanText(typed.billing_period_id)) throw new Error("Este pago no es de un período recurrente.");
+    const proofChargeId = cleanText(typed.one_time_charge_id);
+    if (!cleanText(typed.billing_period_id) && !proofChargeId) throw new Error("Este pago no es de una mensualidad ni de la segunda cuota.");
+    if (proofChargeId) {
+        await requireBillingManager(supabase, member);
+        if (cleanText(typed.provider) !== "manual_bank") throw new Error("Este pago es con tarjeta; no admite comprobantes.");
+    }
     if (!["awaiting_payment", "proof_uploaded", "requires_information", "rejected"].includes(cleanText(typed.status))) {
         throw new Error("Este pago no admite comprobantes.");
     }
@@ -3061,7 +3124,9 @@ const uploadRecurringProof = async (supabase: SupabaseClient, member: { organiza
     }
 
     const safeName = fileName.replace(/[^\w.-]+/g, "_").slice(0, 120) || "comprobante";
-    const storagePath = `recurring/${cleanText(typed.billing_period_id)}/${paymentIntentId}/${crypto.randomUUID()}-${safeName}`;
+    const storagePath = proofChargeId
+        ? `one-time/${proofChargeId}/${paymentIntentId}/${crypto.randomUUID()}-${safeName}`
+        : `recurring/${cleanText(typed.billing_period_id)}/${paymentIntentId}/${crypto.randomUUID()}-${safeName}`;
     const { error: storageError } = await supabase.storage.from("payment-proofs").upload(storagePath, bytes, { contentType, upsert: false });
     if (storageError) throw new Error(storageError.message);
 
@@ -3093,7 +3158,7 @@ const uploadRecurringProof = async (supabase: SupabaseClient, member: { organiza
 const submitRecurringForReview = async (
     supabase: SupabaseClient,
     req: Request,
-    member: { organizationId: string; userId: string; email: string },
+    member: MemberContext,
     body: UnknownRecord,
 ) => {
     const paymentIntentId = cleanText(body.paymentIntentId);
@@ -3104,6 +3169,10 @@ const submitRecurringForReview = async (
     if (!payment) throw new Error("Pago no encontrado.");
     const typed = payment as UnknownRecord;
     if (cleanText(typed.status) !== "proof_uploaded") throw new Error("Sube al menos un comprobante antes de enviar a revisión.");
+    if (cleanText(typed.one_time_charge_id)) {
+        await requireBillingManager(supabase, member);
+        return await submitChargeForReview(supabase, req, member, typed);
+    }
 
     await supabase.from("payment_proofs").update({ status: "under_review" }).eq("payment_intent_id", paymentIntentId).eq("status", "uploaded");
     await supabase.from("payment_intents").update({ status: "pending_review" }).eq("id", paymentIntentId);
@@ -3165,6 +3234,55 @@ const submitRecurringForReview = async (
         eventCode: "proof_received",
         organizationName: billingContact.organizationName,
         amountUsd: period?.total_amount_usd ?? typed.total_amount_usd,
+        idempotencyKey: `billing/proof/${paymentIntentId}/received`,
+    });
+    return { ok: true, status: "pending_review" };
+};
+
+// Envío a revisión de un cobro único (segunda cuota): mismos pasos que una mensualidad, sin retenciones de mora
+// (el cobro queda «En revisión», y el recordatorio no lo toca).
+const submitChargeForReview = async (
+    supabase: SupabaseClient,
+    req: Request,
+    member: MemberContext,
+    typed: UnknownRecord,
+) => {
+    const paymentIntentId = cleanText(typed.id);
+    const chargeId = cleanText(typed.one_time_charge_id);
+    const charge = await fetchCharge(supabase, chargeId);
+    if (!charge || cleanText(charge.organization_id) !== member.organizationId) throw new Error("Cobro no encontrado.");
+    if (cleanText(charge.status) === "paid" || cleanText(charge.status) === "void") throw new Error("Este cobro ya no requiere pago.");
+
+    await supabase.from("payment_proofs").update({ status: "under_review" }).eq("payment_intent_id", paymentIntentId).eq("status", "uploaded");
+    await supabase.from("payment_intents").update({ status: "pending_review" }).eq("id", paymentIntentId);
+    await supabase.from(CHARGES_TABLE).update({ status: "in_review", dunning_paused_until: null } as never)
+        .eq("id", chargeId).eq("status", "pending");
+
+    const billingContact = await resolveBillingContact(supabase, member.organizationId);
+    await sendInternalPaymentAlert({
+        supabase,
+        req,
+        event: "proof_received",
+        origin: "one_time_charge",
+        businessName: billingContact.organizationName,
+        amountUsd: typed.total_amount_usd,
+        provider: cleanText(typed.provider) || "manual_bank",
+        providerReference: cleanText(typed.provider_reference),
+        paymentIntentId,
+        oneTimeChargeId: chargeId,
+        source: "submit_recurring_for_review",
+    });
+    await sendBillingBestEffort({
+        supabase,
+        organizationId: member.organizationId,
+        oneTimeChargeId: chargeId,
+        cycleDueAt: cleanText(charge.due_at),
+        to: billingContact.email || lowerText(member.email),
+        fallbackEmail: billingContact.ownerEmail || lowerText(member.email),
+        templateCode: "COB-09",
+        eventCode: "proof_received",
+        organizationName: billingContact.organizationName,
+        amountUsd: charge.total_usd,
         idempotencyKey: `billing/proof/${paymentIntentId}/received`,
     });
     return { ok: true, status: "pending_review" };
@@ -3608,6 +3726,11 @@ const invoiceViewModelFromDocRow = async (supabase: SupabaseClient, doc: Unknown
             const status = cleanText(p.payment_status);
             paymentStatus = (status === "paid" || status === "waived" ? status : "pending") as typeof paymentStatus;
         }
+    } else if (cleanText(doc.one_time_charge_id)) {
+        // Segunda cuota del onboarding: el documento solo existe una vez aprobado el pago.
+        period.planName = "Onboarding SimpliaLeads";
+        const charge = await fetchCharge(supabase, cleanText(doc.one_time_charge_id));
+        paymentStatus = cleanText(charge?.status) === "paid" ? "paid" : "pending";
     } else if (cleanText(doc.checkout_intent_id)) {
         const { data: checkoutRow } = await supabase
             .from("checkout_intents")
@@ -3673,7 +3796,7 @@ const invoiceViewModelFromDocRow = async (supabase: SupabaseClient, doc: Unknown
 const listMyInvoices = async (supabase: SupabaseClient, member: { organizationId: string }) => {
     const { data, error } = await supabase
         .from("tax_documents")
-        .select("id, invoice_number, document_number, sri_authorization_number, issue_date, due_date, concept, total_usd, status, pdf_storage_path, billing_period_id, organization_billing_periods(payment_status)")
+        .select("*, organization_billing_periods(payment_status)")
         .eq("organization_id", member.organizationId)
         .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
@@ -3692,7 +3815,7 @@ const listMyInvoices = async (supabase: SupabaseClient, member: { organizationId
                 concept: cleanText(row.concept),
                 totalUsd: asNumber(row.total_usd),
                 status: cleanText(row.status),
-                paymentStatus: cleanText(period?.payment_status) || null,
+                paymentStatus: cleanText(period?.payment_status) || (cleanText(row.one_time_charge_id) ? "paid" : null),
                 hasPdf: Boolean(cleanText(row.pdf_storage_path)),
             };
         }),
@@ -3844,6 +3967,821 @@ const generatePendingInvoices = async (supabase: SupabaseClient, body: UnknownRe
     return { ok: true, generated, emailed, skipped: errors.length, remaining: remaining ?? 0, errors };
 };
 
+// ============================================================================================
+// COBROS ÚNICOS: SEGUNDA CUOTA DEL ONBOARDING (cobrada desde /admin) Y TARJETA DE LOS MIEMBROS
+// (docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md)
+//
+// Un cobro único (`organization_one_time_charges`) es el tercer origen de un `payment_intents`: reutiliza el
+// comprobante, la revisión, la factura y el correo del cobro recurrente. El MONTO lo calcula siempre el servidor
+// (foto del checkout o el período), nunca llega del navegador.
+// ============================================================================================
+type MemberContext = { organizationId: string; userId: string; email: string; viaAdminView?: boolean };
+
+const CHARGES_TABLE = "organization_one_time_charges" as never;
+const OPEN_INTENT_STATUSES = ["created", "awaiting_payment", "proof_uploaded", "pending_review", "requires_information", "rejected"];
+const ONE_TIME_CHARGE_DUE_DAYS = 7;
+const CARD_INTENT_TTL_MS = 60 * 60 * 1000;
+
+const fetchCharge = async (supabase: SupabaseClient, chargeId: string, organizationId?: string): Promise<UnknownRecord | null> => {
+    let query = supabase.from(CHARGES_TABLE).select("*").eq("id", chargeId);
+    if (organizationId) query = query.eq("organization_id", organizationId);
+    const { data, error } = await query.maybeSingle();
+    if (error) throw new Error((error as { message: string }).message);
+    return (data as unknown as UnknownRecord | null) ?? null;
+};
+
+const listChargesFor = async (supabase: SupabaseClient, organizationId: string): Promise<UnknownRecord[]> => {
+    const { data, error } = await supabase
+        .from(CHARGES_TABLE).select("*")
+        .eq("organization_id", organizationId)
+        .order("issued_at", { ascending: false });
+    if (error) throw new Error((error as { message: string }).message);
+    return ((data ?? []) as unknown as UnknownRecord[]);
+};
+
+const chargeWithState = (charge: UnknownRecord) => ({ ...charge, displayState: oneTimeChargeDisplayState({ status: charge.status, due_at: charge.due_at }) });
+
+const openIntentForCharge = async (supabase: SupabaseClient, chargeId: string): Promise<UnknownRecord | null> => {
+    const { data } = await supabase
+        .from("payment_intents").select("*")
+        .eq("one_time_charge_id" as never, chargeId)
+        .in("status", OPEN_INTENT_STATUSES)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    return (data as UnknownRecord | null) ?? null;
+};
+
+const isUniqueViolation = (error: { code?: string; message?: string } | null) =>
+    Boolean(error && (error.code === "23505" || cleanText(error.message).includes("duplicate key")));
+
+// Solo el propietario o un administrador del negocio paga; en «Entrar como administrador» entra Simplia.
+const requireBillingManager = async (supabase: SupabaseClient, member: MemberContext) => {
+    if (member.viaAdminView) return;
+    const { data } = await supabase
+        .from("organization_members").select("role")
+        .eq("user_id", member.userId).eq("organization_id", member.organizationId).eq("status", "active")
+        .maybeSingle();
+    const role = cleanText((data as UnknownRecord | null)?.role);
+    if (role !== "company_owner" && role !== "company_admin") {
+        throw Object.assign(new Error("Solo el propietario o un administrador del negocio puede pagar."), { status: 403 });
+    }
+};
+
+// ---- /admin: segunda cuota del onboarding --------------------------------------------------
+
+const loadSourceCheckout = async (supabase: SupabaseClient, organizationId: string): Promise<UnknownRecord | null> => {
+    const { data: subscription } = await supabase
+        .from("organization_subscriptions").select("source_checkout_intent_id")
+        .eq("organization_id", organizationId).maybeSingle();
+    const sourceId = cleanText((subscription as UnknownRecord | null)?.source_checkout_intent_id);
+    const columns = "id,status,onboarding_fee_snapshot,onboarding_fee_option_code,business_name";
+    if (sourceId) {
+        const { data } = await supabase.from("checkout_intents").select(columns).eq("id", sourceId).maybeSingle();
+        if (data) return data as unknown as UnknownRecord;
+    }
+    const { data } = await supabase
+        .from("checkout_intents").select(columns)
+        .eq("organization_id", organizationId)
+        .in("status", ["approved", "converted"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    return (data as unknown as UnknownRecord | null) ?? null;
+};
+
+const buildSecondInstallmentOverview = async (supabase: SupabaseClient, organizationId: string) => {
+    const [{ data: organization }, checkout, ivaRate, charges, billingContact] = await Promise.all([
+        supabase.from("organizations").select("id,name").eq("id", organizationId).maybeSingle(),
+        loadSourceCheckout(supabase, organizationId),
+        resolveIvaRate(supabase),
+        listChargesFor(supabase, organizationId),
+        resolveBillingContact(supabase, organizationId),
+    ]);
+    if (!organization) throw new Error("El negocio no existe.");
+    const quote = resolveSecondInstallment({
+        checkoutStatus: checkout?.status,
+        onboardingFeeSnapshot: checkout?.onboarding_fee_snapshot ?? null,
+        ivaRate,
+    });
+    const chargeIds = charges.map((charge) => cleanText(charge.id));
+    const [{ data: intents }, { data: deliveries }] = chargeIds.length
+        ? await Promise.all([
+            supabase.from("payment_intents")
+                .select("*")
+                .in("one_time_charge_id" as never, chargeIds).order("created_at", { ascending: false }),
+            supabase.from("billing_notification_deliveries")
+                .select("*")
+                .in("one_time_charge_id" as never, chargeIds).order("scheduled_for", { ascending: false }),
+        ])
+        : [{ data: [] as UnknownRecord[] }, { data: [] as UnknownRecord[] }];
+    const history: UnknownRecord[] = charges.map((charge) => ({
+        ...chargeWithState(charge),
+        payments: ((intents ?? []) as unknown as UnknownRecord[]).filter((row) => cleanText(row.one_time_charge_id) === cleanText(charge.id)),
+        notifications: ((deliveries ?? []) as unknown as UnknownRecord[]).filter((row) => cleanText(row.one_time_charge_id) === cleanText(charge.id)),
+    }));
+    const liveCharge = history.find((charge) => cleanText(charge.status) !== "void") ?? null;
+    return {
+        organizationId,
+        organizationName: cleanText((organization as UnknownRecord).name),
+        applies: quote.applies,
+        reason: quote.applies ? null : quote.reason,
+        message: quote.applies ? null : secondInstallmentSkipMessage(quote.reason),
+        quote: quote.applies
+            ? { subtotalUsd: quote.subtotalUsd, taxUsd: quote.taxUsd, totalUsd: quote.totalUsd, plusIva: quote.plusIva, ivaRate: quote.ivaRate }
+            : null,
+        dueDays: ONE_TIME_CHARGE_DUE_DAYS,
+        recipientEmail: billingContact.email || null,
+        charge: liveCharge,
+        history,
+        canSend: quote.applies && !liveCharge,
+    };
+};
+
+const getOnboardingSecondInstallment = async (supabase: SupabaseClient, body: UnknownRecord) => {
+    const organizationId = cleanText(body.organizationId);
+    if (!organizationId) throw new Error("organizationId es obligatorio.");
+    return { ok: true, ...(await buildSecondInstallmentOverview(supabase, organizationId)) };
+};
+
+const sendOnboardingSecondInstallment = async (
+    supabase: SupabaseClient,
+    profile: { userId: string },
+    req: Request,
+    body: UnknownRecord,
+) => {
+    const organizationId = cleanText(body.organizationId);
+    const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+    if (!organizationId) throw new Error("organizationId es obligatorio.");
+    if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+    await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+        actionType: "send_onboarding_second_installment",
+        resourceType: "organization",
+        resourceId: organizationId,
+        payload: { organizationId },
+    });
+
+    const overview = await buildSecondInstallmentOverview(supabase, organizationId);
+    if (overview.charge) {
+        const status = cleanText(overview.charge.status);
+        if (status === "paid") throw new Error("La segunda cuota de este negocio ya está pagada.");
+        return { ok: true, alreadyIssued: true, created: false, charge: overview.charge, emailStatus: null };
+    }
+    if (!overview.applies || !overview.quote) throw new Error(overview.message || "Este negocio no tiene segunda cuota por cobrar.");
+    const sourceCheckout = await loadSourceCheckout(supabase, organizationId);
+
+    // El monto sale de la foto del checkout; el navegador nunca lo envía.
+    const { data: issued, error: issueError } = await supabase.rpc(
+        "issue_one_time_charge" as never,
+        {
+            p_organization_id: organizationId,
+            p_installment_number: SECOND_INSTALLMENT_NUMBER,
+            p_subtotal_usd: overview.quote.subtotalUsd,
+            p_tax_usd: overview.quote.taxUsd,
+            p_source_checkout_intent_id: cleanText(sourceCheckout?.id) || null,
+            p_created_by: profile.userId,
+            p_note: cleanText(body.note).slice(0, 500) || null,
+            p_kind: ONBOARDING_INSTALLMENT_KIND,
+        } as never,
+    );
+    if (issueError) throw new Error(issueError.message);
+    const result = (issued ?? {}) as UnknownRecord;
+    const charge = (result.charge ?? {}) as UnknownRecord;
+    const chargeId = cleanText(charge.id);
+    if (!chargeId) throw new Error("No se pudo emitir el cobro.");
+    if (result.created !== true) {
+        return { ok: true, alreadyIssued: true, created: false, charge: chargeWithState(charge), emailStatus: null };
+    }
+
+    // El correo es del cobro, no al revés: si falla, el cobro queda emitido y el aviso se reintenta.
+    let emailStatus = "no_recipient";
+    const billingContact = await resolveBillingContact(supabase, organizationId);
+    if (billingContact.email) {
+        try {
+            const rendered = renderOneTimeChargeEmail({
+                organizationName: billingContact.organizationName,
+                totalUsd: charge.total_usd,
+                dueAt: charge.due_at,
+                appBaseUrl: resolveAppBaseUrl(),
+            });
+            const delivery = await sendAuditedBillingEmail({
+                supabase,
+                organizationId,
+                oneTimeChargeId: chargeId,
+                cycleDueAt: cleanText(charge.due_at),
+                eventCode: "onetime_issued",
+                templateCode: "COB-15",
+                recipientEmail: billingContact.email,
+                fallbackEmail: billingContact.ownerEmail,
+                subject: rendered.subject,
+                html: rendered.html,
+                idempotencyKey: `billing/${organizationId}/onetime/${chargeId}/issued`,
+                payload: { kind: "one_time_charge", one_time_charge_id: chargeId },
+            });
+            emailStatus = cleanText((delivery as UnknownRecord | null)?.status) || "queued";
+        } catch (emailError) {
+            emailStatus = "failed";
+            console.error("payments-onboarding-api COB-15 warning:", errorMessage(emailError));
+        }
+    }
+
+    await logAuditEvent(supabase, {
+        actorUserId: profile.userId,
+        action: "onboarding_installment.issued",
+        resourceType: "one_time_charge",
+        resourceId: chargeId,
+        organizationId,
+        newValue: { installmentNumber: SECOND_INSTALLMENT_NUMBER, totalUsd: charge.total_usd, dueAt: charge.due_at, emailStatus },
+        riskLevel: "N2",
+        ip: resolveClientIp(req),
+    });
+    await logOrgActionEvent(supabase, {
+        organizationId,
+        actorUserId: profile.userId,
+        source: "payments-onboarding-api",
+        action: "issue_onboarding_second_installment",
+        resourceType: "one_time_charge",
+        resourceId: chargeId,
+        newValue: { installmentNumber: SECOND_INSTALLMENT_NUMBER, totalUsd: charge.total_usd, dueAt: charge.due_at },
+        ip: resolveClientIp(req),
+    });
+    return { ok: true, alreadyIssued: false, created: true, charge: chargeWithState(charge), emailStatus, recipientEmail: billingContact.email || null };
+};
+
+const voidOneTimeCharge = async (
+    supabase: SupabaseClient,
+    profile: { userId: string },
+    req: Request,
+    body: UnknownRecord,
+) => {
+    const chargeId = cleanText(body.chargeId);
+    const reason = cleanText(body.reason);
+    const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+    if (!chargeId) throw new Error("chargeId es obligatorio.");
+    if (reason.length < 4) throw new Error("Indica el motivo de la anulación (mínimo 4 caracteres).");
+    if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+    await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+        actionType: "void_one_time_charge",
+        resourceType: "one_time_charge",
+        resourceId: chargeId,
+        payload: { reason },
+    });
+    const { data, error } = await supabase.rpc(
+        "void_one_time_charge" as never,
+        { p_charge_id: chargeId, p_reason: reason, p_voided_by: profile.userId } as never,
+    );
+    if (error) throw new Error(error.message);
+    const result = (data ?? {}) as UnknownRecord;
+    const organizationId = cleanText(result.organizationId);
+
+    // Un negocio bloqueado por esta cuota se reactiva al momento (igual que al aprobar un pago).
+    const { error: reconcileError } = await supabase.rpc("suspend_overdue_subscriptions");
+    if (reconcileError) console.error("payments-onboarding-api void reconcile warning:", reconcileError.message);
+
+    if (result.alreadyVoided !== true) {
+        await logAuditEvent(supabase, {
+            actorUserId: profile.userId,
+            action: "onboarding_installment.voided",
+            resourceType: "one_time_charge",
+            resourceId: chargeId,
+            organizationId: organizationId || null,
+            newValue: { canceledIntents: result.canceledIntents ?? 0 },
+            reason,
+            riskLevel: "N2",
+            ip: resolveClientIp(req),
+        });
+        await logOrgActionEvent(supabase, {
+            organizationId: organizationId || null,
+            actorUserId: profile.userId,
+            source: "payments-onboarding-api",
+            action: "void_one_time_charge",
+            resourceType: "one_time_charge",
+            resourceId: chargeId,
+            newValue: { reason },
+            ip: resolveClientIp(req),
+        });
+    }
+    return { ok: true, chargeId, alreadyVoided: result.alreadyVoided === true, canceledIntents: result.canceledIntents ?? 0 };
+};
+
+// ---- Aprobación y revisión de un cobro único -----------------------------------------------
+
+const approveOneTimeChargePayment = async (
+    supabase: SupabaseClient,
+    typedPayment: UnknownRecord,
+    charge: UnknownRecord,
+    opts: { reviewerUserId?: string | null; internalComment?: string; req?: Request; source?: string },
+) => {
+    const paymentIntentId = cleanText(typedPayment.id);
+    const { data: approval, error: approvalError } = await supabase.rpc(
+        "approve_one_time_charge_payment" as never,
+        {
+            p_payment_intent_id: paymentIntentId,
+            p_reviewer_user_id: opts.reviewerUserId ?? null,
+            p_internal_comment: opts.internalComment || null,
+            p_source: opts.source || (cleanText(typedPayment.provider) === "payphone" ? "payphone_member_card" : "one_time_manual"),
+        } as never,
+    );
+    if (approvalError) throw new Error(approvalError.message);
+    const result = (approval ?? {}) as UnknownRecord;
+    const organizationId = cleanText(result.organizationId) || cleanText(charge.organization_id);
+    const chargeId = cleanText(charge.id);
+    const wasDunningSuspended = result.wasDunningSuspended === true;
+
+    const { error: reconcileError } = await supabase.rpc("suspend_overdue_subscriptions");
+    if (reconcileError) throw new Error(reconcileError.message);
+
+    const billingContact = await resolveBillingContact(supabase, organizationId);
+    const amount = result.totalAmountUsd ?? typedPayment.total_amount_usd ?? charge.total_usd;
+    await sendBillingBestEffort({
+        supabase,
+        organizationId,
+        oneTimeChargeId: chargeId,
+        cycleDueAt: cleanText(charge.due_at),
+        to: billingContact.email,
+        fallbackEmail: billingContact.ownerEmail,
+        templateCode: wasDunningSuspended ? "COB-13" : "COB-12",
+        eventCode: wasDunningSuspended ? "payment_reactivated" : "payment_confirmed",
+        organizationName: billingContact.organizationName,
+        amountUsd: amount,
+        oneTimeCharge: true,
+        idempotencyKey: `billing/payment/${paymentIntentId}/approved`,
+    });
+    if (result.alreadyApproved !== true) {
+        await sendInternalPaymentAlert({
+            supabase,
+            req: opts.req,
+            event: "payment_confirmed",
+            origin: "one_time_charge",
+            businessName: billingContact.organizationName,
+            amountUsd: amount,
+            provider: cleanText(typedPayment.provider),
+            providerReference: cleanText(typedPayment.provider_reference),
+            externalTransactionId: cleanText(typedPayment.external_transaction_id),
+            paymentIntentId,
+            oneTimeChargeId: chargeId,
+            source: opts.source || "one_time_charge",
+        });
+    }
+    return { ok: true, paymentIntentId, status: "approved" };
+};
+
+// Rechazar o pedir información sobre un cobro único: el cobro vuelve a «pendiente» con una pausa de la mora
+// (24 h al rechazar, 48 h al pedir información), igual que la ventana de corrección de una mensualidad.
+const rejectOneTimeChargePayment = async (
+    supabase: SupabaseClient,
+    reviewerUserId: string,
+    typedPayment: UnknownRecord,
+    charge: UnknownRecord,
+    status: "rejected" | "requires_information",
+    comments: { visibleComment: string; internalComment: string },
+) => {
+    const paymentIntentId = cleanText(typedPayment.id);
+    const chargeId = cleanText(charge.id);
+    const organizationId = cleanText(charge.organization_id);
+    await Promise.all([
+        supabase.from("payment_intents").update({ status, rejected_at: new Date().toISOString() }).eq("id", paymentIntentId),
+        supabase.from("payment_reviews").insert({
+            payment_intent_id: paymentIntentId,
+            checkout_intent_id: null,
+            reviewed_by: reviewerUserId,
+            review_status: status,
+            internal_comment: comments.internalComment || null,
+            visible_comment: comments.visibleComment || null,
+        }),
+    ]);
+    await supabase.from("payment_proofs").update({ status: "rejected" }).eq("payment_intent_id", paymentIntentId);
+    const pauseHours = status === "requires_information" ? 48 : 24;
+    await supabase.from(CHARGES_TABLE).update({
+        status: "pending",
+        dunning_paused_until: new Date(Date.now() + pauseHours * 60 * 60 * 1000).toISOString(),
+    } as never).eq("id", chargeId).eq("status", "in_review");
+
+    const billingContact = await resolveBillingContact(supabase, organizationId);
+    await sendBillingBestEffort({
+        supabase,
+        organizationId,
+        oneTimeChargeId: chargeId,
+        cycleDueAt: cleanText(charge.due_at),
+        to: billingContact.email,
+        fallbackEmail: billingContact.ownerEmail,
+        templateCode: status === "requires_information" ? "COB-10" : "COB-11",
+        eventCode: status === "requires_information" ? "proof_requires_information" : "proof_rejected",
+        organizationName: billingContact.organizationName,
+        amountUsd: charge.total_usd,
+        visibleComment: comments.visibleComment,
+        idempotencyKey: `billing/payment/${paymentIntentId}/${status}`,
+    });
+    return { ok: true, registrationUrl: "", statusUrl: "", paymentIntentId, status };
+};
+
+// ---- El negocio: elegir qué paga (mensualidad o cuota) --------------------------------------
+
+type MemberPaymentTargetRow = {
+    kind: "billing_period" | "one_time_charge";
+    id: string;
+    row: UnknownRecord;
+    subtotalUsd: number;
+    taxUsd: number;
+    totalUsd: number;
+    payable: boolean;
+    paid: boolean;
+    label: string;
+};
+
+const loadMemberPaymentTarget = async (
+    supabase: SupabaseClient,
+    member: MemberContext,
+    body: UnknownRecord,
+): Promise<MemberPaymentTargetRow> => {
+    const target = resolveMemberPaymentTarget(body);
+    if (target.kind === "billing_period") {
+        const { data: period } = await supabase
+            .from("organization_billing_periods").select("*")
+            .eq("id", target.id).eq("organization_id", member.organizationId).maybeSingle();
+        if (!period) throw new Error("Período no encontrado.");
+        const row = period as UnknownRecord;
+        const total = asNumber(row.total_amount_usd);
+        const { subtotalUsd, taxUsd } = sharedSplitIvaFromTotal(total, await resolveIvaRate(supabase));
+        return {
+            kind: "billing_period",
+            id: target.id,
+            row,
+            subtotalUsd,
+            taxUsd,
+            totalUsd: total,
+            payable: cleanText(row.payment_status) === "pending",
+            paid: cleanText(row.payment_status) === "paid",
+            label: `mensualidad ${cleanText(row.plan_code)}`,
+        };
+    }
+    const charge = await fetchCharge(supabase, target.id, member.organizationId);
+    if (!charge) throw new Error("Cobro no encontrado.");
+    const status = cleanText(charge.status);
+    return {
+        kind: "one_time_charge",
+        id: target.id,
+        row: charge,
+        subtotalUsd: asNumber(charge.subtotal_usd),
+        taxUsd: asNumber(charge.tax_usd),
+        totalUsd: asNumber(charge.total_usd),
+        payable: status === "pending",
+        paid: status === "paid",
+        label: "segunda cuota del onboarding",
+    };
+};
+
+const openIntentForTarget = async (supabase: SupabaseClient, target: MemberPaymentTargetRow) =>
+    target.kind === "billing_period"
+        ? await openRecurringIntentFor(supabase, target.id)
+        : await openIntentForCharge(supabase, target.id);
+
+const insertTargetIntent = async (
+    supabase: SupabaseClient,
+    member: MemberContext,
+    target: MemberPaymentTargetRow,
+    params: { provider: "manual_bank" | "payphone"; dueAt: string; metadata: UnknownRecord },
+) => {
+    const reference = paymentReference();
+    const origin = target.kind === "billing_period" ? { billing_period_id: target.id } : { one_time_charge_id: target.id };
+    const { data, error } = await supabase.from("payment_intents").insert({
+        ...origin,
+        organization_id: member.organizationId,
+        provider: params.provider,
+        status: "awaiting_payment",
+        provider_reference: reference,
+        currency: "USD",
+        amount_subtotal_usd: target.subtotalUsd,
+        tax_usd: target.taxUsd,
+        total_amount_usd: target.totalUsd,
+        due_at: params.dueAt,
+        metadata: toJson(params.metadata),
+    } as never).select("id, status").single();
+    if (error) {
+        if (isUniqueViolation(error)) throw new Error("Ya hay un pago abierto para este cobro. Actualiza la página e inténtalo de nuevo.");
+        throw new Error(error.message);
+    }
+    return { id: cleanText((data as UnknownRecord).id), reference };
+};
+
+// ---- El negocio: pagar con tarjeta (Cajita de PayPhone) con sesión -------------------------
+
+const cardAlert = async (params: {
+    supabase: SupabaseClient;
+    kind: "verifying" | "amount_mismatch" | "double_payment";
+    businessName: string;
+    label: string;
+    amountUsd: unknown;
+    paymentIntentId: string;
+    providerReference: string;
+    transactionId: string;
+    expectedUsd: unknown;
+    confirmedUsd?: unknown;
+}) => {
+    const recipients = await resolveAdminNotificationEmails(params.supabase);
+    if (!recipients.length) return;
+    const appBaseUrl = publicOrigin();
+    const copy = {
+        verifying: {
+            subject: "Pago con tarjeta en verificación",
+            title: "Verifica este pago en tu panel de PayPhone",
+            lead: "El negocio pagó con tarjeta, pero el servidor no pudo confirmarlo con PayPhone. El pago NO está aprobado.",
+        },
+        amount_mismatch: {
+            subject: "Pago con tarjeta con monto distinto",
+            title: "El monto que cobró PayPhone no coincide",
+            lead: "PayPhone confirmó un pago por un monto distinto al calculado. No se aprobó automáticamente.",
+        },
+        double_payment: {
+            subject: "Posible pago doble",
+            title: "Posible pago doble: devuelve la tarjeta",
+            lead: "El negocio pagó con tarjeta algo que ya estaba pagado. No se aprobó una segunda vez.",
+        },
+    }[params.kind];
+    await sendBestEffortEmail({
+        templateId: "PAY-RECURRING-INTERNAL-REVIEW",
+        to: recipients,
+        subject: `[SimpliaLeads][Pago con tarjeta][${copy.subject}] ${cleanText(params.businessName)} · $${asNumber(params.amountUsd).toFixed(2)}`,
+        audience: "internal",
+        senderRole: "billing",
+        brandMode: "internal",
+        eyebrow: "PAGOS · TARJETA",
+        title: copy.title,
+        paragraphsHtml: [
+            `<strong>${cleanText(params.businessName) || "Negocio sin nombre"}</strong>: ${copy.lead}`,
+            `Pago de: <strong>${cleanText(params.label)}</strong>. Monto esperado: <strong>$${asNumber(params.expectedUsd).toFixed(2)}</strong>${params.confirmedUsd === undefined ? "" : `; PayPhone confirmó <strong>$${asNumber(params.confirmedUsd).toFixed(2)}</strong>`}.`,
+            `Transacción de PayPhone: <strong>${cleanText(params.transactionId) || "sin número"}</strong>. Referencia interna: <strong>${cleanText(params.providerReference)}</strong>. Payment intent: <strong>${cleanText(params.paymentIntentId)}</strong>.`,
+        ],
+        ...(appBaseUrl ? { cta: { label: "Revisar en /admin", url: `${appBaseUrl}/admin` } } : {}),
+    });
+};
+
+const prepareMemberPayphoneCajita = async (
+    supabase: SupabaseClient,
+    req: Request,
+    member: MemberContext,
+    body: UnknownRecord,
+) => {
+    await requireCollectionFeature(supabase, "payphone_box_member_enabled");
+    await requireBillingManager(supabase, member);
+    const { token: payphoneToken, storeId } = payphoneEnv();
+    const target = await loadMemberPaymentTarget(supabase, member, body);
+    if (!target.payable) throw new Error(target.paid ? "Este cobro ya está pagado." : "Este cobro ya no requiere pago.");
+
+    const open = await openIntentForTarget(supabase, target);
+    if (open && ["proof_uploaded", "pending_review"].includes(cleanText(open.status))) {
+        throw new Error("Ya hay un pago en revisión para este cobro. Espera a que lo revisemos.");
+    }
+    // Una ventana de pago nueva reemplaza a las anteriores sin pagar; si una de ellas se pagó igual, el retorno
+    // la rescata (decideMemberCardConfirmation).
+    const originFilter = target.kind === "billing_period" ? "billing_period_id" : "one_time_charge_id";
+    await supabase.from("payment_intents")
+        .update({ status: "canceled" })
+        .eq(originFilter as never, target.id)
+        .in("status", ["created", "awaiting_payment", "requires_information", "rejected"]);
+
+    const intent = await insertTargetIntent(supabase, member, target, {
+        provider: "payphone",
+        dueAt: new Date(Date.now() + CARD_INTENT_TTL_MS).toISOString(),
+        metadata: { source: "payphone_member_cajita", target_kind: target.kind },
+    });
+    const billingContact = await resolveBillingContact(supabase, member.organizationId);
+    const appBaseUrl = publicOrigin(req);
+    return {
+        ok: true,
+        paymentIntentId: intent.id,
+        cajita: {
+            token: payphoneToken,
+            clientTransactionId: intent.reference,
+            ...payphoneAmounts(target.taxUsd, target.totalUsd, 0),
+            storeId,
+            currency: "USD",
+            reference: `SimpliaLeads ${target.label}`.slice(0, 100),
+            // Sin parámetros: PayPhone agrega los suyos (id, clientTransactionId) al volver.
+            responseUrl: appBaseUrl ? `${appBaseUrl}/ajustes/facturacion` : "",
+            email: billingContact.email || member.email,
+        },
+    };
+};
+
+// Un pago con tarjeta sin confirmar por el servidor frena la mora mientras Simplia lo verifica, igual que un
+// comprobante en revisión: el cobro pasa a «en revisión» y a la mensualidad se le pone una pausa de cobranza.
+const holdTargetForReview = async (
+    supabase: SupabaseClient,
+    member: MemberContext,
+    params: { period: UnknownRecord | null; charge: UnknownRecord | null; paymentIntentId: string },
+) => {
+    if (params.charge) {
+        await supabase.from(CHARGES_TABLE).update({ status: "in_review", dunning_paused_until: null } as never)
+            .eq("id", cleanText(params.charge.id)).eq("status", "pending");
+        return;
+    }
+    if (!params.period) return;
+    const periodId = cleanText(params.period.id);
+    const { data: existingHold } = await supabase
+        .from("billing_dunning_holds").select("id")
+        .eq("billing_period_id", periodId).eq("hold_type", "proof_pending").eq("status", "active")
+        .maybeSingle();
+    if (!existingHold) {
+        await supabase.from("billing_dunning_holds").insert({
+            organization_id: member.organizationId,
+            billing_period_id: periodId,
+            hold_type: "proof_pending",
+            reason: "Pago con tarjeta pendiente de verificación.",
+            created_by: member.userId,
+            metadata: { payment_intent_id: params.paymentIntentId, source: "member_card" },
+        });
+    }
+};
+
+const confirmMemberPayphoneCajita = async (
+    supabase: SupabaseClient,
+    req: Request,
+    member: MemberContext,
+    body: UnknownRecord,
+) => {
+    await requireCollectionFeature(supabase, "payphone_box_member_enabled");
+    await requireBillingManager(supabase, member);
+    const transactionId = cleanText(body.id ?? body.transactionId);
+    const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);
+    if (!transactionId || !clientTxId) throw new Error("Faltan datos de la transacción (id/clientTransactionId).");
+
+    const { data: payment, error } = await supabase
+        .from("payment_intents").select("*")
+        .eq("provider", "payphone").eq("provider_reference", clientTxId)
+        .eq("organization_id", member.organizationId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!payment) throw new Error("No existe un pago con tarjeta con esa referencia.");
+    const typed = payment as UnknownRecord;
+    const paymentIntentId = cleanText(typed.id);
+    const periodId = cleanText(typed.billing_period_id);
+    const chargeId = cleanText(typed.one_time_charge_id);
+    if (!periodId && !chargeId) throw new Error("Este pago con tarjeta no corresponde a una mensualidad ni a una cuota.");
+
+    let period: UnknownRecord | null = null;
+    let charge: UnknownRecord | null = null;
+    if (periodId) {
+        const { data } = await supabase.from("organization_billing_periods").select("*").eq("id", periodId).maybeSingle();
+        period = (data as UnknownRecord | null) ?? null;
+    } else {
+        charge = await fetchCharge(supabase, chargeId, member.organizationId);
+    }
+    if (!period && !charge) throw new Error("No se encontró el cobro de este pago.");
+    const targetPaid = period ? cleanText(period.payment_status) === "paid" : cleanText(charge?.status) === "paid";
+    const targetLabel = period ? `mensualidad ${cleanText(period.plan_code)}` : "segunda cuota del onboarding";
+    const businessName = (await resolveBillingContact(supabase, member.organizationId)).organizationName;
+
+    const metadata = (typed.metadata as UnknownRecord | undefined) ?? {};
+    const expectedCents = toCents(typed.total_amount_usd);
+    let serverConfirm: UnknownRecord | null = null;
+    let server: ServerCardCheck = { reachable: false };
+    try {
+        serverConfirm = await payphoneCajitaConfirm(transactionId, clientTxId);
+        const approved = asNumber(serverConfirm.statusCode) === 3 || lowerText(serverConfirm.transactionStatus) === "approved";
+        server = { reachable: true, approved, amountCents: asNumber(serverConfirm.amount) };
+    } catch (verifyError) {
+        serverConfirm = { serverConfirmError: errorMessage(verifyError) };
+    }
+    const decision = decideMemberCardConfirmation({
+        intentStatus: cleanText(typed.status) as CardIntentStatus,
+        expectedCents,
+        server,
+        client: clientCardReportFrom({ statusCode: body.statusCode, transactionStatus: body.transactionStatus }),
+        knownAmountMismatch: metadata.amount_mismatch === true,
+        targetAlreadyPaid: targetPaid,
+        knownDoublePayment: metadata.possible_double_payment === true,
+    });
+
+    const targetRef = { billingPeriodId: periodId || undefined, chargeId: chargeId || undefined };
+    const evidence = {
+        payphone_confirm_client: { statusCode: body.statusCode, transactionStatus: body.transactionStatus, authorizationCode: body.authorizationCode },
+        payphone_confirm_server: serverConfirm,
+        transaction_id: transactionId,
+        confirmed_at: new Date().toISOString(),
+    };
+    const writeIntent = async (patch: UnknownRecord) =>
+        await supabase.from("payment_intents").update({
+            external_transaction_id: transactionId,
+            ...patch,
+        } as never).eq("id", paymentIntentId);
+    const alertBase = {
+        supabase,
+        businessName,
+        label: targetLabel,
+        amountUsd: typed.total_amount_usd,
+        paymentIntentId,
+        providerReference: clientTxId,
+        transactionId,
+        expectedUsd: typed.total_amount_usd,
+    };
+
+    switch (decision.outcome) {
+        case "already_approved":
+            return { ok: true, paymentStatus: "approved", ...targetRef };
+        case "approve": {
+            const mergedMetadata = toJson({ ...metadata, ...evidence, verified_by: "server" });
+            const { error: writeError } = await writeIntent({ metadata: mergedMetadata });
+            if (writeError) throw new Error(writeError.message);
+            const approvedIntent = { ...typed, external_transaction_id: transactionId, metadata: mergedMetadata };
+            if (period) {
+                await approveRecurringPayment(supabase, approvedIntent, period, {
+                    reviewerUserId: null,
+                    internalComment: `Pago con tarjeta verificado por el servidor. Tx ${transactionId}.`,
+                    req,
+                });
+            } else if (charge) {
+                await approveOneTimeChargePayment(supabase, approvedIntent, charge, {
+                    reviewerUserId: null,
+                    internalComment: `Pago con tarjeta verificado por el servidor. Tx ${transactionId}.`,
+                    req,
+                    source: "payphone_member_card",
+                });
+            }
+            return { ok: true, paymentStatus: "approved", ...targetRef };
+        }
+        case "amount_mismatch": {
+            const confirmedUsd = server.reachable ? server.amountCents / 100 : undefined;
+            await writeIntent({
+                status: "pending_review",
+                metadata: toJson({ ...metadata, ...evidence, verified_by: "none", amount_mismatch: true, confirmed_amount_cents: server.reachable ? server.amountCents : null }),
+            });
+            await holdTargetForReview(supabase, member, { period, charge, paymentIntentId });
+            if (decision.notify) await cardAlert({ ...alertBase, kind: "amount_mismatch", confirmedUsd });
+            return { ok: true, paymentStatus: "verifying", ...targetRef };
+        }
+        case "verifying": {
+            const patch = {
+                status: "pending_review",
+                rejected_at: null,
+                metadata: toJson({ ...metadata, ...evidence, verified_by: "browser", ...(decision.revive ? { revived_from: cleanText(typed.status) } : {}) }),
+            };
+            let recorded = true;
+            const { error: writeError } = await writeIntent(patch);
+            if (writeError) {
+                if (!isUniqueViolation(writeError)) throw new Error(writeError.message);
+                // Hay otro intento abierto sobre el mismo cobro: el pago queda anotado en este, que sigue cerrado.
+                recorded = false;
+                await writeIntent({ metadata: toJson({ ...metadata, ...evidence, verified_by: "browser", unverified_card_payment: true }) });
+            }
+            if (recorded) await holdTargetForReview(supabase, member, { period, charge, paymentIntentId });
+            if (decision.notify) await cardAlert({ ...alertBase, kind: "verifying" });
+            return { ok: true, paymentStatus: "verifying", ...targetRef };
+        }
+        case "possible_double_payment": {
+            await writeIntent({
+                ...(["created", "awaiting_payment"].includes(cleanText(typed.status)) ? { status: "canceled" } : {}),
+                metadata: toJson({ ...metadata, ...evidence, possible_double_payment: true }),
+            });
+            if (decision.notify) await cardAlert({ ...alertBase, kind: "double_payment", confirmedUsd: server.reachable ? server.amountCents / 100 : undefined });
+            return { ok: true, paymentStatus: "already_paid", ...targetRef };
+        }
+        case "canceled": {
+            await writeIntent({
+                status: "canceled",
+                rejected_at: new Date().toISOString(),
+                metadata: toJson({ ...metadata, ...evidence, verified_by: server.reachable ? "server" : "browser" }),
+            });
+            return { ok: true, paymentStatus: "canceled", ...targetRef };
+        }
+        case "closed":
+            return { ok: true, paymentStatus: "canceled", ...targetRef };
+        case "undetermined":
+            return { ok: true, paymentStatus: "undetermined", ...targetRef };
+    }
+};
+
+// ---- El negocio: lista de cobros únicos -----------------------------------------------------
+
+const listMyOneTimeCharges = async (supabase: SupabaseClient, organizationId: string) => {
+    const charges = (await listChargesFor(supabase, organizationId)).filter((charge) => cleanText(charge.status) !== "void");
+    const ids = charges.map((charge) => cleanText(charge.id));
+    if (!ids.length) return [];
+    const { data: intents } = await supabase
+        .from("payment_intents")
+        .select("*")
+        .in("one_time_charge_id" as never, ids)
+        .order("created_at", { ascending: false });
+    return charges.map((charge) => {
+        const payments = ((intents ?? []) as unknown as UnknownRecord[]).filter((row) => cleanText(row.one_time_charge_id) === cleanText(charge.id));
+        const open = payments.find((row) => OPEN_INTENT_STATUSES.includes(cleanText(row.status))) ?? null;
+        return {
+            ...chargeWithState(charge),
+            concept: SECOND_INSTALLMENT_CONCEPT,
+            payment: open
+                ? {
+                    id: cleanText(open.id),
+                    status: cleanText(open.status),
+                    provider: cleanText(open.provider),
+                    created_at: open.created_at,
+                    updated_at: open.updated_at,
+                    cardVerifying: cleanText(open.provider) === "payphone" && cleanText(open.status) === "pending_review",
+                }
+                : null,
+        };
+    });
+};
+
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return jsonResponse({ ok: false, error: "Método no permitido." }, { status: 405 });
@@ -3976,6 +4914,9 @@ serve(async (req) => {
             if (action === "admin_get_invoice_pdf") return jsonResponse(await adminGetInvoicePdf(supabase, body));
             if (action === "admin_pause_billing_dunning") return jsonResponse(await adminPauseBillingDunning(supabase, profile.userId, body));
             if (action === "admin_resume_billing_dunning") return jsonResponse(await adminResumeBillingDunning(supabase, profile.userId, body));
+            if (action === "admin_get_onboarding_second_installment") return jsonResponse(await getOnboardingSecondInstallment(supabase, body));
+            if (action === "admin_send_onboarding_second_installment") return jsonResponse(await sendOnboardingSecondInstallment(supabase, profile, req, body));
+            if (action === "admin_void_one_time_charge") return jsonResponse(await voidOneTimeCharge(supabase, profile, req, body));
             if (action === "admin_list_collection_cases") return jsonResponse(await adminListCollectionCases(supabase));
             if (action === "admin_update_collection_case") return jsonResponse(await adminUpdateCollectionCase(supabase, profile.userId, body));
             if (action === "reconcile_payphone_payment") {
@@ -4033,6 +4974,18 @@ serve(async (req) => {
                 return await auditedAction(memberAuditCtx(), async () => ({
                     resourceType: "payphone_payment",
                     response: jsonResponse(await confirmRecurringPayphonePayment(supabase, req, member, body)),
+                }));
+            }
+            if (action === "prepare_member_payphone_cajita") {
+                return await auditedAction(memberAuditCtx(), async () => ({
+                    resourceType: "payphone_payment",
+                    response: jsonResponse(await prepareMemberPayphoneCajita(supabase, req, member, body)),
+                }));
+            }
+            if (action === "confirm_member_payphone_cajita") {
+                return await auditedAction(memberAuditCtx(), async () => ({
+                    resourceType: "payphone_payment",
+                    response: jsonResponse(await confirmMemberPayphoneCajita(supabase, req, member, body)),
                 }));
             }
             if (action === "list_my_invoices") return jsonResponse(await listMyInvoices(supabase, member));
