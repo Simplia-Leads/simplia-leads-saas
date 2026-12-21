@@ -2,9 +2,9 @@
 // El subpaso guarda «Pedir los datos en varios mensajes» y «Ofrecer contacto con un asesor sin agendar» con
 // save_conversation_options. Riesgos que esta prueba cierra: que el guardado del árbol pise esas columnas, que
 // el onboarding y Ajustes validen distinto, que guardar mueva el paso del onboarding y que el subpaso no sea el
-// último en los dos caminos (con y sin preguntas filtro).
+// último de las preguntas filtro.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import createJiti from "jiti";
 
@@ -43,21 +43,18 @@ test("guardar el árbol nunca pisa las opciones de conversación", () => {
     assert.doesNotMatch(save, /split_lead_request|offer_contact_/);
 });
 
-test("el cliente llama a la acción y el subpaso es el último en los dos caminos", () => {
+test("el cliente llama a la acción y «Cómo conversa» es el último subpaso", () => {
     const client = read("src/features/onboarding-bre/infrastructure/OnboardingBreApiClient.ts");
     assert.match(client, /action: "save_conversation_options"/);
     const qualifying = read("src/features/onboarding-bre/ui/steps/QualifyingStep.tsx");
     assert.match(qualifying, /const SUB_STEPS = \[[^\]]*"configurar", "como_conversa"\] as const;/);
     assert.match(qualifying, /goSub\("como_conversa"\);/);
-    const leadFields = read("src/features/onboarding-bre/ui/steps/LeadFieldsStep.tsx");
-    assert.match(leadFields, /const SUB_STEPS = \[\.\.\.STANDARD_FIELD_KEYS, "propios", "como_conversa"\] as const;/);
-    assert.match(leadFields, /sub\.go\("como_conversa"\);/);
-    // Sin los datos guardados, «Cómo conversa» no se abre: su «Ahora no» avanza al siguiente paso.
-    assert.match(leadFields, /disabled: !canConverse/);
+    // Las preguntas son obligatorias: ya no existe el paso de datos sin preguntas ni su «Cómo conversa».
+    assert.equal(existsSync(new URL("../../src/features/onboarding-bre/ui/steps/LeadFieldsStep.tsx", import.meta.url)), false);
 });
 
 test("sin fila de configuración, todo arranca apagado y con el momento recomendado", () => {
-    const { conversationOptionsFromTree } = jiti("../../src/features/onboarding-bre/model/conversationOptions.ts");
+    const { conversationOptionsFromTree } = jiti("../../src/domain/bre/conversationOptions.ts");
     assert.deepEqual(conversationOptionsFromTree(null), {
         splitLeadRequest: false, contactOffer: { enabled: false, text: "", moment: "booking" },
     });

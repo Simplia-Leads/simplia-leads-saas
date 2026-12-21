@@ -31,6 +31,7 @@ import {
     validateQualifyingTree,
     validateQualifyingTreeForSave,
     foldProductName,
+    QUALIFYING_REQUIRED_MESSAGE,
     type QualifyingCaptureVariable,
     type QualifyingOption,
     type QualifyingQuestion,
@@ -5925,7 +5926,8 @@ serve(async (req) => {
                     options: Array.isArray(question?.options)
                         ? question.options.map((option: any): QualifyingOption => ({
                             optionKey: String(option?.optionKey || "").trim(),
-                            label: String(option?.label || "").trim(),
+                            // Una respuesta puede llevar varias líneas (la primera es su nombre): se conservan los saltos.
+                            label: String(option?.label || "").replace(/\r\n?/g, "\n").trim(),
                             displayOrder: Number(option?.displayOrder || 0),
                             nextQuestionKey: option?.nextQuestionKey || null,
                             outcome: ["continue", "qualify", "handoff", "disqualify", "end_branch"].includes(option?.outcome)
@@ -9131,9 +9133,18 @@ serve(async (req) => {
                 assert(target.status === "archived", "Solo se puede restaurar una versión archivada.");
                 assert(target.qualifying_tree_snapshot !== null && Array.isArray(target.lead_fields_snapshot),
                     "Esta versión antigua no conserva instantáneas verificables; genera un borrador nuevo para publicarla.");
-                const rollbackTreeErrors = validateQualifyingTreeForSave(target.qualifying_tree_snapshot as unknown as QualifyingTree,
-                    { objective: (await loadQualifyingSaveContext(project.id)).objective });
-                assert(rollbackTreeErrors.length === 0, rollbackTreeErrors.join(" "), 400);
+                // Volver atrás es una salida de emergencia: no se juzga la versión antigua con las reglas nuevas (sedes,
+                // producto, tope de respuestas). Lo único que se rechaza es perder las preguntas: si la versión publicada
+                // ahora las tiene, la que se restaura también debe tenerlas.
+                const hasQuestions = (snapshot: unknown): boolean => {
+                    const tree = snapshot as QualifyingTree | null;
+                    return Boolean(tree?.config?.enabled) && (tree?.questions?.length ?? 0) > 0;
+                };
+                const { data: currentlyPublished, error: currentlyPublishedError } = await bre.from("prompt_versions")
+                    .select("qualifying_tree_snapshot").eq("project_id", project.id).eq("status", "published").maybeSingle();
+                if (currentlyPublishedError) throw currentlyPublishedError;
+                assert(!hasQuestions(currentlyPublished?.qualifying_tree_snapshot) || hasQuestions(target.qualifying_tree_snapshot),
+                    QUALIFYING_REQUIRED_MESSAGE, 400);
                 if ((target.lead_fields_snapshot as Array<Record<string, unknown>>).some((field) =>
                     field.enabled === true && field.valueType === "file")) {
                     assert(Boolean(Deno.env.get("LEAD_FILE_SCANNER_URL") && Deno.env.get("LEAD_FILE_SCANNER_TOKEN")),

@@ -11,6 +11,7 @@ import {
     type QualifyingExit,
     type QuestionEditFrame,
 } from "@/domain/bre/qualifyingFlow";
+import { addQualifyingExample, type LocationSuggestion } from "@/domain/bre/qualifyingEditor";
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 import type { QualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
 import type { LeadCaptureField, LeadFieldObjective } from "@/domain/bre/leadCaptureFields";
@@ -19,7 +20,7 @@ import { QualifyingFlowOverview } from "./QualifyingFlowOverview";
 import { QuestionWizard, type QuestionSuggestion } from "./QuestionWizard";
 
 /**
- * «Qué preguntar antes» + «Datos que pedirá» como un solo flujo.
+ * «Qué preguntar antes»: las preguntas y los datos que pide cada ruta como un solo flujo.
  *
  * La navegación es una PILA explícita, no el historial del navegador: crear
  * una pregunta desde una respuesta apila la hija; «Guardar y volver» la saca y
@@ -34,7 +35,11 @@ export const QualifyingFlowEditor = ({
     objective,
     numbering,
     suggestions,
-    catalogItemNames,
+    catalogProductNames,
+    locationSuggestions = [],
+    archivedQuestionCount = 0,
+    onRestoreArchive,
+    onOpenProducts,
     onTreeChange,
     onFieldsChange,
     onStackChange,
@@ -46,7 +51,14 @@ export const QualifyingFlowEditor = ({
     objective: LeadFieldObjective | null | undefined;
     numbering: Record<string, QualifyingQuestionNumbering>;
     suggestions: QuestionSuggestion[];
-    catalogItemNames: string[];
+    /** Productos activos del catálogo (los mismos que ve el asistente). */
+    catalogProductNames: string[];
+    /** Sedes que el scraper encontró; en Ajustes no hay, y no se ofrece ninguna. */
+    locationSuggestions?: LocationSuggestion[];
+    /** Preguntas guardadas de antes: el estado vacío ofrece recuperarlas. */
+    archivedQuestionCount?: number;
+    onRestoreArchive?: () => void;
+    onOpenProducts?: () => void;
     onTreeChange: (tree: QualifyingTree) => void;
     onFieldsChange: (fields: LeadCaptureField[]) => void;
     onStackChange: (stack: QuestionEditFrame[]) => void;
@@ -136,7 +148,9 @@ export const QualifyingFlowEditor = ({
                     numbering={numbering}
                     stack={liveStack}
                     suggestions={suggestions}
-                    catalogItemNames={catalogItemNames}
+                    catalogProductNames={catalogProductNames}
+                    locationSuggestions={locationSuggestions}
+                    onOpenProducts={onOpenProducts}
                     focusExitId={focusExitId}
                     onTreeChange={(next) => apply(next)}
                     onFieldsChange={onFieldsChange}
@@ -158,6 +172,10 @@ export const QualifyingFlowEditor = ({
                     onAddQuestionFrom={addQuestionFrom}
                     onDeleteQuestion={deleteQuestion}
                     onOpenGeneral={openGeneral}
+                    catalogProductNames={catalogProductNames}
+                    onUseExample={() => apply(addQualifyingExample(tree, objective))}
+                    archivedQuestionCount={archivedQuestionCount}
+                    onRestoreArchive={onRestoreArchive}
                 />
             )}
             <GeneralLeadFieldsDialog

@@ -17,7 +17,7 @@ const OPTIONS: Array<{ value: BreOperationalObjective; label: string; descriptio
         value: "appointments",
         label: "Citas presenciales",
         description: "El cliente agenda y va a tu local, sede, oficina o punto de atención.",
-        next: "Después configuras tus sedes y sus horarios.",
+        next: "Después defines tus horarios y, en tus preguntas, cuáles respuestas son sedes.",
     },
     {
         value: "meetings",

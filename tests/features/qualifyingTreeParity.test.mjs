@@ -152,3 +152,5 @@ test("el espejo declara de dónde viene", () => {
 
 // Sedes, producto y migración (2026-12-20): sus pruebas viven aparte y se registran aquí.
 await import("./qualifyingLocationsParity.test.mjs");
+// Pantallas de «Qué preguntar antes» (2026-12-21).
+await import("./qualifyingScreens.test.mjs");

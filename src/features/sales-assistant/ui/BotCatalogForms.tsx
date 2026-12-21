@@ -4,21 +4,19 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CATALOG_DEFAULT_LIMITS, validateCatalogItems, type CatalogItem } from '@/domain/bre/catalog';
-import { emptyQualifyingTree, validateQualifyingTree, type QualifyingTree } from '@/domain/bre/qualifyingTree';
-import { collectQualifyingWarnings, qualifyingQuestionNumbering } from '@/domain/bre/qualifyingWarnings';
+import { emptyQualifyingTree, type QualifyingTree } from '@/domain/bre/qualifyingTree';
+import { prepareQualifyingTreeForSave, qualifyingFlowErrors } from '@/domain/bre/qualifyingEditor';
+import { conversationOptionsFromTree } from '@/domain/bre/conversationOptions';
 import type { QuestionEditFrame } from '@/domain/bre/qualifyingFlow';
 import {
     enforceMeetingRequiredLeadFields,
     normalizeLeadCaptureFieldsForUi,
     normalizeLeadFieldScopesForTree,
     restoreArchivedLeadFieldConditions,
-    validateLeadCaptureFields,
     type LeadCaptureField,
 } from '@/domain/bre/leadCaptureFields';
 import { CatalogEditor } from '@/shared/ui/catalog/CatalogEditor';
-import { QualifyingFlowEditor } from '@/shared/ui/qualifying-flow/QualifyingFlowEditor';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
+import { QualifyingWorkspace } from '@/shared/ui/qualifying-flow/QualifyingWorkspace';
 import { useAuth } from '@/context/useAuth';
 import type { BotSettings, BotSettingsModuleKey } from '../domain/botSettings';
 import { deleteCatalogDocumentFromSettings, uploadCatalogDocumentFromSettings } from '../infrastructure/BotSettingsClient';
@@ -130,21 +128,24 @@ export const CatalogForm = ({ settings, saving, onSave, onDocumentsChanged }: Mo
     );
 };
 
-export const QualifyingForm = ({ settings, saving, onSave }: ModuleFormProps) => {
+export const QualifyingForm = ({ settings, saving, onSave, onOpenProducts }: ModuleFormProps & { onOpenProducts?: () => void }) => {
     const { role, isAdminViewingAs } = useAuth();
     const objective = settings.objective.objective;
     // Mismo editor y mismas reglas que el onboarding (2026-10-26): preguntas y
     // datos del lead se editan y validan juntos, y se guardan en un solo módulo.
-    const [tree, setTree] = useState<QualifyingTree>(settings.qualifying || emptyQualifyingTree());
+    // Las preguntas son obligatorias (2026-12-21): el árbol siempre va activado.
+    const [tree, setTree] = useState<QualifyingTree>(() => {
+        const saved = settings.qualifying || emptyQualifyingTree();
+        return saved.config.enabled ? saved : { ...saved, config: { ...saved.config, enabled: true } };
+    });
     const [fields, setFields] = useState<LeadCaptureField[]>(
         () => normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(settings.leadFields, objective)),
     );
     const [stack, setStack] = useState<QuestionEditFrame[]>([]);
     const [errors, setErrors] = useState<string[]>([]);
-    const numbering = useMemo(() => qualifyingQuestionNumbering(tree.questions), [tree.questions]);
-    const warnings = useMemo(() => collectQualifyingWarnings(tree, fields), [tree, fields]);
+    // Productos activos del catálogo: los que una respuesta que pasa al equipo puede relacionar.
     const catalogItemNames = useMemo(
-        () => (settings.catalog?.items || []).map((item) => item.name).filter(Boolean),
+        () => (settings.catalog?.items || []).filter((item) => item.isActive !== false).map((item) => item.name).filter(Boolean),
         [settings.catalog?.items],
     );
     const suggestions = useMemo(() => [
@@ -156,24 +157,19 @@ export const QualifyingForm = ({ settings, saving, onSave }: ModuleFormProps) =>
     ], [catalogItemNames]);
     const archive = settings.qualifyingArchive?.tree.questions.length ? settings.qualifyingArchive : null;
 
-    const setEnabled = (enabled: boolean) => setTree((current) => ({ ...current, config: { ...current.config, enabled } }));
     const restore = () => {
         if (!archive) return;
         setTree({ ...archive.tree, config: { ...archive.tree.config, enabled: true } });
         setFields((current) => restoreArchivedLeadFieldConditions(current, archive));
     };
     const submit = () => {
-        if (!tree.config.enabled) {
-            // Desactivar archiva el árbol en el servidor; los datos generales no cambian.
-            onSave('qualifying', { qualifying: tree });
-            return;
-        }
-        const nextErrors = [...validateQualifyingTree(tree), ...validateLeadCaptureFields(fields, objective, tree)];
+        const nextErrors = qualifyingFlowErrors(tree, fields, { objective, catalogProductNames: catalogItemNames });
         setErrors(nextErrors);
         if (nextErrors.length === 0) {
+            const prepared = prepareQualifyingTreeForSave(tree);
             onSave('qualifying_flow', {
-                qualifying: tree,
-                fields: normalizeLeadFieldScopesForTree(normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(fields, objective)), tree),
+                qualifying: prepared,
+                fields: normalizeLeadFieldScopesForTree(normalizeLeadCaptureFieldsForUi(enforceMeetingRequiredLeadFields(fields, objective)), prepared),
             });
         }
     };
@@ -181,80 +177,39 @@ export const QualifyingForm = ({ settings, saving, onSave }: ModuleFormProps) =>
     return (
         <Card>
             <CardHeader>
-                <CardTitle>Preguntas filtro y datos del lead</CardTitle>
+                <CardTitle>Qué preguntar antes</CardTitle>
                 <CardDescription>
-                    Qué pregunta el asistente antes de agendar, a dónde lleva cada respuesta y qué datos pide en cada
-                    ruta que llega a la agenda. Los datos generales se piden en todas las rutas.
+                    Qué pregunta el asistente antes de pasar a la cita o a tu equipo, a dónde lleva cada respuesta y qué
+                    datos pide en cada ruta. Los datos generales se piden en todas las rutas.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-                <div className="flex items-start justify-between gap-4 rounded-lg border border-[#DFDDED] bg-white p-4">
-                    <div>
-                        <Label htmlFor="qualifying-enabled" className="text-base font-semibold text-[#071D4F]">¿Quieres que el asistente haga preguntas antes de agendar?</Label>
-                        <p className="mt-1 text-sm text-[#5F6F8C]">
-                            {tree.config.enabled
-                                ? 'Cada respuesta puede llevar a otra pregunta, a tu equipo o a la agenda.'
-                                : 'Sin preguntas, los datos se eligen en la pestaña «Datos del lead». Si desactivas preguntas que ya tenías, se guardan para restaurarlas.'}
-                        </p>
-                    </div>
-                    <Switch id="qualifying-enabled" checked={tree.config.enabled} onCheckedChange={setEnabled} disabled={saving} />
-                </div>
-
-                {archive && tree.config.enabled && tree.questions.length === 0 && (
-                    <Alert className="border-primary/30 bg-primary/5">
-                        <AlertTitle>Tienes {archive.tree.questions.length} pregunta(s) guardadas de antes</AlertTitle>
-                        <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                            <span>Las guardamos cuando desactivaste las preguntas, con los datos que pedía cada ruta.</span>
-                            <Button type="button" variant="outline" onClick={restore}>Restaurar mis preguntas</Button>
-                        </AlertDescription>
-                    </Alert>
-                )}
-
-                {errors.length > 0 && (
-                    <Alert variant="destructive">
-                        <AlertDescription>
-                            <ul className="list-disc space-y-1 pl-4">
-                                {errors.map((error) => <li key={error}>{error}</li>)}
-                            </ul>
-                        </AlertDescription>
-                    </Alert>
-                )}
-
-                {tree.config.enabled && warnings.length > 0 && (
-                    <Alert className="border-amber-200 bg-amber-50 text-amber-900">
-                        <AlertTitle>Avisos: esto no impide guardar, pero revísalo</AlertTitle>
-                        <AlertDescription>
-                            <ul className="list-disc space-y-1 pl-4">
-                                {warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}
-                            </ul>
-                        </AlertDescription>
-                    </Alert>
-                )}
-
-                {tree.config.enabled && (
-                    <QualifyingFlowEditor
-                        tree={tree}
-                        fields={fields}
-                        stack={stack}
-                        objective={objective}
-                        numbering={numbering}
-                        suggestions={suggestions}
-                        catalogItemNames={catalogItemNames}
-                        onTreeChange={setTree}
-                        onFieldsChange={setFields}
-                        onStackChange={setStack}
-                        showAdminControls={role === 'platform_admin' && !isAdminViewingAs}
-                    />
-                )}
-
-                {stack.length === 0 && (
-                    <div className="flex justify-end">
-                        <Button disabled={saving || (tree.config.enabled && tree.questions.length === 0)} onClick={submit}>
-                            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                            Guardar cambios
-                        </Button>
-                    </div>
-                )}
+                <QualifyingWorkspace
+                    tree={tree}
+                    fields={fields}
+                    stack={stack}
+                    objective={objective}
+                    businessName="Tu negocio"
+                    errors={errors}
+                    suggestions={suggestions}
+                    catalogProductNames={catalogItemNames}
+                    conversation={conversationOptionsFromTree(settings.qualifying)}
+                    archivedQuestionCount={archive?.tree.questions.length ?? 0}
+                    onRestoreArchive={restore}
+                    onOpenProducts={onOpenProducts}
+                    onTreeChange={setTree}
+                    onFieldsChange={setFields}
+                    onStackChange={setStack}
+                    showAdminControls={role === 'platform_admin' && !isAdminViewingAs}
+                    actions={(editingKey) => editingKey === null && (
+                        <div className="flex justify-end">
+                            <Button disabled={saving || tree.questions.length === 0} onClick={submit}>
+                                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                                Guardar cambios
+                            </Button>
+                        </div>
+                    )}
+                />
             </CardContent>
         </Card>
     );

@@ -18,7 +18,7 @@ import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure
 import type { WizardStage } from "@/features/onboarding-bre/model/onboardingParts";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { LoadingOverlay, projectKey, toSpanishError } from "@/features/onboarding-bre/ui/shared/wizardShared";
-import { conversationOptionsFromTree, type ConversationOptionsDraft } from "@/features/onboarding-bre/model/conversationOptions";
+import { conversationOptionsFromTree, type ConversationOptionsDraft } from "@/domain/bre/conversationOptions";
 import { ContactOfferOption } from "@/shared/ui/conversation-options/ContactOfferOption";
 import { ConversationOptionsPreview } from "@/shared/ui/conversation-options/ConversationOptionsPreview";
 import { LeadMessagesOption } from "@/shared/ui/conversation-options/LeadMessagesOption";

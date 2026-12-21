@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, CornerDownRight, ListChecks, MessageSquareText, Plus, Star, Trash2, X } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, CornerDownRight, ListChecks, MessageSquareText, Plus, Star, Trash2, X } from "lucide-react";
 import { leadFieldExitRefId, type LeadFieldExitRef } from "@/domain/bre/leadFieldConditions";
 import {
     canLinkQuestion,
@@ -13,16 +13,33 @@ import {
     type QuestionEditFrame,
 } from "@/domain/bre/qualifyingFlow";
 import {
+    ANSWER_TEXT_HELP,
+    DISQUALIFY_NOTE,
+    LEGACY_MULTI_CHOICE_NOTICE,
+    QUALIFY_BLOCKED_MESSAGE,
+    answerName,
+    applyAnswerText,
+    displayedAnswerKind,
+    exitRelatedProduct,
+    isCompleteQualifyingLocation,
+    isLegacyMultiChoice,
+    qualifyExitState,
+    qualifyExitStates,
+    questionLocationErrors,
+    setExitRelatedProduct,
+    unusedLocationSuggestions,
+    type LocationSuggestion,
+} from "@/domain/bre/qualifyingEditor";
+import {
+    QUALIFYING_ANSWER_MAX_LENGTH,
     QUALIFYING_MAX_OPTIONS,
     QUALIFYING_MIN_OPTIONS,
-    QUALIFYING_PERSISTED_CAPTURES,
     type QualifyingAnswerKind,
-    type QualifyingCaptureVariable,
     type QualifyingOption,
     type QualifyingQuestion,
     type QualifyingTree,
 } from "@/domain/bre/qualifyingTree";
-import type { QualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
+import { DEEP_QUESTION_WARNING_MESSAGE, firstDeepQuestion, type QualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
 import { aliasCountLabel, aliasExampleSentence } from "@/domain/bre/qualifyingAliases";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -31,12 +48,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import type { LeadCaptureField, LeadFieldObjective } from "@/domain/bre/leadCaptureFields";
 import { DestinationSelect, type DestinationChoice, type DestinationQuestionOption } from "./DestinationSelect";
 import { ExitLeadFieldsPanel } from "./ExitLeadFieldsPanel";
-
-const NO_CAPTURE = "__sin_captura__";
+import { AnswerLocationBlock } from "./AnswerLocationBlock";
+import { ProductRelation } from "./ProductRelation";
 
 type SlideId = "question" | "answers" | "destinations" | "data";
 const SLIDE_COPY: Record<SlideId, { title: string; help: string }> = {
@@ -70,8 +87,10 @@ export const QuestionWizard = ({
     numbering,
     stack,
     suggestions,
-    catalogItemNames,
+    catalogProductNames,
+    locationSuggestions,
     focusExitId,
+    onOpenProducts,
     onTreeChange,
     onFieldsChange,
     onSlideChange,
@@ -87,7 +106,11 @@ export const QuestionWizard = ({
     numbering: Record<string, QualifyingQuestionNumbering>;
     stack: QuestionEditFrame[];
     suggestions: QuestionSuggestion[];
-    catalogItemNames: string[];
+    /** Productos activos del catálogo: lo que se puede relacionar con una salida que pasa al equipo. */
+    catalogProductNames: string[];
+    /** Sedes que encontramos en la información del negocio (solo el onboarding las tiene). */
+    locationSuggestions: LocationSuggestion[];
+    onOpenProducts?: () => void;
     /** Al volver de una pregunta hija, el foco regresa a la respuesta que la creó. */
     focusExitId?: string | null;
     onTreeChange: (tree: QualifyingTree) => void;
@@ -145,6 +168,9 @@ export const QuestionWizard = ({
     const updateOption = (optionKey: string, patch: Partial<QualifyingOption>) => updateQuestion({
         options: question.options.map((option) => (option.optionKey === optionKey ? { ...option, ...patch } : option)),
     });
+    const replaceOption = (next: QualifyingOption) => updateQuestion({
+        options: question.options.map((option) => (option.optionKey === next.optionKey ? next : option)),
+    });
     const addOption = () => {
         const taken = new Set(question.options.map((option) => option.optionKey));
         const optionKey = uniqueKey(`opcion_${question.options.length + 1}`, taken);
@@ -154,12 +180,12 @@ export const QuestionWizard = ({
     const removeOption = (optionKey: string) => updateQuestion({ options: question.options.filter((option) => option.optionKey !== optionKey) });
     const setKind = (kind: QualifyingAnswerKind) => {
         if (kind === "free_text") {
-            updateQuestion({ answerKind: "free_text", options: [], completionOutcome: "handoff", nextQuestionKey: null, captureVariable: null });
+            updateQuestion({ answerKind: "free_text", options: [], completionOutcome: "handoff", nextQuestionKey: null, captureVariable: null, completionRelatedProductName: null });
             return;
         }
         if (question.answerKind === "free_text") {
             updateQuestion({
-                answerKind: kind, captureVariable: null, nextQuestionKey: null, completionOutcome: null,
+                answerKind: kind, captureVariable: null, nextQuestionKey: null, completionOutcome: null, completionRelatedProductName: null,
                 options: [
                     { optionKey: "opcion_1", label: "", outcome: "handoff", displayOrder: 0 },
                     { optionKey: "opcion_2", label: "", outcome: "handoff", displayOrder: 1 },
@@ -186,7 +212,7 @@ export const QuestionWizard = ({
                     ...item,
                     fallbackOutcome: destination.kind === "question" ? "continue" : destination.kind === "end_branch" ? "handoff" : destination.kind,
                     fallbackQuestionKey: destination.kind === "question" ? destination.questionKey : null,
-                    ...(keepsTeam ? {} : { fallbackCollectDataBeforeHandoff: false, fallbackHandoffFieldKeys: null }),
+                    ...(keepsTeam ? {} : { fallbackCollectDataBeforeHandoff: false, fallbackHandoffFieldKeys: null, fallbackRelatedProductName: null }),
                 }),
             });
             return;
@@ -196,14 +222,14 @@ export const QuestionWizard = ({
                 ...(destination.kind === "question"
                     ? { nextQuestionKey: destination.questionKey, completionOutcome: null }
                     : { nextQuestionKey: null, completionOutcome: destination.kind === "end_branch" ? "handoff" : destination.kind }),
-                ...(keepsTeam ? {} : { completionCollectDataBeforeHandoff: false, completionHandoffFieldKeys: null }),
+                ...(keepsTeam ? {} : { completionCollectDataBeforeHandoff: false, completionHandoffFieldKeys: null, completionRelatedProductName: null }),
             });
             return;
         }
         updateOption(ref.optionKey as string, destination.kind === "question"
-            ? { outcome: "continue", nextQuestionKey: destination.questionKey, collectDataBeforeHandoff: false, handoffFieldKeys: null }
+            ? { outcome: "continue", nextQuestionKey: destination.questionKey, collectDataBeforeHandoff: false, handoffFieldKeys: null, relatedProductName: null }
             : { outcome: destination.kind, nextQuestionKey: null,
-                ...(keepsTeam ? {} : { collectDataBeforeHandoff: false, handoffFieldKeys: null }) });
+                ...(keepsTeam ? {} : { collectDataBeforeHandoff: false, handoffFieldKeys: null, relatedProductName: null }) });
     };
 
     const goTo = (index: number) => {
@@ -216,19 +242,23 @@ export const QuestionWizard = ({
             return;
         }
         if (slide === "answers") {
-            const errors = questionLocalErrors(question).filter((error) => !error.startsWith("Escribe la pregunta"));
+            const errors = [...questionLocalErrors(question).filter((error) => !error.startsWith("Escribe la pregunta")), ...questionLocationErrors(question)];
             if (errors.length) { setLocalErrors(errors); return; }
         }
         goTo(slideIndex + 1);
     };
     const finish = () => {
-        const errors = questionLocalErrors(question);
+        const errors = [...questionLocalErrors(question), ...questionLocationErrors(question)];
         if (errors.length) { setLocalErrors(errors); return; }
         onFinish();
     };
     const isLast = slideIndex === slides.length - 1;
     const exitsOfQuestion = listQualifyingExits(tree).filter((exit) => exit.questionKey === question.nodeKey);
-    const kindValue: QualifyingAnswerKind = question.answerKind;
+    const kindValue = displayedAnswerKind(question);
+    const isAppointments = objective === "appointments";
+    const qualifyStates = qualifyExitStates(tree, objective ?? null);
+    const unusedSuggestions = unusedLocationSuggestions(locationSuggestions, tree);
+    const isDeep = firstDeepQuestion(tree.questions)?.nodeKey === question.nodeKey;
 
     return (
         <Card className="border-primary/25 shadow-card">
@@ -255,6 +285,12 @@ export const QuestionWizard = ({
                         <X className="mr-1 h-4 w-4" />{frame.previous ? "Cancelar esta pregunta" : "Volver al resumen"}
                     </Button>
                 </div>
+
+                {isDeep && (
+                    <Alert className="border-amber-200 bg-amber-50 text-amber-900" role="note">
+                        <AlertDescription className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden />{DEEP_QUESTION_WARNING_MESSAGE}</AlertDescription>
+                    </Alert>
+                )}
 
                 <div className="flex gap-1.5" role="progressbar" aria-label="Pasos de esta pregunta" aria-valuemin={1} aria-valuemax={slides.length} aria-valuenow={slideIndex + 1}>
                     {slides.map((item, index) => (
@@ -323,10 +359,9 @@ export const QuestionWizard = ({
 
                 {slide === "answers" && (
                     <div className="space-y-4">
-                        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tipo de respuesta">
+                        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Tipo de respuesta">
                             {([
                                 ["single_choice", ListChecks, "Opciones", "El cliente elige una"],
-                                ["multi_choice", ListChecks, "Varias opciones", "Puede elegir varias"],
                                 ["free_text", MessageSquareText, "Respuesta libre", "Escribe lo que quiera"],
                             ] as const).map(([value, Icon, title, text]) => (
                                 <button
@@ -334,7 +369,7 @@ export const QuestionWizard = ({
                                     type="button"
                                     role="radio"
                                     aria-checked={kindValue === value}
-                                    onClick={() => setKind(value)}
+                                    onClick={() => (kindValue === value ? undefined : setKind(value))}
                                     className={`min-h-20 rounded-2xl border p-3 text-left transition ${kindValue === value ? "border-primary bg-primary/5 shadow-card" : "border-border bg-white hover:border-primary/40"}`}
                                 >
                                     <Icon className="mb-1 h-5 w-5 text-primary" aria-hidden />
@@ -343,40 +378,37 @@ export const QuestionWizard = ({
                                 </button>
                             ))}
                         </div>
+                        {isLegacyMultiChoice(question) && (
+                            <Alert className="border-amber-200 bg-amber-50 text-amber-900" role="status">
+                                <AlertDescription>{LEGACY_MULTI_CHOICE_NOTICE}</AlertDescription>
+                            </Alert>
+                        )}
                         {question.answerKind === "free_text" ? (
-                            <div className="grid gap-1.5 rounded-xl border bg-white p-3">
-                                <Label>Guardar esta respuesta en la ficha del lead (opcional)</Label>
-                                <Select value={question.captureVariable || NO_CAPTURE} onValueChange={(value) => updateQuestion({ captureVariable: value === NO_CAPTURE ? null : value as QualifyingCaptureVariable })}>
-                                    <SelectTrigger className="min-h-11"><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value={NO_CAPTURE}>No guardar en la ficha</SelectItem>
-                                        {QUALIFYING_PERSISTED_CAPTURES.map((capture) => <SelectItem key={capture.variable} value={capture.variable}>{capture.label}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
-                                <p className="text-xs text-muted-foreground">El cliente responde con sus palabras. En el siguiente paso decides qué pasa después.</p>
-                            </div>
+                            <p className="rounded-xl border bg-white p-3 text-sm text-muted-foreground">El cliente responde con sus palabras. En el siguiente paso decides qué pasa después.</p>
                         ) : (
                             <div className="space-y-2">
                                 {question.options.map((option, index) => (
-                                    <div key={option.optionKey} className="space-y-2 rounded-xl border bg-white p-3">
-                                        <div className="flex items-center gap-2">
-                                            <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">{index + 1}</span>
-                                            <Input
+                                    <div key={option.optionKey} className="space-y-3 rounded-xl border bg-white p-3">
+                                        <div className="flex items-start gap-2">
+                                            <span className="mt-1 grid h-8 w-8 flex-none place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">{index + 1}</span>
+                                            <Textarea
+                                                id={`answer-${option.optionKey}`}
                                                 value={option.label}
-                                                maxLength={120}
+                                                maxLength={QUALIFYING_ANSWER_MAX_LENGTH}
+                                                rows={2}
                                                 aria-label={`Respuesta ${index + 1}`}
+                                                aria-describedby={`answer-help-${question.nodeKey}`}
                                                 placeholder={`Respuesta ${index + 1}`}
-                                                className="min-h-11"
-                                                list={`catalog-${question.nodeKey}`}
-                                                onChange={(event) => updateOption(option.optionKey, { label: event.target.value })}
+                                                className="min-h-[52px] flex-1"
+                                                onChange={(event) => replaceOption(applyAnswerText(option, event.target.value))}
                                             />
                                             {question.options.length > QUALIFYING_MIN_OPTIONS && (
                                                 <Button type="button" variant="ghost" size="icon" aria-label={`Quitar respuesta ${index + 1}`} onClick={() => removeOption(option.optionKey)}><Trash2 className="h-4 w-4" /></Button>
                                             )}
                                         </div>
                                         {/* Joined with "," (no space) so typing «carro, auto» round-trips exactly; the server trims. */}
-                                        <div className="space-y-1 pl-10">
-                                            <div className="flex items-baseline justify-between gap-2">
+                                        <div className="space-y-1 sm:pl-10">
+                                            <div className="flex flex-wrap items-baseline justify-between gap-2">
                                                 <Label htmlFor={`aliases-${option.optionKey}`} className="text-xs font-medium text-[#071D4F]">
                                                     Sinónimos (otras palabras que usan tus clientes)
                                                 </Label>
@@ -386,39 +418,25 @@ export const QuestionWizard = ({
                                                 id={`aliases-${option.optionKey}`}
                                                 value={(option.aliases ?? []).join(",")}
                                                 maxLength={400}
-                                                aria-label={`Sinónimos de la respuesta ${index + 1}`}
                                                 placeholder="Separados por comas, por ejemplo: carro, auto"
                                                 className="min-h-10 text-sm"
                                                 onChange={(event) => updateOption(option.optionKey, { aliases: event.target.value.split(",") })}
                                             />
-                                            {aliasExampleSentence(option.label, option.aliases) && (
-                                                <p className="text-xs text-emerald-700">{aliasExampleSentence(option.label, option.aliases)}</p>
+                                            {aliasExampleSentence(answerName(option.label), option.aliases) && (
+                                                <p className="text-xs text-emerald-700">{aliasExampleSentence(answerName(option.label), option.aliases)}</p>
                                             )}
                                         </div>
-                                        <details className="pl-10 text-sm">
-                                            <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Guardar en la ficha del lead (avanzado)</summary>
-                                            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                                                <Select value={option.captureVariable || NO_CAPTURE} onValueChange={(value) => updateOption(option.optionKey, value === NO_CAPTURE
-                                                    ? { captureVariable: null, captureValue: null }
-                                                    : { captureVariable: value as QualifyingCaptureVariable, captureValue: option.captureValue || option.label })}>
-                                                    <SelectTrigger className="min-h-10" aria-label="Dónde se guarda esta respuesta"><SelectValue /></SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value={NO_CAPTURE}>No guardar en la ficha</SelectItem>
-                                                        {QUALIFYING_PERSISTED_CAPTURES.map((capture) => <SelectItem key={capture.variable} value={capture.variable}>{capture.label}</SelectItem>)}
-                                                        {option.captureVariable && !QUALIFYING_PERSISTED_CAPTURES.some((capture) => capture.variable === option.captureVariable)
-                                                            && <SelectItem value={option.captureVariable}>{option.captureVariable} (heredada, ya no se guarda)</SelectItem>}
-                                                    </SelectContent>
-                                                </Select>
-                                                {option.captureVariable && (
-                                                    <Input value={option.captureValue || ""} maxLength={120} aria-label="Valor exacto a guardar" placeholder="Valor exacto a guardar"
-                                                        list={`catalog-${question.nodeKey}`}
-                                                        onChange={(event) => updateOption(option.optionKey, { captureValue: event.target.value })} />
-                                                )}
-                                            </div>
-                                        </details>
+                                        {isAppointments && (
+                                            <AnswerLocationBlock
+                                                option={option}
+                                                index={index}
+                                                suggestions={unusedSuggestions}
+                                                onChange={replaceOption}
+                                            />
+                                        )}
                                     </div>
                                 ))}
-                                <datalist id={`catalog-${question.nodeKey}`}>{catalogItemNames.map((name) => <option key={name} value={name} />)}</datalist>
+                                <p id={`answer-help-${question.nodeKey}`} className="text-xs text-muted-foreground">{ANSWER_TEXT_HELP}</p>
                                 <p className="text-xs text-muted-foreground">
                                     En «Sinónimos» escribe otras palabras con las que tus clientes nombran cada respuesta, separadas por
                                     comas. Cuentan igual que el nombre: si «carro» es sinónimo de «Seguro Vehicular» y alguien escribe «busco
@@ -435,41 +453,77 @@ export const QuestionWizard = ({
 
                 {slide === "destinations" && (
                     <div className="space-y-3">
-                        {exitsOfQuestion.map((exit) => (
-                            <div key={exit.id} className="grid gap-2 rounded-xl border bg-white p-3 sm:grid-cols-[minmax(0,1fr)_minmax(240px,320px)] sm:items-center">
-                                <p className="text-sm font-semibold text-[#071D4F]">
-                                    {exit.ref.exit === "fallback" ? "Si no responde ninguna opción clara"
-                                        : exit.ref.exit === "completion" ? "Después de su respuesta"
-                                            : `Si responde «${exit.label}»`}
-                                </p>
-                                <div id={`dest-${exit.id}`} tabIndex={-1} className="rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                                    <DestinationSelect
-                                        value={exit.destination}
-                                        questions={destinationOptions}
-                                        objective={objective}
-                                        ariaLabel={exit.ref.exit === "option" ? `Qué pasa si responde ${exit.label}` : exit.ref.exit === "fallback" ? "Qué pasa si no responde ninguna opción clara" : "Qué pasa después de su respuesta"}
-                                        onChange={(choice) => chooseDestination(exit.ref, choice)}
-                                    />
-                                </div>
-                                {exit.destination.kind === "handoff" && (
-                                    <label className="flex items-start gap-3 rounded-lg bg-[#F5F5F8] p-2 text-sm sm:col-span-2">
-                                        <Checkbox
-                                            className="mt-0.5"
-                                            checked={collectsDataBeforeHandoff(tree, exit.ref)}
-                                            onCheckedChange={(checked) => onTreeChange(setExitCollectsData(tree, fields, exit.ref, checked === true))}
+                        {exitsOfQuestion.map((exit) => {
+                            const qualifyState = qualifyExitState(qualifyStates, exit.ref);
+                            const blockedHelpId = `qual-help-${exit.id}`;
+                            const wrongQualify = exit.destination.kind === "qualify" && !qualifyState.allowed;
+                            const blocked = !qualifyState.allowed;
+                            const optionOfExit = exit.ref.exit === "option" ? question.options.find((option) => option.optionKey === exit.ref.optionKey) : null;
+                            const heading = exit.ref.exit === "fallback" ? "Si no responde ninguna opción clara"
+                                : exit.ref.exit === "completion" ? "Después de su respuesta"
+                                    : `Si responde «${answerName(exit.label)}»`;
+                            return (
+                                <div key={exit.id} className="grid gap-2 rounded-xl border bg-white p-3 sm:grid-cols-[minmax(0,1fr)_minmax(240px,320px)] sm:items-center">
+                                    <p className="break-words text-sm font-semibold text-[#071D4F]">{heading}</p>
+                                    <div id={`dest-${exit.id}`} tabIndex={-1} className="rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                                        <DestinationSelect
+                                            value={exit.destination}
+                                            questions={destinationOptions}
+                                            objective={objective}
+                                            qualifyBlocked={blocked}
+                                            describedBy={blocked ? blockedHelpId : undefined}
+                                            ariaLabel={exit.ref.exit === "option" ? `Qué pasa si responde ${answerName(exit.label)}` : exit.ref.exit === "fallback" ? "Qué pasa si no responde ninguna opción clara" : "Qué pasa después de su respuesta"}
+                                            onChange={(choice) => chooseDestination(exit.ref, choice)}
                                         />
-                                        <span>
-                                            <span className="block font-medium text-[#071D4F]">Pedir datos antes de pasar al equipo</span>
-                                            <span className="mt-0.5 block text-xs text-muted-foreground">
-                                                En el paso siguiente eliges qué datos pide esta respuesta; arranca con tus datos generales.
-                                                Después avisa a tu equipo. No cuenta como lead calificado salvo que el cliente pida hablar con
-                                                una persona.
+                                    </div>
+                                    {blocked && (
+                                        <p id={blockedHelpId} className={`text-xs leading-5 sm:col-span-2 ${wrongQualify ? "flex items-start gap-1.5 text-destructive" : "text-muted-foreground"}`} role={wrongQualify ? "alert" : undefined}>
+                                            {wrongQualify && <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden />}
+                                            <span>
+                                                {wrongQualify
+                                                    ? "Esta respuesta dice «Puede continuar hacia la cita», pero todavía no cumple la regla. Cámbiale el destino o corrige la sede. "
+                                                    : "«Puede continuar hacia la cita» no está disponible. "}
+                                                {QUALIFY_BLOCKED_MESSAGE}
+                                                {optionOfExit?.location && !isCompleteQualifyingLocation(optionOfExit.location) && " Esta sede aún no está completa: faltan su nombre, ubicación u horario."}
+                                                {qualifyState.path && <span className="mt-1 block text-muted-foreground">Camino sin sede: {qualifyState.path}</span>}
                                             </span>
-                                        </span>
-                                    </label>
-                                )}
-                            </div>
-                        ))}
+                                        </p>
+                                    )}
+                                    {exit.destination.kind === "disqualify" && (
+                                        <p className="text-xs leading-5 text-muted-foreground sm:col-span-2">{DISQUALIFY_NOTE}</p>
+                                    )}
+                                    {exit.destination.kind === "handoff" && (
+                                        <>
+                                            <label className="flex items-start gap-3 rounded-lg bg-[#F5F5F8] p-2 text-sm sm:col-span-2">
+                                                <Checkbox
+                                                    className="mt-0.5"
+                                                    checked={collectsDataBeforeHandoff(tree, exit.ref)}
+                                                    onCheckedChange={(checked) => onTreeChange(setExitCollectsData(tree, fields, exit.ref, checked === true))}
+                                                />
+                                                <span>
+                                                    <span className="block font-medium text-[#071D4F]">Pedir datos antes de pasar al equipo</span>
+                                                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                                                        En el paso siguiente eliges qué datos pide esta respuesta; arranca con tus datos generales.
+                                                        Después avisa a tu equipo. No cuenta como lead calificado salvo que el cliente pida hablar con
+                                                        una persona.
+                                                    </span>
+                                                </span>
+                                            </label>
+                                            <ProductRelation
+                                                idBase={`product-${exit.id}`.replace(/[^a-zA-Z0-9_-]/g, "_")}
+                                                value={exitRelatedProduct(tree, exit.ref)}
+                                                catalogProductNames={catalogProductNames}
+                                                onChange={(value) => onTreeChange(setExitRelatedProduct(tree, exit.ref, value))}
+                                                onOpenProducts={onOpenProducts}
+                                            />
+                                        </>
+                                    )}
+                                    {optionOfExit?.location && exit.destination.kind === "qualify" && (
+                                        <p className="text-xs text-muted-foreground sm:col-span-2">Esta respuesta es una sede: el cliente que la elige agenda en ella.</p>
+                                    )}
+                                </div>
+                            );
+                        })}
                         <p className="text-xs leading-5 text-muted-foreground">
                             «Crear nueva pregunta» abre la siguiente pregunta aquí mismo; al terminarla vuelves a esta pantalla.
                         </p>

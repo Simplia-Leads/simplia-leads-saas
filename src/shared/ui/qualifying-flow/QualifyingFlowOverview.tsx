@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, ClipboardList, Maximize2, MessageCircleQuestion, Pencil, Plus, Trash2, UserRound } from "lucide-react";
+import { AlertTriangle, ClipboardList, MapPin, MessageCircleQuestion, Pencil, Plus, RotateCcw, Trash2, UserRound, Wand2 } from "lucide-react";
 import { hasLeadFieldCondition } from "@/domain/bre/leadFieldConditions";
 import {
     collectsDataBeforeHandoff,
@@ -11,8 +11,17 @@ import {
     type FlowDestination,
     type QualifyingExit,
 } from "@/domain/bre/qualifyingFlow";
+import {
+    DISQUALIFY_LABEL,
+    QUALIFYING_PURPOSE,
+    answerName,
+    exitRelatedProduct,
+    invalidQualifyExits,
+    qualifyingExampleFor,
+    relatedProductState,
+} from "@/domain/bre/qualifyingEditor";
 import { orderQualifyingQuestions, type QualifyingTree } from "@/domain/bre/qualifyingTree";
-import type { QualifyingQuestionNumbering } from "@/domain/bre/qualifyingWarnings";
+import { firstDeepQuestion, type QualifyingQuestionNumbering, DEEP_QUESTION_WARNING_MESSAGE } from "@/domain/bre/qualifyingWarnings";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,7 +29,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { LeadCaptureField, LeadFieldObjective } from "@/domain/bre/leadCaptureFields";
-import { QualifyingMapDiagram } from "@/shared/ui/qualifying/QualifyingMapDiagram";
 import { destinationText } from "./DestinationSelect";
 
 const names = (fields: LeadCaptureField[]) => fields.map((field) => `${field.label.trim() || "Dato sin nombre"}${field.required ? "*" : ""}`);
@@ -41,6 +49,10 @@ export const QualifyingFlowOverview = ({
     onAddQuestionFrom,
     onDeleteQuestion,
     onOpenGeneral,
+    catalogProductNames,
+    onUseExample,
+    archivedQuestionCount = 0,
+    onRestoreArchive,
 }: {
     tree: QualifyingTree;
     fields: LeadCaptureField[];
@@ -51,8 +63,13 @@ export const QualifyingFlowOverview = ({
     onAddQuestionFrom: (exit: QualifyingExit) => void;
     onDeleteQuestion: (questionKey: string, replacement: FlowDestination) => void;
     onOpenGeneral: () => void;
+    catalogProductNames: string[];
+    /** Pone un ejemplo útil para el objetivo del negocio, listo para editar. */
+    onUseExample: () => void;
+    /** Preguntas guardadas de antes: se ofrece recuperarlas en lugar de empezar de cero. */
+    archivedQuestionCount?: number;
+    onRestoreArchive?: () => void;
 }) => {
-    const [mapOpen, setMapOpen] = useState(false);
     const [addOpen, setAddOpen] = useState(false);
     const [addFrom, setAddFrom] = useState<string>("");
     const [deleteKey, setDeleteKey] = useState<string | null>(null);
@@ -67,6 +84,9 @@ export const QualifyingFlowOverview = ({
     const ordered = orderQualifyingQuestions(tree.questions);
     const deleting = deleteKey ? tree.questions.find((question) => question.nodeKey === deleteKey) : null;
     const pointing = deleteKey ? exitsPointingTo(tree, deleteKey) : [];
+    const deepQuestion = firstDeepQuestion(tree.questions);
+    const invalidExitIds = new Set(invalidQualifyExits(tree, objective).map((item) => item.id));
+    const example = qualifyingExampleFor(objective);
 
     return (
         <div className="space-y-4">
@@ -87,25 +107,38 @@ export const QualifyingFlowOverview = ({
 
             {tree.questions.length === 0 ? (
                 <Card className="border-dashed shadow-card">
-                    <CardContent className="space-y-3 p-8 text-center">
+                    <CardContent className="space-y-4 p-5 text-center sm:p-8">
                         <MessageCircleQuestion className="mx-auto h-10 w-10 text-primary" aria-hidden />
                         <h3 className="font-display text-lg font-bold text-[#071D4F]">Pon tu primera pregunta</h3>
-                        <p className="mx-auto max-w-md text-sm leading-6 text-muted-foreground">Es la pregunta que le haces al cliente para saber qué necesita. Te guiamos en pasos cortos: la pregunta, sus respuestas, qué pasa con cada una y qué datos pedir.</p>
-                        <Button type="button" size="lg" className="min-h-12" onClick={onAddFirstQuestion}><Plus className="mr-2 h-4 w-4" />Poner mi primera pregunta</Button>
+                        <p className="mx-auto max-w-xl text-sm leading-6 text-muted-foreground">{QUALIFYING_PURPOSE}</p>
+                        <div className="mx-auto max-w-xl rounded-2xl border bg-white p-4 text-left" data-testid="qualifying-example">
+                            <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">{example.title}</p>
+                            <ol className="mt-2 space-y-2 text-sm text-[#071D4F]">
+                                {example.questions.map((item) => (
+                                    <li key={item.question}>
+                                        <span className="font-semibold">{item.question}</span>
+                                        <span className="block text-xs text-muted-foreground">Respuestas: {item.answers.join(" · ")}</span>
+                                    </li>
+                                ))}
+                            </ol>
+                            <p className="mt-2 text-xs leading-5 text-muted-foreground">{example.explanation}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-center gap-3">
+                            <Button type="button" size="lg" className="min-h-12" onClick={onAddFirstQuestion}><Plus className="mr-2 h-4 w-4" />Poner mi primera pregunta</Button>
+                            <Button type="button" variant="outline" size="lg" className="min-h-12" onClick={onUseExample}><Wand2 className="mr-2 h-4 w-4" />Empezar con este ejemplo</Button>
+                        </div>
+                        {archivedQuestionCount > 0 && onRestoreArchive && (
+                            <div className="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-3 text-left text-sm">
+                                <span>Tienes {archivedQuestionCount} {archivedQuestionCount === 1 ? "pregunta guardada" : "preguntas guardadas"} de antes, con los datos que pedía cada ruta.</span>
+                                <Button type="button" variant="outline" className="min-h-11" onClick={onRestoreArchive}><RotateCcw className="mr-1 h-4 w-4" />Recuperarlas</Button>
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
             ) : (
                 <Card className="shadow-card">
                     <CardContent className="space-y-3 p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="font-semibold text-[#071D4F]">Mapa de tus preguntas</p>
-                            <Button type="button" variant="outline" size="sm" className="min-h-10" onClick={() => setMapOpen(true)} aria-haspopup="dialog"><Maximize2 className="mr-1 h-4 w-4" />Ampliar mapa</Button>
-                        </div>
-                        {/* El diagrama ya acota su altura (440-650 px) y hace zoom y scroll por dentro: nunca empuja el layout de la ventana. */}
-                        <div data-testid="qualifying-map-inline">
-                            <QualifyingMapDiagram questions={tree.questions} numbering={numbering} />
-                        </div>
-                        <p className="pt-1 font-semibold text-[#071D4F]">Tus preguntas</p>
+                        <p className="font-semibold text-[#071D4F]">Tus preguntas</p>
                         {ordered.map((question) => {
                             const own = exits.filter((exit) => exit.questionKey === question.nodeKey);
                             const reachable = numbering[question.nodeKey]?.reachable !== false;
@@ -118,6 +151,11 @@ export const QualifyingFlowOverview = ({
                                         <Button type="button" variant="outline" size="sm" className="min-h-10" onClick={() => onEditQuestion(question.nodeKey)}><Pencil className="mr-1 h-4 w-4" />Editar</Button>
                                         <Button type="button" variant="ghost" size="icon" aria-label={`Eliminar ${questionLabel(question.nodeKey)}`} onClick={() => { setReplacement("handoff"); setDeleteKey(question.nodeKey); }}><Trash2 className="h-4 w-4" /></Button>
                                     </div>
+                                    {deepQuestion?.nodeKey === question.nodeKey && (
+                                        <p className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs leading-5 text-amber-900" role="note">
+                                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden />{DEEP_QUESTION_WARNING_MESSAGE}
+                                        </p>
+                                    )}
                                     <ul className="mt-3 space-y-1.5 text-sm">
                                         {own.map((exit) => {
                                             // Una respuesta que pasa al equipo pidiendo datos tiene su propia lista (2026-11-19).
@@ -125,9 +163,13 @@ export const QualifyingFlowOverview = ({
                                             const data = exit.destination.kind === "qualify" ? leadFieldsForExit(tree, fields, exit.ref) : null;
                                             const extra = data ? [...data.route, ...data.varies] : [];
                                             const team = toTeam ? teamFieldsForExit(tree, fields, exit.ref) : [];
+                                            const product = exit.destination.kind === "handoff"
+                                                ? relatedProductState(exitRelatedProduct(tree, exit.ref), catalogProductNames) : { kind: "off" as const };
+                                            const optionOfExit = exit.ref.exit === "option" ? question.options.find((option) => option.optionKey === exit.ref.optionKey) : null;
                                             return (
                                                 <li key={exit.id} className="flex flex-wrap items-start gap-x-2 text-muted-foreground">
-                                                    <span className="font-medium text-[#071D4F]">{exit.ref.exit === "fallback" ? "Sin respuesta clara" : exit.label}</span>
+                                                    <span className="font-medium text-[#071D4F]">{exit.ref.exit === "fallback" ? "Sin respuesta clara" : exit.ref.exit === "completion" ? "Después de su respuesta" : answerName(exit.label)}</span>
+                                                    {optionOfExit?.location && <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 text-[11px] font-semibold text-primary"><MapPin className="h-3 w-3" aria-hidden />Sede</span>}
                                                     <span aria-hidden>→</span>
                                                     <span className="flex items-center gap-1">
                                                         {exit.destination.kind === "handoff" && <UserRound className="h-3.5 w-3.5" aria-hidden />}
@@ -138,6 +180,13 @@ export const QualifyingFlowOverview = ({
                                                     )}
                                                     {toTeam && (
                                                         <span className="basis-full pl-4 text-xs">📋 Antes de avisar a tu equipo pide: {team.length ? names(team).join(", ") : "ningún dato"}</span>
+                                                    )}
+                                                    {product.kind === "ok" && <span className="basis-full pl-4 text-xs">Producto: {product.name}</span>}
+                                                    {(product.kind === "missing" || product.kind === "pending") && (
+                                                        <span className="flex basis-full items-center gap-1 pl-4 text-xs text-destructive"><AlertTriangle className="h-3 w-3" aria-hidden />{product.kind === "missing" ? `El producto «${product.name}» ya no está en tu catálogo` : "Elige el producto o quita la relación"}</span>
+                                                    )}
+                                                    {invalidExitIds.has(exit.id) && (
+                                                        <span className="flex basis-full items-center gap-1 pl-4 text-xs text-destructive"><AlertTriangle className="h-3 w-3" aria-hidden />Ya no puede continuar hacia la cita: esta respuesta ya no pasa por una sede. Cámbiale el destino.</span>
                                                     )}
                                                     {exit.destination.kind === "end_branch" && <span className="flex items-center gap-1 text-xs text-destructive"><AlertTriangle className="h-3 w-3" aria-hidden />Revisa este destino</span>}
                                                 </li>
@@ -202,7 +251,7 @@ export const QualifyingFlowOverview = ({
                                 <SelectContent>
                                     <SelectItem value="handoff">Pasa al equipo humano</SelectItem>
                                     <SelectItem value="qualify">Puede continuar hacia la agenda</SelectItem>
-                                    <SelectItem value="disqualify">No aplica: no ofrecer agenda</SelectItem>
+                                    <SelectItem value="disqualify">{DISQUALIFY_LABEL}</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
@@ -214,18 +263,6 @@ export const QualifyingFlowOverview = ({
                             setDeleteKey(null);
                         }}>Eliminar pregunta</Button>
                     </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={mapOpen} onOpenChange={setMapOpen}>
-                <DialogContent className="flex h-[calc(100vh-1rem)] max-h-[calc(100vh-1rem)] w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-4 sm:p-6">
-                    <DialogHeader className="flex-none pr-8">
-                        <DialogTitle>Mapa completo de preguntas y rutas</DialogTitle>
-                        <DialogDescription>Revisa cómo cada respuesta conduce a otra pregunta, a la agenda, al equipo humano o al cierre del flujo.</DialogDescription>
-                    </DialogHeader>
-                    <div className="min-h-0 flex-1 overflow-hidden">
-                        <QualifyingMapDiagram questions={tree.questions} numbering={numbering} expanded />
-                    </div>
                 </DialogContent>
             </Dialog>
         </div>
