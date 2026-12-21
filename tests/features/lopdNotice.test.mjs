@@ -79,10 +79,12 @@ test("Ajustes ya no tiene el campo del aviso y lo guardado se conserva", async (
     const form = await read("src/features/sales-assistant/ui/BotTextForms.tsx");
     const restrictions = form.slice(form.indexOf("export const RestrictionsForm"), form.indexOf("const PLACEMENT_LABELS"));
     assert.doesNotMatch(restrictions, /lopdp|<Label[^>]*>Aviso de protección de datos|bot-lopdp/i, "ni campo, ni etiqueta, ni estado");
-    assert.match(restrictions, /Restricciones generales/);
-    assert.match(restrictions, /onSave\('restrictions', \{ restrictions: general \}\)/);
-    const placeholder = form.slice(form.indexOf("const RESTRICTIONS_PLACEHOLDER"), form.indexOf("export const RestrictionsForm"));
-    assert.match(placeholder, /No dar precios que no estén en el catálogo/, "ejemplo concreto de qué NO debe hacer");
+    assert.match(restrictions, /title="Restricciones"/);
+    assert.match(restrictions, /onSave\('restrictions', \{ restrictions: serializeRestrictions\(items\) \}\)/);
+    // El editor compartido (lista de campos) lleva el ejemplo concreto de qué NO debe hacer el asistente.
+    const editor = await read("src/shared/ui/onboarding/RestrictionsEditor.tsx");
+    assert.match(editor, /No dar precios que no estén en el catálogo/, "ejemplo concreto de qué NO debe hacer");
+    assert.match(editor, /El aviso de protección de datos no va aquí/);
     const types = await read("src/features/sales-assistant/domain/botSettings.ts");
     assert.match(types, /restrictions: \{ general: string \};/);
     const client = await read("src/features/sales-assistant/infrastructure/BotSettingsClient.ts");
