@@ -97,8 +97,22 @@ export const STAGE_SHORT_LABELS: Record<WizardStage, string> = {
     connect: "Conecta tus cuentas",
 };
 
-/** Steps the business may skip without blocking anything that follows. */
-export const OPTIONAL_STAGES: ReadonlySet<WizardStage> = new Set(["qualifying"]);
+/**
+ * Steps the business may skip without blocking anything that follows. Ninguno:
+ * «Qué preguntar antes» es obligatorio para los dos objetivos (2026-12-20).
+ */
+export const OPTIONAL_STAGES: ReadonlySet<WizardStage> = new Set<WizardStage>();
+
+/**
+ * «Tus sedes» y «Datos que pedirá» ya no son pasos: las sedes se marcan dentro
+ * de «Qué preguntar antes» y los datos se eligen ahí mismo. Un enlace o un
+ * borrador guardado con esos nombres aterriza en el paso que los reemplazó.
+ */
+export const resolveLegacyStage = (stage: WizardStage): WizardStage => {
+    if (stage === "locations") return "agenda";
+    if (stage === "lead_fields") return "qualifying";
+    return stage;
+};
 
 export const partForStage = (stage: WizardStage): OnboardingPart =>
     ONBOARDING_PARTS.find((part) => part.stages.includes(stage))
@@ -116,14 +130,12 @@ export type StageContext = {
 export const canSeeTechnicalReview = (role: string | null | undefined): boolean => role === "platform_admin";
 
 /**
- * Whether a stage belongs to this business's path. "Sedes" only exists for
- * in-person appointments; once the business picks online meetings it is not
- * a pending task, it simply does not apply.
+ * Whether a stage belongs to this business's path. «locations» y «lead_fields»
+ * se conservan en el tipo por los enlaces viejos, pero ya no son pasos.
  */
 export const isStageApplicable = (stage: WizardStage, context: StageContext): boolean => {
     if (!context.visibleStages.includes(stage)) return false;
-    if (stage === "locations") return context.objective !== "meetings";
-    if (stage === "lead_fields") return !context.qualifyingEnabled;
+    if (stage === "locations" || stage === "lead_fields") return false;
     return true;
 };
 

@@ -179,11 +179,9 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
             else if (project.status === "ready_for_technical_review") next = isPlatformAdmin ? "review" : "connect";
             else if (project.status === "generating_bot" || project.currentStep === "generate") next = "generate";
             // Orden 2026-10-26: … agenda → estilo → preguntas (+ datos) → generar.
-            else if (project.currentStep === "lead_fields") next = isQualifyingEnabled(project) ? "qualifying" : "lead_fields";
-            else if (project.currentStep === "qualifying") next = "qualifying";
+            else if (project.currentStep === "lead_fields" || project.currentStep === "qualifying") next = "qualifying";
             else if (project.currentStep === "style") next = "style";
             else if (project.currentStep === "agenda") next = "agenda";
-            else if (project.currentStep === "locations") next = "locations";
             else if (project.currentStep === "objective" || project.status === "base_context_complete") next = "objective";
             // Catálogo/Preguntas filtro no dependen del scraping (no leen
             // context_fields) — si ya guardó Datos internos, al recargar la
@@ -301,11 +299,9 @@ export const ProjectWizard = ({ projectId }: { projectId: string }) => {
         "business.internal",
         "business.catalog",
         "funnel.objective",
-        ...(project.operationalObjective?.objective === "meetings" ? [] : ["funnel.locations" as const]),
         "funnel.schedule",
         "funnel.style",
         "funnel.qualifying",
-        ...(qualifyingEnabled ? [] : ["funnel.lead-data" as const]),
         "funnel.summary",
         ...(isPlatformAdmin ? ["admin.review" as const] : []),
         ...connectSlideRoutesFor(planTier, true),

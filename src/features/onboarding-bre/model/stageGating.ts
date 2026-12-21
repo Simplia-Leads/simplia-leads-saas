@@ -1,4 +1,5 @@
 import type { OnboardingBreProjectV1 } from "../domain/types";
+import { QUALIFYING_REQUIRED_MESSAGE } from "@/domain/bre/qualifyingTree";
 import type { WizardStage } from "./onboardingParts";
 
 /**
@@ -11,6 +12,9 @@ import type { WizardStage } from "./onboardingParts";
 /** Preguntas decididas = el negocio ya dijo «sí» (y armó el árbol) o «no». */
 export const isQualifyingDecided = (project: OnboardingBreProjectV1): boolean => Boolean(project.qualifyingTree);
 export const isQualifyingEnabled = (project: OnboardingBreProjectV1): boolean => Boolean(project.qualifyingTree?.config.enabled);
+/** Obligatorio desde 2026-12-20: activado y con al menos una pregunta. */
+export const hasQualifyingQuestions = (project: OnboardingBreProjectV1): boolean =>
+    isQualifyingEnabled(project) && (project.qualifyingTree?.questions.length ?? 0) > 0;
 
 export const canVisitWizardStage = (project: OnboardingBreProjectV1, target: WizardStage): boolean => {
     const baseDone = Boolean(project.completionEvent);
@@ -26,15 +30,15 @@ export const canVisitWizardStage = (project: OnboardingBreProjectV1, target: Wiz
     // datos → generar. Lo ya guardado sigue abierto: un proyecto que armó sus
     // preguntas con el orden anterior no queda bloqueado fuera de ellas.
     if (target === "objective") return baseDone;
-    if (target === "locations") return project.operationalObjective?.objective === "appointments";
+    // «Tus sedes» y «Datos que pedirá» ya no son pasos (2026-12-20): se
+    // marcan dentro de «Qué preguntar antes».
+    if (target === "locations" || target === "lead_fields") return false;
     if (target === "agenda") return Boolean(project.operationalObjective);
     if (target === "style") return Boolean(project.agendaConfig) || Boolean(project.stylePreference);
     if (target === "qualifying") return (baseDone || Boolean(project.internalData))
         && (Boolean(project.stylePreference) || isQualifyingDecided(project));
-    if (target === "lead_fields") return !isQualifyingEnabled(project)
-        && (isQualifyingDecided(project) || project.leadCaptureFields.length > 0);
     if (target === "generate") return Boolean(project.promptVersion) || (Boolean(project.stylePreference)
-        && (isQualifyingDecided(project) || project.leadCaptureFields.length > 0)
+        && hasQualifyingQuestions(project)
         && project.leadCaptureFields.length > 0);
     if (target === "review") return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
     if (target === "connect") return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);
@@ -95,15 +99,6 @@ export const wizardStageBlocker = (
     target: WizardStage,
 ): WizardStageBlocker | null => {
     if (canVisitWizardStage(project, target)) {
-        // Agenda can be opened after choosing an objective, but appointments
-        // still require at least one location before they can be saved.
-        if (target === "agenda" && project.operationalObjective?.objective === "appointments" && project.locations.length === 0) {
-            return {
-                message: "Antes de configurar los horarios, agrega al menos una sede para tus citas.",
-                actionLabel: "Agregar una sede",
-                actionStage: "locations",
-            };
-        }
         return null;
     }
 
@@ -139,19 +134,17 @@ export const wizardStageBlocker = (
             actionStage: "style",
         };
     }
-    if (target === "locations" || target === "agenda") {
+    if (target === "agenda") {
         return {
             message: "Primero elige si quieres conseguir citas presenciales o reuniones en línea.",
             actionLabel: "Elegir mi objetivo",
             actionStage: "objective",
         };
     }
-    if (target === "lead_fields") {
+    if (target === "locations" || target === "lead_fields") {
         return {
-            message: isQualifyingEnabled(project)
-                ? "Como tu asistente hará preguntas antes de agendar, los datos se eligen dentro de «Qué preguntar antes», en cada respuesta que lleva a la agenda."
-                : "Primero decide si tu asistente hará preguntas antes de pasar a la cita o reunión.",
-            actionLabel: isQualifyingEnabled(project) ? "Ir a mis preguntas" : "Decidir preguntas",
+            message: "Las sedes y los datos del lead se configuran dentro de «Qué preguntar antes».",
+            actionLabel: "Ir a mis preguntas",
             actionStage: "qualifying",
         };
     }
@@ -171,9 +164,11 @@ export const wizardStageBlocker = (
             };
         }
         return {
-            message: "Primero elige qué datos pedirá tu asistente a cada lead.",
-            actionLabel: isQualifyingEnabled(project) || !isQualifyingDecided(project) ? "Ir a mis preguntas" : "Elegir datos del lead",
-            actionStage: isQualifyingEnabled(project) || !isQualifyingDecided(project) ? "qualifying" : "lead_fields",
+            message: hasQualifyingQuestions(project)
+                ? "Primero elige qué datos pedirá tu asistente a cada lead, dentro de «Qué preguntar antes»."
+                : QUALIFYING_REQUIRED_MESSAGE,
+            actionLabel: "Ir a mis preguntas",
+            actionStage: "qualifying",
         };
     }
     if (target === "review" || target === "connect") {
@@ -199,12 +194,11 @@ export const isWizardStageFilled = (project: OnboardingBreProjectV1, target: Wiz
         case "internal": return Boolean(project.internalData);
         case "catalog": return (project.catalog?.items.length ?? 0) > 0;
         // Con preguntas activas el paso incluye los datos: sin datos guardados no está completo.
-        case "qualifying": return isQualifyingDecided(project)
-            && (!isQualifyingEnabled(project) || project.leadCaptureFields.length > 0);
+        case "qualifying": return hasQualifyingQuestions(project) && project.leadCaptureFields.length > 0;
         case "objective": return Boolean(project.operationalObjective);
-        case "locations": return project.locations.length > 0;
+        case "locations": return false;
         case "agenda": return Boolean(project.agendaConfig);
-        case "lead_fields": return project.leadCaptureFields.length > 0;
+        case "lead_fields": return false;
         case "style": return Boolean(project.stylePreference);
         case "generate": return Boolean(project.promptVersion);
         case "review": return project.status === "ready_for_technical_review" || Boolean(project.promptVersion);

@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
-import { asInsert, BreInsert } from "../_shared/db-typing.ts";
+import { asInsert, BreInsert, toJson } from "../_shared/db-typing.ts";
 import { estimateBotCost, resolveBotCostPricing } from "../_shared/bot-cost-estimate.ts";
 import { deleteChatwootWebhooksByUrl } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
@@ -29,12 +29,19 @@ import {
     qualifyingCapturedVariables,
     QUALIFYING_PERSISTED_CAPTURES,
     validateQualifyingTree,
+    validateQualifyingTreeForSave,
+    foldProductName,
     type QualifyingCaptureVariable,
     type QualifyingOption,
     type QualifyingQuestion,
     type QualifyingTree,
     normalizeHandoffFieldKeys,
 } from "../_shared/qualifying-tree.ts";
+import {
+    collectQualifyingLocations,
+    formatWeeklyHoursForCustomer,
+    normalizeQualifyingLocation,
+} from "../_shared/qualifying-locations.ts";
 import { describeRuntimeRules, RUNTIME_RULES_BLOCK_KEY } from "../_shared/runtime-rules-summary.ts";
 import { CONTACT_OFFER_TEXT_MAX } from "../_shared/contact-offer.ts";
 import {
@@ -477,6 +484,11 @@ const invalidateFromLocations = async (bre: any, projectId: string) => {
 const invalidateFromObjective = async (bre: any, projectId: string) => {
     await invalidateFromLocations(bre, projectId);
     assertDb(await bre.from("locations").delete().eq("project_id", projectId));
+    // Las sedes marcadas en las respuestas eran del objetivo anterior (2026-12-20): se desmarcan.
+    assertDb(await bre.from("qualifying_options").update({
+        is_location: false, location_name: null, location_address: null, location_weekly_hours: null,
+        location_maps_url: null, location_references: null,
+    }).eq("project_id", projectId).eq("is_location", true));
 };
 
 const invalidateBaseCompletion = async (bre: any, projectId: string, options: { clearInternalData?: boolean } = {}) => {
@@ -498,6 +510,47 @@ const validateEmail = (value: unknown, label = "El correo") => {
     assert(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), `${label} debe tener un formato válido.`);
     return email;
 };
+
+const asQualifyingObjective = (value: unknown): "appointments" | "meetings" | null =>
+    value === "appointments" || value === "meetings" ? value : null;
+
+/** Producto relacionado de una salida: texto limpio o nada. */
+const cleanProductName = (value: unknown): string | null => String(value ?? "").trim().slice(0, 200) || null;
+
+/**
+ * Columnas de sede y producto de 20261220120000. `database.types.ts` se regenera con la migración en producción;
+ * hasta entonces se leen con este tipo local.
+ */
+type QualifyingOptionExtraColumns = {
+    is_location?: boolean | null;
+    location_name?: string | null;
+    location_address?: string | null;
+    location_weekly_hours?: unknown;
+    location_maps_url?: string | null;
+    location_references?: string | null;
+    related_product_name?: string | null;
+};
+type QualifyingQuestionExtraColumns = {
+    completion_related_product_name?: string | null;
+    fallback_related_product_name?: string | null;
+};
+
+const optionExtrasFromRow = (row: object): Pick<QualifyingOption, "location" | "relatedProductName"> => {
+    const extra = row as QualifyingOptionExtraColumns;
+    return {
+        location: extra.is_location === true ? normalizeQualifyingLocation({
+            name: extra.location_name,
+            address: extra.location_address,
+            weeklyHours: extra.location_weekly_hours,
+            mapsUrl: extra.location_maps_url,
+            references: extra.location_references,
+        }) : null,
+        relatedProductName: extra.related_product_name ?? null,
+    };
+};
+
+/** «Tus sedes» y «Datos que pedirá» ya no son pasos: un borrador que quedó ahí sigue en el paso que los reemplazó. */
+const visibleCurrentStep = (step: unknown) => step === "locations" ? "agenda" : step === "lead_fields" ? "qualifying" : step;
 
 const validateLocationsPayload = (locations: any[]) => {
     assert(Array.isArray(locations) && locations.length > 0, "Agrega al menos una sede real.");
@@ -1299,56 +1352,6 @@ const shortBusinessSummary = (text: unknown, businessName: string): string => {
     return /[.!?…]$/.test(short) ? short : `${short}.`;
 };
 
-const splitReferenceWords = (value: string) => Array.from(new Set(value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/i)
-    .map((word) => word.trim())
-    .filter((word) => word.length >= 4)
-    .slice(0, 8)));
-
-const buildBaselineLocationReferences = (location: { name: string; address: string }) => {
-    const words = splitReferenceWords(`${location.name} ${location.address}`);
-    return [
-        { reference_type: "alias", value: location.name, confidence: "high" },
-        ...words.slice(0, 2).map((word) => ({ reference_type: "city", value: word, confidence: "medium" })),
-        ...words.slice(2, 5).map((word) => ({ reference_type: "sector", value: word, confidence: "medium" })),
-        { reference_type: "phrase", value: `cerca de ${location.name}`, confidence: "medium" },
-    ];
-};
-
-const stringifyUnknownError = (error: unknown) => {
-    if (error instanceof Error) return `${error.name}: ${error.message}`;
-    try {
-        return JSON.stringify(error);
-    } catch {
-        return String(error);
-    }
-};
-
-const normalizeGeoReferenceLines = (values: unknown) => {
-    const lines = Array.isArray(values) ? values : [];
-    return lines
-        .map((value) => String(value || "").trim())
-        .filter(Boolean);
-};
-
-const buildGeoProfilePhraseReferences = (profile: any) => {
-    const phrases: string[] = [];
-    const parishOrNeighborhood = String(profile?.parishOrNeighborhood || "").trim();
-    const exactIntersection = String(profile?.exactIntersection || "").trim();
-    const shoppingCenterOrPlaza = String(profile?.shoppingCenterOrPlaza || "").trim();
-    const nearbyLandmarks = normalizeGeoReferenceLines(profile?.nearbyLandmarks);
-    const geoSummary = String(profile?.geoSummary || "").trim();
-    if (parishOrNeighborhood) phrases.push(`Parroquia o barrio: ${parishOrNeighborhood}`);
-    if (exactIntersection) phrases.push(`Intersección exacta: ${exactIntersection}`);
-    if (shoppingCenterOrPlaza) phrases.push(`Centro comercial o plaza: ${shoppingCenterOrPlaza}`);
-    if (nearbyLandmarks.length) phrases.push(`Establecimientos reconocidos cercanos: ${nearbyLandmarks.join("; ")}`);
-    if (geoSummary) phrases.push(`Resumen geográfico: ${geoSummary}`);
-    return phrases;
-};
-
 const normalizeReferenceValue = (value: unknown) => String(value || "").trim();
 
 const mergeLocationReferencesIntoRows = (locations: any[], referenceRows: any[]) => {
@@ -1625,185 +1628,6 @@ const buildNearestLocationReferenceBlock = (params: { country: string; locations
             ...nationalMaps,
         ].join("\n") : "",
     ].filter(Boolean).join("\n");
-};
-
-const buildDetailedLocationReferencesWithAi = async (params: {
-    projectId: string;
-    projectName: string;
-    objective: string;
-    contextFields: any[];
-    locations: any[];
-    /**
-     * Clave de la APP del negocio (Project `Simplia Leads SaaS - <Negocio>`). Solo la
-     * manda el flujo de Ajustes → Bot → Sedes, para que ese consumo quede
-     * atribuido al negocio. Durante la configuración inicial no existe todavía,
-     * así que se cae a la global de Simplia. Ver SL-PMO-010.
-     */
-    appOpenAiKey?: string;
-}) => {
-    const baselineRows = params.locations.flatMap((location: any) => buildBaselineLocationReferences({
-        name: location.name,
-        address: location.address,
-    }).map((reference) => ({
-        locationId: location.id,
-        reference_type: reference.reference_type,
-        value: reference.value,
-        confidence: reference.confidence,
-    })));
-    const openAiKey = String(params.appOpenAiKey ?? "").trim() || Deno.env.get("OPENAI_API_KEY") || "";
-    const model = Deno.env.get("BRE_GEO_ENRICHER_MODEL") || "gpt-5.4-mini";
-    const fallback = (mode: string, errorMessage?: string) => ({
-        rows: baselineRows,
-        model: errorMessage ? model : "deterministic-geo-enricher-v1",
-        status: "completed",
-        outputPayload: {
-            mode,
-            fallback: true,
-            error: errorMessage || null,
-            locationCount: params.locations.length,
-            referenceCount: baselineRows.length,
-        },
-        errorMessage: errorMessage || null,
-    });
-    if (!params.locations.length) return fallback("no_locations");
-    if (!openAiKey) return fallback("deterministic_no_openai_key");
-    try {
-        const response = await fetch("https://api.openai.com/v1/responses", {
-            method: "POST",
-            headers: { "Authorization": `Bearer ${openAiKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
-                model,
-                input: [{
-                    role: "user",
-                    content: [
-                        "Eres un Geo Enricher para onboarding BRE.",
-                        "Debes enriquecer sedes fisicas de un negocio con referencias geograficas utiles para prompts conversacionales y matcher deterministico.",
-                        "No inventes datos fuera de lo razonablemente deducible por nombre, direccion, horarios, Google Maps, ciudad, sector y contexto comercial.",
-                        "Devuelve texto en español.",
-                        "Para cada sede genera alias utiles, terminos de ciudad, terminos de sector y una ficha rica con: parroquia o barrio, interseccion exacta, centro comercial o plaza, establecimientos reconocidos cercanos y un breve resumen geografico.",
-                        "El nivel de detalle debe parecerse a una ficha comercial-geografica usable dentro de un prompt, no a una frase corta.",
-                        "Si la direccion permite inferir una avenida, plaza, centro comercial, parroquia o punto de referencia conocido, incluyelo.",
-                        "En nearbyLandmarks intenta devolver entre 2 y 6 referencias concretas cuando sea razonable.",
-                        "En geoSummary redacta entre 2 y 4 frases breves con contexto suficiente para que un agente conversacional entienda la sede y la use para ubicar al lead.",
-                        "Si un dato no es confiable, dejalo vacio en lugar de inventarlo.",
-                        JSON.stringify({
-                            project: { id: params.projectId, name: params.projectName, objective: params.objective },
-                            contextFields: (params.contextFields || []).map((field: any) => ({
-                                key: field.field_key || field.key,
-                                value: field.value,
-                            })),
-                            locations: params.locations.map((location: any) => ({
-                                id: location.id,
-                                name: location.name,
-                                address: location.address,
-                                hours: location.hours,
-                                googleMapsUrl: location.google_maps_url || location.googleMapsUrl || null,
-                            })),
-                            expectedGeoProfileExample: {
-                                parishOrNeighborhood: "Se encuentra en la parroquia urbana Sangolquí, dentro del centro comercial principal de la zona.",
-                                exactIntersection: "Av. General Enríquez y Calle García Moreno.",
-                                shoppingCenterOrPlaza: "Centro Comercial Santa María Sangolquí.",
-                                nearbyLandmarks: ["KFC de la esquina", "Parque Infantil Turismo", "Supermercado Santa María"],
-                                geoSummary: "La sede está en una zona comercial céntrica del Valle de Los Chillos. El punto funciona bien para referencias como KFC, parque infantil y Mega Santa María.",
-                            },
-                        }),
-                    ].join("\n\n"),
-                }],
-                text: {
-                    format: {
-                        type: "json_schema",
-                        name: "bre_geo_enricher",
-                        strict: true,
-                        schema: {
-                            type: "object",
-                            properties: {
-                                locations: {
-                                    type: "array",
-                                    items: {
-                                        type: "object",
-                                        properties: {
-                                            locationId: { type: "string" },
-                                            aliases: { type: "array", items: { type: "string" } },
-                                            cityTerms: { type: "array", items: { type: "string" } },
-                                            sectorTerms: { type: "array", items: { type: "string" } },
-                                            geoProfile: {
-                                                type: "object",
-                                                properties: {
-                                                    parishOrNeighborhood: { type: "string" },
-                                                    exactIntersection: { type: "string" },
-                                                    shoppingCenterOrPlaza: { type: "string" },
-                                                    nearbyLandmarks: { type: "array", items: { type: "string" } },
-                                                    geoSummary: { type: "string" },
-                                                },
-                                                required: ["parishOrNeighborhood", "exactIntersection", "shoppingCenterOrPlaza", "nearbyLandmarks", "geoSummary"],
-                                                additionalProperties: false,
-                                            },
-                                        },
-                                        required: ["locationId", "aliases", "cityTerms", "sectorTerms", "geoProfile"],
-                                        additionalProperties: false,
-                                    },
-                                },
-                            },
-                            required: ["locations"],
-                            additionalProperties: false,
-                        },
-                    },
-                },
-            }),
-        });
-        if (!response.ok) return fallback("openai_failed_fallback", `OpenAI Geo Enricher HTTP ${response.status}`);
-        const payload = await response.json();
-        const aiOutput = parseOpenAiStructuredOutput(payload);
-        if (!aiOutput || !Array.isArray(aiOutput.locations)) return fallback("openai_invalid_output_fallback", "OpenAI Geo Enricher no devolvió JSON estructurado válido.");
-        const rows = [
-            ...baselineRows,
-            ...aiOutput.locations.flatMap((location: any) => {
-                const locationId = String(location.locationId || "").trim();
-                if (!locationId) return [];
-                const aliases = normalizeGeoReferenceLines(location.aliases).map((value) => ({
-                    locationId,
-                    reference_type: "alias",
-                    value,
-                    confidence: "high",
-                }));
-                const cityTerms = normalizeGeoReferenceLines(location.cityTerms).map((value) => ({
-                    locationId,
-                    reference_type: "city",
-                    value,
-                    confidence: "medium",
-                }));
-                const sectorTerms = normalizeGeoReferenceLines(location.sectorTerms).map((value) => ({
-                    locationId,
-                    reference_type: "sector",
-                    value,
-                    confidence: "medium",
-                }));
-                const geoPhrases = buildGeoProfilePhraseReferences(location.geoProfile).map((value) => ({
-                    locationId,
-                    reference_type: "phrase",
-                    value,
-                    confidence: "medium",
-                }));
-                return [...aliases, ...cityTerms, ...sectorTerms, ...geoPhrases];
-            }),
-        ];
-        const dedupedRows = Array.from(new Map(rows.map((row) => [`${row.locationId}::${row.reference_type}::${row.value}`, row])).values());
-        return {
-            rows: dedupedRows,
-            model,
-            status: "completed",
-            outputPayload: {
-                mode: "openai_structured_outputs",
-                fallback: false,
-                locationCount: params.locations.length,
-                referenceCount: dedupedRows.length,
-                usage: payload.usage || null,
-            },
-            errorMessage: null,
-        };
-    } catch (error) {
-        return fallback("openai_exception_fallback", stringifyUnknownError(error));
-    }
 };
 
 const buildMatcherCode = (matcherConfig: Record<string, unknown>) => `// =====================================================
@@ -5869,6 +5693,7 @@ serve(async (req) => {
                         aliases: Array.isArray(row.aliases) ? row.aliases : [],
                         collectDataBeforeHandoff: row.collect_data_before_handoff === true,
                         handoffFieldKeys: normalizeHandoffFieldKeys(row.handoff_field_keys),
+                        ...optionExtrasFromRow(row),
                     });
                     optionsByQuestion.set(row.question_id, list);
                 }
@@ -5889,6 +5714,8 @@ serve(async (req) => {
                     fallbackHandoffFieldKeys: normalizeHandoffFieldKeys(row.fallback_handoff_field_keys),
                     completionCollectDataBeforeHandoff: row.completion_collect_data === true,
                     completionHandoffFieldKeys: normalizeHandoffFieldKeys(row.completion_handoff_field_keys),
+                    completionRelatedProductName: (row as QualifyingQuestionExtraColumns).completion_related_product_name ?? null,
+                    fallbackRelatedProductName: (row as QualifyingQuestionExtraColumns).fallback_related_product_name ?? null,
                     displayOrder: row.display_order,
                     options: optionsByQuestion.get(row.id) || [],
                 }));
@@ -6068,6 +5895,10 @@ serve(async (req) => {
                         && question?.fallbackCollectDataBeforeHandoff === true;
                     const completionCollect = answerKind === "free_text" && !question?.nextQuestionKey
                         && question?.completionOutcome === "handoff" && question?.completionCollectDataBeforeHandoff === true;
+                    // El producto relacionado solo existe mientras la salida pasa al equipo (como «Pedir datos»).
+                    const completionHands = answerKind === "free_text" && !question?.nextQuestionKey
+                        && question?.completionOutcome === "handoff";
+                    const fallbackHands = !isRequired && question?.fallbackOutcome === "handoff";
                     return {
                     nodeKey: String(question?.nodeKey || "").trim(),
                     question: String(question?.question || "").trim(),
@@ -6088,6 +5919,8 @@ serve(async (req) => {
                     fallbackHandoffFieldKeys: fallbackCollect ? normalizeHandoffFieldKeys(question?.fallbackHandoffFieldKeys) : null,
                     completionCollectDataBeforeHandoff: completionCollect,
                     completionHandoffFieldKeys: completionCollect ? normalizeHandoffFieldKeys(question?.completionHandoffFieldKeys) : null,
+                    completionRelatedProductName: completionHands ? cleanProductName(question?.completionRelatedProductName) : null,
+                    fallbackRelatedProductName: fallbackHands ? cleanProductName(question?.fallbackRelatedProductName) : null,
                     displayOrder: Number(question?.displayOrder || 0),
                     options: Array.isArray(question?.options)
                         ? question.options.map((option: any): QualifyingOption => ({
@@ -6108,6 +5941,9 @@ serve(async (req) => {
                             collectDataBeforeHandoff: option?.outcome === "handoff" && option?.collectDataBeforeHandoff === true,
                             handoffFieldKeys: option?.outcome === "handoff" && option?.collectDataBeforeHandoff === true
                                 ? normalizeHandoffFieldKeys(option?.handoffFieldKeys) : null,
+                            // Una sede (solo citas; el guardado rechaza una en reuniones) y el producto de una salida al equipo.
+                            location: normalizeQualifyingLocation(option?.location),
+                            relatedProductName: option?.outcome === "handoff" ? cleanProductName(option?.relatedProductName) : null,
                         }))
                         : [],
                     };
@@ -6238,7 +6074,7 @@ serve(async (req) => {
             await pruneStoredLeadFieldExitRefs(projectId, tree);
 
             const { data: insertedQuestions, error: questionsError } = await bre.from("qualifying_questions")
-                .insert(tree.questions.map((question, index) => ({
+                .insert(asInsert<BreInsert<"qualifying_questions">[]>(tree.questions.map((question, index) => ({
                     project_id: projectId,
                     node_key: question.nodeKey,
                     question: question.question.trim(),
@@ -6257,8 +6093,12 @@ serve(async (req) => {
                     completion_collect_data: question.completionCollectDataBeforeHandoff === true,
                     completion_handoff_field_keys: question.completionCollectDataBeforeHandoff === true
                         ? normalizeHandoffFieldKeys(question.completionHandoffFieldKeys) : null,
+                    completion_related_product_name: question.answerKind === "free_text" && !question.nextQuestionKey
+                        && question.completionOutcome === "handoff" ? cleanProductName(question.completionRelatedProductName) : null,
+                    fallback_related_product_name: !question.isRequired && question.fallbackOutcome === "handoff"
+                        ? cleanProductName(question.fallbackRelatedProductName) : null,
                     display_order: index,
-                })))
+                }))))
                 .select("id,node_key");
             if (questionsError) throw questionsError;
 
@@ -6292,8 +6132,78 @@ serve(async (req) => {
                 collect_data_before_handoff: option.outcome === "handoff" && option.collectDataBeforeHandoff === true,
                 handoff_field_keys: option.outcome === "handoff" && option.collectDataBeforeHandoff === true
                     ? normalizeHandoffFieldKeys(option.handoffFieldKeys) : null,
+                is_location: Boolean(option.location),
+                location_name: option.location ? option.location.name.trim() : null,
+                location_address: option.location ? option.location.address.trim() : null,
+                location_weekly_hours: option.location ? toJson(option.location.weeklyHours) : null,
+                location_maps_url: option.location?.mapsUrl?.trim() || null,
+                location_references: option.location?.references?.trim() || null,
+                related_product_name: option.outcome === "handoff" ? cleanProductName(option.relatedProductName) : null,
             })));
-            if (optionRows.length) assertDb(await bre.from("qualifying_options").insert(optionRows));
+            // Las columnas de sede y producto (20261220120000) aún no están en database.types.ts.
+            if (optionRows.length) assertDb(await bre.from("qualifying_options").insert(asInsert<BreInsert<"qualifying_options">[]>(optionRows)));
+            await syncLocationsFromTree(projectId, tree, updatedBy);
+        };
+
+        /**
+         * En citas, las sedes son las respuestas marcadas como sede de «Qué preguntar antes» (2026-12-20). Aquí se
+         * proyectan a `bre.locations` para que el compilador del prompt y los demás lectores sigan leyéndolas donde
+         * siempre: una fila por sede (una misma sede usada en dos respuestas cuenta una vez), con `hours` = el horario
+         * agrupado que lee el cliente. Una sede que ya existía con ese nombre se actualiza en lugar de recrearse, así
+         * conserva su zona horaria. Un árbol sin sedes no toca las que ya haya. `bre.location_references` cae en
+         * cascada con la sede que se borra y ya nadie la llena.
+         */
+        const syncLocationsFromTree = async (projectId: string, tree: QualifyingTree, updatedBy: string) => {
+            const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives")
+                .select("objective").eq("project_id", projectId).maybeSingle();
+            if (objectiveError) throw objectiveError;
+            if (objectiveRow?.objective !== "appointments") return;
+            const wanted = collectQualifyingLocations(tree);
+            if (!wanted.length) return;
+            const { data: existing, error: existingError } = await bre.from("locations")
+                .select("id,name").eq("project_id", projectId);
+            if (existingError) throw existingError;
+            const existingByName = new Map<string, string>();
+            for (const row of existing || []) {
+                const key = foldProductName(String(row.name));
+                if (!existingByName.has(key)) existingByName.set(key, row.id);
+            }
+            const kept = new Set<string>();
+            for (const [index, location] of wanted.entries()) {
+                const values = {
+                    display_order: index,
+                    name: location.name.trim(),
+                    address: location.address.trim(),
+                    hours: formatWeeklyHoursForCustomer(location.weeklyHours),
+                    google_maps_url: location.mapsUrl?.trim() || null,
+                    location_status: "confirmed",
+                    updated_by: updatedBy,
+                };
+                const matchedId = existingByName.get(foldProductName(location.name));
+                if (matchedId) {
+                    assertDb(await bre.from("locations").update(values).eq("id", matchedId));
+                    kept.add(matchedId);
+                } else {
+                    assertDb(await bre.from("locations").insert({ project_id: projectId, ...values }));
+                }
+            }
+            for (const row of existing || []) {
+                if (!kept.has(row.id)) assertDb(await bre.from("locations").delete().eq("id", row.id));
+            }
+        };
+
+        /** Lo que necesita `validateQualifyingTreeForSave`: el objetivo y los nombres del catálogo del proyecto. */
+        const loadQualifyingSaveContext = async (projectId: string) => {
+            const [objectiveResult, itemsResult] = await Promise.all([
+                bre.from("operational_objectives").select("objective").eq("project_id", projectId).maybeSingle(),
+                bre.from("catalog_items").select("name").eq("project_id", projectId).eq("is_active", true),
+            ]);
+            if (objectiveResult.error) throw objectiveResult.error;
+            if (itemsResult.error) throw itemsResult.error;
+            return {
+                objective: asQualifyingObjective(objectiveResult.data?.objective),
+                catalogProductNames: (itemsResult.data || []).map((item) => String(item.name)),
+            };
         };
 
         const body = await req.json();
@@ -7040,7 +6950,7 @@ serve(async (req) => {
                 id: project.id,
                 name: project.name,
                 status: project.status,
-                currentStep: project.current_step,
+                currentStep: visibleCurrentStep(project.current_step),
                 assignedUserIds: (membersResult.data || []).map((member: any) => member.user_id),
                 updatedAt: project.updated_at,
                 coordinationRequest: coordinationResult.data ? {
@@ -7242,7 +7152,7 @@ serve(async (req) => {
                 id: project.id,
                 name: project.name,
                 status: project.status,
-                currentStep: project.current_step,
+                currentStep: visibleCurrentStep(project.current_step),
                 assignedUserIds: (project.project_members || []).map((member: any) => member.user_id),
                 updatedAt: project.updated_at,
             })) });
@@ -7784,7 +7694,7 @@ serve(async (req) => {
             assertDb(await bre.from("operational_objectives").upsert(row, { onConflict: "project_id" }));
             assertDb(await bre.from("projects").update({
                 status: "objective_selected",
-                current_step: objective === "appointments" ? "locations" : "agenda",
+                current_step: "agenda",
                 // Cambiar el objetivo de un negocio YA activo borra sedes/agenda/
                 // campos del lead/estilo/prompt/matcher (invalidateFromObjective,
                 // arriba) — sin apagar el asistente, seguiría respondiendo con un
@@ -7808,56 +7718,10 @@ serve(async (req) => {
             return json({ project: await getProjectDto(project.id) });
         }
 
+        // «Tus sedes» ya no es un paso (2026-12-20): en citas las sedes son respuestas de «Qué preguntar antes» y
+        // `bre.locations` se llena sola al guardar el árbol (`syncLocationsFromTree`).
         if (action === "save_locations") {
-            const project = await assertProjectAccess(String(body.projectId || ""));
-            assertBaseCompleted(project);
-            await invalidateFromLocations(bre, project.id);
-            const { data: objective, error: objectiveError } = await bre.from("operational_objectives").select("*").eq("project_id", project.id).single();
-            if (objectiveError) throw objectiveError;
-            assert(objective.objective === "appointments", "Las sedes solo aplican para agendamiento de citas.");
-            const locations = validateLocationsPayload(Array.isArray(body.locations) ? body.locations : []);
-            const locationTerm = "sedes";
-            const { data: contextFields, error: contextFieldsError } = await bre.from("context_fields").select("*").eq("project_id", project.id);
-            if (contextFieldsError) throw contextFieldsError;
-            assertDb(await bre.from("locations").delete().eq("project_id", project.id));
-            const { data: savedLocations, error: locationError } = await bre.from("locations").insert(locations.map((location, index) => ({
-                project_id: project.id,
-                display_order: index,
-                name: location.name,
-                address: location.address,
-                hours: location.hours,
-                google_maps_url: location.googleMapsUrl,
-                location_status: location.status,
-                updated_by: user.id,
-            }))).select("*");
-            if (locationError) throw locationError;
-            const geoEnricherResult = await buildDetailedLocationReferencesWithAi({
-                projectId: project.id,
-                projectName: project.name,
-                objective: objective.objective,
-                contextFields: contextFields || [],
-                locations: savedLocations || [],
-            });
-            const referenceRows = geoEnricherResult.rows.map((reference) => ({
-                project_id: project.id,
-                location_id: reference.locationId,
-                reference_type: reference.reference_type,
-                value: reference.value,
-                confidence: reference.confidence,
-            }));
-            if (referenceRows.length) assertDb(await bre.from("location_references").insert(referenceRows));
-            assertDb(await bre.from("operational_objectives").update({ location_term: locationTerm, updated_by: user.id }).eq("project_id", project.id));
-            assertDb(await bre.from("projects").update({ status: "locations_configured", current_step: "agenda" }).eq("id", project.id));
-            logAiRun(await bre.from("ai_runs").insert({
-                project_id: project.id,
-                purpose: "geo_enricher",
-                model: geoEnricherResult.model,
-                status: geoEnricherResult.status,
-                output_payload: geoEnricherResult.outputPayload,
-                error_message: geoEnricherResult.errorMessage,
-                completed_at: new Date().toISOString(),
-            }));
-            return json({ project: await getProjectDto(project.id) });
+            assert(false, "Las sedes ahora se configuran dentro de «Qué preguntar antes», marcando una respuesta como sede.", 410);
         }
 
         if (action === "save_agenda_config") {
@@ -7867,11 +7731,6 @@ serve(async (req) => {
             const { data: objective, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
             if (objectiveError) throw objectiveError;
             const agenda = validateAgendaPayload(body.agenda, objective.objective);
-            if (objective.objective === "appointments") {
-                const { count, error } = await bre.from("locations").select("id", { count: "exact", head: true }).eq("project_id", project.id);
-                if (error) throw error;
-                assert((count || 0) > 0, "Configura al menos una sede antes de la agenda de citas.");
-            }
             assertDb(await bre.from("agenda_configs").upsert({
                 project_id: project.id,
                 timezone: agenda.timezone,
@@ -8031,16 +7890,12 @@ serve(async (req) => {
             // Sin assertBaseCompleted, mismo motivo que save_catalog_items: el
             // árbol de preguntas filtro tampoco lee context_fields.
             const tree = normalizeQualifyingPayload(body.qualifying);
-            const errors = validateQualifyingTree(tree);
+            const errors = validateQualifyingTreeForSave(tree, await loadQualifyingSaveContext(project.id));
             assert(errors.length === 0, errors.join(" "), 400);
 
             await saveQualifyingTree(project.id, tree, user.id);
             // El árbol cambió: el candidato ya no refleja lo que el bot haría.
             await invalidateGeneratedArtifacts(bre, project.id);
-            // Con el orden nuevo, «No hacer preguntas» lleva a «Datos que pedirá».
-            if (!tree.config.enabled) {
-                assertDb(await bre.from("projects").update({ current_step: "lead_fields" }).eq("id", project.id));
-            }
             return json({ project: await getProjectDto(project.id) });
         }
 
@@ -8051,7 +7906,7 @@ serve(async (req) => {
             const project = await assertProjectAccess(String(body.projectId || ""));
             assertBaseCompleted(project);
             const tree = normalizeQualifyingPayload(body.qualifying);
-            const treeErrors = validateQualifyingTree(tree);
+            const treeErrors = validateQualifyingTreeForSave(tree, await loadQualifyingSaveContext(project.id));
             assert(treeErrors.length === 0, treeErrors.join(" "), 400);
             const { data: objective, error: objectiveError } = await bre.from("operational_objectives")
                 .select("objective").eq("project_id", project.id).single();
@@ -8148,12 +8003,16 @@ serve(async (req) => {
             assert(agendaResult.data, "No se encontró la configuración de agenda del proyecto.");
             assert(styleResult.data, "No se encontraron las preferencias de estilo del proyecto.");
             const objective = objectiveResult.data;
-            if (objective.objective === "appointments") assert((locationsResult.data || []).length > 0, "Configura al menos una sede.");
             const internalAnswer = (answersResult.data || []).find((answer: any) => answer.section_key === "internal_data" && answer.field_key === "payload");
             assert(internalAnswer, "No se encontraron los datos internos del proyecto.");
             validateInternalData(internalAnswer.value);
             const leadFields = leadFieldsResult.data || [];
             const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
+            // «Qué preguntar antes» es obligatorio: sin al menos una pregunta no se termina el onboarding. En citas, las
+            // sedes salen de las respuestas marcadas, así que una cita sin sede ya no puede generarse.
+            const generateTreeErrors = validateQualifyingTreeForSave(catalogAndQualifying.qualifying ?? emptyQualifyingTree(),
+                { objective: asQualifyingObjective(objective.objective) });
+            assert(generateTreeErrors.length === 0, generateTreeErrors.join(" "), 400);
             const normalizedLeadFields = validateLeadFieldsPayload(leadFields.map(leadFieldRowToPayload), objective.objective, catalogAndQualifying.qualifying);
             const country = getContextValue(fieldsResult.data || [], "country");
             const legalTextOverride = String(body.legalTextOverride || "").trim();
@@ -8161,66 +8020,9 @@ serve(async (req) => {
             if (country && !legalRecommendation) {
                 assert(legalTextOverride.length >= 20, "No tenemos una recomendación legal automática para ese país. Ingresa el texto de protección de datos personales aplicable antes de generar el bot.");
             }
-            let enrichedLocations = locationsResult.data || [];
-            if (objective.objective === "appointments" && enrichedLocations.length) {
-                const locationIds = enrichedLocations.map((location: any) => location.id);
-                const { data: existingReferences, error: existingReferencesError } = await bre.from("location_references").select("*").in("location_id", locationIds);
-                if (existingReferencesError) throw existingReferencesError;
-                const { data: geoEnricherRuns, error: geoEnricherRunsError } = await bre
-                    .from("ai_runs")
-                    .select("id")
-                    .eq("project_id", project.id)
-                    .in("purpose", ["geo_enricher", "geo_enricher_refresh_on_generate", "geo_enricher_settings_update"])
-                    .limit(1);
-                if (geoEnricherRunsError) {
-                    console.error("[onboarding-bre] No se pudo consultar la evidencia del Geo Enricher.", geoEnricherRunsError);
-                }
-                // La decisión depende de si el enriquecedor ya corrió, no de si pudo
-                // inferir todos los campos opcionales. `Resumen geográfico:` cubre las
-                // ejecuciones antiguas cuyo ai_run no llegó a persistirse por el CHECK
-                // desalineado de purpose (incidente 2026-08-06).
-                const hasGeoEnricherEvidence = Boolean(geoEnricherRuns?.length)
-                    || (existingReferences || []).some((reference: any) =>
-                        reference.reference_type === "phrase"
-                        && /^Resumen geográfico:/i.test(String(reference.value || "").trim()));
-                const shouldRefreshReferences = !hasGeoEnricherEvidence;
-                let referenceRows = existingReferences || [];
-                if (shouldRefreshReferences) {
-                    assertDb(await bre.from("location_references").delete().eq("project_id", project.id));
-                    const geoEnricherResult = await buildDetailedLocationReferencesWithAi({
-                        projectId: project.id,
-                        projectName: project.name,
-                        objective: objective.objective,
-                        contextFields: fieldsResult.data || [],
-                        locations: enrichedLocations,
-                    });
-                    const upsertRows = geoEnricherResult.rows.map((reference) => ({
-                        project_id: project.id,
-                        location_id: reference.locationId,
-                        reference_type: reference.reference_type,
-                        value: reference.value,
-                        confidence: reference.confidence,
-                    }));
-                    if (upsertRows.length) {
-                        assertDb(await bre.from("location_references").insert(upsertRows));
-                        const { data: insertedReferences, error: insertedReferencesError } = await bre.from("location_references").select("*").in("location_id", locationIds);
-                        if (insertedReferencesError) throw insertedReferencesError;
-                        referenceRows = insertedReferences || [];
-                    } else {
-                        referenceRows = [];
-                    }
-                    logAiRun(await bre.from("ai_runs").insert({
-                        project_id: project.id,
-                        purpose: "geo_enricher_refresh_on_generate",
-                        model: geoEnricherResult.model,
-                        status: geoEnricherResult.status,
-                        output_payload: geoEnricherResult.outputPayload,
-                        error_message: geoEnricherResult.errorMessage,
-                        completed_at: new Date().toISOString(),
-                    }));
-                }
-                enrichedLocations = mergeLocationReferencesIntoRows(enrichedLocations, referenceRows);
-            }
+            // Las sedes ya salen de las respuestas de «Qué preguntar antes» (syncLocationsFromTree); la IA que inventaba
+            // zonas y referencias geográficas por sede se eliminó (2026-12-20).
+            const enrichedLocations = mergeLocationReferencesIntoRows(locationsResult.data || [], []);
             const brainResult = await buildOperationalAssetsWithAi({
                 project,
                 fields: fieldsResult.data || [],
@@ -8548,8 +8350,6 @@ serve(async (req) => {
                     if (result.error) throw result.error;
                 }
                 const internalAnswer = (answersResult.data || []).find((answer: any) => answer.field_key === "payload");
-                const { data: referenceRows, error: referenceError } = await bre.from("location_references").select("*").eq("project_id", project.id);
-                if (referenceError) throw referenceError;
                 // El bucle de arriba lanza si hubo error, y `.single()` solo deja
                 // data=null en ese caso. Se afirma aquí, en el origen, para que
                 // todos los consumidores reciban el tipo ya sin null.
@@ -8586,7 +8386,7 @@ serve(async (req) => {
                 return {
                     ...catalogAndQualifying,
                     objective: objectiveResult.data,
-                    locations: mergeLocationReferencesIntoRows(locationsResult.data || [], referenceRows || []),
+                    locations: mergeLocationReferencesIntoRows(locationsResult.data || [], []),
                     agenda: agendaResult.data,
                     leadFieldRows: leadFieldsResult.data || [],
                     style,
@@ -9057,7 +8857,7 @@ serve(async (req) => {
 
                 if (moduleKey === "qualifying") {
                     const tree = normalizeQualifyingPayload(payload.qualifying);
-                    const treeErrors = validateQualifyingTree(tree);
+                    const treeErrors = validateQualifyingTreeForSave(tree, await loadQualifyingSaveContext(project.id));
                     assert(treeErrors.length === 0, treeErrors.join(" "));
                     await saveQualifyingTree(project.id, tree, user.id);
                     summary.qualifyingEnabled = tree.config.enabled;
@@ -9069,7 +8869,7 @@ serve(async (req) => {
                 // árbol NUEVO antes de escribir nada.
                 if (moduleKey === "qualifying_flow") {
                     const tree = normalizeQualifyingPayload(payload.qualifying);
-                    const treeErrors = validateQualifyingTree(tree);
+                    const treeErrors = validateQualifyingTreeForSave(tree, await loadQualifyingSaveContext(project.id));
                     assert(treeErrors.length === 0, treeErrors.join(" "));
                     const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
                     if (objectiveError) throw objectiveError;
@@ -9118,58 +8918,7 @@ serve(async (req) => {
                 }
 
                 if (moduleKey === "locations") {
-                    const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
-                    if (objectiveError) throw objectiveError;
-                    assert(objectiveRow.objective === "appointments", "Las sedes solo aplican para agendamiento de citas.");
-                    const locations = validateLocationsPayload(Array.isArray(payload.locations) ? payload.locations : []);
-                    const { data: contextFields, error: contextFieldsError } = await bre.from("context_fields").select("*").eq("project_id", project.id);
-                    if (contextFieldsError) throw contextFieldsError;
-                    assertDb(await bre.from("location_references").delete().eq("project_id", project.id));
-                    assertDb(await bre.from("locations").delete().eq("project_id", project.id));
-                    const { data: savedLocations, error: locationError } = await bre.from("locations").insert(locations.map((location: any, index: number) => ({
-                        project_id: project.id,
-                        display_order: index,
-                        name: location.name,
-                        address: location.address,
-                        hours: location.hours,
-                        google_maps_url: location.googleMapsUrl,
-                        location_status: location.status,
-                        updated_by: user.id,
-                    }))).select("*");
-                    if (locationError) throw locationError;
-                    // Único punto de Ajustes → Bot que consume IA: se le pasa la
-                    // clave de la app del negocio para que el gasto quede en su
-                    // propio Project de OpenAI (SL-PMO-010).
-                    const { data: settingsAppKey } = await admin.rpc("get_organization_secret", {
-                        p_organization_id: String(project.organization_id),
-                        p_secret_key: "openai_api_key_app",
-                    });
-                    const geoEnricherResult = await buildDetailedLocationReferencesWithAi({
-                        projectId: project.id,
-                        projectName: project.name,
-                        objective: objectiveRow.objective,
-                        contextFields: contextFields || [],
-                        locations: savedLocations || [],
-                        appOpenAiKey: String(settingsAppKey ?? "").trim(),
-                    });
-                    const referenceRows = geoEnricherResult.rows.map((reference) => ({
-                        project_id: project.id,
-                        location_id: reference.locationId,
-                        reference_type: reference.reference_type,
-                        value: reference.value,
-                        confidence: reference.confidence,
-                    }));
-                    if (referenceRows.length) assertDb(await bre.from("location_references").insert(referenceRows));
-                    logAiRun(await bre.from("ai_runs").insert({
-                        project_id: project.id,
-                        purpose: "geo_enricher_settings_update",
-                        model: geoEnricherResult.model,
-                        status: geoEnricherResult.status,
-                        output_payload: geoEnricherResult.outputPayload,
-                        error_message: geoEnricherResult.errorMessage,
-                        completed_at: new Date().toISOString(),
-                    }));
-                    summary.locationCount = locations.length;
+                    assert(false, "Las sedes ahora se configuran dentro de «Qué preguntar antes», marcando una respuesta como sede.", 410);
                 }
 
                 if (moduleKey === "agenda") {
@@ -9234,7 +8983,10 @@ serve(async (req) => {
                 assert(String(candidate.compiled_prompt || "").trim().length >= 100, "El borrador no tiene un prompt válido.");
                 assert(candidate.qualifying_tree_snapshot !== null,
                     "Este borrador no tiene una instantánea del árbol. Genera uno nuevo y revisa sus salidas antes de publicarlo.");
-                const treeErrors = validateQualifyingTree(candidate.qualifying_tree_snapshot as unknown as QualifyingTree);
+                // Publicar exige al menos una pregunta (2026-12-20). Un negocio ya publicado sin árbol sigue como estaba
+                // hasta que vuelva a publicar; el catálogo no se mira aquí: borrar un producto no rompe lo guardado.
+                const treeErrors = validateQualifyingTreeForSave(candidate.qualifying_tree_snapshot as unknown as QualifyingTree,
+                    { objective: (await loadQualifyingSaveContext(project.id)).objective });
                 assert(treeErrors.length === 0, treeErrors.join(" "), 400);
                 assert(Array.isArray(candidate.lead_fields_snapshot),
                     "Este borrador no tiene instantánea de datos del lead. Genera uno nuevo antes de publicarlo.");
@@ -9379,7 +9131,8 @@ serve(async (req) => {
                 assert(target.status === "archived", "Solo se puede restaurar una versión archivada.");
                 assert(target.qualifying_tree_snapshot !== null && Array.isArray(target.lead_fields_snapshot),
                     "Esta versión antigua no conserva instantáneas verificables; genera un borrador nuevo para publicarla.");
-                const rollbackTreeErrors = validateQualifyingTree(target.qualifying_tree_snapshot as unknown as QualifyingTree);
+                const rollbackTreeErrors = validateQualifyingTreeForSave(target.qualifying_tree_snapshot as unknown as QualifyingTree,
+                    { objective: (await loadQualifyingSaveContext(project.id)).objective });
                 assert(rollbackTreeErrors.length === 0, rollbackTreeErrors.join(" "), 400);
                 if ((target.lead_fields_snapshot as Array<Record<string, unknown>>).some((field) =>
                     field.enabled === true && field.valueType === "file")) {

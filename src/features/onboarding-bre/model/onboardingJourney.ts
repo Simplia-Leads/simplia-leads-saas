@@ -157,9 +157,14 @@ export const isOnboardingRouteApplicable = (
     routeId: OnboardingRouteId,
     objective: "appointments" | "meetings" | null | undefined,
     qualifyingEnabled = false,
-) => (routeId !== "funnel.locations" || objective !== "meetings")
-    // Con preguntas activadas, los datos viven dentro de «Qué preguntar antes».
-    && (routeId !== "funnel.lead-data" || !qualifyingEnabled);
+) => {
+    // Desde 2026-12-20 las sedes y los datos del lead viven dentro de «Qué
+    // preguntar antes»: esas dos rutas siguen existiendo solo para que un
+    // enlace viejo no dé error.
+    void objective;
+    void qualifyingEnabled;
+    return routeId !== "funnel.locations" && routeId !== "funnel.lead-data";
+};
 
 export type ConnectRequirementKey = "emailCalendar" | "telegram" | "website" | "openaiBot" | "notifications";
 

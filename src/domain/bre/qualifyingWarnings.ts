@@ -36,6 +36,35 @@ export interface QualifyingWarning {
     message: string;
 }
 
+/** Aviso (no bloquea) cuando un recorrido ya va por la 4.ª pregunta seguida. Es el mismo para todos los negocios. */
+export const DEEP_QUESTION_WARNING_MESSAGE = "Tu recorrido ya va por la 4.ª pregunta seguida. Con cada pregunta extra, más clientes dejan de responder antes de agendar o de hablar con tu equipo. Deja solo las que cambian el camino. Los demás detalles pídelos en «Datos del lead» o déjalos para tu asesor.";
+
+/** Desde esta pregunta seguida el recorrido se considera largo. */
+export const DEEP_QUESTION_LEVEL = 4;
+
+/**
+ * La primera pregunta (en el orden P1..Pn) que algún recorrido alcanza como 4.ª o más, o null. Cuenta la
+ * profundidad del camino MÁS LARGO hasta cada pregunta: basta un camino de cuatro para que ese cliente ya haya
+ * respondido tres antes.
+ */
+export const firstDeepQuestion = (questions: QualifyingQuestion[]): QualifyingQuestion | null => {
+    const byKey = new Map(questions.map((question) => [question.nodeKey, question]));
+    const root = questions.find((question) => question.isRoot);
+    if (!root) return null;
+    const longest = new Map<string, number>();
+    const walk = (key: string, depth: number, path: Set<string>) => {
+        if (path.has(key)) return;
+        const question = byKey.get(key);
+        if (!question) return;
+        longest.set(key, Math.max(longest.get(key) ?? 0, depth));
+        const next = new Set(path);
+        next.add(key);
+        for (const successor of successorsOf(question)) walk(successor, depth + 1, next);
+    };
+    walk(root.nodeKey, 1, new Set());
+    return orderQualifyingQuestions(questions).find((question) => (longest.get(question.nodeKey) ?? 0) >= DEEP_QUESTION_LEVEL) ?? null;
+};
+
 const successorsOf = (question: QualifyingQuestion): string[] => {
     if (question.answerKind === "free_text") {
         return [question.nextQuestionKey, question.fallbackQuestionKey].filter((key): key is string => Boolean(key));
@@ -115,6 +144,10 @@ export const collectQualifyingWarnings = (
         id: "long-path",
         message: `Una ruta puede exigir ${depth} preguntas. Revisa si cada una cambia una decisión comercial; las rutas largas suelen aumentar abandonos.`,
     });
+
+    // Un solo aviso por árbol, en la primera pregunta de nivel 4.
+    const deep = firstDeepQuestion(questions);
+    if (deep) warnings.push({ id: "deep-question", questionKey: deep.nodeKey, message: DEEP_QUESTION_WARNING_MESSAGE });
 
     // Quien llega aquí nunca podrá agendar con el asistente, responda lo que responda.
     for (const question of questions) {
