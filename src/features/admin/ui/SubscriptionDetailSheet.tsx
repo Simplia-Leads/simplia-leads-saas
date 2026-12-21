@@ -41,6 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 import { OrganizationConnectionsSection } from "@/features/admin/ui/OrganizationConnectionsSection";
 import { OrganizationDiscountSection } from "@/features/admin/ui/OrganizationDiscountSection";
+import { OnboardingSecondInstallmentSection } from "@/features/admin/ui/OnboardingSecondInstallmentSection";
 import type { SubscriptionPlan } from "@/infrastructure/supabase/SubscriptionPlansClient";
 import { adminDeleteOrganization, adminUpdateSubscription } from "@/infrastructure/supabase/AdminPortalClient";
 import {
@@ -324,6 +325,12 @@ export const SubscriptionDetailSheet = ({
                         <Separator />
 
                         <OrganizationDiscountSection
+                            organizationId={row.organizationId}
+                            organizationName={row.organizationName}
+                        />
+                        <Separator />
+
+                        <OnboardingSecondInstallmentSection
                             organizationId={row.organizationId}
                             organizationName={row.organizationName}
                         />

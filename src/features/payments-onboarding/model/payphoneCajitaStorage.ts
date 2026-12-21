@@ -33,3 +33,19 @@ export const resolveStoredCajita = (
     }
     return { ppToken: "", checkoutToken: checkoutTokenFromPath };
 };
+
+// Pago con tarjeta de un miembro con sesión (mensualidad o segunda cuota): guarda la misma clave
+// `pp_cajita_tx_*`, marcada con `kind: "member"`, para que el retorno sepa a quién devolver el control.
+export interface MemberCajitaEntry {
+    ppToken: string;
+    kind: "member";
+}
+
+export const memberCajitaEntry = (ppToken: string): MemberCajitaEntry => ({ ppToken, kind: "member" });
+
+export const isMemberCajitaEntry = (entry: unknown): entry is MemberCajitaEntry =>
+    typeof entry === "object" && entry !== null && (entry as { kind?: unknown }).kind === "member";
+
+/** Dónde aterriza el retorno de un pago de miembro: Facturación, conservando lo que PayPhone devolvió. */
+export const memberCajitaReturnPath = (id: string, clientTransactionId: string) =>
+    `/ajustes/facturacion?${new URLSearchParams({ id, clientTransactionId }).toString()}`;

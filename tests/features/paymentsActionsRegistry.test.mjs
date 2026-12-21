@@ -29,3 +29,4 @@ test('«Confirmar sin pago» es pública (la usa quien aún no tiene sesión de 
 
 await import("./oneTimeChargePure.test.mjs");
 await import("./oneTimeChargeSql.test.mjs");
+await import("./oneTimeChargeUi.test.mjs");

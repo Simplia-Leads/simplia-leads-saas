@@ -10,6 +10,7 @@ import type {
     CreateCheckoutInput,
     OnboardingFeeOption,
     PaymentIntentStatus,
+    PaymentOrigin,
     TermsDocument,
     TrialOffer,
     TrialRegistrationResult,
@@ -306,12 +307,13 @@ export const paymentsOnboardingClient = {
 
     async adminListPayments(
         statusFilter?: PaymentIntentStatus[],
-        origin?: "initial" | "recurring",
+        origin?: PaymentOrigin | PaymentOrigin[],
     ): Promise<AdminPaymentListItem[]> {
+        const origins = Array.isArray(origin) ? origin : origin ? [origin] : [];
         const response = await invokeAuthenticatedFunction<ApiBaseResponse & { items: AdminPaymentListItem[] }>(FUNCTION_NAME, {
             action: "admin_list_payments",
             statusFilter: statusFilter ?? [],
-            origin: origin ?? "",
+            origins,
         });
         return ensureOk(response).items ?? [];
     },
@@ -400,6 +402,43 @@ export const paymentsOnboardingClient = {
         }).then(ensureOk);
     },
 
+    // ===== Segunda cuota del onboarding (/admin) =====
+    async adminGetOnboardingSecondInstallment(organizationId: string): Promise<OnboardingSecondInstallmentOverview> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & OnboardingSecondInstallmentOverview>(FUNCTION_NAME, {
+            action: "admin_get_onboarding_second_installment",
+            organizationId,
+        });
+        return ensureOk(response);
+    },
+
+    async adminSendOnboardingSecondInstallment(input: {
+        organizationId: string;
+        stepUpChallengeId: string;
+        note?: string;
+    }): Promise<{ created: boolean; alreadyIssued: boolean; emailStatus: string | null; recipientEmail?: string | null }> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & {
+            created: boolean;
+            alreadyIssued: boolean;
+            emailStatus: string | null;
+            recipientEmail?: string | null;
+        }>(FUNCTION_NAME, {
+            action: "admin_send_onboarding_second_installment",
+            organizationId: input.organizationId,
+            stepUpChallengeId: input.stepUpChallengeId,
+            note: input.note ?? "",
+        });
+        return ensureOk(response);
+    },
+
+    async adminVoidOneTimeCharge(input: { chargeId: string; reason: string; stepUpChallengeId: string }): Promise<void> {
+        await invokeAuthenticatedFunction<ApiBaseResponse>(FUNCTION_NAME, {
+            action: "admin_void_one_time_charge",
+            chargeId: input.chargeId,
+            reason: input.reason,
+            stepUpChallengeId: input.stepUpChallengeId,
+        }).then(ensureOk);
+    },
+
     async adminMarkTaxDocumentIssued(input: {
         taxDocumentId: string;
         documentNumber: string;
@@ -436,6 +475,7 @@ export const paymentsOnboardingClient = {
         const ok = ensureOk(response);
         return {
             periods: ok.periods ?? [],
+            oneTimeCharges: ok.oneTimeCharges ?? [],
             bankAccount: ok.bankAccount ?? null,
             bankAccounts: ok.bankAccounts ?? [],
             subscription: ok.subscription ?? null,
@@ -444,14 +484,15 @@ export const paymentsOnboardingClient = {
                 manualBank: true,
                 payphoneSingle: false,
                 payphoneTokenized: false,
+                payphoneBox: false,
             },
         };
     },
 
-    async startRecurringPayment(billingPeriodId: string): Promise<{ paymentIntentId: string; status: string }> {
+    async startRecurringPayment(target: MemberPaymentTarget): Promise<{ paymentIntentId: string; status: string }> {
         const response = await invokeAuthenticatedFunction<ApiBaseResponse & { paymentIntentId: string; status: string }>(FUNCTION_NAME, {
             action: "start_recurring_payment",
-            billingPeriodId,
+            ...target,
         });
         const ok = ensureOk(response);
         return { paymentIntentId: ok.paymentIntentId, status: ok.status };
@@ -507,6 +548,35 @@ export const paymentsOnboardingClient = {
             action: "confirm_recurring_payphone_payment",
             id: input.id,
             clientTransactionId: input.clientTransactionId,
+        }).then(ensureOk);
+    },
+
+    // Tarjeta (Cajita) con sesión: el monto lo decide el servidor; el navegador solo dice qué se paga.
+    async prepareMemberPayphoneCajita(target: MemberPaymentTarget): Promise<{ paymentIntentId: string; cajita: Record<string, unknown> }> {
+        return invokeAuthenticatedFunction<ApiBaseResponse & { paymentIntentId: string; cajita: Record<string, unknown> }>(FUNCTION_NAME, {
+            action: "prepare_member_payphone_cajita",
+            ...target,
+        }).then(ensureOk);
+    },
+
+    async confirmMemberPayphoneCajita(input: {
+        id: string;
+        clientTransactionId: string;
+        statusCode?: number;
+        transactionStatus?: string;
+        authorizationCode?: string;
+    }): Promise<{ paymentStatus: MemberCardPaymentStatus; billingPeriodId?: string; chargeId?: string }> {
+        return invokeAuthenticatedFunction<ApiBaseResponse & {
+            paymentStatus: MemberCardPaymentStatus;
+            billingPeriodId?: string;
+            chargeId?: string;
+        }>(FUNCTION_NAME, {
+            action: "confirm_member_payphone_cajita",
+            id: input.id,
+            clientTransactionId: input.clientTransactionId,
+            statusCode: input.statusCode ?? 0,
+            transactionStatus: input.transactionStatus ?? "",
+            authorizationCode: input.authorizationCode ?? "",
         }).then(ensureOk);
     },
 
@@ -661,8 +731,70 @@ export interface MyBillingPeriod {
     qualificationRuleBreakdown?: { legacy: number; bookings: number; effectiveAt: string } | null;
 }
 
+/** Qué paga el negocio: una mensualidad o un cobro único. El monto nunca viaja desde el navegador. */
+export type MemberPaymentTarget = { billingPeriodId: string; chargeId?: undefined } | { chargeId: string; billingPeriodId?: undefined };
+
+export type MemberCardPaymentStatus = "approved" | "verifying" | "already_paid" | "canceled" | "undetermined";
+
+export type OneTimeChargeDisplayState = "pending" | "in_review" | "paid" | "overdue" | "void";
+
+export interface MyOneTimeCharge {
+    id: string;
+    kind: string;
+    installment_number: number;
+    concept: string;
+    subtotal_usd: number | string;
+    tax_usd: number | string;
+    total_usd: number | string;
+    status: "pending" | "in_review" | "paid" | "void";
+    displayState: OneTimeChargeDisplayState;
+    issued_at: string;
+    due_at: string;
+    paid_at: string | null;
+    payment: {
+        id: string;
+        status: string;
+        provider: string;
+        created_at?: string;
+        updated_at?: string;
+        /** Pago con tarjeta que PayPhone aprobó en el navegador pero que Simplia aún no pudo verificar. */
+        cardVerifying: boolean;
+    } | null;
+}
+
+export interface OnboardingSecondInstallmentCharge {
+    id: string;
+    status: "pending" | "in_review" | "paid" | "void";
+    displayState: OneTimeChargeDisplayState;
+    subtotal_usd: number | string;
+    tax_usd: number | string;
+    total_usd: number | string;
+    issued_at: string;
+    due_at: string;
+    paid_at: string | null;
+    voided_at: string | null;
+    void_reason: string | null;
+    payments?: Array<Record<string, unknown>>;
+    notifications?: Array<Record<string, unknown>>;
+}
+
+export interface OnboardingSecondInstallmentOverview {
+    organizationId: string;
+    organizationName: string;
+    applies: boolean;
+    reason: string | null;
+    message: string | null;
+    quote: { subtotalUsd: number; taxUsd: number; totalUsd: number; plusIva: boolean; ivaRate: number } | null;
+    dueDays: number;
+    recipientEmail: string | null;
+    charge: OnboardingSecondInstallmentCharge | null;
+    history: OnboardingSecondInstallmentCharge[];
+    canSend: boolean;
+}
+
 export interface MyBillingOverview {
     periods: MyBillingPeriod[];
+    oneTimeCharges?: MyOneTimeCharge[];
     bankAccount: Record<string, unknown> | null;
     bankAccounts: Record<string, unknown>[];
     subscription: {
@@ -706,6 +838,8 @@ export interface MyBillingOverview {
         manualBank: boolean;
         payphoneSingle: boolean;
         payphoneTokenized: boolean;
+        /** Cajita de PayPhone con sesión (mensualidades y cobros únicos). */
+        payphoneBox: boolean;
     };
 }
 
