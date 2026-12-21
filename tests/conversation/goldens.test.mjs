@@ -1428,3 +1428,42 @@ const CONDADO = 'Centro comercial Condado Shopping';
         assert.equal(conversation.sqls.filter((item) => item.counts).length, 1);
     });
 }
+
+// Correo y ciudad son obligatorios para la reunión (la invitación los necesita), no para pasar al equipo (dueño, 2026-12-21).
+// La fila guardada los trae como obligatorios igual: antes el cliente que solo daba su nombre quedaba trabado.
+const teamWithContactData = {
+    business: 'Arquetipo asesoría', objective: 'meetings',
+    tree: { config: { enabled: true, askAllQuestions: true, maxQuestionsPerConversation: 5 }, questions: [
+        { nodeKey: 'que_busca', question: '¿Qué le gustaría hacer?', isRoot: true, isRequired: true, answerKind: 'single_choice', options: [
+            { optionKey: 'reunion', label: 'Agendar una reunión', outcome: 'qualify', displayOrder: 1 },
+            { optionKey: 'asesor', label: 'Recibir una asesoría', outcome: 'handoff', collectDataBeforeHandoff: true,
+                handoffFieldKeys: ['full_name', 'email', 'city'], displayOrder: 2 }] }] },
+    leadFields: [['full_name', 'Nombre completo'], ['email', 'Correo electrónico'], ['city', 'Ciudad']].map(([fieldKey, label]) => ({
+        fieldKey, label, enabled: true, required: true, valueType: 'text', captureTiming: 'when_scheduling' })),
+};
+test('reuniones: hacia el equipo da solo su nombre: pasa al equipo y es un SQL', async () => {
+    const conversation = createConversation({ fixture: teamWithContactData, flow: 'reuniones', model: models.none });
+    await conversation.send('Quiero empezar con esto');
+    const asked = await conversation.send('Recibir una asesoría');
+    assert.deepEqual(asked.fields, ['full_name', 'email', 'city'], 'los tres se piden una vez');
+    const after = await conversation.answerData({ full_name: 'Ana Pérez' });
+    assert.equal(after.action, 'handoff');
+    assert.deepEqual(conversation.sqls.map((item) => item.rule), ['option_to_team_with_data']);
+    // Si después sí quiere la reunión, el correo y la ciudad que omitió vuelven a pedirse: la invitación los necesita.
+    await conversation.send('quiero agendar una reunión');
+    const meeting = await conversation.send('Agendar una reunión');
+    assert.equal(meeting.action, 'ask_field');
+    assert.deepEqual(meeting.fields, ['email', 'city']);
+});
+test('reuniones: hacia el equipo, el nombre sí sigue siendo obligatorio; hacia la reunión, los tres', async () => {
+    const team = createConversation({ fixture: teamWithContactData, flow: 'reuniones', model: models.none });
+    await team.send('Quiero empezar con esto');
+    await team.send('Recibir una asesoría');
+    const missing = await team.answerData({ email: 'ana@example.test' });
+    assert.equal(missing.action, 'ask_field');
+    assert.deepEqual(missing.fields, ['full_name']);
+    const meeting = createConversation({ fixture: teamWithContactData, flow: 'reuniones', model: models.none });
+    await meeting.send('Quiero empezar con esto');
+    await meeting.send('Agendar una reunión');
+    assert.deepEqual((await meeting.answerData({ full_name: 'Ana Pérez' })).fields, ['email', 'city']);
+});

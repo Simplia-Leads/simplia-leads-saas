@@ -450,4 +450,38 @@ await test("solo service_role registra y lee; nadie escribe la tabla directament
     await base.exec("select set_config('test.role', '', false)");
 });
 
+
+// --- Hacia el equipo, correo y ciudad no frenan a nadie -------------------------------------------------------------------
+
+await test("reuniones: correo y ciudad se omiten hacia el equipo y siguen obligatorios hacia la reunión", async () => {
+    const conditions = jiti("../../supabase/functions/_shared/lead-field-conditions.ts");
+    const conditionsDomain = jiti("../../src/domain/bre/leadFieldConditions.ts");
+    const matches = migration("20261119150000_handoff_exit_field_keys.sql")
+        .match(/create or replace function public\.qualification_field_condition_matches[\s\S]*?\$function\$;/)[0];
+    await base.exec(matches);
+    const fields = ["full_name", "email", "city"].map((fieldKey) => ({ fieldKey, label: fieldKey, enabled: true, required: true, captureTiming: "when_scheduling" }));
+    const skip = async (objective, handoffAfterData, key) => {
+        const request = await open(await conversation());
+        await finish(request, exitOf({ outcome: handoffAfterData ? "handoff" : "qualify", collectData: handoffAfterData }));
+        await base.query(`update public.qualification_requests set objective = $2, lead_fields_snapshot = $3,
+            state = state || jsonb_build_object('handoffAfterData', $4::boolean) where id = $1`, [request.id, objective, JSON.stringify(fields), handoffAfterData]);
+        return (await base.query("select public.skip_qualification_lead_field($1, $2, $3) as r", [request.id, `omite-${key}`, key])).rows[0].r.status;
+    };
+    await base.exec(migration("20261013190000_qualification_optional_lead_fields.sql"));
+    await base.exec(migration("20261022140000_conditional_lead_fields.sql").match(/create or replace function public\.skip_qualification_lead_field[\s\S]*?end \$\$;/)[0]);
+    assert.equal(await skip("meetings", true, "email"), "field_not_skippable", "así quedaba trabado el cliente");
+    await base.exec(migration("20261220140000_handoff_contact_fields_optional.sql"));
+    for (const objective of ["meetings", "appointments"]) {
+        for (const toTeam of [true, false]) {
+            for (const field of fields) {
+                const required = conditions.leadFieldIsRequired(field, objective, toTeam);
+                assert.equal(conditionsDomain.leadFieldIsRequired(field, objective, toTeam), required);
+                assert.equal(await skip(objective, toTeam, field.fieldKey), required ? "field_not_skippable" : "skipped", JSON.stringify({ objective, toTeam, field: field.fieldKey }));
+                assert.equal(required, !(objective === "meetings" && toTeam && field.fieldKey !== "full_name"));
+            }
+        }
+    }
+    assert.equal(conditions.leadFieldIsRequired({ fieldKey: "phone", required: false }, "meetings", true), false);
+});
+
 await base.close();

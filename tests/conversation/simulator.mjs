@@ -19,7 +19,7 @@ const engine = shared('qualifying-runtime');
 const policy = shared('qualification-turn-policy');
 const intent = shared('qualification-intent');
 const visitor = shared('visitor-message');
-const { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches } = shared('lead-field-conditions');
+const { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches, leadFieldIsRequired } = shared('lead-field-conditions');
 const grouping = shared('lead-field-grouping');
 const contact = shared('contact-offer');
 const lopd = shared('lopd-notice');
@@ -98,6 +98,8 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
     let firstContact = true;
     let offerPending = false;
     const values = new Map();
+    const skipped = new Set();
+    const isRequired = (field) => leadFieldIsRequired(field, fixture.objective, request.state?.handoffAfterData === true);
     let modelCalls = 0;
     const askModel = async (input) => { modelCalls += 1; return model(input); };
     const commit = (state, action, keys = []) => {
@@ -121,7 +123,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         // «Datos generales para pasar al equipo» (2026-11-19): la etapa decide qué datos generales se piden.
         const pending = (fixture.leadFields ?? []).filter((field) => field.enabled === true
             && leadFieldApplies(field, request.state?.captures, request.state?.path, request.state?.handoffAfterData === true, request.state?.handoffFieldKeys)
-            && !values.has(fieldKey(field)));
+            && !values.has(fieldKey(field)) && (isRequired(field) || !skipped.has(fieldKey(field))));
         const chunks = grouping.splitsLeadRequest(tree.config)
             ? grouping.leadMessageChunks(pending.filter((field) => field.valueType !== 'file'), true, (field) => hasLeadFieldCondition(field))
             : [];
@@ -194,6 +196,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         sqls.push({ requestId: request.id, rule, messageId: exit.messageId, answer: exit.optionKeys, at: clock, counts: !open });
     };
     const freshRequest = () => {
+        skipped.clear();
         const routeBound = new Set((fixture.leadFields ?? []).filter((field) => !leadFieldConditionMatches(field, {}, [])).map(fieldKey));
         for (const key of [...values.keys()]) if (routeBound.has(key)) values.delete(key);
         Object.assign(request, { id: request.id + 1, status: 'active', state: null, turns: [] });
@@ -349,6 +352,19 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
         sqls,
         /** El cliente comparte un dato (lo que en producción escribe lead_request_values). */
         give: (key, value) => { values.set(key, value); trackSql(); },
+        /**
+         * El mensaje con el que responde a los datos pedidos: guarda lo que dio y omite lo opcional que se le mostró, como
+         * hace el runtime con skip_qualification_lead_field. Lo obligatorio que falta se vuelve a pedir.
+         */
+        answerData: async function (given, message = Object.values(given).join(' ')) {
+            const shown = dataStep().fields;
+            for (const [key, value] of Object.entries(given)) values.set(key, value);
+            for (const field of fixture.leadFields ?? []) {
+                if (shown.includes(fieldKey(field)) && !values.has(fieldKey(field)) && !isRequired(field)) skipped.add(fieldKey(field));
+            }
+            trackSql();
+            return this.send(message);
+        },
         /** Da por hecha la reserva: lo que en producción cierra confirm_qualification_booking. */
         book: (date = null, time = null) => {
             request.status = 'reserved';

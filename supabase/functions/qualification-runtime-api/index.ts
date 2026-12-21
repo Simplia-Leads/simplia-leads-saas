@@ -25,7 +25,7 @@ import {
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
 import { QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
-import { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
+import { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches, leadFieldIsRequired, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
 import { acceptsContactOffer, contactOfferSettings } from "../_shared/contact-offer.ts";
 import { LOPD_NOTIFIED_KEY, lopdNoticeDue } from "../_shared/lopd-notice.ts";
 import {
@@ -416,7 +416,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             // negocio (general_scope); correo y ciudad se fuerzan solo para la invitación, que ahí no existe.
             const toTeam = request.state?.handoffAfterData === true;
             const enabled = fields.filter((field) => field.enabled === true
-                && leadFieldApplies(field, request.state?.captures, request.state?.path, toTeam, request.state?.handoffFieldKeys));
+                && leadFieldApplies(field, request.state?.captures, request.state?.path, toTeam, request.state?.handoffFieldKeys))
+                // Hacia el equipo, correo y ciudad de una reunión se piden una vez y no traban a nadie.
+                .map((field) => ({ ...field, required: leadFieldIsRequired(field, request.objective, toTeam) }));
             const required = enabled.filter((field) => field.required === true);
             if (request.objective === "meetings" && !toTeam) {
                 for (const key of ["email", "city"]) {
@@ -435,7 +437,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const requiredKeys = new Set(required.map((field) => leadFieldKey(field)));
             const ordered = [...enabled, ...required.filter((field) => !enabled.includes(field))];
             const pending = ordered
-                .filter((field) => !received.has(leadFieldKey(field) || "") && !skipped.has(leadFieldKey(field) || ""))
+                // Lo que se omitió hacia el equipo vuelve a pedirse si ahora va a una reunión, que sí lo necesita.
+                .filter((field) => !received.has(leadFieldKey(field) || "")
+                    && (requiredKeys.has(leadFieldKey(field)) || !skipped.has(leadFieldKey(field) || "")))
                 .map((field) => requiredKeys.has(leadFieldKey(field)) ? { ...field, required: true } : field);
             // «Pedir los datos en varios mensajes»: se muestra la primera tanda pendiente (leadMessageChunks);
             // `pending` sigue trayendo todo para leer lo que el cliente adelante. Los archivos no entran en las
