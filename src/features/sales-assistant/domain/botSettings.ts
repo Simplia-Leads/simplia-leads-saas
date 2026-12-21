@@ -29,7 +29,9 @@ export type BotSettingsModuleKey =
     | 'contact_offer'
     | 'locations'
     | 'agenda'
-    | 'restrictions';
+    | 'restrictions'
+    /** «Datos del negocio»: los campos que el scraper o el negocio dejaron en el contexto (2026-12-21). */
+    | 'business_context';
 
 export type PromptVersionStatus = 'candidate' | 'published' | 'archived';
 export type PromptVersionSource = 'onboarding' | 'settings' | 'rollback';
@@ -41,6 +43,13 @@ export interface BotPromptVersionSummary {
     source: PromptVersionSource;
     createdAt: string;
     publishedAt: string | null;
+}
+
+export interface BotBusinessContextField {
+    key: string;
+    category: string;
+    value: unknown;
+    status: string;
 }
 
 export interface BotFilterRule {
@@ -85,7 +94,7 @@ export interface BotAgendaConfig {
     startIntervalMinutes: number;
     durationMinutes: number;
     capacityPerSlot: number;
-    weeklyHours: Array<{ day: string; enabled: boolean; startTime: string; endTime: string }>;
+    weeklyHours: import('@/domain/bre/qualifyingLocations').WeeklyHour[];
     notes: string | null;
 }
 
@@ -144,6 +153,8 @@ export interface BotSettings {
     internalData: InternalBusinessData | null;
     behavior: { tone: string; emojiMode: 'moderate' | 'none' | 'commercial_only' };
     faqs: string;
+    /** Lo que el onboarding enseña en «Revisa lo que encontramos», menos tono, FAQs y restricciones (tienen su módulo). */
+    businessContext: BotBusinessContextField[];
     restrictions: { general: string };
     filters: BotFilterRule[];
     /** Proyecto BRE del negocio; lo necesita la carga de documentos. */

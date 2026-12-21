@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ObjectiveOptionCards } from '@/shared/ui/onboarding/ObjectiveOptions';
 import { onboardingProjectPath } from '@/app/routes';
 import { onboardingBreApiClient } from '@/features/onboarding-bre/infrastructure/OnboardingBreApiClient';
 
@@ -87,12 +88,14 @@ export const ObjectiveSwitchCard = ({ projectId, objective }: ObjectiveSwitchCar
                 <CardDescription>
                     Tu asistente está configurado para <span className="font-medium">{OBJECTIVE_LABEL[objective]}</span>.
                     Cambiarlo borra Sedes, Agenda y el prompt publicado — Catálogo, Preguntas filtro, Datos del
-                    lead, Estilo, Datos del negocio y el análisis de tu negocio NO se tocan. El asistente se apaga
+                    lead, Estilo, Tus números de venta y el análisis de tu negocio NO se tocan. El asistente se apaga
                     y te llevamos a la configuración inicial para completar los datos del nuevo objetivo y generar la
                     versión nueva; esta pantalla vuelve a estar disponible cuando el asistente esté generado otra vez.
                 </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
+                {/* Las mismas tarjetas que «Qué quieres lograr» del onboarding: elegir la otra abre la confirmación. */}
+                <ObjectiveOptionCards value={objective} onSelect={(next) => { if (next !== objective) setOpen(true); }} />
                 <AlertDialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) setConfirmText(''); }}>
                     <AlertDialogTrigger asChild>
                         <Button variant="outline" className="border-destructive text-destructive hover:bg-destructive/10">
@@ -115,7 +118,7 @@ export const ObjectiveSwitchCard = ({ projectId, objective }: ObjectiveSwitchCar
                                         <li>Conectar la bandeja de conversaciones al flujo de {OBJECTIVE_LABEL[nextObjective].toLowerCase()}.</li>
                                         <li><span className="font-medium text-foreground">Llevarte a la configuración inicial</span>, que te irá pidiendo los datos que faltan para {OBJECTIVE_LABEL[nextObjective].toLowerCase()} y termina en el paso de generar la versión nueva.</li>
                                     </ul>
-                                    <p>Catálogo, Preguntas filtro, Datos del lead, Estilo, Datos del negocio y el análisis de tu negocio no se borran.</p>
+                                    <p>Catálogo, Preguntas filtro, Datos del lead, Estilo, Tus números de venta y el análisis de tu negocio no se borran.</p>
                                     <div className="space-y-2 pt-2">
                                         <Label htmlFor="objective-confirm-word">
                                             Escribe <span className="font-mono font-semibold">{CONFIRM_WORD}</span> para confirmar

@@ -900,6 +900,9 @@ const plainValue = (value: unknown) => {
     return String(value ?? "").trim();
 };
 
+// Los campos de contexto que ya tienen su propio módulo en Ajustes: «Datos del negocio» no los toca.
+const BUSINESS_CONTEXT_OWN_MODULE_KEYS = new Set(["communication_tone", "faqs", "general_restrictions"]);
+
 const getContextValue = (fields: any[], key: string) => plainValue(fields.find((field) => (field.field_key || field.key) === key)?.value);
 
 const normalizeForMatch = (value: string) => value
@@ -8648,6 +8651,16 @@ serve(async (req) => {
                         emojiMode: data.style.emoji_mode,
                     },
                     faqs: getContextValue(data.fields, "faqs") || "",
+                    // Todo lo que el negocio ve en «Revisa lo que encontramos», para editarlo desde Ajustes.
+                    businessContext: data.fields
+                        .filter((field: any) => !BUSINESS_CONTEXT_OWN_MODULE_KEYS.has(String(field.field_key))
+                            && (field.status !== "not_found" || field.required_for_base))
+                        .map((field: any) => ({
+                            key: String(field.field_key),
+                            category: String(field.category || ""),
+                            value: field.value ?? null,
+                            status: String(field.status || ""),
+                        })),
                     restrictions: {
                         general: getContextValue(data.fields, "general_restrictions") || "",
                     },
@@ -8712,7 +8725,7 @@ serve(async (req) => {
 
             if (action === "update_bot_settings_module") {
                 const moduleKey = String(body.module || "");
-                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "lead_messages", "contact_offer", "locations", "agenda", "restrictions"]);
+                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "lead_messages", "contact_offer", "locations", "agenda", "restrictions", "business_context"]);
                 assert(settingsModules.has(moduleKey), "Módulo de ajustes no soportado.");
                 const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
                 const summary: Record<string, unknown> = {};
@@ -8791,6 +8804,37 @@ serve(async (req) => {
                     // El aviso de protección de datos ya no se edita aquí (2026-12-15): lo que el negocio ya tenía guardado se
                     // conserva y sigue alimentando PLANTILLA_LOPDP; un texto de aviso que mande una pantalla vieja se ignora.
                     summary.restrictionsLength = restrictions.length;
+                }
+
+                // «Datos del negocio» (2026-12-21): los campos que el scraper o el negocio dejaron en el contexto, editables desde
+                // Ajustes. Solo cambia el valor de filas que ya existen: no toca el avance del onboarding ni borra nada (a
+                // diferencia de `save_context_field`, que reabre el contexto base). Tono, FAQs y restricciones tienen su módulo.
+                if (moduleKey === "business_context") {
+                    const updates = Array.isArray(payload.fields) ? payload.fields : [];
+                    assert(updates.length > 0 && updates.length <= 60, "No hay datos del negocio para guardar.");
+                    const { data: currentFields, error: currentFieldsError } = await bre.from("context_fields")
+                        .select("id,field_key").eq("project_id", project.id);
+                    if (currentFieldsError) throw currentFieldsError;
+                    const idByKey = new Map<string, string>((currentFields || []).map((row: any) => [String(row.field_key), String(row.id)]));
+                    const updatedKeys: string[] = [];
+                    for (const update of updates) {
+                        const fieldKey = String(update?.fieldKey || "");
+                        const fieldId = idByKey.get(fieldKey);
+                        assert(fieldId && !BUSINESS_CONTEXT_OWN_MODULE_KEYS.has(fieldKey), "Ese dato no se puede editar aquí.");
+                        const value = update?.value;
+                        const isEmpty = value === undefined || value === null || (Array.isArray(value) ? value.length === 0 : String(typeof value === "object" ? JSON.stringify(value) : value).trim() === "");
+                        assert(!isEmpty, "Un dato del negocio no puede quedar vacío.");
+                        assertDb(await bre.from("context_fields").update({
+                            value,
+                            origin: "user",
+                            confidence: "high",
+                            status: "corrected",
+                            contradiction: false,
+                            updated_by: user.id,
+                        }).eq("id", fieldId));
+                        updatedKeys.push(fieldKey);
+                    }
+                    summary.updatedFields = updatedKeys;
                 }
 
                 if (moduleKey === "filters") {

@@ -58,6 +58,14 @@ export const SalesAssistantPage = () => {
     const [searchParams] = useSearchParams();
     const requestedTab = searchParams.get('tab') ?? '';
     const initialTab = SALES_ASSISTANT_TABS.includes(requestedTab) ? requestedTab : 'disponibilidad';
+    // `?modulo=objective` abre «Configuración del asistente» directamente en ese módulo.
+    const requestedModuleParam = searchParams.get('modulo') ?? '';
+    const [topTab, setTopTab] = useState(initialTab);
+    const [requestedModule, setRequestedModule] = useState(requestedModuleParam);
+    useEffect(() => {
+        setTopTab(initialTab);
+        setRequestedModule(requestedModuleParam);
+    }, [initialTab, requestedModuleParam]);
     const [settings, setSettings] = useState<BotSettings | null>(null);
     const [loading, setLoading] = useState(true);
     const [blockedMessage, setBlockedMessage] = useState('');
@@ -263,6 +271,7 @@ export const SalesAssistantPage = () => {
             onOpenHistory={() => setHistoryOpen(true)}
             onOpenPublish={() => setPublishOpen(true)}
             onReloadSettings={load}
+            requestedModule={requestedModule}
         />
     );
 
@@ -280,7 +289,7 @@ export const SalesAssistantPage = () => {
                 (contenido versionado, requiere publicar). El indicador de estado va en la
                 propia pestaña para que se vea si el asistente está apagado sin tener que
                 entrar. */}
-            <Tabs key={initialTab} defaultValue={initialTab} className="space-y-6">
+            <Tabs value={topTab} onValueChange={setTopTab} className="space-y-6">
                 <TabsList className="grid h-auto w-full grid-cols-1 gap-1 sm:grid-cols-3 lg:w-auto">
                     <TabsTrigger value="disponibilidad" className="gap-2">
                         <span
@@ -374,8 +383,8 @@ export const SalesAssistantPage = () => {
                 pestaña — poner el botón ahí adentro lo autodestruiría al usarlo). */}
             <TabsContent value="cuenta" className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                    La cuenta de OpenAI que paga las respuestas de tu asistente, y si tu negocio agenda
-                    citas presenciales o reuniones virtuales. Disponible también en prueba gratuita.
+                    La cuenta de OpenAI que paga las respuestas de tu asistente y cuánto cuesta. Disponible también en
+                    prueba gratuita.
                 </p>
 
                 <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={loadOpenAiStatus} />
@@ -383,10 +392,36 @@ export const SalesAssistantPage = () => {
                 {/* En prueba no aplica: la IA de la prueba la paga Simplia, no su OpenAI. */}
                 {!isTrial && <BotCostEstimateCard objective={settings.objective.objective} />}
 
-                <ObjectiveSwitchCard
-                    projectId={settings.projectId}
-                    objective={settings.objective.objective}
-                />
+                {isTrial ? (
+                    // En prueba, «Configuración del asistente» está bloqueada, y un objetivo mal elegido es justo lo que
+                    // una prueba necesita poder corregir: aquí se queda mientras dure.
+                    <ObjectiveSwitchCard
+                        projectId={settings.projectId}
+                        objective={settings.objective.objective}
+                    />
+                ) : (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-base">Objetivo operativo</CardTitle>
+                            <CardDescription>
+                                Tu asistente agenda {isAppointments ? 'citas presenciales' : 'reuniones virtuales'}. El objetivo
+                                se cambia ahora en «Configuración del asistente», junto al resto de lo que define cómo trabaja.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Button
+                                variant="outline"
+                                className="min-h-11"
+                                onClick={() => {
+                                    setRequestedModule('objective');
+                                    setTopTab('asistente');
+                                }}
+                            >
+                                Ir a Objetivo operativo
+                            </Button>
+                        </CardContent>
+                    </Card>
+                )}
             </TabsContent>
 
             {/* SECCIÓN 2: configuración del asistente — versión, objetivo y los módulos

@@ -222,8 +222,7 @@ export const singularLocationLabel = (locationTerm?: string | null) => {
     return "Sede";
 };
 
-export const CAPACITY_OPTIONS = [1, 2, 3, 4, 5, 10] as const;
+export { AGENDA_CAPACITY_OPTIONS as CAPACITY_OPTIONS, AGENDA_MEETING_DURATION_OPTIONS as MEETING_DURATION_OPTIONS } from "@/shared/ui/onboarding/AgendaRulesEditor";
 
-export const MEETING_DURATION_OPTIONS = [15, 30, 60, 120] as const;
 
 export const InfoSeal = ({ info }: { info: InfoSealV1 }) => <InfoSealPopover info={info} />;

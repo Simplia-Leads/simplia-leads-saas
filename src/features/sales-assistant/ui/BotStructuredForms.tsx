@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { OPERATIONAL_INFO_SEALS, WEEKDAY_LABELS, validateAgendaConfig } from '@/features/onboarding-bre/model/onboardingBreModel';
+import { AgendaRulesEditor, type AgendaSubStep } from '@/shared/ui/onboarding/AgendaRulesEditor';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -192,16 +194,6 @@ export const LeadFieldsForm = ({
     );
 };
 
-const WEEKDAY_LABELS: Record<string, string> = {
-    monday: 'Lunes',
-    tuesday: 'Martes',
-    wednesday: 'Miércoles',
-    thursday: 'Jueves',
-    friday: 'Viernes',
-    saturday: 'Sábado',
-    sunday: 'Domingo',
-};
-
 export const AgendaForm = ({
     agenda,
     isAppointments,
@@ -209,101 +201,42 @@ export const AgendaForm = ({
     onSave,
 }: { agenda: BotAgendaConfig; isAppointments: boolean; saving: boolean; onSave: SaveHandler }) => {
     const [form, setForm] = useState<BotAgendaConfig>({ ...agenda, weeklyHours: agenda.weeklyHours.map((row) => ({ ...row })) });
+    const [sub, setSub] = useState<AgendaSubStep>('horario');
+    const [errors, setErrors] = useState<string[]>([]);
 
-    const updateHour = (index: number, patch: Partial<BotAgendaConfig['weeklyHours'][number]>) => {
-        setForm((prev) => ({
-            ...prev,
-            weeklyHours: prev.weeklyHours.map((row, i) => (i === index ? { ...row, ...patch } : row)),
-        }));
+    const submit = () => {
+        // Las citas toman su horario de cada sede: aquí solo se editan el intervalo, el cupo y las notas, y el resto se
+        // conserva tal como está guardado.
+        const nextErrors = validateAgendaConfig(form as never, isAppointments ? 'appointments' : 'meetings');
+        setErrors(nextErrors);
+        if (nextErrors.length === 0) void onSave('agenda', { agenda: form }).catch(() => undefined);
     };
 
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="text-base">Agenda</CardTitle>
+                <CardTitle className="text-base">Reglas de tiempo</CardTitle>
                 <CardDescription>
-                    Reglas comunes de agendamiento: intervalos, duración, cupos y {isAppointments ? 'notas' : 'horario semanal'}.
+                    Cada cuánto empieza una {isAppointments ? 'cita' : 'reunión'}, cuántos clientes caben a la misma hora
+                    {isAppointments ? '' : ', tus días y horas, la duración y la zona horaria'}. Es el mismo paso de la configuración inicial.
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                <form
-                    className="space-y-4"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        void onSave('agenda', { agenda: form }).catch(() => undefined);
-                    }}
-                >
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        <div className="space-y-1">
-                            <Label>Zona horaria</Label>
-                            <Input
-                                value={form.timezone}
-                                onChange={(e) => setForm((prev) => ({ ...prev, timezone: e.target.value }))}
-                                placeholder="America/Guayaquil"
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label>Intervalo (min)</Label>
-                            <Select
-                                value={String(form.startIntervalMinutes)}
-                                onValueChange={(value) => setForm((prev) => ({ ...prev, startIntervalMinutes: Number(value) }))}
-                            >
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    {[15, 30, 60].map((minutes) => (
-                                        <SelectItem key={minutes} value={String(minutes)}>{minutes}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-1">
-                            <Label>Duración (min)</Label>
-                            <Input
-                                type="number"
-                                min={0}
-                                value={form.durationMinutes}
-                                onChange={(e) => setForm((prev) => ({ ...prev, durationMinutes: Number(e.target.value) }))}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label>Cupos por bloque</Label>
-                            <Input
-                                type="number"
-                                min={0}
-                                value={form.capacityPerSlot}
-                                onChange={(e) => setForm((prev) => ({ ...prev, capacityPerSlot: Number(e.target.value) }))}
-                            />
-                        </div>
-                    </div>
-                    <div className="space-y-2">
-                        <Label>Horario semanal {isAppointments ? '(referencial; el horario por sede manda)' : ''}</Label>
-                        {form.weeklyHours.map((row, index) => (
-                            <div key={row.day} className="flex flex-wrap items-center gap-3 text-sm">
-                                <label className="flex w-40 items-center gap-2">
-                                    <Switch checked={row.enabled} onCheckedChange={(checked) => updateHour(index, { enabled: checked })} />
-                                    {WEEKDAY_LABELS[row.day] ?? row.day}
-                                </label>
-                                <Input
-                                    type="time"
-                                    className="w-32"
-                                    value={row.startTime}
-                                    disabled={!row.enabled}
-                                    onChange={(e) => updateHour(index, { startTime: e.target.value })}
-                                />
-                                <span className="text-muted-foreground">a</span>
-                                <Input
-                                    type="time"
-                                    className="w-32"
-                                    value={row.endTime}
-                                    disabled={!row.enabled}
-                                    onChange={(e) => updateHour(index, { endTime: e.target.value })}
-                                />
-                            </div>
-                        ))}
-                    </div>
-                    <SaveButton saving={saving} disabled={!form.weeklyHours.some((row) => row.enabled)} />
-                </form>
+                <AgendaRulesEditor
+                    agenda={form}
+                    onChange={(update) => { setForm(update); setErrors([]); }}
+                    isAppointments={isAppointments}
+                    weekdayLabels={WEEKDAY_LABELS}
+                    infoSeal={OPERATIONAL_INFO_SEALS.agenda}
+                    errors={errors}
+                    sub={sub}
+                    onSubChange={setSub}
+                    saving={saving}
+                    onSubmit={submit}
+                    saveLabel="Guardar como borrador"
+                />
             </CardContent>
         </Card>
     );
 };
+

@@ -13,36 +13,29 @@ import { projectKey, POLISHED_CARD_CLASS, IconBadge, LoadingOverlay, CATEGORY_LA
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { parseRestrictions, serializeRestrictions } from "@/domain/bre/restrictions";
 import { RestrictionsEditor } from "@/shared/ui/onboarding/RestrictionsEditor";
+import { ContextFieldCard as SharedContextFieldCard } from "@/shared/ui/onboarding/ContextFieldCard";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 
 const NO_ANSWERS: Record<string, string> = {};
 
 export const ContextFieldCard = ({ projectId, field }: { projectId: string; field: ContextFieldV1 }) => {
     const queryClient = useQueryClient();
-    const [editing, setEditing] = useState(false);
-    const [text, setText] = useState(valueToText(field.value));
-    useEffect(() => {
-        setText(valueToText(field.value));
-    }, [field.value]);
     const mutation = useMutation({
-        mutationFn: () => onboardingBreApiClient.saveContextField(projectId, field.key, editorValue(field.value, text)),
+        mutationFn: (text: string) => onboardingBreApiClient.saveContextField(projectId, field.key, editorValue(field.value, text)),
         onSuccess: (project) => {
             queryClient.setQueryData(projectKey(projectId), project);
-            setEditing(false);
             toast.success("Campo actualizado");
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
     return (
-        <div className={`${POLISHED_CARD_CLASS} bg-card p-4`}>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-                <p className="font-medium">{fieldLabel(field.key)}</p>
-                <Button variant="ghost" size="sm" onClick={() => setEditing((current) => !current)}>{editing ? "Cancelar" : "Editar"}</Button>
-            </div>
-            {editing ? (
-                <div className="mt-3 space-y-3"><Textarea rows={Math.min(10, Math.max(3, text.split("\n").length + 1))} value={text} onChange={(event) => setText(event.target.value)} /><Button size="sm" disabled={mutation.isPending || !text.trim()} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar corrección</Button></div>
-            ) : <div className="mt-3 whitespace-pre-wrap text-sm text-foreground">{valueToText(field.value) || <span className="italic text-muted-foreground">No encontrado</span>}</div>}
-        </div>
+        <SharedContextFieldCard
+            id={`context-field-${field.key}`}
+            label={fieldLabel(field.key)}
+            text={valueToText(field.value)}
+            pending={mutation.isPending}
+            onSave={(text) => mutation.mutate(text)}
+        />
     );
 };
 

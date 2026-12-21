@@ -15,7 +15,7 @@ import {
     restoreArchivedLeadFieldConditions,
     type LeadCaptureField,
 } from '@/domain/bre/leadCaptureFields';
-import { CatalogEditor } from '@/shared/ui/catalog/CatalogEditor';
+import { CatalogWorkspace, type CatalogSubStep } from '@/shared/ui/catalog/CatalogWorkspace';
 import { QualifyingWorkspace } from '@/shared/ui/qualifying-flow/QualifyingWorkspace';
 import { useAuth } from '@/context/useAuth';
 import type { BotSettings, BotSettingsModuleKey } from '../domain/botSettings';
@@ -46,6 +46,7 @@ interface ModuleFormProps {
 export const CatalogForm = ({ settings, saving, onSave, onDocumentsChanged }: ModuleFormProps) => {
     const [items, setItems] = useState<CatalogItem[]>(settings.catalog?.items || []);
     const [errors, setErrors] = useState<string[]>([]);
+    const [sub, setSub] = useState<CatalogSubStep>('como_funciona');
     const [uploadingFileName, setUploadingFileName] = useState<string | null>(null);
     const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null);
 
@@ -53,6 +54,7 @@ export const CatalogForm = ({ settings, saving, onSave, onDocumentsChanged }: Mo
         const nextErrors = validateCatalogItems(items, settings.catalog?.limits || CATALOG_DEFAULT_LIMITS);
         setErrors(nextErrors);
         if (nextErrors.length === 0) onSave('catalog', { items });
+        else setSub('fichas');
     };
 
     /** Los errores de carga se muestran junto a los de validación, no en un toast que se va. */
@@ -87,24 +89,15 @@ export const CatalogForm = ({ settings, saving, onSave, onDocumentsChanged }: Mo
     return (
         <Card>
             <CardHeader>
-                <CardTitle>Productos y servicios</CardTitle>
+                <CardTitle>Productos</CardTitle>
                 <CardDescription>
                     Lo que el asistente sabe que vendes. Responde con el detalle pertinente cuando el cliente pregunta;
-                    no envía el catálogo entero por defecto ni inventa precios o condiciones ausentes.
+                    no envía el catálogo entero por defecto ni inventa precios o condiciones ausentes. Es el mismo
+                    paso «Qué vendes» de la configuración inicial.
                 </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
-                {errors.length > 0 && (
-                    <Alert variant="destructive">
-                        <AlertDescription>
-                            <ul className="list-disc space-y-1 pl-4">
-                                {errors.map((error) => <li key={error}>{error}</li>)}
-                            </ul>
-                        </AlertDescription>
-                    </Alert>
-                )}
-
-                <CatalogEditor
+            <CardContent>
+                <CatalogWorkspace
                     items={items}
                     onItemsChange={setItems}
                     documents={settings.catalog?.documents || []}
@@ -114,15 +107,15 @@ export const CatalogForm = ({ settings, saving, onSave, onDocumentsChanged }: Mo
                     onDeleteDocument={borrar}
                     uploadingFileName={uploadingFileName}
                     deletingDocumentId={deletingDocumentId}
-                    disabled={saving}
+                    errors={errors}
+                    sub={sub}
+                    onSubChange={setSub}
+                    saving={saving}
+                    onSubmit={submit}
+                    saveLabel="Guardar como borrador"
+                    continueLabel={(hasItems) => (hasItems ? 'Guardar estos productos' : 'No lo necesito por ahora')}
+                    businessName="Tu negocio"
                 />
-
-                <div className="flex justify-end">
-                    <Button disabled={saving} onClick={submit}>
-                        {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                        Guardar cambios
-                    </Button>
-                </div>
             </CardContent>
         </Card>
     );
