@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { loadCajitaSdk } from "@/shared/ui/payments/loadCajitaSdk";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Building2, Check, CreditCard, FileText, Loader2, Mail, MapPin, MessageCircle, Phone, Receipt, ShieldCheck, Tag, Target, Upload } from "lucide-react";
@@ -55,42 +56,6 @@ const fileList = (files: FileList | null) => Array.from(files ?? []).slice(0, 3)
 const RequiredMark = () => <span className="ml-0.5 text-red-600" aria-hidden="true">*</span>;
 
 const stepDomId = (step: CheckoutStepId) => `checkout-step-${step}`;
-
-// --- PayPhone Cajita (pago con tarjeta client-side, puente ante el geo-bloqueo) ---------------
-// La Cajita renderiza el formulario de pago en el navegador del cliente (IP de Ecuador), así el
-// pago y la confirmación no salen de nuestro servidor en la nube (geo-bloqueado). Ver SL-PMO-003.
-declare global {
-    interface Window {
-        PPaymentButtonBox?: new (config: Record<string, unknown>) => { render: (elementId: string) => void };
-    }
-}
-
-const CAJITA_JS = "https://cdn.payphonetodoesposible.com/box/v2.0/payphone-payment-box.js";
-const CAJITA_CSS = "https://cdn.payphonetodoesposible.com/box/v2.0/payphone-payment-box.css";
-
-const loadCajitaSdk = () =>
-    new Promise<void>((resolve, reject) => {
-        if (window.PPaymentButtonBox) return resolve();
-        if (!document.querySelector(`link[href="${CAJITA_CSS}"]`)) {
-            const link = document.createElement("link");
-            link.rel = "stylesheet";
-            link.href = CAJITA_CSS;
-            document.head.appendChild(link);
-        }
-        const existing = document.querySelector<HTMLScriptElement>(`script[src="${CAJITA_JS}"]`);
-        if (existing) {
-            existing.addEventListener("load", () => resolve());
-            existing.addEventListener("error", () => reject(new Error("No se pudo cargar el pago con tarjeta.")));
-            if (window.PPaymentButtonBox) resolve();
-            return;
-        }
-        const script = document.createElement("script");
-        script.src = CAJITA_JS;
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error("No se pudo cargar el pago con tarjeta."));
-        document.body.appendChild(script);
-    });
 
 const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" | "trial"; embedded?: boolean }) => {
     const isTrialConversion = mode === "trial";

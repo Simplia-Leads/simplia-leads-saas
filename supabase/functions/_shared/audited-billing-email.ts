@@ -42,7 +42,9 @@ const replyToken = async (deliveryId: string) => {
 export const sendAuditedBillingEmail = async (params: {
     supabase: SupabaseClient;
     organizationId: string;
-    billingPeriodId: string;
+    /** Mensualidad a la que pertenece el aviso; un cobro único (segunda cuota) usa `oneTimeChargeId`. */
+    billingPeriodId?: string;
+    oneTimeChargeId?: string;
     cycleDueAt: string;
     eventCode: string;
     templateCode: string;
@@ -73,7 +75,8 @@ export const sendAuditedBillingEmail = async (params: {
         || (features.notifications_enabled === true && features.dry_run !== true);
     const row = {
         organization_id: params.organizationId,
-        billing_period_id: params.billingPeriodId,
+        billing_period_id: params.billingPeriodId ?? null,
+        one_time_charge_id: params.oneTimeChargeId ?? null,
         cycle_due_at: params.cycleDueAt,
         event_code: params.eventCode,
         template_code: params.templateCode,
@@ -96,7 +99,7 @@ export const sendAuditedBillingEmail = async (params: {
     };
     const { data: insertedDelivery, error: insertError } = await params.supabase
         .from("billing_notification_deliveries")
-        .insert(row)
+        .insert(row as never)
         .select("*")
         .maybeSingle();
     let delivery = insertedDelivery;
