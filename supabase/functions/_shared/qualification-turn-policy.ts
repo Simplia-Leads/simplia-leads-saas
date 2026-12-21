@@ -6,7 +6,7 @@
 // (N8N_WORKFLOW.md §78), so these rules must not depend on what a tree talks about.
 import {
     MAX_HANDOFF_REOPENS, advanceQualifyingTurn, answersOptionExactly, isOptionIndexAnswer, matchMentionedOptionKey, matchQualifyingOptionKeys,
-    namesLaterOption, namesOptionOnRoute, optionSaysWord, rememberMention, repeatsChosenOption, resolveReentry, resolveRouteChange,
+    namesLaterOption, namesOptionOnRoute, optionSaysWord, optionTitle, rememberMention, repeatsChosenOption, resolveReentry, resolveRouteChange,
     type QualifyingDecision, type QualifyingRuntimeState, type QualifyingTurn,
 } from "./qualifying-runtime.ts";
 import type { QualifyingAnswerKind, QualifyingTree } from "./qualifying-tree.ts";
@@ -15,6 +15,7 @@ import {
     looksLikeConfusion, looksLikeInformationRequest, managesBooking, wantsAnotherBooking, wantsToBook, wantsToDeclineField,
 } from "./qualification-intent.ts";
 import { classifyVisitorMessage } from "./visitor-message.ts";
+import { asksForDayAndTime } from "./agenda-slots.ts";
 
 export interface QualifierModelInput {
     question: string;
@@ -146,7 +147,7 @@ export const interpretQualifyingMessage = async ({ tree, state, message, advance
     const parsed = await askModel({
         question: question.question,
         answerKind: question.answerKind,
-        options: question.options.map((option) => ({ key: option.optionKey, label: option.label })),
+        options: question.options.map((option) => ({ key: option.optionKey, label: optionTitle(option) })),
         answer: message,
     });
     if (!parsed) return { text: message, intent: "answer" };
@@ -307,13 +308,18 @@ const ABOUT_EXISTING_BOOKING = /\b(?:ya|tengo|mi|su|la|esa)\s+(?:\w+\s+)?(?:agen
  * questions), but with no validation it could also book again with no questions and no data
  * (2026-11-05). Asking to book, or for another option of the route, opens a new request instead.
  */
-export const planAfterBooking = ({ tree, state, message }: {
+export const planAfterBooking = ({ tree, state, message, bookingPassed = false }: {
     tree: QualifyingTree;
     state: QualifyingRuntimeState | null;
     message: string;
+    /** The appointment already took place: this visitor is back for a new case, not talking about that one. */
+    bookingPassed?: boolean;
 }): "stay" | "new_request" => {
     if (managesBooking(message)) return "stay";
     if (wantsAnotherBooking(message)) return "new_request";
+    // «Sí» to «¿desea agendar?» or «mañana a las 10»: with the last one already behind them, that is a new booking and
+    // it goes through the questions, instead of the regular assistant booking it with none (2026-12-21).
+    if (bookingPassed && (acceptsBookingConsent(message) || asksForDayAndTime(message, "UTC", new Date()))) return "new_request";
     const folded = foldText(message).replace(/[^a-z0-9]+/g, " ");
     if (wantsToBook(message) && !ABOUT_EXISTING_BOOKING.test(folded)) return "new_request";
     if (looksLikeInformationRequest(message) || !(CHANGES_MIND.test(folded) || WANTS_SOMETHING.test(folded)) || !state) return "stay";
@@ -332,14 +338,16 @@ export interface RouteChangePlan {
  * The route the new request takes when, after booking, the visitor asks for another option of the
  * tree («busco un seguro vehicular» after booking the medical one). Applied to the new request, it
  * keeps the answers that still apply and goes straight to the new route's data, instead of asking the
- * first question again (PRODESEG, conversation 19, 2026-11-18).
+ * first question again (PRODESEG, conversation 19, 2026-11-18). Once that booking has passed there is nothing to keep:
+ * a new visit starts from the first question (owner's decision, 2026-12-21).
  */
-export const afterBookingRouteChange = ({ tree, state, message }: {
+export const afterBookingRouteChange = ({ tree, state, message, bookingPassed = false }: {
     tree: QualifyingTree;
     state: QualifyingRuntimeState | null;
     message: string;
+    bookingPassed?: boolean;
 }): RouteChangePlan | null => {
-    if (!state || planAfterBooking({ tree, state, message }) !== "new_request") return null;
+    if (!state || bookingPassed || planAfterBooking({ tree, state, message }) !== "new_request") return null;
     const folded = foldText(message).replace(/[^a-z0-9]+/g, " ");
     if (looksLikeInformationRequest(message) || !(CHANGES_MIND.test(folded) || WANTS_SOMETHING.test(folded))) return null;
     return clauseRouteChange(tree, { ...state, status: "qualified", routeChanges: 0 }, message);

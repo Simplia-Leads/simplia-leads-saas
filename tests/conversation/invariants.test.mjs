@@ -104,7 +104,8 @@ for (const flow of FLOWS) {
                         assert.equal(conversation.request.status, 'qualified');
                         const after = await conversation.send(`mejor ${other.label}`);
                         const label = `${step.node.nodeKey}: ${step.answer.label} → ${other.label}`;
-                        assert.equal(after.routeChangedTo, other.label, label);
+                        // Una respuesta puede traer varias líneas: se nombra por la primera.
+                        assert.equal(after.routeChangedTo, other.label.split('\n')[0], label);
                         const changed = after.path.find((item) => item.nodeKey === step.node.nodeKey);
                         assert.deepEqual(changed?.optionKeys, [other.optionKey], label);
                         if (step.answer.captureVariable && step.answer.captureValue && step.answer.captureValue !== other.captureValue) {

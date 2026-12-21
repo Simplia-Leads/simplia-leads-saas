@@ -60,6 +60,8 @@ export interface QualifyingRuntimeState {
     exit?: QualifyingExit;
     /** The last answer of the route that is a branch of the business: where the appointment is, whatever the model says. */
     location?: QualifyingRouteLocation;
+    /** Branch whose details were just given with «¿Desea agendar su cita en esta sede?»: a «sí» chooses it, for one message. */
+    locationOffer?: { nodeKey: string; optionKey: string };
     /** Times a handoff of this request was undone (capped: see MAX_HANDOFF_REOPENS). */
     reopenCount?: number;
     /** Times the visitor changed an answer already given (capped: see MAX_ROUTE_CHANGES). */
@@ -345,7 +347,7 @@ const branchNames = (option: QualifyingOption, shown: boolean): string[] => {
 };
 
 /** The option's title plus the other ways the business said its customers name it («carro»), and its branch. */
-const optionNames = (option: QualifyingOption, shown = true): string[] =>
+export const optionNames = (option: QualifyingOption, shown = true): string[] =>
     [optionTitle(option), ...(option.aliases ?? []).map((alias) => alias.trim()).filter(Boolean), ...branchNames(option, shown)];
 
 const coreTokens = (value: string): string[] => {
@@ -922,6 +924,57 @@ const rebuildCaptures = (
         rebuilt = capture(rebuilt, question.options.filter((option) => step.optionKeys.includes(option.optionKey)));
     }
     return rebuilt.captures;
+};
+
+/** The answers between two questions, when there is exactly one way to get from one to the other with single answers. */
+const onlyPath = (tree: QualifyingTree, fromKey: string, targetKey: string): QualifyingPathStep[] | null => {
+    const found: QualifyingPathStep[][] = [];
+    const walk = (nodeKey: string, steps: QualifyingPathStep[], seen: Set<string>) => {
+        if (nodeKey === targetKey) { found.push(steps); return; }
+        const question = findQuestion(tree, nodeKey);
+        if (question?.answerKind !== "single_choice") return;
+        for (const option of orderedOptions(question)) {
+            const next = option.outcome === "continue" ? option.nextQuestionKey : null;
+            if (!next || seen.has(next) || found.length > 1) continue;
+            walk(next, [...steps, { nodeKey, exit: "option", optionKeys: [option.optionKey], source: "inferred" }], new Set([...seen, next]));
+        }
+    };
+    walk(fromKey, [], new Set([fromKey]));
+    return found.length === 1 ? found[0] : null;
+};
+
+/**
+ * Leaves the visitor in front of one question of the tree («¿tienen agencia en Quito?» → the branches of Quito),
+ * keeping what they answered that still applies. Null when several routes lead there, or one goes through something
+ * only they can say: then the question they had stays.
+ */
+export const positionAtQuestion = (
+    tree: QualifyingTree,
+    current: QualifyingRuntimeState | null,
+    targetKey: string,
+): QualifyingRuntimeState | null => {
+    if (current && current.status !== "active") return null;
+    const root = tree.questions.find((question) => question.isRoot);
+    const path = current?.path ?? [];
+    const starts = [
+        { nodeKey: current?.nodeKey ?? root?.nodeKey ?? null, keep: path.length },
+        ...path.map((step, index) => ({ nodeKey: step.nodeKey, keep: index })).reverse(),
+    ];
+    for (const { nodeKey, keep } of starts) {
+        const steps = nodeKey ? onlyPath(tree, nodeKey, targetKey) : null;
+        if (!steps) continue;
+        if (current && keep === path.length && !steps.length) return current;
+        const kept = [...path.slice(0, keep), ...steps];
+        return withRouteLocation<QualifyingRuntimeState>(tree, {
+            status: "active", nodeKey: targetKey, attempts: 0, pendingOptionKeys: [],
+            captures: rebuildCaptures(tree, kept, current?.captures ?? {}), path: kept,
+            ...(current?.mentions ? { mentions: current.mentions } : {}),
+            ...(current?.questionMentions ? { questionMentions: current.questionMentions } : {}),
+            ...(current?.reopenCount ? { reopenCount: current.reopenCount } : {}),
+            ...(current?.routeChanges ? { routeChanges: current.routeChanges } : {}),
+        });
+    }
+    return null;
 };
 
 /** A handoff can be undone this many times per request, so it can never become an endless loop. */
