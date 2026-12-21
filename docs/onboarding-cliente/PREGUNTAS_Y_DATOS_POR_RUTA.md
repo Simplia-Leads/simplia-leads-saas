@@ -111,7 +111,7 @@ Revisando el editor con la configuración real de PRODESEG, el negocio pidió: (
 ## 8. Pendiente
 
 - **Interfaz** del 2026-12-21 (siguiente encargo): marcar una respuesta como sede con su ficha y su horario, deshabilitar «Puede continuar hacia la cita» con `listQualifyExitAvailability`, el selector de producto, el aviso de la 4.ª pregunta, obligar la primera pregunta y quitar los textos de «Tus sedes» y «Datos que pedirá» de la ayuda y los clips.
-- **Motor:** entregar al cliente las líneas de la sede bajo cada opción y el SQL calificado por salida (bloque 3 del plan).
+- **Publicar el motor** de las sedes y del registro del SQL calificado (manual del asistente §21 y §22, `N8N_WORKFLOW.md` §84): está construido, falta subirlo.
 - Cuando la migración `20261220120000` llegue a producción, regenerar `database.types.ts` con `node scripts/gen-database-types.mjs`.
 
 - **Conversación real** que confirme que un dato de ruta solo se pide en su rama: la hace el usuario por su cuenta (exige el «aprobado» de costo de `docs/qa/BATERIA_CONVERSACIONAL.md`).
