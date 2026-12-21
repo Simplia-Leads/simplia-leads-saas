@@ -327,6 +327,50 @@ export const renderInvoiceAvailableEmail = (input: {
     };
 };
 
+// COB-15: segunda cuota del onboarding («entrega de MVP»), cobrada desde /admin. Un solo correo para el aviso
+// de emisión y para los recordatorios de mora (días 1, 3 y 5): la variante sale de `overdueDays`.
+export const renderOneTimeChargeEmail = (input: {
+    organizationName?: string;
+    totalUsd: unknown;
+    dueAt?: unknown;
+    overdueDays?: number;
+    appBaseUrl?: string;
+}): BillingEmailRenderResult => {
+    const name = input.organizationName ? ` <strong>${escapeHtml(input.organizationName)}</strong>` : "";
+    const amount = money(input.totalUsd);
+    const dueLabel = input.dueAt ? date(input.dueAt) : "";
+    const overdueDays = Math.max(0, Math.floor(Number(input.overdueDays) || 0));
+    const overdue = overdueDays > 0;
+    const paragraphs = overdue
+        ? [
+            `Hola${name}, la segunda cuota de tu onboarding por <strong>${amount}</strong> venció${dueLabel ? ` el <strong>${dueLabel}</strong>` : ""} y todavía no la hemos recibido.`,
+            "Puedes pagarla con tarjeta o por transferencia desde Facturación. Si ya la pagaste, sube tu comprobante allí mismo y la revisamos.",
+            "Si no se regulariza, tu servicio puede suspenderse a los 8 días del vencimiento.",
+        ]
+        : [
+            `Hola${name}, llegó el momento de la segunda cuota de tu onboarding, que se cobra con la entrega de tu MVP: <strong>${amount}</strong>.`,
+            `${dueLabel ? `Tienes hasta el <strong>${dueLabel}</strong> (7 días) para pagarla. ` : ""}Puedes hacerlo con tarjeta o por transferencia, desde Facturación.`,
+            "Si pagas por transferencia, sube tu comprobante allí mismo y lo revisamos.",
+        ];
+    return {
+        subject: overdue ? "Tu segunda cuota del onboarding está vencida" : "Segunda cuota de tu onboarding, por entrega de MVP",
+        html: renderSimpliaEmail({
+            templateId: "COB-15",
+            audience: "customer",
+            preheader: paragraphs[0].replace(/<[^>]+>/g, ""),
+            eyebrow: "FACTURACIÓN",
+            senderRole: "billing",
+            brandMode: "billing",
+            title: overdue ? "Segunda cuota vencida" : "Segunda cuota de tu onboarding",
+            paragraphsHtml: paragraphs,
+            ...(input.appBaseUrl
+                ? { cta: { label: "Pagar en Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
+                : {}),
+            supportEmail: "facturacion@simplialeads.com",
+        }),
+    };
+};
+
 // Comprobante del PAGO INICIAL (checkout, antes de que exista la cuenta): mismo copy/estilo que
 // COB-14, pero el cliente todavía no puede loguearse, así que el CTA no puede apuntar al portal
 // (/ajustes/facturacion) como en renderInvoiceAvailableEmail — apunta directo al PDF (signed URL

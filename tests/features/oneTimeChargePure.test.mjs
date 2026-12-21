@@ -1,0 +1,117 @@
+/**
+ * Reglas puras de la segunda cuota del onboarding y de la confirmación del pago con tarjeta de un miembro.
+ *
+ *   - la cuota sale de la foto del checkout (nunca de lo que mande el navegador), con IVA solo si la opción lo lleva;
+ *   - solo se aprueba solo lo que el servidor confirmó con PayPhone por el monto exacto; un monto distinto nunca se
+ *     aprueba; sin respuesta del servidor y con el navegador diciendo «aprobado» queda «en verificación»;
+ *   - repetir el retorno no cambia nada ni repite avisos.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import createJiti from "jiti";
+
+const jiti = createJiti(import.meta.url);
+const installment = jiti("../../supabase/functions/_shared/onboarding-installment.ts");
+const card = jiti("../../supabase/functions/_shared/member-card-confirmation.ts");
+
+const snapshot = (overrides = {}) => ({ code: "two_payments", payments: 2, amount_usd: 150, plus_iva: true, label: "2 pagos", ...overrides });
+
+test("la segunda cuota sale de la foto del checkout con IVA", () => {
+    const quote = installment.resolveSecondInstallment({ checkoutStatus: "approved", onboardingFeeSnapshot: snapshot(), ivaRate: 0.15 });
+    assert.equal(quote.applies, true);
+    assert.deepEqual([quote.subtotalUsd, quote.taxUsd, quote.totalUsd, quote.installmentNumber], [150, 22.5, 172.5, 2]);
+    const list = installment.resolveSecondInstallment({ checkoutStatus: "converted", onboardingFeeSnapshot: snapshot({ amount_usd: 450 }), ivaRate: 0.15 });
+    assert.deepEqual([list.subtotalUsd, list.taxUsd, list.totalUsd], [450, 67.5, 517.5]);
+});
+
+test("sin IVA en la opción no se suma impuesto; sin tasa válida se usa 15 %", () => {
+    const noTax = installment.resolveSecondInstallment({ checkoutStatus: "approved", onboardingFeeSnapshot: snapshot({ plus_iva: false }), ivaRate: 0.15 });
+    assert.deepEqual([noTax.taxUsd, noTax.totalUsd], [0, 150]);
+    const fallback = installment.resolveSecondInstallment({ checkoutStatus: "approved", onboardingFeeSnapshot: snapshot(), ivaRate: "no es un número" });
+    assert.equal(fallback.totalUsd, 172.5);
+});
+
+test("no aplica sin pago inicial aprobado, con otra modalidad o con monto cero", () => {
+    const reason = (input) => installment.resolveSecondInstallment(input).reason;
+    assert.equal(reason({ checkoutStatus: "approved", onboardingFeeSnapshot: null }), "no_checkout");
+    assert.equal(reason({ checkoutStatus: "awaiting_payment", onboardingFeeSnapshot: snapshot() }), "checkout_not_paid");
+    assert.equal(reason({ checkoutStatus: "approved", onboardingFeeSnapshot: snapshot({ code: "single", payments: 1 }) }), "not_two_payments");
+    assert.equal(reason({ checkoutStatus: "approved", onboardingFeeSnapshot: snapshot({ code: "installments_12", payments: 12 }) }), "not_two_payments");
+    assert.equal(reason({ checkoutStatus: "approved", onboardingFeeSnapshot: snapshot({ amount_usd: 0 }) }), "no_amount");
+    for (const value of ["no_checkout", "checkout_not_paid", "not_two_payments", "no_amount"]) {
+        assert.ok(installment.secondInstallmentSkipMessage(value).length > 10);
+    }
+});
+
+test("el estado visible distingue vencida sin guardarla", () => {
+    const now = new Date("2026-12-20T12:00:00Z");
+    const state = (status, due) => installment.oneTimeChargeDisplayState({ status, due_at: due }, now);
+    assert.equal(state("pending", "2026-12-25T00:00:00Z"), "pending");
+    assert.equal(state("pending", "2026-12-19T00:00:00Z"), "overdue");
+    assert.equal(state("in_review", "2026-12-19T00:00:00Z"), "in_review");
+    assert.equal(state("paid", "2026-12-19T00:00:00Z"), "paid");
+    assert.equal(state("void", "2026-12-19T00:00:00Z"), "void");
+});
+
+test("un pago de miembro apunta a una mensualidad o a un cobro, nunca a los dos", () => {
+    assert.deepEqual(installment.resolveMemberPaymentTarget({ chargeId: " c1 " }), { kind: "one_time_charge", id: "c1" });
+    assert.deepEqual(installment.resolveMemberPaymentTarget({ billingPeriodId: "p1" }), { kind: "billing_period", id: "p1" });
+    assert.throws(() => installment.resolveMemberPaymentTarget({ chargeId: "c1", billingPeriodId: "p1" }), /un solo cobro/);
+    assert.throws(() => installment.resolveMemberPaymentTarget({}), /obligatorio/);
+});
+
+const decide = (overrides) =>
+    card.decideMemberCardConfirmation({
+        intentStatus: "awaiting_payment",
+        expectedCents: 17250,
+        server: { reachable: true, approved: true, amountCents: 17250 },
+        client: "approved",
+        ...overrides,
+    });
+
+test("el servidor aprueba por el monto exacto (con 1 centavo de tolerancia)", () => {
+    assert.deepEqual(decide({}), { outcome: "approve" });
+    assert.deepEqual(decide({ server: { reachable: true, approved: true, amountCents: 17251 } }), { outcome: "approve" });
+    assert.deepEqual(decide({ client: "unknown" }), { outcome: "approve" }, "no depende de lo que diga el navegador");
+});
+
+test("un monto distinto nunca se aprueba y avisa una sola vez", () => {
+    const first = decide({ server: { reachable: true, approved: true, amountCents: 100 } });
+    assert.deepEqual(first, { outcome: "amount_mismatch", notify: true });
+    const again = decide({ intentStatus: "pending_review", server: { reachable: true, approved: true, amountCents: 100 } });
+    assert.deepEqual(again, { outcome: "amount_mismatch", notify: false });
+    const flagged = decide({ intentStatus: "pending_review", knownAmountMismatch: true });
+    assert.deepEqual(flagged, { outcome: "amount_mismatch", notify: false }, "marcado una vez, no se aprueba aunque ahora coincida");
+});
+
+test("si el servidor no pudo preguntar y el navegador dice aprobado queda en verificación", () => {
+    const down = { reachable: false };
+    assert.deepEqual(decide({ server: down }), { outcome: "verifying", notify: true });
+    assert.deepEqual(decide({ server: down, intentStatus: "pending_review" }), { outcome: "verifying", notify: false }, "no repite avisos");
+    assert.deepEqual(decide({ server: down, client: "declined" }), { outcome: "canceled", reason: "client_declined" });
+    assert.deepEqual(decide({ server: down, client: "unknown" }), { outcome: "undetermined" });
+});
+
+test("si PayPhone dice que no se cobró se cancela y el negocio puede reintentar", () => {
+    assert.deepEqual(decide({ server: { reachable: true, approved: false, amountCents: 0 } }), { outcome: "canceled", reason: "payphone_declined" });
+    assert.deepEqual(decide({ server: { reachable: true, approved: false, amountCents: 0 }, intentStatus: "canceled" }), { outcome: "closed" });
+});
+
+test("repetir el retorno no cambia nada", () => {
+    assert.deepEqual(decide({ intentStatus: "approved" }), { outcome: "already_approved" });
+    assert.deepEqual(decide({ intentStatus: "approved", server: { reachable: false }, client: "declined" }), { outcome: "already_approved" });
+    assert.deepEqual(decide({ intentStatus: "canceled", server: { reachable: false } }), { outcome: "closed" });
+});
+
+test("un cobro que PayPhone sí capturó se aprueba aunque el intento haya expirado", () => {
+    assert.deepEqual(decide({ intentStatus: "expired" }), { outcome: "approve" });
+    assert.deepEqual(decide({ intentStatus: "canceled", server: { reachable: true, approved: true, amountCents: 1 } }), { outcome: "amount_mismatch", notify: true });
+});
+
+test("lo que reporta el navegador se interpreta con el código de PayPhone", () => {
+    assert.equal(card.clientCardReportFrom({ statusCode: 3 }), "approved");
+    assert.equal(card.clientCardReportFrom({ transactionStatus: "Approved" }), "approved");
+    assert.equal(card.clientCardReportFrom({ statusCode: "2" }), "declined");
+    assert.equal(card.clientCardReportFrom({ transactionStatus: "Canceled" }), "declined");
+    assert.equal(card.clientCardReportFrom({}), "unknown");
+});
