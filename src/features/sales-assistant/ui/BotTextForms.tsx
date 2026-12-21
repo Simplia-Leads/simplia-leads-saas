@@ -5,9 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { EMOJI_MODE_OPTIONS, OPERATIONAL_INFO_SEALS } from '@/features/onboarding-bre/model/onboardingBreModel';
+import { describeFaqTemplateUsage } from '@/domain/bre/faqTemplateUsage';
+import { sectionTemplates } from '@/domain/bre/templateOrder';
 import { parseRestrictions, restrictionsAreValid, serializeRestrictions } from '@/domain/bre/restrictions';
 import { RestrictionsEditor } from '@/shared/ui/onboarding/RestrictionsEditor';
 import { ToneAndEmojiPicker } from '@/shared/ui/onboarding/ToneAndEmojiPicker';
@@ -372,13 +374,27 @@ export const TemplatesForm = ({
     saving,
     onSave,
 }: { templates: BotTemplateEntry[]; saving: boolean; onSave: SaveHandler }) => {
-    const [selected, setSelected] = useState<string>(templates[0]?.name ?? '');
+    const [selected, setSelected] = useState<string>(() => sectionTemplates(templates).priority[0]?.name ?? templates[0]?.name ?? '');
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const current = templates.find((template) => template.name === selected);
     const currentEditorContent = current ? templateRuntimeToEditorText(current.content) : '';
     const draft = current ? (drafts[current.name] ?? currentEditorContent) : '';
     const isDirty = Boolean(current && draft !== currentEditorContent);
     const isValid = templateContentIsValid(draft);
+    const sections = sectionTemplates(templates);
+    // FAQ: la plantilla se usa cuando el cliente hace esa pregunta, así que sale de la pregunta guardada.
+    const usageOf = (template: BotTemplateEntry): string | undefined =>
+        template.group === 'faq' ? describeFaqTemplateUsage(template.question) : TEMPLATE_USAGE_HINTS[template.name];
+    const renderOption = (template: BotTemplateEntry) => (
+        <SelectItem key={template.name} value={template.name}>
+            <span className="block">
+                {template.name}{template.hasOverride ? ' · editada' : ''}
+            </span>
+            {usageOf(template) && (
+                <span className="block text-xs text-muted-foreground">{usageOf(template)}</span>
+            )}
+        </SelectItem>
+    );
 
     return (
         <FormShell
@@ -389,18 +405,24 @@ export const TemplatesForm = ({
                 <Select value={selected} onValueChange={setSelected}>
                     <SelectTrigger className="w-full"><SelectValue placeholder="Elige una plantilla" /></SelectTrigger>
                     <SelectContent>
-                        {templates.map((template) => (
-                            <SelectItem key={template.name} value={template.name}>
-                                <span className="block">
-                                    {template.name}{template.hasOverride ? ' · editada' : ''}
-                                </span>
-                                {TEMPLATE_USAGE_HINTS[template.name] && (
-                                    <span className="block text-xs text-muted-foreground">
-                                        {TEMPLATE_USAGE_HINTS[template.name]}
-                                    </span>
-                                )}
-                            </SelectItem>
-                        ))}
+                        <SelectGroup>
+                            <SelectLabel>Las que más se cambian</SelectLabel>
+                            {sections.priority.map(renderOption)}
+                        </SelectGroup>
+                        {sections.others.length > 0 && (
+                            <SelectGroup>
+                                <SelectSeparator />
+                                <SelectLabel>Otras plantillas</SelectLabel>
+                                {sections.others.map(renderOption)}
+                            </SelectGroup>
+                        )}
+                        {sections.faqs.length > 0 && (
+                            <SelectGroup>
+                                <SelectSeparator />
+                                <SelectLabel>FAQs</SelectLabel>
+                                {sections.faqs.map(renderOption)}
+                            </SelectGroup>
+                        )}
                     </SelectContent>
                 </Select>
 
@@ -408,10 +430,10 @@ export const TemplatesForm = ({
                     plantilla: los nombres se parecen mucho entre sí (las cuatro de
                     bienvenida, por ejemplo) y editar la equivocada parece un fallo
                     del sistema cuando en realidad el cambio sí se aplicó. */}
-                {current && TEMPLATE_USAGE_HINTS[current.name] && (
+                {current && usageOf(current) && (
                     <p className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-[#071D4F]">
                         <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span><strong>Cuándo la usa el asistente:</strong> {TEMPLATE_USAGE_HINTS[current.name]}</span>
+                        <span><strong>Cuándo la usa el asistente:</strong> {usageOf(current)}</span>
                     </p>
                 )}
 

@@ -8611,6 +8611,8 @@ serve(async (req) => {
                     name: String(entry.name),
                     content: templateRuntimeToEditorText(entry.content),
                     group: entry.group,
+                    // Solo las FAQs lo traen: la pantalla arma con él «Cuándo la usa el asistente».
+                    ...(entry.group === "faq" ? { question: String(entry.question || "") } : {}),
                     hasOverride: overridesByKey.has(String(entry.name)),
                 }));
                 // Acceso por clave dinámica (`monday_enabled`, `tuesday_start`...): el tipo

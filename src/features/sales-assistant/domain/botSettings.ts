@@ -94,6 +94,8 @@ export interface BotTemplateEntry {
     content: string;
     group: 'universal' | 'objective' | 'faq';
     hasOverride: boolean;
+    /** Solo en las plantillas de FAQ: la pregunta guardada, de la que sale «Cuándo la usa el asistente». */
+    question?: string;
 }
 
 export interface ServiceHoursWindow {
