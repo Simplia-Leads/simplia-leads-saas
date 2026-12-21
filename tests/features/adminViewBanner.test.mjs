@@ -29,7 +29,7 @@ test("el componente limpia el view-as y vuelve a /admin", () => {
     assert.match(banner, /setAdminViewTarget\(null\)/);
     assert.match(banner, /setChatwootAccountId\(null\)/);
     assert.match(banner, /setChatwootBaseUrl\(null\)/);
-    assert.match(banner, /navigate\('\/admin'\)/);
+    assert.match(banner, /navigate\('\/admin', \{ replace: true \}\)/, "Atrás no debe devolver a la app del negocio");
     assert.match(banner, /Volver al portal/);
     assert.match(banner, /isAdminViewingAs\)\s*return null/, "sin view-as no pinta nada");
 });
@@ -46,3 +46,6 @@ test("CustomerAppShell usa el componente y ya no duplica el JSX", () => {
     assert.ok(!shell.includes("setAdminViewTarget"));
     assert.ok(!shell.includes("ActingForMemberSelect"));
 });
+
+// La vista por pestaña y a qué rutas puede entrar Simplia sin ella.
+await import("./adminViewSession.test.mjs");

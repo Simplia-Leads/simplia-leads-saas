@@ -22,7 +22,9 @@ export const AdminViewBanner = () => {
         setAdminViewTarget(null);
         setChatwootAccountId(null);
         setChatwootBaseUrl(null);
-        navigate('/admin');
+        // `replace`: salir de la vista no deja la página del negocio en el historial, así que Atrás
+        // no devuelve a una ruta del cliente que ya no tiene negocio detrás.
+        navigate('/admin', { replace: true });
     };
 
     return (
