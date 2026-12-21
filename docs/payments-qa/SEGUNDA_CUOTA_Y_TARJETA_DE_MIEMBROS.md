@@ -59,6 +59,12 @@ Acciones `prepare_member_payphone_cajita` y `confirm_member_payphone_cajita` (ap
 
 Si la Url de respuesta estática del panel de PayPhone (`/checkout/status`) recibe el retorno, `CheckoutLookupPage` lo reenvía a Facturación cuando la entrada guardada en el navegador es de un miembro (`kind: "member"` en `pp_cajita_tx_*`). El webhook de PayPhone ignora estos intentos (`unverifiable`): los confirma el retorno con sesión.
 
+### El retorno entrando como administrador de Simplia (2026-12-21)
+
+**PayPhone recarga la página**, así que el retorno es una carga nueva de la app. Hasta el 2026-12-21 «Entrar como administrador» vivía solo en memoria: al volver ya no había negocio, la confirmación salía sin los encabezados `x-admin-view-*` y la app del cliente se pintaba vacía (menú de 3 módulos), con el cobro intacto y el intento caducando a la hora. Se vio en Test 4: tres intentos seguidos, los tres `canceled`, ninguna transacción reportada por PayPhone.
+
+Ahora la vista **se guarda por pestaña** (`sessionStorage['sl-admin-view']`, `src/lib/adminViewContext.ts`) y se restaura al cargar, junto con la cuenta y la URL de Chatwoot. Armar la vista sigue exigiendo verificación extra y queda auditado: recargar continúa la vista ya armada, no arma una nueva. Y un `platform_admin` sin vista armada ya no se queda en ninguna ruta del cliente (`isSimpliaPortalRoute` en `ProtectedRoute`): vuelve al portal. Guarda: `tests/features/adminViewSession.test.mjs`.
+
 ## 5. Mora y recordatorios
 
 - `suspend_overdue_subscriptions` (política v2) ahora considera también la **cuota más antigua pendiente y sin pausa**, con los mismos umbrales (`past_due_after_days`, `suspend_after_days`). Un cobro que **todavía no vence** no bloquea nada ni impide reactivar; solo cuenta una deuda vencida (`pending` o `in_review` con días >= `past_due_after_days`).
@@ -97,7 +103,9 @@ Ciclo completo en la base real de pruebas, dentro de una transacción que se des
 | 8 días de vencida | Suscripción bloqueada |
 | Anular | Suscripción activa otra vez |
 
-- **Negocio para probar:** `testpayhone` tiene en pruebas un contrato de 2 pagos ($450 + IVA), puesto a mano para esto. Los demás negocios de pruebas son de pago único: ahí la sección dice que no aplica.
+**Transferencia, de punta a punta (`testpayhone`, 2026-12-21):** enviar a cobrar → correo `COB-15` → el negocio sube el comprobante → Simplia aprueba → cobro `paid` ($517,50), intento `approved`, suscripción `active`, comprobante de cobro generado y los correos `COB-09` y `COB-12` en `sent`.
+
+- **Negocios para probar:** `testpayhone` y `Test 4` tienen en pruebas un contrato de 2 pagos ($450 + IVA), puesto a mano para esto. Los demás negocios de pruebas son de pago único: ahí la sección dice que no aplica.
 - **Los recordatorios no salen en pruebas:** `billing_collection_features.dry_run` está en `true` allá (solo los calcula) y en `false` en producción. El correo de «Enviar a cobrar» sí sale.
 - **En producción** el único contrato de 2 pagos es el de Metrovalores.
-- **Sin probar:** un pago con tarjeta de punta a punta y la llegada de los correos.
+- **Sin probar:** un pago con tarjeta de punta a punta. El primer intento (Test 4, 2026-12-21, entrando como administrador de Simplia) descubrió el fallo del retorno descrito en §4: queda por repetirlo con la vista ya arreglada. **No hay número de tarjeta de prueba de PayPhone en los documentos del proyecto**: hay que pedírselo a PayPhone o cobrar $1 con una tarjeta real.

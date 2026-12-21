@@ -172,6 +172,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     });
                 } else {
                     setInternalRoles([]);
+                    // Una vista restaurada solo vale para Simplia: si esta pestaña acabó con la
+                    // sesión de otra persona, se borra antes de pintar nada suyo.
+                    setAdminViewTarget(null);
                 }
                 await checkOnboardingStatus(profileOrgId);
             } catch (err) {
@@ -222,6 +225,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setInternalRoles([]);
                 setChatwootAccountId(null);
                 setChatwootBaseUrl(null);
+                // La vista de «Entrar como administrador» sobrevive a recargar la pestaña, así que
+                // sin sesión hay que borrarla a mano: antes moría sola con la carga de la página.
+                setAdminViewTarget(null);
                 setLoading(false);
             }
         });

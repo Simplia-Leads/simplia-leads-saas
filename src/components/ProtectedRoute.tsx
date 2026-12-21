@@ -5,6 +5,7 @@ import SubscriptionSuspended from '@/pages/SubscriptionSuspended';
 import PaymentRequired from '@/pages/PaymentRequired';
 import TrialPaymentRequired from '@/pages/TrialPaymentRequired';
 import type { UserRole } from '@/context/authContextValue';
+import { isSimpliaPortalRoute } from '@/domain/auth/permissions';
 import { ONBOARDING_PATH, isBareOnboardingPath, isOnboardingPath } from '@/app/routes';
 
 interface ProtectedRouteProps {
@@ -46,13 +47,14 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     // so the entire customer app (dashboard, facturación, equipo, ajustes, ayuda)
     // is reachable exactly as that business would see it.
     if (role === 'platform_admin' && !isAdminViewingAs) {
-        if (allowedRoles && !allowedRoles.includes('platform_admin')) {
-            return <Navigate to="/admin" replace />;
-        }
-        if (location.pathname === '/') {
-            return <Navigate to="/admin" replace />;
-        }
-        return <>{children}</>;
+        // Sin vista armada no hay negocio que mirar: cualquier ruta del cliente se pintaría vacía
+        // (menú de 3 módulos y lecturas sin filas). Solo se queda donde Simplia tiene sitio propio:
+        // el portal y las rutas que lo declaran (`/administracion/contactos`, la configuración
+        // inicial). Antes se quedaba en toda ruta distinta de «/», y volver de PayPhone o pulsar
+        // Atrás tras salir de la vista lo dejaba ahí (2026-12-21).
+        if (allowedRoles?.includes('platform_admin')) return <>{children}</>;
+        if (isSimpliaPortalRoute(location.pathname)) return <>{children}</>;
+        return <Navigate to="/admin" replace />;
     }
 
     if (allowedRoles && (!role || !allowedRoles.includes(role)) && !(role === 'platform_admin' && isAdminViewingAs)) {
