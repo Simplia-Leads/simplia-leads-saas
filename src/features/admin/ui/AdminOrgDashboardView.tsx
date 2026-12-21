@@ -98,7 +98,12 @@ export const AdminOrgDashboardView = () => {
                         setArming(true);
                         logViewAsAccess(organizationId, challengeId)
                             .then(() => {
-                                setAdminViewTarget({ organizationId, organizationName, chatwootAccountId: readyToArm.chatwootAccountId });
+                                setAdminViewTarget({
+                                    organizationId,
+                                    organizationName,
+                                    chatwootAccountId: readyToArm.chatwootAccountId,
+                                    chatwootBaseUrl: readyToArm.chatwootBaseUrl,
+                                });
                                 setChatwootAccountId(readyToArm.chatwootAccountId);
                                 setChatwootBaseUrl(readyToArm.chatwootBaseUrl);
                                 navigate("/", { replace: true });

@@ -64,6 +64,19 @@ export function canRegisterLeadWork(role: string | null | undefined, isAdminView
   return isAdminViewingAs || isLeadAdminRole(role) || role === 'operator';
 }
 
+/**
+ * Rutas del portal interno de Simplia (`/admin`, `/administracion`).
+ *
+ * Un `platform_admin` SIN «Entrar como administrador» no tiene negocio propio, así que fuera de
+ * estas rutas la app del cliente se pintaría vacía: el menú se queda en Dashboard, Ayuda y Ajustes
+ * (los 3 módulos sin `managerOnly`) y cada lectura por organización vuelve sin filas. Por eso se le
+ * devuelve al portal desde cualquier otra ruta. Hasta el 2026-12-21 solo se le devolvía desde «/»,
+ * y bastaba volver de PayPhone —o pulsar Atrás tras salir de la vista— para quedarse ahí colgado.
+ */
+export function isSimpliaPortalRoute(pathname: string): boolean {
+  return pathname === '/admin' || pathname.startsWith('/admin/') || pathname.startsWith('/administracion');
+}
+
 /** Customer-side organization settings, billing and team management. */
 export function canManageOrganization(role: string | null): boolean {
   return role === 'company_owner' || role === 'company_admin';
