@@ -353,6 +353,12 @@ const validateMoney = (metric: any, label: string) => {
     }
 };
 
+// LTV y CAC son opcionales (2026-12-21): vacíos pasan; con algo escrito deben ser válidos.
+const moneyMetricIsEmpty = (metric: any) => !metric || typeof metric !== "object"
+    || (metric.mode === "range"
+        ? (metric.min === null || metric.min === undefined) && (metric.max === null || metric.max === undefined)
+        : metric.value === null || metric.value === undefined);
+
 const validateInternalData = (data: any) => {
     const allowedModels = new Set([
         "Venta única",
@@ -370,8 +376,8 @@ const validateInternalData = (data: any) => {
         "Otro",
     ]);
     validateMoney(data?.averageTicket, "El ticket promedio");
-    validateMoney(data?.ltv, "El LTV");
-    validateMoney(data?.cac, "El CAC");
+    if (!moneyMetricIsEmpty(data?.ltv)) validateMoney(data?.ltv, "El LTV");
+    if (!moneyMetricIsEmpty(data?.cac)) validateMoney(data?.cac, "El CAC");
     assert(Array.isArray(data?.businessModels) && data.businessModels.length > 0, "Selecciona al menos un modelo de negocio.");
     assert(new Set(data.businessModels).size === data.businessModels.length, "No repitas modelos de negocio.");
     assert(data.businessModels.every((model: unknown) => allowedModels.has(String(model))), "Selecciona únicamente modelos de negocio válidos.");
@@ -3563,8 +3569,6 @@ const formatInternalDataForPrompt = (internalData: any) => {
         "",
         "Usa estos datos solo como criterio interno para entender el valor comercial del lead. No los menciones al usuario salvo que el negocio lo haya publicado o el flujo lo pida explícitamente.",
         formatMoneyRangeForPrompt(internalData?.averageTicket, "Ticket promedio"),
-        formatMoneyRangeForPrompt(internalData?.ltv, "LTV aproximado"),
-        formatMoneyRangeForPrompt(internalData?.cac, "CAC aproximado"),
         `Modelo de negocio: ${businessModels.length ? businessModels.join(", ") : "no registrado"}.`,
     ].join("\n");
 };

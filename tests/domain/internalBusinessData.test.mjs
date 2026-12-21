@@ -48,7 +48,7 @@ test('rechaza cero, rangos invertidos y monedas vacías o no admitidas', () => {
     assert.match(validateMoneyMetric({ currency: 'BTC', mode: 'single', value: 10 }), /moneda válida/);
 });
 
-test('modelo Otro exige descripción y todos los grupos son obligatorios', () => {
+test('modelo Otro exige descripción; ticket y modelo son obligatorios, LTV y CAC no', () => {
     const errors = validateInternalBusinessData({
         ...validData(),
         businessModels: ['Otro'],
@@ -57,8 +57,11 @@ test('modelo Otro exige descripción y todos los grupos son obligatorios', () =>
     assert.ok(errors.otherBusinessModel);
     const emptyErrors = validateInternalBusinessData(emptyInternalBusinessData());
     assert.ok(emptyErrors.averageTicket);
-    assert.ok(emptyErrors.ltv);
-    assert.ok(emptyErrors.cac);
+    // LTV y CAC son opcionales (2026-12-21): vacíos no son error; con un valor inválido, sí.
+    assert.equal(emptyErrors.ltv, undefined);
+    assert.equal(emptyErrors.cac, undefined);
+    assert.ok(validateInternalBusinessData({ ...validData(), ltv: { currency: 'USD', mode: 'single', value: 0 } }).ltv);
+    assert.ok(validateInternalBusinessData({ ...validData(), cac: { currency: 'USD', mode: 'range', min: 5, max: null } }).cac);
     assert.ok(emptyErrors.businessModels);
 });
 

@@ -1,3 +1,4 @@
+import { InfoSealPopover } from "@/shared/ui/onboarding/InfoSealPopover";
 import { CircleHelp, Facebook, Instagram, Loader2, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -250,30 +251,4 @@ export const CAPACITY_OPTIONS = [1, 2, 3, 4, 5, 10] as const;
 
 export const MEETING_DURATION_OPTIONS = [15, 30, 60, 120] as const;
 
-export const InfoSeal = ({ info }: { info: InfoSealV1 }) => (
-    <Popover>
-        <PopoverTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Ver información del campo">
-                <CircleHelp className="h-4 w-4" />
-            </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)] space-y-3 text-sm">
-            <div>
-                <p className="font-semibold">Qué significa</p>
-                <p className="text-muted-foreground">{info.definition}</p>
-            </div>
-            <div>
-                <p className="font-semibold">Ejemplos</p>
-                <p className="text-muted-foreground">{info.examples.join(" · ")}</p>
-            </div>
-            <div>
-                <p className="font-semibold">Por qué se pide</p>
-                <p className="text-muted-foreground">{info.reason}</p>
-            </div>
-            <div>
-                <p className="font-semibold">Formato esperado</p>
-                <p className="text-muted-foreground">{info.expectedFormat}</p>
-            </div>
-        </PopoverContent>
-    </Popover>
-);
+export const InfoSeal = ({ info }: { info: InfoSealV1 }) => <InfoSealPopover info={info} />;
