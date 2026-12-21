@@ -138,3 +138,13 @@ test("lo que reporta el navegador se interpreta con el código de PayPhone", () 
     assert.equal(card.clientCardReportFrom({ transactionStatus: "Canceled" }), "declined");
     assert.equal(card.clientCardReportFrom({}), "unknown");
 });
+
+test("una transacción aprobada de otro pago no puede pagar este", () => {
+    const ok = { statusCode: 3, transactionStatus: "Approved", amount: 17250, clientTransactionId: "SL-ESTE" };
+    assert.deepEqual(card.serverCardCheckFrom(ok, "SL-ESTE"), { reachable: true, approved: true, amountCents: 17250 });
+    const otro = card.serverCardCheckFrom({ ...ok, clientTransactionId: "SL-VIEJO" }, "SL-ESTE");
+    assert.equal(otro.approved, false, "la referencia confirmada es de otro intento");
+    assert.deepEqual(decide({ server: otro }), { outcome: "canceled", reason: "payphone_declined" });
+    // PayPhone puede no devolver la referencia: entonces decide el estado y el monto, como en el checkout.
+    assert.equal(card.serverCardCheckFrom({ statusCode: 3, amount: 100 }, "SL-ESTE").approved, true);
+});

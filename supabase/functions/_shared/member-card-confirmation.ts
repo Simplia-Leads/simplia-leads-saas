@@ -92,6 +92,24 @@ export const decideMemberCardConfirmation = (input: {
     return { outcome: "undetermined" };
 };
 
+/**
+ * Lo que respondió PayPhone al servidor. La transacción debe ser la de ESTE intento: una anterior ya aprobada,
+ * enviada con la referencia de un cobro nuevo, no puede pagarlo.
+ */
+export const serverCardCheckFrom = (
+    confirm: { statusCode?: unknown; transactionStatus?: unknown; amount?: unknown; clientTransactionId?: unknown },
+    expectedReference: string,
+): ServerCardCheck => {
+    const status = String(confirm.transactionStatus ?? "").trim().toLowerCase();
+    const reference = String(confirm.clientTransactionId ?? "").trim();
+    const approved = Number(confirm.statusCode) === 3 || status === "approved";
+    return {
+        reachable: true,
+        approved: approved && (!reference || reference === expectedReference),
+        amountCents: Number(confirm.amount) || 0,
+    };
+};
+
 /** Lo que el navegador reporta a partir de los campos de la URL de retorno de la Cajita. */
 export const clientCardReportFrom = (input: { statusCode?: unknown; transactionStatus?: unknown }): ClientCardReport => {
     const statusCode = Number(input.statusCode);

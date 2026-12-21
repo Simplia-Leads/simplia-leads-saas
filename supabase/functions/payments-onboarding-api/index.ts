@@ -32,6 +32,7 @@ import {
 } from "../_shared/onboarding-installment.ts";
 import {
     clientCardReportFrom,
+    serverCardCheckFrom,
     decideMemberCardConfirmation,
     type CardIntentStatus,
     type ServerCardCheck,
@@ -4466,6 +4467,10 @@ const insertTargetIntent = async (
 
 // ---- El negocio: pagar con tarjeta (Cajita de PayPhone) con sesión -------------------------
 
+/** El número de transacción llega del navegador: nunca entra crudo en el HTML del aviso interno. */
+const escapeEmailText = (value: unknown) => cleanText(value).slice(0, 120)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 const cardAlert = async (params: {
     supabase: SupabaseClient;
     kind: "verifying" | "amount_mismatch" | "double_payment";
@@ -4508,9 +4513,9 @@ const cardAlert = async (params: {
         eyebrow: "PAGOS · TARJETA",
         title: copy.title,
         paragraphsHtml: [
-            `<strong>${cleanText(params.businessName) || "Negocio sin nombre"}</strong>: ${copy.lead}`,
+            `<strong>${escapeEmailText(params.businessName) || "Negocio sin nombre"}</strong>: ${copy.lead}`,
             `Pago de: <strong>${cleanText(params.label)}</strong>. Monto esperado: <strong>$${asNumber(params.expectedUsd).toFixed(2)}</strong>${params.confirmedUsd === undefined ? "" : `; PayPhone confirmó <strong>$${asNumber(params.confirmedUsd).toFixed(2)}</strong>`}.`,
-            `Transacción de PayPhone: <strong>${cleanText(params.transactionId) || "sin número"}</strong>. Referencia interna: <strong>${cleanText(params.providerReference)}</strong>. Payment intent: <strong>${cleanText(params.paymentIntentId)}</strong>.`,
+            `Transacción de PayPhone: <strong>${escapeEmailText(params.transactionId) || "sin número"}</strong>. Referencia interna: <strong>${cleanText(params.providerReference)}</strong>. Payment intent: <strong>${cleanText(params.paymentIntentId)}</strong>.`,
         ],
         ...(appBaseUrl ? { cta: { label: "Revisar en /admin", url: `${appBaseUrl}/admin` } } : {}),
     });
@@ -4638,8 +4643,7 @@ const confirmMemberPayphoneCajita = async (
     let server: ServerCardCheck = { reachable: false };
     try {
         serverConfirm = await payphoneCajitaConfirm(transactionId, clientTxId);
-        const approved = asNumber(serverConfirm.statusCode) === 3 || lowerText(serverConfirm.transactionStatus) === "approved";
-        server = { reachable: true, approved, amountCents: asNumber(serverConfirm.amount) };
+        server = serverCardCheckFrom(serverConfirm, clientTxId);
     } catch (verifyError) {
         serverConfirm = { serverConfirmError: errorMessage(verifyError) };
     }
