@@ -14,7 +14,7 @@ Worker independiente que consume `bre_scrape_jobs`, extrae contenido público y 
 - `BRE_RUN_MODE` (por defecto `loop`): `loop` sondea la cola para siempre (uso local/Docker manual); `once` reclama un solo job, lo procesa y termina (uso en Cloud Run Jobs — ver abajo).
 - `BRE_MAX_PARALLEL_SOURCE_SCRAPES` (por defecto `3`, máximo `5`): cantidad de redes/fuentes no-web que el worker procesa en paralelo después de escanear el sitio web. El sitio web conserva `50 páginas / profundidad 3` para no perder cobertura.
 
-Este worker usa OpenAI para normalizar el contexto (`gpt-5.4` por defecto) y generar embeddings con `text-embedding-3-small`. La validación, el AI Brain y el Geo Enricher se ejecutan en `onboarding-bre-api`, no en el worker.
+Este worker usa OpenAI para normalizar el contexto (`gpt-5.4` por defecto) y generar embeddings con `text-embedding-3-small`. La validación y el AI Brain se ejecutan en `onboarding-bre-api`, no en el worker. Qué campos extrae y quién los lee: `docs/onboarding-cliente/SCRAPER_CAMPOS_Y_LECTORES.md`.
 
 ## Ejecución local (Docker, modo loop)
 
