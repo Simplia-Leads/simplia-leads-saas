@@ -60,6 +60,8 @@ const EXPECTED_ATTRIBUTE_KEYS = [
     "fecha_monto_operacion",
     "responsable",
     "producto",
+    // Lo escribe el sistema al derivar (2026-12-21): el producto con el que se repartió el lead. No es `producto`.
+    "producto_relacionado",
     "identificacion",
     "zona_horaria",
     // Capturas del arbol de preguntas filtro (2026-08-24). `producto` ya cubria
@@ -94,8 +96,8 @@ test("every label has a valid 6-digit hex color", () => {
 
 // --- Contact attributes catalog ---
 
-test("catalog has exactly 21 contact attributes with the required keys", () => {
-    assert.equal(SIMPLIA_CONTACT_ATTRIBUTES.length, 21);
+test("catalog has exactly 22 contact attributes with the required keys", () => {
+    assert.equal(SIMPLIA_CONTACT_ATTRIBUTES.length, 22);
     assert.deepEqual(
         SIMPLIA_CONTACT_ATTRIBUTES.map((a) => a.key),
         EXPECTED_ATTRIBUTE_KEYS,
@@ -161,9 +163,9 @@ test("planMissingLabels is tolerant of case and surrounding whitespace", () => {
 
 // --- planMissingContactAttributes ---
 
-test("planMissingContactAttributes returns all 21 when the account has none", () => {
+test("planMissingContactAttributes returns all 22 when the account has none", () => {
     const missing = planMissingContactAttributes([]);
-    assert.equal(missing.length, 21);
+    assert.equal(missing.length, 22);
     assert.deepEqual(missing.map((a) => a.key), EXPECTED_ATTRIBUTE_KEYS);
 });
 
@@ -177,7 +179,7 @@ test("planMissingContactAttributes returns only the missing subset", () => {
     assert.ok(!missing.includes("nombre_completo"));
     assert.ok(!missing.includes("celular"));
     assert.ok(!missing.includes("correo"));
-    assert.equal(missing.length, 18);
+    assert.equal(missing.length, 19);
 });
 
 // --- One label per conversation (2026-12-08) ---
@@ -199,7 +201,7 @@ test("en_historial is a CONVERSATION checkbox: a returning customer's new lead m
     assert.deepEqual(SIMPLIA_CONVERSATION_ATTRIBUTES.map((attr) => [attr.key, attr.type]), [["en_historial", "checkbox"]]);
     assert.ok(!SIMPLIA_CONTACT_ATTRIBUTES.some((attr) => attr.key === "en_historial"));
     assert.equal(SIMPLIA_ATTRIBUTES.find((attr) => attr.key === "en_historial").model, "conversation_attribute");
-    assert.equal(SIMPLIA_ATTRIBUTES.length, 22);
+    assert.equal(SIMPLIA_ATTRIBUTES.length, 23);
 });
 
 test("producto describes what the lead wants to buy, not what it sells", () => {
@@ -224,5 +226,5 @@ test("existing accounts: create what is missing and rewrite only a different des
     assert.deepEqual(attributes.update.map((item) => [item.id, item.spec.key]), [[7, "producto"]]);
     assert.ok(attributes.create.some((attr) => attr.key === "en_historial" && attr.model === "conversation_attribute"),
         "a contact attribute named en_historial is not the conversation one");
-    assert.equal(attributes.create.length, 21);
+    assert.equal(attributes.create.length, 22);
 });
