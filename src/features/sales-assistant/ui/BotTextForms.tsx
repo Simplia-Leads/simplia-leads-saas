@@ -5,8 +5,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { EMOJI_MODE_OPTIONS, OPERATIONAL_INFO_SEALS } from '@/features/onboarding-bre/model/onboardingBreModel';
+import { describeFaqTemplateUsage } from '@/domain/bre/faqTemplateUsage';
+import { sectionTemplates } from '@/domain/bre/templateOrder';
+import { parseRestrictions, restrictionsAreValid, serializeRestrictions } from '@/domain/bre/restrictions';
+import { RestrictionsEditor } from '@/shared/ui/onboarding/RestrictionsEditor';
+import { ToneAndEmojiPicker } from '@/shared/ui/onboarding/ToneAndEmojiPicker';
+import { normalizeAddressForm } from '@/domain/bre/addressForm';
 import {
     faqEntryIsComplete,
     parseFaqEntries,
@@ -53,47 +60,53 @@ export const BehaviorForm = ({
 }: { behavior: BotSettings['behavior']; saving: boolean; onSave: SaveHandler }) => {
     const [tone, setTone] = useState(behavior.tone);
     const [emojiMode, setEmojiMode] = useState(behavior.emojiMode);
+    const [addressForm, setAddressForm] = useState(normalizeAddressForm(behavior.addressForm));
+    const editedInOtherForm = behavior.templatesInOtherAddressForm ?? [];
 
     return (
         <FormShell
-            title="Comportamiento y tono"
+            title="Tono y emojis"
             description="Cómo se comunica tu asistente con los leads."
         >
             <form
                 className="space-y-4"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    void onSave('behavior', { tone, emojiMode }).catch(() => undefined);
+                    void onSave('behavior', { tone, emojiMode, addressForm }).catch(() => undefined);
                 }}
             >
-                <div className="space-y-1">
-                    <Label htmlFor="bot-tone">Tono de comunicación</Label>
-                    <Textarea
-                        id="bot-tone"
-                        value={tone}
-                        onChange={(e) => setTone(e.target.value)}
-                        rows={3}
-                        placeholder="Ej.: profesional, cercano y comercial; trato de usted."
-                    />
-                </div>
-                <div className="space-y-1">
-                    <Label>Uso de emojis</Label>
-                    <Select value={emojiMode} onValueChange={(value) => setEmojiMode(value as BotSettings['behavior']['emojiMode'])}>
-                        <SelectTrigger className="w-full sm:w-72"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="moderate">Moderado (recomendado)</SelectItem>
-                            <SelectItem value="commercial_only">Solo en mensajes comerciales</SelectItem>
-                            <SelectItem value="none">Sin emojis</SelectItem>
-                        </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground">
-                        {emojiMode === 'none'
-                            ? 'Ningún mensaje lleva emojis: también se quitan los que pusiste en productos, servicios o preguntas filtro.'
-                            : emojiMode === 'commercial_only'
-                                ? 'El asistente añade emojis solo en la bienvenida y en mensajes comerciales; los que pusiste en productos y preguntas filtro se conservan.'
-                                : 'Cada mensaje lleva al menos un emoji: se conservan los tuyos y el asistente añade otros coherentes donde falten.'}
-                    </p>
-                </div>
+                <ToneAndEmojiPicker
+                    value={emojiMode}
+                    onChange={setEmojiMode}
+                    options={EMOJI_MODE_OPTIONS}
+                    addressForm={addressForm}
+                    onAddressFormChange={setAddressForm}
+                    infoSeal={OPERATIONAL_INFO_SEALS.stylePreference}
+                    extra={(
+                        <div className="space-y-4">
+                            <div className="space-y-1">
+                                <Label htmlFor="bot-tone">Tono de comunicación</Label>
+                                <Textarea
+                                    id="bot-tone"
+                                    value={tone}
+                                    onChange={(e) => setTone(e.target.value)}
+                                    rows={3}
+                                    placeholder="Ej.: profesional, cercano y comercial."
+                                />
+                            </div>
+                            {editedInOtherForm.length > 0 && (
+                                <div className="flex items-start gap-2 rounded-lg border border-[#DFDDED] bg-[#F5F5F8] p-3 text-sm text-[#5F6F8C]">
+                                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#773AFB]" aria-hidden />
+                                    <p>
+                                        Estas plantillas las editaste a mano, así que el cambio de trato no las toca y
+                                        siguen escritas en el otro trato: <strong>{editedInOtherForm.join(', ')}</strong>.
+                                        Edítalas en «Plantillas» o restaura la original para que tomen el trato elegido.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                />
                 <SaveButton saving={saving} disabled={tone.trim().length < 3} />
             </form>
         </FormShell>
@@ -242,20 +255,22 @@ export const FaqsForm = ({
     );
 };
 
-const RESTRICTIONS_PLACEHOLDER = [
-    'Una regla por línea. Ejemplos:',
-    '• No dar precios que no estén en el catálogo.',
-    '• No prometer descuentos, plazos ni resultados.',
-    '• No hablar de la competencia.',
-    '• No dar diagnósticos ni asesoría legal o médica.',
-].join('\n');
-
 export const RestrictionsForm = ({
     restrictions,
+    templates,
+    businessName,
     saving,
     onSave,
-}: { restrictions: BotSettings['restrictions']; saving: boolean; onSave: SaveHandler }) => {
-    const [general, setGeneral] = useState(restrictions.general);
+}: {
+    restrictions: BotSettings['restrictions'];
+    templates?: BotTemplateEntry[];
+    businessName?: string;
+    saving: boolean;
+    onSave: SaveHandler;
+}) => {
+    // Se guarda lo de siempre: un texto con una regla por línea. Aquí se edita como lista.
+    const [items, setItems] = useState<string[]>(() => parseRestrictions(restrictions.general));
+    const noHelp = templates?.find((template) => template.name === 'PLANTILLA_NO_AYUDA')?.content;
 
     return (
         <FormShell
@@ -266,24 +281,11 @@ export const RestrictionsForm = ({
                 className="space-y-4"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    void onSave('restrictions', { restrictions: general }).catch(() => undefined);
+                    void onSave('restrictions', { restrictions: serializeRestrictions(items) }).catch(() => undefined);
                 }}
             >
-                <div className="space-y-1">
-                    <Label htmlFor="bot-restrictions">Restricciones generales</Label>
-                    <Textarea
-                        id="bot-restrictions"
-                        value={general}
-                        onChange={(e) => setGeneral(e.target.value)}
-                        rows={6}
-                        placeholder={RESTRICTIONS_PLACEHOLDER}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                        Escribe una regla por línea, corta y concreta: qué NO debe decir o hacer el asistente.
-                        El aviso de protección de datos no va aquí: el asistente lo envía solo, una vez, apenas el cliente comparte su primer dato.
-                    </p>
-                </div>
-                <SaveButton saving={saving} disabled={general.trim().length < 3} />
+                <RestrictionsEditor items={items} onChange={setItems} businessName={businessName} template={noHelp} />
+                <SaveButton saving={saving} disabled={!restrictionsAreValid(items)} />
             </form>
         </FormShell>
     );
@@ -389,13 +391,27 @@ export const TemplatesForm = ({
     saving,
     onSave,
 }: { templates: BotTemplateEntry[]; saving: boolean; onSave: SaveHandler }) => {
-    const [selected, setSelected] = useState<string>(templates[0]?.name ?? '');
+    const [selected, setSelected] = useState<string>(() => sectionTemplates(templates).priority[0]?.name ?? templates[0]?.name ?? '');
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const current = templates.find((template) => template.name === selected);
     const currentEditorContent = current ? templateRuntimeToEditorText(current.content) : '';
     const draft = current ? (drafts[current.name] ?? currentEditorContent) : '';
     const isDirty = Boolean(current && draft !== currentEditorContent);
     const isValid = templateContentIsValid(draft);
+    const sections = sectionTemplates(templates);
+    // FAQ: la plantilla se usa cuando el cliente hace esa pregunta, así que sale de la pregunta guardada.
+    const usageOf = (template: BotTemplateEntry): string | undefined =>
+        template.group === 'faq' ? describeFaqTemplateUsage(template.question) : TEMPLATE_USAGE_HINTS[template.name];
+    const renderOption = (template: BotTemplateEntry) => (
+        <SelectItem key={template.name} value={template.name}>
+            <span className="block">
+                {template.name}{template.hasOverride ? ' · editada' : ''}
+            </span>
+            {usageOf(template) && (
+                <span className="block text-xs text-muted-foreground">{usageOf(template)}</span>
+            )}
+        </SelectItem>
+    );
 
     return (
         <FormShell
@@ -406,18 +422,24 @@ export const TemplatesForm = ({
                 <Select value={selected} onValueChange={setSelected}>
                     <SelectTrigger className="w-full"><SelectValue placeholder="Elige una plantilla" /></SelectTrigger>
                     <SelectContent>
-                        {templates.map((template) => (
-                            <SelectItem key={template.name} value={template.name}>
-                                <span className="block">
-                                    {template.name}{template.hasOverride ? ' · editada' : ''}
-                                </span>
-                                {TEMPLATE_USAGE_HINTS[template.name] && (
-                                    <span className="block text-xs text-muted-foreground">
-                                        {TEMPLATE_USAGE_HINTS[template.name]}
-                                    </span>
-                                )}
-                            </SelectItem>
-                        ))}
+                        <SelectGroup>
+                            <SelectLabel>Las que más se cambian</SelectLabel>
+                            {sections.priority.map(renderOption)}
+                        </SelectGroup>
+                        {sections.others.length > 0 && (
+                            <SelectGroup>
+                                <SelectSeparator />
+                                <SelectLabel>Otras plantillas</SelectLabel>
+                                {sections.others.map(renderOption)}
+                            </SelectGroup>
+                        )}
+                        {sections.faqs.length > 0 && (
+                            <SelectGroup>
+                                <SelectSeparator />
+                                <SelectLabel>FAQs</SelectLabel>
+                                {sections.faqs.map(renderOption)}
+                            </SelectGroup>
+                        )}
                     </SelectContent>
                 </Select>
 
@@ -425,10 +447,10 @@ export const TemplatesForm = ({
                     plantilla: los nombres se parecen mucho entre sí (las cuatro de
                     bienvenida, por ejemplo) y editar la equivocada parece un fallo
                     del sistema cuando en realidad el cambio sí se aplicó. */}
-                {current && TEMPLATE_USAGE_HINTS[current.name] && (
+                {current && usageOf(current) && (
                     <p className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-[#071D4F]">
                         <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span><strong>Cuándo la usa el asistente:</strong> {TEMPLATE_USAGE_HINTS[current.name]}</span>
+                        <span><strong>Cuándo la usa el asistente:</strong> {usageOf(current)}</span>
                     </p>
                 )}
 

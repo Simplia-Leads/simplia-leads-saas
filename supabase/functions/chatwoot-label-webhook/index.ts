@@ -18,6 +18,7 @@ import {
 } from "../_shared/channel-bot.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 import { returnHistoryLeadOnCustomerMessage } from "../_shared/lead-workflow-executor.ts";
+import { mergeImportedLeadOnRealConversation, realLeadIdentity } from "../_shared/lead-import-merge.ts";
 import { applyCampaignFromAdReferral } from "../_shared/campaign-from-ad.ts";
 import { readSharedMetaCredential } from "../_shared/meta-credential.ts";
 
@@ -1013,6 +1014,36 @@ serve(async (req) => {
                     legacyConflict: "chatwoot_message_id",
                     v2Conflict: "organization_id,chatwoot_message_id",
                 });
+            }
+
+            // Un lead importado de Excel que ahora escribe de verdad (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5): se
+            // une con su conversación real por teléfono y, si no, por correo, en vez de quedar dos veces. Va después de
+            // guardar la conversación (la sintética solo se retira si la real ya está en la base). No hace nada si el
+            // negocio no tiene importaciones sintéticas con ese teléfono o correo, y nunca rompe el webhook.
+            if (
+                conversationId > 0
+                && (isIncomingMessage || eventName === "conversation_created" || eventName === "conversation_updated" || eventName === "contact_updated")
+            ) {
+                const merge = await mergeImportedLeadOnRealConversation({
+                    supabase,
+                    organizationId,
+                    conversationId,
+                    getAccess: () => resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId),
+                    identity: realLeadIdentity(
+                        conversation.meta?.sender || conversation.contact || standaloneContact,
+                        { celular: conversationUpsertRow.celular, correo: conversationUpsertRow.correo },
+                    ),
+                });
+                if (merge?.action === "merged") {
+                    console.log("Lead importado unido con su conversación real", {
+                        organizationId,
+                        conversationId,
+                        syntheticConversationId: merge.syntheticConversationId,
+                        by: merge.by,
+                        result: merge.result,
+                        retired: merge.retired,
+                    });
+                }
             }
         }
 

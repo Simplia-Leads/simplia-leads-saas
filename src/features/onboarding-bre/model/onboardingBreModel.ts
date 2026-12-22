@@ -195,10 +195,8 @@ export const CONTEXT_FIELD_LABELS: Record<string, string> = {
     possible_branches: "Posibles sucursales",
     visible_addresses: "Direcciones visibles",
     visible_cities: "Ciudades visibles",
-    visible_sectors: "Sectores visibles",
     location_hours: "Horarios asociados a ubicación",
     google_maps_links: "Enlaces de Google Maps",
-    location_references: "Referencias de ubicación",
     visible_hours: "Horarios visibles",
     service_days: "Días de atención visibles",
     hours_by_location: "Horarios por ubicación",
@@ -326,13 +324,13 @@ export const INTERNAL_INFO_SEALS = {
     ltv: {
         definition: "Valor total aproximado que un cliente genera durante toda su relación con el negocio.",
         examples: ["USD 1.200 durante 12 meses", "USD 400 por cuatro compras al año"],
-        reason: "Permite estimar el valor de largo plazo de un lead convertido.",
+        reason: "Opcional. Es para tu propia referencia: no cambia cómo responde el asistente.",
         expectedFormat: "Moneda y un valor positivo o un rango mínimo/máximo.",
     },
     cac: {
         definition: "Costo total aproximado de conseguir un cliente nuevo.",
         examples: ["USD 25", "USD 30 a 50 en campañas pagadas"],
-        reason: "Da contexto sobre la eficiencia comercial y el impacto esperado del asistente.",
+        reason: "Opcional. Es para tu propia referencia: no cambia cómo responde el asistente.",
         expectedFormat: "Moneda y un valor positivo o un rango mínimo/máximo.",
     },
     businessModels: {
@@ -457,13 +455,11 @@ export const emptyLocation = (): BreLocationV1 => ({
     googleMapsUrl: "",
     appointmentTimezone: "",
     status: "confirmed",
-    references: [],
 });
 
 const LOCATION_NAME_SOURCE_KEYS = ["possible_agencies", "possible_branches"] as const;
 const LOCATION_ADDRESS_SOURCE_KEYS = ["visible_addresses"] as const;
 const LOCATION_HOURS_SOURCE_KEYS = ["hours_by_location", "special_hours", "location_hours"] as const;
-const LOCATION_REFERENCE_SOURCE_KEYS = ["location_references", "visible_cities", "visible_sectors", "possible_locations"] as const;
 const LOCATION_MAPS_SOURCE_KEYS = ["google_maps_links"] as const;
 
 const toStringLines = (value: unknown): string[] => {
@@ -737,7 +733,6 @@ type SuggestedLocationDraft = {
     address?: string;
     googleMapsUrl?: string;
     hoursText?: string;
-    references: Set<string>;
 };
 
 export const hydrateLocationForEditor = (location: BreLocationV1): BreLocationV1 => {
@@ -768,13 +763,9 @@ export const buildSuggestedLocationsFromContext = (fields: ContextFieldV1[]): Br
     if (!uniqueNames.length) return [];
 
     const drafts = new Map<string, SuggestedLocationDraft>();
-    uniqueNames.forEach((name) => drafts.set(name, {
-        name,
-        references: new Set<string>(),
-    }));
+    uniqueNames.forEach((name) => drafts.set(name, { name }));
 
     const addresses = collectContextLines(fields, LOCATION_ADDRESS_SOURCE_KEYS);
-    const references = collectContextLines(fields, LOCATION_REFERENCE_SOURCE_KEYS);
     const hoursLines = collectContextLines(fields, LOCATION_HOURS_SOURCE_KEYS);
 
     const assignSequential = (lines: string[], assign: (draft: SuggestedLocationDraft, line: string) => void) => {
@@ -797,13 +788,6 @@ export const buildSuggestedLocationsFromContext = (fields: ContextFieldV1[]): Br
         draft.address = line.trim();
     });
 
-    references.forEach((line) => {
-        const matchingName = matchLocationName(line, uniqueNames);
-        if (matchingName) {
-            drafts.get(matchingName)?.references.add(line.trim());
-        }
-    });
-
     hoursLines.forEach((line) => {
         const [rawName, ...rest] = line.split(":");
         const explicitName = cleanLocationLabel(rawName || "");
@@ -824,7 +808,6 @@ export const buildSuggestedLocationsFromContext = (fields: ContextFieldV1[]): Br
         if (!draft.googleMapsUrl) draft.googleMapsUrl = candidate.googleMapsUrl;
         if (!draft.address && candidate.address) draft.address = candidate.address.trim();
         if (!draft.hoursText && candidate.hoursText) draft.hoursText = candidate.hoursText;
-        if (candidate.rawText) draft.references.add(candidate.rawText);
     });
 
     return [...drafts.values()].map((draft) => {
@@ -838,11 +821,6 @@ export const buildSuggestedLocationsFromContext = (fields: ContextFieldV1[]): Br
             googleMapsUrl: draft.googleMapsUrl || "",
             appointmentTimezone: "",
             status: "suggested" as const,
-            references: [...draft.references].map((value) => ({
-                referenceType: "phrase" as const,
-                value,
-                confidence: "medium" as const,
-            })),
         };
     }).filter((draft) => draft.name.trim() || draft.address.trim() || draft.googleMapsUrl.trim());
 };

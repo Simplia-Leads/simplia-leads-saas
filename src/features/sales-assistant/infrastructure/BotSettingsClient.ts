@@ -46,6 +46,7 @@ export type BotSettingsModulePayload =
     | { module: 'behavior'; payload: { tone: string; emojiMode: string } }
     | { module: 'faqs'; payload: { faqs: string } }
     | { module: 'restrictions'; payload: { restrictions: string } }
+    | { module: 'business_context'; payload: { fields: Array<{ fieldKey: string; value: unknown }> } }
     | { module: 'filters'; payload: { filters: BotFilterRule[] } }
     | { module: 'catalog'; payload: { items: CatalogItem[] } }
     | { module: 'qualifying'; payload: { qualifying: QualifyingTree } }

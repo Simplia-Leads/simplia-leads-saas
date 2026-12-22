@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { supportClient } from '@/infrastructure/supabase/SupportClient';
 import { HelpContentPanel } from './HelpContentPanel';
+import { SqlObjectionsPanel } from './SqlObjectionsPanel';
 import { SupportChannelsPanel } from './SupportChannelsPanel';
 import { SupportOverview } from './SupportOverview';
 import { SupportTicketsPanel } from './SupportTicketsPanel';
@@ -34,11 +35,13 @@ export const SupportTab = () => {
                 <TabsList className="h-auto flex-wrap justify-start">
                     <TabsTrigger value="overview">Resumen</TabsTrigger>
                     <TabsTrigger value="tickets">Tickets</TabsTrigger>
+                    <TabsTrigger value="objections">Objeciones de SQL</TabsTrigger>
                     <TabsTrigger value="channels">Canales</TabsTrigger>
                     <TabsTrigger value="content">Contenido</TabsTrigger>
                 </TabsList>
                 <TabsContent value="overview" className="mt-5"><SupportOverview metrics={data.metrics} /></TabsContent>
                 <TabsContent value="tickets" className="mt-5"><SupportTicketsPanel tickets={data.tickets} organizations={data.organizations} staff={data.staff} updates={data.updates} attachments={data.attachments} onSaved={refresh} /></TabsContent>
+                <TabsContent value="objections" className="mt-5"><SqlObjectionsPanel /></TabsContent>
                 <TabsContent value="channels" className="mt-5"><SupportChannelsPanel channels={data.channels} organizations={data.organizations} onSaved={refresh} /></TabsContent>
                 <TabsContent value="content" className="mt-5"><HelpContentPanel settings={data.settings} videos={data.videos} faqs={data.faqs} onSaved={refresh} /></TabsContent>
             </Tabs>

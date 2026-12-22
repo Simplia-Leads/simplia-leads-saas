@@ -240,3 +240,5 @@ test("la poda quita referencias a salidas que ya no existen", () => {
     assert.equal(pruned[0].enabled, false);
     assert.deepEqual(pruned[0].conditionExitRefs, []);
 });
+
+await import("./qualifyingEditor.test.mjs");

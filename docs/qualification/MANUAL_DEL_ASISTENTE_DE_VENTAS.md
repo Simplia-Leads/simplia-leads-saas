@@ -2,16 +2,16 @@
 
 | | |
 |---|---|
-| **Versión** | 2.1 |
-| **Fecha** | 2026-12-15 (2.1: la derivación tras «Pedir datos antes de pasar al equipo» lleva el aviso; 2.0: el aviso de protección de datos sale con el primer dato; 1.9: ir directo a la rama de las preguntas filtro) |
-| **Estado** | Vigente en producción para todos los negocios (citas y reuniones) |
+| **Versión** | 2.2 |
+| **Fecha** | 2026-12-21 (2.2: la sede sale de la respuesta y su horario manda en citas, la salida de las preguntas queda registrada para el SQL calificado, y correo y ciudad no frenan el paso al equipo; 2.1: la derivación tras «Pedir datos antes de pasar al equipo» lleva el aviso; 2.0: el aviso de protección de datos sale con el primer dato; 1.9: ir directo a la rama de las preguntas filtro) |
+| **Estado** | Vigente en producción para todos los negocios (citas y reuniones), salvo §21 y §22 (sedes, salida del árbol y registro del SQL), construidos en `feat/motor-sql-v3` y pendientes de publicar |
 | **Alcance** | Bot conversacional de n8n (`citas.json`, `reuniones.json`), motor de calificación (`qualification-runtime-api`), compilador de prompt (`onboarding-bre-api`) |
 
 Este es el documento de referencia del comportamiento **actual** del asistente.
 Los documentos con fecha ([comportamiento del 12-oct](./COMPORTAMIENTO_Y_CAMBIOS_2026-10-12.md),
 [conversaciones y derivaciones](./CONVERSACIONES_Y_DERIVACIONES_2026-10-13.md)) guardan el
 historial y la evidencia de cada cambio; ante una diferencia, manda este manual. El
-detalle técnico nodo a nodo está en `N8N_WORKFLOW.md` §58-§61, §78 y §79. Qué hace el asistente con
+detalle técnico nodo a nodo está en `N8N_WORKFLOW.md` §58-§61, §78, §79 y §84. Qué hace el asistente con
 cada tipo de mensaje en cada etapa está en el [mapa de la conversación](./MAPA_DE_LA_CONVERSACION.md).
 
 ## 1. Regla general: código para lo estricto, modelo para conversar
@@ -96,7 +96,8 @@ confirmación. Si el aviso ya salió con un dato anterior, la derivación no lo 
   todo sin modelo. **Los «Sinónimos» que el negocio escribe en cada opción**
   («carro, auto, moto» en Seguro Vehicular, hasta 12 por opción) cuentan igual que el nombre,
   también sin modelo y en cualquier momento: durante los datos para cambiar de ruta y tras
-  agendar para pedir otro producto. Un sinónimo que el negocio no declaró va al clasificador,
+  agendar para pedir otro producto. **De una respuesta de varias líneas cuenta la primera línea** y, si
+  es una sede, también el nombre de la sede. Un sinónimo que el negocio no declaró va al clasificador,
   que usa el modelo del bot y solo cuenta si responde con confianza alta, **y solo en la
   pregunta que está en pantalla**. Una opción redactada como negación («No estoy seguro») solo
   se elige con su texto exacto.
@@ -122,9 +123,8 @@ confirmación. Si el aviso ya salió con un dato anterior, la derivación no lo 
       pregunta;
     - una salida final (agenda, equipo, no aplica) nunca se deduce: el cliente tiene que nombrarla;
     - en una pregunta de texto libre o de varias opciones se detiene y la hace.
-  - **Por qué antes no se hacía:** podía calificar, y cobrar, sin que el cliente lo dijera. Con el
-    SQL v2 (2026-12-08) el cobro es la cita que agenda el asistente, y la deducción nunca toma una
-    salida final.
+  - **Qué se cobra:** la deducción nunca toma una salida final, así que un SQL calificado siempre sale
+    de algo que el cliente respondió (§22).
   - **Dónde se ve:** el paso deducido queda con `path[].source = "inferred"` en la solicitud.
   - **Con un negocio de ejemplo:** [Preguntas filtro en acción](./PREGUNTAS_FILTRO_EN_ACCION.html), 27 conversaciones
     sacadas del simulador (ábrelo en el navegador).
@@ -207,7 +207,7 @@ el árbol guardó, no el texto libre de la conversación. Por ejemplo, «Placa o
 con `producto_interes = Seguro Vehicular` no aparece, no se captura y no bloquea una
 reserva de Seguro Médico. Si el campo condicionado es obligatorio, solo bloquea en
 la rama donde su condición coincide. Correo y ciudad en reuniones son requisitos
-globales del calendario y no pueden condicionarse.
+de la reunión y no pueden condicionarse. **Hacia el equipo no son obligatorios:** ver §8.
 
 | Dato | Se acepta | Se rechaza |
 |---|---|---|
@@ -235,7 +235,8 @@ su zona horaria.
 - Al terminar las preguntas filtro y los datos, el modelo recibe los datos ya dados
   (no vuelve a pedir la ciudad) y los **horarios libres reales**. Estos se calculan en
   código con `bre.agenda_configs`: horario por día, intervalo, duración y cupo, menos
-  las reservas que se solapan y con 60 minutos de margen para el mismo día.
+  las reservas que se solapan y con 60 minutos de margen para el mismo día. **En citas con sede
+  elegida, el horario por día es el de esa sede** (§21).
 - Solo ofrece y acepta esas horas. Nunca dice que una hora libre está ocupada.
 - No confirma sin día y hora explícitos: un «sí» sin hora no basta.
 - Los horarios salen **en vertical**: hasta 2 días con 6 horas, una por línea, y
@@ -277,6 +278,10 @@ su zona horaria.
   detector solo reconocía «citas».)
 - «Quiero agendar otra reunión» abre una solicitud nueva que hereda los datos ya dados
   y recorre otra vez las preguntas filtro.
+- **Si su cita o reunión ya pasó** (2026-12-21), quien vuelve empieza desde la primera pregunta aunque lo diga
+  de otra forma: «quiero otra cita», «sí, agendemos» o un día con hora. Lo mismo si el equipo ya resolvió su caso y
+  salió de «Leads por atender». `appointmentHasPassed` (`_shared/qualification-case.ts`) exige que **todas** sus citas
+  activas hayan pasado; una cancelada no cierra nada.
 
 ## 8. Derivación a una persona
 
@@ -336,8 +341,10 @@ su zona horaria.
     `fallback_handoff_field_keys`, `completion_collect_data`, `completion_handoff_field_keys`; migración
     `20261119150000`) y viaja en la instantánea. El motor la copia a `state.handoffFieldKeys` y esa lista manda
     sobre la ruta y el alcance: `leadFieldApplies` (`_shared/lead-field-conditions.ts` y su espejo) y, en SQL,
-    `qualification_field_condition_matches`. Antes de pasar al equipo no se exigen correo y ciudad en reuniones
-    (no hay invitación): solo lo de la lista. El servidor quita de las listas los datos apagados al guardar
+    `qualification_field_condition_matches`. **En reuniones, correo y ciudad nunca frenan el paso al equipo**
+    (2026-12-21, decisión del dueño): si la lista los trae se piden una vez, en el mismo mensaje, y si el cliente no
+    los da se omiten y pasa al equipo, aunque el dato esté guardado como obligatorio (`leadFieldIsRequired` y, en SQL,
+    `skip_qualification_lead_field`, migración `20261220140000`). Si después decide agendar, ahí sí se los pide. El servidor quita de las listas los datos apagados al guardar
     (`pruneHandoffFieldKeys`).
   - **Salidas sin lista propia** (guardadas antes del 2026-11-19) siguen igual:
     piden los datos generales que no son solo de la agenda (`bre.lead_capture_fields.general_scope`, `all` o
@@ -481,7 +488,10 @@ versión que incluya el árbol. Para revertirlo, se pone su fila de rollout en `
 | Intenciones (primer mensaje, persona, dudas, nombre, otra reserva) | `supabase/functions/_shared/qualification-intent.ts` |
 | Emparejador de opciones | `supabase/functions/_shared/qualifying-runtime.ts` (espejo `src/domain/bre/qualifyingRuntime.ts`) |
 | Clasificador con modelo | `supabase/functions/_shared/qualification-classifier.ts` |
-| Horarios libres | `supabase/functions/_shared/agenda-slots.ts` |
+| Horarios libres y horario de la sede | `supabase/functions/_shared/agenda-slots.ts` |
+| Preguntas sobre las sedes («¿dónde están?») | `supabase/functions/_shared/branch-questions.ts` |
+| Salida del árbol: mensaje, hora y si su cita ya pasó | `supabase/functions/_shared/qualification-case.ts` |
+| Qué salida es un SQL calificado | `supabase/functions/_shared/qualified-sql-rule.ts` (espejo `src/domain/bre/qualifiedSqlRule.ts`) y `public.qualification_sql_rule` |
 | Fichas en el RAG | `supabase/functions/_shared/catalog-item-chunks.ts` + `scripts/catalog/backfill-catalog-item-chunks.mjs` |
 | Índice del catálogo en el prompt | `supabase/functions/_shared/catalog-summary.ts` (espejo `src/domain/bre/catalog.ts`) |
 | Nodos de n8n | `n8n/workflows/{citas,reuniones}.json`, parcheados por `scripts/qualification/fix-welcome-labels-all-businesses-2026-10-14.mjs` y desplegados con `deploy-welcome-labels-all-businesses.mjs` |
@@ -500,7 +510,7 @@ llamar `authorize_booking`. Esa acción filtra las condiciones en el runtime y e
 RPC de Postgres las revalida de nuevo. Por eso el comportamiento es el mismo para
 citas y reuniones: una rama vehicular pide los extras vehiculares; otra rama no
 los pide. En reuniones, correo y ciudad siguen siendo requisitos globales del
-objetivo, independientes de esos extras.
+objetivo, independientes de esos extras; hacia el equipo son opcionales (§8).
 
 No fue necesario modificar los workflows para agregar cada condición: ya estaban
 conectados al contrato genérico correcto. La regla `verify:n8n` §62 comprueba en
@@ -589,7 +599,7 @@ Cómo actúa hoy el asistente al agendar, tras el QA en vivo por el widget de Ch
 
 **Datos del lead.**
 - **Un dato opcional no bloquea.** Se pide una vez en el mensaje agrupado y, si no lo dan, se omite; «prefiero no dar mi número de teléfono» también cuenta como rechazo. La regla antigua de «al menos un medio de contacto» ya no existe (ni en el motor ni en `authorize_qualification_booking`).
-- **En reuniones, correo y ciudad siguen siendo obligatorios** aunque el negocio no tenga correo conectado: un asesor puede ver los datos en el chat y agendar a mano.
+- **En reuniones, correo y ciudad siguen siendo obligatorios** aunque el negocio no tenga correo conectado: un asesor puede ver los datos en el chat y agendar a mano. Solo valen como obligatorios hacia la reunión; hacia el equipo se omiten si no los da (§8).
 - La reserva guarda el correo del lead aunque la plantilla de confirmación del negocio no lo muestre.
 - Una reunión de un negocio **sin correo ni calendario conectados** (`no_email`) se guarda en `scheduled_appointments` con `metadata.scheduling_mode = no_email`. Entre el 26 y el 28 de octubre esas reuniones se confirmaban al cliente y **no se guardaban**.
 
@@ -638,3 +648,99 @@ configurados, recibió respuesta a los **48 segundos**:
 - Es una sola medición con desglose completo. Cambia con la carga y con lo que escriba el
   cliente. Para repetirla, lee `runData` de la ejecución en la API de n8n **una vez, al
   final**: leer ejecuciones completas en bucle suma carga a ese servidor (`N8N_WORKFLOW.md` §79).
+
+## 21. Sedes en citas (2026-12-21)
+
+Una respuesta de «Qué preguntar antes» puede ser una sede, con nombre, dirección, horario semanal y, si el negocio
+quiere, enlace de Maps y referencias ([datos por ruta](../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md) §1). Un
+negocio sin sedes en sus respuestas no cambia en nada: el texto al cliente es idéntico, byte a byte.
+
+**Cómo se muestra.** Cada sede sale entera, un dato por línea, separada de la siguiente por una línea en blanco. El
+troceador nunca parte una sede entre dos mensajes.
+
+**Cuál es la sede de la cita.** La última respuesta del recorrido que es una sede (`state.location`). Manda sobre lo
+que escriba el modelo: la confirmación lleva ese nombre. Un cambio de ruta que quita esa respuesta quita la sede.
+
+**Ir directo a una sede.** «Quiero una cita en Centro Comercial Condado Shopping» salta a esa sede por su nombre, por la
+primera línea de la respuesta o por un sinónimo. Lo que se preguntaba antes (la ciudad, u otra cosa) no se hace: es lo
+esperado (decisión del dueño).
+
+**Preguntas sobre las sedes,** sin modelo (`planBranchQuestion`):
+
+| El cliente escribe | Respuesta |
+|---|---|
+| «¿Dónde tienen agencias?» | Las sedes agrupadas por la respuesta anterior («Quito: …», «Guayaquil: …») y la pregunta que las separa |
+| «¿Tienen en Quito?» | Las sedes de Quito con sus datos, y sigue desde ahí |
+| «¿Dónde queda la sede Norte?» | Sus datos y «¿Desea agendar su cita en esta sede?». «Sí» la elige; «no» vuelve a la pregunta pendiente |
+| «¿Qué horario tiene la sede Norte?» | Su horario de la semana |
+| «¿Tienen en Otavalo?», sin sede ahí | Lo responde el modelo con las preguntas frecuentes. No se inventan zonas ni distancias |
+
+Mientras da sus datos o elige la hora solo se informa: el recorrido no se mueve. «¿Qué horarios tienen disponibles?»
+pregunta por la agenda, no por la sede.
+
+**Horario.** En citas con sede manda su horario semanal, combinado con la duración, el intervalo, el cupo, la
+anticipación y la ventana de «Reglas de tiempo». El cupo se cuenta por sede; una reserva sin sede guardada ocupa en
+todas, para no sobrevender.
+- Si pide un día u hora en que esa sede no atiende, la respuesta sale sin modelo: «Los sábados atendemos en {sede} de
+  09:00 a 13:00, así que a las 16:00 no es posible» y hasta cuatro horas libres de ese día, o las de los días más
+  cercanos.
+- **Una cita fuera de ese horario no se puede guardar,** aunque el modelo la confirme: lo frenan `BOT_PARSE_RESPONSE` y,
+  antes de reservar, `authorize_booking` (`outside_branch_hours`).
+- Al mover una cita ya hecha se comprueba el horario solo si sigue en la misma sede.
+
+**Sin sedes estructuradas** (una sede vieja con el horario en texto) todo sigue como en §6 hasta que el negocio publique
+de nuevo.
+
+## 22. La salida de las preguntas y el SQL calificado (2026-12-21)
+
+**Salida.** Cuando el recorrido termina, el motor escribe `state.exit`: por qué salió (`option`, `completion` = respuesta
+libre, `fallback` = sin respuesta clara), la pregunta, la respuesta, el destino, si pide datos, el producto y la sede
+relacionados, el mensaje del cliente que la produjo y la hora. Se borra al reabrir el recorrido (cambio de ruta,
+retomada, solicitud nueva). Pedir una persona, una promesa del modelo o cancelar no crean una salida.
+
+**Cuándo hay un SQL calificado** (`sqlRuleForExit`; la definición para el cliente y el cobro van en la
+[definición operativa](../ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md)):
+
+| Salida | Hay SQL | Regla |
+|---|---|---|
+| Opción → cita o reunión | Con el primer dato | `option_to_booking` |
+| Opción → equipo con «Pedir datos» | Con el primer dato | `option_to_team_with_data` |
+| Opción → equipo sin «Pedir datos» | Al responder | `option_to_team` |
+| Respuesta libre → los tres destinos | Igual que la opción | `free_text_to_…` |
+| Opción → otra pregunta, «No aplica» o «Si no responde ninguna opción clara» | Nunca, aunque dé datos | — |
+
+- Elegir con palabras, por mención, por deducción o con ayuda del modelo cuenta igual que con el número.
+- **Dato** es algo que el cliente compartió, antes o después de la respuesta, también en una solicitud anterior. El número
+  con el que escribe por WhatsApp y lo que anota el equipo no cuentan.
+- Sin respuesta clara → otra pregunta → una respuesta válida: sí cuenta, por la última salida.
+
+**Registro.** `public.qualification_sql_events` (solo inserción, migración `20261220130000`): una fila por solicitud, con la
+pregunta, la respuesta, el dato y los mensajes que la produjeron. La escriben dos disparadores, sobre
+`qualification_requests` y `lead_request_values`; el orden en que lleguen la respuesta y el dato da igual. Si algo falla, el
+turno del cliente sigue y queda la alerta `sql_register_failed` en `qualification_runtime_alerts`.
+
+**Mismo caso.** Si ese lead ya tiene un SQL y su caso sigue abierto, el nuevo se guarda con `counts = false` y
+`same_open_case`. El caso se cierra cuando su cita o reunión ya pasó, o cuando el equipo lo resolvió y salió de «Leads por
+atender». Una cita cancelada no lo cierra, y ante la duda está abierto. Reagendar nunca cuenta. Una conversación silenciosa
+de QA queda con `silent_test`.
+
+**Hoy no cobra:** la facturación sigue con la regla vigente de la definición operativa; esta tabla es la evidencia que
+leerá la siguiente.
+
+## 23. Trato de tú o de usted (2026-12-21)
+
+El negocio elige en «Tono y emojis» si su asistente trata al cliente **de tú** o **de usted**. Antes
+el asistente hablaba siempre de usted.
+
+- **Un negocio que no eligió sigue de usted**, palabra por palabra: nadie nota un cambio que no pidió.
+- Cambia **todo** lo que el cliente lee: las plantillas del prompt, los textos deterministas del
+  motor (preguntas, pedidos de datos, avisos, confirmaciones) y los literales de n8n. No se mezclan
+  los dos tratos en un mismo mensaje.
+- **Lo que el negocio escribió, manda:** una plantilla que editó a mano no se traduce, y las FAQs
+  tampoco. La app le avisa cuáles quedaron en el otro trato.
+- El «usted» que no habla del cliente se conserva: «según su horario confirmado» es el horario de
+  la sede, no el del cliente.
+- **Derivar al equipo sigue funcionando en los dos tratos**: el reconocimiento de la plantilla de
+  dudas acepta ambas versiones, así que un negocio en «tú» no deja de pasar leads.
+
+Detalle técnico y catálogo: [docs/ajustes/TRATO_DE_TU_O_DE_USTED.md](../ajustes/TRATO_DE_TU_O_DE_USTED.md).

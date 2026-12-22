@@ -208,3 +208,21 @@ export interface SupportWorkspaceDateRange {
     dateFrom?: string;
     dateTo?: string;
 }
+
+/**
+ * Una objeción de SQL calificado sin responder (SL-LEGAL-002 §9), como la ve Simplia en `/admin` → Soporte.
+ * Trae el negocio y el lead para poder revisar la conversación antes de decidir.
+ */
+export interface SqlObjection {
+    id: string;
+    organizationId: string;
+    organizationName: string;
+    qualifiedLeadId: number;
+    conversationId: number;
+    leadName: string | null;
+    qualifiedAt: string;
+    ruleSource: string;
+    reason: string;
+    createdAt: string;
+    ticketNumber: string | null;
+}

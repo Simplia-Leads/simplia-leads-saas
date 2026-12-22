@@ -2,8 +2,10 @@
 
 > **Estado vigente desde 2026-08-05:** la sección Bot fue extraída a
 > `/asistente-de-ventas` como **Asistente de Ventas**. El contrato técnico
-> `bot_*` se conserva. “Configuración del asistente” tiene nueve módulos; el
-> primero es “Datos del negocio”.
+> `bot_*` se conserva. “Configuración del asistente” sigue el orden y los nombres del
+> onboarding (Datos del negocio, Tus números de venta, Productos, Objetivo operativo,
+> Reglas de tiempo, Tono y emojis, Qué preguntar antes, Restricciones) y después FAQs,
+> Plantillas, Filtros y Datos del lead (ver `ESTADO_Y_PENDIENTES_AJUSTES.md`).
 
 **Producto:** SimpliaLeads — Control Comercial
 **Módulo:** Ajustes (`/ajustes`, sidebar del dashboard cliente)
@@ -58,13 +60,14 @@ La arquitectura construida en `onboarding-bre` es exactamente la base que la Fas
 
 | Módulo de settings | Tabla(s) fuente | Bloques del prompt afectados |
 |---|---|---|
-| Datos del negocio (ticket, LTV, CAC, modelo) | `bre.section_answers` (`internal_data/payload`) | `business_context` |
-| Comportamiento (tono, emojis) | `bre.context_fields` (`communication_tone`) + `bre.style_preferences` | `business_context`, `templates_block` |
+| Datos del negocio (campos del scraper, módulo `business_context`) | `bre.context_fields` | `business_context` |
+| Tus números de venta (ticket, modelo; LTV y CAC opcionales y fuera del prompt) | `bre.section_answers` (`internal_data/payload`) | `business_context` |
+| Tono y emojis | `bre.context_fields` (`communication_tone`) + `bre.style_preferences` | `business_context`, `templates_block` |
 | FAQs | `bre.context_fields` (`faqs`) | `faq_products_block` |
 | Plantillas | `bre.template_overrides` (nueva) sobre lo generado | `templates_block` |
 | Filtros (preguntas gate) | `bre.filter_rules` | `filters_block` |
 | Datos del lead (obligatorios) | `bre.lead_capture_fields` | `lead_fields_block`, `variables_block` |
-| Ubicaciones y horarios | `bre.locations` + `bre.location_references` | `locations_block` |
+| Ubicaciones y horarios | `bre.locations` (se llena sola de las respuestas marcadas como sede; `bre.location_references` ya no se lee) | `locations_block` |
 | Agenda (slots, duración, capacidad) | `bre.agenda_configs` | `agenda_block` |
 | Restricciones | `bre.context_fields` (`general_restrictions`); `bre.lopdp_config` ya no se edita aquí (2026-12-15: se conserva y alimenta `PLANTILLA_LOPDP`) | `business_context`, `lopdp_block` |
 | Objetivo (READ-ONLY) | `bre.operational_objectives` | — (inmutable) |

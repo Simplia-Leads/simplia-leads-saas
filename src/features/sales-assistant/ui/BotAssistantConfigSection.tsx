@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Bot, CheckCircle2, History, Rocket, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,11 +11,34 @@ import {
     type BotSettingsModuleKey,
 } from '../domain/botSettings';
 import { BehaviorForm, FaqsForm, RestrictionsForm, TemplatesForm, FiltersForm } from './BotTextForms';
-import { AgendaForm, LeadFieldsForm, LocationsForm } from './BotStructuredForms';
+import { AgendaForm, LeadFieldsForm } from './BotStructuredForms';
 import { LeadMessagesForm } from './LeadMessagesForm';
 import { ContactOfferForm } from './ContactOfferForm';
 import { BusinessDataForm } from './BusinessDataForm';
+import { BusinessContextForm } from './BusinessContextForm';
+import { ObjectiveSwitchCard } from './ObjectiveSwitchCard';
 import { CatalogForm, QualifyingForm } from './BotCatalogForms';
+
+/**
+ * Orden de «Configuración del asistente» (decisión del dueño, 2026-12-21): el mismo recorrido y los mismos nombres que
+ * el onboarding, y después lo que solo existe en Ajustes. «Reglas de tiempo» es la pestaña de Agenda.
+ */
+const CONFIG_MODULES = [
+    { key: 'business_context', label: 'Datos del negocio' },
+    { key: 'internal_data', label: 'Tus números de venta' },
+    { key: 'catalog', label: 'Productos' },
+    { key: 'objective', label: 'Objetivo operativo' },
+    { key: 'agenda', label: 'Reglas de tiempo' },
+    { key: 'behavior', label: 'Tono y emojis' },
+    { key: 'qualifying', label: 'Qué preguntar antes' },
+    { key: 'restrictions', label: 'Restricciones' },
+    { key: 'faqs', label: 'FAQs' },
+    { key: 'templates', label: 'Plantillas' },
+    { key: 'filters', label: 'Filtros' },
+    { key: 'lead_fields', label: 'Datos del lead' },
+] as const;
+const MODULES = CONFIG_MODULES;
+const MODULE_KEYS: string[] = CONFIG_MODULES.map((module) => module.key);
 
 interface SaveFeedback {
     changedBlocks: string[];
@@ -32,6 +56,8 @@ interface BotAssistantConfigSectionProps {
     onOpenPublish: () => void;
     /** Recarga los ajustes tras subir o borrar un documento del catálogo. */
     onReloadSettings?: () => Promise<void> | void;
+    /** Módulo que se debe abrir (por ejemplo `objective`, desde «Cuenta y objetivo»). */
+    requestedModule?: string;
 }
 
 // Version bar + objective + the 9 prompt module tabs — "Configuración del
@@ -48,7 +74,14 @@ export const BotAssistantConfigSection = ({
     onOpenHistory,
     onOpenPublish,
     onReloadSettings,
-}: BotAssistantConfigSectionProps) => (
+    requestedModule,
+}: BotAssistantConfigSectionProps) => {
+    // Controlado: «Qué preguntar antes» lleva a «Productos» cuando una respuesta necesita relacionar uno.
+    const [tab, setTab] = useState(requestedModule && MODULE_KEYS.includes(requestedModule) ? requestedModule : 'business_context');
+    useEffect(() => {
+        if (requestedModule && MODULE_KEYS.includes(requestedModule)) setTab(requestedModule);
+    }, [requestedModule]);
+    return (
     <>
         {/* Barra de versión */}
         <Card>
@@ -133,40 +166,33 @@ export const BotAssistantConfigSection = ({
             </div>
         )}
 
-        {/* Objetivo: de solo lectura AQUÍ. Se cambia desde "Disponibilidad del asistente"
-            (ObjectiveSwitchCard), porque cambiarlo invalida sedes/agenda/campos del lead/
-            estilo/prompt y manda al negocio de vuelta a la configuración inicial. */}
-        <Card>
-            <CardHeader className="pb-3">
-                <div className="flex items-center gap-2">
-                    <CardTitle className="text-base">Objetivo del asistente</CardTitle>
-                    <Badge variant="secondary">{isAppointments ? 'Citas presenciales' : 'Reuniones virtuales'}</Badge>
-                </div>
-                <CardDescription>
-                    Determina el flujo operativo y las integraciones de tu asistente. Puedes cambiarlo desde
-                    "Cuenta y objetivo", pero implica volver a configurar {isAppointments ? 'agenda y datos del lead' : 'sedes, agenda y datos del lead'} y
-                    generar una versión nueva.
-                </CardDescription>
-            </CardHeader>
-        </Card>
-
         {/* Módulos editables */}
-        <Tabs defaultValue="internal_data">
+        <Tabs value={tab} onValueChange={setTab}>
             <div className="overflow-x-auto pb-1">
                 <TabsList className="inline-flex h-auto flex-wrap justify-start">
-                    <TabsTrigger value="internal_data">Datos del negocio</TabsTrigger>
-                    <TabsTrigger value="behavior">Comportamiento</TabsTrigger>
-                    <TabsTrigger value="faqs">FAQs</TabsTrigger>
-                    <TabsTrigger value="templates">Plantillas</TabsTrigger>
-                    <TabsTrigger value="catalog">Productos</TabsTrigger>
-                    <TabsTrigger value="filters">Filtros</TabsTrigger>
-                    <TabsTrigger value="qualifying">Preguntas filtro</TabsTrigger>
-                    <TabsTrigger value="lead_fields">Datos del lead</TabsTrigger>
-                    {isAppointments && <TabsTrigger value="locations">Sedes y horarios</TabsTrigger>}
-                    <TabsTrigger value="agenda">Agenda</TabsTrigger>
-                    <TabsTrigger value="restrictions">Restricciones</TabsTrigger>
+                    {MODULES.map((module) => (
+                        <TabsTrigger key={module.key} value={module.key} className="min-h-11 sm:min-h-9">{module.label}</TabsTrigger>
+                    ))}
                 </TabsList>
             </div>
+            <TabsContent value="business_context">
+                <BusinessContextForm fields={settings.businessContext ?? []} saving={saving} onSave={onModuleSave} />
+            </TabsContent>
+            <TabsContent value="objective">
+                <Card>
+                    <CardHeader className="pb-3">
+                        <div className="flex items-center gap-2">
+                            <CardTitle className="text-base">Objetivo operativo</CardTitle>
+                            <Badge variant="secondary">{isAppointments ? 'Citas presenciales' : 'Reuniones virtuales'}</Badge>
+                        </div>
+                        <CardDescription>
+                            Determina el flujo operativo y las integraciones de tu asistente. Cambiarlo implica volver a
+                            configurar la agenda y generar una versión nueva.
+                        </CardDescription>
+                    </CardHeader>
+                </Card>
+                <ObjectiveSwitchCard projectId={settings.projectId} objective={settings.objective.objective} />
+            </TabsContent>
             <TabsContent value="internal_data">
                 <BusinessDataForm internalData={settings.internalData} saving={saving} onSave={onModuleSave} />
             </TabsContent>
@@ -186,7 +212,7 @@ export const BotAssistantConfigSection = ({
                 <FiltersForm filters={settings.filters} saving={saving} onSave={onModuleSave} />
             </TabsContent>
             <TabsContent value="qualifying">
-                <QualifyingForm settings={settings} saving={saving} onSave={onModuleSave} />
+                <QualifyingForm settings={settings} saving={saving} onSave={onModuleSave} onOpenProducts={() => setTab('catalog')} />
             </TabsContent>
             <TabsContent value="lead_fields">
                 {settings.qualifying?.config.enabled ? (
@@ -197,7 +223,7 @@ export const BotAssistantConfigSection = ({
                             <CardTitle className="text-base">Datos del lead</CardTitle>
                             <CardDescription>
                                 Como tu asistente hace preguntas antes de agendar, los datos se eligen en la pestaña
-                                «Preguntas filtro»: los datos generales se piden en todas las rutas y, en cada respuesta
+                                «Qué preguntar antes»: los datos generales se piden en todas las rutas y, en cada respuesta
                                 que lleva a la agenda, puedes sumar datos extra solo para esa ruta.
                             </CardDescription>
                         </CardHeader>
@@ -214,18 +240,14 @@ export const BotAssistantConfigSection = ({
                 {/* Con o sin preguntas filtro: es la forma de pedir los datos, no cuáles se piden. */}
                 <LeadMessagesForm settings={settings} saving={saving} onSave={onModuleSave} />
             </TabsContent>
-            {isAppointments && (
-                <TabsContent value="locations">
-                    <LocationsForm locations={settings.locations} saving={saving} onSave={onModuleSave} />
-                </TabsContent>
-            )}
             <TabsContent value="agenda">
                 <AgendaForm agenda={settings.agenda} isAppointments={isAppointments} saving={saving} onSave={onModuleSave} />
                 <ContactOfferForm settings={settings} saving={saving} onSave={onModuleSave} />
             </TabsContent>
             <TabsContent value="restrictions">
-                <RestrictionsForm restrictions={settings.restrictions} saving={saving} onSave={onModuleSave} />
+                <RestrictionsForm restrictions={settings.restrictions} templates={settings.templates} saving={saving} onSave={onModuleSave} />
             </TabsContent>
         </Tabs>
     </>
-);
+    );
+};

@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { KPICard } from "@/shared/ui/dashboard/KPICard";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
+import { useBilledQualifiedSqlCount } from "@/features/dashboard/hooks/useBilledQualifiedSqlCount";
 import { useDashboardContext } from "@/context/useDashboardContext";
 
 const ExecutiveOverview = () => {
@@ -14,6 +15,9 @@ const ExecutiveOverview = () => {
     }), [globalFilters, tagSettings]);
 
     const { loading, error, data, refetch } = useDashboardData(filters);
+    // «Leads calificados» son los SQL que se COBRAN (SL-LEGAL-002), no los leads que pasaron por «interesado»:
+    // la tarjeta tiene que decir lo mismo que la factura (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
+    const billedSqls = useBilledQualifiedSqlCount(globalFilters.startDate ?? null, globalFilters.endDate ?? null);
 
     if (loading) {
         return (
@@ -86,8 +90,10 @@ const ExecutiveOverview = () => {
                 />
                 <KPICard
                     title="Leads calificados"
-                    value={kpis.interestedLeads.toLocaleString()}
-                    subtitle="Acumulado: estuvieron interesados alguna vez"
+                    value={(billedSqls.count ?? kpis.interestedLeads).toLocaleString()}
+                    subtitle={billedSqls.count === null
+                        ? "Acumulado: estuvieron interesados alguna vez"
+                        : "SQL calificados que se cobran en el periodo"}
                     icon={Target}
                     variant="primary"
                 />

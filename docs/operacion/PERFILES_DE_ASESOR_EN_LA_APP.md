@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.10 |
-| Fecha | 2026-12-16 |
+| Versión | 1.11 |
+| Fecha | 2026-12-21 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.11 | 2026-12-21 | Reparto por producto (bloque 5): un lead abierto que vuelve con otro producto pasa al asesor del producto nuevo y el anterior lo ve en su Historial como **«Cambió de producto»**, solo lectura; la Ficha dice «Producto relacionado» (§1) |
 | 1.10 | 2026-12-16 | Fase 9 de bandejas: las respuestas a una **campaña de asesor** caen en sus «Leads por atender»; en el Historial, el dueño o un administrador pueden **inscribir** un lead en el seguimiento automático (con la explicación de por qué sí o por qué no) y un lead inscrito que responde vuelve al Listado (§1) |
 | 1.9 | 2026-12-16 | Fase 7 de bandejas: el asesor puede importar leads y registrar una venta manual, y un administrador lo aprueba (§5 deja de vedarle la venta manual); el responsable de la venta manual y del lead importado es obligatorio y del equipo (§1 bis) |
 | 1.8 | 2026-12-15 | Fase 5 de bandejas: el asesor ve el Listado en solo lectura, «Resuelto» y las salidas con aprobación, banda «Viendo los leads de», consulta de citas de otro asesor (§1) |
@@ -45,6 +46,10 @@ Sin `view` en la URL, el administrador abre el Listado y el asesor su bandeja.
     fecha, hora y responsable (prellenado con quien registra y opcional para el asesor; nunca se manda `""`). Es directo.
   - **«Enviar al Listado»** y **«Enviar a otro asesor»**: directos para el administrador; para el asesor quedan **«Enviado a
     aprobación»**, y repetir el clic no duplica la solicitud.
+- **«Cambió de producto» en el Historial** (2026-12-20): si un lead abierto vuelve con otro producto y el reparto lo manda a
+  otro asesor, el asesor anterior lo ve en su Historial con esa salida y el producto de antes (filtro «Cambió de producto»).
+  Se abre **solo lectura**: ya no es suyo, sin botones de acción. El asesor nuevo lo recibe en «Leads por atender». Detalle en
+  [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](REPARTO_DE_LEADS_POR_PRODUCTO.md) §3 bis.
 - **Acciones en el Historial:** **«Regresar a Leads por atender»** (doble confirmación) y, solo con
   `cita_agendada_humano`: **«Registrar venta»** (monto y fecha), **«Venta perdida»** y **«Enviar a otro asesor»** (con
   aprobación para el asesor). Se filtra por etiqueta de salida. Si el contacto ya tuvo otro lead cerrado, la Ficha lo enlaza

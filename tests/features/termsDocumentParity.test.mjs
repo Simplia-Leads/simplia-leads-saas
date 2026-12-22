@@ -21,9 +21,13 @@ import createJiti from "jiti";
 import { TERMS_DOCUMENTS, readDocumentContent } from "../../scripts/legal/terms-source.mjs";
 
 const jiti = createJiti(import.meta.url);
-const { parseTermsBlocks, parseTermsInline } = jiti("../../src/features/payments-onboarding/model/termsBlocks.ts");
-const { TERMS_ACCEPTANCE_CHECKBOX_TEXT: frontendCheckboxText } = jiti("../../src/domain/billing/termsAcceptance.ts");
-const { TERMS_ACCEPTANCE_CHECKBOX_TEXT: backendCheckboxText } = jiti("../../supabase/functions/_shared/terms-acceptance.ts");
+const { parseTermsBlocks, parseTermsInline } = jiti("../../src/domain/legal/termsBlocks.ts");
+const frontendAcceptance = jiti("../../src/domain/billing/termsAcceptance.ts");
+const backendAcceptance = jiti("../../supabase/functions/_shared/terms-acceptance.ts");
+const { TERMS_ACCEPTANCE_CHECKBOX_TEXT: frontendCheckboxText } = frontendAcceptance;
+const { TERMS_ACCEPTANCE_CHECKBOX_TEXT: backendCheckboxText } = backendAcceptance;
+/** Casilla por documento. Solo el checkout tiene una: SL-LEGAL-002 se acepta con los términos generales (§11). */
+const ACCEPTANCE_CHECKBOXES = {};
 
 const test = (name, fn) => {
     try {
@@ -38,6 +42,10 @@ const test = (name, fn) => {
 
 test("el texto de la casilla de aceptación es idéntico en el frontend y en la Edge Function", () => {
     assert.equal(frontendCheckboxText, backendCheckboxText);
+    assert.equal(frontendAcceptance.SQL_TERMS_DOCUMENT_CODE, backendAcceptance.SQL_TERMS_DOCUMENT_CODE);
+    // El `code` de la constante tiene que ser el que publica la migración, o la app no encontraría el documento
+    // que enseña en «Qué preguntar antes».
+    assert.ok(TERMS_DOCUMENTS.some((doc) => doc.code === frontendAcceptance.SQL_TERMS_DOCUMENT_CODE));
 });
 
 test("TERMS_DOCUMENTS no repite code ni migrationPath entre documentos", () => {
@@ -72,10 +80,10 @@ for (const doc of TERMS_DOCUMENTS) {
         assert.match(migrationSql, /update public\.terms_documents\s+set status = 'archived'/);
     });
 
-    test(`${doc.key}: la normalización deja exactamente 49 encabezados "## N." numerados`, () => {
+    test(`${doc.key}: la normalización deja exactamente ${doc.numberedSections} encabezados "## N." numerados`, () => {
         const matches = termsContent.match(/^## \d+\. /gm);
         assert.ok(matches, "no se encontró ningún encabezado numerado");
-        assert.equal(matches.length, 49);
+        assert.equal(matches.length, doc.numberedSections);
     });
 
     test(`${doc.key}: el contrato conserva las cláusulas de las que depende la operación`, () => {
@@ -84,8 +92,15 @@ for (const doc of TERMS_DOCUMENTS) {
         }
     });
 
-    test(`${doc.key}: el documento incluye el texto exacto de la casilla de aceptación`, () => {
-        assert.ok(termsContent.includes(frontendCheckboxText));
+    test(`${doc.key}: el documento incluye el texto exacto de su casilla de aceptación`, () => {
+        if (doc.checkoutCheckbox) assert.ok(termsContent.includes(frontendCheckboxText), "falta la casilla del checkout");
+        if (doc.acceptanceCheckbox) {
+            const expected = ACCEPTANCE_CHECKBOXES[doc.acceptanceCheckbox];
+            assert.ok(expected, `no hay constante para la casilla "${doc.acceptanceCheckbox}"`);
+            assert.ok(termsContent.includes(expected), "el documento no contiene su propia casilla");
+        }
+        assert.ok(doc.checkoutCheckbox || doc.acceptanceCheckbox || doc.acceptedWithGeneralTerms,
+            "todo documento declara cómo se acepta: casilla del checkout, casilla propia o con los términos generales");
     });
 
     test(`${doc.key}: parseTermsBlocks mantiene una sola lista aunque los ítems estén separados por líneas en blanco`, () => {
@@ -97,12 +112,13 @@ for (const doc of TERMS_DOCUMENTS) {
         assert.equal(blocks.filter((block) => block.type === "paragraph").length, 2);
     });
 
-    test(`${doc.key}: el documento real se renderiza como 49 secciones legibles, sin listas huérfanas de un ítem`, () => {
+    test(`${doc.key}: el documento real se renderiza como ${doc.numberedSections} secciones legibles, sin listas huérfanas de un ítem`, () => {
         const blocks = parseTermsBlocks(termsContent);
         const headings = blocks.filter((block) => block.type === "heading" && block.level === 2);
-        assert.equal(headings.length, 49, `se esperaban 49 headings de nivel 2, hay ${headings.length}`);
+        assert.equal(headings.length, doc.numberedSections,
+            `se esperaban ${doc.numberedSections} headings de nivel 2, hay ${headings.length}`);
         const lists = blocks.filter((block) => block.type === "list");
-        assert.ok(lists.length > 15, `se esperaban listas del contrato, hay ${lists.length}`);
+        assert.ok(lists.length >= 2, `se esperaban listas del documento, hay ${lists.length}`);
         // Una lista de un solo ítem es la señal de que un renglón de continuación
         // (wrap) se desprendió de su lista y quedó como párrafo huérfano.
         assert.equal(lists.filter((list) => list.items.length < 2).length, 0);

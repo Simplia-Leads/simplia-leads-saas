@@ -194,3 +194,6 @@ for (const flow of workflows) {
     }
     console.log(`ok - ${flow}: qualification engine and all booking side effects are gated`);
 }
+
+// Van con esta prueba para no alargar la lista de package.json.
+await import("./branchHoursN8n.test.mjs");

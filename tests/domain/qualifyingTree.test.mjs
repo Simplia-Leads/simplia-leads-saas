@@ -371,3 +371,6 @@ test("slugifyNodeKey produce claves válidas", () => {
     assert.equal(slugifyNodeKey("¿Qué tipo de crédito le interesa?"), "que_tipo_de_credito_le_interesa");
     assert.equal(slugifyNodeKey("   "), "pregunta");
 });
+
+// Sedes, producto y árbol obligatorio (2026-12-20): sus pruebas viven aparte y se registran aquí.
+await import("./qualifyingLocations.test.mjs");

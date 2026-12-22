@@ -22,7 +22,7 @@ const {
     handoffAskedForPerson,
     buildTeamNoticeEmail,
 } = jiti("../../supabase/functions/_shared/handoff-email.ts");
-const { resolveHandoffProduct } = jiti("../../supabase/functions/_shared/lead-assignment.ts");
+const { resolveHandoffProduct, treeRelatesProducts, relatedProductAttributePatch } = jiti("../../supabase/functions/_shared/lead-assignment.ts");
 
 const settings = { doubts_email: "dudas@negocio.com" };
 
@@ -106,6 +106,31 @@ test("producto de la derivación: capturas del motor, luego lo que n8n detectó 
     assert.equal(resolveHandoffProduct({ captures: {}, contactAttributes: { producto: "  " }, hint: "Seguro PYME" }), "Seguro PYME",
         "lo que n8n detectó en este mismo turno, si la sincronización va atrasada");
     assert.equal(resolveHandoffProduct({}), null);
+});
+
+test("con producto relacionado en el árbol, la salida manda y nada más: casilla apagada = sin producto", () => {
+    const sources = { captures: { producto_interes: "Seguro Vehicular" }, contactAttributes: { producto: "Plan de Salud Prepagada" }, hint: "Seguro PYME" };
+    assert.equal(resolveHandoffProduct({ ...sources, treeRelatesProducts: true, exit: { relatedProductName: "Seguro de Hogar" } }), "Seguro de Hogar");
+    assert.equal(resolveHandoffProduct({ ...sources, treeRelatesProducts: true, exit: { relatedProductName: null } }), null,
+        "casilla apagada en esa salida: ya no se adivina con el catálogo");
+    assert.equal(resolveHandoffProduct({ ...sources, treeRelatesProducts: true }), null, "asesor pedido fuera de las preguntas: sin producto");
+    assert.equal(resolveHandoffProduct({ ...sources, treeRelatesProducts: false, exit: { relatedProductName: "Seguro de Hogar" } }), "Seguro Vehicular",
+        "un negocio que no volvió a publicar conserva la cadena de siempre");
+});
+
+test("el árbol relaciona productos solo si alguna salida nombra uno", () => {
+    assert.equal(treeRelatesProducts(null), false);
+    assert.equal(treeRelatesProducts({ questions: [{ options: [{ relatedProductName: null }, { relatedProductName: "  " }] }] }), false);
+    assert.equal(treeRelatesProducts({ questions: [{ options: [{ relatedProductName: "Hogar" }] }] }), true);
+    assert.equal(treeRelatesProducts({ questions: [{ options: [], fallbackRelatedProductName: "Hogar" }] }), true);
+    assert.equal(treeRelatesProducts({ questions: [{ options: [], completionRelatedProductName: "Hogar" }] }), true);
+});
+
+test("producto_relacionado en Chatwoot: solo se escribe lo que cambió, y vacío en vez de borrar la clave", () => {
+    assert.deepEqual(relatedProductAttributePatch({}, "Hogar"), { producto_relacionado: "Hogar" });
+    assert.equal(relatedProductAttributePatch({ producto_relacionado: "Hogar" }, "Hogar"), null);
+    assert.deepEqual(relatedProductAttributePatch({ producto_relacionado: "Hogar" }, null), { producto_relacionado: "" });
+    assert.equal(relatedProductAttributePatch({}, null), null);
 });
 
 test("aviso al equipo: cada tipo dice qué pasó y qué hacer, y abre la conversación en la app", () => {

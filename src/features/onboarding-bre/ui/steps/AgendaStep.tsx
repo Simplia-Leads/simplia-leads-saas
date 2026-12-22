@@ -12,21 +12,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { type BreAgendaConfigV1, type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { OPERATIONAL_INFO_SEALS, WEEKDAY_LABELS, emptyAgendaConfig, inferIanaTimezoneFromContext, validateAgendaConfig } from "@/features/onboarding-bre/model/onboardingBreModel";
-import { slotStartTimes } from "@/features/onboarding-bre/model/agendaPreview";
 import { projectKey, LoadingOverlay, toSpanishError, CAPACITY_OPTIONS, MEETING_DURATION_OPTIONS, InfoSeal } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
+import { AGENDA_SUB_STEPS, AgendaRulesEditor } from "@/shared/ui/onboarding/AgendaRulesEditor";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { AgendaDayPreview } from "@/shared/ui/onboarding/examples/AgendaDayPreview";
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
-import { WeeklyScheduleEditor } from "@/features/onboarding-bre/ui/shared/WeeklyScheduleEditor";
+import { WeeklyScheduleEditor } from "@/shared/ui/forms/WeeklyScheduleEditor";
 
-const MEETING_SUB_STEPS = ["horario", "reglas"] as const;
-
-const capacityText = (capacity: number, isAppointments: boolean) =>
-    isAppointments && capacity === 0
-        ? "Sin límite de clientes a la misma hora."
-        : `Hasta ${capacity} ${capacity === 1 ? "cliente" : "clientes"} a la misma hora.`;
+const MEETING_SUB_STEPS = AGENDA_SUB_STEPS;
 
 export const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
     const queryClient = useQueryClient();
@@ -70,51 +65,6 @@ export const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProject
         if (!nextErrors.length) mutation.mutate();
     };
 
-    // Preview: appointments show a fictitious morning at one location (their
-    // real hours live in Sedes); meetings show their first open weekday.
-    const firstOpenDay = agenda.weeklyHours.find((item) => item.enabled);
-    const preview = isAppointments
-        ? { dayLabel: "una sede de ejemplo", hoursLabel: "09:00 a 12:00", slots: slotStartTimes("09:00", "12:00", agenda.startIntervalMinutes) }
-        : firstOpenDay
-            ? { dayLabel: WEEKDAY_LABELS[firstOpenDay.day], hoursLabel: `${firstOpenDay.startTime} a ${firstOpenDay.endTime}`, slots: slotStartTimes(firstOpenDay.startTime, firstOpenDay.endTime, agenda.startIntervalMinutes, agenda.durationMinutes) }
-            : null;
-
-    const intervalField = (
-        <div className="space-y-2">
-            <Label htmlFor="agenda-interval">Cada cuánto empieza una {isAppointments ? "cita" : "reunión"}</Label>
-            <Select value={String(agenda.startIntervalMinutes)} onValueChange={(value) => setAgenda((current) => ({ ...current, startIntervalMinutes: Number(value) as 15 | 30 | 60 }))}>
-                <SelectTrigger id="agenda-interval" data-help-id="agenda.interval"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                    <SelectItem value="15">Cada 15 minutos</SelectItem>
-                    <SelectItem value="30">Cada 30 minutos</SelectItem>
-                    <SelectItem value="60">Cada hora</SelectItem>
-                </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">Ej.: cada 30 minutos ofrece 9:00, 9:30, 10:00…</p>
-        </div>
-    );
-    const capacityField = (
-        <div className="space-y-2">
-            <Label htmlFor="agenda-capacity">Cuántos clientes a la misma hora</Label>
-            <Select value={isAppointments && agenda.capacityPerSlot === 0 ? "unlimited" : String(agenda.capacityPerSlot)} onValueChange={(value) => setAgenda((current) => ({ ...current, capacityPerSlot: value === "unlimited" ? 0 : Number(value) }))}>
-                <SelectTrigger id="agenda-capacity" data-help-id="agenda.capacity"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                    {isAppointments && <SelectItem value="unlimited">Sin límite</SelectItem>}
-                    {CAPACITY_OPTIONS.map((capacity) => (
-                        <SelectItem key={capacity} value={String(capacity)}>{capacity} {capacity === 1 ? "cliente" : "clientes"}</SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">Si atiendes una persona a la vez, elige 1.</p>
-        </div>
-    );
-    const notesField = (
-        <div className="space-y-2">
-            <Label htmlFor="agenda-notes">Notas (opcional)</Label>
-            <Textarea id="agenda-notes" value={agenda.notes || ""} onChange={(event) => setAgenda((current) => ({ ...current, notes: event.target.value }))} placeholder="Días especiales, feriados o reglas internas. Ej.: no agendamos el 24 de diciembre." />
-        </div>
-    );
-
     return (
         <StepFrame
             draft={draftStateOf(draft)}
@@ -124,90 +74,20 @@ export const AgendaStep = ({ project, onSaved }: { project: OnboardingBreProject
                 example: "Lunes a viernes de 9:00 a 17:00, reuniones de 30 minutos que empiezan cada 30 minutos, zona horaria America/Guayaquil.",
             }}
         >
-            <div className="space-y-5">
-                {mutation.isPending && <LoadingOverlay />}
-                {!isAppointments && (
-                    <SubStepNav
-                        current={sub.current}
-                        onSelect={(key) => sub.go(key as (typeof MEETING_SUB_STEPS)[number])}
-                        items={[
-                            { key: "horario", label: "Días y horas", done: agenda.weeklyHours.some((item) => item.enabled) },
-                            { key: "reglas", label: "Duración y zona horaria", done: Boolean(agenda.timezone && agenda.durationMinutes) },
-                        ]}
-                    />
-                )}
-
-                {isAppointments ? (
-                    <Card className="shadow-card animate-fade-in">
-                        <CardContent className="space-y-4 pt-6">
-                            <div className="flex justify-end"><InfoSeal info={OPERATIONAL_INFO_SEALS.agenda} /></div>
-                            <div className="grid gap-4 md:grid-cols-2">{intervalField}{capacityField}</div>
-                            {notesField}
-                        </CardContent>
-                    </Card>
-                ) : sub.current === "horario" ? (
-                    <Card className="shadow-card animate-fade-in">
-                        <CardContent className="pt-6">
-                            <WeeklyScheduleEditor
-                                idPrefix="meeting-schedule"
-                                value={agenda.weeklyHours}
-                                onChange={(weeklyHours) => setAgenda((current) => ({ ...current, weeklyHours }))}
-                            />
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <Card className="shadow-card animate-fade-in">
-                        <CardContent className="space-y-4 pt-6">
-                            <div className="flex justify-end"><InfoSeal info={OPERATIONAL_INFO_SEALS.agenda} /></div>
-                            <div className="grid gap-4 md:grid-cols-2">
-                                <div className="space-y-2">
-                                    <Label htmlFor="agenda-duration">Cuánto dura cada reunión</Label>
-                                    <Select value={String(agenda.durationMinutes)} onValueChange={(value) => setAgenda((current) => ({ ...current, durationMinutes: Number(value) }))}>
-                                        <SelectTrigger id="agenda-duration"><SelectValue /></SelectTrigger>
-                                        <SelectContent>
-                                            {MEETING_DURATION_OPTIONS.map((minutes) => (
-                                                <SelectItem key={minutes} value={String(minutes)}>{minutes === 120 ? "2 horas" : `${minutes} minutos`}</SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                {intervalField}
-                                {capacityField}
-                                <div className="space-y-2">
-                                    <Label htmlFor="agenda-timezone">Zona horaria de tu negocio</Label>
-                                    <Input id="agenda-timezone" value={agenda.timezone} onChange={(event) => setAgenda((current) => ({ ...current, timezone: event.target.value }))} placeholder="America/Guayaquil" data-help-id="agenda.timezone" />
-                                    <p className="text-xs text-muted-foreground">Formato como America/Guayaquil o Europe/Madrid. La sugerimos según tu país; revísala.</p>
-                                </div>
-                            </div>
-                            {notesField}
-                        </CardContent>
-                    </Card>
-                )}
-
-                {isAppointments && (
-                    <Alert><MapPin className="h-4 w-4" /><AlertTitle>Tus horarios van en cada sede</AlertTitle><AlertDescription>Como elegiste citas, cada sede tiene su propio horario. Aquí solo defines cada cuánto empieza una cita y cuántos clientes atiendes a la vez.</AlertDescription></Alert>
-                )}
-
-                {preview && (
-                    <AgendaDayPreview dayLabel={preview.dayLabel} hoursLabel={preview.hoursLabel} slots={preview.slots} capacityLabel={capacityText(agenda.capacityPerSlot, isAppointments)} />
-                )}
-
-                {errors.length > 0 && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Revisa tus reglas de tiempo</AlertTitle><AlertDescription>{errors.join(" ")}</AlertDescription></Alert>}
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    {!isAppointments && sub.current === "reglas" ? (
-                        <Button type="button" variant="outline" onClick={() => sub.go("horario")} className="min-h-11"><ChevronLeft className="mr-1 h-4 w-4" />Días y horas</Button>
-                    ) : <span />}
-                    {!isAppointments && sub.current === "horario" ? (
-                        <Button type="button" onClick={() => sub.go("reglas")} className="min-h-11">Siguiente: duración y zona horaria <ChevronRight className="ml-1 h-4 w-4" /></Button>
-                    ) : (
-                        <Button size="lg" className="min-h-12" disabled={mutation.isPending} onClick={submit}>
-                            {mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                            Guardar mis reglas de tiempo
-                        </Button>
-                    )}
-                </div>
-            </div>
+            {mutation.isPending && <LoadingOverlay />}
+            <AgendaRulesEditor
+                agenda={agenda}
+                onChange={setAgenda}
+                isAppointments={isAppointments}
+                weekdayLabels={WEEKDAY_LABELS}
+                infoSeal={OPERATIONAL_INFO_SEALS.agenda}
+                errors={errors}
+                sub={sub.current}
+                onSubChange={sub.go}
+                saving={mutation.isPending}
+                onSubmit={submit}
+                saveLabel="Guardar mis reglas de tiempo"
+            />
         </StepFrame>
     );
 };

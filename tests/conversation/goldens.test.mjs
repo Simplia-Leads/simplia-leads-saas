@@ -1215,3 +1215,271 @@ for (const flow of FLOWS) {
         assert.doesNotMatch(second.text ?? '', /protección de datos/i);
     });
 }
+
+// Sedes, su horario y el SQL calificado v3 (2026-12-21, pedido literal del dueño). `sqls` lo calcula el simulador con la
+// regla de dominio; la de Postgres se prueba con las mismas filas en tests/features/qualificationSqlV3.test.mjs.
+const cityBranches = loadFixture('synthetic/city-branches');
+const branchThenGold = loadFixture('synthetic/branch-then-gold');
+const withTree = (fixture, change) => {
+    const copy = structuredClone(fixture);
+    change(copy.tree.questions);
+    return copy;
+};
+const CONDADO = 'Centro comercial Condado Shopping';
+{
+    const flow = 'citas';
+    const start = (fixture, model = models.none) => createConversation({ fixture, flow, model });
+
+    test('citas: ciudad → sede → datos → cita, y el SQL sale con el primer dato', async () => {
+        const conversation = start(cityBranches);
+        const city = await conversation.send('Quiero agendar una cita');
+        assert.match(city.text, /¿De qué ciudad nos escribe\?\n\n• Quito\n• Cuenca\n• Otra ciudad$/);
+        const shown = await conversation.send('Quito');
+        // Cada sede con sus datos, un dato por línea, como en el ejemplo del dueño.
+        assert.match(shown.text, /¿En cuál de estas sedes desea agendar\?\n\n• Centro comercial Condado Shopping\nNombre: Centro comercial Condado Shopping\nUbicación: Av\. Inventada N10 y Calle Uno, Quito\nHorario de atención: Lunes - Viernes 10:00am - 07:00pm\nSábado 10:00am - 02:00pm\nDomingo no atendemos\n/);
+        assert.match(shown.text, /\n\n• Quicentro Sur\n[^]*\n\n• San Luis Shopping\n/);
+        const data = await conversation.send('2');
+        assert.equal(data.action, 'ask_field');
+        assert.equal(conversation.request.state.location.name, 'Quicentro Sur');
+        assert.deepEqual(conversation.sqls, [], 'elegir la sede todavía no es un SQL');
+        conversation.give('full_name', 'Ana Pérez');
+        assert.deepEqual(conversation.sqls.map((item) => [item.rule, item.messageId, item.counts]), [['option_to_booking', 'm3', true]]);
+        conversation.give('phone', '0990000000');
+        conversation.book('2027-01-05', '10:00');
+        assert.equal(conversation.sqls.length, 1);
+    });
+
+    for (const message of ['quiero una cita en centro comercial condado shopping', 'Quiero una cita en el condado', '¿puedo agendar en el Condado Shopping?']) {
+        test(`citas: «${message}» salta directo a esa sede`, async () => {
+            const conversation = start(cityBranches);
+            const after = await conversation.send(message);
+            assert.equal(after.action, 'ask_field', after.text);
+            assert.equal(conversation.request.state.location.name, CONDADO);
+            assert.deepEqual(after.path.map((step) => [step.nodeKey, step.source === 'inferred']), [['ciudad', true], ['sede_quito', false]]);
+        });
+    }
+
+    test('citas: nombrar la sede en la segunda pregunta se salta la anterior aunque ya se haya mostrado', async () => {
+        const conversation = start(cityBranches);
+        await conversation.send('Quiero agendar una cita');
+        const after = await conversation.send('en el mall del río');
+        assert.equal(after.action, 'ask_field');
+        assert.equal(conversation.request.state.location.name, 'Mall del Río');
+    });
+
+    test('citas: «¿dónde tienen agencias?» → «Quito» → sede', async () => {
+        const conversation = start(cityBranches);
+        const where = await conversation.send('¿dónde tienen agencias?');
+        assert.equal(where.action, 'location_info');
+        assert.match(where.text, /Quito: Centro comercial Condado Shopping, Quicentro Sur, San Luis Shopping\nCuenca: Mall del Río, Remigio Plaza\n\n¿De qué ciudad nos escribe\?/);
+        const quito = await conversation.send('Quito');
+        assert.equal(quito.nodeKey, 'sede_quito');
+        await conversation.send('San Luis');
+        assert.equal(conversation.request.state.location.name, 'San Luis Shopping');
+        assert.equal(conversation.request.status, 'qualified');
+    });
+
+    test('citas: «¿tienen agencia en Cuenca?» muestra las de Cuenca y «¿qué horario tiene…?» el de esa sede', async () => {
+        const conversation = start(cityBranches);
+        const cuenca = await conversation.send('¿tienen agencia en Cuenca?');
+        assert.match(cuenca.text, /En Cuenca contamos con estas sedes\.\n\n¿En cuál/);
+        const hours = await conversation.send('¿qué horario tiene Remigio Plaza?');
+        assert.match(hours.text, /^Horario de atención de Remigio Plaza:\nLunes - Viernes 09:00am - 05:00pm\n[^]*¿Desea agendar su cita en esta sede\?$/);
+        assert.equal((await conversation.send('sí por favor')).action, 'ask_field');
+        assert.equal(conversation.request.state.location.name, 'Remigio Plaza');
+    });
+
+    test('citas: una ciudad que el negocio no puso no se inventa: responde el asistente con sus preguntas frecuentes', async () => {
+        const conversation = start(cityBranches, models.undecided);
+        assert.equal((await conversation.send('¿tienen agencia en Otavalo?')).action, 'answer_catalog');
+    });
+
+    test('citas: una hora fuera del horario de la sede se dice sin modelo y ofrece horas de esa sede', async () => {
+        const conversation = start(cityBranches);
+        await conversation.send('quiero una cita en el Condado Shopping');
+        conversation.give('full_name', 'Ana Pérez');
+        conversation.give('phone', '0990000000');
+        const late = await conversation.send('el martes a las 20:00');
+        assert.equal(late.action, 'location_info');
+        assert.match(late.text, /^Los martes atendemos en Centro comercial Condado Shopping de 10:00 a 19:00, así que a las 20:00 no es posible\. Ese día tengo libre: .*18:30\.\n\n¿Cuál le queda mejor\?$/);
+        assert.match((await conversation.send('entonces el domingo')).text, /^Los domingos no atendemos en Centro comercial Condado Shopping\./);
+        assert.equal((await conversation.send('el martes a las 18:00')).action, 'ask_field', 'dentro del horario sigue el camino normal, aunque «Reglas de tiempo» diga hasta las 17:00');
+    });
+
+    test('citas: sede → «¿tiene joyas de oro?» → cita conserva la sede', async () => {
+        const conversation = start(branchThenGold);
+        await conversation.send('Quiero agendar una cita');
+        const gold = await conversation.send('Sede Norte');
+        assert.equal(gold.nodeKey, 'oro');
+        assert.equal((await conversation.send('sí')).action, 'ask_field');
+        assert.equal(conversation.request.state.location.name, 'Sede Norte');
+        conversation.give('phone', '0990000000');
+        assert.deepEqual(conversation.sqls.map((item) => item.rule), ['option_to_booking']);
+        // Cambiar de sede con los datos ya pedidos cambia la sede de la cita, sin otro SQL.
+        await conversation.send('mejor Sede Valle');
+        assert.equal(conversation.request.state.location.name, 'Sede Valle');
+        assert.equal(conversation.sqls.length, 1);
+    });
+
+    test('citas: sin respuesta clara dos veces pasa al equipo con datos y NO es un SQL', async () => {
+        const conversation = start(withTree(cityBranches, (questions) => { questions[0].isRequired = false; questions[0].fallbackCollectDataBeforeHandoff = true; }), models.undecided);
+        await conversation.send('Quiero agendar una cita');
+        await conversation.send('asdfgh');
+        const data = await conversation.send('qwerty');
+        assert.equal(data.handoffAfterData, true);
+        conversation.give('full_name', 'Ana Pérez');
+        conversation.give('phone', '0990000000');
+        assert.equal((await conversation.send('listo')).action, 'handoff');
+        assert.equal(conversation.request.state.exit.kind, 'fallback');
+        assert.deepEqual(conversation.sqls, []);
+    });
+
+    test('citas: sin respuesta clara sigue a otra pregunta y ahí elige una opción válida: SÍ es un SQL', async () => {
+        const conversation = start(withTree(branchThenGold, (questions) => { questions[0].isRequired = false; questions[0].fallbackOutcome = 'continue'; questions[0].fallbackQuestionKey = 'oro'; }), models.undecided);
+        await conversation.send('Quiero agendar una cita');
+        await conversation.send('asdfgh');
+        assert.equal((await conversation.send('qwerty')).nodeKey, 'oro');
+        await conversation.send('Solo tengo joyas de plata');
+        assert.deepEqual(conversation.sqls, []);
+        conversation.give('phone', '0990000000');
+        assert.deepEqual(conversation.sqls.map((item) => item.rule), ['option_to_team_with_data']);
+    });
+
+    test('citas: «quiero hablar con una persona» al inicio no es un SQL', async () => {
+        const conversation = start(cityBranches);
+        const person = await conversation.send('quiero hablar con una persona');
+        assert.equal(person.action, 'handoff');
+        conversation.give('phone', '0990000000');
+        assert.equal(conversation.request.state?.exit, undefined);
+        assert.deepEqual(conversation.sqls, []);
+    });
+
+    test('citas: «Otra ciudad» pasa al equipo sin pedir datos: SQL de inmediato, con el mensaje que lo produjo', async () => {
+        const conversation = start(cityBranches);
+        await conversation.send('Quiero agendar una cita');
+        assert.equal((await conversation.send('Otra ciudad')).action, 'handoff');
+        assert.deepEqual(conversation.sqls.map((item) => [item.rule, item.messageId, item.answer]), [['option_to_team', 'm2', ['otra']]]);
+    });
+
+    test('citas: reagendar no es otro SQL', async () => {
+        const conversation = start(cityBranches);
+        await conversation.send('quiero una cita en el Condado Shopping');
+        conversation.give('phone', '0990000000');
+        conversation.book('2027-01-20', '11:00');
+        for (const message of ['¿puedo mover mi cita para el jueves?', 'quiero reagendar mi cita', 'cambie mi cita para el viernes a las 15:00']) {
+            assert.equal((await conversation.send(message)).reason, 'booked', message);
+        }
+        assert.equal(conversation.sqls.length, 1);
+        // Y si con la cita todavía por venir vuelve a recorrer las preguntas, es el mismo caso.
+        await conversation.send('quiero agendar otra cita');
+        assert.equal(conversation.request.state.nodeKey, 'ciudad');
+        await conversation.send('Quito');
+        await conversation.send('Quicentro Sur');
+        assert.deepEqual(conversation.sqls.map((item) => item.counts), [true, false]);
+    });
+
+    for (const message of ['Hola, quiero agendar una cita', 'el 10 de marzo a las 11:00', 'quisiera otra cita']) {
+        test(`citas: vuelve en otro mes («${message}»), recorre las preguntas desde el inicio y es un segundo SQL`, async () => {
+            const conversation = start(cityBranches, models.undecided);
+            await conversation.send('quiero una cita en el Condado Shopping');
+            conversation.give('phone', '0990000000');
+            conversation.book('2027-01-05', '11:00');
+            conversation.travelTo(new Date('2027-03-08T15:00:00Z'));
+            const back = await conversation.send(message);
+            assert.equal(back.nodeKey, 'ciudad', 'la primera pregunta, no la sede de la vez pasada');
+            assert.equal(conversation.request.state.location, undefined);
+            await conversation.send('Cuenca');
+            await conversation.send('Mall del Río');
+            assert.deepEqual(conversation.sqls.map((item) => [item.requestId, item.counts]), [[1, true], [2, true]]);
+        });
+    }
+
+    test('citas: después de su cita, una pregunta la responde el asistente sin abrir nada', async () => {
+        const conversation = start(cityBranches);
+        await conversation.send('quiero una cita en el Condado Shopping');
+        conversation.give('phone', '0990000000');
+        conversation.book('2027-01-05', '11:00');
+        conversation.travelTo(new Date('2027-03-08T15:00:00Z'));
+        assert.equal((await conversation.send('¿cuánto cuesta un anillo de plata?')).reason, 'booked');
+        assert.equal((await conversation.send('gracias por la atención')).reason, 'booked');
+        assert.equal(conversation.sqls.length, 1);
+    });
+
+    test('citas: el equipo cerró el caso y vuelve a pedir una cita: solicitud nueva desde la primera pregunta', async () => {
+        const conversation = start(cityBranches);
+        await conversation.send('Quiero agendar una cita');
+        await conversation.send('Otra ciudad');
+        conversation.resolveByTeam();
+        conversation.travelTo(new Date('2027-02-01T15:00:00Z'));
+        const back = await conversation.send('quiero agendar una cita');
+        assert.equal(back.nodeKey, 'ciudad');
+        await conversation.send('Otra ciudad');
+        assert.deepEqual(conversation.sqls.map((item) => item.counts), [true, true]);
+    });
+
+    test('citas: con el equipo todavía atendiéndolo, volver a las preguntas es el mismo caso', async () => {
+        const conversation = start(cityBranches);
+        await conversation.send('Quiero agendar una cita');
+        await conversation.send('Otra ciudad');
+        await conversation.send('quiero agendar una cita');
+        await conversation.send('Quito');
+        await conversation.send('Quicentro Sur');
+        conversation.give('phone', '0990000000');
+        assert.equal(conversation.sqls.filter((item) => item.counts).length, 1);
+    });
+}
+
+// Correo y ciudad son obligatorios para la reunión (la invitación los necesita), no para pasar al equipo (dueño, 2026-12-21).
+// La fila guardada los trae como obligatorios igual: antes el cliente que solo daba su nombre quedaba trabado.
+const teamWithContactData = {
+    business: 'Arquetipo asesoría', objective: 'meetings',
+    tree: { config: { enabled: true, askAllQuestions: true, maxQuestionsPerConversation: 5 }, questions: [
+        { nodeKey: 'que_busca', question: '¿Qué le gustaría hacer?', isRoot: true, isRequired: true, answerKind: 'single_choice', options: [
+            { optionKey: 'reunion', label: 'Agendar una reunión', outcome: 'qualify', displayOrder: 1 },
+            { optionKey: 'asesor', label: 'Recibir una asesoría', outcome: 'handoff', collectDataBeforeHandoff: true,
+                handoffFieldKeys: ['full_name', 'email', 'city'], displayOrder: 2 }] }] },
+    leadFields: [['full_name', 'Nombre completo'], ['email', 'Correo electrónico'], ['city', 'Ciudad']].map(([fieldKey, label]) => ({
+        fieldKey, label, enabled: true, required: true, valueType: 'text', captureTiming: 'when_scheduling' })),
+};
+test('reuniones: hacia el equipo da solo su nombre: pasa al equipo y es un SQL', async () => {
+    const conversation = createConversation({ fixture: teamWithContactData, flow: 'reuniones', model: models.none });
+    await conversation.send('Quiero empezar con esto');
+    const asked = await conversation.send('Recibir una asesoría');
+    assert.deepEqual(asked.fields, ['full_name', 'email', 'city'], 'los tres se piden una vez');
+    const after = await conversation.answerData({ full_name: 'Ana Pérez' });
+    assert.equal(after.action, 'handoff');
+    assert.deepEqual(conversation.sqls.map((item) => item.rule), ['option_to_team_with_data']);
+    // Si después sí quiere la reunión, el correo y la ciudad que omitió vuelven a pedirse: la invitación los necesita.
+    await conversation.send('quiero agendar una reunión');
+    const meeting = await conversation.send('Agendar una reunión');
+    assert.equal(meeting.action, 'ask_field');
+    assert.deepEqual(meeting.fields, ['email', 'city']);
+});
+test('reuniones: hacia el equipo, el nombre sí sigue siendo obligatorio; hacia la reunión, los tres', async () => {
+    const team = createConversation({ fixture: teamWithContactData, flow: 'reuniones', model: models.none });
+    await team.send('Quiero empezar con esto');
+    await team.send('Recibir una asesoría');
+    const missing = await team.answerData({ email: 'ana@example.test' });
+    assert.equal(missing.action, 'ask_field');
+    assert.deepEqual(missing.fields, ['full_name']);
+    const meeting = createConversation({ fixture: teamWithContactData, flow: 'reuniones', model: models.none });
+    await meeting.send('Quiero empezar con esto');
+    await meeting.send('Agendar una reunión');
+    assert.deepEqual((await meeting.answerData({ full_name: 'Ana Pérez' })).fields, ['email', 'city']);
+});
+
+// Trato de tú o de usted (2026-12-21): el negocio lo elige y el nodo lo lee de la línea «TRATO AL
+// CLIENTE» del prompt publicado. Un negocio que no eligió sigue en «usted», letra por letra.
+for (const flow of FLOWS) {
+    test(`${flow}: el negocio que eligió «tú» no recibe ni un «usted», y el que no eligió no cambia`, async () => {
+        const open = async (addressForm) => {
+            const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided, addressForm });
+            return (await conversation.send('Quiero una cotización')).text;
+        };
+        const usted = await open('usted');
+        const tu = await open('tu');
+        assert.match(usted, /^Con gusto le ayudo\./, 'sin elegir, el asistente sigue hablando de usted');
+        assert.match(tu, /^Con gusto te ayudo\./, 'elegido «tú», el saludo cambia y conserva la minúscula');
+        assert.equal(usted.replace('le ayudo', 'te ayudo'), tu, 'solo cambia el trato, no el resto del mensaje');
+    });
+}

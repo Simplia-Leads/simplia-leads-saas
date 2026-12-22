@@ -160,6 +160,18 @@ export const paymentsOnboardingClient = {
         return ensureOk(response).accessState;
     },
 
+    /**
+     * Objetar un SQL cobrado (SL-LEGAL-002 §9). Devuelve el número del ticket de soporte con el que se atiende, para
+     * que el negocio sepa por dónde le llega la respuesta. La respuesta de Simplia se lee en la misma fila.
+     */
+    async submitSqlObjection(qualifiedLeadId: number, reason: string): Promise<{ ticketNumber: string | null }> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & {
+            objectionId: string;
+            ticketNumber: string | null;
+        }>(FUNCTION_NAME, { action: "submit_sql_objection", qualifiedLeadId, reason });
+        return { ticketNumber: ensureOk(response).ticketNumber };
+    },
+
     async startTrialConversionCheckout(
         input: Omit<CreateCheckoutInput, "businessName" | "adminEmail">,
     ): Promise<CheckoutState> {

@@ -42,6 +42,7 @@ export const LeadCardPanel = ({ card, loading }: LeadCardPanelProps) => {
     const received = card.fields.filter((field) => field.state === "received");
     const copyData = async () => {
         const lines = [
+            card.relatedProduct ? `Producto relacionado: ${card.relatedProduct}` : "Sin producto relacionado",
             ...(card.product ? [`Le interesa: ${card.product}`] : []),
             ...card.answers.map((item) => `${item.question} ${item.answer}`),
             ...received.map((field) => `${field.label}: ${field.value}`),
@@ -63,6 +64,17 @@ export const LeadCardPanel = ({ card, loading }: LeadCardPanelProps) => {
                 </span>
                 <Badge variant="outline" className={TONE_CLASS[card.statusTone]}>{card.statusLabel}</Badge>
             </div>
+
+            <p className="text-sm" data-testid="lead-card-related-product">
+                {card.relatedProduct ? (
+                    <>
+                        <span className="text-muted-foreground">Producto relacionado: </span>
+                        <span className="font-medium">{card.relatedProduct}</span>
+                    </>
+                ) : (
+                    <span className="text-muted-foreground">Sin producto relacionado</span>
+                )}
+            </p>
 
             {card.product && (
                 <p className="text-sm">

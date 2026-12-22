@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
-import { asInsert, BreInsert } from "../_shared/db-typing.ts";
+import { asInsert, BreInsert, PublicInsert, toJson } from "../_shared/db-typing.ts";
 import { estimateBotCost, resolveBotCostPricing } from "../_shared/bot-cost-estimate.ts";
 import { deleteChatwootWebhooksByUrl } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
@@ -14,10 +14,20 @@ import { normalizeOnboardingSourceInput } from "../_shared/onboarding-source-inp
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 import { buildMatcherConfigFromTemplates } from "../_shared/bre-matcher.ts";
 import {
+    addressFormPromptLine,
+    applyAddressForm,
+    DEFAULT_ADDRESS_FORM,
+    findOtherAddressFormMarks,
+    normalizeAddressForm,
+    type AddressForm,
+} from "../_shared/address-form.ts";
+import {
     buildCatalogItemChunkContent, buildCatalogItemChunkRows, type CatalogItemRow, embedTexts,
 } from "../_shared/catalog-item-chunks.ts";
 import { locationTermSingular } from "../_shared/location-term.ts";
 import { DEFAULT_LOPDP_TEXT } from "../_shared/lopd-notice.ts";
+
+import { activeSqlTermsDocument, sqlV3EffectiveAt } from "../_shared/sql-terms.ts";
 import {
     buildCatalogSummaryBlock,
     validateCatalogItems,
@@ -29,12 +39,20 @@ import {
     qualifyingCapturedVariables,
     QUALIFYING_PERSISTED_CAPTURES,
     validateQualifyingTree,
+    validateQualifyingTreeForSave,
+    foldProductName,
+    QUALIFYING_REQUIRED_MESSAGE,
     type QualifyingCaptureVariable,
     type QualifyingOption,
     type QualifyingQuestion,
     type QualifyingTree,
     normalizeHandoffFieldKeys,
 } from "../_shared/qualifying-tree.ts";
+import {
+    collectQualifyingLocations,
+    formatWeeklyHoursForCustomer,
+    normalizeQualifyingLocation,
+} from "../_shared/qualifying-locations.ts";
 import { describeRuntimeRules, RUNTIME_RULES_BLOCK_KEY } from "../_shared/runtime-rules-summary.ts";
 import { CONTACT_OFFER_TEXT_MAX } from "../_shared/contact-offer.ts";
 import {
@@ -345,6 +363,12 @@ const validateMoney = (metric: any, label: string) => {
     }
 };
 
+// LTV y CAC son opcionales (2026-12-21): vacíos pasan; con algo escrito deben ser válidos.
+const moneyMetricIsEmpty = (metric: any) => !metric || typeof metric !== "object"
+    || (metric.mode === "range"
+        ? (metric.min === null || metric.min === undefined) && (metric.max === null || metric.max === undefined)
+        : metric.value === null || metric.value === undefined);
+
 const validateInternalData = (data: any) => {
     const allowedModels = new Set([
         "Venta única",
@@ -362,8 +386,8 @@ const validateInternalData = (data: any) => {
         "Otro",
     ]);
     validateMoney(data?.averageTicket, "El ticket promedio");
-    validateMoney(data?.ltv, "El LTV");
-    validateMoney(data?.cac, "El CAC");
+    if (!moneyMetricIsEmpty(data?.ltv)) validateMoney(data?.ltv, "El LTV");
+    if (!moneyMetricIsEmpty(data?.cac)) validateMoney(data?.cac, "El CAC");
     assert(Array.isArray(data?.businessModels) && data.businessModels.length > 0, "Selecciona al menos un modelo de negocio.");
     assert(new Set(data.businessModels).size === data.businessModels.length, "No repitas modelos de negocio.");
     assert(data.businessModels.every((model: unknown) => allowedModels.has(String(model))), "Selecciona únicamente modelos de negocio válidos.");
@@ -477,6 +501,11 @@ const invalidateFromLocations = async (bre: any, projectId: string) => {
 const invalidateFromObjective = async (bre: any, projectId: string) => {
     await invalidateFromLocations(bre, projectId);
     assertDb(await bre.from("locations").delete().eq("project_id", projectId));
+    // Las sedes marcadas en las respuestas eran del objetivo anterior (2026-12-20): se desmarcan.
+    assertDb(await bre.from("qualifying_options").update({
+        is_location: false, location_name: null, location_address: null, location_weekly_hours: null,
+        location_maps_url: null, location_references: null,
+    }).eq("project_id", projectId).eq("is_location", true));
 };
 
 const invalidateBaseCompletion = async (bre: any, projectId: string, options: { clearInternalData?: boolean } = {}) => {
@@ -498,6 +527,47 @@ const validateEmail = (value: unknown, label = "El correo") => {
     assert(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), `${label} debe tener un formato válido.`);
     return email;
 };
+
+const asQualifyingObjective = (value: unknown): "appointments" | "meetings" | null =>
+    value === "appointments" || value === "meetings" ? value : null;
+
+/** Producto relacionado de una salida: texto limpio o nada. */
+const cleanProductName = (value: unknown): string | null => String(value ?? "").trim().slice(0, 200) || null;
+
+/**
+ * Columnas de sede y producto de 20261220120000. `database.types.ts` se regenera con la migración en producción;
+ * hasta entonces se leen con este tipo local.
+ */
+type QualifyingOptionExtraColumns = {
+    is_location?: boolean | null;
+    location_name?: string | null;
+    location_address?: string | null;
+    location_weekly_hours?: unknown;
+    location_maps_url?: string | null;
+    location_references?: string | null;
+    related_product_name?: string | null;
+};
+type QualifyingQuestionExtraColumns = {
+    completion_related_product_name?: string | null;
+    fallback_related_product_name?: string | null;
+};
+
+const optionExtrasFromRow = (row: object): Pick<QualifyingOption, "location" | "relatedProductName"> => {
+    const extra = row as QualifyingOptionExtraColumns;
+    return {
+        location: extra.is_location === true ? normalizeQualifyingLocation({
+            name: extra.location_name,
+            address: extra.location_address,
+            weeklyHours: extra.location_weekly_hours,
+            mapsUrl: extra.location_maps_url,
+            references: extra.location_references,
+        }) : null,
+        relatedProductName: extra.related_product_name ?? null,
+    };
+};
+
+/** «Tus sedes» y «Datos que pedirá» ya no son pasos: un borrador que quedó ahí sigue en el paso que los reemplazó. */
+const visibleCurrentStep = (step: unknown) => step === "locations" ? "agenda" : step === "lead_fields" ? "qualifying" : step;
 
 const validateLocationsPayload = (locations: any[]) => {
     assert(Array.isArray(locations) && locations.length > 0, "Agrega al menos una sede real.");
@@ -839,6 +909,18 @@ const plainValue = (value: unknown) => {
     if (value && typeof value === "object") return JSON.stringify(value);
     return String(value ?? "").trim();
 };
+
+// Los campos de contexto que ya tienen su propio módulo en Ajustes: «Datos del negocio» no los toca.
+const BUSINESS_CONTEXT_OWN_MODULE_KEYS = new Set(["communication_tone", "faqs", "general_restrictions"]);
+
+/**
+ * Campos que el scraper dejó de extraer (zonas y referencias geográficas por sede, 2026-12-21): las sedes salen de las
+ * respuestas de «Qué preguntar antes». Los proyectos viejos conservan esas filas en `bre.context_fields`, pero ya no
+ * se muestran ni llegan al compilador ni al AI Brain. No se borran: son datos del negocio.
+ */
+const RETIRED_CONTEXT_FIELD_KEYS: ReadonlySet<string> = new Set(["visible_sectors", "location_references"]);
+const withoutRetiredContextFields = <T extends { field_key?: string | null }>(rows: T[] | null): T[] =>
+    (rows || []).filter((row) => !RETIRED_CONTEXT_FIELD_KEYS.has(String(row.field_key || "")));
 
 const getContextValue = (fields: any[], key: string) => plainValue(fields.find((field) => (field.field_key || field.key) === key)?.value);
 
@@ -1299,95 +1381,6 @@ const shortBusinessSummary = (text: unknown, businessName: string): string => {
     return /[.!?…]$/.test(short) ? short : `${short}.`;
 };
 
-const splitReferenceWords = (value: string) => Array.from(new Set(value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/i)
-    .map((word) => word.trim())
-    .filter((word) => word.length >= 4)
-    .slice(0, 8)));
-
-const buildBaselineLocationReferences = (location: { name: string; address: string }) => {
-    const words = splitReferenceWords(`${location.name} ${location.address}`);
-    return [
-        { reference_type: "alias", value: location.name, confidence: "high" },
-        ...words.slice(0, 2).map((word) => ({ reference_type: "city", value: word, confidence: "medium" })),
-        ...words.slice(2, 5).map((word) => ({ reference_type: "sector", value: word, confidence: "medium" })),
-        { reference_type: "phrase", value: `cerca de ${location.name}`, confidence: "medium" },
-    ];
-};
-
-const stringifyUnknownError = (error: unknown) => {
-    if (error instanceof Error) return `${error.name}: ${error.message}`;
-    try {
-        return JSON.stringify(error);
-    } catch {
-        return String(error);
-    }
-};
-
-const normalizeGeoReferenceLines = (values: unknown) => {
-    const lines = Array.isArray(values) ? values : [];
-    return lines
-        .map((value) => String(value || "").trim())
-        .filter(Boolean);
-};
-
-const buildGeoProfilePhraseReferences = (profile: any) => {
-    const phrases: string[] = [];
-    const parishOrNeighborhood = String(profile?.parishOrNeighborhood || "").trim();
-    const exactIntersection = String(profile?.exactIntersection || "").trim();
-    const shoppingCenterOrPlaza = String(profile?.shoppingCenterOrPlaza || "").trim();
-    const nearbyLandmarks = normalizeGeoReferenceLines(profile?.nearbyLandmarks);
-    const geoSummary = String(profile?.geoSummary || "").trim();
-    if (parishOrNeighborhood) phrases.push(`Parroquia o barrio: ${parishOrNeighborhood}`);
-    if (exactIntersection) phrases.push(`Intersección exacta: ${exactIntersection}`);
-    if (shoppingCenterOrPlaza) phrases.push(`Centro comercial o plaza: ${shoppingCenterOrPlaza}`);
-    if (nearbyLandmarks.length) phrases.push(`Establecimientos reconocidos cercanos: ${nearbyLandmarks.join("; ")}`);
-    if (geoSummary) phrases.push(`Resumen geográfico: ${geoSummary}`);
-    return phrases;
-};
-
-const normalizeReferenceValue = (value: unknown) => String(value || "").trim();
-
-const mergeLocationReferencesIntoRows = (locations: any[], referenceRows: any[]) => {
-    const referencesByLocation = new Map<string, any[]>();
-    referenceRows.forEach((reference: any) => {
-        const locationId = String(reference.location_id || reference.locationId || "").trim();
-        if (!locationId) return;
-        referencesByLocation.set(locationId, [
-            ...(referencesByLocation.get(locationId) || []),
-            {
-                id: reference.id || `${locationId}:${reference.reference_type}:${reference.value}`,
-                locationId,
-                referenceType: reference.reference_type,
-                value: reference.value,
-                confidence: reference.confidence || "medium",
-            },
-        ]);
-    });
-    return locations.map((location: any) => ({
-        ...location,
-        references: referencesByLocation.get(location.id) || [],
-    }));
-};
-
-const buildLocationReferencePromptLines = (references: any[]) => {
-    const grouped = {
-        alias: references.filter((reference) => reference.referenceType === "alias").map((reference) => normalizeReferenceValue(reference.value)),
-        city: references.filter((reference) => reference.referenceType === "city").map((reference) => normalizeReferenceValue(reference.value)),
-        sector: references.filter((reference) => reference.referenceType === "sector").map((reference) => normalizeReferenceValue(reference.value)),
-        phrase: references.filter((reference) => reference.referenceType === "phrase").map((reference) => normalizeReferenceValue(reference.value)),
-    };
-    return [
-        grouped.alias.length ? `Alias operativos: ${grouped.alias.join(", ")}` : "",
-        grouped.city.length ? `Ciudades o zonas de match: ${grouped.city.join(", ")}` : "",
-        grouped.sector.length ? `Sectores o referencias cortas: ${grouped.sector.join(", ")}` : "",
-        grouped.phrase.length ? `Ficha geográfica enriquecida:\n${grouped.phrase.map((line) => `- ${line}`).join("\n")}` : "",
-    ].filter(Boolean);
-};
-
 const locationSearchText = (location: any) => normalizeForMatch([
     location?.name,
     location?.address,
@@ -1396,7 +1389,6 @@ const locationSearchText = (location: any) => normalizeForMatch([
     location?.appointmentTimezone,
     location?.google_maps_url,
     location?.googleMapsUrl,
-    ...(Array.isArray(location?.references) ? location.references.map((reference: any) => reference?.value) : []),
 ].filter(Boolean).join(" "));
 
 const COUNTRY_LOCATION_HINTS: Array<{ label: string; timezone: string; terms: string[] }> = [
@@ -1453,28 +1445,12 @@ const defaultTimezoneForCountry = (country: string) => {
     return hint?.timezone || "America/Guayaquil";
 };
 
-const locationReferenceValuesByType = (location: any, types: string[], limit = 10) => {
-    const normalizedTypes = new Set(types.map((type) => normalizeForMatch(type)));
-    return Array.from(new Set((Array.isArray(location?.references) ? location.references : [])
-        .filter((reference: any) => {
-            const referenceType = normalizeForMatch(String(reference?.referenceType || reference?.reference_type || ""));
-            return normalizedTypes.has(referenceType);
-        })
-        .map((reference: any) => normalizeReferenceValue(reference?.value))
-        .filter(Boolean)))
-        .slice(0, limit);
-};
-
 const buildLocationCoverageSummaryLine = (location: any, country: string) => {
-    const cityTerms = locationReferenceValuesByType(location, ["city"], 8);
-    const sectorTerms = locationReferenceValuesByType(location, ["sector", "alias"], 10);
     const timezone = resolveAppointmentTimezone(location, [], defaultTimezoneForCountry(country));
     return [
         `  - ${String(location?.name || "Sede sin nombre").trim()}`,
         location?.address ? `    Ubicación: ${String(location.address).trim()}` : "",
         timezone ? `    Zona horaria IANA: ${timezone}` : "",
-        cityTerms.length ? `    Ciudades o zonas de match: ${cityTerms.join(", ")}` : "",
-        sectorTerms.length ? `    Sectores, alias o referencias: ${sectorTerms.join(", ")}` : "",
     ].filter(Boolean).join("\n");
 };
 
@@ -1594,7 +1570,7 @@ const buildNearestLocationReferenceBlock = (params: { country: string; locations
         "- Si el usuario solo menciona una ciudad ambigua que existe en varios países, pide país o estado/provincia antes de recomendar sede.",
         "- Si el país del usuario tiene sedes confirmadas, recomienda únicamente sedes de ese mismo país.",
         "- Si el usuario menciona una ciudad, provincia, estado o región sin sede propia pero el país sí tiene sedes confirmadas, usa el país detectado y las sedes confirmadas de ese país para sugerir la sede más razonable.",
-        "- Si existe un mapa nacional específico para ese país, úsalo como apoyo interno. Si no existe mapa nacional, usa ciudades, sectores, alias, referencias, direcciones y zona horaria confirmada de las sedes de ese mismo país.",
+        "- Si existe un mapa nacional específico para ese país, úsalo como apoyo interno. Si no existe mapa nacional, usa los nombres, direcciones y la zona horaria confirmada de las sedes de ese mismo país.",
         "- Si el país del usuario NO tiene sedes confirmadas, no recomiendes una sede de otro país por defecto, aunque geográficamente parezca cercana.",
         "- Si el país del usuario NO tiene sedes confirmadas, responde que actualmente las sedes confirmadas están en los países listados y pregunta si desea revisar atención en alguno de esos países. Usa PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA o PLANTILLA_UBICACION_DESCONOCIDA, pero NO digas 'la más cercana' ni sugieras una sede transfronteriza.",
         "- Solo cruza países si el usuario indica explícitamente que puede viajar, que desea revisar una sede en otro país o que acepta ser atendido en uno de los países confirmados.",
@@ -1605,14 +1581,14 @@ const buildNearestLocationReferenceBlock = (params: { country: string; locations
         "2. Si pais_usuario_detectado está vacío y la ciudad o región es ambigua, pide aclaración de país antes de recomendar sede.",
         "3. Si pais_usuario_detectado no está dentro de los países con sedes confirmadas, no calcules sede cercana. Responde con países/sedes confirmadas y pregunta si desea atención en alguno de ellos.",
         "4. Si pais_usuario_detectado sí está dentro de países confirmados, filtra sedes por ese país.",
-        "5. Dentro del país filtrado, busca coincidencia por sede exacta, ciudad, zona, sector, alias, referencia o mapa nacional.",
+        "5. Dentro del país filtrado, busca coincidencia por sede exacta, ciudad, zona, dirección o mapa nacional.",
         "6. Si hay match confiable dentro del mismo país, muestra solo esa sede o las sedes compatibles usando la plantilla de ubicación correspondiente.",
         "7. Si no hay match confiable dentro del mismo país, muestra las sedes confirmadas de ese país y pide elegir.",
         "8. Si el usuario luego acepta otro país confirmado, repite el proceso usando únicamente sedes de ese otro país.",
         "",
         "## Resultado permitido por escenario",
         "- País confirmado + ciudad/sede con match: mostrar sede compatible del mismo país.",
-        "- País confirmado + ciudad sin sede directa: recomendar sede del mismo país usando mapa nacional o referencias confirmadas.",
+        "- País confirmado + ciudad sin sede directa: recomendar sede del mismo país usando el mapa nacional o las direcciones confirmadas.",
         "- País confirmado + sin match suficiente: listar sedes de ese país y pedir elección.",
         "- País no confirmado: no recomendar sede cercana; listar países/sedes confirmadas y pedir si desea revisar uno.",
         "- País ambiguo o ciudad ambigua: pedir aclaración antes de recomendar.",
@@ -1625,185 +1601,6 @@ const buildNearestLocationReferenceBlock = (params: { country: string; locations
             ...nationalMaps,
         ].join("\n") : "",
     ].filter(Boolean).join("\n");
-};
-
-const buildDetailedLocationReferencesWithAi = async (params: {
-    projectId: string;
-    projectName: string;
-    objective: string;
-    contextFields: any[];
-    locations: any[];
-    /**
-     * Clave de la APP del negocio (Project `Simplia Leads SaaS - <Negocio>`). Solo la
-     * manda el flujo de Ajustes → Bot → Sedes, para que ese consumo quede
-     * atribuido al negocio. Durante la configuración inicial no existe todavía,
-     * así que se cae a la global de Simplia. Ver SL-PMO-010.
-     */
-    appOpenAiKey?: string;
-}) => {
-    const baselineRows = params.locations.flatMap((location: any) => buildBaselineLocationReferences({
-        name: location.name,
-        address: location.address,
-    }).map((reference) => ({
-        locationId: location.id,
-        reference_type: reference.reference_type,
-        value: reference.value,
-        confidence: reference.confidence,
-    })));
-    const openAiKey = String(params.appOpenAiKey ?? "").trim() || Deno.env.get("OPENAI_API_KEY") || "";
-    const model = Deno.env.get("BRE_GEO_ENRICHER_MODEL") || "gpt-5.4-mini";
-    const fallback = (mode: string, errorMessage?: string) => ({
-        rows: baselineRows,
-        model: errorMessage ? model : "deterministic-geo-enricher-v1",
-        status: "completed",
-        outputPayload: {
-            mode,
-            fallback: true,
-            error: errorMessage || null,
-            locationCount: params.locations.length,
-            referenceCount: baselineRows.length,
-        },
-        errorMessage: errorMessage || null,
-    });
-    if (!params.locations.length) return fallback("no_locations");
-    if (!openAiKey) return fallback("deterministic_no_openai_key");
-    try {
-        const response = await fetch("https://api.openai.com/v1/responses", {
-            method: "POST",
-            headers: { "Authorization": `Bearer ${openAiKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
-                model,
-                input: [{
-                    role: "user",
-                    content: [
-                        "Eres un Geo Enricher para onboarding BRE.",
-                        "Debes enriquecer sedes fisicas de un negocio con referencias geograficas utiles para prompts conversacionales y matcher deterministico.",
-                        "No inventes datos fuera de lo razonablemente deducible por nombre, direccion, horarios, Google Maps, ciudad, sector y contexto comercial.",
-                        "Devuelve texto en español.",
-                        "Para cada sede genera alias utiles, terminos de ciudad, terminos de sector y una ficha rica con: parroquia o barrio, interseccion exacta, centro comercial o plaza, establecimientos reconocidos cercanos y un breve resumen geografico.",
-                        "El nivel de detalle debe parecerse a una ficha comercial-geografica usable dentro de un prompt, no a una frase corta.",
-                        "Si la direccion permite inferir una avenida, plaza, centro comercial, parroquia o punto de referencia conocido, incluyelo.",
-                        "En nearbyLandmarks intenta devolver entre 2 y 6 referencias concretas cuando sea razonable.",
-                        "En geoSummary redacta entre 2 y 4 frases breves con contexto suficiente para que un agente conversacional entienda la sede y la use para ubicar al lead.",
-                        "Si un dato no es confiable, dejalo vacio en lugar de inventarlo.",
-                        JSON.stringify({
-                            project: { id: params.projectId, name: params.projectName, objective: params.objective },
-                            contextFields: (params.contextFields || []).map((field: any) => ({
-                                key: field.field_key || field.key,
-                                value: field.value,
-                            })),
-                            locations: params.locations.map((location: any) => ({
-                                id: location.id,
-                                name: location.name,
-                                address: location.address,
-                                hours: location.hours,
-                                googleMapsUrl: location.google_maps_url || location.googleMapsUrl || null,
-                            })),
-                            expectedGeoProfileExample: {
-                                parishOrNeighborhood: "Se encuentra en la parroquia urbana Sangolquí, dentro del centro comercial principal de la zona.",
-                                exactIntersection: "Av. General Enríquez y Calle García Moreno.",
-                                shoppingCenterOrPlaza: "Centro Comercial Santa María Sangolquí.",
-                                nearbyLandmarks: ["KFC de la esquina", "Parque Infantil Turismo", "Supermercado Santa María"],
-                                geoSummary: "La sede está en una zona comercial céntrica del Valle de Los Chillos. El punto funciona bien para referencias como KFC, parque infantil y Mega Santa María.",
-                            },
-                        }),
-                    ].join("\n\n"),
-                }],
-                text: {
-                    format: {
-                        type: "json_schema",
-                        name: "bre_geo_enricher",
-                        strict: true,
-                        schema: {
-                            type: "object",
-                            properties: {
-                                locations: {
-                                    type: "array",
-                                    items: {
-                                        type: "object",
-                                        properties: {
-                                            locationId: { type: "string" },
-                                            aliases: { type: "array", items: { type: "string" } },
-                                            cityTerms: { type: "array", items: { type: "string" } },
-                                            sectorTerms: { type: "array", items: { type: "string" } },
-                                            geoProfile: {
-                                                type: "object",
-                                                properties: {
-                                                    parishOrNeighborhood: { type: "string" },
-                                                    exactIntersection: { type: "string" },
-                                                    shoppingCenterOrPlaza: { type: "string" },
-                                                    nearbyLandmarks: { type: "array", items: { type: "string" } },
-                                                    geoSummary: { type: "string" },
-                                                },
-                                                required: ["parishOrNeighborhood", "exactIntersection", "shoppingCenterOrPlaza", "nearbyLandmarks", "geoSummary"],
-                                                additionalProperties: false,
-                                            },
-                                        },
-                                        required: ["locationId", "aliases", "cityTerms", "sectorTerms", "geoProfile"],
-                                        additionalProperties: false,
-                                    },
-                                },
-                            },
-                            required: ["locations"],
-                            additionalProperties: false,
-                        },
-                    },
-                },
-            }),
-        });
-        if (!response.ok) return fallback("openai_failed_fallback", `OpenAI Geo Enricher HTTP ${response.status}`);
-        const payload = await response.json();
-        const aiOutput = parseOpenAiStructuredOutput(payload);
-        if (!aiOutput || !Array.isArray(aiOutput.locations)) return fallback("openai_invalid_output_fallback", "OpenAI Geo Enricher no devolvió JSON estructurado válido.");
-        const rows = [
-            ...baselineRows,
-            ...aiOutput.locations.flatMap((location: any) => {
-                const locationId = String(location.locationId || "").trim();
-                if (!locationId) return [];
-                const aliases = normalizeGeoReferenceLines(location.aliases).map((value) => ({
-                    locationId,
-                    reference_type: "alias",
-                    value,
-                    confidence: "high",
-                }));
-                const cityTerms = normalizeGeoReferenceLines(location.cityTerms).map((value) => ({
-                    locationId,
-                    reference_type: "city",
-                    value,
-                    confidence: "medium",
-                }));
-                const sectorTerms = normalizeGeoReferenceLines(location.sectorTerms).map((value) => ({
-                    locationId,
-                    reference_type: "sector",
-                    value,
-                    confidence: "medium",
-                }));
-                const geoPhrases = buildGeoProfilePhraseReferences(location.geoProfile).map((value) => ({
-                    locationId,
-                    reference_type: "phrase",
-                    value,
-                    confidence: "medium",
-                }));
-                return [...aliases, ...cityTerms, ...sectorTerms, ...geoPhrases];
-            }),
-        ];
-        const dedupedRows = Array.from(new Map(rows.map((row) => [`${row.locationId}::${row.reference_type}::${row.value}`, row])).values());
-        return {
-            rows: dedupedRows,
-            model,
-            status: "completed",
-            outputPayload: {
-                mode: "openai_structured_outputs",
-                fallback: false,
-                locationCount: params.locations.length,
-                referenceCount: dedupedRows.length,
-                usage: payload.usage || null,
-            },
-            errorMessage: null,
-        };
-    } catch (error) {
-        return fallback("openai_exception_fallback", stringifyUnknownError(error));
-    }
 };
 
 const buildMatcherCode = (matcherConfig: Record<string, unknown>) => `// =====================================================
@@ -1846,7 +1643,7 @@ const STAGES = {
 };
 
 // CLASIFICACIÓN OFICIAL (revisada 2026-08-25, ver
-// docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md — reemplaza a
+// docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md — reemplaza a
 // PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md — interesado es literalmente
 // el SQL facturable, no solo una etiqueta de funnel):
 // - bienvenida: aplica para citas y reuniones. SOLO PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_CON_DATOS, PLANTILLA_BIENVENIDA_FALTAN_DATOS y PLANTILLA_BIENVENIDA_SIN_DATOS.
@@ -1854,7 +1651,7 @@ const STAGES = {
 // - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD (navegación/listado de ubicación, no una acción hacia agendar por sí solas).
 // - solicita_informacion solo reuniones: PLANTILLA_CONSULTA_UNA_REUNION, PLANTILLA_CONSULTA_VARIAS_REUNIONES, PLANTILLA_CONSULTA_SIN_REUNIONES, PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_CANCELACION_ABORTADA.
 // - interesado común: plantillas de recolección/datos incompletos de cita o reunión.
-// - interesado CONDICIONAL común: PLANTILLA_CLIENTE_INTERESADO solo cuenta como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v2.0.md §6/§9: "Me interesa." suelto NO es SQL; "Me interesa el plan premium, quiero que me llamen hoy" sí) — resuelto 2026-08-25, antes era incondicional.
+// - interesado CONDICIONAL común: PLANTILLA_CLIENTE_INTERESADO solo cuenta como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v3.0.md §6/§9: "Me interesa." suelto NO es SQL; "Me interesa el plan premium, quiero que me llamen hoy" sí) — resuelto 2026-08-25, antes era incondicional.
 // - interesado solo citas: cuando se muestra la sede con detalle (nombre, dirección, horario, maps); además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA, PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY.
 // - interesado CONDICIONAL solo citas: PLANTILLA_REFERENCIA_MATCH y PLANTILLA_VISITA_SIN_CITA solo cuentan como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (ver hasExplicitCommercialIntent/COMMERCIAL_INTENT_PHRASES) — el nombre de plantilla solo no distingue "¿dónde queda la sede más cercana?" de "quiero agendar en la que me quede cerca", ni "¿puedo ir sin cita?" de una intención real de visitar.
 // - interesado solo reuniones: cuando se muestran horarios disponibles; además PLANTILLA_NO_AGENDAR_HOY, PLANTILLA_FECHA_PASADA, PLANTILLA_DIA_NO_HABIL, PLANTILLA_HORA_NO_EN_PUNTO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_MOSTRAR_HORARIOS, PLANTILLA_DATOS_REUNION, PLANTILLA_DATOS_REUNION_INCOMPLETOS, PLANTILLA_PEDIR_UBICACION_REUNION.
@@ -2220,7 +2017,7 @@ if (showsDetailedLocation && hasExplicitCommercialIntent(currentUserMessage)) {
 }
 
 const showsMeetingAvailability =
-  /\\b(horarios disponibles|opciones horarias|lista de horarios|puede elegir|cual prefiere)\\b/.test(fallbackText) &&
+  /\\b(horarios disponibles|opciones horarias|lista de horarios|puede elegir|puedes elegir|cual prefiere|cual prefieres)\\b/.test(fallbackText) &&
   /\\b(reunion|meet|google meet|agenda comercial)\\b/.test(fallbackText);
 if (showsMeetingAvailability) {
   return returnPipelineStage(STAGES.INTERESTED, null);
@@ -2279,7 +2076,7 @@ const buildFaqPromptText = (params: {
     return Array.from(new Set([...normalizedExisting, ...fallbackEntries])).slice(0, 20).join("\n");
 };
 
-const buildMemoryAndStyleBlock = (params: { tone: string; emojiRule: string; isAppointments: boolean }) => [
+const buildMemoryAndStyleBlock = (params: { tone: string; emojiRule: string; addressFormLine: string; isAppointments: boolean }) => [
     "MEMORIA Y CONTEXTO",
     "",
     "* Usa la memoria conversacional activamente para recordar datos ya entregados.",
@@ -2294,6 +2091,9 @@ const buildMemoryAndStyleBlock = (params: { tone: string; emojiRule: string; isA
     "",
     "ESTILO DE COMUNICACIÓN",
     "",
+    // El trato (de tú o de usted) lo elige el negocio en «Tono y emojis». Va aquí arriba y también
+    // en cada plantilla, que ya viene escrita en ese trato: el prompt exige copiarlas al pie de la letra.
+    `* ${params.addressFormLine}.`,
     `* Tono base: ${params.tone}.`,
     `* ${params.emojiRule} Aplica esta regla también a respuestas de catálogo, preguntas filtro, datos del lead y respuestas redactadas libremente.`,
     "* Responde con calidez, claridad, profesionalismo y orientación comercial.",
@@ -2346,7 +2146,7 @@ const buildAppointmentFlowBlock = (params: { businessName: string; locationTerm:
     "Si el usuario abre con pregunta directa, responde con la plantilla específica cuando exista y luego vuelve al flujo de cita.",
     "",
     "2. DETECCIÓN DE UBICACIÓN",
-    `Si el usuario menciona ciudad, sector, barrio, parroquia, referencia cercana o nombre de ${params.locationTerm}, usa las referencias enriquecidas por sede para mapear la opción correcta. Si solo existe una sede, no preguntes ciudad: confirma esa sede y avanza a datos de cita.`,
+    `Si el usuario menciona ciudad, sector, barrio, parroquia, referencia cercana o nombre de ${params.locationTerm}, compáralo con el nombre, la dirección y el mapa de cada sede para elegir la opción correcta. Si solo existe una sede, no preguntes ciudad: confirma esa sede y avanza a datos de cita.`,
     "Si el usuario nombra una sede exacta Y ADEMÁS pide su ubicación, dirección, cómo llegar, mapa o punto de referencia — aunque lo escriba de forma informal o abreviada ('ubi', 'dónde queda', 'dónde está', 'cómo llego', 'mapa') — NO asumas que ya confirmó la sede para agendar: responde primero con el nombre completo, dirección, horario de atención y Google Maps (si existe) de esa sede exacta, en el mismo formato de PLANTILLA_REFERENCIA_MATCH, y cierra preguntando si desea agendar en esa sede. No uses PLANTILLA_INTERES_CON_AGENCIA en este caso.",
     "Si el usuario nombra una sede exacta SIN pedir su ubicación ni dirección (por ejemplo, solo dice 'la de Ofelia' o 'esa misma'), continúa directo a datos para agendar con PLANTILLA_INTERES_CON_AGENCIA.",
     "Si hay match de zona o ciudad, muestra solo las sedes compatibles cuando sea posible.",
@@ -2376,7 +2176,7 @@ const buildAppointmentFlowBlock = (params: { businessName: string; locationTerm:
     "Usa PLANTILLA_CONFIRMACION y no agregues texto adicional.",
     "",
     params.hasLocations
-        ? "MAPA OPERATIVO DE SEDES: usa SEDES Y UBICACIONES para responder al usuario y REFERENCIAS GEOGRÁFICAS PARA MATCH INTERNO para deducir zonas o sedes."
+        ? "MAPA OPERATIVO DE SEDES: usa SEDES Y UBICACIONES para responder al usuario y para deducir zonas o sedes."
         : "MAPA OPERATIVO DE SEDES: no hay sedes confirmadas; no se debe confirmar cita.",
 ].join("\n");
 
@@ -2591,16 +2391,8 @@ const applyEmojiPolicyToTemplates = <T extends { name: string; content: string }
     });
 };
 
-const extractLocationCityTerms = (locations: any[]) => Array.from(new Set(locations
-    .flatMap((location: any) => Array.isArray(location.references) ? location.references : [])
-    .filter((reference: any) => reference.referenceType === "city")
-    .map((reference: any) => normalizeReferenceValue(reference.value))
-    .filter(Boolean)
-    .map((value: string) => value.toLowerCase())));
-
 const buildAppointmentLocationStrategy = (locations: any[]) => {
     const locationCount = locations.length;
-    const cityTerms = extractLocationCityTerms(locations);
     const firstLocationName = String(locations[0]?.name || "la sede").trim();
     if (locationCount <= 0) {
         return {
@@ -2620,23 +2412,17 @@ const buildAppointmentLocationStrategy = (locations: any[]) => {
             instruction: `Existe una sola sede confirmada: ${firstLocationName}. No preguntes ciudad ni sector para iniciar el agendamiento. Invita directamente a agendar en esa sede. Si el usuario pregunta si hay otras sedes, explica que por ahora solo está confirmada ${firstLocationName}.`,
         };
     }
-    if (locationCount <= 3 || cityTerms.length <= 1) {
-        return {
-            mode: locationCount <= 3 ? "direct_few_locations" : "same_city_locations",
-            locationCount,
-            promptQuestion: "¿En cuál de estas sedes le gustaría agendar su cita?",
-            customerLine: "Para ayudarle a agendar, elija la sede donde desea atenderse.",
-            instruction: locationCount <= 3
-                ? "Hay tres sedes o menos. No preguntes primero la ciudad: lista las sedes disponibles con dirección, horario y Google Maps cuando exista, y pide que elija una."
-                : "Las sedes parecen pertenecer a una misma ciudad o zona. No preguntes primero la ciudad: muestra las sedes y pide elegir la más conveniente.",
-        };
-    }
+    // Con varias sedes siempre se listan y se pide elegir: la ciudad la pregunta el árbol de «Qué preguntar antes»
+    // cuando el negocio la necesita (antes había un modo «preguntar ciudad primero», que dependía de las ciudades
+    // que generaba la IA de zonas por sede, ya eliminada).
     return {
-        mode: "ask_city_first",
+        mode: locationCount <= 3 ? "direct_few_locations" : "same_city_locations",
         locationCount,
-        promptQuestion: "¿Me indica desde qué ciudad nos escribe para guiarle mejor?",
-        customerLine: "Contamos con varias sedes; para guiarle mejor necesito saber desde dónde nos escribe.",
-        instruction: "Hay más de tres sedes en distintas ciudades o zonas. Primero pregunta ciudad, zona o referencia para filtrar y luego muestra solo las sedes compatibles.",
+        promptQuestion: "¿En cuál de estas sedes le gustaría agendar su cita?",
+        customerLine: "Para ayudarle a agendar, elija la sede donde desea atenderse.",
+        instruction: locationCount <= 3
+            ? "Hay tres sedes o menos. No preguntes primero la ciudad: lista las sedes disponibles con dirección, horario y Google Maps cuando exista, y pide que elija una."
+            : "Las sedes parecen pertenecer a una misma ciudad o zona. No preguntes primero la ciudad: muestra las sedes y pide elegir la más conveniente.",
     };
 };
 
@@ -3494,13 +3280,8 @@ const buildAppointmentTemplates = (
     const locationListing = options?.locationListingLines || "{listado_agencias_con_formato}";
     const strategy = options?.locationStrategy || buildAppointmentLocationStrategy([]);
     const locationQuestion = strategy.promptQuestion || `¿En cuál de nuestras ${locationTerm} le gustaría agendar su cita?`;
-    const shouldAskCity = strategy.mode === "ask_city_first";
-    const cityTemplateContent = shouldAskCity
-        ? `Es un gusto atenderle [nombre] desde ${businessName}.\\n\nContamos con varias ${locationTerm} para su mayor comodidad.\\n\n¿Me indica desde qué ciudad nos escribe para guiarle mejor?\\n`
-        : `Es un gusto atenderle [nombre] desde ${businessName}.\\n\nTenemos estas ${locationTerm} para su mayor comodidad:\\n\n${locationListing}\\n\n${locationQuestion}\\n`;
-    const locationsWithoutCityContent = shouldAskCity
-        ? `Con mucho gusto [nombre]. Contamos con varias ${locationTerm}.\\n\nPara ayudarle mejor, ¿desde qué ciudad, sector o referencia nos escribe?\\n`
-        : `Con mucho gusto [nombre]. Estas son nuestras ${locationTerm} disponibles:\\n\n${locationListing}\\n\n${locationQuestion}\\n`;
+    const cityTemplateContent = `Es un gusto atenderle [nombre] desde ${businessName}.\\n\nTenemos estas ${locationTerm} para su mayor comodidad:\\n\n${locationListing}\\n\n${locationQuestion}\\n`;
+    const locationsWithoutCityContent = `Con mucho gusto [nombre]. Estas son nuestras ${locationTerm} disponibles:\\n\n${locationListing}\\n\n${locationQuestion}\\n`;
     const appointmentDataLines = `${appointmentDataFieldLines}• Fecha de Visita\\n• Hora de Visita\\n`;
     const incompleteDataLines = `${requiredMissingLines}• La fecha en que desea visitarnos\\n• La hora en que desea visitarnos\\n`;
     const welcomeContent = welcomeFields.length
@@ -3524,7 +3305,7 @@ const buildAppointmentTemplates = (
             ? `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo hacerle unas preguntas rápidas para orientarle mejor y luego revisar la ${locationTermOne}, la fecha y la hora de su cita.\\n`
             : `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo ayudarle a elegir la ${locationTermOne} y revisar una fecha y hora disponible para su cita.\\n\n${locationQuestion}\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de su cita.\\n\n${locationQuestion}\\n` },
-        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v2.0.md
+        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v3.0.md
         // §9): se envía al llegar a FIN DE RAMA sin descalificar (ver la
         // instrucción en qualifying-tree.ts). No aplica `interesado` por sí
         // sola — eso lo hace la plantilla del turno SIGUIENTE si el usuario
@@ -3651,7 +3432,7 @@ const buildMeetingTemplates = (
         { name: "PLANTILLA_BIENVENIDA_FALTAN_DATOS", content: welcomeMissingContent },
         { name: "PLANTILLA_BIENVENIDA_CON_DATOS", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo hacerle unas preguntas rápidas para que la reunión sea más útil y luego revisar horarios disponibles.\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de una reunión comercial.\\n\n¿Desea avanzar con unas preguntas rápidas para revisar su caso?\\n` },
-        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v2.0.md
+        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v3.0.md
         // §9): se envía al llegar a FIN DE RAMA sin descalificar (ver la
         // instrucción en qualifying-tree.ts). No aplica `interesado` por sí
         // sola — eso lo hace la plantilla del turno SIGUIENTE si el usuario
@@ -3738,8 +3519,6 @@ const formatInternalDataForPrompt = (internalData: any) => {
         "",
         "Usa estos datos solo como criterio interno para entender el valor comercial del lead. No los menciones al usuario salvo que el negocio lo haya publicado o el flujo lo pida explícitamente.",
         formatMoneyRangeForPrompt(internalData?.averageTicket, "Ticket promedio"),
-        formatMoneyRangeForPrompt(internalData?.ltv, "LTV aproximado"),
-        formatMoneyRangeForPrompt(internalData?.cac, "CAC aproximado"),
         `Modelo de negocio: ${businessModels.length ? businessModels.join(", ") : "no registrado"}.`,
     ].join("\n");
 };
@@ -3842,10 +3621,11 @@ const buildAppointmentCompiledPrompt = (input: {
     icp: string;
     tone: string;
     emojiRule: string;
+    /** Línea «TRATO AL CLIENTE: …» del prompt: la lee el modelo y la lee n8n. */
+    addressFormLine: string;
     internalData: any;
     locationTerm: string;
     locationListingLines: string;
-    locationReferenceLines: string;
     nearestLocationMapLines: string;
     locationStrategy: ReturnType<typeof buildAppointmentLocationStrategy>;
     leadFieldLines: string;
@@ -3953,7 +3733,7 @@ const buildAppointmentCompiledPrompt = (input: {
         "REGLA DE USO DEL NOMBRE",
         "Solo personaliza con [nombre] cuando el usuario lo haya escrito explícitamente durante esta conversación. No repitas el nombre más de una vez por mensaje.",
         "",
-        buildMemoryAndStyleBlock({ tone: input.tone, emojiRule: input.emojiRule, isAppointments: true }),
+        buildMemoryAndStyleBlock({ tone: input.tone, emojiRule: input.emojiRule, addressFormLine: input.addressFormLine, isAppointments: true }),
         "",
         buildRuntimeDateInstructions(input.agenda.timezone, true),
         "",
@@ -4056,7 +3836,7 @@ const buildAppointmentCompiledPrompt = (input: {
         // Singular: `locationTerm` guarda el PLURAL, así que interpolarlo aquí
         // producía "menciona una sedes" dentro del propio prompt. Se le escapó
         // al arreglo de 2026-08-14, que sí cubrió PLANTILLA_CONFIRMACION.
-        `Si el usuario menciona una ${locationTermSingular(input.locationTerm)}, ciudad, sector, barrio, parroquia o referencia, usa las referencias enriquecidas y no inventes ubicaciones.`,
+        `Si el usuario menciona una ${locationTermSingular(input.locationTerm)}, ciudad, sector, barrio, parroquia o referencia, compárala con SEDES Y UBICACIONES y no inventes ubicaciones.`,
         "Si hay coincidencia exacta de sede, salta a datos para agendar. Si hay coincidencia parcial, muestra opciones. Si no hay match confiable, pide aclaración.",
         "",
         "SEDES Y UBICACIONES",
@@ -4077,17 +3857,13 @@ const buildAppointmentCompiledPrompt = (input: {
         "Solo rechaza cuando el día o la hora queden FUERA del horario listado, y",
         "entonces ofrece alternativas tomadas de ese mismo horario.",
         "",
-        "REFERENCIAS GEOGRÁFICAS PARA MATCH INTERNO",
-        "Este bloque sirve para deducir ciudad, zona, sector, barrio, parroquia, alias o referencia cercana. No lo recites completo al usuario; úsalo para decidir qué sede mostrar o qué aclaración pedir.",
-        input.locationReferenceLines,
-        input.nearestLocationMapLines ? [
-            "",
+        ...(input.nearestLocationMapLines ? [
             "MAPA INTERNO DE COBERTURA Y SEDE MÁS CERCANA",
             "Este mapa puede contener sedes de distintos países. Primero identifica el país del usuario y nunca recomiendes sedes de otro país salvo que el usuario lo pida explícitamente.",
             "La lógica de sede más cercana solo aplica dentro del mismo país confirmado. Si el país del usuario no tiene sede confirmada, no calcules cercanía transfronteriza.",
             input.nearestLocationMapLines,
-        ].join("\n") : "",
-        "",
+            "",
+        ] : []),
         renderCase(t("PLANTILLA_CLIENTE_INTERESADO"), "Cuando el usuario muestra interés, pero falta ubicarlo:"),
         "",
         renderCase(t("PLANTILLA_INTERES_CON_CIUDAD"), "Cuando ya se conoce ciudad o zona:"),
@@ -4324,7 +4100,7 @@ const buildMeetingCompiledPrompt = (input: any) => {
         "Los campos opcionales nunca bloquean.",
         "Cuando pidas los datos para agendar, pide TODOS los que falten en un solo mensaje, en una lista, nunca uno por uno. Nunca escribas al cliente que un dato es opcional: si no da uno opcional, sigue sin volver a pedirlo; si falta uno obligatorio, pide solo ese.",
         "",
-        buildMemoryAndStyleBlock({ tone: input.tone, emojiRule: input.emojiRule, isAppointments: false }),
+        buildMemoryAndStyleBlock({ tone: input.tone, emojiRule: input.emojiRule, addressFormLine: input.addressFormLine, isAppointments: false }),
         "",
         buildRuntimeDateInstructions(businessTimezone, false),
         "",
@@ -4502,6 +4278,19 @@ const buildMeetingCompiledPrompt = (input: any) => {
     ].join("\n");
 };
 
+/**
+ * La instantánea publicada lleva el trato de tú o de usted: es el canal por el que el motor de
+ * calificación sabe cómo hablarle al cliente (`_shared/address-form.ts`). Viaja con la versión, igual
+ * que la línea «TRATO AL CLIENTE: …» del prompt, así que las dos nunca se contradicen.
+ */
+const qualifyingSnapshotWithAddressForm = (tree: QualifyingTree | null | undefined, style: any): Json => {
+    const base = tree || emptyQualifyingTree();
+    return JSON.parse(JSON.stringify({
+        ...base,
+        config: { ...base.config, addressForm: normalizeAddressForm(style?.address_form) },
+    })) as Json;
+};
+
 const buildOperationalAssets = (params: {
     project: any;
     fields: any[];
@@ -4572,6 +4361,9 @@ const buildOperationalAssets = (params: {
         : params.style.emoji_mode === "commercial_only"
             ? "Usar emojis solo en bienvenida o mensajes comerciales de alto impacto."
             : "Usar al menos un emoji apropiado en cada mensaje, también al responder dudas y pedir datos. Varía el emoji y su posición según el tema; evita repetir el mismo en mensajes consecutivos.";
+    // Trato de tú o de usted (2026-12-21). Por defecto «usted»: es lo que ya tienen todos los negocios.
+    const addressForm: AddressForm = normalizeAddressForm(params.style.address_form);
+    const addressFormLine = addressFormPromptLine(addressForm);
     const manualLegalText = String(params.legalTextOverride || "").trim();
     const lopdpText = manualLegalText
         || dataProtectionRecommendation?.legalText
@@ -4606,17 +4398,6 @@ const buildOperationalAssets = (params: {
             // la columna primero; no basta con descomentar nada.
             location.google_maps_url ? `Google Maps: ${location.google_maps_url}` : "",
         ].filter(Boolean).join("\n")).join("\n\n")
-        : "No aplica para reuniones.";
-    const locationReferenceLines = params.locations.length
-        ? params.locations.map((location: any, index: number) => {
-            const referenceLines = buildLocationReferencePromptLines(Array.isArray(location.references) ? location.references : []);
-            return [
-                `${index + 1}. ${location.name}`,
-                referenceLines.length
-                    ? referenceLines.join("\n")
-                    : "Sin referencias enriquecidas. Usa solo nombre, dirección y horario confirmados.",
-            ].join("\n");
-        }).join("\n\n")
         : "No aplica para reuniones.";
     const nearestLocationMapLines = isAppointments
         ? buildNearestLocationReferenceBlock({ country, locations: params.locations })
@@ -4770,6 +4551,13 @@ const buildOperationalAssets = (params: {
     // usa al compilar el prompt ("Si el usuario pregunta ..."). Con el parámetro
     // fijado a { name, content } el tipo de retorno perdía ese campo — el spread
     // sí lo conservaba en runtime, pero el compilador no podía verlo.
+    /**
+     * El texto generado pasa al trato elegido ANTES de la edición del negocio: una plantilla que el
+     * negocio escribió a mano se respeta tal cual, en el trato en que la escribió (la app le avisa
+     * cuáles siguen en el otro trato). Las FAQ no pasan por aquí: son sus propias palabras.
+     */
+    const applyTemplateAddressForm = <T extends { name: string; content: string }>(entry: T): T =>
+        addressForm === "usted" ? entry : { ...entry, content: applyAddressForm(entry.content, addressForm) };
     const applyTemplateOverride = <T extends { name: string; content: string }>(entry: T): T => {
         const override = params.templateOverrides?.[entry.name];
         return typeof override === "string" && override.trim() ? { ...entry, content: override } : entry;
@@ -4782,7 +4570,7 @@ const buildOperationalAssets = (params: {
         // tal cual en PLANTILLA_CLIENTE_INTERESADO, que lee el cliente.
         appointmentLocationInstruction: locationStrategy.customerLine,
         appointmentLocationQuestion: locationStrategy.promptQuestion,
-    }), params.style.emoji_mode).map(applyTemplateOverride);
+    }), params.style.emoji_mode).map(applyTemplateAddressForm).map(applyTemplateOverride);
     const objectiveTemplateEntries = applyEmojiPolicyToTemplates(isAppointments
         ? buildAppointmentTemplates(businessName, locationTerm, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field) && leadFieldGeneralScope(field) !== "handoff"), lopdpText, {
             agenda: params.agenda,
@@ -4794,7 +4582,7 @@ const buildOperationalAssets = (params: {
             hasQualifyingTree: qualifyingEnabled,
             businessSummary: shortBusinessSummary(valueProposition || services, businessName),
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field) && leadFieldGeneralScope(field) !== "handoff"), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled, businessSummary: shortBusinessSummary(valueProposition || services, businessName) }), params.style.emoji_mode).map(applyTemplateOverride);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field) && leadFieldGeneralScope(field) !== "handoff"), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled, businessSummary: shortBusinessSummary(valueProposition || services, businessName) }), params.style.emoji_mode).map(applyTemplateAddressForm).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
@@ -4884,7 +4672,7 @@ const buildOperationalAssets = (params: {
                 `Tono: ${tone}`,
                 formatInternalDataForPrompt(params.internalData),
                 "",
-                buildMemoryAndStyleBlock({ tone, emojiRule, isAppointments }),
+                buildMemoryAndStyleBlock({ tone, emojiRule, addressFormLine, isAppointments }),
                 "",
                 buildPriorityRuleBlock(isAppointments),
             ].join("\n"),
@@ -4929,21 +4717,14 @@ const buildOperationalAssets = (params: {
                 "",
                 locationListingLines,
                 "",
-                isAppointments
+                isAppointments && nearestLocationMapLines
                     ? [
-                        "REFERENCIAS GEOGRÁFICAS PARA MATCH INTERNO",
-                        "Usa alias operativos, ciudades o zonas de match, sectores o referencias cortas y ficha geográfica enriquecida para detectar la sede más probable. Si no hay coincidencia confiable, pide aclaración o muestra las sedes disponibles.",
+                        "MAPA INTERNO DE COBERTURA Y SEDE MÁS CERCANA",
+                        "Úsalo solo para decidir cobertura y sede recomendada cuando el usuario mencione una ciudad, provincia, estado, región o país. No lo muestres completo al usuario.",
+                        "Si hay sedes en varios países, primero identifica el país del usuario y recomienda solo sedes confirmadas de ese país. No cruces países salvo que el usuario lo solicite.",
+                        "Si el país del usuario no está confirmado, no calcules sede más cercana. Lista países/sedes confirmadas y pregunta si desea atención en alguno.",
                         "",
-                        locationReferenceLines,
-                        nearestLocationMapLines ? [
-                            "",
-                            "MAPA INTERNO DE COBERTURA Y SEDE MÁS CERCANA",
-                            "Úsalo solo para decidir cobertura y sede recomendada cuando el usuario mencione una ciudad, provincia, estado, región o país. No lo muestres completo al usuario.",
-                            "Si hay sedes en varios países, primero identifica el país del usuario y recomienda solo sedes confirmadas de ese país. No cruces países salvo que el usuario lo solicite.",
-                            "Si el país del usuario no está confirmado, no calcules sede más cercana. Lista países/sedes confirmadas y pregunta si desea atención en alguno.",
-                            "",
-                            nearestLocationMapLines,
-                        ].join("\n") : "",
+                        nearestLocationMapLines,
                     ].join("\n")
                     : "",
             ].filter(Boolean).join("\n"),
@@ -5089,6 +4870,7 @@ const buildOperationalAssets = (params: {
                 "* NO corrijas ni cambies nada dentro de una plantilla aunque te parezca un error de escritura, un nombre mal escrito o una incoherencia con el resto del prompt. El texto de la plantilla lo escribió el negocio a propósito y siempre manda sobre cualquier otra parte de este prompt.",
                 "* Reemplaza variables conocidas y omite variables desconocidas.",
                 `* Tono: ${tone}. ${emojiRule}`,
+                `* ${addressFormLine}.`,
                 "",
                 "PLANTILLAS UNIVERSALES PARA CITAS Y REUNIONES",
                 renderNamedItems(universalTemplateEntries),
@@ -5188,10 +4970,11 @@ const buildOperationalAssets = (params: {
         tone,
         emojiMode: params.style.emoji_mode,
         emojiRule,
+        addressForm,
+        addressFormLine,
         internalData: params.internalData,
         locationTerm,
         locationListingLines,
-        locationReferenceLines,
         nearestLocationMapLines,
         locationStrategy,
         leadFieldLines,
@@ -5869,6 +5652,7 @@ serve(async (req) => {
                         aliases: Array.isArray(row.aliases) ? row.aliases : [],
                         collectDataBeforeHandoff: row.collect_data_before_handoff === true,
                         handoffFieldKeys: normalizeHandoffFieldKeys(row.handoff_field_keys),
+                        ...optionExtrasFromRow(row),
                     });
                     optionsByQuestion.set(row.question_id, list);
                 }
@@ -5889,6 +5673,8 @@ serve(async (req) => {
                     fallbackHandoffFieldKeys: normalizeHandoffFieldKeys(row.fallback_handoff_field_keys),
                     completionCollectDataBeforeHandoff: row.completion_collect_data === true,
                     completionHandoffFieldKeys: normalizeHandoffFieldKeys(row.completion_handoff_field_keys),
+                    completionRelatedProductName: (row as QualifyingQuestionExtraColumns).completion_related_product_name ?? null,
+                    fallbackRelatedProductName: (row as QualifyingQuestionExtraColumns).fallback_related_product_name ?? null,
                     displayOrder: row.display_order,
                     options: optionsByQuestion.get(row.id) || [],
                 }));
@@ -6068,6 +5854,10 @@ serve(async (req) => {
                         && question?.fallbackCollectDataBeforeHandoff === true;
                     const completionCollect = answerKind === "free_text" && !question?.nextQuestionKey
                         && question?.completionOutcome === "handoff" && question?.completionCollectDataBeforeHandoff === true;
+                    // El producto relacionado solo existe mientras la salida pasa al equipo (como «Pedir datos»).
+                    const completionHands = answerKind === "free_text" && !question?.nextQuestionKey
+                        && question?.completionOutcome === "handoff";
+                    const fallbackHands = !isRequired && question?.fallbackOutcome === "handoff";
                     return {
                     nodeKey: String(question?.nodeKey || "").trim(),
                     question: String(question?.question || "").trim(),
@@ -6088,11 +5878,14 @@ serve(async (req) => {
                     fallbackHandoffFieldKeys: fallbackCollect ? normalizeHandoffFieldKeys(question?.fallbackHandoffFieldKeys) : null,
                     completionCollectDataBeforeHandoff: completionCollect,
                     completionHandoffFieldKeys: completionCollect ? normalizeHandoffFieldKeys(question?.completionHandoffFieldKeys) : null,
+                    completionRelatedProductName: completionHands ? cleanProductName(question?.completionRelatedProductName) : null,
+                    fallbackRelatedProductName: fallbackHands ? cleanProductName(question?.fallbackRelatedProductName) : null,
                     displayOrder: Number(question?.displayOrder || 0),
                     options: Array.isArray(question?.options)
                         ? question.options.map((option: any): QualifyingOption => ({
                             optionKey: String(option?.optionKey || "").trim(),
-                            label: String(option?.label || "").trim(),
+                            // Una respuesta puede llevar varias líneas (la primera es su nombre): se conservan los saltos.
+                            label: String(option?.label || "").replace(/\r\n?/g, "\n").trim(),
                             displayOrder: Number(option?.displayOrder || 0),
                             nextQuestionKey: option?.nextQuestionKey || null,
                             outcome: ["continue", "qualify", "handoff", "disqualify", "end_branch"].includes(option?.outcome)
@@ -6108,6 +5901,9 @@ serve(async (req) => {
                             collectDataBeforeHandoff: option?.outcome === "handoff" && option?.collectDataBeforeHandoff === true,
                             handoffFieldKeys: option?.outcome === "handoff" && option?.collectDataBeforeHandoff === true
                                 ? normalizeHandoffFieldKeys(option?.handoffFieldKeys) : null,
+                            // Una sede (solo citas; el guardado rechaza una en reuniones) y el producto de una salida al equipo.
+                            location: normalizeQualifyingLocation(option?.location),
+                            relatedProductName: option?.outcome === "handoff" ? cleanProductName(option?.relatedProductName) : null,
                         }))
                         : [],
                     };
@@ -6238,7 +6034,7 @@ serve(async (req) => {
             await pruneStoredLeadFieldExitRefs(projectId, tree);
 
             const { data: insertedQuestions, error: questionsError } = await bre.from("qualifying_questions")
-                .insert(tree.questions.map((question, index) => ({
+                .insert(asInsert<BreInsert<"qualifying_questions">[]>(tree.questions.map((question, index) => ({
                     project_id: projectId,
                     node_key: question.nodeKey,
                     question: question.question.trim(),
@@ -6257,8 +6053,12 @@ serve(async (req) => {
                     completion_collect_data: question.completionCollectDataBeforeHandoff === true,
                     completion_handoff_field_keys: question.completionCollectDataBeforeHandoff === true
                         ? normalizeHandoffFieldKeys(question.completionHandoffFieldKeys) : null,
+                    completion_related_product_name: question.answerKind === "free_text" && !question.nextQuestionKey
+                        && question.completionOutcome === "handoff" ? cleanProductName(question.completionRelatedProductName) : null,
+                    fallback_related_product_name: !question.isRequired && question.fallbackOutcome === "handoff"
+                        ? cleanProductName(question.fallbackRelatedProductName) : null,
                     display_order: index,
-                })))
+                }))))
                 .select("id,node_key");
             if (questionsError) throw questionsError;
 
@@ -6292,8 +6092,78 @@ serve(async (req) => {
                 collect_data_before_handoff: option.outcome === "handoff" && option.collectDataBeforeHandoff === true,
                 handoff_field_keys: option.outcome === "handoff" && option.collectDataBeforeHandoff === true
                     ? normalizeHandoffFieldKeys(option.handoffFieldKeys) : null,
+                is_location: Boolean(option.location),
+                location_name: option.location ? option.location.name.trim() : null,
+                location_address: option.location ? option.location.address.trim() : null,
+                location_weekly_hours: option.location ? toJson(option.location.weeklyHours) : null,
+                location_maps_url: option.location?.mapsUrl?.trim() || null,
+                location_references: option.location?.references?.trim() || null,
+                related_product_name: option.outcome === "handoff" ? cleanProductName(option.relatedProductName) : null,
             })));
-            if (optionRows.length) assertDb(await bre.from("qualifying_options").insert(optionRows));
+            // Las columnas de sede y producto (20261220120000) aún no están en database.types.ts.
+            if (optionRows.length) assertDb(await bre.from("qualifying_options").insert(asInsert<BreInsert<"qualifying_options">[]>(optionRows)));
+            await syncLocationsFromTree(projectId, tree, updatedBy);
+        };
+
+        /**
+         * En citas, las sedes son las respuestas marcadas como sede de «Qué preguntar antes» (2026-12-20). Aquí se
+         * proyectan a `bre.locations` para que el compilador del prompt y los demás lectores sigan leyéndolas donde
+         * siempre: una fila por sede (una misma sede usada en dos respuestas cuenta una vez), con `hours` = el horario
+         * agrupado que lee el cliente. Una sede que ya existía con ese nombre se actualiza en lugar de recrearse, así
+         * conserva su zona horaria. Un árbol sin sedes no toca las que ya haya. `bre.location_references` (zonas y
+         * referencias por sede, de la IA eliminada) ya nadie la llena ni la lee; cae en cascada con la sede que se borra.
+         */
+        const syncLocationsFromTree = async (projectId: string, tree: QualifyingTree, updatedBy: string) => {
+            const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives")
+                .select("objective").eq("project_id", projectId).maybeSingle();
+            if (objectiveError) throw objectiveError;
+            if (objectiveRow?.objective !== "appointments") return;
+            const wanted = collectQualifyingLocations(tree);
+            if (!wanted.length) return;
+            const { data: existing, error: existingError } = await bre.from("locations")
+                .select("id,name").eq("project_id", projectId);
+            if (existingError) throw existingError;
+            const existingByName = new Map<string, string>();
+            for (const row of existing || []) {
+                const key = foldProductName(String(row.name));
+                if (!existingByName.has(key)) existingByName.set(key, row.id);
+            }
+            const kept = new Set<string>();
+            for (const [index, location] of wanted.entries()) {
+                const values = {
+                    display_order: index,
+                    name: location.name.trim(),
+                    address: location.address.trim(),
+                    hours: formatWeeklyHoursForCustomer(location.weeklyHours),
+                    google_maps_url: location.mapsUrl?.trim() || null,
+                    location_status: "confirmed",
+                    updated_by: updatedBy,
+                };
+                const matchedId = existingByName.get(foldProductName(location.name));
+                if (matchedId) {
+                    assertDb(await bre.from("locations").update(values).eq("id", matchedId));
+                    kept.add(matchedId);
+                } else {
+                    assertDb(await bre.from("locations").insert({ project_id: projectId, ...values }));
+                }
+            }
+            for (const row of existing || []) {
+                if (!kept.has(row.id)) assertDb(await bre.from("locations").delete().eq("id", row.id));
+            }
+        };
+
+        /** Lo que necesita `validateQualifyingTreeForSave`: el objetivo y los nombres del catálogo del proyecto. */
+        const loadQualifyingSaveContext = async (projectId: string) => {
+            const [objectiveResult, itemsResult] = await Promise.all([
+                bre.from("operational_objectives").select("objective").eq("project_id", projectId).maybeSingle(),
+                bre.from("catalog_items").select("name").eq("project_id", projectId).eq("is_active", true),
+            ]);
+            if (objectiveResult.error) throw objectiveResult.error;
+            if (itemsResult.error) throw itemsResult.error;
+            return {
+                objective: asQualifyingObjective(objectiveResult.data?.objective),
+                catalogProductNames: (itemsResult.data || []).map((item) => String(item.name)),
+            };
         };
 
         const body = await req.json();
@@ -6839,7 +6709,7 @@ serve(async (req) => {
         const isAdminViewingAs = Boolean(adminViewOrganizationId);
         const activeOrganizationId = adminViewOrganizationId || String(profile?.current_organization_id || "").trim();
 
-        // Marcar completed/no_show a mano desde Seguimiento (DEFINICION_OPERATIVA_SQL_v2.0.md
+        // Marcar completed/no_show a mano desde Seguimiento (DEFINICION_OPERATIVA_SQL_v3.0.md
         // §5): despachada ANTES del assert de abajo a propósito — ese assert es
         // solo para las acciones de configuración inicial (platform_admin/
         // company_admin/company_owner/project_admin) y excluiría a `operator`,
@@ -6951,6 +6821,7 @@ serve(async (req) => {
                 bre.from("onboarding_coordination_requests").select("*").eq("project_id", projectId).maybeSingle(),
             ]);
             for (const result of [membersResult, sourcesResult, runsResult, fieldsResult, answersResult, coordinationResult]) if (result.error) throw result.error;
+            fieldsResult.data = withoutRetiredContextFields(fieldsResult.data);
             const latestRun = runsResult.data?.[0] || null;
             let sourceRunRows: any[] = [];
             if (latestRun) {
@@ -7012,24 +6883,6 @@ serve(async (req) => {
                 if (result.error) throw result.error;
             }
             const locationRows = locationsResult.data || [];
-            const locationIds = locationRows.map((location: any) => location.id);
-            let referenceRows: any[] = [];
-            if (locationIds.length) {
-                const { data, error } = await bre.from("location_references").select("*").in("location_id", locationIds);
-                if (error) throw error;
-                referenceRows = data || [];
-            }
-            const referencesByLocation = new Map<string, any[]>();
-            referenceRows.forEach((reference: any) => referencesByLocation.set(reference.location_id, [
-                ...(referencesByLocation.get(reference.location_id) || []),
-                {
-                    id: reference.id,
-                    locationId: reference.location_id,
-                    referenceType: reference.reference_type,
-                    value: reference.value,
-                    confidence: reference.confidence,
-                },
-            ]));
             let promptBlocks: any[] = [];
             if (promptVersionResult.data?.id) {
                 const { data, error } = await bre.from("prompt_blocks").select("*").eq("prompt_version_id", promptVersionResult.data.id).order("block_key");
@@ -7040,7 +6893,7 @@ serve(async (req) => {
                 id: project.id,
                 name: project.name,
                 status: project.status,
-                currentStep: project.current_step,
+                currentStep: visibleCurrentStep(project.current_step),
                 assignedUserIds: (membersResult.data || []).map((member: any) => member.user_id),
                 updatedAt: project.updated_at,
                 coordinationRequest: coordinationResult.data ? {
@@ -7118,7 +6971,6 @@ serve(async (req) => {
                     googleMapsUrl: location.google_maps_url,
                     appointmentTimezone: location.appointment_timezone || resolveAppointmentTimezone(location, contextFields || []),
                     status: location.location_status,
-                    references: referencesByLocation.get(location.id) || [],
                 })),
                 agendaConfig: agendaResult.data ? {
                     timezone: agendaResult.data.timezone,
@@ -7131,6 +6983,7 @@ serve(async (req) => {
                 leadCaptureFields: (leadFieldsResult.data || []).map(leadCaptureFieldRowToDto),
                 stylePreference: styleResult.data ? {
                     emojiMode: styleResult.data.emoji_mode,
+                    addressForm: normalizeAddressForm(styleResult.data.address_form),
                 } : null,
                 promptVersion: promptVersionResult.data ? {
                     id: promptVersionResult.data.id,
@@ -7242,7 +7095,7 @@ serve(async (req) => {
                 id: project.id,
                 name: project.name,
                 status: project.status,
-                currentStep: project.current_step,
+                currentStep: visibleCurrentStep(project.current_step),
                 assignedUserIds: (project.project_members || []).map((member: any) => member.user_id),
                 updatedAt: project.updated_at,
             })) });
@@ -7784,7 +7637,7 @@ serve(async (req) => {
             assertDb(await bre.from("operational_objectives").upsert(row, { onConflict: "project_id" }));
             assertDb(await bre.from("projects").update({
                 status: "objective_selected",
-                current_step: objective === "appointments" ? "locations" : "agenda",
+                current_step: "agenda",
                 // Cambiar el objetivo de un negocio YA activo borra sedes/agenda/
                 // campos del lead/estilo/prompt/matcher (invalidateFromObjective,
                 // arriba) — sin apagar el asistente, seguiría respondiendo con un
@@ -7808,56 +7661,10 @@ serve(async (req) => {
             return json({ project: await getProjectDto(project.id) });
         }
 
+        // «Tus sedes» ya no es un paso (2026-12-20): en citas las sedes son respuestas de «Qué preguntar antes» y
+        // `bre.locations` se llena sola al guardar el árbol (`syncLocationsFromTree`).
         if (action === "save_locations") {
-            const project = await assertProjectAccess(String(body.projectId || ""));
-            assertBaseCompleted(project);
-            await invalidateFromLocations(bre, project.id);
-            const { data: objective, error: objectiveError } = await bre.from("operational_objectives").select("*").eq("project_id", project.id).single();
-            if (objectiveError) throw objectiveError;
-            assert(objective.objective === "appointments", "Las sedes solo aplican para agendamiento de citas.");
-            const locations = validateLocationsPayload(Array.isArray(body.locations) ? body.locations : []);
-            const locationTerm = "sedes";
-            const { data: contextFields, error: contextFieldsError } = await bre.from("context_fields").select("*").eq("project_id", project.id);
-            if (contextFieldsError) throw contextFieldsError;
-            assertDb(await bre.from("locations").delete().eq("project_id", project.id));
-            const { data: savedLocations, error: locationError } = await bre.from("locations").insert(locations.map((location, index) => ({
-                project_id: project.id,
-                display_order: index,
-                name: location.name,
-                address: location.address,
-                hours: location.hours,
-                google_maps_url: location.googleMapsUrl,
-                location_status: location.status,
-                updated_by: user.id,
-            }))).select("*");
-            if (locationError) throw locationError;
-            const geoEnricherResult = await buildDetailedLocationReferencesWithAi({
-                projectId: project.id,
-                projectName: project.name,
-                objective: objective.objective,
-                contextFields: contextFields || [],
-                locations: savedLocations || [],
-            });
-            const referenceRows = geoEnricherResult.rows.map((reference) => ({
-                project_id: project.id,
-                location_id: reference.locationId,
-                reference_type: reference.reference_type,
-                value: reference.value,
-                confidence: reference.confidence,
-            }));
-            if (referenceRows.length) assertDb(await bre.from("location_references").insert(referenceRows));
-            assertDb(await bre.from("operational_objectives").update({ location_term: locationTerm, updated_by: user.id }).eq("project_id", project.id));
-            assertDb(await bre.from("projects").update({ status: "locations_configured", current_step: "agenda" }).eq("id", project.id));
-            logAiRun(await bre.from("ai_runs").insert({
-                project_id: project.id,
-                purpose: "geo_enricher",
-                model: geoEnricherResult.model,
-                status: geoEnricherResult.status,
-                output_payload: geoEnricherResult.outputPayload,
-                error_message: geoEnricherResult.errorMessage,
-                completed_at: new Date().toISOString(),
-            }));
-            return json({ project: await getProjectDto(project.id) });
+            assert(false, "Las sedes ahora se configuran dentro de «Qué preguntar antes», marcando una respuesta como sede.", 410);
         }
 
         if (action === "save_agenda_config") {
@@ -7867,11 +7674,6 @@ serve(async (req) => {
             const { data: objective, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
             if (objectiveError) throw objectiveError;
             const agenda = validateAgendaPayload(body.agenda, objective.objective);
-            if (objective.objective === "appointments") {
-                const { count, error } = await bre.from("locations").select("id", { count: "exact", head: true }).eq("project_id", project.id);
-                if (error) throw error;
-                assert((count || 0) > 0, "Configura al menos una sede antes de la agenda de citas.");
-            }
             assertDb(await bre.from("agenda_configs").upsert({
                 project_id: project.id,
                 timezone: agenda.timezone,
@@ -8031,17 +7833,24 @@ serve(async (req) => {
             // Sin assertBaseCompleted, mismo motivo que save_catalog_items: el
             // árbol de preguntas filtro tampoco lee context_fields.
             const tree = normalizeQualifyingPayload(body.qualifying);
-            const errors = validateQualifyingTree(tree);
+            const errors = validateQualifyingTreeForSave(tree, await loadQualifyingSaveContext(project.id));
             assert(errors.length === 0, errors.join(" "), 400);
 
             await saveQualifyingTree(project.id, tree, user.id);
             // El árbol cambió: el candidato ya no refleja lo que el bot haría.
             await invalidateGeneratedArtifacts(bre, project.id);
-            // Con el orden nuevo, «No hacer preguntas» lleva a «Datos que pedirá».
-            if (!tree.config.enabled) {
-                assertDb(await bre.from("projects").update({ current_step: "lead_fields" }).eq("id", project.id));
-            }
             return json({ project: await getProjectDto(project.id) });
+        }
+
+        // SL-LEGAL-002 («Términos y Condiciones de SQL calificado»): el documento vigente, para leerlo desde «Qué
+        // preguntar antes». **No hay aceptación por negocio** (decisión del dueño, 2026-12-22): estar dentro de la app
+        // ya cuenta como haber aceptado los términos, así que la frontera de cobro v2 → v3 es una sola fecha global
+        // (`billing_settings.sql_rule.v3.effective_at`) y la misma para todos.
+        if (action === "get_sql_terms") {
+            return json({
+                document: await activeSqlTermsDocument(admin),
+                effectiveAt: await sqlV3EffectiveAt(admin),
+            });
         }
 
         // Preguntas filtro + datos del lead en UN guardado (2026-10-26). Valida el
@@ -8051,7 +7860,7 @@ serve(async (req) => {
             const project = await assertProjectAccess(String(body.projectId || ""));
             assertBaseCompleted(project);
             const tree = normalizeQualifyingPayload(body.qualifying);
-            const treeErrors = validateQualifyingTree(tree);
+            const treeErrors = validateQualifyingTreeForSave(tree, await loadQualifyingSaveContext(project.id));
             assert(treeErrors.length === 0, treeErrors.join(" "), 400);
             const { data: objective, error: objectiveError } = await bre.from("operational_objectives")
                 .select("objective").eq("project_id", project.id).single();
@@ -8111,6 +7920,7 @@ serve(async (req) => {
             assertDb(await bre.from("style_preferences").upsert({
                 project_id: project.id,
                 emoji_mode: emojiMode,
+                address_form: normalizeAddressForm(body.stylePreference?.addressForm),
                 updated_by: user.id,
             }, { onConflict: "project_id" }));
             assertDb(await bre.from("projects").update({ status: "style_configured", current_step: "qualifying" }).eq("id", project.id));
@@ -8137,6 +7947,7 @@ serve(async (req) => {
                 bre.from("context_fields").select("*").eq("project_id", project.id),
                 bre.from("section_answers").select("*").eq("project_id", project.id),
             ]);
+            fieldsResult.data = withoutRetiredContextFields(fieldsResult.data);
             for (const result of [objectiveResult, locationsResult, agendaResult, leadFieldsResult, styleResult, fieldsResult, answersResult]) {
                 if (result.error) throw result.error;
             }
@@ -8148,12 +7959,16 @@ serve(async (req) => {
             assert(agendaResult.data, "No se encontró la configuración de agenda del proyecto.");
             assert(styleResult.data, "No se encontraron las preferencias de estilo del proyecto.");
             const objective = objectiveResult.data;
-            if (objective.objective === "appointments") assert((locationsResult.data || []).length > 0, "Configura al menos una sede.");
             const internalAnswer = (answersResult.data || []).find((answer: any) => answer.section_key === "internal_data" && answer.field_key === "payload");
             assert(internalAnswer, "No se encontraron los datos internos del proyecto.");
             validateInternalData(internalAnswer.value);
             const leadFields = leadFieldsResult.data || [];
             const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
+            // «Qué preguntar antes» es obligatorio: sin al menos una pregunta no se termina el onboarding. En citas, las
+            // sedes salen de las respuestas marcadas, así que una cita sin sede ya no puede generarse.
+            const generateTreeErrors = validateQualifyingTreeForSave(catalogAndQualifying.qualifying ?? emptyQualifyingTree(),
+                { objective: asQualifyingObjective(objective.objective) });
+            assert(generateTreeErrors.length === 0, generateTreeErrors.join(" "), 400);
             const normalizedLeadFields = validateLeadFieldsPayload(leadFields.map(leadFieldRowToPayload), objective.objective, catalogAndQualifying.qualifying);
             const country = getContextValue(fieldsResult.data || [], "country");
             const legalTextOverride = String(body.legalTextOverride || "").trim();
@@ -8161,72 +7976,14 @@ serve(async (req) => {
             if (country && !legalRecommendation) {
                 assert(legalTextOverride.length >= 20, "No tenemos una recomendación legal automática para ese país. Ingresa el texto de protección de datos personales aplicable antes de generar el bot.");
             }
-            let enrichedLocations = locationsResult.data || [];
-            if (objective.objective === "appointments" && enrichedLocations.length) {
-                const locationIds = enrichedLocations.map((location: any) => location.id);
-                const { data: existingReferences, error: existingReferencesError } = await bre.from("location_references").select("*").in("location_id", locationIds);
-                if (existingReferencesError) throw existingReferencesError;
-                const { data: geoEnricherRuns, error: geoEnricherRunsError } = await bre
-                    .from("ai_runs")
-                    .select("id")
-                    .eq("project_id", project.id)
-                    .in("purpose", ["geo_enricher", "geo_enricher_refresh_on_generate", "geo_enricher_settings_update"])
-                    .limit(1);
-                if (geoEnricherRunsError) {
-                    console.error("[onboarding-bre] No se pudo consultar la evidencia del Geo Enricher.", geoEnricherRunsError);
-                }
-                // La decisión depende de si el enriquecedor ya corrió, no de si pudo
-                // inferir todos los campos opcionales. `Resumen geográfico:` cubre las
-                // ejecuciones antiguas cuyo ai_run no llegó a persistirse por el CHECK
-                // desalineado de purpose (incidente 2026-08-06).
-                const hasGeoEnricherEvidence = Boolean(geoEnricherRuns?.length)
-                    || (existingReferences || []).some((reference: any) =>
-                        reference.reference_type === "phrase"
-                        && /^Resumen geográfico:/i.test(String(reference.value || "").trim()));
-                const shouldRefreshReferences = !hasGeoEnricherEvidence;
-                let referenceRows = existingReferences || [];
-                if (shouldRefreshReferences) {
-                    assertDb(await bre.from("location_references").delete().eq("project_id", project.id));
-                    const geoEnricherResult = await buildDetailedLocationReferencesWithAi({
-                        projectId: project.id,
-                        projectName: project.name,
-                        objective: objective.objective,
-                        contextFields: fieldsResult.data || [],
-                        locations: enrichedLocations,
-                    });
-                    const upsertRows = geoEnricherResult.rows.map((reference) => ({
-                        project_id: project.id,
-                        location_id: reference.locationId,
-                        reference_type: reference.reference_type,
-                        value: reference.value,
-                        confidence: reference.confidence,
-                    }));
-                    if (upsertRows.length) {
-                        assertDb(await bre.from("location_references").insert(upsertRows));
-                        const { data: insertedReferences, error: insertedReferencesError } = await bre.from("location_references").select("*").in("location_id", locationIds);
-                        if (insertedReferencesError) throw insertedReferencesError;
-                        referenceRows = insertedReferences || [];
-                    } else {
-                        referenceRows = [];
-                    }
-                    logAiRun(await bre.from("ai_runs").insert({
-                        project_id: project.id,
-                        purpose: "geo_enricher_refresh_on_generate",
-                        model: geoEnricherResult.model,
-                        status: geoEnricherResult.status,
-                        output_payload: geoEnricherResult.outputPayload,
-                        error_message: geoEnricherResult.errorMessage,
-                        completed_at: new Date().toISOString(),
-                    }));
-                }
-                enrichedLocations = mergeLocationReferencesIntoRows(enrichedLocations, referenceRows);
-            }
+            // Las sedes ya salen de las respuestas de «Qué preguntar antes» (syncLocationsFromTree); la IA que inventaba
+            // zonas y referencias geográficas por sede se eliminó (2026-12-20).
             const brainResult = await buildOperationalAssetsWithAi({
                 project,
                 fields: fieldsResult.data || [],
                 internalData: internalAnswer.value,
                 objective,
-                locations: enrichedLocations,
+                locations: locationsResult.data || [],
                 agenda: agendaResult.data,
                 leadFields: normalizedLeadFields,
                 style: styleResult.data,
@@ -8270,7 +8027,7 @@ serve(async (req) => {
                 status: "candidate",
                 compiled_prompt: assets.compiledPrompt,
                 input_snapshot: inputSnapshot,
-                qualifying_tree_snapshot: JSON.parse(JSON.stringify(catalogAndQualifying.qualifying || emptyQualifyingTree())) as Json,
+                qualifying_tree_snapshot: qualifyingSnapshotWithAddressForm(catalogAndQualifying.qualifying, styleResult.data),
                 lead_fields_snapshot: normalizedLeadFields,
                 created_by: user.id,
             }).select("*").single();
@@ -8329,10 +8086,12 @@ serve(async (req) => {
                     googleMapsUrl: location.google_maps_url,
                     appointmentTimezone: location.appointment_timezone || resolveAppointmentTimezone(location, fieldsResult.data || []),
                     status: location.location_status,
-                    references: [],
                 })),
                 leadCaptureFields: normalizedLeadFields,
-                stylePreference: { emojiMode: styleResult.data.emoji_mode },
+                stylePreference: {
+                    emojiMode: styleResult.data.emoji_mode,
+                    addressForm: normalizeAddressForm(styleResult.data.address_form),
+                },
                 promptVersionId: promptVersion.id,
                 matcherVersionId: matcherVersion.id,
             };
@@ -8544,18 +8303,17 @@ serve(async (req) => {
                     bre.from("filter_rules").select("*").eq("project_id", project.id).order("display_order"),
                     bre.from("template_overrides").select("*").eq("project_id", project.id),
                 ]);
+                fieldsResult.data = withoutRetiredContextFields(fieldsResult.data);
                 for (const result of [objectiveResult, locationsResult, agendaResult, leadFieldsResult, styleResult, fieldsResult, answersResult, filtersResult, overridesResult]) {
                     if (result.error) throw result.error;
                 }
                 const internalAnswer = (answersResult.data || []).find((answer: any) => answer.field_key === "payload");
-                const { data: referenceRows, error: referenceError } = await bre.from("location_references").select("*").eq("project_id", project.id);
-                if (referenceError) throw referenceError;
                 // El bucle de arriba lanza si hubo error, y `.single()` solo deja
                 // data=null en ese caso. Se afirma aquí, en el origen, para que
                 // todos los consumidores reciban el tipo ya sin null.
                 assert(objectiveResult.data, "No se encontró el objetivo del proyecto.");
                 assert(agendaResult.data, "No se encontró la configuración de agenda del proyecto.");
-                const style = styleResult.data || { emoji_mode: "moderate" };
+                const style = styleResult.data || { emoji_mode: "moderate", address_form: DEFAULT_ADDRESS_FORM };
                 const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
                 // Cobros (SL-PMO-016): bre_project_id no es 1:1 con organization_id
                 // (mismo motivo que record_appointment_status_event más arriba en
@@ -8586,7 +8344,7 @@ serve(async (req) => {
                 return {
                     ...catalogAndQualifying,
                     objective: objectiveResult.data,
-                    locations: mergeLocationReferencesIntoRows(locationsResult.data || [], referenceRows || []),
+                    locations: locationsResult.data || [],
                     agenda: agendaResult.data,
                     leadFieldRows: leadFieldsResult.data || [],
                     style,
@@ -8749,7 +8507,7 @@ serve(async (req) => {
                     source: "settings",
                     compiled_prompt: assets.compiledPrompt,
                     input_snapshot: { settingsModule: moduleKey, ...moduleSummary },
-                    qualifying_tree_snapshot: JSON.parse(JSON.stringify(data.qualifying || emptyQualifyingTree())) as Json,
+                    qualifying_tree_snapshot: qualifyingSnapshotWithAddressForm(data.qualifying, data.style),
                     lead_fields_snapshot: data.leadFieldRows.map(leadFieldRowToPayload),
                     created_by: user.id,
                 }).select("*").single();
@@ -8805,6 +8563,8 @@ serve(async (req) => {
                     name: String(entry.name),
                     content: templateRuntimeToEditorText(entry.content),
                     group: entry.group,
+                    // Solo las FAQs lo traen: la pantalla arma con él «Cuándo la usa el asistente».
+                    ...(entry.group === "faq" ? { question: String(entry.question || "") } : {}),
                     hasOverride: overridesByKey.has(String(entry.name)),
                 }));
                 // Acceso por clave dinámica (`monday_enabled`, `tuesday_start`...): el tipo
@@ -8838,8 +8598,26 @@ serve(async (req) => {
                     behavior: {
                         tone: getContextValue(data.fields, "communication_tone") || "",
                         emojiMode: data.style.emoji_mode,
+                        addressForm: normalizeAddressForm(data.style.address_form),
+                        // Las plantillas que el negocio editó a mano no cambian de trato al cambiarlo: aquí
+                        // van las que siguen escritas en el otro, para que la pantalla se lo avise.
+                        templatesInOtherAddressForm: templates
+                            .filter((entry: any) => entry.hasOverride)
+                            .filter((entry: any) => findOtherAddressFormMarks(
+                                entry.content, normalizeAddressForm(data.style.address_form)).length > 0)
+                            .map((entry: any) => String(entry.name)),
                     },
                     faqs: getContextValue(data.fields, "faqs") || "",
+                    // Todo lo que el negocio ve en «Revisa lo que encontramos», para editarlo desde Ajustes.
+                    businessContext: data.fields
+                        .filter((field: any) => !BUSINESS_CONTEXT_OWN_MODULE_KEYS.has(String(field.field_key))
+                            && (field.status !== "not_found" || field.required_for_base))
+                        .map((field: any) => ({
+                            key: String(field.field_key),
+                            category: String(field.category || ""),
+                            value: field.value ?? null,
+                            status: String(field.status || ""),
+                        })),
                     restrictions: {
                         general: getContextValue(data.fields, "general_restrictions") || "",
                     },
@@ -8904,7 +8682,7 @@ serve(async (req) => {
 
             if (action === "update_bot_settings_module") {
                 const moduleKey = String(body.module || "");
-                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "lead_messages", "contact_offer", "locations", "agenda", "restrictions"]);
+                const settingsModules = new Set(["internal_data", "behavior", "faqs", "templates", "filters", "qualifying", "qualifying_flow", "catalog", "lead_fields", "lead_messages", "contact_offer", "locations", "agenda", "restrictions", "business_context"]);
                 assert(settingsModules.has(moduleKey), "Módulo de ajustes no soportado.");
                 const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
                 const summary: Record<string, unknown> = {};
@@ -8940,13 +8718,16 @@ serve(async (req) => {
                         contradiction: false,
                         updated_by: user.id,
                     }).eq("id", toneField.id));
+                    const addressForm = normalizeAddressForm(payload.addressForm);
                     assertDb(await bre.from("style_preferences").upsert({
                         project_id: project.id,
                         emoji_mode: emojiMode,
+                        address_form: addressForm,
                         updated_by: user.id,
                     }, { onConflict: "project_id" }));
                     summary.tone = tone;
                     summary.emojiMode = emojiMode;
+                    summary.addressForm = addressForm;
                 }
 
                 if (moduleKey === "faqs") {
@@ -8983,6 +8764,37 @@ serve(async (req) => {
                     // El aviso de protección de datos ya no se edita aquí (2026-12-15): lo que el negocio ya tenía guardado se
                     // conserva y sigue alimentando PLANTILLA_LOPDP; un texto de aviso que mande una pantalla vieja se ignora.
                     summary.restrictionsLength = restrictions.length;
+                }
+
+                // «Datos del negocio» (2026-12-21): los campos que el scraper o el negocio dejaron en el contexto, editables desde
+                // Ajustes. Solo cambia el valor de filas que ya existen: no toca el avance del onboarding ni borra nada (a
+                // diferencia de `save_context_field`, que reabre el contexto base). Tono, FAQs y restricciones tienen su módulo.
+                if (moduleKey === "business_context") {
+                    const updates = Array.isArray(payload.fields) ? payload.fields : [];
+                    assert(updates.length > 0 && updates.length <= 60, "No hay datos del negocio para guardar.");
+                    const { data: currentFields, error: currentFieldsError } = await bre.from("context_fields")
+                        .select("id,field_key").eq("project_id", project.id);
+                    if (currentFieldsError) throw currentFieldsError;
+                    const idByKey = new Map<string, string>((currentFields || []).map((row: any) => [String(row.field_key), String(row.id)]));
+                    const updatedKeys: string[] = [];
+                    for (const update of updates) {
+                        const fieldKey = String(update?.fieldKey || "");
+                        const fieldId = idByKey.get(fieldKey);
+                        assert(fieldId && !BUSINESS_CONTEXT_OWN_MODULE_KEYS.has(fieldKey), "Ese dato no se puede editar aquí.");
+                        const value = update?.value;
+                        const isEmpty = value === undefined || value === null || (Array.isArray(value) ? value.length === 0 : String(typeof value === "object" ? JSON.stringify(value) : value).trim() === "");
+                        assert(!isEmpty, "Un dato del negocio no puede quedar vacío.");
+                        assertDb(await bre.from("context_fields").update({
+                            value,
+                            origin: "user",
+                            confidence: "high",
+                            status: "corrected",
+                            contradiction: false,
+                            updated_by: user.id,
+                        }).eq("id", fieldId));
+                        updatedKeys.push(fieldKey);
+                    }
+                    summary.updatedFields = updatedKeys;
                 }
 
                 if (moduleKey === "filters") {
@@ -9057,7 +8869,7 @@ serve(async (req) => {
 
                 if (moduleKey === "qualifying") {
                     const tree = normalizeQualifyingPayload(payload.qualifying);
-                    const treeErrors = validateQualifyingTree(tree);
+                    const treeErrors = validateQualifyingTreeForSave(tree, await loadQualifyingSaveContext(project.id));
                     assert(treeErrors.length === 0, treeErrors.join(" "));
                     await saveQualifyingTree(project.id, tree, user.id);
                     summary.qualifyingEnabled = tree.config.enabled;
@@ -9069,7 +8881,7 @@ serve(async (req) => {
                 // árbol NUEVO antes de escribir nada.
                 if (moduleKey === "qualifying_flow") {
                     const tree = normalizeQualifyingPayload(payload.qualifying);
-                    const treeErrors = validateQualifyingTree(tree);
+                    const treeErrors = validateQualifyingTreeForSave(tree, await loadQualifyingSaveContext(project.id));
                     assert(treeErrors.length === 0, treeErrors.join(" "));
                     const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
                     if (objectiveError) throw objectiveError;
@@ -9118,58 +8930,7 @@ serve(async (req) => {
                 }
 
                 if (moduleKey === "locations") {
-                    const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives").select("objective").eq("project_id", project.id).single();
-                    if (objectiveError) throw objectiveError;
-                    assert(objectiveRow.objective === "appointments", "Las sedes solo aplican para agendamiento de citas.");
-                    const locations = validateLocationsPayload(Array.isArray(payload.locations) ? payload.locations : []);
-                    const { data: contextFields, error: contextFieldsError } = await bre.from("context_fields").select("*").eq("project_id", project.id);
-                    if (contextFieldsError) throw contextFieldsError;
-                    assertDb(await bre.from("location_references").delete().eq("project_id", project.id));
-                    assertDb(await bre.from("locations").delete().eq("project_id", project.id));
-                    const { data: savedLocations, error: locationError } = await bre.from("locations").insert(locations.map((location: any, index: number) => ({
-                        project_id: project.id,
-                        display_order: index,
-                        name: location.name,
-                        address: location.address,
-                        hours: location.hours,
-                        google_maps_url: location.googleMapsUrl,
-                        location_status: location.status,
-                        updated_by: user.id,
-                    }))).select("*");
-                    if (locationError) throw locationError;
-                    // Único punto de Ajustes → Bot que consume IA: se le pasa la
-                    // clave de la app del negocio para que el gasto quede en su
-                    // propio Project de OpenAI (SL-PMO-010).
-                    const { data: settingsAppKey } = await admin.rpc("get_organization_secret", {
-                        p_organization_id: String(project.organization_id),
-                        p_secret_key: "openai_api_key_app",
-                    });
-                    const geoEnricherResult = await buildDetailedLocationReferencesWithAi({
-                        projectId: project.id,
-                        projectName: project.name,
-                        objective: objectiveRow.objective,
-                        contextFields: contextFields || [],
-                        locations: savedLocations || [],
-                        appOpenAiKey: String(settingsAppKey ?? "").trim(),
-                    });
-                    const referenceRows = geoEnricherResult.rows.map((reference) => ({
-                        project_id: project.id,
-                        location_id: reference.locationId,
-                        reference_type: reference.reference_type,
-                        value: reference.value,
-                        confidence: reference.confidence,
-                    }));
-                    if (referenceRows.length) assertDb(await bre.from("location_references").insert(referenceRows));
-                    logAiRun(await bre.from("ai_runs").insert({
-                        project_id: project.id,
-                        purpose: "geo_enricher_settings_update",
-                        model: geoEnricherResult.model,
-                        status: geoEnricherResult.status,
-                        output_payload: geoEnricherResult.outputPayload,
-                        error_message: geoEnricherResult.errorMessage,
-                        completed_at: new Date().toISOString(),
-                    }));
-                    summary.locationCount = locations.length;
+                    assert(false, "Las sedes ahora se configuran dentro de «Qué preguntar antes», marcando una respuesta como sede.", 410);
                 }
 
                 if (moduleKey === "agenda") {
@@ -9234,7 +8995,10 @@ serve(async (req) => {
                 assert(String(candidate.compiled_prompt || "").trim().length >= 100, "El borrador no tiene un prompt válido.");
                 assert(candidate.qualifying_tree_snapshot !== null,
                     "Este borrador no tiene una instantánea del árbol. Genera uno nuevo y revisa sus salidas antes de publicarlo.");
-                const treeErrors = validateQualifyingTree(candidate.qualifying_tree_snapshot as unknown as QualifyingTree);
+                // Publicar exige al menos una pregunta (2026-12-20). Un negocio ya publicado sin árbol sigue como estaba
+                // hasta que vuelva a publicar; el catálogo no se mira aquí: borrar un producto no rompe lo guardado.
+                const treeErrors = validateQualifyingTreeForSave(candidate.qualifying_tree_snapshot as unknown as QualifyingTree,
+                    { objective: (await loadQualifyingSaveContext(project.id)).objective });
                 assert(treeErrors.length === 0, treeErrors.join(" "), 400);
                 assert(Array.isArray(candidate.lead_fields_snapshot),
                     "Este borrador no tiene instantánea de datos del lead. Genera uno nuevo antes de publicarlo.");
@@ -9379,8 +9143,18 @@ serve(async (req) => {
                 assert(target.status === "archived", "Solo se puede restaurar una versión archivada.");
                 assert(target.qualifying_tree_snapshot !== null && Array.isArray(target.lead_fields_snapshot),
                     "Esta versión antigua no conserva instantáneas verificables; genera un borrador nuevo para publicarla.");
-                const rollbackTreeErrors = validateQualifyingTree(target.qualifying_tree_snapshot as unknown as QualifyingTree);
-                assert(rollbackTreeErrors.length === 0, rollbackTreeErrors.join(" "), 400);
+                // Volver atrás es una salida de emergencia: no se juzga la versión antigua con las reglas nuevas (sedes,
+                // producto, tope de respuestas). Lo único que se rechaza es perder las preguntas: si la versión publicada
+                // ahora las tiene, la que se restaura también debe tenerlas.
+                const hasQuestions = (snapshot: unknown): boolean => {
+                    const tree = snapshot as QualifyingTree | null;
+                    return Boolean(tree?.config?.enabled) && (tree?.questions?.length ?? 0) > 0;
+                };
+                const { data: currentlyPublished, error: currentlyPublishedError } = await bre.from("prompt_versions")
+                    .select("qualifying_tree_snapshot").eq("project_id", project.id).eq("status", "published").maybeSingle();
+                if (currentlyPublishedError) throw currentlyPublishedError;
+                assert(!hasQuestions(currentlyPublished?.qualifying_tree_snapshot) || hasQuestions(target.qualifying_tree_snapshot),
+                    QUALIFYING_REQUIRED_MESSAGE, 400);
                 if ((target.lead_fields_snapshot as Array<Record<string, unknown>>).some((field) =>
                     field.enabled === true && field.valueType === "file")) {
                     assert(Boolean(Deno.env.get("LEAD_FILE_SCANNER_URL") && Deno.env.get("LEAD_FILE_SCANNER_TOKEN")),

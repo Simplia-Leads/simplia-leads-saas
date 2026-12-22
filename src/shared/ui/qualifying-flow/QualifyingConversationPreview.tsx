@@ -1,17 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { buildConversationPreview } from "@/domain/bre/conversationPreview";
-import type { QualifyingRoutePreview } from "@/domain/bre/qualifyingRoutes";
-import type { ConversationOptionsDraft } from "@/features/onboarding-bre/model/conversationOptions";
-import type { BreLeadCaptureFieldV1, BreOperationalObjective } from "@/features/onboarding-bre/domain/types";
+import type { ConversationOptionsDraft } from "@/domain/bre/conversationOptions";
+import type { LeadCaptureField } from "@/domain/bre/leadCaptureFields";
+import { previewStepsForRoute } from "@/domain/bre/qualifyingEditor";
+import { enumerateQualifyingRoutes, type QualifyingRoutePreview } from "@/domain/bre/qualifyingRoutes";
+import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WhatsAppChatPreview, type ChatPreviewMessage } from "@/shared/ui/onboarding/examples/WhatsAppChatPreview";
 
-const resultMessage = (
-    result: QualifyingRoutePreview["result"],
-    objective?: BreOperationalObjective,
-): string => ({
+type Objective = "appointments" | "meetings";
+
+const resultMessage = (result: QualifyingRoutePreview["result"], objective?: Objective | null): string => ({
     qualify: objective === "appointments"
         ? "Perfecto. Podemos continuar con la agendación de tu cita. Ahora te pediré los datos necesarios para reservar."
         : objective === "meetings"
@@ -21,8 +22,12 @@ const resultMessage = (
     disqualify: "Gracias por responder. Por ahora esta solicitud no aplica.",
 })[result];
 
+/**
+ * La conversación como la vive el cliente: cada pregunta con sus respuestas (y la sede completa) tal como las manda
+ * el asistente, y lo que sigue según la ruta que se elija. La comparten el onboarding y Ajustes.
+ */
 export const QualifyingConversationPreview = ({
-    routes,
+    tree,
     businessName,
     fallbackQuestion,
     fallbackOptions,
@@ -30,19 +35,23 @@ export const QualifyingConversationPreview = ({
     leadFields,
     focusNodeKey,
     conversation,
+    className = "",
 }: {
-    routes: QualifyingRoutePreview[];
+    /** Sin árbol, o sin preguntas, se muestra la pregunta de ejemplo. */
+    tree?: QualifyingTree | null;
     businessName: string;
     fallbackQuestion: string;
     fallbackOptions: string[];
-    objective?: BreOperationalObjective;
+    objective?: Objective | null;
     /** Con datos, cada ruta que llega a la agenda muestra lo que se le pediría (generales + de esa ruta). */
-    leadFields?: BreLeadCaptureFieldV1[];
+    leadFields?: LeadCaptureField[];
     /** Pregunta que se está editando: se prefiere una ruta que pase por ella. */
     focusNodeKey?: string | null;
     /** Opciones de conversación guardadas («Cómo conversa el asistente»). */
     conversation?: ConversationOptionsDraft;
+    className?: string;
 }) => {
+    const routes = useMemo(() => (tree ? enumerateQualifyingRoutes(tree).routes : []), [tree]);
     const [selectedRouteId, setSelectedRouteId] = useState("ruta_1");
     const route = routes.find((item) => item.id === selectedRouteId) ?? routes[0];
 
@@ -57,12 +66,13 @@ export const QualifyingConversationPreview = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [focusNodeKey]);
 
+    const steps = route && tree ? previewStepsForRoute(tree, route.steps) : [];
     // Una ruta que pide datos (agenda, o «Pedir datos antes de pasar al equipo») se arma con los textos reales
     // del asistente y la misma regla de datos que el runtime (buildConversationPreview, 2026-11-19).
     const messages: ChatPreviewMessage[] = route && leadFields && (route.result === "qualify" || route.collectsData)
         ? buildConversationPreview({
             objective: objective ?? "appointments",
-            steps: route.steps,
+            steps,
             path: route.path,
             captures: route.captures,
             toTeam: route.collectsData === true,
@@ -74,7 +84,7 @@ export const QualifyingConversationPreview = ({
         : route
         ? [
             { from: "client", text: "Hola, quisiera conocer sus opciones." },
-            ...route.steps.flatMap((step) => [
+            ...steps.flatMap((step) => [
                 { from: "bot" as const, text: step.question || "La pregunta aparecerá aquí." },
                 { from: "client" as const, text: step.answer || "La respuesta del cliente aparecerá aquí." },
             ]),
@@ -84,12 +94,12 @@ export const QualifyingConversationPreview = ({
             { from: "client", text: "Hola, quisiera conocer sus opciones." },
             {
                 from: "bot",
-                text: `${fallbackQuestion}${fallbackOptions.length ? `\n${fallbackOptions.map((option, index) => `${index + 1}. ${option}`).join("\n")}` : ""}`,
+                text: `${fallbackQuestion}${fallbackOptions.length ? `\n\n${fallbackOptions.map((option) => `• ${option}`).join("\n")}` : ""}`,
             },
         ];
 
     return (
-        <Card className="border-primary/20 bg-primary/[0.025] shadow-card lg:sticky lg:top-24">
+        <Card className={`border-primary/20 bg-primary/[0.025] shadow-card ${className}`}>
             <CardHeader className="space-y-3 pb-3">
                 <Badge className="w-fit">Vista simulada</Badge>
                 <CardTitle className="text-base text-[#071D4F]">Así verá las preguntas tu cliente</CardTitle>

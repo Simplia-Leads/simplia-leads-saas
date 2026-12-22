@@ -13,7 +13,8 @@ export type LeadHistoryExitFilter =
     | "interesado"
     | "desinteresado"
     | "migration"
-    | "sent_to_history";
+    | "sent_to_history"
+    | "product_change";
 
 export const LEAD_HISTORY_EXIT_FILTERS: ReadonlyArray<{ value: LeadHistoryExitFilter; label: string }> = [
     { value: "all", label: "Todas las salidas" },
@@ -25,6 +26,7 @@ export const LEAD_HISTORY_EXIT_FILTERS: ReadonlyArray<{ value: LeadHistoryExitFi
     { value: "desinteresado", label: "Resuelto: desinteresado" },
     { value: "migration", label: "Migrado" },
     { value: "sent_to_history", label: "Enviado al historial" },
+    { value: "product_change", label: "Cambió de producto" },
 ];
 
 /** La etiqueta con la que salió, también en lo que solo trae el resultado (la pantalla vieja). */
@@ -44,6 +46,7 @@ export const matchesHistoryExitFilter = (
     // «Migrado» y «Enviado al historial» son un ORIGEN: conservan la etiqueta con la que salieron.
     if (filter === "migration") return entry.origin === "migration" || entry.outcome === "migration";
     if (filter === "sent_to_history") return entry.origin === "sent_to_history" || entry.outcome === "sent_to_history";
+    if (filter === "product_change") return entry.origin === "product_change" || entry.outcome === "product_change";
     return historyExitLabel(entry) === filter
         && entry.origin !== "migration" && entry.outcome !== "migration";
 };

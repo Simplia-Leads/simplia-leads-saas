@@ -17,13 +17,13 @@
 - **El paso vive en la URL con un id estable**: `?paso=business.website`, `?paso=funnel.qualifying` o `?paso=activate.google`. Los enlaces antiguos (`?paso=sources`, `?paso=agenda`, etc.) se aceptan y se canonicalizan. Recargar o usar Atrás/Adelante vuelve al mismo mini-paso.
 - **Borradores locales con debounce** (`ui/shared/useStepDraft.ts`): lo escrito sin guardar sobrevive a cambiar de paso, recargar o cerrar la pestaña; el paso queda marcado «Sin guardar». Si el valor guardado cambió mientras tanto, el borrador se descarta con aviso en vez de pisar datos más nuevos. El progreso v2 se versiona por proyecto y solo contiene el id del paso y una marca de tiempo; nunca credenciales.
 - **Marco común por paso** (`OnboardingStepShell` + `StepFrame`): pregunta, para qué sirve, el paso, y plegado «Ver un ejemplo» (datos ficticios), «¿Cómo sé que quedó bien?», «¿No tienes este dato?». Textos en `model/onboardingStepCopy.ts`.
-- **Submódulos** donde saturaba: Números de venta (modelo · ticket · LTV · CAC), Qué vendes (fichas · documentos), Reglas de tiempo de reuniones (días y horas · duración y zona), Datos que pedirá (estándar · propios).
+- **Submódulos** donde saturaba: Números de venta (modelo · ticket · LTV · CAC), Qué vendes (fichas · documentos), Reglas de tiempo de reuniones (días y horas · duración y zona), Datos que pedirá (estándar · propios; desde 2026-12-21 se eligen dentro de «Qué preguntar antes» y ese paso ya no existe).
 - **Calculadora conservada y mejorada**: cada métrica se escribe directo o con «Calcúlalo conmigo» (`domain/business/salesMetricCalculators.ts`; nunca divide para cero; el resultado solo se aplica con «Usar este valor»).
 - **Vistas simuladas en vivo**: chat de WhatsApp por opción de emojis, chat de cómo pedirá los datos, horas reales que ofrecerá el asistente (misma regla de «último inicio» del bot), fichas de catálogo de ejemplo, preguntas filtro numeradas.
 - **«¿Te ayudo?» sin LLM**: «Explícame este paso», «Muéstrame un ejemplo» y buscador local. Si hace falta soporte, abre `/ayuda`; no expone teléfonos, direcciones internas ni canales temporales.
 - **Fuentes separadas en mini-pasos**: primero la web obligatoria; luego solo las redes opcionales que el negocio selecciona. LinkedIn continúa deshabilitado como «Próximamente».
 - **Catálogo guiado**: tarjetas compactas y creación/edición en modal dentro del onboarding; la importación conserva el editor y los contratos existentes. El editor compartido de Asistente de Ventas no cambió.
-- **Preguntas filtro guiadas**: activación sí/no, siete explicaciones antes del editor, recomendación determinística basada en el catálogo real (o marcada «Ejemplo»), preview en vivo y mapa completo dentro de un diálogo amplio. El avance tiene una animación visible entre siete puntos, transición al cambiar de explicación y CTA móvil; `prefers-reduced-motion` conserva toda la información sin movimiento. En el editor, `Repetir guía` permite verla aun si el proyecto ya estaba configurado. Nada recomendado se persiste sin una acción explícita.
+- **Preguntas filtro guiadas** (obligatorias desde 2026-12-21: sin la decisión sí/no; sedes y producto se marcan dentro de las respuestas, ver `PREGUNTAS_Y_DATOS_POR_RUTA.md` §5): seis explicaciones antes del editor, recomendación determinística basada en el catálogo real (o marcada «Ejemplo»), preview en vivo y mapa completo dentro de un diálogo amplio. El avance tiene una animación visible entre siete puntos, transición al cambiar de explicación y CTA móvil; `prefers-reduced-motion` conserva toda la información sin movimiento. En el editor, `Repetir guía` permite verla aun si el proyecto ya estaba configurado. Nada recomendado se persiste sin una acción explícita.
 - **Activación por pantallas**: en demo, correo/agenda → Telegram opcional → sitio web opcional → correos de notificación → espera. En un alta pagada se añade la clave propia de OpenAI. Meta Ads y Meta CAPI se ocultan del onboarding y permanecen en Integraciones. Cada pantalla explica para qué sirve y permite avanzar o retroceder. La solicitud final conserva la operación idempotente existente.
 - **Conversión de demo a plan**: una clave temporal marcada `simplia_trial` activa una compuerta de OpenAI a pantalla completa cuando la suscripción pasa a `active` o `past_due`. La pantalla contiene la guía aprobada, el campo seguro y Ayuda; guardar una clave propia marca `customer` y devuelve al dashboard.
 - **Clip grabado por submódulo** en «Ver un ejemplo» (`model/onboardingMediaManifest.ts`, que `StepFrame` lee por clave `<etapa>/<submódulo>`, con variante por objetivo). Grabados con dos negocios ficticios reales: ver §8.
@@ -40,11 +40,9 @@
 | | `internal` | Tus números de venta | 4 submódulos + calculadora |
 | | `business.catalog` | Qué vendes | Tarjetas y modal propios del onboarding · importación con el editor existente |
 | Tu embudo de ventas | `funnel.objective` | Qué quieres lograr | Citas presenciales / Reuniones online (Google Meet **o** Microsoft Teams) |
-| | `locations` | Tus sedes (solo citas) | Una sede a la vez + «usar el horario del primer día en todos» |
 | | `agenda` | Reglas de tiempo | Etiquetas simples + horas reales que ofrecerá |
-| | `funnel.qualifying` | Qué preguntar antes (Opcional) | Activación sí/no · recomendación · una pregunta por pantalla · mapa en diálogo · «Cómo conversa el asistente» al final |
-| | `lead_fields` | Datos que pedirá | Estándar · propios + chat en vivo; avisos largos plegados (texto intacto) · «Cómo conversa el asistente» al final |
-| | `style` | Tono y emojis | Vista previa de WhatsApp por opción |
+| | `funnel.qualifying` | Qué preguntar antes (obligatorio) | Recomendación · una pregunta por pantalla · sedes y datos del lead dentro de cada respuesta · mapa en diálogo · «Cómo conversa el asistente» al final |
+| | `style` | Tono y emojis | Vista previa de WhatsApp por opción · trato de tú o de usted, con la misma vista previa en vivo |
 | | `funnel.summary` | Revisa y genera | Resumen legible derivado de datos existentes; no crea un objeto nuevo |
 | Tu embudo de ventas | `admin.review` | Revisión técnica | Solo `platform_admin`, también en view-as |
 | Conecta y activa | `activate.*` | Conecta tus cuentas | Seis pantallas; 3 obligatorias, Meta opcional y espera idempotente |
@@ -144,7 +142,7 @@ node --env-file=.env.guides scripts/onboarding-demo/publish-onboarding-clips.mjs
 
 - **25 clips**: 18 de la clínica y 7 de la firma contable; «Revisa lo que encontramos» quedó con la toma de la firma. **12,5 MB** en total (WebM + MP4 + póster), entre 5 y 26 s cada uno.
 - **Verificado en la app** (`localhost:8080`): «Ver un ejemplo» elige la variante correcta (citas para la clínica, reuniones para la firma, la común si no hay variante) y los tres tipos de archivo responden 200 con `immutable`.
-- **OpenAI**: 2 análisis de sitio, 12 validaciones de respuesta (mini), 1 enriquecedor geográfico (mini) y 2 «Crear mi asistente». `bre.ai_runs` solo guarda los tokens de los dos últimos tipos: 13.751 de entrada y 3.612 de salida en las creaciones, y 2.612 / 553 en el enriquecedor. El costo exacto está en el panel de OpenAI.
+- **OpenAI**: 2 análisis de sitio, 12 validaciones de respuesta (mini) y 2 «Crear mi asistente». `bre.ai_runs` solo guarda los tokens de «Crear mi asistente»: 13.751 de entrada y 3.612 de salida en las creaciones. El costo exacto está en el panel de OpenAI.
 
 ## 9. Correcciones tras probarlo en vivo (2026-10-19)
 
@@ -168,6 +166,14 @@ Ocho arreglos de interfaz. Ninguno toca backend, migraciones, n8n ni el prompt.
 - `goToRoute(..., { returnTo })` distingue tres casos a propósito: `undefined` deja el parámetro intacto (los saltos automáticos y los retornos de OAuth no deben perderlo), `null` lo borra y una ruta lo fija.
 
 **Verificado en navegador real** (Playwright + sesión minteada contra Clínica Buena Vida, solo lectura: ningún guardado): menú abierto en las 6 pantallas, `border-radius: 4px` en las casillas, `business.review` ya no rebota, la franja aparece con el nombre correcto del paso y el botón de Gaps se relabela a «Volver a «X»», un destino no visitable se ignora, el aviso sale arriba al centro a 16 px y la página baja sola hasta el error.
+
+## 9 bis. Un componente por paso, compartido con la app (2026-12-21)
+
+Regla del dueño: «todas las cosas de la app tienen la misma interfaz del onboarding». Cada paso es un componente de presentación en `src/shared/ui/` y las dos pantallas lo usan (prueba `appIgualOnboardingScreens`): Tus números de venta (`SalesNumbersEditor`), Qué vendes (`CatalogWorkspace`, con `OnboardingCatalogItems` y `CatalogConversationPreview`), Qué quieres lograr (`ObjectiveOptionCards`), Reglas de tiempo (`AgendaRulesEditor`), Tono y emojis (`ToneAndEmojiPicker`, con un espacio `extra` donde irá el trato de tú o usted), Restricciones (`RestrictionsEditor`) y la tarjeta de cada dato en «Revisa lo que encontramos» (`ContextFieldCard`). Las reglas puras viven en `src/domain/bre/` (`restrictions`, `agendaPreview`, `catalogConversationPreview`, `costDisplay`). Lo que cambia entre pantallas es quién guarda: el onboarding guarda cada paso; la app lo deja como borrador del asistente.
+
+- **Restricciones:** una regla por campo, «Agregar restricción», y debajo de cada una un chat de ejemplo sin modelo. En el onboarding vive en la pregunta de «Revisa lo que encontramos» sobre restricciones generales. El texto guardado sigue siendo una regla por línea.
+- **LTV y CAC son opcionales** (no bloquean el paso, no entran al prompt). El ticket promedio y el modelo de negocio siguen siendo obligatorios.
+- **Costo estimado** en centavos («0,24 centavos»).
 
 ## 10. Pendiente
 

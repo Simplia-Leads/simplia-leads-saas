@@ -43,6 +43,8 @@ export interface LeadCardRaw {
     turns: LeadCardRawTurn[];
     notice: { status: string; createdAt: string; sentAt: string | null } | null;
     appointments: Array<{ date: string; time: string; status: string; product: string | null; createdAt: string; updatedAt: string | null }>;
+    /** El producto con el que se repartió el lead, o el de su salida del árbol (`lead_card`, 2026-12-21). Nulo = ninguno. */
+    relatedProduct?: string | null;
 }
 
 export interface LeadCardField {
@@ -62,6 +64,8 @@ export interface LeadCardView {
     statusLabel: string;
     statusTone: "neutral" | "good" | "attention" | "closed";
     product: string | null;
+    /** «Producto relacionado: X»; nulo = «Sin producto relacionado». No es `product` (lo que nombró el cliente). */
+    relatedProduct: string | null;
     answers: Array<{ question: string; answer: string }>;
     pendingQuestion: string | null;
     fields: LeadCardField[];
@@ -182,6 +186,7 @@ export const buildLeadCard = (raw: LeadCardRaw): LeadCardView => {
     return {
         ...leadStatus(raw),
         product: raw.state.captures.producto_interes || raw.appointments[raw.appointments.length - 1]?.product || null,
+        relatedProduct: raw.relatedProduct?.trim() || null,
         answers: answersFrom(raw, questionOf),
         pendingQuestion: raw.status === "active" ? questionOf(raw.state.nodeKey)?.question ?? null : null,
         fields: fieldsFrom(raw),
@@ -283,7 +288,7 @@ export const describeLeadToAttend = (lead: LeadToAttend): string => {
  * Cómo salió un lead de «Leads por atender» (`public.lead_history_entries`, `lead_history` v2). `lost`,
  * `resolved` y `migration` llegaron con la fase 4 de `docs/operacion/BANDEJAS_Y_APROBACIONES.md`.
  */
-export type LeadHistoryOutcome = "appointment" | "sale" | "lost" | "resolved" | "migration" | "sent_to_history";
+export type LeadHistoryOutcome = "appointment" | "sale" | "lost" | "resolved" | "migration" | "sent_to_history" | "product_change";
 
 export const LEAD_HISTORY_OUTCOME_LABEL: Record<LeadHistoryOutcome, string> = {
     appointment: "Cita agendada",
@@ -292,6 +297,8 @@ export const LEAD_HISTORY_OUTCOME_LABEL: Record<LeadHistoryOutcome, string> = {
     resolved: "Resuelto",
     migration: "Migrado",
     sent_to_history: "Enviado al historial",
+    // El lead sigue abierto con otro asesor: esta fila es solo el rastro del que lo tenía (2026-12-21).
+    product_change: "Cambió de producto",
 };
 
 export interface LeadHistoryEntry {
@@ -308,7 +315,7 @@ export interface LeadHistoryEntry {
     entryId?: string | null;
     /** La etiqueta con la que salió (`cita_agendada_humano`, `venta_exitosa`, `venta_perdida`, o la del embudo). */
     exitLabel?: string | null;
-    /** De dónde vino la salida (`resolved`, `sale`, `lost`, `migration`, `sent_to_history`). */
+    /** De dónde vino la salida (`resolved`, `sale`, `lost`, `migration`, `sent_to_history`, `product_change`). */
     origin?: string | null;
     amount?: number | null;
     /** `YYYY-MM-DD` y `HH:MM`: la fecha y hora de la cita o del cierre que el asesor registró. */
@@ -317,7 +324,7 @@ export interface LeadHistoryEntry {
 }
 
 const LEAD_HISTORY_OUTCOMES: readonly LeadHistoryOutcome[] = [
-    "appointment", "sale", "lost", "resolved", "migration", "sent_to_history",
+    "appointment", "sale", "lost", "resolved", "migration", "sent_to_history", "product_change",
 ];
 
 export const parseLeadHistoryOutcome = (value: unknown): LeadHistoryOutcome =>

@@ -84,19 +84,41 @@ const reflectAdvisorInChatwoot = async (
 };
 
 /**
- * El producto de un lead que pasa a una persona, de la fuente más fiable a la menos.
+ * ¿El árbol publicado relaciona alguna salida que pasa al equipo con un producto del catálogo («¿Relacionar este flujo
+ * con un producto?», 2026-12-21)? Se mira en la instantánea de la solicitud, la que el negocio publicó: un negocio que
+ * no volvió a publicar no trae ninguna y conserva el reparto de antes (`resolveHandoffProduct`).
+ */
+export const treeRelatesProducts = (tree: unknown): boolean => {
+    const questions = (tree as { questions?: unknown } | null)?.questions;
+    if (!Array.isArray(questions)) return false;
+    const named = (value: unknown) => cleanText(value) !== "";
+    return questions.some((question: UnknownRecord | null) => {
+        if (!question) return false;
+        if (named(question.completionRelatedProductName) || named(question.fallbackRelatedProductName)) return true;
+        const options = Array.isArray(question.options) ? question.options as Array<UnknownRecord | null> : [];
+        return options.some((option) => named(option?.relatedProductName));
+    });
+};
+
+/**
+ * El producto de un lead que pasa a una persona.
  *
- * Hasta el 2026-11-30 la derivación solo miraba las capturas del motor, y esas solo las escriben las
- * preguntas filtro: un negocio SIN preguntas filtro nunca tenía producto, así que el lead caía en
- * «Sin asignar» y al asesor no le llegaba nada. Comprobado: de 18 derivaciones con árbol, 4 traían
- * producto; Test 3 (sin árbol) derivó dos veces con `captures: {}`.
+ * **Con producto relacionado en el árbol** (`treeRelatesProducts`): sale de la SALIDA que lo pasó al equipo
+ * (`state.exit.relatedProductName`, bloque 3 del motor), y de ninguna otra parte. Casilla apagada en esa salida, o un
+ * asesor pedido fuera de las preguntas (no escribe `state.exit`), es **sin producto**: el producto ya no se adivina.
+ *
+ * **Sin producto relacionado en el árbol** (un negocio que no volvió a publicar): la cadena de siempre, de la fuente
+ * más fiable a la menos. Hasta el 2026-11-30 la derivación solo miraba las capturas del motor, y esas solo las
+ * escriben las preguntas filtro: un negocio SIN preguntas filtro nunca tenía producto, así que el lead caía en
+ * «Sin asignar». Comprobado: de 18 derivaciones con árbol, 4 traían producto; Test 3 (sin árbol) derivó dos veces
+ * con `captures: {}`.
  *
  *   1. Capturas del motor: lo que el cliente eligió en una pregunta filtro.
- *   2. El atributo `producto` de la conversación sincronizada (`cw.conversations_current_v2`). Lo
- *      escribe `EXTRAER_DATOS_TEMPRANO` de n8n emparejando el mensaje contra el catálogo, con árbol
- *      o sin él. Primero el del contacto, que es donde n8n lo guarda.
- *   3. El que n8n detectó en ESTE mismo turno (`productHint`): la sincronización puede ir un mensaje
- *      atrás de lo que el cliente acaba de escribir.
+ *   2. El atributo `producto` de la conversación sincronizada (`cw.conversations_current_v2`). Lo escribe
+ *      `EXTRAER_DATOS_TEMPRANO` de n8n emparejando el mensaje contra el catálogo, con árbol o sin él. Primero el del
+ *      contacto, que es donde n8n lo guarda.
+ *   3. El que n8n detectó en ESTE mismo turno (`productHint`): la sincronización puede ir un mensaje atrás de lo
+ *      que el cliente acaba de escribir.
  *
  * Devuelve el texto crudo; `assignLeadOnHandoff` lo canoniza contra la lista de productos asignables.
  */
@@ -105,7 +127,15 @@ export const resolveHandoffProduct = (sources: {
     contactAttributes?: UnknownRecord | null;
     conversationAttributes?: UnknownRecord | null;
     hint?: unknown;
+    /** `state.exit` de la solicitud: cómo terminaron las preguntas filtro. */
+    exit?: UnknownRecord | null;
+    /** `treeRelatesProducts(request.tree_snapshot)`. Sin él (avisos al equipo, sin solicitud) rige la cadena de siempre. */
+    treeRelatesProducts?: boolean;
 }): string | null => {
+    if (sources.treeRelatesProducts) {
+        const related = cleanText(sources.exit?.relatedProductName);
+        return related ? related.slice(0, 200) : null;
+    }
     const captures = sources.captures ?? {};
     const candidates = [
         captures.producto_interes,
@@ -120,6 +150,47 @@ export const resolveHandoffProduct = (sources: {
         if (value) return value.slice(0, 200);
     }
     return null;
+};
+
+/**
+ * Qué escribir en el atributo de contacto `producto_relacionado` de Chatwoot: el producto con el que se repartió el
+ * lead, o vacío si no tiene. Nulo = ya está igual, no hace falta escribir. Vacío en vez de borrar la clave: Chatwoot
+ * reemplaza `custom_attributes` entero, y una clave ausente en el reemplazo es una clave borrada sin aviso.
+ */
+export const relatedProductAttributePatch = (
+    currentAttributes: UnknownRecord | null | undefined,
+    productValue: string | null | undefined,
+): UnknownRecord | null => {
+    const wanted = cleanText(productValue).slice(0, 200);
+    const current = cleanText(currentAttributes?.producto_relacionado);
+    return wanted === current ? null : { producto_relacionado: wanted };
+};
+
+/**
+ * Refleja `producto_relacionado` en el contacto de Chatwoot, con lo que ya trae `currentAttributes` (la lectura viva
+ * de la conversación): Chatwoot reemplaza el objeto entero, así que se mezcla con lo que había. Mejor esfuerzo: nunca
+ * lanza, porque la fuente de verdad es `lead_assignments` y esto es solo lo que ve el equipo en Chatwoot.
+ */
+export const reflectRelatedProductInChatwoot = async (
+    access: { baseUrl: string; accountId: number; apiToken: string },
+    contactId: number,
+    currentAttributes: UnknownRecord,
+    productValue: string | null,
+): Promise<{ written: boolean; warning?: string }> => {
+    const patch = relatedProductAttributePatch(currentAttributes, productValue);
+    if (!patch) return { written: false };
+    try {
+        const response = await fetch(`${access.baseUrl}/api/v1/accounts/${access.accountId}/contacts/${contactId}`, {
+            method: "PUT",
+            headers: { api_access_token: access.apiToken, "Content-Type": "application/json" },
+            body: JSON.stringify({ custom_attributes: { ...currentAttributes, ...patch } }),
+            signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) return { written: false, warning: `Chatwoot rechazó producto_relacionado (HTTP ${response.status})` };
+        return { written: true };
+    } catch (error) {
+        return { written: false, warning: error instanceof Error ? error.message : String(error) };
+    }
 };
 
 export interface SyncLeadAssignmentInput {

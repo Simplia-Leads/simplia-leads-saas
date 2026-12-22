@@ -1,18 +1,24 @@
 /**
  * A qué asesor le toca un lead que necesita una persona.
  *
- * La decisión la toma Postgres (`public.assign_lead_to_advisor`, migración 20261130110000). Esto es
+ * La decisión la toma Postgres (`public.assign_lead_to_advisor`, v4 en la migración 20261221150000). Esto es
  * su espejo puro, por dos motivos: que la regla quede fijada en tests que se leen como la decisión del
  * dueño, y que la pantalla de Equipo pueda explicar el peso con un ejemplo que no mienta.
+ * `tests/features/productRoutingSql.test.mjs` corre la función real y esta, caso por caso.
  *
- * La escalera (decisión del dueño, 2026-11-30):
+ * La escalera (decisión del dueño, 2026-11-30; producto sin producto y cambio de producto, 2026-12-20):
  *   1. Candidatos: asesores activos (rol operador o con productos) que no estén AUSENTES.
- *   2. Grupo: si alguien cubre el producto, solo ellos (productos EXCLUSIVOS). Si no —lead sin
- *      producto o con uno que nadie cubre— los generalistas (sin productos). Si no hay generalistas,
- *      todos, para que ningún lead se quede sin dueño.
+ *   2. Grupo, con productos EXCLUSIVOS:
+ *        - Con producto: quienes lo cubren. Si nadie lo cubre (o los que lo cubren están ausentes), los asesores
+ *          SIN productos; si no hay, todos.
+ *        - Sin producto (casilla apagada, o pidió un asesor fuera de las preguntas): los asesores SIN productos;
+ *          si todos tienen uno, todos los disponibles.
  *   3. Dentro del grupo se prefiere a quien está en turno. Si nadie lo está, el grupo entero: el
  *      producto gana al turno, y la hora nunca deja a un lead sin dueño.
  *   4. Gana la menor carga relativa al peso, `(abiertos + 1) / peso`.
+ *
+ * Un lead ABIERTO con asesor se respeta, salvo que vuelva a pasar con OTRO producto (`planOpenLeadProduct`): el
+ * producto se reemplaza y el lead se vuelve a repartir con él.
  */
 import { isOnWeeklyShift, type WeeklySchedule } from './weeklyShift';
 
@@ -100,6 +106,55 @@ export const selectAdvisor = (
     const chosen = contenders.reduce((best, entry) => (load(entry) < load(best) ? entry : best));
 
     return { userId: chosen.candidate.userId, pool: pool.kind, offShift: !chosen.onShift };
+};
+
+const sameProduct = (left: string | null | undefined, right: string | null | undefined): boolean =>
+    (left?.trim().toLowerCase() ?? '') === (right?.trim().toLowerCase() ?? '');
+
+/** Lo que `lead_assignments` sabe de un lead abierto que ya tiene asesor. */
+export interface OpenAssignment {
+    userId: string;
+    product: string | null;
+}
+
+export type ProductChangeDecision =
+    /** La llamada no trae producto, o trae el mismo: nadie le quita el lead a quien ya lo trabaja. */
+    | { kind: 'keep' }
+    /** Otro producto, pero el reparto elige al mismo asesor (o a nadie): se queda con él y solo cambia el producto. */
+    | { kind: 'replace_product'; userId: string; product: string; pool: RoutingPool | null; offShift: boolean | null }
+    /** Otro producto y el reparto elige a otro asesor: el lead pasa a él y el anterior lo ve como «Cambió de producto». */
+    | { kind: 'move'; fromUserId: string; toUserId: string; product: string; pool: RoutingPool; offShift: boolean };
+
+/**
+ * Espejo de la rama «lead abierto con asesor» de `assign_lead_to_advisor`. `candidates` trae la carga REAL de cada
+ * asesor, con este lead dentro: aquí se descuenta al asesor que lo tiene, como hace la base (la carga cuenta sin
+ * el lead que se reevalúa).
+ */
+export const planOpenLeadProduct = (
+    current: OpenAssignment,
+    incomingProduct: string | null,
+    candidates: RoutingCandidate[],
+    timezone: string,
+    now: Date = new Date(),
+): ProductChangeDecision => {
+    const incoming = incomingProduct?.trim() || null;
+    if (!incoming || sameProduct(incoming, current.product)) return { kind: 'keep' };
+
+    const withoutThisLead = candidates.map((candidate) => (
+        candidate.userId === current.userId ? { ...candidate, openLeads: Math.max(0, candidate.openLeads - 1) } : candidate
+    ));
+    const decision = selectAdvisor(withoutThisLead, incoming, timezone, now);
+    if (!decision.userId || decision.userId === current.userId) {
+        return { kind: 'replace_product', userId: current.userId, product: incoming, pool: decision.pool, offShift: decision.offShift };
+    }
+    return {
+        kind: 'move',
+        fromUserId: current.userId,
+        toUserId: decision.userId,
+        product: incoming,
+        pool: decision.pool as RoutingPool,
+        offShift: Boolean(decision.offShift),
+    };
 };
 
 /**

@@ -3,13 +3,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { type BreWeeklyHourV1 } from "@/features/onboarding-bre/domain/types";
-import { WEEKDAY_LABELS } from "@/features/onboarding-bre/model/onboardingBreModel";
+import { WEEKDAY_LABELS_ES, type WeeklyHour } from "@/domain/bre/qualifyingLocations";
 import { cn } from "@/lib/utils";
 
 type DayPreset = "weekdays" | "all" | "weekend";
 
-const enabledForPreset = (preset: DayPreset, day: BreWeeklyHourV1["day"]) => {
+const enabledForPreset = (preset: DayPreset, day: WeeklyHour["day"]) => {
     if (preset === "all") return true;
     const weekend = day === "saturday" || day === "sunday";
     return preset === "weekend" ? weekend : !weekend;
@@ -21,13 +20,13 @@ export const WeeklyScheduleEditor = ({
     title = "Selecciona tus días y horarios",
     description = "Activa los días de atención y define desde qué hora hasta qué hora estás disponible.",
 }: {
-    value: BreWeeklyHourV1[];
-    onChange: (value: BreWeeklyHourV1[]) => void;
+    value: WeeklyHour[];
+    onChange: (value: WeeklyHour[]) => void;
     idPrefix: string;
     title?: string;
     description?: string;
 }) => {
-    const updateDay = (index: number, patch: Partial<BreWeeklyHourV1>) => {
+    const updateDay = (index: number, patch: Partial<WeeklyHour>) => {
         onChange(value.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
     };
     const applyPreset = (preset: DayPreset) => {
@@ -66,9 +65,9 @@ export const WeeklyScheduleEditor = ({
                 <Button type="button" variant="outline" size="sm" className="min-h-10" onClick={() => applyPreset("weekend")}>Fin de semana</Button>
             </div>
 
-            <div className="grid gap-2 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
                 {value.map((item, index) => {
-                    const label = WEEKDAY_LABELS[item.day];
+                    const label = WEEKDAY_LABELS_ES[item.day];
                     const checkboxId = `${idPrefix}-${item.day}-enabled`;
                     return (
                         <div
@@ -89,7 +88,7 @@ export const WeeklyScheduleEditor = ({
                                 </span>
                             </div>
                             {item.enabled && (
-                                <div className="mt-3 grid grid-cols-2 gap-3 animate-fade-in">
+                                <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 animate-fade-in">
                                     <div className="space-y-1.5">
                                         <Label htmlFor={`${idPrefix}-${item.day}-start`} className="text-xs text-muted-foreground">Desde</Label>
                                         <Input id={`${idPrefix}-${item.day}-start`} type="time" value={item.startTime} onChange={(event) => updateDay(index, { startTime: event.target.value })} />
@@ -106,7 +105,7 @@ export const WeeklyScheduleEditor = ({
             </div>
 
             {enabledCount > 1 && (
-                <Button type="button" variant="ghost" size="sm" className="min-h-10 text-primary" onClick={copyFirstOpenDay}>
+                <Button type="button" variant="ghost" size="sm" className="h-auto min-h-10 max-w-full whitespace-normal py-2 text-left text-primary" onClick={copyFirstOpenDay}>
                     <Copy className="mr-2 h-4 w-4" aria-hidden />Usar el primer horario en todos los días activos
                 </Button>
             )}
