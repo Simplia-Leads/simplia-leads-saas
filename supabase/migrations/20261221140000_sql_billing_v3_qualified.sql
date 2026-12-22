@@ -55,7 +55,10 @@ as $$
 $$;
 
 revoke all on function public.qualified_sql_terms_accepted_at(uuid) from public, anon, authenticated;
-grant execute on function public.qualified_sql_terms_accepted_at(uuid) to authenticated, service_role;
+-- Solo service_role: la lee la medición y, por PostgREST, nada. Es `security definer` y NO comprueba membresía,
+-- así que un `grant` a `authenticated` dejaría a cualquier sesión preguntar cuándo aceptó OTRO negocio. El guard de
+-- membresía no cabe aquí: la medición la llama por fila sobre todas las citas y en `sql` se mantiene inlinable.
+grant execute on function public.qualified_sql_terms_accepted_at(uuid) to service_role;
 
 comment on function public.qualified_sql_terms_accepted_at(uuid) is
     'Frontera de cobro del SQL v3: la PRIMERA aceptación de SL-LEGAL-002 de ese negocio. Null = todavía cobra la regla v2.';

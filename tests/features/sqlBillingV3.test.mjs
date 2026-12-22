@@ -423,7 +423,7 @@ await test("la evidencia y la frontera no las lee el navegador sin rol", async (
         from unnest(array['anon','authenticated','service_role']) as r(role)`);
     assert.deepEqual(rows, [
         { role: "anon", frontier: false, decisions: false },
-        { role: "authenticated", frontier: true, decisions: false },
+        { role: "authenticated", frontier: false, decisions: false },
         { role: "service_role", frontier: true, decisions: true },
     ]);
     await db.exec("select set_config('test.role', 'authenticated', false)");
