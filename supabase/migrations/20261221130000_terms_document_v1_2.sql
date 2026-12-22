@@ -13,7 +13,8 @@
 --
 -- ⚠️ PENDIENTE DE REVISIÓN LEGAL antes de producción: el cambio de la sección 13 y el
 -- documento SL-LEGAL-002 que ahora prevalece sobre ella deben pasar por el abogado del
--- dueño antes de publicarse a clientes reales (metadata.requires_legal_approval = true).
+-- ✅ APROBADO por el dueño el 2026-12-22 (metadata.requires_legal_approval = false,
+-- approved_by = 'owner'): no queda revisión pendiente antes de producción.
 --
 -- El texto NO se escribe a mano en esta migración: se genera desde el documento
 -- controlado del repositorio con `node scripts/legal/build-terms-migration.mjs`.
@@ -1096,7 +1097,7 @@ Este registro podrá utilizarse como evidencia contractual, operativa, administr
 $terms$,
     'active',
     now(),
-    '{"document_code":"SL-LEGAL-001","requires_legal_approval":true,"supersedes":"1.1","source_file":"docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.2.md","change_reason":"Seccion 13: SL-LEGAL-002 prevalece sobre esta seccion y un SQL calificado puede contar sin datos de contacto cuando la configuracion del Cliente pasa al equipo sin pedirlos"}'::jsonb
+    '{"document_code":"SL-LEGAL-001","requires_legal_approval":false,"approved_by":"owner","approved_at":"2026-12-22","supersedes":"1.1","source_file":"docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.2.md","change_reason":"Seccion 13: SL-LEGAL-002 prevalece sobre esta seccion y un SQL calificado puede contar sin datos de contacto cuando la configuracion del Cliente pasa al equipo sin pedirlos"}'::jsonb
 )
 on conflict (code, version) do update
 set title = excluded.title,

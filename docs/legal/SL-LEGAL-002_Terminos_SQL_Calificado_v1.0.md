@@ -84,13 +84,20 @@ Cuando un cliente califica por segunda vez o más, la evidencia lo indica («2.�
 
 En Ajustes, dentro de Facturación, la sección «SQLs calificados» muestra una fila por cada SQL con el nombre del lead, el día y la hora en que calificó, cuál de las reglas de la sección 2 cumplió y un acceso a la conversación con los mensajes exactos que lo calificaron resaltados. Las filas de esa sección suman exactamente los SQLs que se cobran en el período.
 
-## 9. Si no estás de acuerdo
+## 9. Si no estás de acuerdo: objetar un SQL
 
-Tienes cinco días hábiles desde que el SQL aparece en Facturación para objetarlo por los canales de soporte, indicando el motivo. Simplia revisa la conversación y, si el SQL no corresponde según este documento, lo descuenta.
+Cada SQL que se te cobra aparece en Ajustes → Facturación → «SQLs calificados», con la conversación que lo originó. Si crees que alguno no debió cobrarse, ábrelo y usa **«Objetar este SQL»**, explicando por qué.
 
-También puedes objetar un SQL que sea spam, una broma, un contacto inexistente o datos manifiestamente falsos.
+Puedes objetar, entre otros motivos, un SQL que sea spam o una broma, un contacto inexistente, datos manifiestamente falsos, o una cita que agendó una persona de tu equipo y no el asistente.
 
 Que un lead no haya dejado datos no es motivo de objeción cuando tu propia configuración pasa al equipo humano sin pedirlos.
+
+**Cómo se resuelve.** La objeción entra como un caso de soporte, con los mismos tiempos de respuesta que el resto de tus casos. Simplia revisa la conversación y responde una sola vez, en esa misma pantalla:
+
+- **Si se acepta**, ese SQL sale de «SQLs calificados» de inmediato y deja de contar para tu facturación del período. Si el período ya se cerró, el ajuste se aplica en el siguiente.
+- **Si no se acepta**, leerás ahí mismo por qué ese SQL sí cumple este documento.
+
+Es una ida y una vuelta: cada SQL se objeta una sola vez y la respuesta de Simplia cierra el caso. Si no estás de acuerdo con la respuesta, puedes escribir por los canales de soporte.
 
 ## 10. Desde cuándo se aplica
 

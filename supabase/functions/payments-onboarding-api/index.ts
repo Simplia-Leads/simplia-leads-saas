@@ -15,6 +15,7 @@ import { buildInvoiceViewModel } from "../_shared/invoice-model.ts";
 import { renderInvoicePdf } from "../_shared/pdf/invoicePdf.ts";
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
+import { ticketDueDates } from "../_shared/support-sla.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
@@ -142,6 +143,7 @@ const MEMBER_ACTIONS = new Set([
     "prepare_member_payphone_cajita",
     "confirm_member_payphone_cajita",
     "list_my_invoices",
+    "submit_sql_objection",
     "get_my_invoice",
     "get_my_invoice_pdf",
 ]);
@@ -2906,6 +2908,72 @@ const openRecurringIntentFor = async (supabase: SupabaseClient, billingPeriodId:
 };
 
 // Lista los períodos del negocio + su intent abierto + datos de transferencia (para /ajustes/facturacion).
+/**
+ * El negocio objeta un SQL cobrado (SL-LEGAL-002 §9, decisión del dueño 2026-12-22).
+ *
+ * Ida y vuelta: el negocio objeta una vez, Simplia responde una vez y ahí muere. Son dos escrituras que no se pueden
+ * fundir: la objeción la guarda `submit_qualified_sql_objection` con el **cliente del usuario**, porque la función
+ * comprueba el rol con `has_organization_role` y firma con `auth.uid()`, que un cliente `service_role` no resuelve; el
+ * ticket lo crea `service_role`, porque `support_tickets` no es del negocio. Si el ticket falla, la objeción queda
+ * guardada igual y sale en la bandeja de `pending_qualified_sql_objections`: nunca se pierde.
+ */
+const submitSqlObjection = async (
+    supabase: SupabaseClient,
+    req: Request,
+    member: { organizationId: string; userId: string; email: string },
+    body: UnknownRecord,
+) => {
+    const qualifiedLeadId = asNumber(body.qualifiedLeadId);
+    const reason = cleanText(body.reason);
+    if (!Number.isFinite(qualifiedLeadId) || qualifiedLeadId <= 0) throw new Error("Falta el SQL que quieres objetar.");
+    if (reason.length < 10) throw new Error("Cuéntanos por qué no debió cobrarse ese SQL (al menos 10 caracteres).");
+    if (reason.length > 2000) throw new Error("El motivo es demasiado largo: resúmelo en 2000 caracteres.");
+
+    const { data: objection, error } = await authenticatedClient(req).rpc("submit_qualified_sql_objection", {
+        p_organization_id: member.organizationId,
+        p_qualified_lead_id: qualifiedLeadId,
+        p_reason: reason,
+    });
+    if (error) throw new Error(error.message);
+    const row = (Array.isArray(objection) ? objection[0] : objection) as UnknownRecord | null;
+    if (!row) throw new Error("No se pudo registrar la objeción.");
+
+    const now = new Date();
+    const dueDates = ticketDueDates(now, "high");
+    const { data: organization } = await supabase
+        .from("organizations").select("name").eq("id", member.organizationId).maybeSingle();
+    const conversationId = asNumber(row.chatwoot_conversation_id);
+    const { data: ticket, error: ticketError } = await supabase.from("support_tickets").insert({
+        organization_id: member.organizationId,
+        requester_user_id: member.userId,
+        contact_name: cleanText((organization as UnknownRecord | null)?.name) || "Negocio sin nombre",
+        contact_email: cleanText(member.email).slice(0, 240) || null,
+        source_channel: "dashboard",
+        module: "Facturación",
+        category: "billing",
+        priority: "high",
+        status: "new",
+        title: `Objeción de SQL calificado #${qualifiedLeadId}`,
+        description: `El negocio objeta el SQL calificado #${qualifiedLeadId} (conversación ${conversationId}, `
+            + `${cleanText(row.qualified_at)}).\n\nMotivo del negocio:\n${reason}\n\n`
+            + "Respóndela en /admin → Soporte → Objeciones de SQL: aceptarla quita el SQL del cobro.",
+        first_response_due_at: dueDates.firstResponseDueAt,
+        resolution_due_at: dueDates.resolutionDueAt,
+        created_by: member.userId,
+        updated_by: member.userId,
+    }).select("id, ticket_number").maybeSingle();
+    if (!ticketError && ticket) {
+        await supabase.from("qualified_sql_objections")
+            .update({ support_ticket_id: cleanText((ticket as UnknownRecord).id) })
+            .eq("id", cleanText(row.id));
+    }
+    return {
+        objectionId: cleanText(row.id),
+        status: cleanText(row.status),
+        ticketNumber: cleanText((ticket as UnknownRecord | null)?.ticket_number) || null,
+    };
+};
+
 const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organizationId: string }) => {
     const { data: periods, error } = await supabase
         .from("organization_billing_periods").select("*")
@@ -4996,6 +5064,12 @@ serve(async (req) => {
                 return await auditedAction(memberAuditCtx(), async () => ({
                     resourceType: "payphone_payment",
                     response: jsonResponse(await confirmMemberPayphoneCajita(supabase, req, member, body)),
+                }));
+            }
+            if (action === "submit_sql_objection") {
+                return await auditedAction(memberAuditCtx(), async () => ({
+                    resourceType: "qualified_sql_objection",
+                    response: jsonResponse(await submitSqlObjection(supabase, req, member, body)),
                 }));
             }
             if (action === "list_my_invoices") return jsonResponse(await listMyInvoices(supabase, member));
