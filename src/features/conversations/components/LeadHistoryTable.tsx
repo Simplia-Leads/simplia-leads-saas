@@ -27,6 +27,7 @@ const OUTCOME_CLASS: Record<LeadHistoryOutcome, string> = {
     resolved: "border-sky-300 bg-sky-50 text-sky-700",
     migration: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
     sent_to_history: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
+    product_change: "border-amber-300 bg-amber-50 text-amber-700",
 };
 
 const formatOutcomeDate = (value: string): string => {
@@ -101,6 +102,7 @@ export const LeadHistoryTable = ({
                     Aquí quedan los leads que una persona cerró: <span className="font-medium text-[#071D4F]">Resuelto</span> (cita, interesado,
                     solicita información o desinteresado), <span className="font-medium text-[#071D4F]">venta exitosa</span> y{" "}
                     <span className="font-medium text-[#071D4F]">venta perdida</span>. Si el cliente vuelve a necesitar a alguien, aparece otra vez en «Leads por atender».
+                    {" "}<span className="font-medium text-[#071D4F]">Cambió de producto</span>: el lead sigue abierto, pero ahora lo atiende el asesor de ese producto.
                 </p>
             </div>
 
@@ -176,7 +178,7 @@ export const LeadHistoryTable = ({
                                     </td>
                                 </tr>
                             ) : windowed.visibleItems.map((entry) => (
-                                <tr key={entry.conversationId} className="transition-colors hover:bg-muted/20">
+                                <tr key={`${entry.conversationId}:${entry.entryId ?? entry.outcomeAt}`} className="transition-colors hover:bg-muted/20">
                                     <td className="px-6 py-4">
                                         <div className="font-semibold text-foreground">{resolveName(entry)}</div>
                                         <div className="font-mono text-[10px] text-muted-foreground">ID {entry.conversationId}</div>

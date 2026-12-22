@@ -77,16 +77,16 @@ FIELD_SPECS: dict[str, FieldSpec] = {
     "repeated_topics": FieldSpec("faqs"),
     "frequently_explained_conditions": FieldSpec("faqs"),
     "public_answers": FieldSpec("faqs"),
-    # Possible locations, never final branches
+    # Possible locations, never final branches. They only feed the suggestions offered when a business marks an
+    # answer as a branch, and the legal-country detection (visible_cities, possible_locations). Geographic zones or
+    # per-branch references (visible_sectors, location_references) are not extracted any more.
     "possible_locations": FieldSpec("locations"),
     "possible_agencies": FieldSpec("locations"),
     "possible_branches": FieldSpec("locations"),
     "visible_addresses": FieldSpec("locations"),
     "visible_cities": FieldSpec("locations"),
-    "visible_sectors": FieldSpec("locations"),
     "location_hours": FieldSpec("locations"),
     "google_maps_links": FieldSpec("locations"),
-    "location_references": FieldSpec("locations"),
     # Visible hours, never appointment availability
     "visible_hours": FieldSpec("hours"),
     "service_days": FieldSpec("hours"),

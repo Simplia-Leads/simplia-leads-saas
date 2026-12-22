@@ -163,14 +163,6 @@ export interface OperationalObjectiveConfigV1 {
     updatedAt?: string | null;
 }
 
-export interface BreLocationReferenceV1 {
-    id?: string;
-    locationId?: string;
-    referenceType: "alias" | "city" | "sector" | "phrase";
-    value: string;
-    confidence: ContextConfidence;
-}
-
 export interface BreLocationV1 {
     id?: string;
     name: string;
@@ -181,7 +173,6 @@ export interface BreLocationV1 {
     googleMapsUrl?: string | null;
     appointmentTimezone?: string | null;
     status: "confirmed" | "suggested";
-    references: BreLocationReferenceV1[];
 }
 
 // Misma forma que `bre.agenda_configs.weekly_hours`; la comparten el horario
@@ -397,12 +388,6 @@ export interface SaveOperationalObjectiveV1 {
     objective: BreOperationalObjective;
     calendarEmail?: string | null;
     locationTerm?: string | null;
-}
-
-export interface SaveBreLocationsV1 {
-    projectId: string;
-    locationTerm: string;
-    locations: Array<Omit<BreLocationV1, "references"> & { references?: BreLocationReferenceV1[] }>;
 }
 
 export interface SaveBreAgendaConfigV1 {

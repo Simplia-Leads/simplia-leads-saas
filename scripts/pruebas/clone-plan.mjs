@@ -160,6 +160,7 @@ export const TABLE_PLAN = Object.freeze({
     "public.billing_qualified_leads": copy(byOrganization),
     "public.billing_appointment_decisions": copy(byOrganization),
     "public.qualification_sql_events": copy(byOrganization),
+    "public.billing_sql_decisions": copy(byOrganization),
     "public.qualification_billing_events": copy(byOrganization),
     "public.billing_charge_attempts": skip("cobranza: en pruebas corre en ensayo y empieza de cero"),
     "public.billing_collection_cases": skip("cobranza: en pruebas corre en ensayo y empieza de cero"),

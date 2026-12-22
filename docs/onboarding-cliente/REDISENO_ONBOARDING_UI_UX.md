@@ -142,7 +142,7 @@ node --env-file=.env.guides scripts/onboarding-demo/publish-onboarding-clips.mjs
 
 - **25 clips**: 18 de la clínica y 7 de la firma contable; «Revisa lo que encontramos» quedó con la toma de la firma. **12,5 MB** en total (WebM + MP4 + póster), entre 5 y 26 s cada uno.
 - **Verificado en la app** (`localhost:8080`): «Ver un ejemplo» elige la variante correcta (citas para la clínica, reuniones para la firma, la común si no hay variante) y los tres tipos de archivo responden 200 con `immutable`.
-- **OpenAI**: 2 análisis de sitio, 12 validaciones de respuesta (mini), 1 enriquecedor geográfico (mini) y 2 «Crear mi asistente». `bre.ai_runs` solo guarda los tokens de los dos últimos tipos: 13.751 de entrada y 3.612 de salida en las creaciones, y 2.612 / 553 en el enriquecedor. El costo exacto está en el panel de OpenAI.
+- **OpenAI**: 2 análisis de sitio, 12 validaciones de respuesta (mini) y 2 «Crear mi asistente». `bre.ai_runs` solo guarda los tokens de «Crear mi asistente»: 13.751 de entrada y 3.612 de salida en las creaciones. El costo exacto está en el panel de OpenAI.
 
 ## 9. Correcciones tras probarlo en vivo (2026-10-19)
 

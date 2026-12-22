@@ -699,7 +699,7 @@ relacionados, el mensaje del cliente que la produjo y la hora. Se borra al reabr
 retomada, solicitud nueva). Pedir una persona, una promesa del modelo o cancelar no crean una salida.
 
 **Cuándo hay un SQL calificado** (`sqlRuleForExit`; la definición para el cliente y el cobro van en la
-[definición operativa](../ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md)):
+[definición operativa](../ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md)):
 
 | Salida | Hay SQL | Regla |
 |---|---|---|

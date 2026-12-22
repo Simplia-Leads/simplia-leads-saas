@@ -238,7 +238,11 @@ export const buildWorkflow = () => ({
                             // Se lee de `$json.body.*` porque `Fetch Conversation
                             // State` usa `fullResponse`.
                             // `en_historial` (2026-12-08): una persona ya cerró este lead.
-                            leftValue: `={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => ${JSON.stringify(TERMINAL_LABELS)}.includes(label))) && !(($json.body.custom_attributes?.en_historial ?? false) === true || ($json.body.custom_attributes?.en_historial ?? '') === 'true') }}`,
+                            // Salvo que el reclamo diga `enrolled` (2026-12-21): una persona lo inscribió en el
+                            // seguimiento automático desde el Historial (`claim_due_followups` v2, migración
+                            // 20261221180000). Con el reclamo anterior la columna no existe, `=== true` da falso y el
+                            // IF se comporta como antes: aplicar el flujo ANTES que la migración no envía nada de más.
+                            leftValue: `={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => ${JSON.stringify(TERMINAL_LABELS)}.includes(label))) && (${claim("enrolled")} === true || !(($json.body.custom_attributes?.en_historial ?? false) === true || ($json.body.custom_attributes?.en_historial ?? '') === 'true')) }}`,
                             rightValue: "",
                             operator: { type: "boolean", operation: "true", singleValue: true },
                         },

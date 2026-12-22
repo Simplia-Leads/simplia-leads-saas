@@ -1259,7 +1259,7 @@ La política:
 **Los otros escritores usan la misma política:**
 - **`qualification-handoff-dispatcher`:** `handoffLabels` llama a `decideBotLabels`.
 - **`chatwoot-label-webhook`:** ya no asigna a nadie por una etiqueta. Solo cierra la asignación cuando entra `seguimiento_humano` (Cola) o `cita_agendada`.
-- **Flujo de campañas** (su generador): `Lead Still Eligible?` excluye toda etiqueta de otra bandeja y también `en_historial`.
+- **Flujo de campañas** (su generador): `Lead Still Eligible?` excluye toda etiqueta de otra bandeja y también `en_historial`. Desde 2026-12-21 (en el generador, sin aplicar): `en_historial` pasa solo si el reclamo trae `enrolled = true` (un lead del Historial inscrito en el seguimiento automático); con el reclamo anterior es idéntico. Procedimiento: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md` «Encendido».
 
 **Pruebas:**
 - `labelPolicy.test.mjs`: paridad y todas las combinaciones de dos etiquetas con todas las intenciones.

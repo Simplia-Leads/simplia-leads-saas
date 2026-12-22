@@ -1518,9 +1518,10 @@ Ninguna con dos etiquetas, ninguna bandera de fallo, 0 citas. Los dos escenarios
 
 ### 15.5 Guardas
 
-- **`tests/features/cloneOrganizationsPlan.test.mjs`** (22 pruebas). Cubre:
+- **`tests/features/cloneOrganizationsPlan.test.mjs`** (25 pruebas). Cubre:
   - la lista de negocios y el destino;
   - toda tabla decidida, contra la foto `tests/features/cloneCatalog.2026-12-09.json`;
+  - **y al revés: ninguna entrada del plan sin tabla en la foto.** Una tabla que todavía no llegó a producción se agrega **a mano** a la foto, en orden alfabético, con una línea en `_comentario` que diga de qué migración viene (así están `organization_one_time_charges`, `qualification_sql_events` y `billing_sql_decisions`). La copia real no depende de la foto: compara contra el catálogo vivo de pruebas;
   - las tablas que nunca se copian;
   - las transformaciones, Storage y el orden de lectura;
   - `integration_project_ids`: sin la credencial de Google de producción, con la ruta de n8n de pruebas, y una ruta desconocida detiene la copia (falla con el plan anterior);

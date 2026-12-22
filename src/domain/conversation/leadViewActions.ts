@@ -33,6 +33,11 @@ export interface LeadViewContext {
     ownerUserId: string | null;
     /** Etiqueta con la que salió, en el Historial. */
     historyExitLabel: string | null;
+    /**
+     * La fila del Historial es solo el rastro de un «Cambió de producto»: el lead sigue abierto con otro asesor, así
+     * que quien lo perdió lo lee y nada más (no hay entrada abierta que regresar ni cerrar).
+     */
+    historyReadOnly?: boolean;
 }
 
 export type ActionAvailability =
@@ -94,6 +99,16 @@ const snapshotFor = (context: LeadViewContext): LeadWorkflowSnapshot => {
 };
 
 export const resolveLeadViewCapabilities = (context: LeadViewContext): LeadViewCapabilities => {
+    if (context.surface === "historial" && context.historyReadOnly) {
+        return {
+            inbox: "historial",
+            canWrite: false,
+            canChangeLabel: false,
+            labelOptions: BOT_LADDER_LABELS,
+            actions: Object.fromEntries(OFFERED_ACTIONS.map((action) => [action, NOT_AVAILABLE])) as Record<OfferedAction, ActionAvailability>,
+            canFollowUp: false,
+        };
+    }
     const snapshot = snapshotFor(context);
     const caller = { userId: context.userId ?? "", isLeadAdmin: context.isLeadAdmin, isAdvisor: !context.isLeadAdmin };
     const inbox: LeadInbox = context.surface === "historial"

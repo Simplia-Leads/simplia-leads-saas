@@ -33,6 +33,9 @@ const NEVER_PURGED_BY_AGE = [
     "public.billing_appointment_decisions",
     // SQL v3 (2026-12-20): la salida de las preguntas y el dato que produjeron cada SQL calificado. Evidencia de cobro.
     "public.qualification_sql_events",
+    // SQL v3 (2026-12-21): por qué cada SQL calificado cobró o no (prueba gratuita, mismo caso ya cobrado). Evidencia
+    // de cobro y, además, lo que evita que un SQL se vuelva a evaluar al cambiar de período.
+    "public.billing_sql_decisions",
     "public.lead_sql_classifications",
     "public.lead_appointment_status_events",
     "public.lead_qualifying_answers",
