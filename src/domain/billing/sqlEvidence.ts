@@ -2,9 +2,9 @@
  * Evidencia de SQL calificados (regla v3, SL-LEGAL-002; docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
  *
  * **Una fila por SQL** (decisión del dueño): así las filas suman exactamente lo que se cobra. Conviven las tres
- * reglas, porque la frontera es por negocio (la aceptación de SL-LEGAL-002):
+ * reglas, porque un período puede cruzar cualquiera de los dos cortes globales:
  *   - `qualified_sql` — regla vigente: la salida de «Qué preguntar antes» hacia la cita, la reunión o el equipo.
- *   - `billed` — regla v2: la cita o reunión que el asistente agendó, hasta que ese negocio aceptó el documento.
+ *   - `billed` — regla v2: la cita o reunión que el asistente agendó, hasta la fecha en que entró a regir la v3.
  *   - `legacy` — regla v1: la primera vez que la conversación recibió «interesado», antes del 8/12/2026.
  * Lo que NO cobró también se lista, con su motivo, para que el negocio vea por qué algo no sumó.
  *
@@ -65,7 +65,44 @@ export type SqlEvidenceRow = {
     leadSequence: number | null;
     /** Mensajes de la conversación que lo calificaron: se resaltan al abrirla. */
     highlightMessageIds: string[];
+    /** El cobro, para poder objetarlo. Null en las filas que no cobraron: no hay nada que objetar. */
+    qualifiedLeadId: number | null;
+    /** SL-LEGAL-002 §9. Null = sin objetar. */
+    objectionStatus: SqlObjectionStatus | null;
+    /** Lo que escribió el negocio al objetar. */
+    objectionReason: string | null;
+    /** La respuesta de Simplia. Es lo que el negocio lee cuando vuelve a entrar. */
+    objectionNote: string | null;
+    objectionAt: string | null;
 };
+
+/** Ida y vuelta: el negocio objeta una vez y Simplia responde una vez (SL-LEGAL-002 §9). */
+export type SqlObjectionStatus = "pending" | "accepted" | "rejected";
+
+const OBJECTION_STATUSES: readonly SqlObjectionStatus[] = ["pending", "accepted", "rejected"];
+
+/** Qué puede hacer el negocio con esta fila: objetarla, esperar respuesta, leerla, o nada. */
+export const sqlObjectionState = (row: SqlEvidenceRow): "objetable" | "pendiente" | "respondida" | "no_aplica" => {
+    if (row.objectionStatus === "pending") return "pendiente";
+    if (row.objectionStatus) return "respondida";
+    // Solo se objeta lo que se está cobrando con una regla que tiene tabla de decisiones. La regla v1 pertenece a
+    // períodos ya cerrados y su evidencia no se toca.
+    if (!row.billed || row.qualifiedLeadId === null) return "no_aplica";
+    return row.ruleSource === "bot_booking" || row.ruleSource === "qualified_sql" ? "objetable" : "no_aplica";
+};
+
+/** Mínimo y máximo del motivo, los mismos que exige `public.qualified_sql_objections.reason`. */
+export const SQL_OBJECTION_MIN_REASON = 10;
+export const SQL_OBJECTION_MAX_REASON = 2000;
+
+/** Qué significa objetar, en la pantalla, antes de que el negocio escriba nada (decisión del dueño, 2026-12-22). */
+export const SQL_OBJECTION_HELP_TEXT =
+    "Objetar es pedirnos que revisemos un SQL que crees que no debió cobrarse. Cuéntanos por qué: por ejemplo, que el "
+    + "lead nunca eligió una de tus opciones, que es spam o una broma, que el contacto no existe o que la cita la "
+    + "agendó una persona de tu equipo y no el asistente. Revisamos la conversación y te respondemos una sola vez: si "
+    + "tenemos que darte la razón, ese SQL sale de «SQLs calificados» y deja de contar en tu facturación; si no, te "
+    + "explicamos por qué sí cumple el documento. Que el lead no haya dejado datos no es motivo cuando tu propia "
+    + "configuración pasa al equipo sin pedirlos.";
 
 export const SQL_DEFINITION_TEXT =
     "Un SQL calificado es el lead que respondió tus preguntas de «Qué preguntar antes» y llegó a una salida hacia la cita, "
@@ -142,6 +179,13 @@ export const parseSqlEvidenceRow = (raw: unknown): SqlEvidenceRow | null => {
         highlightMessageIds: Array.isArray(row.highlight_message_ids)
             ? row.highlight_message_ids.flatMap((id) => { const value = text(id); return value ? [value] : []; })
             : [],
+        qualifiedLeadId: Number.isFinite(Number(row.qualified_lead_id)) && row.qualified_lead_id !== null
+            ? Number(row.qualified_lead_id)
+            : null,
+        objectionStatus: OBJECTION_STATUSES.find((value) => value === row.objection_status) ?? null,
+        objectionReason: text(row.objection_reason),
+        objectionNote: text(row.objection_note),
+        objectionAt: text(row.objection_at),
     };
 };
 

@@ -726,3 +726,21 @@ de QA queda con `silent_test`.
 
 **Hoy no cobra:** la facturación sigue con la regla vigente de la definición operativa; esta tabla es la evidencia que
 leerá la siguiente.
+
+## 23. Trato de tú o de usted (2026-12-21)
+
+El negocio elige en «Tono y emojis» si su asistente trata al cliente **de tú** o **de usted**. Antes
+el asistente hablaba siempre de usted.
+
+- **Un negocio que no eligió sigue de usted**, palabra por palabra: nadie nota un cambio que no pidió.
+- Cambia **todo** lo que el cliente lee: las plantillas del prompt, los textos deterministas del
+  motor (preguntas, pedidos de datos, avisos, confirmaciones) y los literales de n8n. No se mezclan
+  los dos tratos en un mismo mensaje.
+- **Lo que el negocio escribió, manda:** una plantilla que editó a mano no se traduce, y las FAQs
+  tampoco. La app le avisa cuáles quedaron en el otro trato.
+- El «usted» que no habla del cliente se conserva: «según su horario confirmado» es el horario de
+  la sede, no el del cliente.
+- **Derivar al equipo sigue funcionando en los dos tratos**: el reconocimiento de la plantilla de
+  dudas acepta ambas versiones, así que un negocio en «tú» no deja de pasar leads.
+
+Detalle técnico y catálogo: [docs/ajustes/TRATO_DE_TU_O_DE_USTED.md](../ajustes/TRATO_DE_TU_O_DE_USTED.md).

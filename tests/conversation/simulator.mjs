@@ -71,19 +71,20 @@ export const models = {
 const question = (tree, nodeKey) => tree.questions.find((item) => item.nodeKey === nodeKey) ?? null;
 const present = (item) => item ? branches.presentQuestion(item) : null;
 
-const reply = async (flow, runtime, message, business) => (await new AsyncFunction('$input', '$', nodeCode(flow, 'QUALIFICATION_DIRECT_REPLY'))(
+const reply = async (flow, runtime, message, business, addressForm = 'usted') => (await new AsyncFunction('$input', '$', nodeCode(flow, 'QUALIFICATION_DIRECT_REPLY'))(
     { first: () => ({ json: runtime }) },
     (name) => ({
         first: () => ({ json: ({
             Variables: { organization_name: business },
             'Message & Date': { message },
-            RENDER_PROMPT_FROM_DB: { compiled_prompt: '' },
+            // El trato lo lee el nodo de la línea «TRATO AL CLIENTE» del prompt publicado.
+            RENDER_PROMPT_FROM_DB: { compiled_prompt: addressForm === 'tu' ? 'TRATO AL CLIENTE: tú.' : '' },
         })[name] ?? {} }),
         all: () => [],
     }),
 ))[0].json.output;
 
-export const createConversation = ({ fixture, flow = 'reuniones', model = models.none, now = new Date('2027-01-04T15:00:00Z') }) => {
+export const createConversation = ({ fixture, flow = 'reuniones', model = models.none, addressForm = 'usted', now = new Date('2027-01-04T15:00:00Z') }) => {
     const tree = fixture.tree;
     const business = fixture.business ?? 'Negocio de prueba';
     const request = { id: 1, status: 'active', state: null, turns: [] };
@@ -384,7 +385,7 @@ export const createConversation = ({ fixture, flow = 'reuniones', model = models
             trackSql();
             const direct = directActions(flow).includes(runtime.action);
             // Un dato pendiente o una consulta los redacta el modelo: aquí no se redactan.
-            const text = direct ? await reply(flow, { ...runtime, firstContact, firstKind }, message, business) : null;
+            const text = direct ? await reply(flow, { ...runtime, firstContact, firstKind }, message, business, addressForm) : null;
             firstContact = false;
             lastReply = text ?? '';
             return { ...runtime, direct, text, nodeKey: request.state?.nodeKey ?? null,

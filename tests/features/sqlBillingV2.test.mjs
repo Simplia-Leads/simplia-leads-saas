@@ -54,9 +54,9 @@ test("la medición vigente cobra cada cita del asistente desde el corte", () => 
     assert.match(body, /from public\.scheduled_appointments a/);
     assert.match(body, /a\.created_at >= v_effective/);
     assert.match(body, /'bot_booking', r\.id, v_evidence/);
-    // SQL v3 (2026-12-21): la cita solo cobra hasta que ESE negocio aceptó SL-LEGAL-002. Sin este tope, la cita y la
-    // salida de las preguntas cobrarían las dos y el mismo caso se cobraría dos veces.
-    assert.match(body, /a\.created_at < coalesce\(public\.qualified_sql_terms_accepted_at\(a\.organization_id\), 'infinity'::timestamptz\)/);
+    // SQL v3 (2026-12-21): la cita solo cobra hasta la fecha global en que entró a regir la v3. Sin este tope, la
+    // cita y la salida de las preguntas cobrarían las dos y el mismo caso se cobraría dos veces.
+    assert.match(body, /a\.created_at < coalesce\(public\.qualified_sql_v3_effective_at\(\), 'infinity'::timestamptz\)/);
     // La regla anterior solo termina de medir lo que pasó antes del corte.
     assert.match(body, /where e\.occurred_at < v_effective/);
     assert.doesNotMatch(body, /qualification_billing_events|qualification_billing_cutovers/);

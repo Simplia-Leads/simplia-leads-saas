@@ -42,7 +42,7 @@
 | Tu embudo de ventas | `funnel.objective` | Qué quieres lograr | Citas presenciales / Reuniones online (Google Meet **o** Microsoft Teams) |
 | | `agenda` | Reglas de tiempo | Etiquetas simples + horas reales que ofrecerá |
 | | `funnel.qualifying` | Qué preguntar antes (obligatorio) | Recomendación · una pregunta por pantalla · sedes y datos del lead dentro de cada respuesta · mapa en diálogo · «Cómo conversa el asistente» al final |
-| | `style` | Tono y emojis | Vista previa de WhatsApp por opción |
+| | `style` | Tono y emojis | Vista previa de WhatsApp por opción · trato de tú o de usted, con la misma vista previa en vivo |
 | | `funnel.summary` | Revisa y genera | Resumen legible derivado de datos existentes; no crea un objeto nuevo |
 | Tu embudo de ventas | `admin.review` | Revisión técnica | Solo `platform_admin`, también en view-as |
 | Conecta y activa | `activate.*` | Conecta tus cuentas | Seis pantallas; 3 obligatorias, Meta opcional y espera idempotente |

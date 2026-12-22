@@ -5,15 +5,16 @@
 -- calificado v3 que aprobó el dueño: lo que se cobra es la salida del árbol de «Qué
 -- preguntar antes» hacia la cita, la reunión o el equipo humano, no la reserva.
 --
--- No se acepta en el checkout sino DENTRO DE LA APP, una sola vez, al guardar preguntas
--- y datos (onboarding-bre-api, acción accept_sql_terms → public.legal_acceptances con
--- source='account'). Esa aceptación es la frontera de cobro de cada negocio:
--- public.qualified_sql_terms_accepted_at la lee y run_qualified_leads_metering cobra con
--- la regla v2 antes y con la v3 desde entonces.
+-- NO tiene casilla propia (decisión del dueño, 2026-12-22): desarrolla la sección 13 de
+-- SL-LEGAL-001 y se acepta con los términos generales, porque estar dentro de la app ya
+-- cuenta como haberlos aceptado. La frontera de cobro v2 → v3 es UNA FECHA GLOBAL, igual
+-- para todos: billing_settings.sql_rule.v3.effective_at, que lee
+-- public.qualified_sql_v3_effective_at() y con la que run_qualified_leads_metering cobra
+-- la regla v2 antes y la v3 desde entonces. La app solo lo muestra para leerlo.
 --
--- ⚠️ PENDIENTE DE REVISIÓN LEGAL antes de producción: este documento lo redactó el
--- equipo de producto a partir de las decisiones del dueño; debe pasar por su abogado
--- antes de mostrarse a clientes reales (metadata.requires_legal_approval = true).
+-- ✅ APROBADO por el dueño el 2026-12-22 (metadata.requires_legal_approval = false,
+-- approved_by = 'owner'): este documento lo redactó el equipo de producto a partir de
+-- sus decisiones y él lo dio por bueno, sin revisión externa pendiente.
 --
 -- El texto NO se escribe a mano en esta migración: se genera desde el documento
 -- controlado del repositorio con `node scripts/legal/build-terms-migration.mjs`.
@@ -115,35 +116,40 @@ Cuando un cliente califica por segunda vez o más, la evidencia lo indica («2.�
 
 En Ajustes, dentro de Facturación, la sección «SQLs calificados» muestra una fila por cada SQL con el nombre del lead, el día y la hora en que calificó, cuál de las reglas de la sección 2 cumplió y un acceso a la conversación con los mensajes exactos que lo calificaron resaltados. Las filas de esa sección suman exactamente los SQLs que se cobran en el período.
 
-## 9. Si no estás de acuerdo
+## 9. Si no estás de acuerdo: objetar un SQL
 
-Tienes cinco días hábiles desde que el SQL aparece en Facturación para objetarlo por los canales de soporte, indicando el motivo. Simplia revisa la conversación y, si el SQL no corresponde según este documento, lo descuenta.
+Cada SQL que se te cobra aparece en Ajustes → Facturación → «SQLs calificados», con la conversación que lo originó. Si crees que alguno no debió cobrarse, ábrelo y usa **«Objetar este SQL»**, explicando por qué.
 
-También puedes objetar un SQL que sea spam, una broma, un contacto inexistente o datos manifiestamente falsos.
+Puedes objetar, entre otros motivos, un SQL que sea spam o una broma, un contacto inexistente, datos manifiestamente falsos, o una cita que agendó una persona de tu equipo y no el asistente.
 
 Que un lead no haya dejado datos no es motivo de objeción cuando tu propia configuración pasa al equipo humano sin pedirlos.
 
+**Cómo se resuelve.** La objeción entra como un caso de soporte, con los mismos tiempos de respuesta que el resto de tus casos. Simplia revisa la conversación y responde una sola vez, en esa misma pantalla:
+
+- **Si se acepta**, ese SQL sale de «SQLs calificados» de inmediato y deja de contar para tu facturación del período. Si el período ya se cerró, el ajuste se aplica en el siguiente.
+- **Si no se acepta**, leerás ahí mismo por qué ese SQL sí cumple este documento.
+
+Es una ida y una vuelta: cada SQL se objeta una sola vez y la respuesta de Simplia cierra el caso. Si no estás de acuerdo con la respuesta, puedes escribir por los canales de soporte.
+
 ## 10. Desde cuándo se aplica
 
-Estas reglas rigen para tu negocio desde el momento en que las aceptas. Antes de esa aceptación sigue rigiendo la regla anterior: cada cita o reunión que el asistente dejó agendada.
+Estas reglas rigen desde una única fecha de entrada en vigencia, la misma para todos los negocios, publicada en la aplicación junto a este documento. Antes de esa fecha rige la regla anterior: cada cita o reunión que el asistente dejó agendada.
 
-Un mismo caso no se cobra con las dos reglas. Si al momento de aceptar el cliente ya tenía una cita o reunión cobrada y todavía no llegaba su fecha, volver a pasar por tus preguntas no genera un SQL nuevo.
+Un mismo caso no se cobra con las dos reglas. Si en esa fecha el cliente ya tenía una cita o reunión cobrada y todavía no llegaba su fecha, volver a pasar por tus preguntas no genera un SQL nuevo.
 
 Los períodos de facturación ya cerrados no se recalculan.
 
-Si Simplia modifica estas reglas, te pedirá aceptar la nueva versión antes de aplicarla a tu negocio.
+Si Simplia modifica estas reglas, publicará una versión nueva de este documento y te avisará antes de que entre en vigencia.
 
 ## 11. Aceptación
 
-La aceptación la hace una persona autorizada del negocio al marcar la casilla y guardar sus preguntas y datos. El texto de la casilla es el siguiente:
+Este documento desarrolla la sección 13 de los Términos y Condiciones de SimpliaLeads (SL-LEGAL-001) y forma parte de ellos. Al mantener activa tu cuenta aceptas estas reglas, sin un acto de aceptación separado: no hay una casilla distinta que marcar.
 
-Confirmo que he leído y acepto los Términos y Condiciones de SQL calificado de SimpliaLeads, y entiendo que desde ahora mis SQLs se cuentan y se cobran conforme a este documento. Declaro que tengo autorización suficiente para aceptarlo en nombre de la empresa registrada.
-
-Simplia conserva la versión aceptada, la fecha, la hora, la persona que aceptó y el texto exacto de la casilla. Puedes volver a leer este documento cuando quieras desde «Qué preguntar antes».
+Puedes leer este documento cuando quieras desde «Qué preguntar antes», dentro de la configuración de tu Asistente de Ventas. Simplia conserva la versión vigente, su número de versión y su fecha de entrada en vigencia.
 $terms$,
     'active',
     now(),
-    '{"document_code":"SL-LEGAL-002","requires_legal_approval":true,"accepted_in":"app","source_file":"docs/legal/SL-LEGAL-002_Terminos_SQL_Calificado_v1.0.md","change_reason":"Primera version: definicion de SQL calificado v3 (salida del arbol de preguntas), aceptada dentro de la app al guardar preguntas y datos"}'::jsonb
+    '{"document_code":"SL-LEGAL-002","requires_legal_approval":false,"approved_by":"owner","approved_at":"2026-12-22","accepted_in":"app","source_file":"docs/legal/SL-LEGAL-002_Terminos_SQL_Calificado_v1.0.md","change_reason":"Primera version: definicion de SQL calificado v3 (salida del arbol de preguntas), vigente para todos los negocios desde una fecha global y aceptada con los terminos generales"}'::jsonb
 )
 on conflict (code, version) do update
 set title = excluded.title,

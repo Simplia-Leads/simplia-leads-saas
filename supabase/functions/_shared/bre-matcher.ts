@@ -269,7 +269,7 @@ export const inferMatcherStageForTemplate = (template: BreTemplate, isAppointmen
         return "interesado";
     }
     const showsMeetingAvailability = !isAppointments
-        && /\b(horarios disponibles|opciones horarias|lista horarios|puede elegir|cual prefiere|cuál prefiere)\b/.test(normalizedContent)
+        && /\b(horarios disponibles|opciones horarias|lista horarios|puede elegir|puedes elegir|cual prefiere|cuál prefiere|cual prefieres|cuál prefieres)\b/.test(normalizedContent)
         && /\b(reunion|meet|google meet|agenda comercial)\b/.test(normalizedContent);
     if (showsMeetingAvailability) {
         return "interesado";
@@ -455,7 +455,7 @@ export const classifyAgentMessage = (
     if (showsDetailedLocation && hasExplicitCommercialIntent(userMessage)) return { stage: "interesado", template: null, via: "detailed_location" };
 
     const showsMeetingAvailability =
-        /\b(horarios disponibles|opciones horarias|lista de horarios|puede elegir|cual prefiere)\b/.test(fallbackText)
+        /\b(horarios disponibles|opciones horarias|lista de horarios|puede elegir|puedes elegir|cual prefiere|cual prefieres)\b/.test(fallbackText)
         && /\b(reunion|meet|google meet|agenda comercial)\b/.test(fallbackText);
     if (showsMeetingAvailability) return { stage: "interesado", template: null, via: "meeting_availability" };
 

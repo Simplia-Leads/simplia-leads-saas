@@ -11,10 +11,12 @@ import { projectKey, LoadingOverlay, toSpanishError } from "@/features/onboardin
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { ToneAndEmojiPicker } from "@/shared/ui/onboarding/ToneAndEmojiPicker";
+import { DEFAULT_ADDRESS_FORM, normalizeAddressForm } from "@/domain/bre/addressForm";
 
 export const StyleStep = ({ project, onSaved }: { project: OnboardingBreProjectV1; onSaved: () => void }) => {
     const queryClient = useQueryClient();
-    const draft = useStepDraft<BreStylePreferenceV1>(project.id, "style", project.stylePreference || { emojiMode: "moderate" });
+    const draft = useStepDraft<BreStylePreferenceV1>(project.id, "style",
+        project.stylePreference || { emojiMode: "moderate", addressForm: DEFAULT_ADDRESS_FORM });
     const stylePreference = draft.value;
     const [errors, setErrors] = useState<string[]>([]);
     const mutation = useMutation({
@@ -38,7 +40,9 @@ export const StyleStep = ({ project, onSaved }: { project: OnboardingBreProjectV
                 {mutation.isPending && <LoadingOverlay />}
                 <ToneAndEmojiPicker
                     value={stylePreference.emojiMode}
-                    onChange={(emojiMode) => draft.setValue({ emojiMode })}
+                    onChange={(emojiMode) => draft.setValue({ ...stylePreference, emojiMode })}
+                    addressForm={normalizeAddressForm(stylePreference.addressForm)}
+                    onAddressFormChange={(addressForm) => draft.setValue({ ...stylePreference, addressForm })}
                     options={EMOJI_MODE_OPTIONS}
                     infoSeal={OPERATIONAL_INFO_SEALS.stylePreference}
                 />

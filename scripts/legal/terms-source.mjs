@@ -121,7 +121,9 @@ export const TERMS_DOCUMENTS = [
         ],
         metadata: {
             document_code: "SL-LEGAL-001",
-            requires_legal_approval: true,
+            requires_legal_approval: false,
+            approved_by: "owner",
+            approved_at: "2026-12-22",
             supersedes: "1.1",
             source_file: "docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.2.md",
             change_reason: "Seccion 13: SL-LEGAL-002 prevalece sobre esta seccion y un SQL calificado puede contar sin datos de contacto cuando la configuracion del Cliente pasa al equipo sin pedirlos",
@@ -141,7 +143,8 @@ export const TERMS_DOCUMENTS = [
 --
 -- ⚠️ PENDIENTE DE REVISIÓN LEGAL antes de producción: el cambio de la sección 13 y el
 -- documento SL-LEGAL-002 que ahora prevalece sobre ella deben pasar por el abogado del
--- dueño antes de publicarse a clientes reales (metadata.requires_legal_approval = true).
+-- ✅ APROBADO por el dueño el 2026-12-22 (metadata.requires_legal_approval = false,
+-- approved_by = 'owner'): no queda revisión pendiente antes de producción.
 --
 -- El texto NO se escribe a mano en esta migración: se genera desde el documento
 -- controlado del repositorio con \`node scripts/legal/build-terms-migration.mjs\`.
@@ -163,21 +166,32 @@ export const TERMS_DOCUMENTS = [
         normalize: normalizeSqlTermsSource,
         numberedSections: 11,
         checkoutCheckbox: false,
-        acceptanceCheckbox: "sql",
+        acceptanceCheckbox: null,
+        // §11: no tiene casilla propia. Desarrolla la sección 13 de SL-LEGAL-001 y se acepta con los términos
+        // generales, porque la frontera de cobro es una fecha global y no la aceptación de cada negocio.
+        acceptedWithGeneralTerms: true,
         requiredClauses: [
             "1793224254001",
-            "cinco días hábiles",
+            // §9 describe el flujo real de la app, no un plazo que nadie mide: el boton, que entra como caso de
+            // soporte, que se responde una sola vez y que aceptarla quita el SQL del cobro.
+            "«Objetar este SQL»",
+            "Es una ida y una vuelta",
+            "sale de «SQLs calificados» de inmediato",
             "Pedir datos antes de pasar al equipo",
             "Si no responde ninguna opción clara",
             "2.º SQL de este lead",
             "No se cobra",
+            "una única fecha de entrada en vigencia",
+            "sin un acto de aceptación separado",
         ],
         metadata: {
             document_code: "SL-LEGAL-002",
-            requires_legal_approval: true,
+            requires_legal_approval: false,
+            approved_by: "owner",
+            approved_at: "2026-12-22",
             accepted_in: "app",
             source_file: "docs/legal/SL-LEGAL-002_Terminos_SQL_Calificado_v1.0.md",
-            change_reason: "Primera version: definicion de SQL calificado v3 (salida del arbol de preguntas), aceptada dentro de la app al guardar preguntas y datos",
+            change_reason: "Primera version: definicion de SQL calificado v3 (salida del arbol de preguntas), vigente para todos los negocios desde una fecha global y aceptada con los terminos generales",
         },
         migrationHeaderComment: `-- SL-LEGAL-002 v1.0 — Términos y Condiciones de SQL calificado.
 --
@@ -186,15 +200,16 @@ export const TERMS_DOCUMENTS = [
 -- calificado v3 que aprobó el dueño: lo que se cobra es la salida del árbol de «Qué
 -- preguntar antes» hacia la cita, la reunión o el equipo humano, no la reserva.
 --
--- No se acepta en el checkout sino DENTRO DE LA APP, una sola vez, al guardar preguntas
--- y datos (onboarding-bre-api, acción accept_sql_terms → public.legal_acceptances con
--- source='account'). Esa aceptación es la frontera de cobro de cada negocio:
--- public.qualified_sql_terms_accepted_at la lee y run_qualified_leads_metering cobra con
--- la regla v2 antes y con la v3 desde entonces.
+-- NO tiene casilla propia (decisión del dueño, 2026-12-22): desarrolla la sección 13 de
+-- SL-LEGAL-001 y se acepta con los términos generales, porque estar dentro de la app ya
+-- cuenta como haberlos aceptado. La frontera de cobro v2 → v3 es UNA FECHA GLOBAL, igual
+-- para todos: billing_settings.sql_rule.v3.effective_at, que lee
+-- public.qualified_sql_v3_effective_at() y con la que run_qualified_leads_metering cobra
+-- la regla v2 antes y la v3 desde entonces. La app solo lo muestra para leerlo.
 --
--- ⚠️ PENDIENTE DE REVISIÓN LEGAL antes de producción: este documento lo redactó el
--- equipo de producto a partir de las decisiones del dueño; debe pasar por su abogado
--- antes de mostrarse a clientes reales (metadata.requires_legal_approval = true).
+-- ✅ APROBADO por el dueño el 2026-12-22 (metadata.requires_legal_approval = false,
+-- approved_by = 'owner'): este documento lo redactó el equipo de producto a partir de
+-- sus decisiones y él lo dio por bueno, sin revisión externa pendiente.
 --
 -- El texto NO se escribe a mano en esta migración: se genera desde el documento
 -- controlado del repositorio con \`node scripts/legal/build-terms-migration.mjs\`.
@@ -223,7 +238,9 @@ export const TERMS_DOCUMENTS = [
         ],
         metadata: {
             document_code: "SL-LEGAL-001",
-            requires_legal_approval: true,
+            requires_legal_approval: false,
+            approved_by: "owner",
+            approved_at: "2026-12-22",
             supersedes: "1.3",
             source_file: "docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.4.md",
             change_reason: "Seccion 13: SL-LEGAL-002 prevalece sobre esta seccion y un SQL calificado puede contar sin datos de contacto cuando la configuracion del Cliente pasa al equipo sin pedirlos",

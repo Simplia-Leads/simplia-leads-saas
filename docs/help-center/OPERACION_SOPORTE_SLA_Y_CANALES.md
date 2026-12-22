@@ -173,6 +173,22 @@ Desde 2026-08-12 hay un tipo de ticket que **no es una incidencia sino una tarea
 - **Runbook paso a paso: `docs/integraciones/CANALES_DE_CHATWOOT.md` §4.** Incluye los requisitos previos que conviene confirmar con el negocio antes de agendar el trabajo (una cuenta de Instagram no profesional o una página sin administrador bloquean el alta a mitad del proceso).
 - Mientras el ticket siga abierto, el negocio ve «Solicitud SUP-… en curso» en su tarjeta y no puede volver a pedirlo. **Al resolverlo se le notifica y el botón se rehabilita**, así que conviene resolverlo solo cuando el canal esté realmente conectado y verificado.
 
+### 5 bis. Objeciones de SQL calificado (2026-12-22)
+
+Un negocio puede pedir que se revise un SQL que se le cobró (SL-LEGAL-002 §9). **Entra como un ticket más**, con
+prioridad `high`, módulo «Facturación» y los mismos tiempos de la matriz de SLA (§3), pero **no se responde desde
+Tickets**: la respuesta se escribe en `/admin` → Soporte → **Objeciones de SQL**, porque desde ahí se puede quitar el
+cobro.
+
+- **Es una ida y una vuelta**, por decisión del dueño: el negocio escribe una vez, Simplia responde una vez y el caso
+  se cierra. No hay dónde seguir conversando dentro de la objeción. Si hace falta hablar más, se sigue por el ticket.
+- **Lo que escribas lo lee el cliente tal cual** en su Facturación. No es una nota interna.
+- **«Objetar: quitar este SQL del cobro»** lo saca de «SQLs calificados» en el acto y actualiza su facturación del
+  período. **«No objetar: el SQL sí cuenta»** no toca nada y le explica por qué.
+- **Quién puede responder:** `manage_support` o `manage_finance`. Con solo `agent_support` se ve la lista pero no se
+  resuelve, porque aceptar mueve dinero.
+- Si el período ya cerró, aceptar no recalcula la factura emitida: el ajuste se aplica en el siguiente.
+
 ## 6. Escalamiento y responsables
 
 | Situación | Responsable | Acción |

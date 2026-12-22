@@ -1741,6 +1741,7 @@ export type Database = {
       }
       style_preferences: {
         Row: {
+          address_form: string
           created_at: string
           emoji_mode: string
           project_id: string
@@ -1748,6 +1749,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          address_form?: string
           created_at?: string
           emoji_mode: string
           project_id: string
@@ -1755,6 +1757,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          address_form?: string
           created_at?: string
           emoji_mode?: string
           project_id?: string

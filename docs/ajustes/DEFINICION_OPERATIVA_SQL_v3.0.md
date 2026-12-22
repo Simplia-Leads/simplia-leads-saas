@@ -16,7 +16,8 @@ Qué se cobra como SQL calificado y cuándo el asistente marca a un lead como «
 | 1.0 | 2026-08-24 | Definición oficial: SQL = lead con intención comercial clara («interesado»), y ese mismo evento se cobraba. |
 | 2.0 | 2026-12-08 | Decisión del dueño: **el SQL cobrable es la cita o reunión agendada por el asistente**. «Interesado» sigue siendo la etiqueta de intención comercial, pero ya no cobra. Se quita «Marcar SQL». |
 | 2.1 | 2026-12-08 | Una sola etiqueta por conversación (`docs/operacion/BANDEJAS_Y_APROBACIONES.md`): pedir una persona da `tiene_dudas` y la derivación que decide el árbol da `gestion_humana`; ninguna de las dos suma «interesado». |
-| 3.0 | 2026-12-21 | Decisión del dueño: **el SQL cobrable es la salida de «Qué preguntar antes» hacia la cita, la reunión o el equipo humano**, no la reserva. La regla se publica como documento legal propio (SL-LEGAL-002) y **rige para cada negocio desde que lo acepta** dentro de la app. La tarjeta «Leads calificados» de Estrategia pasa a mostrar los SQL que se cobran. |
+| 3.0 | 2026-12-21 | Decisión del dueño: **el SQL cobrable es la salida de «Qué preguntar antes» hacia la cita, la reunión o el equipo humano**, no la reserva. La regla se publica como documento legal propio (SL-LEGAL-002). La tarjeta «Leads calificados» de Estrategia pasa a mostrar los SQL que se cobran. |
+| 3.1 | 2026-12-22 | Decisión del dueño: la frontera v2 → v3 es **una sola fecha global**, igual para todos, sin aceptación por negocio; estar dentro de la app ya cuenta como haber aceptado. Se añade **objetar un SQL** (SL-LEGAL-002 §9): ida y vuelta, una sola vez, y aceptarla quita el SQL del cobro. Los tres documentos legales quedan aprobados por el dueño. |
 
 | **SQL calificado (lo que se cobra).** El lead que respondió las preguntas del negocio y llegó a una salida hacia la cita, la reunión o el equipo humano. Hacia la cita, la reunión o el equipo con «Pedir datos», cuenta con el primer dato que comparte; hacia el equipo sin pedir datos, apenas responde. |
 |----|
@@ -51,19 +52,21 @@ Da igual **cómo** se reconoció la opción (número, nombre exacto, palabras de
 | Una persona registra la cita (`cita_agendada_humano`) o la venta | No | No es calificación de la IA. |
 | Venta manual o lead importado | No | No pasó por el asistente. |
 
-### La frontera: desde cuándo rige para cada negocio
+### La frontera: una sola fecha, igual para todos
 
-**No hay un corte global para la v3.** La regla nueva rige para un negocio **desde que acepta SL-LEGAL-002** dentro de la app: `public.qualified_sql_terms_accepted_at(organization_id)` devuelve la **primera** aceptación de cualquier versión del documento (volver a aceptar una versión nueva no mueve la frontera hacia adelante: cobraría dos veces el tramo del medio). Null = ese negocio sigue cobrando con la regla v2.
+**La v3 tiene un corte global** (decisión del dueño, 2026-12-22): `billing_settings.sql_rule.v3.effective_at`, que lee `public.qualified_sql_v3_effective_at()`. **No hay aceptación negocio por negocio**: estar dentro de la app ya cuenta como haber aceptado los términos, así que todos pasan a la regla nueva el mismo día y ningún negocio se queda atrás por no haber vuelto a tocar sus preguntas. Null (la fila sin `v3`) = la v3 todavía no rige en ese proyecto y cobra la v2.
+
+La migración `20261221140000` escribe la fecha con `now()`, es decir el día en que se aplica en ese proyecto. Moverla es un `update` sobre esa fila, **nunca una migración nueva**.
 
 | Tramo | Regla | `rule_source` |
 |----|----|----|
 | Antes de `billing_settings.sql_rule.effective_at` | v1: primera vez «interesado» | `legacy_label` (206 filas, evidencia, no se tocan) |
-| Entre ese corte y la aceptación del negocio | v2: la cita o reunión que agenda el asistente | `bot_booking` |
-| Desde la aceptación | v3: la salida de las preguntas | `qualified_sql` |
+| Entre ese corte y `sql_rule.v3.effective_at` | v2: la cita o reunión que agenda el asistente | `bot_booking` |
+| Desde `sql_rule.v3.effective_at` | v3: la salida de las preguntas | `qualified_sql` |
 
-**Nunca el mismo caso dos veces al cruzar la frontera.** Una cita creada **después** de la aceptación ya no se evalúa como `bot_booking`. Y un SQL v3 de una conversación que ya cobró (como `legacy_label` o `bot_booking`) dentro del período abierto queda `already_counted`; ese crédito se usa una sola vez, así que un segundo SQL posterior de la misma conversación sí cobra.
+**Nunca el mismo caso dos veces al cruzar la frontera.** Una cita creada **después** de esa fecha ya no se evalúa como `bot_booking`. Y un SQL v3 de una conversación que ya cobró (como `legacy_label` o `bot_booking`) dentro del período abierto queda `already_counted`; ese crédito se usa una sola vez, así que un segundo SQL posterior de la misma conversación sí cobra.
 
-**Aceptación en la app.** Al guardar preguntas y datos, un cuadro central muestra «Leer términos» y la casilla; sin marcarla no se guarda. Se pide **una sola vez** (`accept_sql_terms` es idempotente por negocio) y el enlace «Términos de SQL calificado» lo vuelve a abrir después. Se registra en `public.legal_acceptances` con `source = 'account'`, `purpose = 'sql_qualified_terms'`, la versión del documento, la IP, el user agent y el texto exacto de la casilla (`SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT`, duplicada a propósito en `src/domain/billing/termsAcceptance.ts` ↔ `_shared/terms-acceptance.ts`).
+**El documento se lee, no se acepta.** SL-LEGAL-002 desarrolla la sección 13 de SL-LEGAL-001 y se acepta con los términos generales (§11 del propio documento). La app lo muestra desde «Qué preguntar antes» con el enlace «Términos de SQL calificado» (`SqlTermsDialog`, acción `get_sql_terms`), que también dice desde cuándo se cuentan así los SQLs. Guardar preguntas y datos no depende de nada de eso.
 
 ### Prueba gratuita
 
@@ -96,7 +99,19 @@ Lo que **no** cobró también se lista con su motivo: citas `rescheduled`/`alrea
 
 **Se quitó «Marcar SQL»** (regla alternativa de `qualification_billing_cutovers`, nunca activada en producción): las funciones `record_human_qualification` y `record_qualification_billing_event`, el botón de Seguimiento y las acciones `human_eligibility`/`mark_human_sql` de `qualification-runtime-api`. `qualification_billing_events` (77 eventos que nunca cobraron) queda congelada, sin escritores.
 
-**Los T&C sí cambiaron.** SL-LEGAL-001 pasó a v1.2 (y la variante FUNDADOR100 a v1.4) para que su §13 diga que SL-LEGAL-002 prevalece sobre esa sección y que **un SQL puede contar sin que el lead haya compartido dato alguno de contacto** cuando la configuración del negocio pasa al equipo sin pedirlos. La v1.1 excluía expresamente esos registros. **Los tres documentos están pendientes de revisión del abogado del dueño antes de producción** (`metadata.requires_legal_approval = true`).
+**Los T&C sí cambiaron.** SL-LEGAL-001 pasó a v1.2 (y la variante FUNDADOR100 a v1.4) para que su §13 diga que SL-LEGAL-002 prevalece sobre esa sección y que **un SQL puede contar sin que el lead haya compartido dato alguno de contacto** cuando la configuración del negocio pasa al equipo sin pedirlos. La v1.1 excluía expresamente esos registros. **Los tres documentos los aprobó el dueño el 2026-12-22** (`metadata.requires_legal_approval = false`, `approved_by = 'owner'`): no queda revisión externa pendiente.
+
+### Objetar un SQL (SL-LEGAL-002 §9)
+
+**Ida y vuelta, una sola vez** (decisión del dueño, 2026-12-22). El negocio abre una fila de «SQLs calificados» y usa **«Objetar este SQL»** explicando por qué; Simplia responde una vez y el caso se cierra. No es un chat: no hay dónde volver a escribir, a propósito.
+
+- **Dónde vive:** `public.qualified_sql_objections` (una por SQL, `unique (organization_id, qualified_lead_id)`), migración `20261222120000`.
+- **El negocio objeta** con `submit_qualified_sql_objection`, que llama la acción `submit_sql_objection` de `payments-onboarding-api` **con el cliente del usuario**, no con `service_role`: la función comprueba el rol con `has_organization_role` y firma con `auth.uid()`, que un cliente de servicio no resuelve. Después la función crea el ticket de soporte (prioridad `high`, `ticketDueDates`, módulo Facturación) con `service_role`. Si el ticket falla, la objeción queda guardada igual y sigue saliendo en la bandeja: nunca se pierde.
+- **Simplia responde** en `/admin` → Soporte → **Objeciones de SQL** (`SqlObjectionsPanel`), con los dos botones. Va por `support-api` → `resolve_qualified_sql_objection`, que exige `manage_support` o `manage_finance` (no basta `agent_support`: aceptar quita un cobro). El actor viaja como **argumento**, por lo mismo de arriba.
+- **Aceptar hace dos cosas, y las dos hacen falta:** borra la fila de `billing_qualified_leads` **y** pone la decisión en `objected` (`billing_sql_decisions` o `billing_appointment_decisions`, con `related_billing_id = null` y el `objection_id` en `evidence`). Sin lo segundo, la medición volvería a crear el cobro en la siguiente pasada.
+- **No se objeta la regla v1** (`legacy_label`): no tiene tabla de decisiones y quitar su cobro obligaría a borrar su evento de etiqueta, que es evidencia de un período cerrado. La función lo rechaza con un mensaje propio.
+- **El negocio lee la respuesta** en la misma fila, desde `qualified_leads_evidence`, que ahora devuelve `qualified_lead_id`, `objection_status`, `objection_reason`, `objection_note` y `objection_at`.
+- Guarda: `tests/features/qualifiedSqlObjections.test.mjs` (13 casos sobre la migración real en PGlite).
 
 ---
 

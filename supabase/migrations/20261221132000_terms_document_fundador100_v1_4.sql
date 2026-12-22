@@ -1135,7 +1135,7 @@ Este registro podrá utilizarse como evidencia contractual, operativa, administr
 $terms$,
     'active',
     now(),
-    '{"document_code":"SL-LEGAL-001","requires_legal_approval":true,"supersedes":"1.3","source_file":"docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.4.md","change_reason":"Seccion 13: SL-LEGAL-002 prevalece sobre esta seccion y un SQL calificado puede contar sin datos de contacto cuando la configuracion del Cliente pasa al equipo sin pedirlos"}'::jsonb
+    '{"document_code":"SL-LEGAL-001","requires_legal_approval":false,"approved_by":"owner","approved_at":"2026-12-22","supersedes":"1.3","source_file":"docs/legal/SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_FUNDADOR100_v1.4.md","change_reason":"Seccion 13: SL-LEGAL-002 prevalece sobre esta seccion y un SQL calificado puede contar sin datos de contacto cuando la configuracion del Cliente pasa al equipo sin pedirlos"}'::jsonb
 )
 on conflict (code, version) do update
 set title = excluded.title,

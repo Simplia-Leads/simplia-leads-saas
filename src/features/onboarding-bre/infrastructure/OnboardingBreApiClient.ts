@@ -185,24 +185,15 @@ export class OnboardingBreApiClient {
     }
 
     /**
-     * SL-LEGAL-002 («Términos y Condiciones de SQL calificado») y si este negocio ya lo aceptó. La aceptación es la
-     * frontera de cobro: desde ella sus SQLs se cuentan con la regla v3 (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
+     * SL-LEGAL-002 («Términos y Condiciones de SQL calificado»), solo para leerlo. No hay aceptación por negocio:
+     * `effectiveAt` es la frontera de cobro v2 → v3, una sola fecha global e igual para todos
+     * (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
      */
     async getSqlTerms() {
         return this.invoke<{
             document: { id: string; code: string; version: string; title: string; contentMd: string; effectiveAt: string | null } | null;
-            acceptanceText: string;
-            acceptedAt: string | null;
+            effectiveAt: string | null;
         }>({ action: "get_sql_terms" });
-    }
-
-    /** Idempotente: si el negocio ya aceptó, devuelve la fecha original y no mueve la frontera. */
-    async acceptSqlTerms(projectId: string) {
-        return this.invoke<{ acceptedAt: string; duplicate: boolean }>({
-            action: "accept_sql_terms",
-            projectId,
-            accepted: true,
-        });
     }
 
     /** Preguntas filtro + datos del lead en un solo guardado validado en conjunto. */

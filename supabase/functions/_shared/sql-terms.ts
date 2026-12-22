@@ -1,13 +1,13 @@
-// SL-LEGAL-002 («Términos y Condiciones de SQL calificado»): el documento vigente y desde cuándo rige para un negocio.
+// SL-LEGAL-002 («Términos y Condiciones de SQL calificado»): el documento vigente y desde cuándo rige la regla v3.
 //
-// La AUTORIDAD del cobro es `public.qualified_sql_terms_accepted_at`, que es la que lee `run_qualified_leads_metering`.
-// Estas funciones hacen la misma pregunta desde una Edge Function, con las dos tablas que esa función consulta
-// (`legal_acceptances` + `terms_documents`), porque `database.types.ts` solo conoce las RPC que ya están en producción
-// y se regenera con `node scripts/gen-database-types.mjs` contra la base, no desde un archivo de migración.
+// La AUTORIDAD del cobro es `public.qualified_sql_v3_effective_at()`, que es la que lee `run_qualified_leads_metering`.
+// Aquí se hace la misma pregunta desde una Edge Function leyendo la misma fila (`billing_settings` con
+// `key = 'sql_rule'`), porque `database.types.ts` solo conoce las RPC que ya están en producción y se regenera con
+// `node scripts/gen-database-types.mjs` contra la base, no desde un archivo de migración.
 //
 // **Si cambia la regla de la frontera, cambia las dos**: aquí y en la migración 20261221140000. Las dos dicen lo
-// mismo: la PRIMERA aceptación del `code`, sin importar la versión del documento (volver a aceptar una versión nueva
-// no mueve la frontera hacia adelante, que cobraría dos veces el tramo del medio).
+// mismo: una sola fecha global, igual para todos los negocios. No hay aceptación negocio por negocio (decisión del
+// dueño, 2026-12-22): estar dentro de la app ya cuenta como haber aceptado los términos.
 
 import { SQL_TERMS_DOCUMENT_CODE } from "./terms-acceptance.ts";
 
@@ -46,23 +46,15 @@ export const activeSqlTermsDocument = async (client: Client): Promise<SqlTermsDo
 };
 
 /**
- * Desde cuándo rige la regla v3 para ese negocio: la primera aceptación de cualquier versión de SL-LEGAL-002.
- * Null = todavía cobra la regla anterior (la cita o reunión que agenda el asistente).
+ * Desde cuándo se cuentan los SQLs con la regla v3: `billing_settings.sql_rule.v3.effective_at`, **la misma fecha para
+ * todos los negocios**. Null = la v3 todavía no rige en este proyecto y cobra la regla anterior (la cita o reunión que
+ * agenda el asistente).
  */
-export const sqlTermsAcceptedAt = async (client: Client, organizationId: string): Promise<string | null> => {
-    if (!organizationId) return null;
-    const { data: documents, error: documentsError } = await client.from("terms_documents")
-        .select("id").eq("code", SQL_TERMS_DOCUMENT_CODE);
-    if (documentsError) throw new Error(documentsError.message);
-    const ids = (documents ?? []).map((row: { id: string }) => String(row.id));
-    if (ids.length === 0) return null;
-    const { data, error } = await client.from("legal_acceptances")
-        .select("accepted_at")
-        .eq("organization_id", organizationId)
-        .in("terms_document_id", ids)
-        .order("accepted_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
+export const sqlV3EffectiveAt = async (client: Client): Promise<string | null> => {
+    const { data, error } = await client.from("billing_settings")
+        .select("value").eq("key", "sql_rule").maybeSingle();
     if (error) throw new Error(error.message);
-    return data?.accepted_at ? String(data.accepted_at) : null;
+    const value = (data?.value ?? null) as { v3?: { effective_at?: unknown } } | null;
+    const effectiveAt = value?.v3?.effective_at;
+    return typeof effectiveAt === "string" && effectiveAt ? effectiveAt : null;
 };

@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, ListChecks, Loader2, MessageSquareText } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, ListChecks, Loader2, MessageSquareText } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,12 +10,16 @@ import {
     sqlEvidenceDecisionLabel,
     sqlEvidenceExplanation,
     sqlEvidenceSequenceLabel,
+    sqlObjectionState,
     summarizeSqlEvidence,
     type SqlEvidenceRow,
 } from '@/domain/billing/sqlEvidence';
 import { buildWindowedListState } from '@/lib/windowedList';
 import { TablePaginationControls } from '@/shared/ui/dashboard/TablePaginationControls';
 import { SqlEvidenceConversationDialog } from './SqlEvidenceConversationDialog';
+import { SqlObjectionDialog } from './SqlObjectionDialog';
+import { paymentsOnboardingClient } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
+import { useToast } from '@/hooks/use-toast';
 import { fmtDateTime } from './billingFormat';
 
 const rowKey = (row: SqlEvidenceRow) =>
@@ -29,7 +33,50 @@ const rowSummary = (row: SqlEvidenceRow): string => {
     return [when, row.product, row.agency].filter(Boolean).join(' · ');
 };
 
-const EvidenceDetail = ({ row, onOpenConversation }: { row: SqlEvidenceRow; onOpenConversation: () => void }) => (
+/**
+ * Lo que el negocio ve de su objeción, según en qué punto esté de la ida y vuelta (SL-LEGAL-002 §9). Respondida, se
+ * lee aquí el porqué y la conversación se cierra: no hay dónde volver a escribir, a propósito.
+ */
+const ObjectionBlock = ({ row, onObject }: { row: SqlEvidenceRow; onObject: () => void }) => {
+    const state = sqlObjectionState(row);
+    if (state === 'no_aplica') return null;
+    if (state === 'objetable') {
+        return (
+            <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={onObject}>
+                <AlertTriangle className="h-3.5 w-3.5" />
+                Objetar este SQL
+            </Button>
+        );
+    }
+    return (
+        <div className="rounded-md border border-[#DFDDED] bg-white p-3">
+            <p className="font-medium text-foreground">
+                {state === 'pendiente'
+                    ? 'Objeción enviada: la estamos revisando'
+                    : row.objectionStatus === 'accepted'
+                        ? 'Objeción aceptada: este SQL ya no se te cobra'
+                        : 'Objeción revisada: este SQL sí cuenta'}
+            </p>
+            {row.objectionReason && (
+                <p className="mt-1 text-muted-foreground">Lo que nos dijiste: «{row.objectionReason}»</p>
+            )}
+            {row.objectionNote && (
+                <p className="mt-1 text-muted-foreground">
+                    Nuestra respuesta{row.objectionAt ? ` (${fmtDateTime(row.objectionAt)})` : ''}: {row.objectionNote}
+                </p>
+            )}
+            {state === 'pendiente' && (
+                <p className="mt-1 text-muted-foreground">Te respondemos aquí mismo, una sola vez.</p>
+            )}
+        </div>
+    );
+};
+
+const EvidenceDetail = ({ row, onOpenConversation, onObject }: {
+    row: SqlEvidenceRow;
+    onOpenConversation: () => void;
+    onObject: () => void;
+}) => (
     <div className="space-y-3 rounded-md bg-muted/40 p-3 text-xs">
         <div>
             <p className="font-medium text-foreground">Qué regla cumplió</p>
@@ -73,6 +120,7 @@ const EvidenceDetail = ({ row, onOpenConversation }: { row: SqlEvidenceRow; onOp
                 <p className="mt-1 italic text-muted-foreground">Sin cambios de etiqueta registrados.</p>
             )}
         </div>
+        <ObjectionBlock row={row} onObject={onObject} />
     </div>
 );
 
@@ -91,7 +139,35 @@ export const QualifiedLeadsEvidenceSection = ({ organizationId, periodStart, per
     const [page, setPage] = useState(1);
     const [expanded, setExpanded] = useState<string | null>(null);
     const [conversationRow, setConversationRow] = useState<SqlEvidenceRow | null>(null);
-    const { rows, loading } = useQualifiedLeadsEvidence(organizationId, open ? periodStart : null, open ? periodEnd : null);
+    const [objectionRow, setObjectionRow] = useState<SqlEvidenceRow | null>(null);
+    const [sending, setSending] = useState(false);
+    const { toast } = useToast();
+    const { rows, loading, reload } = useQualifiedLeadsEvidence(organizationId, open ? periodStart : null, open ? periodEnd : null);
+
+    const sendObjection = useCallback(async (reason: string) => {
+        const qualifiedLeadId = objectionRow?.qualifiedLeadId;
+        if (!qualifiedLeadId) return;
+        setSending(true);
+        try {
+            const { ticketNumber } = await paymentsOnboardingClient.submitSqlObjection(qualifiedLeadId, reason);
+            setObjectionRow(null);
+            toast({
+                title: 'Objeción enviada',
+                description: ticketNumber
+                    ? `La revisamos y te respondemos aquí mismo. Tu ticket de soporte es ${ticketNumber}.`
+                    : 'La revisamos y te respondemos aquí mismo.',
+            });
+            reload();
+        } catch (error) {
+            toast({
+                title: 'No se pudo enviar la objeción',
+                description: error instanceof Error ? error.message : 'Vuelve a intentarlo en un momento.',
+                variant: 'destructive',
+            });
+        } finally {
+            setSending(false);
+        }
+    }, [objectionRow, reload, toast]);
     // Un plan Scale son 450 SQLs al mes: se pagina como el resto de la app en vez de pintarlos todos.
     const windowed = buildWindowedListState(rows, page);
     const summary = summarizeSqlEvidence(rows);
@@ -178,7 +254,11 @@ export const QualifiedLeadsEvidenceSection = ({ organizationId, periodStart, per
                                                         <tr>
                                                             <td />
                                                             <td colSpan={4} className="pb-3 pr-4">
-                                                                <EvidenceDetail row={row} onOpenConversation={() => setConversationRow(row)} />
+                                                                <EvidenceDetail
+                                                                    row={row}
+                                                                    onOpenConversation={() => setConversationRow(row)}
+                                                                    onObject={() => setObjectionRow(row)}
+                                                                />
                                                             </td>
                                                         </tr>
                                                     )}
@@ -197,6 +277,13 @@ export const QualifiedLeadsEvidenceSection = ({ organizationId, periodStart, per
                 organizationId={organizationId}
                 row={conversationRow}
                 onOpenChange={(next) => { if (!next) setConversationRow(null); }}
+            />
+            <SqlObjectionDialog
+                row={objectionRow}
+                open={objectionRow !== null}
+                submitting={sending}
+                onOpenChange={(next) => { if (!next) setObjectionRow(null); }}
+                onSubmit={(reason) => { void sendObjection(reason); }}
             />
         </Card>
     );

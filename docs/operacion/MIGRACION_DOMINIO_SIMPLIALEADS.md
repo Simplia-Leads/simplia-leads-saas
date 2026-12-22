@@ -14,6 +14,7 @@ Relacionado: `docs/operations/AUDITORIA_WAF_Y_PROTECCIONES_2026-08-24.md` ya rec
 | 2.1 | 2026-09-01 | Intento de ejecución. **Resultado: bloqueado en el paso 1** — inventario de credenciales del entorno (§2.2) confirma que no hay acceso a Cloudflare ni a la Management API de Supabase. Se añade el **hallazgo C** (2 enlaces "Iniciar sesión" en el repo `simpliaconsultingcom`, que la v1.0/v2.0 no contemplaban) y la **dependencia de orden** explícita: adelantar cualquier paso antes del Custom Domain rompe producción en vez de migrarla. |
 | 3.1 | 2026-09-01 | **COMPLETADA.** PayPhone configurado por el usuario con **ambos dominios autorizados** (nuevo + viejo, como se recomendó) y con el esquema `https://` que el panel exige. Grafana Faro resuelto vía UI — y al verificarlo se descubrió que **Faro llevaba todo el día muerto en producción** por 8 despliegues sin la variable de entorno; arreglado de raíz y verificado con datos reales (§8). Solo queda Turnstile, por falta de alcance en el token. |
 | 3.2 | 2026-12-09 | §7: el host de la app de pruebas (`pruebas.simplialeads.com`, Worker propio) y qué valida su hostname. `deploy:prod` comprueba `simplialeads.com`. |
+| 3.3 | 2026-12-22 | §8: «Not secure» en el navegador. El certificado estaba bien; la zona respondia tambien por `http://` sin redirigir, en produccion y en pruebas. Arreglo en dos capas: «Always Use HTTPS» de la zona (lo hace el dueno) y HSTS desde `public/_headers`. |
 | 3.0 | 2026-09-01 | **EJECUTADO.** El usuario proveyó los tokens de Cloudflare y Supabase. §2.1 cerrado: la zona `simpliaconsulting.com` (`9659e0a1f9d1485bb75437f4bbe163c3`) pertenece a la **misma cuenta** que el Worker (`49f2a1da093b45e368fa986bd804cb8d`). Custom Domain creado y verificado (200, sirviendo el SPA). Aplicados los 8 pasos automáticos. Bitácora completa en §8. |
 
 ## 1. Por qué (y por qué cambió el enfoque)
@@ -492,3 +493,37 @@ cambia nada de producción. Cómo se compila y se publica: `docs/operacion/ENTOR
   ya enviados, pruebas no tiene correos viejos que lo necesiten.
 - **`npm run deploy:prod` comprueba `https://simplialeads.com`.** Antes pedía
   `leads.simpliaconsulting.com`, que solo redirige, y pasaba siguiendo el 301.
+
+## 8. «Not secure» en el navegador: la zona no fuerza HTTPS (2026-12-22)
+
+**Síntoma:** Chrome marca «Not secure» en `pruebas.simplialeads.com/login`.
+
+**No es el certificado.** Los dos hosts presentan un certificado válido (`curl --max-time 25` contra
+`https://simplialeads.com/login` y `https://pruebas.simplialeads.com/login`: `200` con
+`ssl_verify_result = 0`). Lo que falla es lo contrario de lo que parece: **la zona también responde
+por `http://`, con `200` y sin redirigir**, así que el navegador que entra sin escribir `https://`
+se queda en texto plano y lo dice. Comprobado el 2026-12-22 en los dos, y en los dos devolvía la
+página de inicio de sesión completa.
+
+Es grave en producción, no solo en pruebas: la pantalla donde el cliente escribe su contraseña se
+estaba sirviendo por HTTP a quien llegara así.
+
+**El arreglo son dos capas, y hacen falta las dos:**
+
+1. **«Always Use HTTPS» en la zona `simplialeads.com`** (lo hace el dueño, Cloudflare → la zona →
+   SSL/TLS → Edge Certificates → *Always Use HTTPS* = On). Un solo interruptor cubre el apex, `www`
+   y `pruebas`, porque las tres están en la misma zona. Es lo único que protege la **primera**
+   visita. **El token de `wrangler` no sirve**: es OAuth con alcance `user`, `offline_access` y
+   `k2.*`, sin permisos de zona, así que desde la sesión no se puede aplicar.
+2. **HSTS, en el repo:** `public/_headers`, que Vite copia a `dist/` y a `dist-staging/` y que
+   Cloudflare Workers Static Assets aplica a toda respuesta de los dos Workers
+   (`Strict-Transport-Security: max-age=31536000; includeSubDomains`, más `X-Content-Type-Options` y
+   `Referrer-Policy`). A partir de la primera visita por HTTPS, el navegador ya nunca intenta HTTP.
+
+**Sin `preload`, a propósito:** la lista precargada de los navegadores es, en la práctica,
+irreversible, y dejaría sin salida a cualquier subdominio de `simplialeads.com` que algún día
+tuviera que servirse por HTTP.
+
+**Cómo se comprueba que quedó:** `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n'
+http://simplialeads.com/login` debe devolver `301` hacia `https://…`, y la respuesta por HTTPS debe
+traer la cabecera `strict-transport-security`.
