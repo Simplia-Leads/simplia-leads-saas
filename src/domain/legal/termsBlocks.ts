@@ -1,6 +1,7 @@
 // Parser puro de markdown simple (headings/listas/párrafos) para el contenido de
-// terms_documents.content_md. Compartido entre el modal del checkout (TermsDocumentDialog)
-// y la página pública /terminos, para no duplicar la lógica de renderizado.
+// terms_documents.content_md. Vive en `domain/` porque lo leen tres superficies de dos features
+// distintas: el modal del checkout (TermsDocumentDialog), la página pública /terminos y el cuadro
+// de SL-LEGAL-002 que la app muestra al guardar preguntas y datos. Sin React ni navegador.
 
 export type TermsRenderBlock =
     | { type: "heading"; level: number; text: string }

@@ -25,7 +25,7 @@
 
 ## 1. Qué cambia
 
-- **Una sola etiqueta por conversación.** El asistente deja de sumar `interesado` a una cita o a una derivación. Ninguna etiqueta del asistente se cobra: el SQL es la cita que agenda ([`DEFINICION_OPERATIVA_SQL_v2.0.md`](../ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md)).
+- **Una sola etiqueta por conversación.** El asistente deja de sumar `interesado` a una cita o a una derivación. Ninguna etiqueta del asistente se cobra: el SQL es la cita que agenda ([`DEFINICION_OPERATIVA_SQL_v3.0.md`](../ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md)).
 - **Dos etiquetas nuevas:**
   - `gestion_humana`: el árbol o el sistema pasó el lead al equipo.
   - `fuera_de_horario`: el mensaje llegó cuando el asistente no atiende.

@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { TermsDocument } from "../model/types";
-import { parseTermsBlocks, parseTermsInline } from "../model/termsBlocks";
+import { parseTermsBlocks, parseTermsInline } from "@/domain/legal/termsBlocks";
 
 // Los segmentos en negrita del contrato (las definiciones de la sección 1) se pintan
 // como <strong>; el parser los deja marcados en vez de borrarlos.

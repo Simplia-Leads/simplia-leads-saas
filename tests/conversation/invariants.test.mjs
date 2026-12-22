@@ -222,7 +222,7 @@ for (const flow of FLOWS) {
             }
         });
 
-        // SQL calificado v3 (docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md): lo produce responder una opción o la respuesta
+        // SQL calificado v3 (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md): lo produce responder una opción o la respuesta
         // libre que termina las preguntas; nunca «Si no responde ninguna opción clara», y nunca dos por solicitud.
         optionRootTest(`${name}: ninguna solicitud produce dos SQL y ninguna salida sin respuesta clara produce uno`, async () => {
             for (const route of routes) {

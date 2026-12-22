@@ -1015,7 +1015,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     noted: decision.noted === true,
                     routeChangedTo,
                     // Why it was handed off: only an explicit request for a person counts as SQL
-                    // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
+                    // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
                     handoffReason: decision.action === "handoff"
                         ? (decisionTurn.intent === "human_request" ? "human_request"
                             : (decision.selectedOptionKeys || []).length ? "configured_option" : "no_match")

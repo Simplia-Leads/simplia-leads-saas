@@ -1,14 +1,33 @@
 /**
- * Evidencia de SQL calificados (regla v2, 2026-12-08; docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md).
+ * Evidencia de SQL calificados (regla v3, SL-LEGAL-002; docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
  *
- * Un SQL es cada cita o reunión que el asistente deja guardada. Las filas anteriores al corte se contaron con la
- * regla anterior («primera vez interesado») y se muestran como tales. Las citas que NO cobraron también se listan,
- * con su motivo, para que el negocio vea por qué una reserva no sumó.
+ * **Una fila por SQL** (decisión del dueño): así las filas suman exactamente lo que se cobra. Conviven las tres
+ * reglas, porque la frontera es por negocio (la aceptación de SL-LEGAL-002):
+ *   - `qualified_sql` — regla vigente: la salida de «Qué preguntar antes» hacia la cita, la reunión o el equipo.
+ *   - `billed` — regla v2: la cita o reunión que el asistente agendó, hasta que ese negocio aceptó el documento.
+ *   - `legacy` — regla v1: la primera vez que la conversación recibió «interesado», antes del 8/12/2026.
+ * Lo que NO cobró también se lista, con su motivo, para que el negocio vea por qué algo no sumó.
  *
  * Funciones puras: sin React ni Supabase.
  */
 
-export type SqlEvidenceDecision = "billed" | "legacy" | "rescheduled" | "already_counted";
+export type SqlEvidenceDecision =
+    | "billed"
+    | "legacy"
+    | "rescheduled"
+    | "already_counted"
+    | "qualified_sql"
+    | "sql_trial"
+    | "sql_already_counted";
+
+/** Las seis salidas que cuentan como SQL calificado (`public.qualification_sql_rule`, SL-LEGAL-002 §2). */
+export type SqlEvidenceRuleCode =
+    | "option_to_booking"
+    | "option_to_team_with_data"
+    | "option_to_team"
+    | "free_text_to_booking"
+    | "free_text_to_team_with_data"
+    | "free_text_to_team";
 
 export type SqlLabelEvent = {
     at: string;
@@ -19,7 +38,7 @@ export type SqlLabelEvent = {
 
 export type SqlEvidenceRow = {
     billed: boolean;
-    ruleSource: "legacy_label" | "bot_booking" | null;
+    ruleSource: "legacy_label" | "bot_booking" | "qualified_sql" | null;
     decision: SqlEvidenceDecision;
     qualifiedAt: string;
     conversationId: number;
@@ -36,15 +55,33 @@ export type SqlEvidenceRow = {
     messageContent: string | null;
     messageAt: string | null;
     labelTimeline: SqlLabelEvent[];
+    /** Regla v3: el SQL calificado del que salió la fila. */
+    sqlEventId: string | null;
+    ruleCode: SqlEvidenceRuleCode | null;
+    destination: "booking" | "team" | null;
+    questionText: string | null;
+    answerText: string | null;
+    /** 1.º, 2.º… SQL de este lead. La fila lo dice cuando es más de uno. */
+    leadSequence: number | null;
+    /** Mensajes de la conversación que lo calificaron: se resaltan al abrirla. */
+    highlightMessageIds: string[];
 };
 
 export const SQL_DEFINITION_TEXT =
-    "Un SQL calificado es cada cita o reunión que el asistente de IA deja agendada: se cobra la calificación hecha por la IA. "
-    + "«Interesado», «tiene dudas», «gestión humana», una cita o venta registrada por una persona y la venta manual no son SQL. "
-    + "Varias citas de la misma conversación cuentan cada una; cambiar la hora, o cancelar y volver a agendar antes de la fecha "
-    + "de la cita anterior, no cobra otra vez.";
+    "Un SQL calificado es el lead que respondió tus preguntas de «Qué preguntar antes» y llegó a una salida hacia la cita, "
+    + "la reunión o tu equipo humano: tu configuración define quién califica. Hacia la cita, la reunión o el equipo con "
+    + "«Pedir datos» cuenta desde el primer dato que comparte; hacia el equipo sin pedir datos, apenas responde. "
+    + "«Si no responde ninguna opción clara», «No aplica» y pedir una persona fuera de las preguntas nunca cuentan. "
+    + "El detalle está en los Términos y Condiciones de SQL calificado.";
 
-const DECISIONS: readonly SqlEvidenceDecision[] = ["billed", "legacy", "rescheduled", "already_counted"];
+const DECISIONS: readonly SqlEvidenceDecision[] = [
+    "billed", "legacy", "rescheduled", "already_counted", "qualified_sql", "sql_trial", "sql_already_counted",
+];
+
+const RULE_CODES: readonly SqlEvidenceRuleCode[] = [
+    "option_to_booking", "option_to_team_with_data", "option_to_team",
+    "free_text_to_booking", "free_text_to_team_with_data", "free_text_to_team",
+];
 
 const text = (value: unknown): string | null => {
     if (typeof value !== "string") return null;
@@ -74,7 +111,9 @@ export const parseSqlEvidenceRow = (raw: unknown): SqlEvidenceRow | null => {
     const qualifiedAt = text(row.qualified_at);
     const decision = DECISIONS.find((value) => value === row.decision);
     if (!Number.isFinite(conversationId) || !qualifiedAt || !decision) return null;
-    const ruleSource = row.rule_source === "legacy_label" || row.rule_source === "bot_booking" ? row.rule_source : null;
+    const ruleSource = row.rule_source === "legacy_label" || row.rule_source === "bot_booking"
+        || row.rule_source === "qualified_sql" ? row.rule_source : null;
+    const leadSequence = Number(row.lead_sequence);
     return {
         billed: row.billed === true,
         ruleSource,
@@ -94,16 +133,55 @@ export const parseSqlEvidenceRow = (raw: unknown): SqlEvidenceRow | null => {
         messageContent: text(row.message_content),
         messageAt: text(row.message_at),
         labelTimeline: parseTimeline(row.label_timeline),
+        sqlEventId: text(row.sql_event_id),
+        ruleCode: RULE_CODES.find((value) => value === row.rule_code) ?? null,
+        destination: row.destination === "booking" || row.destination === "team" ? row.destination : null,
+        questionText: text(row.question_text),
+        answerText: text(row.answer_text),
+        leadSequence: Number.isFinite(leadSequence) && leadSequence > 0 ? leadSequence : null,
+        highlightMessageIds: Array.isArray(row.highlight_message_ids)
+            ? row.highlight_message_ids.flatMap((id) => { const value = text(id); return value ? [value] : []; })
+            : [],
     };
 };
+
+/**
+ * Qué regla de SL-LEGAL-002 §2 cumplió este SQL, en palabras del negocio. Es lo que la fila de evidencia cita: sin
+ * esto el negocio ve un número y no puede comprobarlo contra el documento que aceptó.
+ */
+export const sqlEvidenceRuleText = (rule: SqlEvidenceRuleCode | null): string => {
+    switch (rule) {
+        case "option_to_booking":
+            return "Eligió una de tus opciones, esa opción lleva a la cita o reunión y compartió su primer dato.";
+        case "option_to_team_with_data":
+            return "Eligió una de tus opciones, esa opción pasa a tu equipo pidiendo datos antes, y compartió su primer dato.";
+        case "option_to_team":
+            return "Eligió una de tus opciones y esa opción pasa a tu equipo sin pedir datos: cuenta al responder.";
+        case "free_text_to_booking":
+            return "Respondió con sus palabras una pregunta de respuesta libre que lleva a la cita o reunión, y compartió su primer dato.";
+        case "free_text_to_team_with_data":
+            return "Respondió con sus palabras una pregunta de respuesta libre que pasa a tu equipo pidiendo datos antes, y compartió su primer dato.";
+        case "free_text_to_team":
+            return "Respondió con sus palabras una pregunta de respuesta libre que pasa a tu equipo sin pedir datos: cuenta al responder.";
+        default:
+            return "Calificó con la regla vigente cuando ocurrió.";
+    }
+};
+
+/** «2.º SQL de este lead», o null en el primero: la marca que hace que las filas se lean como la suma del cobro. */
+export const sqlEvidenceSequenceLabel = (row: SqlEvidenceRow): string | null =>
+    row.leadSequence && row.leadSequence > 1 ? `${row.leadSequence}.º SQL de este lead` : null;
 
 /** Etiqueta corta de la columna «Cuenta». */
 export const sqlEvidenceDecisionLabel = (decision: SqlEvidenceDecision): string => {
     switch (decision) {
-        case "billed": return "Cuenta como SQL";
+        case "qualified_sql": return "Cuenta como SQL";
+        case "billed": return "Cuenta (cita del asistente)";
         case "legacy": return "Cuenta (regla anterior)";
         case "rescheduled": return "No cuenta: reagendó";
         case "already_counted": return "No cuenta: ya contado";
+        case "sql_trial": return "No se cobra: prueba gratuita";
+        case "sql_already_counted": return "No cuenta: ya contado";
     }
 };
 
@@ -118,12 +196,20 @@ const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
 /** Por qué esta fila cuenta (o no cuenta), en palabras del negocio. */
 export const sqlEvidenceExplanation = (row: SqlEvidenceRow): string => {
     switch (row.decision) {
+        case "qualified_sql":
+            return sqlEvidenceRuleText(row.ruleCode);
+        case "sql_trial":
+            return "No se cobra: durante tu prueba gratuita el SQL calificado se registra para que veas el consumo, "
+                + "y no se traslada a ninguna factura, tampoco al contratar un plan.";
+        case "sql_already_counted":
+            return "No cuenta: ese mismo caso ya se cobró con la regla anterior dentro de este período, antes de que "
+                + "aceptaras los Términos y Condiciones de SQL calificado. No se cobra dos veces.";
         case "billed": {
             const status = row.appointmentStatus ? APPOINTMENT_STATUS_LABELS[row.appointmentStatus] : null;
             const after = status && row.appointmentStatus !== "scheduled"
                 ? ` Hoy figura como ${status}: cuenta igual, porque la calificación ya ocurrió.`
                 : "";
-            return `El asistente agendó esta cita o reunión con el lead.${after}`;
+            return `El asistente agendó esta cita o reunión con el lead, con la regla vigente en ese momento.${after}`;
         }
         case "legacy":
             return row.legacyReason
@@ -140,9 +226,13 @@ export const sqlEvidenceExplanation = (row: SqlEvidenceRow): string => {
 export const describeLabelSet = (value: string[]): string =>
     value.length ? value.map((label) => label.replace(/_/g, " ")).join(" + ") : "sin etiqueta";
 
-/** Totales de la cabecera: lo que cuenta y lo que no. */
+/**
+ * Totales de la cabecera: lo que cuenta y lo que no. `counted` tiene que ser exactamente el número de SQLs que se
+ * cobran en el período (lo garantiza tests/features/sqlBillingV3.test.mjs contra la medición real).
+ */
 export const summarizeSqlEvidence = (rows: SqlEvidenceRow[]) => ({
     counted: rows.filter((row) => row.billed).length,
+    qualified: rows.filter((row) => row.decision === "qualified_sql").length,
     bookings: rows.filter((row) => row.decision === "billed").length,
     legacy: rows.filter((row) => row.decision === "legacy").length,
     notCounted: rows.filter((row) => !row.billed).length,
