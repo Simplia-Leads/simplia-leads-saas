@@ -15,6 +15,7 @@ import { buildInvoiceViewModel } from "../_shared/invoice-model.ts";
 import { renderInvoicePdf } from "../_shared/pdf/invoicePdf.ts";
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
+import { sqlTermsAcceptedAt } from "../_shared/sql-terms.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
@@ -2999,8 +3000,9 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             estimated_amount_usd: estimateDiscount.netTotalUsd,
         };
     }
-    // SQL v2 (2026-12-08): un solo corte para todos los negocios, en billing_settings.sql_rule. Un período que lo
-    // cruza muestra cuántos SQL salieron de cada regla.
+    // Dos cortes conviven: el global v1 → v2 (billing_settings.sql_rule.effective_at) y, desde el SQL v3
+    // (SL-LEGAL-002), el de ESTE negocio al aceptar el documento. Un período que cruza cualquiera de los dos muestra
+    // cuántos SQL salieron de cada regla.
     const { data: sqlRule, error: sqlRuleError } = await supabase
         .from("billing_settings")
         .select("value")
@@ -3008,8 +3010,10 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         .maybeSingle();
     if (sqlRuleError) throw new Error(sqlRuleError.message);
     const effectiveAt = cleanText(((sqlRule as UnknownRecord | null)?.value as UnknownRecord | undefined)?.effective_at);
-    const crossesCutover = (start: unknown, end: unknown) => Boolean(effectiveAt
-        && cleanText(start) < effectiveAt && effectiveAt < cleanText(end));
+    const qualifiedSqlFrom = cleanText(await sqlTermsAcceptedAt(supabase, member.organizationId));
+    const crossesCutover = (start: unknown, end: unknown) =>
+        [effectiveAt, qualifiedSqlFrom].some((cut) => Boolean(cut
+            && cleanText(start) < cut && cut < cleanText(end)));
     const breakdownFor = async (start: unknown, end: unknown) => {
         const { data, error: breakdownError } = await supabase.rpc("qualified_leads_rule_breakdown", {
             p_organization_id: member.organizationId,
@@ -3020,7 +3024,9 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         return {
             legacy: asNumber(rows.find((row) => row.rule_source === "legacy_label")?.lead_count),
             bookings: asNumber(rows.find((row) => row.rule_source === "bot_booking")?.lead_count),
+            qualified: asNumber(rows.find((row) => row.rule_source === "qualified_sql")?.lead_count),
             effectiveAt,
+            qualifiedSqlFrom,
         };
     };
     if (currentEstimate && typedSubscription

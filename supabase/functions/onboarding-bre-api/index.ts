@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
-import { asInsert, BreInsert, toJson } from "../_shared/db-typing.ts";
+import { asInsert, BreInsert, PublicInsert, toJson } from "../_shared/db-typing.ts";
 import { estimateBotCost, resolveBotCostPricing } from "../_shared/bot-cost-estimate.ts";
 import { deleteChatwootWebhooksByUrl } from "../_shared/chatwoot-webhooks.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
@@ -18,6 +18,8 @@ import {
 } from "../_shared/catalog-item-chunks.ts";
 import { locationTermSingular } from "../_shared/location-term.ts";
 import { DEFAULT_LOPDP_TEXT } from "../_shared/lopd-notice.ts";
+import { SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT, SQL_TERMS_DOCUMENT_CODE } from "../_shared/terms-acceptance.ts";
+import { activeSqlTermsDocument, sqlTermsAcceptedAt } from "../_shared/sql-terms.ts";
 import {
     buildCatalogSummaryBlock,
     validateCatalogItems,
@@ -1680,7 +1682,7 @@ const STAGES = {
 };
 
 // CLASIFICACIÓN OFICIAL (revisada 2026-08-25, ver
-// docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md — reemplaza a
+// docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md — reemplaza a
 // PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md — interesado es literalmente
 // el SQL facturable, no solo una etiqueta de funnel):
 // - bienvenida: aplica para citas y reuniones. SOLO PLANTILLA_BIENVENIDA, PLANTILLA_BIENVENIDA_CON_DATOS, PLANTILLA_BIENVENIDA_FALTAN_DATOS y PLANTILLA_BIENVENIDA_SIN_DATOS.
@@ -1688,7 +1690,7 @@ const STAGES = {
 // - solicita_informacion solo citas: PLANTILLA_SIN_CITAS, PLANTILLA_LISTADO_CITAS_PARA_ELIMINAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_MIS_CITAS, PLANTILLA_CIUDADES, PLANTILLA_SECTOR_MATCH_CIUDAD_DEDUCIDA, PLANTILLA_UBICACIONES_CON_CIUDAD (navegación/listado de ubicación, no una acción hacia agendar por sí solas).
 // - solicita_informacion solo reuniones: PLANTILLA_CONSULTA_UNA_REUNION, PLANTILLA_CONSULTA_VARIAS_REUNIONES, PLANTILLA_CONSULTA_SIN_REUNIONES, PLANTILLA_LISTADO_REUNIONES_PARA_CANCELAR, PLANTILLA_NUMERO_OBLIGATORIO, PLANTILLA_CANCELACION_ABORTADA.
 // - interesado común: plantillas de recolección/datos incompletos de cita o reunión.
-// - interesado CONDICIONAL común: PLANTILLA_CLIENTE_INTERESADO solo cuenta como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v2.0.md §6/§9: "Me interesa." suelto NO es SQL; "Me interesa el plan premium, quiero que me llamen hoy" sí) — resuelto 2026-08-25, antes era incondicional.
+// - interesado CONDICIONAL común: PLANTILLA_CLIENTE_INTERESADO solo cuenta como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (DEFINICION_OPERATIVA_SQL_v3.0.md §6/§9: "Me interesa." suelto NO es SQL; "Me interesa el plan premium, quiero que me llamen hoy" sí) — resuelto 2026-08-25, antes era incondicional.
 // - interesado solo citas: cuando se muestra la sede con detalle (nombre, dirección, horario, maps); además PLANTILLA_INTERES_CON_CIUDAD, PLANTILLA_INTERES_CON_AGENCIA, PLANTILLA_DATOS_CITA, PLANTILLA_DATOS_INCOMPLETOS, PLANTILLA_FECHA_PASADA, PLANTILLA_HORA_INTERVALO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_NO_AGENDAR_HOY.
 // - interesado CONDICIONAL solo citas: PLANTILLA_REFERENCIA_MATCH y PLANTILLA_VISITA_SIN_CITA solo cuentan como interesado si además el ÚLTIMO MENSAJE DEL USUARIO muestra intención comercial explícita (ver hasExplicitCommercialIntent/COMMERCIAL_INTENT_PHRASES) — el nombre de plantilla solo no distingue "¿dónde queda la sede más cercana?" de "quiero agendar en la que me quede cerca", ni "¿puedo ir sin cita?" de una intención real de visitar.
 // - interesado solo reuniones: cuando se muestran horarios disponibles; además PLANTILLA_NO_AGENDAR_HOY, PLANTILLA_FECHA_PASADA, PLANTILLA_DIA_NO_HABIL, PLANTILLA_HORA_NO_EN_PUNTO, PLANTILLA_HORA_FUERA_DE_ATENCION, PLANTILLA_HORA_OCUPADA, PLANTILLA_MOSTRAR_HORARIOS, PLANTILLA_DATOS_REUNION, PLANTILLA_DATOS_REUNION_INCOMPLETOS, PLANTILLA_PEDIR_UBICACION_REUNION.
@@ -3358,7 +3360,7 @@ const buildAppointmentTemplates = (
             ? `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo hacerle unas preguntas rápidas para orientarle mejor y luego revisar la ${locationTermOne}, la fecha y la hora de su cita.\\n`
             : `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo ayudarle a elegir la ${locationTermOne} y revisar una fecha y hora disponible para su cita.\\n\n${locationQuestion}\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de su cita.\\n\n${locationQuestion}\\n` },
-        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v2.0.md
+        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v3.0.md
         // §9): se envía al llegar a FIN DE RAMA sin descalificar (ver la
         // instrucción en qualifying-tree.ts). No aplica `interesado` por sí
         // sola — eso lo hace la plantilla del turno SIGUIENTE si el usuario
@@ -3485,7 +3487,7 @@ const buildMeetingTemplates = (
         { name: "PLANTILLA_BIENVENIDA_FALTAN_DATOS", content: welcomeMissingContent },
         { name: "PLANTILLA_BIENVENIDA_CON_DATOS", content: `${lopdpText}\\n\n${withTemplateEmoji(options?.emojiMode, "ok", "Perfecto [nombre], ya tengo sus datos iniciales.")}\\n\nAhora puedo hacerle unas preguntas rápidas para que la reunión sea más útil y luego revisar horarios disponibles.\\n` },
         { name: "PLANTILLA_BIENVENIDA_SIN_DATOS", content: `${withTemplateEmoji(options?.emojiMode, "welcome", `¡Qué gusto saludarle! Muchas gracias por ponerse en contacto con ${businessName}.`)}\\n\nPuedo ayudarle con información del negocio y guiarle hacia el agendamiento de una reunión comercial.\\n\n¿Desea avanzar con unas preguntas rápidas para revisar su caso?\\n` },
-        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v2.0.md
+        // Solo existe cuando hay árbol de preguntas filtro (DEFINICION_OPERATIVA_SQL_v3.0.md
         // §9): se envía al llegar a FIN DE RAMA sin descalificar (ver la
         // instrucción en qualifying-tree.ts). No aplica `interesado` por sí
         // sola — eso lo hace la plantilla del turno SIGUIENTE si el usuario
@@ -6758,7 +6760,7 @@ serve(async (req) => {
         const isAdminViewingAs = Boolean(adminViewOrganizationId);
         const activeOrganizationId = adminViewOrganizationId || String(profile?.current_organization_id || "").trim();
 
-        // Marcar completed/no_show a mano desde Seguimiento (DEFINICION_OPERATIVA_SQL_v2.0.md
+        // Marcar completed/no_show a mano desde Seguimiento (DEFINICION_OPERATIVA_SQL_v3.0.md
         // §5): despachada ANTES del assert de abajo a propósito — ese assert es
         // solo para las acciones de configuración inicial (platform_admin/
         // company_admin/company_owner/project_admin) y excluiría a `operator`,
@@ -7906,6 +7908,47 @@ serve(async (req) => {
             // El árbol cambió: el candidato ya no refleja lo que el bot haría.
             await invalidateGeneratedArtifacts(bre, project.id);
             return json({ project: await getProjectDto(project.id) });
+        }
+
+        // SL-LEGAL-002 («Términos y Condiciones de SQL calificado»): el documento vigente y si ESTE negocio ya lo
+        // aceptó. La app lo pide al guardar preguntas y datos, y el enlace «Leer términos» lo vuelve a abrir después.
+        if (action === "get_sql_terms") {
+            const document = await activeSqlTermsDocument(admin);
+            return json({
+                document,
+                acceptanceText: SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT,
+                acceptedAt: await sqlTermsAcceptedAt(admin, activeOrganizationId),
+            });
+        }
+
+        // La aceptación es la FRONTERA DE COBRO del negocio: desde aquí sus SQLs se cuentan con la regla v3
+        // (public.qualified_sql_terms_accepted_at). Idempotente: si ya aceptó, devuelve la fecha original y no
+        // escribe otra fila, para no mover la frontera hacia adelante.
+        if (action === "accept_sql_terms") {
+            assert(activeOrganizationId, "El negocio no está resuelto.", 409);
+            const document = await activeSqlTermsDocument(admin);
+            assert(document, "Todavía no hay una versión vigente de los Términos de SQL calificado.", 409);
+            // Idempotente por NEGOCIO, no por versión: si ya aceptó cualquier versión, la frontera ya está puesta.
+            const existing = await sqlTermsAcceptedAt(admin, activeOrganizationId);
+            if (existing) return json({ acceptedAt: existing, duplicate: true });
+            assert(body.accepted === true, "Debes marcar la casilla para aceptar.", 400);
+            const { data: inserted, error: insertError } = await admin.from("legal_acceptances").insert(asInsert<PublicInsert<"legal_acceptances">>({
+                terms_document_id: document.id,
+                organization_id: activeOrganizationId,
+                user_id: user.id,
+                source: "account",
+                source_reference: `bre_project:${String(body.projectId || "")}`,
+                purpose: "sql_qualified_terms",
+                ip_address: req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for"),
+                user_agent: req.headers.get("user-agent"),
+                metadata: toJson({
+                    document_code: SQL_TERMS_DOCUMENT_CODE,
+                    document_version: document.version,
+                    acceptance_text: SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT,
+                }),
+            })).select("accepted_at").single();
+            if (insertError) throw insertError;
+            return json({ acceptedAt: inserted.accepted_at, duplicate: false });
         }
 
         // Preguntas filtro + datos del lead en UN guardado (2026-10-26). Valida el
