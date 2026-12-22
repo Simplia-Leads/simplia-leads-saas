@@ -178,6 +178,7 @@ test("el aviso dice si quedó hecho o en aprobación, y repetir el pedido no lo 
 test("el filtro del Historial cubre cita, venta, venta perdida, resueltas y migración", () => {
     assert.deepEqual(LEAD_HISTORY_EXIT_FILTERS.map((option) => option.value), [
         "all", "cita_agendada_humano", "venta_exitosa", "venta_perdida", "solicita_informacion", "interesado", "desinteresado", "migration", "sent_to_history",
+        "product_change",
     ]);
     const entries = [
         { id: 1, exitLabel: "cita_agendada_humano", outcome: "appointment", origin: "resolved" },
@@ -186,15 +187,35 @@ test("el filtro del Historial cubre cita, venta, venta perdida, resueltas y migr
         { id: 4, exitLabel: "interesado", outcome: "resolved", origin: "resolved" },
         { id: 5, exitLabel: "solicita_informacion", outcome: "migration", origin: "migration" },
         { id: 6, exitLabel: null, outcome: "appointment", origin: null },
+        { id: 7, exitLabel: "cambio_de_producto", outcome: "product_change", origin: "product_change" },
     ];
     const ids = (filter) => entries.filter((entry) => matchesHistoryExitFilter(entry, filter)).map((entry) => entry.id);
-    assert.deepEqual(ids("all"), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(ids("all"), [1, 2, 3, 4, 5, 6, 7]);
     assert.deepEqual(ids("cita_agendada_humano"), [1, 6], "lo que escribió la pantalla vieja también cuenta");
     assert.deepEqual(ids("venta_exitosa"), [2]);
     assert.deepEqual(ids("venta_perdida"), [3]);
     assert.deepEqual(ids("interesado"), [4]);
     assert.deepEqual(ids("migration"), [5]);
     assert.deepEqual(ids("solicita_informacion"), [], "lo migrado es «Migrado», no un Resuelto");
+    assert.deepEqual(ids("product_change"), [7], "«Cambió de producto» es un origen propio");
+    assert.deepEqual(ids("interesado").concat(ids("cita_agendada_humano")), [4, 1, 6], "y no se mezcla con ninguna etiqueta de salida");
+});
+
+test("«Cambió de producto» es solo lectura para quien perdió el lead, y no ofrece nada que el servidor rechazaría", () => {
+    const base = {
+        surface: "historial", userId: "ga", isLeadAdmin: false, labels: ["gestion_humana"], enHistorial: false,
+        ownerUserId: "ga", historyExitLabel: "cambio_de_producto",
+    };
+    const readOnly = resolveLeadViewCapabilities({ ...base, historyReadOnly: true });
+    assert.equal(readOnly.canWrite, false);
+    assert.equal(readOnly.canFollowUp, false);
+    assert.equal(readOnly.canChangeLabel, false);
+    for (const [action, availability] of Object.entries(readOnly.actions)) {
+        assert.equal(availability.available, false, `${action} no se ofrece sobre el rastro de un cambio de producto`);
+    }
+    // El mismo lead visto como un cierre real sí ofrece acciones: la marca es lo que las quita.
+    const closed = resolveLeadViewCapabilities({ ...base, historyExitLabel: "interesado", enHistorial: true, labels: ["interesado"] });
+    assert.ok(Object.values(closed.actions).some((availability) => availability.available));
 });
 
 // --- Guardas de código -----------------------------------------------------------------------------------

@@ -905,6 +905,15 @@ const plainValue = (value: unknown) => {
 // Los campos de contexto que ya tienen su propio módulo en Ajustes: «Datos del negocio» no los toca.
 const BUSINESS_CONTEXT_OWN_MODULE_KEYS = new Set(["communication_tone", "faqs", "general_restrictions"]);
 
+/**
+ * Campos que el scraper dejó de extraer (zonas y referencias geográficas por sede, 2026-12-21): las sedes salen de las
+ * respuestas de «Qué preguntar antes». Los proyectos viejos conservan esas filas en `bre.context_fields`, pero ya no
+ * se muestran ni llegan al compilador ni al AI Brain. No se borran: son datos del negocio.
+ */
+const RETIRED_CONTEXT_FIELD_KEYS: ReadonlySet<string> = new Set(["visible_sectors", "location_references"]);
+const withoutRetiredContextFields = <T extends { field_key?: string | null }>(rows: T[] | null): T[] =>
+    (rows || []).filter((row) => !RETIRED_CONTEXT_FIELD_KEYS.has(String(row.field_key || "")));
+
 const getContextValue = (fields: any[], key: string) => plainValue(fields.find((field) => (field.field_key || field.key) === key)?.value);
 
 const normalizeForMatch = (value: string) => value
@@ -1364,45 +1373,6 @@ const shortBusinessSummary = (text: unknown, businessName: string): string => {
     return /[.!?…]$/.test(short) ? short : `${short}.`;
 };
 
-const normalizeReferenceValue = (value: unknown) => String(value || "").trim();
-
-const mergeLocationReferencesIntoRows = (locations: any[], referenceRows: any[]) => {
-    const referencesByLocation = new Map<string, any[]>();
-    referenceRows.forEach((reference: any) => {
-        const locationId = String(reference.location_id || reference.locationId || "").trim();
-        if (!locationId) return;
-        referencesByLocation.set(locationId, [
-            ...(referencesByLocation.get(locationId) || []),
-            {
-                id: reference.id || `${locationId}:${reference.reference_type}:${reference.value}`,
-                locationId,
-                referenceType: reference.reference_type,
-                value: reference.value,
-                confidence: reference.confidence || "medium",
-            },
-        ]);
-    });
-    return locations.map((location: any) => ({
-        ...location,
-        references: referencesByLocation.get(location.id) || [],
-    }));
-};
-
-const buildLocationReferencePromptLines = (references: any[]) => {
-    const grouped = {
-        alias: references.filter((reference) => reference.referenceType === "alias").map((reference) => normalizeReferenceValue(reference.value)),
-        city: references.filter((reference) => reference.referenceType === "city").map((reference) => normalizeReferenceValue(reference.value)),
-        sector: references.filter((reference) => reference.referenceType === "sector").map((reference) => normalizeReferenceValue(reference.value)),
-        phrase: references.filter((reference) => reference.referenceType === "phrase").map((reference) => normalizeReferenceValue(reference.value)),
-    };
-    return [
-        grouped.alias.length ? `Alias operativos: ${grouped.alias.join(", ")}` : "",
-        grouped.city.length ? `Ciudades o zonas de match: ${grouped.city.join(", ")}` : "",
-        grouped.sector.length ? `Sectores o referencias cortas: ${grouped.sector.join(", ")}` : "",
-        grouped.phrase.length ? `Ficha geográfica enriquecida:\n${grouped.phrase.map((line) => `- ${line}`).join("\n")}` : "",
-    ].filter(Boolean);
-};
-
 const locationSearchText = (location: any) => normalizeForMatch([
     location?.name,
     location?.address,
@@ -1411,7 +1381,6 @@ const locationSearchText = (location: any) => normalizeForMatch([
     location?.appointmentTimezone,
     location?.google_maps_url,
     location?.googleMapsUrl,
-    ...(Array.isArray(location?.references) ? location.references.map((reference: any) => reference?.value) : []),
 ].filter(Boolean).join(" "));
 
 const COUNTRY_LOCATION_HINTS: Array<{ label: string; timezone: string; terms: string[] }> = [
@@ -1468,28 +1437,12 @@ const defaultTimezoneForCountry = (country: string) => {
     return hint?.timezone || "America/Guayaquil";
 };
 
-const locationReferenceValuesByType = (location: any, types: string[], limit = 10) => {
-    const normalizedTypes = new Set(types.map((type) => normalizeForMatch(type)));
-    return Array.from(new Set((Array.isArray(location?.references) ? location.references : [])
-        .filter((reference: any) => {
-            const referenceType = normalizeForMatch(String(reference?.referenceType || reference?.reference_type || ""));
-            return normalizedTypes.has(referenceType);
-        })
-        .map((reference: any) => normalizeReferenceValue(reference?.value))
-        .filter(Boolean)))
-        .slice(0, limit);
-};
-
 const buildLocationCoverageSummaryLine = (location: any, country: string) => {
-    const cityTerms = locationReferenceValuesByType(location, ["city"], 8);
-    const sectorTerms = locationReferenceValuesByType(location, ["sector", "alias"], 10);
     const timezone = resolveAppointmentTimezone(location, [], defaultTimezoneForCountry(country));
     return [
         `  - ${String(location?.name || "Sede sin nombre").trim()}`,
         location?.address ? `    Ubicación: ${String(location.address).trim()}` : "",
         timezone ? `    Zona horaria IANA: ${timezone}` : "",
-        cityTerms.length ? `    Ciudades o zonas de match: ${cityTerms.join(", ")}` : "",
-        sectorTerms.length ? `    Sectores, alias o referencias: ${sectorTerms.join(", ")}` : "",
     ].filter(Boolean).join("\n");
 };
 
@@ -1609,7 +1562,7 @@ const buildNearestLocationReferenceBlock = (params: { country: string; locations
         "- Si el usuario solo menciona una ciudad ambigua que existe en varios países, pide país o estado/provincia antes de recomendar sede.",
         "- Si el país del usuario tiene sedes confirmadas, recomienda únicamente sedes de ese mismo país.",
         "- Si el usuario menciona una ciudad, provincia, estado o región sin sede propia pero el país sí tiene sedes confirmadas, usa el país detectado y las sedes confirmadas de ese país para sugerir la sede más razonable.",
-        "- Si existe un mapa nacional específico para ese país, úsalo como apoyo interno. Si no existe mapa nacional, usa ciudades, sectores, alias, referencias, direcciones y zona horaria confirmada de las sedes de ese mismo país.",
+        "- Si existe un mapa nacional específico para ese país, úsalo como apoyo interno. Si no existe mapa nacional, usa los nombres, direcciones y la zona horaria confirmada de las sedes de ese mismo país.",
         "- Si el país del usuario NO tiene sedes confirmadas, no recomiendes una sede de otro país por defecto, aunque geográficamente parezca cercana.",
         "- Si el país del usuario NO tiene sedes confirmadas, responde que actualmente las sedes confirmadas están en los países listados y pregunta si desea revisar atención en alguno de esos países. Usa PLANTILLA_CIUDADAGENCIA_NO_REGISTRADA o PLANTILLA_UBICACION_DESCONOCIDA, pero NO digas 'la más cercana' ni sugieras una sede transfronteriza.",
         "- Solo cruza países si el usuario indica explícitamente que puede viajar, que desea revisar una sede en otro país o que acepta ser atendido en uno de los países confirmados.",
@@ -1620,14 +1573,14 @@ const buildNearestLocationReferenceBlock = (params: { country: string; locations
         "2. Si pais_usuario_detectado está vacío y la ciudad o región es ambigua, pide aclaración de país antes de recomendar sede.",
         "3. Si pais_usuario_detectado no está dentro de los países con sedes confirmadas, no calcules sede cercana. Responde con países/sedes confirmadas y pregunta si desea atención en alguno de ellos.",
         "4. Si pais_usuario_detectado sí está dentro de países confirmados, filtra sedes por ese país.",
-        "5. Dentro del país filtrado, busca coincidencia por sede exacta, ciudad, zona, sector, alias, referencia o mapa nacional.",
+        "5. Dentro del país filtrado, busca coincidencia por sede exacta, ciudad, zona, dirección o mapa nacional.",
         "6. Si hay match confiable dentro del mismo país, muestra solo esa sede o las sedes compatibles usando la plantilla de ubicación correspondiente.",
         "7. Si no hay match confiable dentro del mismo país, muestra las sedes confirmadas de ese país y pide elegir.",
         "8. Si el usuario luego acepta otro país confirmado, repite el proceso usando únicamente sedes de ese otro país.",
         "",
         "## Resultado permitido por escenario",
         "- País confirmado + ciudad/sede con match: mostrar sede compatible del mismo país.",
-        "- País confirmado + ciudad sin sede directa: recomendar sede del mismo país usando mapa nacional o referencias confirmadas.",
+        "- País confirmado + ciudad sin sede directa: recomendar sede del mismo país usando el mapa nacional o las direcciones confirmadas.",
         "- País confirmado + sin match suficiente: listar sedes de ese país y pedir elección.",
         "- País no confirmado: no recomendar sede cercana; listar países/sedes confirmadas y pedir si desea revisar uno.",
         "- País ambiguo o ciudad ambigua: pedir aclaración antes de recomendar.",
@@ -2182,7 +2135,7 @@ const buildAppointmentFlowBlock = (params: { businessName: string; locationTerm:
     "Si el usuario abre con pregunta directa, responde con la plantilla específica cuando exista y luego vuelve al flujo de cita.",
     "",
     "2. DETECCIÓN DE UBICACIÓN",
-    `Si el usuario menciona ciudad, sector, barrio, parroquia, referencia cercana o nombre de ${params.locationTerm}, usa las referencias enriquecidas por sede para mapear la opción correcta. Si solo existe una sede, no preguntes ciudad: confirma esa sede y avanza a datos de cita.`,
+    `Si el usuario menciona ciudad, sector, barrio, parroquia, referencia cercana o nombre de ${params.locationTerm}, compáralo con el nombre, la dirección y el mapa de cada sede para elegir la opción correcta. Si solo existe una sede, no preguntes ciudad: confirma esa sede y avanza a datos de cita.`,
     "Si el usuario nombra una sede exacta Y ADEMÁS pide su ubicación, dirección, cómo llegar, mapa o punto de referencia — aunque lo escriba de forma informal o abreviada ('ubi', 'dónde queda', 'dónde está', 'cómo llego', 'mapa') — NO asumas que ya confirmó la sede para agendar: responde primero con el nombre completo, dirección, horario de atención y Google Maps (si existe) de esa sede exacta, en el mismo formato de PLANTILLA_REFERENCIA_MATCH, y cierra preguntando si desea agendar en esa sede. No uses PLANTILLA_INTERES_CON_AGENCIA en este caso.",
     "Si el usuario nombra una sede exacta SIN pedir su ubicación ni dirección (por ejemplo, solo dice 'la de Ofelia' o 'esa misma'), continúa directo a datos para agendar con PLANTILLA_INTERES_CON_AGENCIA.",
     "Si hay match de zona o ciudad, muestra solo las sedes compatibles cuando sea posible.",
@@ -2212,7 +2165,7 @@ const buildAppointmentFlowBlock = (params: { businessName: string; locationTerm:
     "Usa PLANTILLA_CONFIRMACION y no agregues texto adicional.",
     "",
     params.hasLocations
-        ? "MAPA OPERATIVO DE SEDES: usa SEDES Y UBICACIONES para responder al usuario y REFERENCIAS GEOGRÁFICAS PARA MATCH INTERNO para deducir zonas o sedes."
+        ? "MAPA OPERATIVO DE SEDES: usa SEDES Y UBICACIONES para responder al usuario y para deducir zonas o sedes."
         : "MAPA OPERATIVO DE SEDES: no hay sedes confirmadas; no se debe confirmar cita.",
 ].join("\n");
 
@@ -2427,16 +2380,8 @@ const applyEmojiPolicyToTemplates = <T extends { name: string; content: string }
     });
 };
 
-const extractLocationCityTerms = (locations: any[]) => Array.from(new Set(locations
-    .flatMap((location: any) => Array.isArray(location.references) ? location.references : [])
-    .filter((reference: any) => reference.referenceType === "city")
-    .map((reference: any) => normalizeReferenceValue(reference.value))
-    .filter(Boolean)
-    .map((value: string) => value.toLowerCase())));
-
 const buildAppointmentLocationStrategy = (locations: any[]) => {
     const locationCount = locations.length;
-    const cityTerms = extractLocationCityTerms(locations);
     const firstLocationName = String(locations[0]?.name || "la sede").trim();
     if (locationCount <= 0) {
         return {
@@ -2456,23 +2401,17 @@ const buildAppointmentLocationStrategy = (locations: any[]) => {
             instruction: `Existe una sola sede confirmada: ${firstLocationName}. No preguntes ciudad ni sector para iniciar el agendamiento. Invita directamente a agendar en esa sede. Si el usuario pregunta si hay otras sedes, explica que por ahora solo está confirmada ${firstLocationName}.`,
         };
     }
-    if (locationCount <= 3 || cityTerms.length <= 1) {
-        return {
-            mode: locationCount <= 3 ? "direct_few_locations" : "same_city_locations",
-            locationCount,
-            promptQuestion: "¿En cuál de estas sedes le gustaría agendar su cita?",
-            customerLine: "Para ayudarle a agendar, elija la sede donde desea atenderse.",
-            instruction: locationCount <= 3
-                ? "Hay tres sedes o menos. No preguntes primero la ciudad: lista las sedes disponibles con dirección, horario y Google Maps cuando exista, y pide que elija una."
-                : "Las sedes parecen pertenecer a una misma ciudad o zona. No preguntes primero la ciudad: muestra las sedes y pide elegir la más conveniente.",
-        };
-    }
+    // Con varias sedes siempre se listan y se pide elegir: la ciudad la pregunta el árbol de «Qué preguntar antes»
+    // cuando el negocio la necesita (antes había un modo «preguntar ciudad primero», que dependía de las ciudades
+    // que generaba la IA de zonas por sede, ya eliminada).
     return {
-        mode: "ask_city_first",
+        mode: locationCount <= 3 ? "direct_few_locations" : "same_city_locations",
         locationCount,
-        promptQuestion: "¿Me indica desde qué ciudad nos escribe para guiarle mejor?",
-        customerLine: "Contamos con varias sedes; para guiarle mejor necesito saber desde dónde nos escribe.",
-        instruction: "Hay más de tres sedes en distintas ciudades o zonas. Primero pregunta ciudad, zona o referencia para filtrar y luego muestra solo las sedes compatibles.",
+        promptQuestion: "¿En cuál de estas sedes le gustaría agendar su cita?",
+        customerLine: "Para ayudarle a agendar, elija la sede donde desea atenderse.",
+        instruction: locationCount <= 3
+            ? "Hay tres sedes o menos. No preguntes primero la ciudad: lista las sedes disponibles con dirección, horario y Google Maps cuando exista, y pide que elija una."
+            : "Las sedes parecen pertenecer a una misma ciudad o zona. No preguntes primero la ciudad: muestra las sedes y pide elegir la más conveniente.",
     };
 };
 
@@ -3330,13 +3269,8 @@ const buildAppointmentTemplates = (
     const locationListing = options?.locationListingLines || "{listado_agencias_con_formato}";
     const strategy = options?.locationStrategy || buildAppointmentLocationStrategy([]);
     const locationQuestion = strategy.promptQuestion || `¿En cuál de nuestras ${locationTerm} le gustaría agendar su cita?`;
-    const shouldAskCity = strategy.mode === "ask_city_first";
-    const cityTemplateContent = shouldAskCity
-        ? `Es un gusto atenderle [nombre] desde ${businessName}.\\n\nContamos con varias ${locationTerm} para su mayor comodidad.\\n\n¿Me indica desde qué ciudad nos escribe para guiarle mejor?\\n`
-        : `Es un gusto atenderle [nombre] desde ${businessName}.\\n\nTenemos estas ${locationTerm} para su mayor comodidad:\\n\n${locationListing}\\n\n${locationQuestion}\\n`;
-    const locationsWithoutCityContent = shouldAskCity
-        ? `Con mucho gusto [nombre]. Contamos con varias ${locationTerm}.\\n\nPara ayudarle mejor, ¿desde qué ciudad, sector o referencia nos escribe?\\n`
-        : `Con mucho gusto [nombre]. Estas son nuestras ${locationTerm} disponibles:\\n\n${locationListing}\\n\n${locationQuestion}\\n`;
+    const cityTemplateContent = `Es un gusto atenderle [nombre] desde ${businessName}.\\n\nTenemos estas ${locationTerm} para su mayor comodidad:\\n\n${locationListing}\\n\n${locationQuestion}\\n`;
+    const locationsWithoutCityContent = `Con mucho gusto [nombre]. Estas son nuestras ${locationTerm} disponibles:\\n\n${locationListing}\\n\n${locationQuestion}\\n`;
     const appointmentDataLines = `${appointmentDataFieldLines}• Fecha de Visita\\n• Hora de Visita\\n`;
     const incompleteDataLines = `${requiredMissingLines}• La fecha en que desea visitarnos\\n• La hora en que desea visitarnos\\n`;
     const welcomeContent = welcomeFields.length
@@ -3679,7 +3613,6 @@ const buildAppointmentCompiledPrompt = (input: {
     internalData: any;
     locationTerm: string;
     locationListingLines: string;
-    locationReferenceLines: string;
     nearestLocationMapLines: string;
     locationStrategy: ReturnType<typeof buildAppointmentLocationStrategy>;
     leadFieldLines: string;
@@ -3890,7 +3823,7 @@ const buildAppointmentCompiledPrompt = (input: {
         // Singular: `locationTerm` guarda el PLURAL, así que interpolarlo aquí
         // producía "menciona una sedes" dentro del propio prompt. Se le escapó
         // al arreglo de 2026-08-14, que sí cubrió PLANTILLA_CONFIRMACION.
-        `Si el usuario menciona una ${locationTermSingular(input.locationTerm)}, ciudad, sector, barrio, parroquia o referencia, usa las referencias enriquecidas y no inventes ubicaciones.`,
+        `Si el usuario menciona una ${locationTermSingular(input.locationTerm)}, ciudad, sector, barrio, parroquia o referencia, compárala con SEDES Y UBICACIONES y no inventes ubicaciones.`,
         "Si hay coincidencia exacta de sede, salta a datos para agendar. Si hay coincidencia parcial, muestra opciones. Si no hay match confiable, pide aclaración.",
         "",
         "SEDES Y UBICACIONES",
@@ -3911,17 +3844,13 @@ const buildAppointmentCompiledPrompt = (input: {
         "Solo rechaza cuando el día o la hora queden FUERA del horario listado, y",
         "entonces ofrece alternativas tomadas de ese mismo horario.",
         "",
-        "REFERENCIAS GEOGRÁFICAS PARA MATCH INTERNO",
-        "Este bloque sirve para deducir ciudad, zona, sector, barrio, parroquia, alias o referencia cercana. No lo recites completo al usuario; úsalo para decidir qué sede mostrar o qué aclaración pedir.",
-        input.locationReferenceLines,
-        input.nearestLocationMapLines ? [
-            "",
+        ...(input.nearestLocationMapLines ? [
             "MAPA INTERNO DE COBERTURA Y SEDE MÁS CERCANA",
             "Este mapa puede contener sedes de distintos países. Primero identifica el país del usuario y nunca recomiendes sedes de otro país salvo que el usuario lo pida explícitamente.",
             "La lógica de sede más cercana solo aplica dentro del mismo país confirmado. Si el país del usuario no tiene sede confirmada, no calcules cercanía transfronteriza.",
             input.nearestLocationMapLines,
-        ].join("\n") : "",
-        "",
+            "",
+        ] : []),
         renderCase(t("PLANTILLA_CLIENTE_INTERESADO"), "Cuando el usuario muestra interés, pero falta ubicarlo:"),
         "",
         renderCase(t("PLANTILLA_INTERES_CON_CIUDAD"), "Cuando ya se conoce ciudad o zona:"),
@@ -4441,17 +4370,6 @@ const buildOperationalAssets = (params: {
             location.google_maps_url ? `Google Maps: ${location.google_maps_url}` : "",
         ].filter(Boolean).join("\n")).join("\n\n")
         : "No aplica para reuniones.";
-    const locationReferenceLines = params.locations.length
-        ? params.locations.map((location: any, index: number) => {
-            const referenceLines = buildLocationReferencePromptLines(Array.isArray(location.references) ? location.references : []);
-            return [
-                `${index + 1}. ${location.name}`,
-                referenceLines.length
-                    ? referenceLines.join("\n")
-                    : "Sin referencias enriquecidas. Usa solo nombre, dirección y horario confirmados.",
-            ].join("\n");
-        }).join("\n\n")
-        : "No aplica para reuniones.";
     const nearestLocationMapLines = isAppointments
         ? buildNearestLocationReferenceBlock({ country, locations: params.locations })
         : "";
@@ -4763,21 +4681,14 @@ const buildOperationalAssets = (params: {
                 "",
                 locationListingLines,
                 "",
-                isAppointments
+                isAppointments && nearestLocationMapLines
                     ? [
-                        "REFERENCIAS GEOGRÁFICAS PARA MATCH INTERNO",
-                        "Usa alias operativos, ciudades o zonas de match, sectores o referencias cortas y ficha geográfica enriquecida para detectar la sede más probable. Si no hay coincidencia confiable, pide aclaración o muestra las sedes disponibles.",
+                        "MAPA INTERNO DE COBERTURA Y SEDE MÁS CERCANA",
+                        "Úsalo solo para decidir cobertura y sede recomendada cuando el usuario mencione una ciudad, provincia, estado, región o país. No lo muestres completo al usuario.",
+                        "Si hay sedes en varios países, primero identifica el país del usuario y recomienda solo sedes confirmadas de ese país. No cruces países salvo que el usuario lo solicite.",
+                        "Si el país del usuario no está confirmado, no calcules sede más cercana. Lista países/sedes confirmadas y pregunta si desea atención en alguno.",
                         "",
-                        locationReferenceLines,
-                        nearestLocationMapLines ? [
-                            "",
-                            "MAPA INTERNO DE COBERTURA Y SEDE MÁS CERCANA",
-                            "Úsalo solo para decidir cobertura y sede recomendada cuando el usuario mencione una ciudad, provincia, estado, región o país. No lo muestres completo al usuario.",
-                            "Si hay sedes en varios países, primero identifica el país del usuario y recomienda solo sedes confirmadas de ese país. No cruces países salvo que el usuario lo solicite.",
-                            "Si el país del usuario no está confirmado, no calcules sede más cercana. Lista países/sedes confirmadas y pregunta si desea atención en alguno.",
-                            "",
-                            nearestLocationMapLines,
-                        ].join("\n") : "",
+                        nearestLocationMapLines,
                     ].join("\n")
                     : "",
             ].filter(Boolean).join("\n"),
@@ -5025,7 +4936,6 @@ const buildOperationalAssets = (params: {
         internalData: params.internalData,
         locationTerm,
         locationListingLines,
-        locationReferenceLines,
         nearestLocationMapLines,
         locationStrategy,
         leadFieldLines,
@@ -6161,8 +6071,8 @@ serve(async (req) => {
          * proyectan a `bre.locations` para que el compilador del prompt y los demás lectores sigan leyéndolas donde
          * siempre: una fila por sede (una misma sede usada en dos respuestas cuenta una vez), con `hours` = el horario
          * agrupado que lee el cliente. Una sede que ya existía con ese nombre se actualiza en lugar de recrearse, así
-         * conserva su zona horaria. Un árbol sin sedes no toca las que ya haya. `bre.location_references` cae en
-         * cascada con la sede que se borra y ya nadie la llena.
+         * conserva su zona horaria. Un árbol sin sedes no toca las que ya haya. `bre.location_references` (zonas y
+         * referencias por sede, de la IA eliminada) ya nadie la llena ni la lee; cae en cascada con la sede que se borra.
          */
         const syncLocationsFromTree = async (projectId: string, tree: QualifyingTree, updatedBy: string) => {
             const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives")
@@ -6872,6 +6782,7 @@ serve(async (req) => {
                 bre.from("onboarding_coordination_requests").select("*").eq("project_id", projectId).maybeSingle(),
             ]);
             for (const result of [membersResult, sourcesResult, runsResult, fieldsResult, answersResult, coordinationResult]) if (result.error) throw result.error;
+            fieldsResult.data = withoutRetiredContextFields(fieldsResult.data);
             const latestRun = runsResult.data?.[0] || null;
             let sourceRunRows: any[] = [];
             if (latestRun) {
@@ -6933,24 +6844,6 @@ serve(async (req) => {
                 if (result.error) throw result.error;
             }
             const locationRows = locationsResult.data || [];
-            const locationIds = locationRows.map((location: any) => location.id);
-            let referenceRows: any[] = [];
-            if (locationIds.length) {
-                const { data, error } = await bre.from("location_references").select("*").in("location_id", locationIds);
-                if (error) throw error;
-                referenceRows = data || [];
-            }
-            const referencesByLocation = new Map<string, any[]>();
-            referenceRows.forEach((reference: any) => referencesByLocation.set(reference.location_id, [
-                ...(referencesByLocation.get(reference.location_id) || []),
-                {
-                    id: reference.id,
-                    locationId: reference.location_id,
-                    referenceType: reference.reference_type,
-                    value: reference.value,
-                    confidence: reference.confidence,
-                },
-            ]));
             let promptBlocks: any[] = [];
             if (promptVersionResult.data?.id) {
                 const { data, error } = await bre.from("prompt_blocks").select("*").eq("prompt_version_id", promptVersionResult.data.id).order("block_key");
@@ -7039,7 +6932,6 @@ serve(async (req) => {
                     googleMapsUrl: location.google_maps_url,
                     appointmentTimezone: location.appointment_timezone || resolveAppointmentTimezone(location, contextFields || []),
                     status: location.location_status,
-                    references: referencesByLocation.get(location.id) || [],
                 })),
                 agendaConfig: agendaResult.data ? {
                     timezone: agendaResult.data.timezone,
@@ -8044,6 +7936,7 @@ serve(async (req) => {
                 bre.from("context_fields").select("*").eq("project_id", project.id),
                 bre.from("section_answers").select("*").eq("project_id", project.id),
             ]);
+            fieldsResult.data = withoutRetiredContextFields(fieldsResult.data);
             for (const result of [objectiveResult, locationsResult, agendaResult, leadFieldsResult, styleResult, fieldsResult, answersResult]) {
                 if (result.error) throw result.error;
             }
@@ -8074,13 +7967,12 @@ serve(async (req) => {
             }
             // Las sedes ya salen de las respuestas de «Qué preguntar antes» (syncLocationsFromTree); la IA que inventaba
             // zonas y referencias geográficas por sede se eliminó (2026-12-20).
-            const enrichedLocations = mergeLocationReferencesIntoRows(locationsResult.data || [], []);
             const brainResult = await buildOperationalAssetsWithAi({
                 project,
                 fields: fieldsResult.data || [],
                 internalData: internalAnswer.value,
                 objective,
-                locations: enrichedLocations,
+                locations: locationsResult.data || [],
                 agenda: agendaResult.data,
                 leadFields: normalizedLeadFields,
                 style: styleResult.data,
@@ -8183,7 +8075,6 @@ serve(async (req) => {
                     googleMapsUrl: location.google_maps_url,
                     appointmentTimezone: location.appointment_timezone || resolveAppointmentTimezone(location, fieldsResult.data || []),
                     status: location.location_status,
-                    references: [],
                 })),
                 leadCaptureFields: normalizedLeadFields,
                 stylePreference: { emojiMode: styleResult.data.emoji_mode },
@@ -8398,6 +8289,7 @@ serve(async (req) => {
                     bre.from("filter_rules").select("*").eq("project_id", project.id).order("display_order"),
                     bre.from("template_overrides").select("*").eq("project_id", project.id),
                 ]);
+                fieldsResult.data = withoutRetiredContextFields(fieldsResult.data);
                 for (const result of [objectiveResult, locationsResult, agendaResult, leadFieldsResult, styleResult, fieldsResult, answersResult, filtersResult, overridesResult]) {
                     if (result.error) throw result.error;
                 }
@@ -8438,7 +8330,7 @@ serve(async (req) => {
                 return {
                     ...catalogAndQualifying,
                     objective: objectiveResult.data,
-                    locations: mergeLocationReferencesIntoRows(locationsResult.data || [], []),
+                    locations: locationsResult.data || [],
                     agenda: agendaResult.data,
                     leadFieldRows: leadFieldsResult.data || [],
                     style,

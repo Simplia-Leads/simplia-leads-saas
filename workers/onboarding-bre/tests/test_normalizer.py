@@ -18,6 +18,29 @@ DOCUMENT = {
 
 
 class NormalizerTests(unittest.TestCase):
+    def test_catalog_has_no_zone_or_per_branch_reference_fields(self):
+        # Las zonas y referencias por sede las escribe el negocio al marcar una respuesta como sede.
+        self.assertNotIn("visible_sectors", FIELD_SPECS)
+        self.assertNotIn("location_references", FIELD_SPECS)
+        # Lo que la sugerencia de sedes y el país legal leen en la app sigue extrayéndose.
+        for key in (
+            "possible_agencies", "possible_branches", "visible_addresses", "location_hours",
+            "google_maps_links", "hours_by_location", "special_hours",
+            "visible_cities", "possible_locations", "applicable_legal_country",
+        ):
+            self.assertIn(key, FIELD_SPECS)
+
+    def test_fallback_has_no_zone_fields_and_never_points_to_a_removed_screen(self):
+        with patch.dict(os.environ, {}, clear=True):
+            fields, warning, _ = normalize_context([{**DOCUMENT, "extractedText": "Atendemos en Quito, sede Centro."}])
+        self.assertIsNotNone(warning)
+        keys = {field["key"] for field in fields}
+        self.assertNotIn("visible_sectors", keys)
+        self.assertNotIn("location_references", keys)
+        faqs = next(field for field in fields if field["key"] == "faqs")["value"]
+        self.assertTrue(any("zonas trabajan" in item for item in faqs))
+        self.assertFalse(any("bloque operativo de citas" in item for item in faqs))
+
     def test_structured_output_schema_types_json_values(self):
         schema = NormalizedContext.model_json_schema()
         field_schema = schema["$defs"]["NormalizedField"]["properties"]

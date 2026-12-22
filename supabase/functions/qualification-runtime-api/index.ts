@@ -831,6 +831,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             if (!since) return false;
             const { data, error } = await db.from("lead_history_entries").select("returned_at,returned_by,exit_label,event_date")
                 .eq("organization_id", organizationId).eq("conversation_id", conversationId).gt("closed_at", since)
+                // «Cambió de producto» no resuelve el caso: el lead sigue en manos del equipo (migración 20261221150000).
+                .neq("origin", "product_change")
                 .order("closed_at", { ascending: false }).limit(1).maybeSingle();
             if (error) throw error;
             if (!data || (data.returned_at && data.returned_by)) return false;

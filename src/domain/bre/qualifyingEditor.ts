@@ -142,15 +142,16 @@ export interface LocationSuggestion {
     address?: string | null;
     googleMapsUrl?: string | null;
     weeklyHours?: WeeklyHours | null;
-    references?: ReadonlyArray<{ value: string }> | null;
 }
 
 export const suggestionToLocation = (suggestion: LocationSuggestion): QualifyingLocation => ({
     name: suggestion.name.trim().slice(0, LOCATION_NAME_MAX_LENGTH),
     address: (suggestion.address ?? "").trim(),
-    weeklyHours: suggestion.weeklyHours?.length ? suggestion.weeklyHours.map((item) => ({ ...item })) : defaultLocationHours(),
+    // Un horario con todos los días cerrados es «no se encontró horario», no «cerrada siempre»: se parte del estándar.
+    weeklyHours: suggestion.weeklyHours?.some((day) => day.enabled) ? suggestion.weeklyHours.map((item) => ({ ...item })) : defaultLocationHours(),
     mapsUrl: (suggestion.googleMapsUrl ?? "").trim() || null,
-    references: (suggestion.references ?? []).map((item) => item.value.trim()).filter(Boolean).join(", ") || null,
+    // Las referencias («frente al parque») las escribe el negocio: el scraper ya no las inventa.
+    references: null,
 });
 
 const foldName = (value: string): string => foldProductName(value);

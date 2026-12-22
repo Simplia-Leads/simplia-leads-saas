@@ -13,7 +13,12 @@ import {
   type TeamNoticeKind,
 } from "../_shared/handoff-email.ts";
 import { readEnHistorial } from "../_shared/label-policy.ts";
-import { assignLeadOnHandoff, resolveHandoffProduct } from "../_shared/lead-assignment.ts";
+import {
+  assignLeadOnHandoff,
+  reflectRelatedProductInChatwoot,
+  resolveHandoffProduct,
+  treeRelatesProducts,
+} from "../_shared/lead-assignment.ts";
 import { accountFailureFromNoticeDetail } from "../_shared/openai-account-failure.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import { isSilentTestContact, SILENT_TEST_STATUS } from "../_shared/silent-test-conversation.ts";
@@ -178,8 +183,9 @@ serve(async (req) => {
 
         // The assignment goes BEFORE choosing recipients: the advisor it picks is the one who must hear
         // about it, and a business that muted the email (`notify_doubts = false`) still needs its lead
-        // to have an owner. Without filter questions there are no captures, so the product falls back
-        // to what n8n detected from the catalog (`resolveHandoffProduct`).
+        // to have an owner. The product comes from the exit of the tree that handed the lead off
+        // (`state.exit.relatedProductName`) when the business relates exits to products; a business that has not
+        // republished keeps the old chain (captures, then what n8n detected from the catalog: `resolveHandoffProduct`).
         const product = resolveHandoffProduct({
           captures,
           contactAttributes: record(conversation?.contact_custom_attributes),
@@ -188,6 +194,8 @@ serve(async (req) => {
             ...record(conversation?.conversation_custom_attributes),
           },
           hint: requestId === job.request_id ? productHint : null,
+          exit: record(request.state?.exit),
+          treeRelatesProducts: treeRelatesProducts(request.tree_snapshot),
         });
         const advisor = await assignAndFindAdvisor(db, {
           organizationId: job.organization_id, conversationId, projectId: request.project_id ?? null, product,
@@ -299,6 +307,22 @@ serve(async (req) => {
         const conversation = await current.json();
         const currentLabels: string[] = (Array.isArray(conversation.labels) ? conversation.labels : [])
           .filter((value: unknown): value is string => typeof value === "string");
+        // `producto_relacionado` on the Chatwoot contact: what the team sees there. Best effort and before the label
+        // decision, because that branch can end the job early. It never fails the job: `lead_assignments` is the truth.
+        const sender = record(record(conversation?.meta).sender);
+        const senderId = Number(sender.id);
+        if (Number.isFinite(senderId) && senderId > 0) {
+          const { data: assigned } = await db.from("lead_assignments").select("product_value")
+            .eq("organization_id", job.organization_id).eq("conversation_id", String(job.conversation_id))
+            .maybeSingle();
+          if (assigned) {
+            const reflected = await reflectRelatedProductInChatwoot(
+              { baseUrl: origin, accountId: Number(mapping.chatwoot_account_id), apiToken: String(token) },
+              senderId, record(sender.custom_attributes), assigned.product_value ?? null,
+            );
+            if (reflected.warning) console.error("producto_relacionado no se reflejó (no bloqueante):", reflected.warning);
+          }
+        }
         const { data: labelRequest, error: labelRequestError } = await db.from("qualification_requests")
           .select("status,state").eq("id", job.request_id).maybeSingle();
         if (labelRequestError) throw labelRequestError;

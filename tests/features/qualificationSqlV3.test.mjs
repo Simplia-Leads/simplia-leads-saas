@@ -58,7 +58,7 @@ const STUBS = `
         appointment_timezone text, status text not null default 'scheduled', created_at timestamptz not null default now());
     create table public.lead_history_entries (id uuid primary key default gen_random_uuid(), organization_id uuid,
         conversation_id text, chatwoot_contact_id bigint, exit_label text, event_date date, closed_at timestamptz default now(),
-        returned_at timestamptz, returned_by uuid);
+        returned_at timestamptz, returned_by uuid, origin text not null default 'resolved');
     create table public.lead_attend_outcomes (organization_id uuid, conversation_id text, created_at timestamptz default now());
     create table public.lead_assignments (organization_id uuid, conversation_id text, status text, assigned_at timestamptz);
     create table cw.conversations_current_v2 (organization_id uuid, chatwoot_conversation_id bigint, chatwoot_contact_id bigint,
@@ -66,6 +66,14 @@ const STUBS = `
     create function public.billing_safe_timezone(p text) returns text language sql stable as $$
         select coalesce((select name from pg_timezone_names where name = nullif(btrim(p), '') limit 1), 'UTC') $$;
 `;
+
+/** Solo `qualification_sql_case_open`, tal como la reemplaza la migración del reparto por producto. */
+const caseOpenFrom = (sql) => {
+    const start = sql.indexOf("create or replace function public.qualification_sql_case_open(");
+    const end = sql.indexOf("revoke all on function public.qualification_sql_case_open", start);
+    assert.ok(start > 0 && end > start, "la migración del reparto reemplaza qualification_sql_case_open");
+    return sql.slice(start, end);
+};
 
 const TREE = {
     config: { enabled: true },
@@ -77,6 +85,8 @@ const base = await (async () => {
     await db.exec(STUBS);
     await db.exec(migration("20261011130000_qualification_request_state.sql"));
     await db.exec(migration("20261220130000_qualification_sql_v3_events.sql"));
+    // «Cambió de producto» no cierra el caso (reparto por producto, 2026-12-21): la misma función con dos condiciones más.
+    await db.exec(caseOpenFrom(migration("20261221150000_product_routing_and_change.sql")));
     await db.exec(`
         insert into public.organizations values ('${ORG}'), ('${OTHER_ORG}');
         insert into bre.projects values ('${PROJECT}', '${ORG}');
@@ -356,6 +366,33 @@ await test("resuelto por el equipo: cuenta de nuevo, salvo que una persona lo ha
             values ($1, $2, 'cita_agendada_humano', current_date + $3::int, now() - interval '5 days')`, [ORG, conv, days]);
         assert.equal((await qualify(conv)).counts, counts, `cita humana en ${days} días`);
     }
+});
+
+await test("un cambio de producto no cierra el caso: el lead sigue en manos del equipo", async () => {
+    // Con la fila de un cierre real SÍ cuenta (arriba); con la de «Cambió de producto» (nace devuelta, a nombre del
+    // asesor nuevo, o sin quien la devuelve) el caso sigue abierto, y no cobra otro SQL.
+    for (const [name, entry] of [
+        ["devuelta al asesor nuevo", `now() - interval '1 minute', '${MEMBER}'`],
+        ["devuelta sin nombre (null): igual no cierra", "now() - interval '1 minute', null"],
+    ]) {
+        const conv = await conversation();
+        await qualify(conv);
+        await age(conv, "10 days");
+        await base.query(`insert into public.lead_history_entries (organization_id, conversation_id, exit_label, origin, closed_at, returned_at, returned_by)
+            values ($1, $2, 'cambio_de_producto', 'product_change', now() - interval '5 days', ${entry})`, [ORG, conv]);
+        const event = await qualify(conv);
+        assert.equal(event.counts, false, name);
+        assert.equal(event.skip_reason, "same_open_case", name);
+    }
+    // Y el cierre real que viene después sí cuenta, aunque ya hubiera un cambio de producto.
+    const conv = await conversation();
+    await qualify(conv);
+    await age(conv, "10 days");
+    await base.query(`insert into public.lead_history_entries (organization_id, conversation_id, exit_label, origin, closed_at, returned_at, returned_by)
+        values ($1, $2, 'cambio_de_producto', 'product_change', now() - interval '6 days', now() - interval '6 days', '${MEMBER}')`, [ORG, conv]);
+    await base.query(`insert into public.lead_history_entries (organization_id, conversation_id, exit_label, closed_at)
+        values ($1, $2, 'interesado', now() - interval '5 days')`, [ORG, conv]);
+    assert.equal((await qualify(conv)).counts, true, "resuelto de verdad después del cambio");
 });
 
 await test("«Leads por atender» de la pantalla anterior: cerrado cuenta, reasignado después no", async () => {

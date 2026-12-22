@@ -576,6 +576,8 @@ const ConversationsLayer = () => {
                 enHistorial: readEnHistorial(getAttrs(viewingLead)),
                 ownerUserId: viewingOwnerId,
                 historyExitLabel: viewingHistoryEntry ? exitLabelOfHistoryLead(viewingHistoryEntry, viewingLead.labels || []) : null,
+                // «Cambió de producto»: el lead sigue abierto con otro asesor; esta fila solo se lee.
+                historyReadOnly: viewingHistoryEntry?.outcome === 'product_change',
             })
             : null),
         [viewingLead, surface, actingUserId, seesEverything, viewingOwnerId, viewingHistoryEntry],

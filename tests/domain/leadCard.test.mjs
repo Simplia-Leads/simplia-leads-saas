@@ -4,7 +4,7 @@ import test from "node:test";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { buildLeadCard, describeLeadToAttend, dropoffShare, formatWaitingTime, isSignificantDropoff } = jiti("../../src/domain/lead/leadCard.ts");
+const { buildLeadCard, LEAD_HISTORY_OUTCOME_LABEL, parseLeadHistoryOutcome, describeLeadToAttend, dropoffShare, formatWaitingTime, isSignificantDropoff } = jiti("../../src/domain/lead/leadCard.ts");
 const { collectQualifyingWarnings } = jiti("../../src/domain/bre/qualifyingWarnings.ts");
 
 const questions = [
