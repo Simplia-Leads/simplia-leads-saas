@@ -171,6 +171,8 @@ export interface QualifyingConfig {
     maxQuestionsPerConversation: number;
     /** Columna histórica: nuevas escrituras siempre la dejan en true. */
     askAllQuestions?: boolean;
+    /** Trato del asistente con el cliente (`_shared/address-form.ts`). Ausente = «usted», como siempre. */
+    addressForm?: "usted" | "tu";
     /** «Pedir los datos en varios mensajes»: el reparto lo decide el código (`_shared/lead-field-grouping.ts`). */
     splitLeadRequest?: boolean;
     /** «Ofrecer contacto con un asesor sin agendar» (`_shared/contact-offer.ts`). */

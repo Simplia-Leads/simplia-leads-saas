@@ -14,6 +14,14 @@ import { normalizeOnboardingSourceInput } from "../_shared/onboarding-source-inp
 import { isValidIanaTimezone, resolveAppointmentTimezone } from "../_shared/timezone.ts";
 import { buildMatcherConfigFromTemplates } from "../_shared/bre-matcher.ts";
 import {
+    addressFormPromptLine,
+    applyAddressForm,
+    DEFAULT_ADDRESS_FORM,
+    findOtherAddressFormMarks,
+    normalizeAddressForm,
+    type AddressForm,
+} from "../_shared/address-form.ts";
+import {
     buildCatalogItemChunkContent, buildCatalogItemChunkRows, type CatalogItemRow, embedTexts,
 } from "../_shared/catalog-item-chunks.ts";
 import { locationTermSingular } from "../_shared/location-term.ts";
@@ -2054,7 +2062,7 @@ if (showsDetailedLocation && hasExplicitCommercialIntent(currentUserMessage)) {
 }
 
 const showsMeetingAvailability =
-  /\\b(horarios disponibles|opciones horarias|lista de horarios|puede elegir|cual prefiere)\\b/.test(fallbackText) &&
+  /\\b(horarios disponibles|opciones horarias|lista de horarios|puede elegir|puedes elegir|cual prefiere|cual prefieres)\\b/.test(fallbackText) &&
   /\\b(reunion|meet|google meet|agenda comercial)\\b/.test(fallbackText);
 if (showsMeetingAvailability) {
   return returnPipelineStage(STAGES.INTERESTED, null);
@@ -2113,7 +2121,7 @@ const buildFaqPromptText = (params: {
     return Array.from(new Set([...normalizedExisting, ...fallbackEntries])).slice(0, 20).join("\n");
 };
 
-const buildMemoryAndStyleBlock = (params: { tone: string; emojiRule: string; isAppointments: boolean }) => [
+const buildMemoryAndStyleBlock = (params: { tone: string; emojiRule: string; addressFormLine: string; isAppointments: boolean }) => [
     "MEMORIA Y CONTEXTO",
     "",
     "* Usa la memoria conversacional activamente para recordar datos ya entregados.",
@@ -2128,6 +2136,9 @@ const buildMemoryAndStyleBlock = (params: { tone: string; emojiRule: string; isA
     "",
     "ESTILO DE COMUNICACIÓN",
     "",
+    // El trato (de tú o de usted) lo elige el negocio en «Tono y emojis». Va aquí arriba y también
+    // en cada plantilla, que ya viene escrita en ese trato: el prompt exige copiarlas al pie de la letra.
+    `* ${params.addressFormLine}.`,
     `* Tono base: ${params.tone}.`,
     `* ${params.emojiRule} Aplica esta regla también a respuestas de catálogo, preguntas filtro, datos del lead y respuestas redactadas libremente.`,
     "* Responde con calidez, claridad, profesionalismo y orientación comercial.",
@@ -3674,6 +3685,8 @@ const buildAppointmentCompiledPrompt = (input: {
     icp: string;
     tone: string;
     emojiRule: string;
+    /** Línea «TRATO AL CLIENTE: …» del prompt: la lee el modelo y la lee n8n. */
+    addressFormLine: string;
     internalData: any;
     locationTerm: string;
     locationListingLines: string;
@@ -3785,7 +3798,7 @@ const buildAppointmentCompiledPrompt = (input: {
         "REGLA DE USO DEL NOMBRE",
         "Solo personaliza con [nombre] cuando el usuario lo haya escrito explícitamente durante esta conversación. No repitas el nombre más de una vez por mensaje.",
         "",
-        buildMemoryAndStyleBlock({ tone: input.tone, emojiRule: input.emojiRule, isAppointments: true }),
+        buildMemoryAndStyleBlock({ tone: input.tone, emojiRule: input.emojiRule, addressFormLine: input.addressFormLine, isAppointments: true }),
         "",
         buildRuntimeDateInstructions(input.agenda.timezone, true),
         "",
@@ -4156,7 +4169,7 @@ const buildMeetingCompiledPrompt = (input: any) => {
         "Los campos opcionales nunca bloquean.",
         "Cuando pidas los datos para agendar, pide TODOS los que falten en un solo mensaje, en una lista, nunca uno por uno. Nunca escribas al cliente que un dato es opcional: si no da uno opcional, sigue sin volver a pedirlo; si falta uno obligatorio, pide solo ese.",
         "",
-        buildMemoryAndStyleBlock({ tone: input.tone, emojiRule: input.emojiRule, isAppointments: false }),
+        buildMemoryAndStyleBlock({ tone: input.tone, emojiRule: input.emojiRule, addressFormLine: input.addressFormLine, isAppointments: false }),
         "",
         buildRuntimeDateInstructions(businessTimezone, false),
         "",
@@ -4334,6 +4347,19 @@ const buildMeetingCompiledPrompt = (input: any) => {
     ].join("\n");
 };
 
+/**
+ * La instantánea publicada lleva el trato de tú o de usted: es el canal por el que el motor de
+ * calificación sabe cómo hablarle al cliente (`_shared/address-form.ts`). Viaja con la versión, igual
+ * que la línea «TRATO AL CLIENTE: …» del prompt, así que las dos nunca se contradicen.
+ */
+const qualifyingSnapshotWithAddressForm = (tree: QualifyingTree | null | undefined, style: any): Json => {
+    const base = tree || emptyQualifyingTree();
+    return JSON.parse(JSON.stringify({
+        ...base,
+        config: { ...base.config, addressForm: normalizeAddressForm(style?.address_form) },
+    })) as Json;
+};
+
 const buildOperationalAssets = (params: {
     project: any;
     fields: any[];
@@ -4404,6 +4430,9 @@ const buildOperationalAssets = (params: {
         : params.style.emoji_mode === "commercial_only"
             ? "Usar emojis solo en bienvenida o mensajes comerciales de alto impacto."
             : "Usar al menos un emoji apropiado en cada mensaje, también al responder dudas y pedir datos. Varía el emoji y su posición según el tema; evita repetir el mismo en mensajes consecutivos.";
+    // Trato de tú o de usted (2026-12-21). Por defecto «usted»: es lo que ya tienen todos los negocios.
+    const addressForm: AddressForm = normalizeAddressForm(params.style.address_form);
+    const addressFormLine = addressFormPromptLine(addressForm);
     const manualLegalText = String(params.legalTextOverride || "").trim();
     const lopdpText = manualLegalText
         || dataProtectionRecommendation?.legalText
@@ -4602,6 +4631,13 @@ const buildOperationalAssets = (params: {
     // usa al compilar el prompt ("Si el usuario pregunta ..."). Con el parámetro
     // fijado a { name, content } el tipo de retorno perdía ese campo — el spread
     // sí lo conservaba en runtime, pero el compilador no podía verlo.
+    /**
+     * El texto generado pasa al trato elegido ANTES de la edición del negocio: una plantilla que el
+     * negocio escribió a mano se respeta tal cual, en el trato en que la escribió (la app le avisa
+     * cuáles siguen en el otro trato). Las FAQ no pasan por aquí: son sus propias palabras.
+     */
+    const applyTemplateAddressForm = <T extends { name: string; content: string }>(entry: T): T =>
+        addressForm === "usted" ? entry : { ...entry, content: applyAddressForm(entry.content, addressForm) };
     const applyTemplateOverride = <T extends { name: string; content: string }>(entry: T): T => {
         const override = params.templateOverrides?.[entry.name];
         return typeof override === "string" && override.trim() ? { ...entry, content: override } : entry;
@@ -4614,7 +4650,7 @@ const buildOperationalAssets = (params: {
         // tal cual en PLANTILLA_CLIENTE_INTERESADO, que lee el cliente.
         appointmentLocationInstruction: locationStrategy.customerLine,
         appointmentLocationQuestion: locationStrategy.promptQuestion,
-    }), params.style.emoji_mode).map(applyTemplateOverride);
+    }), params.style.emoji_mode).map(applyTemplateAddressForm).map(applyTemplateOverride);
     const objectiveTemplateEntries = applyEmojiPolicyToTemplates(isAppointments
         ? buildAppointmentTemplates(businessName, locationTerm, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field) && leadFieldGeneralScope(field) !== "handoff"), lopdpText, {
             agenda: params.agenda,
@@ -4626,7 +4662,7 @@ const buildOperationalAssets = (params: {
             hasQualifyingTree: qualifyingEnabled,
             businessSummary: shortBusinessSummary(valueProposition || services, businessName),
         })
-        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field) && leadFieldGeneralScope(field) !== "handoff"), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled, businessSummary: shortBusinessSummary(valueProposition || services, businessName) }), params.style.emoji_mode).map(applyTemplateOverride);
+        : buildMeetingTemplates(businessName, params.agenda, leadFieldsForObjective.filter((field: any) => !hasLeadFieldCondition(field) && leadFieldGeneralScope(field) !== "handoff"), lopdpText, { emojiMode: params.style.emoji_mode, capturesProduct: qualifyingCapturesProduct, capturedVariables: qualifyingCaptured, hasQualifyingTree: qualifyingEnabled, businessSummary: shortBusinessSummary(valueProposition || services, businessName) }), params.style.emoji_mode).map(applyTemplateAddressForm).map(applyTemplateOverride);
     const faqTemplateEntries = applyEmojiPolicyToTemplates(normalizeFaqEntries(faqPromptText, businessName), params.style.emoji_mode).map(applyTemplateOverride);
     const universalTemplates = universalTemplateEntries.map((template) => template.name);
     const objectiveTemplates = objectiveTemplateEntries.map((template) => template.name);
@@ -4716,7 +4752,7 @@ const buildOperationalAssets = (params: {
                 `Tono: ${tone}`,
                 formatInternalDataForPrompt(params.internalData),
                 "",
-                buildMemoryAndStyleBlock({ tone, emojiRule, isAppointments }),
+                buildMemoryAndStyleBlock({ tone, emojiRule, addressFormLine, isAppointments }),
                 "",
                 buildPriorityRuleBlock(isAppointments),
             ].join("\n"),
@@ -4921,6 +4957,7 @@ const buildOperationalAssets = (params: {
                 "* NO corrijas ni cambies nada dentro de una plantilla aunque te parezca un error de escritura, un nombre mal escrito o una incoherencia con el resto del prompt. El texto de la plantilla lo escribió el negocio a propósito y siempre manda sobre cualquier otra parte de este prompt.",
                 "* Reemplaza variables conocidas y omite variables desconocidas.",
                 `* Tono: ${tone}. ${emojiRule}`,
+                `* ${addressFormLine}.`,
                 "",
                 "PLANTILLAS UNIVERSALES PARA CITAS Y REUNIONES",
                 renderNamedItems(universalTemplateEntries),
@@ -5020,6 +5057,8 @@ const buildOperationalAssets = (params: {
         tone,
         emojiMode: params.style.emoji_mode,
         emojiRule,
+        addressForm,
+        addressFormLine,
         internalData: params.internalData,
         locationTerm,
         locationListingLines,
@@ -7050,6 +7089,7 @@ serve(async (req) => {
                 leadCaptureFields: (leadFieldsResult.data || []).map(leadCaptureFieldRowToDto),
                 stylePreference: styleResult.data ? {
                     emojiMode: styleResult.data.emoji_mode,
+                    addressForm: normalizeAddressForm(styleResult.data.address_form),
                 } : null,
                 promptVersion: promptVersionResult.data ? {
                     id: promptVersionResult.data.id,
@@ -7975,6 +8015,7 @@ serve(async (req) => {
             assertDb(await bre.from("style_preferences").upsert({
                 project_id: project.id,
                 emoji_mode: emojiMode,
+                address_form: normalizeAddressForm(body.stylePreference?.addressForm),
                 updated_by: user.id,
             }, { onConflict: "project_id" }));
             assertDb(await bre.from("projects").update({ status: "style_configured", current_step: "qualifying" }).eq("id", project.id));
@@ -8081,7 +8122,7 @@ serve(async (req) => {
                 status: "candidate",
                 compiled_prompt: assets.compiledPrompt,
                 input_snapshot: inputSnapshot,
-                qualifying_tree_snapshot: JSON.parse(JSON.stringify(catalogAndQualifying.qualifying || emptyQualifyingTree())) as Json,
+                qualifying_tree_snapshot: qualifyingSnapshotWithAddressForm(catalogAndQualifying.qualifying, styleResult.data),
                 lead_fields_snapshot: normalizedLeadFields,
                 created_by: user.id,
             }).select("*").single();
@@ -8143,7 +8184,10 @@ serve(async (req) => {
                     references: [],
                 })),
                 leadCaptureFields: normalizedLeadFields,
-                stylePreference: { emojiMode: styleResult.data.emoji_mode },
+                stylePreference: {
+                    emojiMode: styleResult.data.emoji_mode,
+                    addressForm: normalizeAddressForm(styleResult.data.address_form),
+                },
                 promptVersionId: promptVersion.id,
                 matcherVersionId: matcherVersion.id,
             };
@@ -8364,7 +8408,7 @@ serve(async (req) => {
                 // todos los consumidores reciban el tipo ya sin null.
                 assert(objectiveResult.data, "No se encontró el objetivo del proyecto.");
                 assert(agendaResult.data, "No se encontró la configuración de agenda del proyecto.");
-                const style = styleResult.data || { emoji_mode: "moderate" };
+                const style = styleResult.data || { emoji_mode: "moderate", address_form: DEFAULT_ADDRESS_FORM };
                 const catalogAndQualifying = await loadCatalogAndQualifying(project.id);
                 // Cobros (SL-PMO-016): bre_project_id no es 1:1 con organization_id
                 // (mismo motivo que record_appointment_status_event más arriba en
@@ -8558,7 +8602,7 @@ serve(async (req) => {
                     source: "settings",
                     compiled_prompt: assets.compiledPrompt,
                     input_snapshot: { settingsModule: moduleKey, ...moduleSummary },
-                    qualifying_tree_snapshot: JSON.parse(JSON.stringify(data.qualifying || emptyQualifyingTree())) as Json,
+                    qualifying_tree_snapshot: qualifyingSnapshotWithAddressForm(data.qualifying, data.style),
                     lead_fields_snapshot: data.leadFieldRows.map(leadFieldRowToPayload),
                     created_by: user.id,
                 }).select("*").single();
@@ -8649,6 +8693,14 @@ serve(async (req) => {
                     behavior: {
                         tone: getContextValue(data.fields, "communication_tone") || "",
                         emojiMode: data.style.emoji_mode,
+                        addressForm: normalizeAddressForm(data.style.address_form),
+                        // Las plantillas que el negocio editó a mano no cambian de trato al cambiarlo: aquí
+                        // van las que siguen escritas en el otro, para que la pantalla se lo avise.
+                        templatesInOtherAddressForm: templates
+                            .filter((entry: any) => entry.hasOverride)
+                            .filter((entry: any) => findOtherAddressFormMarks(
+                                entry.content, normalizeAddressForm(data.style.address_form)).length > 0)
+                            .map((entry: any) => String(entry.name)),
                     },
                     faqs: getContextValue(data.fields, "faqs") || "",
                     // Todo lo que el negocio ve en «Revisa lo que encontramos», para editarlo desde Ajustes.
@@ -8761,13 +8813,16 @@ serve(async (req) => {
                         contradiction: false,
                         updated_by: user.id,
                     }).eq("id", toneField.id));
+                    const addressForm = normalizeAddressForm(payload.addressForm);
                     assertDb(await bre.from("style_preferences").upsert({
                         project_id: project.id,
                         emoji_mode: emojiMode,
+                        address_form: addressForm,
                         updated_by: user.id,
                     }, { onConflict: "project_id" }));
                     summary.tone = tone;
                     summary.emojiMode = emojiMode;
+                    summary.addressForm = addressForm;
                 }
 
                 if (moduleKey === "faqs") {

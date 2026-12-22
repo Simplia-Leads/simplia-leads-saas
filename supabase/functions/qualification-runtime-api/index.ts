@@ -26,7 +26,8 @@ import {
 // The deterministic matcher runs first, so most turns never reach the classifier.
 import { QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
 import { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches, leadFieldIsRequired, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
-import { acceptsContactOffer, contactOfferSettings } from "../_shared/contact-offer.ts";
+import { acceptsContactOffer, contactOfferSettings, DEFAULT_CONTACT_OFFER_TEXT } from "../_shared/contact-offer.ts";
+import { addressFormOfConfig, applyAddressForm, DEFAULT_ADDRESS_FORM, type AddressForm } from "../_shared/address-form.ts";
 import { LOPD_NOTIFIED_KEY, lopdNoticeDue } from "../_shared/lopd-notice.ts";
 import {
     AFTER_CAPTURE_LEAD, LEAD_EXTRACTION_SYSTEM, LEAD_FIELD_LABEL_MAX, LEAD_FIELD_VALUE_MAX, buildLeadExtractionUserContent,
@@ -43,9 +44,29 @@ const corsHeaders = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8" },
 });
+
+/**
+ * Los campos de la respuesta que redacta el MOTOR, y que por eso pasan al trato del negocio
+ * (`_shared/address-form.ts`). `question`, `options` y `field.label` quedan fuera a propósito: son las
+ * palabras del negocio, no las nuestras, y traducirlas sería reescribir su configuración.
+ */
+const ENGINE_TEXT_KEYS = ["prompt", "notice", "error", "text", "message"] as const;
+
+/** Un solo embudo de salida: todo lo que el motor le dice al cliente sale en el trato del negocio. */
+const withAddressForm = (body: unknown, form: AddressForm): unknown => {
+    if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+    const next: Record<string, unknown> = { ...(body as Record<string, unknown>), addressForm: form };
+    if (form === DEFAULT_ADDRESS_FORM) return next;
+    for (const key of ENGINE_TEXT_KEYS) {
+        if (typeof next[key] === "string") next[key] = applyAddressForm(next[key] as string, form);
+    }
+    // El texto de la oferta de contacto solo se traduce si es el nuestro: el que escribió el negocio no.
+    if (next.offerContact === DEFAULT_CONTACT_OFFER_TEXT) next.offerContact = applyAddressForm(next.offerContact, form);
+    return next;
+};
 
 const text = (value: unknown, max = 500): string => String(value ?? "").trim().slice(0, max);
 /** How many days ahead a customer can book (2026-10-28). It used to be the first six open days. */
@@ -197,6 +218,10 @@ const extractLeadValues = async (
 };
 
 const handle = async (req: Request, context: { botModel: string | null }): Promise<Response> => {
+    // Trato del negocio: viaja en la instantánea publicada, igual que el resto de la configuración del
+    // motor. Hasta leerla —y en todo lo que no es una conversación— vale el de siempre, «usted».
+    let addressForm: AddressForm = DEFAULT_ADDRESS_FORM;
+    const json = (body: unknown, status = 200) => jsonResponse(withAddressForm(body, addressForm), status);
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
     const url = Deno.env.get("SUPABASE_URL") || "";
@@ -1073,6 +1098,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 }
                 const request = opened?.request as RequestRow | undefined;
                 if (!request) throw new Error("No se pudo abrir la solicitud.");
+                addressForm = addressFormOfConfig(request.tree_snapshot?.config);
                 // «Busco un seguro vehicular» after booking the medical one: the new request takes that route
                 // and asks its data, without asking the first question again (PRODESEG, conversation 19).
                 if (afterBookingPlan && request.state === null && request.status === "active") {
@@ -1743,6 +1769,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
         if (!requestId) return json({ error: "requestId inválido." }, 400);
         const request = await getRequest(requestId);
         if (!request) return json({ error: "Solicitud no encontrada." }, 404);
+        addressForm = addressFormOfConfig(request.tree_snapshot?.config);
 
         if (action === "authorize_booking") {
             // Última barrera antes de guardar: n8n manda el día y la hora de la confirmación (SEDE_Y_HORARIO_2026_12_21).
@@ -1842,5 +1869,5 @@ serve(async (req) => {
     const response = await handle(req, context);
     if (!context.botModel) return response;
     const payload = await response.json();
-    return json({ ...payload, botModel: context.botModel }, response.status);
+    return jsonResponse({ ...payload, botModel: context.botModel }, response.status);
 });

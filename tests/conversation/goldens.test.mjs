@@ -1467,3 +1467,19 @@ test('reuniones: hacia el equipo, el nombre sí sigue siendo obligatorio; hacia 
     await meeting.send('Agendar una reunión');
     assert.deepEqual((await meeting.answerData({ full_name: 'Ana Pérez' })).fields, ['email', 'city']);
 });
+
+// Trato de tú o de usted (2026-12-21): el negocio lo elige y el nodo lo lee de la línea «TRATO AL
+// CLIENTE» del prompt publicado. Un negocio que no eligió sigue en «usted», letra por letra.
+for (const flow of FLOWS) {
+    test(`${flow}: el negocio que eligió «tú» no recibe ni un «usted», y el que no eligió no cambia`, async () => {
+        const open = async (addressForm) => {
+            const conversation = createConversation({ fixture: prodeseg, flow, model: models.undecided, addressForm });
+            return (await conversation.send('Quiero una cotización')).text;
+        };
+        const usted = await open('usted');
+        const tu = await open('tu');
+        assert.match(usted, /^Con gusto le ayudo\./, 'sin elegir, el asistente sigue hablando de usted');
+        assert.match(tu, /^Con gusto te ayudo\./, 'elegido «tú», el saludo cambia y conserva la minúscula');
+        assert.equal(usted.replace('le ayudo', 'te ayudo'), tu, 'solo cambia el trato, no el resto del mensaje');
+    });
+}

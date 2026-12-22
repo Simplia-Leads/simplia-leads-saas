@@ -13,6 +13,7 @@ import { sectionTemplates } from '@/domain/bre/templateOrder';
 import { parseRestrictions, restrictionsAreValid, serializeRestrictions } from '@/domain/bre/restrictions';
 import { RestrictionsEditor } from '@/shared/ui/onboarding/RestrictionsEditor';
 import { ToneAndEmojiPicker } from '@/shared/ui/onboarding/ToneAndEmojiPicker';
+import { normalizeAddressForm } from '@/domain/bre/addressForm';
 import {
     faqEntryIsComplete,
     parseFaqEntries,
@@ -59,6 +60,8 @@ export const BehaviorForm = ({
 }: { behavior: BotSettings['behavior']; saving: boolean; onSave: SaveHandler }) => {
     const [tone, setTone] = useState(behavior.tone);
     const [emojiMode, setEmojiMode] = useState(behavior.emojiMode);
+    const [addressForm, setAddressForm] = useState(normalizeAddressForm(behavior.addressForm));
+    const editedInOtherForm = behavior.templatesInOtherAddressForm ?? [];
 
     return (
         <FormShell
@@ -69,24 +72,38 @@ export const BehaviorForm = ({
                 className="space-y-4"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    void onSave('behavior', { tone, emojiMode }).catch(() => undefined);
+                    void onSave('behavior', { tone, emojiMode, addressForm }).catch(() => undefined);
                 }}
             >
                 <ToneAndEmojiPicker
                     value={emojiMode}
                     onChange={setEmojiMode}
                     options={EMOJI_MODE_OPTIONS}
+                    addressForm={addressForm}
+                    onAddressFormChange={setAddressForm}
                     infoSeal={OPERATIONAL_INFO_SEALS.stylePreference}
                     extra={(
-                        <div className="space-y-1">
-                            <Label htmlFor="bot-tone">Tono de comunicación</Label>
-                            <Textarea
-                                id="bot-tone"
-                                value={tone}
-                                onChange={(e) => setTone(e.target.value)}
-                                rows={3}
-                                placeholder="Ej.: profesional, cercano y comercial; trato de usted."
-                            />
+                        <div className="space-y-4">
+                            <div className="space-y-1">
+                                <Label htmlFor="bot-tone">Tono de comunicación</Label>
+                                <Textarea
+                                    id="bot-tone"
+                                    value={tone}
+                                    onChange={(e) => setTone(e.target.value)}
+                                    rows={3}
+                                    placeholder="Ej.: profesional, cercano y comercial."
+                                />
+                            </div>
+                            {editedInOtherForm.length > 0 && (
+                                <div className="flex items-start gap-2 rounded-lg border border-[#DFDDED] bg-[#F5F5F8] p-3 text-sm text-[#5F6F8C]">
+                                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#773AFB]" aria-hidden />
+                                    <p>
+                                        Estas plantillas las editaste a mano, así que el cambio de trato no las toca y
+                                        siguen escritas en el otro trato: <strong>{editedInOtherForm.join(', ')}</strong>.
+                                        Edítalas en «Plantillas» o restaura la original para que tomen el trato elegido.
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     )}
                 />

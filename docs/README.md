@@ -151,6 +151,7 @@ versionado/publicación/rollback del prompt.
 | `README.md` | Índice canónico y reglas clave del módulo | 🟢 |
 | `PLAN_MODULO_AJUSTES_SETTINGS_BOT.md` | Diseño completo: secciones, módulos del bot, ciclo de regeneración, modelo de datos, API, integración n8n | 🟢 |
 | `ESTADO_Y_PENDIENTES_AJUSTES.md` | Estado real por fase, checklists y siguiente hito | 🟢 |
+| `TRATO_DE_TU_O_DE_USTED.md` | El negocio elige si su asistente trata de tú o de usted: el catálogo único, los dos canales de runtime, el reconocimiento de plantillas y el parche de n8n | 🟢 |
 
 ## `integraciones/` — El módulo `/integraciones` (🟢 vivo)
 Cuatro pestañas. **Canales**: los 6 canales del negocio — WhatsApp, Telegram y Sitio web se conectan solos; Facebook, Instagram y TikTok los conecta Simplia a petición (SL-PMO-013); incluye salud por canal y reconexión. **Correo y Calendario**: Google y/o Microsoft 365 para correos del bot y reuniones. **Meta Ads y CAPI**: publicidad y eventos de conversión, ambos opcionales (SL-PMO-014). **Cobros**: configuración de cobros al lead dentro del chat.

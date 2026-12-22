@@ -1307,3 +1307,50 @@ Son 8 nodos en citas y 6 en reuniones, que nunca recibe `location`. Ninguna stic
 **Pruebas:** `tests/features/branchHoursN8n.test.mjs` (código real de los nodos), `branchQuestions.test.mjs` y las conversaciones de sedes de `goldens.test.mjs`.
 
 **Estado:** versionado en `feat/motor-sql-v3`. No aplicado en vivo, ni en pruebas ni en producción.
+
+## §85 — El trato (de tú o de usted) lo elige el negocio · 2026-12-21
+
+**Por qué.** El asistente hablaba siempre de usted. Ahora cada negocio elige en «Tono y emojis» si
+trata de tú o de usted. Producto y catálogo: [docs/ajustes/TRATO_DE_TU_O_DE_USTED.md](docs/ajustes/TRATO_DE_TU_O_DE_USTED.md).
+
+**Cómo lo sabe n8n.** No hay variable nueva ni consulta nueva: el trato viaja en el prompt
+publicado, en la línea `TRATO AL CLIENTE: <tú|usted>.` Cada nodo que redacta texto propio lleva al
+inicio un lector de tres líneas que la busca en `$('RENDER_PROMPT_FROM_DB').first().json.compiled_prompt`
+(con `try/catch` que cae en `'usted'`) y el catálogo completo, emitido por `addressFormN8nSnippet()`.
+
+**Qué cambió** (`scripts/n8n_address_form_2026-12-21.mjs`, marca `ADDRESS_FORM_2026_12_21`):
+
+| Nodo | Cambio |
+|---|---|
+| `BOT_BUILD_REQUEST` | «y usa siempre trato de usted» pasa a «mantén SIEMPRE el trato (de tú o de usted) que indique la línea «TRATO AL CLIENTE» del prompt del negocio, sin mezclar los dos» |
+| `QUALIFICATION_DIRECT_REPLY` | Lector + catálogo, y sus literales propios envueltos en `addressForm(...)`. Nunca lo que sale del prompt |
+| `BOT_PARSE_RESPONSE` | Lo mismo, incluido el aviso de correo en Spam |
+| `RESPONSE_CHUNKER_FINAL` | Los reconocedores aceptan los dos tratos: `/[st]u cita ha sido agendada/i`, `/[st]u reunion ha sido registrada/i`, `no olvide?s?` |
+
+Son 4 nodos en cada flujo. Ninguna sticky note.
+
+**Trampas.**
+- **Copiar el catálogo no basta: hay que comprobar que traduce igual.** La primera versión del
+  snippet reimplementaba el ajuste de mayúsculas a su manera y escribía «Con gusto **Te** ayudo».
+  La prueba que comparaba el texto del nodo con el del generador pasaba igual. Ahora
+  `addressForm.test.mjs` ejecuta el snippet y compara salida contra salida.
+- **El flujo de reuniones se llama «Onborading Meeting scheduling»**, sin la palabra «reunión»:
+  `patchWorkflow` lo detecta con `/reuni|meeting/i`. Detectarlo por «reunion» le aplicaba los
+  reconocedores de citas.
+- **El parche es idempotente**: si el nodo ya lleva la marca, `--write-local` solo reescribe el
+  bloque del catálogo, para que una entrada nueva llegue al flujo sin revertir el inventario.
+
+**Sin elegir no cambia nada:** con `compiled_prompt` sin esa línea, `ADDRESS_FORM` es `'usted'` y
+el catálogo devuelve el texto sin tocar un byte. Lo comprueban las 184 conversaciones de
+`goldens.test.mjs`, que corren contra el código real de los nodos.
+
+**Orden al publicar:** la migración y `onboarding-bre-api`/`qualification-runtime-api` primero,
+este parche después. Con el flujo nuevo y las funciones viejas no cambia nada (nadie escribe la
+línea); con las funciones nuevas y el flujo viejo, los textos propios de los nodos se quedarían en
+«usted» mientras el modelo ya trataría de tú.
+
+**Pruebas:** `tests/features/addressForm.test.mjs` (corpus real de plantillas, motor y nodos en
+«tú», sin dejar un «usted»; paridad de comportamiento app ↔ n8n; reconocimiento de la plantilla de
+dudas en los dos tratos) y la conversación de `goldens.test.mjs` en los dos tratos.
+
+**Estado:** versionado en `feat/trato-tu-usted`. No aplicado en vivo, ni en pruebas ni en producción.

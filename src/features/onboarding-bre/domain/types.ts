@@ -1,3 +1,4 @@
+import type { AddressForm } from "@/domain/bre/addressForm";
 import type { CatalogItem, CatalogLimits } from "@/domain/bre/catalog";
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 import type { Weekday, WeeklyHour } from "@/domain/bre/qualifyingLocations";
@@ -209,6 +210,8 @@ export type BreEmojiMode = "moderate" | "none" | "commercial_only";
 
 export interface BreStylePreferenceV1 {
     emojiMode: BreEmojiMode;
+    /** Trato del asistente con el cliente. Ausente = «usted», lo que ya tienen todos los negocios. */
+    addressForm?: AddressForm;
 }
 
 export type BrePromptBlockKey =

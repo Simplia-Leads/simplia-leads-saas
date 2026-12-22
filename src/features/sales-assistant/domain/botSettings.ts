@@ -1,3 +1,4 @@
+import type { AddressForm } from '@/domain/bre/addressForm';
 import type { BreCatalogV1 } from "@/features/onboarding-bre/domain/types";
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 /**
@@ -151,7 +152,14 @@ export interface BotSettings {
     };
     /** Private business metrics used only to compile the assistant's strategic context. */
     internalData: InternalBusinessData | null;
-    behavior: { tone: string; emojiMode: 'moderate' | 'none' | 'commercial_only' };
+    behavior: {
+        tone: string;
+        emojiMode: 'moderate' | 'none' | 'commercial_only';
+        /** Trato del asistente con el cliente. Ausente = «usted», lo que ya tienen todos los negocios. */
+        addressForm?: AddressForm;
+        /** Plantillas que el negocio editó a mano y siguen escritas en el otro trato: la pantalla lo avisa. */
+        templatesInOtherAddressForm?: string[];
+    };
     faqs: string;
     /** Lo que el onboarding enseña en «Revisa lo que encontramos», menos tono, FAQs y restricciones (tienen su módulo). */
     businessContext: BotBusinessContextField[];
