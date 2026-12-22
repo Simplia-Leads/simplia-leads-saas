@@ -140,14 +140,54 @@ Una persona puede inscribir en el seguimiento automático a un lead que cerró c
 
 Si el lead responde, vuelve del Historial al Listado y el asistente lo retoma; si no estaba inscrito, vuelve a «Leads por atender».
 
-**El envío desde el Historial NO está activo y el reclamo no se tocó.** `claim_due_followups` solo reclama conversaciones con `n8n_chat_histories.pipeline_stage` de las últimas 24 h, y «Lead Still Eligible?» de n8n descarta a quien tenga el atributo `en_historial = true`. Un lead del Historial inscrito, tal cual está hoy, no recibiría ningún mensaje. Por eso la llave `billing_settings.followup_enrollment.delivery_enabled` nace en `false` y el botón de la pantalla queda deshabilitado, con la explicación visible.
+**El envío desde el Historial está construido y APAGADO** (2026-12-21; no está aplicado en ningún entorno). La llave `billing_settings.followup_enrollment.delivery_enabled` nace en `false`: mientras lo esté, la pantalla explica la elegibilidad pero deshabilita el botón, y el reclamo y el flujo se comportan como siempre. Son tres piezas, y **solo la tercera tiene efecto**:
 
-**Cambio mínimo propuesto, NO aplicado (lo decide el dueño; no es el flujo «Simplia Waitlist»):**
-1. `claim_due_followups`: sumar al reclamo las conversaciones con una inscripción `active` (`followup_enrollments`), leyendo el último mensaje del cliente de `cw.messages_v2` (no hay `pipeline_stage` de un lead que lleva días en el Historial) y devolviendo una columna `enrolled`. Agregar una columna cambia el tipo de retorno: `drop function` con su firma viva exacta y `create`, con marcador, y la prueba de paridad correspondiente. El resto (`ON CONFLICT DO NOTHING` sobre `n8n_followups_sent`, `enabled_at`, canal apagado, horario) no cambia.
-2. n8n (`scripts/n8n_followup_campaigns_workflow.mjs`, nunca a mano): en «Lead Still Eligible?», dejar pasar `en_historial` cuando el reclamo trae `enrolled = true`; `TERMINAL_LABELS` y el resto de las exclusiones (`tiene_dudas`, `gestion_humana`, `venta_perdida`) siguen igual. Pasa por `n8n_guarded_deploy`, primero en pruebas.
-3. Encender la llave del negocio o global.
+| # | Pieza | Archivo | Con la llave apagada |
+|---|---|---|---|
+| 1 | `claim_due_followups` v2: reclama también a los leads con una inscripción `active` y vigente (`followup_enrollments`) y devuelve la columna `enrolled` | `supabase/migrations/20261221180000_followup_delivery_from_history.sql` | Idéntico al de antes (`enrolled = false`, ninguna inscripción entra) |
+| 2 | «Lead Still Eligible?»: deja pasar `en_historial` solo cuando el reclamo trae `enrolled = true` | `scripts/n8n_followup_campaigns_workflow.mjs` (generador; nada de editar a mano) | Igual que antes: con el reclamo viejo `enrolled` no existe y `=== true` da falso |
+| 3 | La llave | fila `billing_settings` `followup_enrollment` | Es lo que enciende todo, y también el botón de la pantalla (`followup_enrollment_context.delivery_available`) |
 
-Hasta entonces, inscribir deja evidencia y vuelve al Listado si el lead escribe, pero no envía nada.
+Lo que hace el reclamo v2 con la llave encendida:
+- lee el último mensaje del cliente de `cw.messages_v2` (no hay `pipeline_stage` de un lead que lleva días en el Historial) y el canal de su inbox (`campaign_channel_kind`), con las mismas exclusiones de siempre: negocio con campaña encendida y `enabled_at`, plan de pago, horario, Chatwoot de prueba caído, lápida de conversación borrada y canal con el asistente apagado;
+- manda **solo `step_1` y `step_2`**: un lead del Historial **nunca recibe el traspaso** (`handoff`), que lo mandaría a la Cola de Trabajo con `seguimiento_humano`, aunque además aparezca en `n8n_chat_histories`;
+- no escribe después de `expires_at` de la inscripción (24 h del último mensaje del cliente);
+- deja `metadata.enrolled = true` en la bitácora `n8n_followups_sent` solo de lo enviado a un inscrito;
+- cambia el tipo de retorno (suma `enrolled` al final): la migración hace `drop function if exists public.claim_due_followups(integer)` con su firma viva exacta y `create`, y vuelve a conceder solo a `service_role`.
+
+Guardas: `tests/features/followupDeliveryFromHistorySql.test.mjs` (la migración en PGlite con la inscripción real: llave apagada idéntica, inscrito sí, traspaso nunca, vencida/lápida/canal apagado no, una sola vez, permisos) y `tests/features/followupEnrolledEligibility.test.mjs` (evalúa la expresión real del flujo generado). `campaignConversationMissing.test.mjs` sigue leyendo la ÚLTIMA migración que declara `claim_due_followups`, que ahora es esta: conserva la lápida, el casteo de bigint a text y el `search_path`.
+
+### Encendido, en este orden (pruebas primero)
+
+**Requisitos.** El entorno de pruebas funcionando (Fase 3 de `docs/operacion/ENTORNO_DE_PRUEBAS.md`), `npm run check` en verde y la rama integrada en `staging`. Un negocio de pruebas de pago con la campaña **encendida** (`enabled_at` anterior al último mensaje del lead: nada es retroactivo), el asistente encendido y horario abierto. El flujo de campañas de pruebas (`BfQRVzHHHIgcBdvi`) está **desactivado**: activarlo es una decisión aparte del dueño y este procedimiento no lo hace.
+
+1. **Migración** (`npx supabase db push` con `--dry-run` primero; debe subir solo `20261221180000`). Comprobar sin consumir nada, porque el reclamo **no es de solo lectura**:
+   ```sql
+   begin;
+   select followup_id, conversation_id, followup_key, enrolled from public.claim_due_followups(200);
+   rollback;
+   ```
+   Debe traer la columna `enrolled` (todas `false`). Después, regenerar tipos con `node scripts/gen-database-types.mjs` (nunca `supabase gen types` a pelo): `claim_due_followups` cambia de forma.
+2. **Flujo de n8n** (inerte hasta el paso 3). `node scripts/n8n_followup_campaigns_workflow.mjs --env=pruebas` (ensayo, no escribe) y después `--env=pruebas --apply`. Busca el flujo **por id** y nunca crea uno; respeta si está activo o no. Luego `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --check --env=pruebas`: `campanas` seguirá en DRIFT contra lo versionado (lo versionado es producción) y es correcto.
+3. **La llave**, en pruebas (Postgres directo de `.env.pruebas.local`, o el editor SQL del proyecto de pruebas, a cargo del dueño):
+   ```sql
+   update public.billing_settings
+      set value = jsonb_set(value, '{delivery_enabled}', 'true'::jsonb)
+    where key = 'followup_enrollment';
+   ```
+   Desde ese instante el botón «Inscribir en el seguimiento automático» se habilita y el reclamo toma inscripciones. No hay que redesplegar ninguna función: `lead-workflow-api` lee la llave en cada consulta.
+4. **Humo en pruebas, sin gastar un modelo.** Los recordatorios son texto fijo del negocio: no llaman a OpenAI. Hace falta un lead del Historial con `interesado` o `solicita_informacion` y un mensaje del cliente de hace entre `step_1_delay_minutes` y `+ grace_minutes` (20 a 30 min por defecto) que sea posterior a `enabled_at`. Dos formas: (a) un mensaje real al widget de un negocio de pruebas **cuesta un turno del asistente** y exige la plantilla de aprobación de costo de `docs/qa/BATERIA_CONVERSACIONAL.md`; (b) sin modelo, sobre una conversación que ya exista en el Chatwoot de pruebas, escribir en `cw.messages_v2` de pruebas un mensaje `incoming` de hace 25 minutos. Después: resolver el lead con «interesado» (casilla «Inscribir…»), activar el flujo de pruebas, y esperar el siguiente tick de 5 min. Comprobar: una fila `claimed`→`sent` en `n8n_followups_sent` con `metadata.enrolled = true`; el mensaje en esa conversación en Chatwoot; **ninguna fila `handoff`**; y que si el lead responde vuelve al **Listado** con el asistente (`replied`). Desactivar el flujo de pruebas al terminar si estaba desactivado.
+5. **Marcha atrás.** Apagar la llave (`'false'::jsonb`) detiene todo al instante: las piezas 1 y 2 son inertes sin ella, no hay que revertirlas.
+
+**A producción** solo con «a producción» del dueño, con el mismo orden, y con tres avisos:
+- Pull request `staging` → `main`; `db push --dry-run` antes (la migración `20261221180000` y las que haya).
+- El generador (`--env=produccion --confirmar-produccion --apply`) aplica **toda** la diferencia entre el flujo vivo `ATNXwyxqaiQCwUWG` y el generador, no solo esto: las etiquetas de otra bandeja y `en_historial` ya están pendientes allá (el flujo versionado en `n8n/workflows/campanas.json` es el viejo). Es lo previsto, pero el dueño debe saberlo antes de aplicar. Después, `node scripts/n8n_export_workflows.mjs` y `npm run verify:n8n`.
+- **La llave en producción se cambia con una migración** (producción no se escribe por Postgres directo): `update public.billing_settings set value = jsonb_set(value, '{delivery_enabled}', 'true'::jsonb) where key = 'followup_enrollment';` en un archivo nuevo, solo cuando las piezas 1 y 2 ya estén vivas. No dejarla preparada en `supabase/migrations/`: la próxima `db push` la aplicaría.
+- Al subir la migración a producción, decidir `followup_enrollments` en `TABLE_PLAN` (`scripts/pruebas/clone-plan.mjs`): ver `docs/operacion/BANDEJAS_Y_APROBACIONES.md` §5.
+
+**Hallazgos negativos.** No se enciende la llave por negocio: es una sola fila global y el botón y el reclamo la leen; un interruptor por negocio exigiría columna nueva. No se dejó la migración del encendido en `supabase/migrations/` (la aplicaría la primera `db push`). No se tocó el reclamo para que mire las etiquetas de Chatwoot: la inscripción explícita es lo que decide quién recibe el recordatorio. Dejar pasar `en_historial` para todos (sin `enrolled`) escribiría a cualquier lead que una persona cerró: no.
+
+Mientras la llave siga apagada, inscribir deja evidencia y vuelve al Listado si el lead escribe, pero no envía nada.
 
 ### Nada retroactivo: `enabled_at`
 
