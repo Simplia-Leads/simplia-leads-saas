@@ -21,7 +21,7 @@ import { projectKey, LoadingOverlay, toSpanishError } from "@/features/onboardin
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { SUB_STEP_PARAM, useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
-import { SqlTermsAcceptanceDialog } from "@/features/onboarding-bre/ui/shared/SqlTermsAcceptanceDialog";
+import { SqlTermsDialog } from "@/features/onboarding-bre/ui/shared/SqlTermsDialog";
 import { QualifyingConversationPreview } from "@/shared/ui/qualifying-flow/QualifyingConversationPreview";
 import { QualifyingWorkspace } from "@/shared/ui/qualifying-flow/QualifyingWorkspace";
 import { useAuth } from "@/context/useAuth";
@@ -193,24 +193,14 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
 
-    // SL-LEGAL-002: la frontera de cobro del negocio. Se pide UNA sola vez, justo antes del primer guardado de
-    // preguntas y datos, y después se relee desde el enlace. `accept_sql_terms` es idempotente, así que un negocio que
-    // ya aceptó nunca vuelve a ver el cuadro (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
+    // SL-LEGAL-002, solo para leerlo: aquí no se acepta nada y no bloquea el guardado. La frontera de cobro v2 → v3 es
+    // una fecha global, la misma para todos los negocios (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
     const sqlTerms = useQuery({
         queryKey: ["bre", "sql-terms"],
         queryFn: () => onboardingBreApiClient.getSqlTerms(),
         staleTime: 5 * 60 * 1000,
     });
-    const [termsOpen, setTermsOpen] = useState<"accept" | "read" | null>(null);
-    const acceptTerms = useMutation({
-        mutationFn: () => onboardingBreApiClient.acceptSqlTerms(project.id),
-        onSuccess: async () => {
-            await sqlTerms.refetch();
-            setTermsOpen(null);
-            mutation.mutate();
-        },
-        onError: (error) => toast.error(toSpanishError(error.message)),
-    });
+    const [termsOpen, setTermsOpen] = useState(false);
 
     const restoreArchive = () => {
         if (!archive) return;
@@ -222,13 +212,6 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
         const nextErrors = qualifyingFlowErrors(tree, fields, { objective, catalogProductNames: catalogItemNames });
         setErrors(nextErrors);
         if (nextErrors.length === 0) {
-            // Sin la aceptación de SL-LEGAL-002 no se guarda: lo que el negocio configura aquí es lo que define, y
-            // cobra, un SQL calificado. Si todavía no cargó el documento se guarda igual (la frontera solo se abre al
-            // aceptar, así que no aceptar nunca cobra de más).
-            if (sqlTerms.data?.document && !sqlTerms.data.acceptedAt) {
-                setTermsOpen("accept");
-                return;
-            }
             mutation.mutate();
             return;
         }
@@ -453,7 +436,7 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                                 <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
                                 <div className="flex flex-wrap items-center gap-3">
                                     {sqlTerms.data?.document && (
-                                        <Button type="button" variant="ghost" className="min-h-11 text-xs" onClick={() => setTermsOpen("read")}>
+                                        <Button type="button" variant="ghost" className="min-h-11 text-xs" onClick={() => setTermsOpen(true)}>
                                             <ScrollText className="mr-1.5 h-4 w-4" />Términos de SQL calificado
                                         </Button>
                                     )}
@@ -464,15 +447,11 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                     />
                 )}
 
-                <SqlTermsAcceptanceDialog
-                    open={termsOpen !== null}
+                <SqlTermsDialog
+                    open={termsOpen}
                     document={sqlTerms.data?.document ?? null}
-                    acceptanceText={sqlTerms.data?.acceptanceText ?? ""}
-                    acceptedAt={sqlTerms.data?.acceptedAt ?? null}
-                    readOnly={termsOpen === "read"}
-                    saving={acceptTerms.isPending}
-                    onOpenChange={(next) => setTermsOpen(next ? termsOpen : null)}
-                    onAccept={() => acceptTerms.mutate()}
+                    effectiveAt={sqlTerms.data?.effectiveAt ?? null}
+                    onOpenChange={setTermsOpen}
                 />
 
                 {activeSub === "como_conversa" && (

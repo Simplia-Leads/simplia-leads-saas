@@ -51,19 +51,21 @@ Da igual **cómo** se reconoció la opción (número, nombre exacto, palabras de
 | Una persona registra la cita (`cita_agendada_humano`) o la venta | No | No es calificación de la IA. |
 | Venta manual o lead importado | No | No pasó por el asistente. |
 
-### La frontera: desde cuándo rige para cada negocio
+### La frontera: una sola fecha, igual para todos
 
-**No hay un corte global para la v3.** La regla nueva rige para un negocio **desde que acepta SL-LEGAL-002** dentro de la app: `public.qualified_sql_terms_accepted_at(organization_id)` devuelve la **primera** aceptación de cualquier versión del documento (volver a aceptar una versión nueva no mueve la frontera hacia adelante: cobraría dos veces el tramo del medio). Null = ese negocio sigue cobrando con la regla v2.
+**La v3 tiene un corte global** (decisión del dueño, 2026-12-22): `billing_settings.sql_rule.v3.effective_at`, que lee `public.qualified_sql_v3_effective_at()`. **No hay aceptación negocio por negocio**: estar dentro de la app ya cuenta como haber aceptado los términos, así que todos pasan a la regla nueva el mismo día y ningún negocio se queda atrás por no haber vuelto a tocar sus preguntas. Null (la fila sin `v3`) = la v3 todavía no rige en ese proyecto y cobra la v2.
+
+La migración `20261221140000` escribe la fecha con `now()`, es decir el día en que se aplica en ese proyecto. Moverla es un `update` sobre esa fila, **nunca una migración nueva**.
 
 | Tramo | Regla | `rule_source` |
 |----|----|----|
 | Antes de `billing_settings.sql_rule.effective_at` | v1: primera vez «interesado» | `legacy_label` (206 filas, evidencia, no se tocan) |
-| Entre ese corte y la aceptación del negocio | v2: la cita o reunión que agenda el asistente | `bot_booking` |
-| Desde la aceptación | v3: la salida de las preguntas | `qualified_sql` |
+| Entre ese corte y `sql_rule.v3.effective_at` | v2: la cita o reunión que agenda el asistente | `bot_booking` |
+| Desde `sql_rule.v3.effective_at` | v3: la salida de las preguntas | `qualified_sql` |
 
-**Nunca el mismo caso dos veces al cruzar la frontera.** Una cita creada **después** de la aceptación ya no se evalúa como `bot_booking`. Y un SQL v3 de una conversación que ya cobró (como `legacy_label` o `bot_booking`) dentro del período abierto queda `already_counted`; ese crédito se usa una sola vez, así que un segundo SQL posterior de la misma conversación sí cobra.
+**Nunca el mismo caso dos veces al cruzar la frontera.** Una cita creada **después** de esa fecha ya no se evalúa como `bot_booking`. Y un SQL v3 de una conversación que ya cobró (como `legacy_label` o `bot_booking`) dentro del período abierto queda `already_counted`; ese crédito se usa una sola vez, así que un segundo SQL posterior de la misma conversación sí cobra.
 
-**Aceptación en la app.** Al guardar preguntas y datos, un cuadro central muestra «Leer términos» y la casilla; sin marcarla no se guarda. Se pide **una sola vez** (`accept_sql_terms` es idempotente por negocio) y el enlace «Términos de SQL calificado» lo vuelve a abrir después. Se registra en `public.legal_acceptances` con `source = 'account'`, `purpose = 'sql_qualified_terms'`, la versión del documento, la IP, el user agent y el texto exacto de la casilla (`SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT`, duplicada a propósito en `src/domain/billing/termsAcceptance.ts` ↔ `_shared/terms-acceptance.ts`).
+**El documento se lee, no se acepta.** SL-LEGAL-002 desarrolla la sección 13 de SL-LEGAL-001 y se acepta con los términos generales (§11 del propio documento). La app lo muestra desde «Qué preguntar antes» con el enlace «Términos de SQL calificado» (`SqlTermsDialog`, acción `get_sql_terms`), que también dice desde cuándo se cuentan así los SQLs. Guardar preguntas y datos no depende de nada de eso.
 
 ### Prueba gratuita
 

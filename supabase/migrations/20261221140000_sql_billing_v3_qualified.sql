@@ -5,11 +5,12 @@
 -- cobro seguía siendo el de la v2 (cada cita o reunión que el asistente agenda). Esta migración lo conecta al cobro.
 --
 -- Decisiones del dueño que se implementan:
---   * **La frontera es por negocio**: la regla v3 rige desde que ESE negocio acepta SL-LEGAL-002 dentro de la app.
---     Antes de aceptarlo sigue cobrando la v2. La frontera no es una columna nueva: es la aceptación misma
---     (`public.qualified_sql_terms_accepted_at`, que lee `legal_acceptances` + `terms_documents`).
---   * **Nunca el mismo caso dos veces al cruzar la frontera**: una cita creada antes de la aceptación cobra como
---     `bot_booking`; desde la aceptación `bot_booking` deja de cobrar y cobra `qualified_sql`. Un SQL v3 cuya
+--   * **La frontera es UNA FECHA GLOBAL, igual para todos** (decisión del dueño, 2026-12-22): estar dentro de la app
+--     ya cuenta como haber aceptado los términos, así que todos los negocios pasan a la regla nueva el mismo día, sin
+--     casilla ni aceptación negocio por negocio. La fecha vive en `billing_settings.sql_rule.v3.effective_at` y la lee
+--     `public.qualified_sql_v3_effective_at()`. Moverla es un `update` sobre esa fila, nunca una migración nueva.
+--   * **Nunca el mismo caso dos veces al cruzar la frontera**: una cita creada antes de esa fecha cobra como
+--     `bot_booking`; desde esa fecha `bot_booking` deja de cobrar y cobra `qualified_sql`. Un SQL v3 cuya
 --     conversación ya cobró en el período abierto queda `already_counted`.
 --   * **En prueba gratuita se registra y no se cobra**, ni después de convertir: la decisión mira si el negocio estaba
 --     en prueba EN EL MOMENTO del SQL (`organization_trials.converted_at`), no hoy.
@@ -23,45 +24,48 @@
 -- Reproducible sobre una base vacía: solo objetos nuevos y `alter`/`create or replace` sobre lo que ya existe.
 
 -- 1. El corte del documento ------------------------------------------------------------------------------------------
--- `effective_at` sigue siendo el corte v1 → v2 (igual para todos). La v3 no tiene corte global: `accepted_per_org`
--- dice que la frontera la pone cada negocio al aceptar `document_code`.
+-- `effective_at` de la raíz sigue siendo el corte v1 → v2. `v3.effective_at` es el corte v2 → v3, también igual para
+-- todos: el día en que esta migración se aplica en ese proyecto. Se deja escrito para poder moverlo después con un
+-- `update` (por ejemplo, para que en pruebas la v3 rija desde antes que la copia de los negocios).
 update public.billing_settings
    set value = value || jsonb_build_object(
            'v3', jsonb_build_object(
                'version', 3,
                'document_code', 'simplialeads-sql-calificado',
-               'accepted_per_org', true,
+               'effective_at', to_jsonb(now()),
                'definition', 'La salida de «Qué preguntar antes» hacia la cita, la reunión o el equipo humano'
            )
        ),
        updated_at = now()
  where key = 'sql_rule';
 
--- 2. Desde cuándo rige la v3 para un negocio ---------------------------------------------------------------------------
--- La primera aceptación de SL-LEGAL-002, cualquiera que sea la versión del documento: volver a aceptar una versión
--- nueva no mueve la frontera hacia adelante (se cobraría dos veces el tramo del medio con la regla vieja).
-create or replace function public.qualified_sql_terms_accepted_at(p_organization_id uuid)
+-- 2. Desde cuándo rige la v3 -------------------------------------------------------------------------------------------
+-- Una sola fecha para todos los negocios. No hay aceptación por negocio: estar dentro de la app ya cuenta como haber
+-- aceptado los términos (los generales incorporan SL-LEGAL-002), así que ningún negocio se queda en la regla vieja por
+-- no haber vuelto a tocar sus preguntas. `null` (fila ausente o sin `v3`) = la v3 todavía no rige y cobra la v2.
+create or replace function public.qualified_sql_v3_effective_at()
 returns timestamptz
 language sql
 stable
 security definer
 set search_path = public, pg_catalog
 as $$
-    select min(a.accepted_at)
-      from public.legal_acceptances a
-      join public.terms_documents d on d.id = a.terms_document_id
-     where a.organization_id = p_organization_id
-       and d.code = 'simplialeads-sql-calificado';
+    select (value -> 'v3' ->> 'effective_at')::timestamptz
+      from public.billing_settings
+     where key = 'sql_rule';
 $$;
 
-revoke all on function public.qualified_sql_terms_accepted_at(uuid) from public, anon, authenticated;
--- Solo service_role: la lee la medición y, por PostgREST, nada. Es `security definer` y NO comprueba membresía,
--- así que un `grant` a `authenticated` dejaría a cualquier sesión preguntar cuándo aceptó OTRO negocio. El guard de
--- membresía no cabe aquí: la medición la llama por fila sobre todas las citas y en `sql` se mantiene inlinable.
-grant execute on function public.qualified_sql_terms_accepted_at(uuid) to service_role;
+revoke all on function public.qualified_sql_v3_effective_at() from public, anon, authenticated;
+-- Solo service_role: la lee la medición. Es `security definer`, no comprueba membresía y no necesita hacerlo (no
+-- devuelve nada de ningún negocio), pero tampoco tiene por qué contestarle al navegador. La medición la llama por fila
+-- sobre todas las citas y todos los SQL, así que en `sql` se mantiene inlinable.
+grant execute on function public.qualified_sql_v3_effective_at() to service_role;
 
-comment on function public.qualified_sql_terms_accepted_at(uuid) is
-    'Frontera de cobro del SQL v3: la PRIMERA aceptación de SL-LEGAL-002 de ese negocio. Null = todavía cobra la regla v2.';
+comment on function public.qualified_sql_v3_effective_at() is
+    'Frontera de cobro v2 → v3: billing_settings.sql_rule.v3.effective_at, la misma fecha para todos los negocios. Null = todavía cobra la regla v2.';
+
+-- La frontera por negocio que existió mientras se construyó la v3 ya no se usa: sobraba desde que la fecha es global.
+drop function if exists public.qualified_sql_terms_accepted_at(uuid);
 
 -- 3. El libro de SQL acepta una fila por SQL calificado -----------------------------------------------------------------
 alter table public.billing_qualified_leads
@@ -216,7 +220,7 @@ begin
           and not exists (
               select 1 from public.billing_appointment_decisions d where d.appointment_id = a.id
           )
-          and a.created_at < coalesce(public.qualified_sql_terms_accepted_at(a.organization_id), 'infinity'::timestamptz)
+          and a.created_at < coalesce(public.qualified_sql_v3_effective_at(), 'infinity'::timestamptz)
         order by a.created_at, a.id
     loop
         v_evidence := jsonb_strip_nulls(jsonb_build_object(
@@ -325,7 +329,7 @@ begin
         ) account on true
         where e.counts
           and e.conversation_id ~ '^[0-9]{1,18}$'
-          and e.qualified_at >= coalesce(public.qualified_sql_terms_accepted_at(e.organization_id), 'infinity'::timestamptz)
+          and e.qualified_at >= coalesce(public.qualified_sql_v3_effective_at(), 'infinity'::timestamptz)
           and not exists (
               select 1 from public.billing_sql_decisions d where d.sql_event_id = e.id
           )

@@ -122,7 +122,7 @@ await db.query(`insert into public.billing_settings (key, value) values ('sql_ru
 const reset = async () => {
     await db.exec(`delete from public.billing_sql_decisions; delete from public.billing_appointment_decisions;
         delete from public.billing_qualified_leads; delete from public.scheduled_appointments;
-        delete from public.legal_acceptances; delete from public.organization_trials;
+        delete from public.organization_trials;
         delete from public.organization_subscriptions; delete from cw.conversations_current_v2;
         delete from cw.conversation_label_events_v2;
         alter table public.qualification_sql_events disable trigger protect_qualification_sql_event;
@@ -130,10 +130,13 @@ const reset = async () => {
         alter table public.qualification_sql_events enable trigger protect_qualification_sql_event;`);
 };
 
-/** El negocio acepta SL-LEGAL-002 en ese momento: a partir de ahí rige la regla v3. */
-const accept = (at) => db.query(
-    "insert into public.legal_acceptances (terms_document_id, organization_id, source, purpose, accepted_at) values ($1, $2, 'account', 'sql_qualified_terms', $3)",
-    [DOCUMENT, ORG, at]);
+/** La frontera v2 → v3: UNA fecha global en billing_settings, igual para todos los negocios. */
+const frontierAt = (at) => db.query(
+    `update public.billing_settings
+        set value = value || jsonb_build_object('v3',
+            coalesce(value -> 'v3', '{}'::jsonb) || jsonb_build_object('effective_at', to_jsonb($1::timestamptz)))
+      where key = 'sql_rule'`,
+    [at]);
 const subscription = (start) => db.query(
     "insert into public.organization_subscriptions values ($1, $2, $2::timestamptz + interval '30 days')", [ORG, start]);
 const conversationRow = (id, contact = null) => db.query(
@@ -167,7 +170,7 @@ const evidenceRows = async (from, to) => (await db.query(
 
 // --- 1. La frontera del documento ------------------------------------------------------------------------------------
 
-await test("la frontera es por negocio: antes de aceptar cobra la cita, desde la aceptación cobra la salida de las preguntas", async () => {
+await test("antes de la fecha global cobra la cita; desde ella cobra la salida de las preguntas", async () => {
     await reset();
     await subscription("2026-12-10T00:00:00Z");
     await conversationRow(201);
@@ -179,7 +182,7 @@ await test("la frontera es por negocio: antes de aceptar cobra la cita, desde la
     assert.deepEqual((await billed()).map((row) => row.rule_source), ["bot_booking"], "sin aceptar manda la v2");
     assert.deepEqual(await sqlDecisions(), [], "el SQL calificado todavía no se decide");
 
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     // Desde la aceptación: el SQL cobra y la cita posterior ya no.
     await sqlEvent(202, { at: "2026-12-13T09:00:00Z" });
     await booking(202, { createdAt: "2026-12-13T10:00:00Z", startsAt: "2026-12-31T10:00:00Z" });
@@ -197,20 +200,25 @@ await test("el SQL calificado anterior a la aceptación nunca cobra, aunque se m
     await reset();
     await conversationRow(203);
     await sqlEvent(203, { at: "2026-12-11T09:00:00Z" });
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     await meter();
     assert.deepEqual(await billed(), [], "antes de aceptar regía la regla anterior");
     assert.deepEqual(await sqlDecisions(), []);
 });
 
-await test("volver a aceptar una versión nueva no mueve la frontera hacia adelante", async () => {
+await test("la frontera es una sola fecha global: no depende del negocio ni de ninguna aceptación", async () => {
     await reset();
-    await accept("2026-12-12T00:00:00Z");
-    await accept("2027-01-20T00:00:00Z");
-    const { rows } = await db.query("select public.qualified_sql_terms_accepted_at($1) as at", [ORG]);
+    await frontierAt("2026-12-12T00:00:00Z");
+    const { rows } = await db.query("select public.qualified_sql_v3_effective_at() as at");
     assert.equal(new Date(rows[0].at).toISOString(), "2026-12-12T00:00:00.000Z");
-    assert.equal((await db.query("select public.qualified_sql_terms_accepted_at(gen_random_uuid()) as at")).rows[0].at, null,
-        "un negocio que no aceptó sigue en la regla anterior");
+    // Mover la fecha la mueve para TODOS a la vez: ningún negocio se queda en la regla vieja por no haber
+    // aceptado nada (decisión del dueño, 2026-12-22).
+    await frontierAt("2027-01-20T00:00:00Z");
+    assert.equal(new Date((await db.query("select public.qualified_sql_v3_effective_at() as at")).rows[0].at).toISOString(),
+        "2027-01-20T00:00:00.000Z");
+    // Sin `v3.effective_at` todavía cobra la regla v2.
+    await db.exec("update public.billing_settings set value = value - 'v3' where key = 'sql_rule'");
+    assert.equal((await db.query("select public.qualified_sql_v3_effective_at() as at")).rows[0].at, null);
 });
 
 // --- 2. Nunca el mismo caso dos veces al cruzar la frontera -------------------------------------------------------------
@@ -223,7 +231,7 @@ await test("el mismo caso no se cobra dos veces al cruzar la frontera", async ()
     await meter();
     assert.equal((await billed()).length, 1, "la cita cobró con la regla anterior");
 
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     await sqlEvent(210, { at: "2026-12-13T09:00:00Z", sequence: 2 });
     await meter();
     assert.deepEqual((await sqlDecisions()).map((row) => row.decision), ["already_counted"]);
@@ -239,7 +247,7 @@ await test("el mismo caso no se cobra dos veces al cruzar la frontera", async ()
 await test("un cobro de otro período no bloquea el SQL calificado del período abierto", async () => {
     await reset();
     await subscription("2027-01-10T00:00:00Z");
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     await conversationRow(211);
     await booking(211, { createdAt: "2026-12-11T10:00:00Z", startsAt: "2026-12-30T10:00:00Z" });
     await meter();
@@ -252,7 +260,7 @@ await test("un cobro de otro período no bloquea el SQL calificado del período 
 
 await test("en prueba gratuita el SQL se registra y no se cobra, tampoco después de convertir", async () => {
     await reset();
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     await db.query("insert into public.organization_trials values ($1, null)", [ORG]);
     await conversationRow(220);
     await sqlEvent(220, { at: "2026-12-13T09:00:00Z" });
@@ -276,7 +284,7 @@ await test("en prueba gratuita el SQL se registra y no se cobra, tampoco despué
 
 await test("un SQL que el motor marcó como caso abierto nunca llega al cobro; el cerrado cobra y queda numerado", async () => {
     await reset();
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     await conversationRow(230);
     await sqlEvent(230, { at: "2026-12-13T09:00:00Z", sequence: 1 });
     await sqlEvent(230, { at: "2026-12-14T09:00:00Z", counts: false, sequence: 1 });
@@ -294,7 +302,7 @@ await test("un SQL que el motor marcó como caso abierto nunca llega al cobro; e
 await test("las filas de la evidencia suman exactamente lo cobrado, y lo no cobrado dice por qué", async () => {
     await reset();
     await subscription("2026-12-10T00:00:00Z");
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     await db.query("insert into public.organization_trials values ($1, $2)", [ORG, "2026-12-12T12:00:00Z"]);
     await conversationRow(240);
     await conversationRow(241);
@@ -328,7 +336,7 @@ await test("las filas de la evidencia suman exactamente lo cobrado, y lo no cobr
 
 await test("cada SQL se decide una sola vez y volver a medir no duplica nada", async () => {
     await reset();
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     await conversationRow(250);
     await sqlEvent(250, { at: "2026-12-13T09:00:00Z" });
     assert.equal(await meter(), 1);
@@ -354,7 +362,7 @@ await test("el libro de SQL acepta la tercera regla y sus llaves parciales no ch
     assert.match(rows[0].indexdef, /UNIQUE.*\(sql_event_id\).*WHERE \(sql_event_id IS NOT NULL\)/);
     // Dos SQL distintos de la misma conversación conviven: la llave vieja por conversación habría chocado.
     await reset();
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     await conversationRow(260);
     await sqlEvent(260, { at: "2026-12-13T09:00:00Z" });
     await sqlEvent(260, { at: "2027-02-13T09:00:00Z", sequence: 2 });
@@ -364,7 +372,7 @@ await test("el libro de SQL acepta la tercera regla y sus llaves parciales no ch
 await test("las tres reglas conviven en el mismo período y se cuentan juntas", async () => {
     await reset();
     await subscription("2026-12-01T00:00:00Z");
-    await accept("2026-12-12T00:00:00Z");
+    await frontierAt("2026-12-12T00:00:00Z");
     await conversationRow(270);
     await conversationRow(271);
     await conversationRow(272);
@@ -386,39 +394,35 @@ await test("las tres reglas conviven en el mismo período y se cuentan juntas", 
     assert.equal(count.rows[0].n, 3);
 });
 
-// --- 8. La aceptación del documento, que es la frontera -----------------------------------------------------------------
+// --- 8. El documento se lee, no se acepta: la frontera es global --------------------------------------------------------
 
-await test("la app no guarda preguntas y datos sin aceptar el documento, y la aceptación se registra con su texto", () => {
+await test("la app enseña el documento sin pedir aceptación, y guardar preguntas y datos no depende de él", () => {
     const api = fs.readFileSync(path.join(root, "supabase", "functions", "onboarding-bre-api", "index.ts"), "utf8");
-    assert.match(api, /action === "accept_sql_terms"/);
-    assert.match(api, /source: "account"/, "la aceptación va a legal_acceptances como aceptación dentro de la app");
-    assert.match(api, /acceptance_text: SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT/,
-        "sin el texto exacto el registro no prueba lo que el negocio leyó");
-    assert.match(api, /if \(existing\) return json\(\{ acceptedAt: existing, duplicate: true \}\)/,
-        "aceptar dos veces no mueve la frontera hacia adelante");
+    assert.doesNotMatch(api, /accept_sql_terms/, "no hay aceptación por negocio: la frontera es una fecha global");
+    assert.match(api, /action === "get_sql_terms"/);
+    assert.match(api, /effectiveAt: await sqlV3EffectiveAt\(admin\)/);
 
     const step = fs.readFileSync(path.join(root, "src", "features", "onboarding-bre", "ui", "steps", "QualifyingStep.tsx"), "utf8");
-    assert.match(step, /if \(sqlTerms\.data\?\.document && !sqlTerms\.data\.acceptedAt\) \{\s*setTermsOpen\("accept"\);\s*return;/,
-        "el guardado se detiene en el cuadro mientras el negocio no haya aceptado");
-    assert.match(step, /SqlTermsAcceptanceDialog/);
-    assert.match(step, /setTermsOpen\("read"\)/, "y se puede releer después");
+    assert.doesNotMatch(step, /acceptSqlTerms|setTermsOpen\("accept"\)/,
+        "guardar las preguntas no se detiene en ningún cuadro legal");
+    assert.match(step, /SqlTermsDialog/, "pero el documento se puede leer desde «Qué preguntar antes»");
 
-    // La frontera se calcula igual en la Edge Function y en SQL: la PRIMERA aceptación de ese `code`.
+    // La frontera se lee igual en la Edge Function y en SQL: billing_settings.sql_rule.v3.effective_at.
     const shared = fs.readFileSync(path.join(root, "supabase", "functions", "_shared", "sql-terms.ts"), "utf8");
-    assert.match(shared, /\.order\("accepted_at", \{ ascending: true \}\)/);
-    assert.match(shared, /eq\("code", SQL_TERMS_DOCUMENT_CODE\)/);
+    assert.match(shared, /eq\("key", "sql_rule"\)/);
+    assert.match(shared, /value\?\.v3\?\.effective_at/);
     const frontier = (() => {
         const sql = migration("20261221140000_sql_billing_v3_qualified.sql").replace(/--[^\n]*/g, "");
-        const start = sql.indexOf("create or replace function public.qualified_sql_terms_accepted_at");
+        const start = sql.indexOf("create or replace function public.qualified_sql_v3_effective_at");
         return sql.slice(start, sql.indexOf("$$;", start));
     })();
-    assert.match(frontier, /min\(a\.accepted_at\)/);
-    assert.match(frontier, /d\.code = 'simplialeads-sql-calificado'/);
+    assert.match(frontier, /value -> 'v3' ->> 'effective_at'/);
+    assert.match(frontier, /where key = 'sql_rule'/);
 });
 
 await test("la evidencia y la frontera no las lee el navegador sin rol", async () => {
     const { rows } = await db.query(`select r.role,
-            has_function_privilege(r.role, 'public.qualified_sql_terms_accepted_at(uuid)', 'EXECUTE') as frontier,
+            has_function_privilege(r.role, 'public.qualified_sql_v3_effective_at()', 'EXECUTE') as frontier,
             has_table_privilege(r.role, 'public.billing_sql_decisions', 'SELECT') as decisions
         from unnest(array['anon','authenticated','service_role']) as r(role)`);
     assert.deepEqual(rows, [

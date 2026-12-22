@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { FileText, Loader2, ShieldCheck } from "lucide-react";
+import { FileText, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { parseTermsBlocks, parseTermsInline } from "@/domain/legal/termsBlocks";
@@ -63,29 +62,24 @@ const DocumentBody = ({ document }: { document: SqlTermsDocument }) => (
 );
 
 /**
- * Cuadro central de SL-LEGAL-002, una sola vez al guardar preguntas y datos (decisión del dueño): «Leer términos» y
- * la casilla de aceptación. La aceptación es la FRONTERA DE COBRO del negocio — desde ahí sus SQLs se cuentan con la
- * regla nueva (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md) — así que no se puede guardar sin marcarla. El mismo
- * componente, con `readOnly`, sirve para releerlo después desde el enlace de «Qué preguntar antes».
+ * SL-LEGAL-002, para leerlo desde «Qué preguntar antes». **No pide aceptación**: la frontera de cobro v2 → v3 es una
+ * fecha global, igual para todos los negocios (decisión del dueño, 2026-12-22 — estar dentro de la app ya cuenta como
+ * haber aceptado los términos), así que no hay casilla y guardar las preguntas no depende de nada de aquí. El resumen
+ * de arriba y el documento completo dicen lo mismo que `docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md`.
  */
-export const SqlTermsAcceptanceDialog = ({
-    open, document, acceptanceText, acceptedAt, saving, readOnly, onOpenChange, onAccept,
+export const SqlTermsDialog = ({
+    open, document, effectiveAt, onOpenChange,
 }: {
     open: boolean;
     document: SqlTermsDocument | null;
-    acceptanceText: string;
-    acceptedAt: string | null;
-    saving?: boolean;
-    readOnly?: boolean;
+    /** `billing_settings.sql_rule.v3.effective_at`: desde cuándo se cuentan así los SQLs. */
+    effectiveAt: string | null;
     onOpenChange: (open: boolean) => void;
-    onAccept?: () => void;
 }) => {
     const [reading, setReading] = useState(false);
-    const [checked, setChecked] = useState(false);
-    const alreadyAccepted = Boolean(acceptedAt) || readOnly === true;
 
     return (
-        <Dialog open={open} onOpenChange={(next) => { if (!next) { setReading(false); setChecked(false); } onOpenChange(next); }}>
+        <Dialog open={open} onOpenChange={(next) => { if (!next) setReading(false); onOpenChange(next); }}>
             <DialogContent className="flex max-h-[92dvh] max-w-3xl flex-col overflow-hidden p-0">
                 <DialogHeader className="space-y-2 border-b px-6 py-5 text-left">
                     <DialogTitle className="flex items-center gap-2 font-display text-xl text-[#071D4F]">
@@ -93,9 +87,7 @@ export const SqlTermsAcceptanceDialog = ({
                         Términos y Condiciones de SQL calificado
                     </DialogTitle>
                     <DialogDescription>
-                        {alreadyAccepted
-                            ? "Estas son las reglas con las que se cuentan y se cobran tus SQLs. Puedes releerlas cuando quieras."
-                            : "Tus preguntas definen quién califica como SQL. Antes de guardarlas, lee y acepta cómo se cuentan y se cobran."}
+                        Estas son las reglas con las que se cuentan y se cobran tus SQLs. Puedes releerlas cuando quieras.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -103,7 +95,7 @@ export const SqlTermsAcceptanceDialog = ({
                     <div className="px-6 py-10 text-center text-sm text-muted-foreground">
                         No pudimos cargar el documento. Vuelve a intentarlo en un momento.
                     </div>
-                ) : reading || alreadyAccepted ? (
+                ) : reading ? (
                     <ScrollArea className="min-h-0 flex-1 bg-muted/50">
                         <DocumentBody document={document} />
                     </ScrollArea>
@@ -119,42 +111,22 @@ export const SqlTermsAcceptanceDialog = ({
                             <li>«Si no responde ninguna opción clara» y «No aplica» nunca cuentan.</li>
                             <li>Durante tu prueba gratuita se registra y no se cobra.</li>
                         </ul>
-                        <p>Lee el documento completo antes de aceptar: es el que vale.</p>
+                        <p>El documento completo es el que vale.</p>
                     </div>
                 )}
 
                 <DialogFooter className="flex-col items-stretch gap-3 border-t bg-white px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                    {alreadyAccepted ? (
-                        <>
-                            <p className="text-xs text-muted-foreground">
-                                {acceptedAt
-                                    ? `Aceptado el ${new Intl.DateTimeFormat("es-EC", { dateStyle: "long", timeStyle: "short" }).format(new Date(acceptedAt))}.`
-                                    : "Documento vigente."}
-                            </p>
-                            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>
-                        </>
-                    ) : (
-                        <>
-                            <label className="flex items-start gap-2 text-left text-xs leading-5 text-muted-foreground">
-                                <Checkbox
-                                    checked={checked}
-                                    onCheckedChange={(value) => setChecked(value === true)}
-                                    aria-label="Acepto los Términos y Condiciones de SQL calificado"
-                                    className="mt-0.5"
-                                />
-                                <span>{acceptanceText}</span>
-                            </label>
-                            <div className="flex flex-none gap-2">
-                                {!reading && (
-                                    <Button type="button" variant="outline" onClick={() => setReading(true)}>Leer términos</Button>
-                                )}
-                                <Button type="button" disabled={!checked || saving === true || !document} onClick={() => onAccept?.()}>
-                                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                                    Aceptar y guardar
-                                </Button>
-                            </div>
-                        </>
-                    )}
+                    <p className="text-xs text-muted-foreground">
+                        {effectiveAt
+                            ? `Tus SQLs se cuentan así desde el ${new Intl.DateTimeFormat("es-EC", { dateStyle: "long" }).format(new Date(effectiveAt))}.`
+                            : "Documento vigente."}
+                    </p>
+                    <div className="flex flex-none gap-2">
+                        {!reading && document && (
+                            <Button type="button" variant="outline" onClick={() => setReading(true)}>Leer el documento</Button>
+                        )}
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>
+                    </div>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

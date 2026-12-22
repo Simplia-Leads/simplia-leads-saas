@@ -26,8 +26,8 @@ const frontendAcceptance = jiti("../../src/domain/billing/termsAcceptance.ts");
 const backendAcceptance = jiti("../../supabase/functions/_shared/terms-acceptance.ts");
 const { TERMS_ACCEPTANCE_CHECKBOX_TEXT: frontendCheckboxText } = frontendAcceptance;
 const { TERMS_ACCEPTANCE_CHECKBOX_TEXT: backendCheckboxText } = backendAcceptance;
-/** Casilla por documento: la del checkout (SL-LEGAL-001) y la de SQL calificado (SL-LEGAL-002 §11). */
-const ACCEPTANCE_CHECKBOXES = { sql: frontendAcceptance.SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT };
+/** Casilla por documento. Solo el checkout tiene una: SL-LEGAL-002 se acepta con los términos generales (§11). */
+const ACCEPTANCE_CHECKBOXES = {};
 
 const test = (name, fn) => {
     try {
@@ -42,10 +42,9 @@ const test = (name, fn) => {
 
 test("el texto de la casilla de aceptación es idéntico en el frontend y en la Edge Function", () => {
     assert.equal(frontendCheckboxText, backendCheckboxText);
-    assert.equal(frontendAcceptance.SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT, backendAcceptance.SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT);
     assert.equal(frontendAcceptance.SQL_TERMS_DOCUMENT_CODE, backendAcceptance.SQL_TERMS_DOCUMENT_CODE);
-    // El `code` de la constante tiene que ser el que publica la migración, o la app pediría aceptar un documento
-    // que no existe y la frontera de cobro nunca se abriría.
+    // El `code` de la constante tiene que ser el que publica la migración, o la app no encontraría el documento
+    // que enseña en «Qué preguntar antes».
     assert.ok(TERMS_DOCUMENTS.some((doc) => doc.code === frontendAcceptance.SQL_TERMS_DOCUMENT_CODE));
 });
 
@@ -100,7 +99,8 @@ for (const doc of TERMS_DOCUMENTS) {
             assert.ok(expected, `no hay constante para la casilla "${doc.acceptanceCheckbox}"`);
             assert.ok(termsContent.includes(expected), "el documento no contiene su propia casilla");
         }
-        assert.ok(doc.checkoutCheckbox || doc.acceptanceCheckbox, "todo documento declara qué casilla lo acepta");
+        assert.ok(doc.checkoutCheckbox || doc.acceptanceCheckbox || doc.acceptedWithGeneralTerms,
+            "todo documento declara cómo se acepta: casilla del checkout, casilla propia o con los términos generales");
     });
 
     test(`${doc.key}: parseTermsBlocks mantiene una sola lista aunque los ítems estén separados por líneas en blanco`, () => {

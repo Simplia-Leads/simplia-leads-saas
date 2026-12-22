@@ -15,7 +15,6 @@ import { buildInvoiceViewModel } from "../_shared/invoice-model.ts";
 import { renderInvoicePdf } from "../_shared/pdf/invoicePdf.ts";
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
-import { sqlTermsAcceptedAt } from "../_shared/sql-terms.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
@@ -3000,17 +2999,18 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             estimated_amount_usd: estimateDiscount.netTotalUsd,
         };
     }
-    // Dos cortes conviven: el global v1 → v2 (billing_settings.sql_rule.effective_at) y, desde el SQL v3
-    // (SL-LEGAL-002), el de ESTE negocio al aceptar el documento. Un período que cruza cualquiera de los dos muestra
-    // cuántos SQL salieron de cada regla.
+    // Dos cortes conviven, los dos globales e iguales para todos los negocios: v1 → v2
+    // (billing_settings.sql_rule.effective_at) y v2 → v3 (…sql_rule.v3.effective_at, SL-LEGAL-002). Un período que
+    // cruza cualquiera de los dos muestra cuántos SQL salieron de cada regla.
     const { data: sqlRule, error: sqlRuleError } = await supabase
         .from("billing_settings")
         .select("value")
         .eq("key", "sql_rule")
         .maybeSingle();
     if (sqlRuleError) throw new Error(sqlRuleError.message);
-    const effectiveAt = cleanText(((sqlRule as UnknownRecord | null)?.value as UnknownRecord | undefined)?.effective_at);
-    const qualifiedSqlFrom = cleanText(await sqlTermsAcceptedAt(supabase, member.organizationId));
+    const sqlRuleValue = (sqlRule as UnknownRecord | null)?.value as UnknownRecord | undefined;
+    const effectiveAt = cleanText(sqlRuleValue?.effective_at);
+    const qualifiedSqlFrom = cleanText((sqlRuleValue?.v3 as UnknownRecord | undefined)?.effective_at);
     const crossesCutover = (start: unknown, end: unknown) =>
         [effectiveAt, qualifiedSqlFrom].some((cut) => Boolean(cut
             && cleanText(start) < cut && cut < cleanText(end)));

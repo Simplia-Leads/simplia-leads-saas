@@ -26,8 +26,8 @@ import {
 } from "../_shared/catalog-item-chunks.ts";
 import { locationTermSingular } from "../_shared/location-term.ts";
 import { DEFAULT_LOPDP_TEXT } from "../_shared/lopd-notice.ts";
-import { SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT, SQL_TERMS_DOCUMENT_CODE } from "../_shared/terms-acceptance.ts";
-import { activeSqlTermsDocument, sqlTermsAcceptedAt } from "../_shared/sql-terms.ts";
+
+import { activeSqlTermsDocument, sqlV3EffectiveAt } from "../_shared/sql-terms.ts";
 import {
     buildCatalogSummaryBlock,
     validateCatalogItems,
@@ -7842,45 +7842,15 @@ serve(async (req) => {
             return json({ project: await getProjectDto(project.id) });
         }
 
-        // SL-LEGAL-002 («Términos y Condiciones de SQL calificado»): el documento vigente y si ESTE negocio ya lo
-        // aceptó. La app lo pide al guardar preguntas y datos, y el enlace «Leer términos» lo vuelve a abrir después.
+        // SL-LEGAL-002 («Términos y Condiciones de SQL calificado»): el documento vigente, para leerlo desde «Qué
+        // preguntar antes». **No hay aceptación por negocio** (decisión del dueño, 2026-12-22): estar dentro de la app
+        // ya cuenta como haber aceptado los términos, así que la frontera de cobro v2 → v3 es una sola fecha global
+        // (`billing_settings.sql_rule.v3.effective_at`) y la misma para todos.
         if (action === "get_sql_terms") {
-            const document = await activeSqlTermsDocument(admin);
             return json({
-                document,
-                acceptanceText: SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT,
-                acceptedAt: await sqlTermsAcceptedAt(admin, activeOrganizationId),
+                document: await activeSqlTermsDocument(admin),
+                effectiveAt: await sqlV3EffectiveAt(admin),
             });
-        }
-
-        // La aceptación es la FRONTERA DE COBRO del negocio: desde aquí sus SQLs se cuentan con la regla v3
-        // (public.qualified_sql_terms_accepted_at). Idempotente: si ya aceptó, devuelve la fecha original y no
-        // escribe otra fila, para no mover la frontera hacia adelante.
-        if (action === "accept_sql_terms") {
-            assert(activeOrganizationId, "El negocio no está resuelto.", 409);
-            const document = await activeSqlTermsDocument(admin);
-            assert(document, "Todavía no hay una versión vigente de los Términos de SQL calificado.", 409);
-            // Idempotente por NEGOCIO, no por versión: si ya aceptó cualquier versión, la frontera ya está puesta.
-            const existing = await sqlTermsAcceptedAt(admin, activeOrganizationId);
-            if (existing) return json({ acceptedAt: existing, duplicate: true });
-            assert(body.accepted === true, "Debes marcar la casilla para aceptar.", 400);
-            const { data: inserted, error: insertError } = await admin.from("legal_acceptances").insert(asInsert<PublicInsert<"legal_acceptances">>({
-                terms_document_id: document.id,
-                organization_id: activeOrganizationId,
-                user_id: user.id,
-                source: "account",
-                source_reference: `bre_project:${String(body.projectId || "")}`,
-                purpose: "sql_qualified_terms",
-                ip_address: req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for"),
-                user_agent: req.headers.get("user-agent"),
-                metadata: toJson({
-                    document_code: SQL_TERMS_DOCUMENT_CODE,
-                    document_version: document.version,
-                    acceptance_text: SQL_TERMS_ACCEPTANCE_CHECKBOX_TEXT,
-                }),
-            })).select("accepted_at").single();
-            if (insertError) throw insertError;
-            return json({ acceptedAt: inserted.accepted_at, duplicate: false });
         }
 
         // Preguntas filtro + datos del lead en UN guardado (2026-10-26). Valida el

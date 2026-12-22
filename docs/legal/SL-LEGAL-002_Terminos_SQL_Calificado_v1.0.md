@@ -94,18 +94,16 @@ Que un lead no haya dejado datos no es motivo de objeción cuando tu propia conf
 
 ## 10. Desde cuándo se aplica
 
-Estas reglas rigen para tu negocio desde el momento en que las aceptas. Antes de esa aceptación sigue rigiendo la regla anterior: cada cita o reunión que el asistente dejó agendada.
+Estas reglas rigen desde una única fecha de entrada en vigencia, la misma para todos los negocios, publicada en la aplicación junto a este documento. Antes de esa fecha rige la regla anterior: cada cita o reunión que el asistente dejó agendada.
 
-Un mismo caso no se cobra con las dos reglas. Si al momento de aceptar el cliente ya tenía una cita o reunión cobrada y todavía no llegaba su fecha, volver a pasar por tus preguntas no genera un SQL nuevo.
+Un mismo caso no se cobra con las dos reglas. Si en esa fecha el cliente ya tenía una cita o reunión cobrada y todavía no llegaba su fecha, volver a pasar por tus preguntas no genera un SQL nuevo.
 
 Los períodos de facturación ya cerrados no se recalculan.
 
-Si Simplia modifica estas reglas, te pedirá aceptar la nueva versión antes de aplicarla a tu negocio.
+Si Simplia modifica estas reglas, publicará una versión nueva de este documento y te avisará antes de que entre en vigencia.
 
 ## 11. Aceptación
 
-La aceptación la hace una persona autorizada del negocio al marcar la casilla y guardar sus preguntas y datos. El texto de la casilla es el siguiente:
+Este documento desarrolla la sección 13 de los Términos y Condiciones de SimpliaLeads (SL-LEGAL-001) y forma parte de ellos. Al mantener activa tu cuenta aceptas estas reglas, sin un acto de aceptación separado: no hay una casilla distinta que marcar.
 
-Confirmo que he leído y acepto los Términos y Condiciones de SQL calificado de SimpliaLeads, y entiendo que desde ahora mis SQLs se cuentan y se cobran conforme a este documento. Declaro que tengo autorización suficiente para aceptarlo en nombre de la empresa registrada.
-
-Simplia conserva la versión aceptada, la fecha, la hora, la persona que aceptó y el texto exacto de la casilla. Puedes volver a leer este documento cuando quieras desde «Qué preguntar antes».
+Puedes leer este documento cuando quieras desde «Qué preguntar antes», dentro de la configuración de tu Asistente de Ventas. Simplia conserva la versión vigente, su número de versión y su fecha de entrada en vigencia.

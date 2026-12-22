@@ -37,10 +37,10 @@ supabase/migrations/20261221132000_terms_document_fundador100_v1_4.sql
 public.terms_documents (code='simplialeads-mvp' | 'simplialeads-fundador100'
                         | 'simplialeads-sql-calificado', status='active')
         │  payments-onboarding-api → getActiveTerms(resolveCheckoutTermsCode(discountCode))
-        │  onboarding-bre-api    → get_sql_terms / accept_sql_terms
+        │  onboarding-bre-api    → get_sql_terms (solo lectura)
         ▼
 Modal "Leer términos" del checkout · página pública /terminos
-Modal de aceptación de SQL calificado dentro de «Qué preguntar antes»
+Lectura de SQL calificado dentro de «Qué preguntar antes»
 ```
 
 `resolveCheckoutTermsCode` (en `payments-onboarding-api/index.ts`) devuelve `simplialeads-fundador100`
@@ -72,9 +72,10 @@ otro rompe el gate — para cualquiera de los documentos.
    `acceptanceCheckbox: "<clave>"`.
 3. Si se acepta en el checkout, extender `resolveCheckoutTermsCode` en
    `payments-onboarding-api/index.ts` para que el código de descuento nuevo resuelva a ese `code`.
-   Si se acepta dentro de la app, agregar sus acciones en la función que corresponda (modelo:
-   `get_sql_terms` / `accept_sql_terms` en `onboarding-bre-api`) y su casilla en
-   `src/domain/billing/termsAcceptance.ts` + `supabase/functions/_shared/terms-acceptance.ts`.
+   Si se acepta dentro de la app, agregar sus acciones en la función que corresponda y su casilla en
+   `src/domain/billing/termsAcceptance.ts` + `supabase/functions/_shared/terms-acceptance.ts`. Si se
+   acepta con los términos generales, declararlo con `acceptedWithGeneralTerms: true` y sin casilla
+   (modelo: SL-LEGAL-002, que solo se lee con `get_sql_terms` en `onboarding-bre-api`).
 4. `node scripts/legal/build-terms-migration.mjs`, `npm run check`, `supabase db push`.
 
 La migración **archiva** la versión anterior del MISMO `code` (`status = 'archived'`) en vez de
@@ -92,24 +93,22 @@ nunca archiva al otro: son contratos independientes que coexisten `active` a la 
 | `/terminos` (URL pública; la exige PayPhone para la tokenización) | SL-LEGAL-001 v1.2 | `simplialeads-mvp` |
 | `/register` (prueba gratuita) | Términos de la prueba v1.2, que **enlazan** a SL-LEGAL-001 | `SL-LEGAL-TRIAL` |
 | `/login` | enlace a `/terminos` | — |
-| Onboarding y «Configuración del asistente» → «Qué preguntar antes», al guardar: modal central con «Leer términos» + casilla. Después queda el botón «Términos de SQL calificado» para releerlo | SL-LEGAL-002 v1.0 | `simplialeads-sql-calificado` |
+| Onboarding y «Configuración del asistente» → «Qué preguntar antes»: botón «Términos de SQL calificado», solo para leerlo | SL-LEGAL-002 v1.0 | `simplialeads-sql-calificado` |
 
-### El de SQL calificado no va en el checkout
+### El de SQL calificado no se acepta por separado
 
-Se acepta dentro de la app y **una sola vez por negocio** porque su efecto es por negocio: la fecha
-de esa aceptación es la frontera desde la cual se cobra con la regla nueva (`qualified_sql`) y antes
-de la cual se sigue cobrando con la anterior (`bot_booking`, la reserva del asistente). Un negocio
-que ya contrató no vuelve a pasar por `/checkout`, así que ponerlo ahí nunca lo habría alcanzado.
-El camino técnico completo está en `docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md` §0.
+**No tiene casilla ni aceptación por negocio** (decisión del dueño, 2026-12-22): desarrolla la
+sección 13 de SL-LEGAL-001 y se acepta con los términos generales, porque estar dentro de la app ya
+cuenta como haberlos aceptado. Así todos los negocios pasan a la regla nueva el mismo día y ninguno
+se queda en la anterior por no haber vuelto a tocar sus preguntas. Tampoco va en el checkout: un
+negocio que ya contrató no vuelve a pasar por `/checkout`, así que ponerlo ahí nunca lo habría
+alcanzado. El camino técnico completo está en `docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md` §0.
 
-- UI: `src/features/onboarding-bre/ui/shared/SqlTermsAcceptanceDialog.tsx`, montado por
-  `QualifyingStep.tsx`, que **no deja guardar** el árbol si el documento está activo y el negocio
-  todavía no lo aceptó.
-- Backend: acciones `get_sql_terms` y `accept_sql_terms` de `onboarding-bre-api` (idempotentes por
-  negocio: aceptar dos veces devuelve la primera fecha y no crea una segunda fila).
-- Frontera: `public.qualified_sql_terms_accepted_at(organization_id)` = `min(accepted_at)` de
-  `legal_acceptances` unido a `terms_documents` por ese `code`. Aceptar una versión posterior **no**
-  mueve la frontera hacia adelante.
+- UI: `src/features/onboarding-bre/ui/shared/SqlTermsDialog.tsx`, montado por `QualifyingStep.tsx`.
+  Solo muestra el documento y desde cuándo rige; **no bloquea el guardado**.
+- Backend: acción `get_sql_terms` de `onboarding-bre-api`, de solo lectura.
+- Frontera: `public.qualified_sql_v3_effective_at()` = `billing_settings.sql_rule.v3.effective_at`,
+  una sola fecha global e igual para todos los negocios.
 - Espejo Deno de la misma pregunta, sin RPC: `supabase/functions/_shared/sql-terms.ts`.
 
 La prueba gratuita mantiene su documento corto y propio (plazos, eliminación, huella antifraude):
