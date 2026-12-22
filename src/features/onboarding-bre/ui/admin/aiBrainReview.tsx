@@ -256,22 +256,6 @@ export const buildAiBrainReview = (project: OnboardingBreProjectV1) => {
     const activePromptTemplateEntries = promptTemplateEntries.length ? promptTemplateEntries : fallbackPromptTemplateEntries;
     const activeMatcherTemplateNames = matcherTemplateNames(project.matcherVersion?.matcherConfig || {});
     const lopdpStatus = String((lopdpMetadata as Record<string, unknown> | undefined)?.status || (isEcuadorProject(project) ? "generated" : "pending_legal_review"));
-    const locationReferences = project.locations.map((location) => ({
-        locationName: location.name,
-        address: location.address,
-        aliases: location.references
-            .filter((reference) => reference.referenceType === "alias")
-            .map((reference) => reference.value),
-        cities: location.references
-            .filter((reference) => reference.referenceType === "city")
-            .map((reference) => reference.value),
-        sectors: location.references
-            .filter((reference) => reference.referenceType === "sector")
-            .map((reference) => reference.value),
-        geoProfile: location.references
-            .filter((reference) => reference.referenceType === "phrase")
-            .map((reference) => reference.value),
-    }));
     return {
         objectiveLabel: isAppointments ? "Citas agendadas" : "Reuniones agendadas",
         objectiveTemplateLabel: isAppointments ? "Plantillas universales para citas agendadas" : "Plantillas universales para reuniones agendadas",
@@ -293,7 +277,6 @@ export const buildAiBrainReview = (project: OnboardingBreProjectV1) => {
         matcherTemplateCount: Number(templateCounts.matcherDeterministic || activeMatcherTemplateNames.length || 0),
         matcherTemplateNames: activeMatcherTemplateNames,
         matcherLabels: project.matcherVersion?.labels || ["bienvenida", "solicita_informacion", "interesado", "desinteresado", "cita_agendada", "tiene_dudas"],
-        locationReferences,
         compilerProfile: String(decisionSummary.compilerProfile || (isAppointments ? "Perfil de citas agendadas" : "Perfil de reuniones agendadas")),
         aiBrainContract: String(decisionSummary.aiBrainContract || "El AI Brain decide en estructura y el compilador construye el prompt final."),
         aiBrainDecisionNotes,
@@ -469,30 +452,6 @@ export const AiBrainDecisionPanel = ({ project }: { project: OnboardingBreProjec
                             </ReviewInfoBox>
                         </div>
                     </ReviewAccordionItem>
-
-                    {review.locationReferences.length > 0 && (
-                        <ReviewAccordionItem value="locations" title="Referencias generadas por sede" description="Alias, ciudades, sectores y ficha geográfica enriquecida que alimentan el prompt de ubicación.">
-                            <div className="grid gap-3 lg:grid-cols-2">
-                                {review.locationReferences.map((location) => (
-                                    <div key={location.locationName} className="rounded-xl border bg-muted/20 p-3">
-                                        <p className="font-semibold">{location.locationName}</p>
-                                        <p className="mt-1 text-xs text-muted-foreground">{location.address}</p>
-                                        {location.aliases.length > 0 && <><p className="mt-3 text-xs font-semibold text-muted-foreground">Alias operativos</p><ReviewPillList items={location.aliases} /></>}
-                                        {location.cities.length > 0 && <><p className="mt-3 text-xs font-semibold text-muted-foreground">Ciudades o zonas</p><ReviewPillList items={location.cities} /></>}
-                                        {location.sectors.length > 0 && <><p className="mt-3 text-xs font-semibold text-muted-foreground">Sectores o referencias cortas</p><ReviewPillList items={location.sectors} /></>}
-                                        {location.geoProfile.length > 0 && (
-                                            <div className="mt-3 rounded-lg bg-background p-3">
-                                                <p className="text-xs font-semibold text-muted-foreground">Ficha geográfica enriquecida</p>
-                                                <ul className="mt-2 space-y-1 text-sm">
-                                                    {location.geoProfile.map((value) => <li key={`${location.locationName}-phrase-${value}`}>• {value}</li>)}
-                                                </ul>
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        </ReviewAccordionItem>
-                    )}
                 </Accordion>
             </CardContent>
         </Card>

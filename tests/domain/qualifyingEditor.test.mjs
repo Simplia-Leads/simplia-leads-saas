@@ -112,7 +112,7 @@ test("las sedes que encontramos se ofrecen una vez y solo si todavía no están 
     const tree = venueTree();
     const found = [
         { name: "Sede Norte", address: "Calle vieja" },
-        { name: "sede  centro", address: "Av. Centro 5", googleMapsUrl: "https://maps.example.com/c", references: [{ value: "Frente al parque" }] },
+        { name: "sede  centro", address: "Av. Centro 5", googleMapsUrl: "https://maps.example.com/c" },
         { name: "Sede Centro" },
     ];
     const unused = editor.unusedLocationSuggestions(found, tree);
@@ -121,10 +121,17 @@ test("las sedes que encontramos se ofrecen una vez y solo si todavía no están 
     assert.equal(applied.label, "sede  centro", "la respuesta vacía toma el nombre");
     assert.equal(applied.location.address, "Av. Centro 5");
     assert.equal(applied.location.mapsUrl, "https://maps.example.com/c");
-    assert.equal(applied.location.references, "Frente al parque");
+    assert.equal(applied.location.references, null, "las referencias las escribe el negocio, no el scraper");
     assert.ok(applied.location.weeklyHours.some((day) => day.enabled), "sin horario encontrado, lunes a viernes");
     const keepsText = editor.applyLocationSuggestion(opt("opcion_3", "Mi texto", "qualify"), unused[0]);
     assert.equal(keepsText.label, "Mi texto");
+    // El scraper sin horario devuelve los siete días cerrados: eso es «no encontré horario», no «cerrada siempre».
+    const allClosed = applied.location.weeklyHours.map((day) => ({ ...day, enabled: false }));
+    const noHours = editor.applyLocationSuggestion(opt("opcion_4", "", "qualify"), { name: "Sede Sur", weeklyHours: allClosed });
+    assert.ok(noHours.location.weeklyHours.some((day) => day.enabled), "un horario sin días abiertos parte del estándar");
+    const foundHours = editor.applyLocationSuggestion(opt("opcion_4", "", "qualify"),
+        { name: "Sede Sur", weeklyHours: allClosed.map((day, index) => index === 5 ? { ...day, enabled: true } : day) });
+    assert.deepEqual(foundHours.location.weeklyHours.filter((day) => day.enabled).length, 1, "un horario encontrado se respeta");
 });
 
 test("en citas, «Puede continuar hacia la cita» solo se ofrece si el cliente pasa antes por una sede", () => {

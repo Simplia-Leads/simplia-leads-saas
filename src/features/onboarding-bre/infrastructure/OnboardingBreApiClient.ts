@@ -9,7 +9,6 @@ import type {
     SaveBreAgendaConfigV1,
     SaveBreConversationOptionsV1,
     SaveBreLeadCaptureFieldsV1,
-    SaveBreLocationsV1,
     SaveBreStylePreferenceV1,
     SaveBreSourcesV1,
     SaveContextAnswerV1,
@@ -228,14 +227,6 @@ export class OnboardingBreApiClient {
     async saveOperationalObjective(input: SaveOperationalObjectiveV1) {
         const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
             action: "save_operational_objective",
-            ...input,
-        });
-        return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
-    }
-
-    async saveLocations(input: SaveBreLocationsV1) {
-        const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({
-            action: "save_locations",
             ...input,
         });
         return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
