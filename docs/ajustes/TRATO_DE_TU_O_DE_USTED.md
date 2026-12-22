@@ -28,7 +28,7 @@ en «usted» y se traduce con el mismo catálogo del runtime: el negocio ve la d
 elegir, y lo que ve es exactamente lo que va a decir el asistente.
 
 Se guarda en `bre.style_preferences.address_form` (`text not null default 'usted'`, CHECK
-`in ('usted','tu')`, migración `20261221140000_style_preferences_address_form.sql`). Lo escriben
+`in ('usted','tu')`, migración `20261221141000_style_preferences_address_form.sql`). Lo escriben
 `save_style_preference` (onboarding) y el módulo `behavior` de `update_bot_settings_module` (app).
 
 ## 2. El catálogo, uno solo

@@ -424,6 +424,11 @@ grant execute on function public.run_qualified_leads_metering() to service_role;
 -- UNA FILA POR SQL (decisión del dueño): así las filas suman exactamente lo que se cobra. Cada fila trae el lead, el
 -- día y la hora, qué regla del documento cumplió, el número de SQL de ese lead («2.º SQL de este lead») y los mensajes
 -- que lo calificaron, para resaltarlos al abrir la conversación. Lo que NO cobró también se lista, con su motivo.
+-- `create or replace` NO basta: la v2 (20261208110000) ya la dejo con otras columnas de salida, y cambiar el
+-- tipo de retorno de una funcion que existe falla con 42P13 («Row type defined by OUT parameters is
+-- different»). Pasa en cualquier base que ya corrio la v2, produccion incluida, no solo en una base vacia.
+drop function if exists public.qualified_leads_evidence(uuid, timestamptz, timestamptz);
+
 create or replace function public.qualified_leads_evidence(
     p_organization_id uuid,
     p_from timestamptz,
