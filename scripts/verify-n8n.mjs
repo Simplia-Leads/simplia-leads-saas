@@ -1023,7 +1023,9 @@ const REGLAS = [
         check: (w) => {
             const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
             const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
-            return /'declined_interest', 'postponed', 'no_booking_to_manage'\]/.test(advance)
+            // Sin anclar en `]`: `directActions` crece (el parche de sede le sumó 'location_info' al final) y
+            // lo que esta regla cuida es que las tres acciones esten, no que cierren el arreglo.
+            return /'declined_interest', 'postponed', 'no_booking_to_manage'/.test(advance)
                 && advance.includes("!(BOOKING_CHANGE.test(value) && !KEEPS_BOOKING.test(value))")
                 && reply.includes("PLANTILLA_NO_INTERES") && /r\.action === 'postponed'/.test(reply)
                 && /r\.action === 'no_booking_to_manage'/.test(reply) && reply.includes("KIND_PREFIX")

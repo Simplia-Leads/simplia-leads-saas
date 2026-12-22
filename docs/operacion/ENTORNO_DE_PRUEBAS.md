@@ -1405,6 +1405,33 @@ Ninguna con dos etiquetas, ninguna bandera de fallo, 0 citas. Los dos escenarios
 
 **La regla de costo no cambia en pruebas** (§4, política 8): una corrida real sigue exigiendo la plantilla de aprobación y el «aprobado» del dueño para esa corrida, con su clave y su presupuesto.
 
+### 14.5 Cuando pruebas se queda más de un parche atrás (2026-12-22)
+
+`n8n_guarded_deploy.mjs` acepta **un solo parche por corrida** y, antes de escribir, exige que **lo vivo + ese parche
+dé exactamente lo versionado**. Es lo que lo hace seguro, y también lo que lo bloquea cuando a un entorno le faltan
+dos parches: aplicar el primero no llega a lo versionado, así que el guardián aborta — con razón.
+
+**La salida no es saltarse el guardián.** Es escribir un `.mjs` temporal que importe los `patchWorkflow` que faltan y
+los encadene en el orden en que se escribieron, y pasarle **ese** al guardián:
+
+```js
+import { patchWorkflow as primero } from "./n8n_<el_mas_viejo>.mjs";
+import { patchWorkflow as segundo } from "./n8n_<el_mas_nuevo>.mjs";
+export const patchWorkflow = (workflow) => segundo(primero(workflow));
+```
+
+Así se conservan las tres garantías: no toca sticky notes, guarda respaldo y comprueba que lo aplicado quedó igual a lo
+versionado. El archivo temporal se borra después; no se versiona.
+
+Pasó el 2026-12-22: pruebas estaba dos parches atrás (`n8n_sede_y_horario_2026-12-21` y
+`n8n_address_form_2026-12-21`). Después de aplicarlos encadenados, `export --check` dio «igual» en citas y reuniones.
+
+**Y una regla de `verify:n8n` puede quedar obsoleta por un parche legítimo.** La de §79 exigía
+`'declined_interest', 'postponed', 'no_booking_to_manage']` con el corchete pegado, y el parche de sede sumó
+`'location_info'` al final de `directActions`. Lo que la regla cuida es que esas tres acciones estén, no que cierren el
+arreglo: se le quitó el ancla. Antes de «arreglar» un flujo porque `verify:n8n` falla, **comprueba la regla contra el
+JSON versionado**: si también falla ahí, lo obsoleto es la regla, no el flujo.
+
 ---
 
 ## 15. Copia de negocios (`scripts/pruebas/clonar-negocios.mjs`)
