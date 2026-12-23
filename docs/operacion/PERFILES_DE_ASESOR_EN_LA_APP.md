@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.14 |
+| Versión | 1.15 |
 | Fecha | 2026-12-23 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.15 | 2026-12-23 | Todos los grupos con el mismo formato «<Rol> N»: la migración `20261215120500` dio grupo a toda membresía sin grupo y renombró los que tenían el nombre de una persona (§1 bis) |
 | 1.14 | 2026-12-23 | Ajustes → Equipo: «Miembros activos» por secciones de rol, «Disponible» en verde y «No disponible» en rojo (la app deja de decir «Ausente»), acciones una por fila con color y ayuda, y la tabla en tres columnas para que quepa en 1366 px (§1 bis) |
 | 1.13 | 2026-12-23 | El enlace de la invitación vence en 1 hora: `/reset-password` lo explica y ofrece «Enviarme un enlace nuevo» (§1 bis, incidente de Metrovalores) |
 | 1.12 | 2026-12-23 | Nombre, correo y contraseña de cada persona: «Editar nombre y correo» y «Enviar correo para cambiar contraseña» en Equipo, el nombre propio en Ajustes → Cuenta, el correo nuevo solo cambia al confirmarlo, y lo fechado conserva el nombre de su momento (§1 ter, §4) |
@@ -98,6 +99,13 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   una pantalla de 1366 px (medido en pruebas). «Invitar a un integrante» va en cuadrícula (Nombre | Correo, Grupo |
   Rol) por la misma razón. Orden, textos y colores viven en `src/features/team/model/memberSections.ts` y
   `MemberActionButton`; guarda: `tests/features/teamMemberSections.test.mjs`.
+- **Formato de los grupos, el mismo en todos los negocios** (decisión del dueño, 2026-12-23): el nombre del rol y un
+  número («Operador 3», «Marketing 1», «Administrador de proyecto 1»), o «Propietario» sin número. La migración
+  `20261215120500` dio grupo a toda membresía que no tenía (activa o desactivada, con el siguiente número libre por
+  orden de llegada) y renombró los grupos con el nombre de una persona al rol de quien los ocupa. Un nombre que ya
+  tiene el formato no se tocó aunque no coincida con el rol actual: el grupo es un puesto. Cada cambio quedó en
+  Actividad a nombre de Simplia. En producción fueron dos: el operador desactivado de Test 3 («Operador 6») y un
+  grupo de Metrovalores con el nombre de su ocupante («Marketing 1»). Guarda: `tests/features/memberGroupsSameFormat.test.mjs`.
 - **Ajustes → Equipo → «Grupos»:** crear, renombrar y borrar. Un grupo que tiene o tuvo a alguien (aunque esa
   persona ya no tenga acceso) **no se borra, se renombra**: lo que hizo esa persona tiene que seguir diciendo de
   qué grupo era. La llave de la base también lo impide.
