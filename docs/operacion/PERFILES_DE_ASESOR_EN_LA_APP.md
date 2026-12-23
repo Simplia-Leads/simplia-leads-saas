@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.6 |
+| Versión | 1.7 |
 | Fecha | 2026-12-23 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-01 (revierte la del 2026-11-27): el asesor **solo ve lo suyo** en Conversaciones —su bandeja «Leads por atender» y su «Historial de leads»—, sin el Listado ni los leads de otros asesores. El administrador ve todo y puede mandar un lead a un asesor. Un lead sale de la bandeja con Cita agendada, Venta exitosa o Enviar al historial. Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
@@ -19,6 +19,7 @@
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
 | 1.5 | 2026-12-08 | Grupos del equipo: invitar exige grupo, «Actualizar contacto» y el desplegable «grupo · nombre · correo» (§1 bis) |
 | 1.6 | 2026-12-23 | El enlace de la invitación vence en 1 hora: `/reset-password` lo explica y ofrece «Enviarme un enlace nuevo» (§1 bis, incidente de Metrovalores) |
+| 1.7 | 2026-12-23 | Todos los grupos con el mismo formato «<Rol> N»: la migración `20261215120500` dio grupo a toda membresía sin grupo y renombró los que tenían el nombre de una persona (§1 bis) |
 
 ## 1. Qué ve cada quien en Conversaciones
 
@@ -51,6 +52,13 @@ Decisión del dueño: **cada persona del equipo pertenece a un grupo** («Operad
 **una sola persona activa por grupo**; varias por grupo «será en un futuro». Sirve para que, cuando alguien se va,
 su lugar lo tome otra persona sin perder de quién fue cada cosa.
 
+- **Formato de los grupos, el mismo en todos los negocios** (decisión del dueño, 2026-12-23): el nombre del rol y un
+  número («Operador 3», «Marketing 1», «Administrador de proyecto 1»), o «Propietario» sin número. La migración
+  `20261215120500` dio grupo a toda membresía que no tenía (activa o desactivada, con el siguiente número libre por
+  orden de llegada) y renombró los grupos con el nombre de una persona al rol de quien los ocupa. Un nombre que ya
+  tiene el formato no se tocó aunque no coincida con el rol actual: el grupo es un puesto. Cada cambio quedó en
+  Actividad a nombre de Simplia. En producción fueron dos: el operador desactivado de Test 3 («Operador 6») y un
+  grupo de Metrovalores con el nombre de su ocupante («Marketing 1»). Guarda: `tests/features/memberGroupsSameFormat.test.mjs`.
 - **Ajustes → Equipo → «Grupos»:** crear, renombrar y borrar. Un grupo que tiene o tuvo a alguien (aunque esa
   persona ya no tenga acceso) **no se borra, se renombra**: lo que hizo esa persona tiene que seguir diciendo de
   qué grupo era. La llave de la base también lo impide.
