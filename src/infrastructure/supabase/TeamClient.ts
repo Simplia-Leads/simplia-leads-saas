@@ -43,6 +43,12 @@ export interface OrganizationMember {
     /** Leads en seguimiento humano que tiene abiertos ahora mismo. */
     openLeads: number;
     leadSettings: MemberLeadSettings;
+    /**
+     * Si ya entró alguna vez (confirmó su correo o inició sesión). Un invitado figura como miembro activo desde el
+     * momento en que se le invita, así que `false` = «aún no entra» y se le puede reenviar la invitación. Null = no se
+     * pudo saber (o una función desplegada antes que este cliente).
+     */
+    accessConfirmed: boolean | null;
 }
 
 export interface PendingInvitation {
@@ -99,6 +105,7 @@ export const listTeam = async (): Promise<
             groupId: member.groupId ?? null,
             groupName: member.groupName ?? null,
             leadSettings: member.leadSettings ?? DEFAULT_LEAD_SETTINGS,
+            accessConfirmed: typeof member.accessConfirmed === "boolean" ? member.accessConfirmed : null,
         })),
         pendingInvitations: result.pendingInvitations.map((invitation) => ({
             ...invitation,
@@ -214,6 +221,18 @@ export const updateTeamMemberDisplayName = async (userId: string, displayName: s
         action: "set_member_display_name", userId, displayName,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo guardar el nombre.");
+};
+
+/**
+ * Vuelve a mandar la invitación a alguien del equipo que todavía no entra. El servidor la rechaza (409) si la persona
+ * ya entró. `emailRetainedInStaging`: en pruebas, su dirección no está permitida y el correo no saldrá.
+ */
+export const resendTeamInvitation = async (userId: string): Promise<InvitationOutcome> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse & { emailRetainedInStaging?: boolean }>(FUNCTION_NAME, {
+        action: "resend_invitation", userId, redirectTo: invitationRedirect(),
+    });
+    if (!result.ok) throw new Error(result.error || "No se pudo reenviar la invitación.");
+    return { emailRetainedInStaging: result.emailRetainedInStaging === true };
 };
 
 export const revokeInvitation = async (invitationId: string): Promise<void> => {

@@ -82,6 +82,7 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     delete_member_group: 'Borró un grupo del equipo',
     set_member_group: 'Cambió el grupo de una persona',
     replace_group_member: 'Actualizó el contacto de un grupo',
+    resend_member_invitation: 'Reenvió la invitación a una persona del equipo',
 };
 
 /** Etiqueta legible por código de acción; si es una acción desconocida, devuelve el código tal cual. */

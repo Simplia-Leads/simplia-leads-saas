@@ -57,6 +57,11 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   `invite-organization-member` (400 sin grupo, 409 si está ocupado), no solo la pantalla. El grupo viaja en
   `organization_invitations.group_id` y se fija en la membresía justo después de `inviteUserByEmail`, que ya la
   creó vía `handle_new_user`: así no se toca `handle_new_user`, que es el alta de todo registro.
+- **«Reenviar invitación»** (2026-12-22): la fila de quien nunca entró dice «Invitación enviada: aún no entra a la app» y
+  ofrece el botón. La acción `resend_invitation` de `invite-organization-member` vuelve a llamar `inviteUserByEmail`
+  (Supabase reenvía a un usuario sin confirmar y rechaza a uno confirmado) y responde 409 si la persona ya entró. El
+  dato sale de `list` (`accessConfirmed`: `email_confirmed_at` o `last_sign_in_at` de Auth). En pruebas el correo solo
+  sale si la dirección está en `EMAIL_ALLOWED_RECIPIENTS`, y la pantalla avisa si quedó retenido.
 - **«Actualizar contacto»** (fila de la persona): se escriben el nombre y el correo de quien toma su lugar y se le
   envía la invitación con el mismo rol. En una transacción (`public.replace_group_member`):
   - la persona anterior pierde el acceso y **conserva su grupo** (historial);
