@@ -860,6 +860,8 @@ Puntos clave:
 | `BILLING_REPLY_DOMAIN` | Funciones | Sin definir: `recepcion.simplialeads.com` | Obligatoria y fuera de producción |
 | `EMAIL_ALLOWED_RECIPIENTS` | Funciones | Se ignora | A quién puede salir un correo (§11.3). Vacía = no sale ninguno |
 | `META_TEST_EVENT_CODE` | Funciones | Se ignora | Opcional: con ella, todo evento de Meta CAPI sale como prueba; sin ella, como en producción (§11.4) |
+| `LEGAL_SYNC_PEER_URL` | Funciones | Sin definir: producción no copia los textos legales a ningún lado. Definida: la `legal-terms-sync` de pruebas, nunca un host de producción | Sin definir: la `legal-terms-sync` de producción. Es la única dirección que va al revés: desde pruebas **debe** ser producción, porque los textos legales son siempre iguales en los dos (`docs/legal/README.md`) |
+| `LEGAL_SYNC_SECRET` | Funciones | El mismo valor que en pruebas | Desde `.env.pruebas.local`. Firma la copia de los textos legales entre los dos; sin él, lo publicado en /admin → Legal rige solo en ese entorno |
 | `VITE_APP_ENV` | Navegador, horneada al compilar | Sin definir (o `production`) | `staging`: banda «Entorno de pruebas», título «[PRUEBAS]», `noindex` y Faro con `environment = pruebas` |
 | `billing_settings.environment` | Base (`public.app_environment()`) | Sin fila: `production` | Fila `"staging"`. Un CHECK solo acepta `"production"` o `"staging"` |
 

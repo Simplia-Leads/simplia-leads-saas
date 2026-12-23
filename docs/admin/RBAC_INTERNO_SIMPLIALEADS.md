@@ -323,12 +323,16 @@ publica una versión nueva al instante. Manual: `docs/legal/README.md` §«Edita
 - **Capacidad:** `manage_legal_documents`, solo en `platform_owner` (vía `ALL_CAPABILITIES`); ningún otro rol la
   trae. Se puede pedir por break-glass («Editar los textos legales»).
 - **Acciones** (`organization-integrations-api`, mapa `ORG_INTEGRATIONS_ACTION_CAPABILITIES`):
-  `admin_list_terms_documents`, `admin_get_terms_document` y `admin_publish_terms_document`, las tres con
-  `manage_legal_documents`.
+  `admin_list_terms_documents`, `admin_get_terms_document`, `admin_publish_terms_document` y
+  `admin_sync_terms_document` («Copiar a / Traer de» el otro entorno), las cuatro con `manage_legal_documents`.
 - **Publicar exige step-up** `publish_terms_document` (recurso `terms_document`, id = `code`), atado al payload
   `{ code, baseDocumentId, version, title, contentMd }`: un código de 2FA no sirve para publicar otro texto. Sin
   doble aprobación: el dueño pidió que fuera instantáneo. Queda en `audit_events` como `terms_document.published`.
+- **Publicar copia el texto al otro entorno** (pruebas ↔ producción, decisión del dueño 2026-12-23) por la función
+  `legal-terms-sync`, firmada con `LEGAL_SYNC_SECRET` y sin `verify_jwt`; allá queda como `terms_document.synced`, sin
+  actor. Igualar a mano exige el step-up `sync_terms_document`, atado a `{ code, direction, version, contentHash }`, y
+  queda como `terms_document.sync_requested` (`docs/legal/README.md`, «Pruebas y producción, siempre iguales»).
 - **El navegador ya no escribe `terms_documents`** (migración `20261223140000`): se quitó la política
   `terms_documents_admin_all` y los permisos de escritura de `anon`/`authenticated`. La única escritura es
   `public.admin_publish_terms_document`, que solo ejecuta `service_role`.
-- Guarda: `tests/features/termsEditor.test.mjs`.
+- Guarda: `tests/features/termsEditor.test.mjs` y `tests/features/legalTermsSync.test.mjs`.

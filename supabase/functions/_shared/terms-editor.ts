@@ -16,6 +16,10 @@ export interface EditableTermsDocument {
     controlCode: string;
     /** Dónde lo lee el cliente. */
     shownIn: string;
+    /** Para qué sirve, en palabras de negocio: se lee en /admin → Legal. */
+    purpose: string;
+    /** Quién lo acepta y en qué momento. */
+    acceptedWhen: string;
     /** Cómo se pinta en la pantalla real: el contrato del checkout, el cuadro de SQL calificado o el texto del registro. */
     surface: "contract" | "sql" | "trial";
     /** Si debe contener literalmente la frase de la casilla del checkout (la evidencia de §48). */
@@ -28,6 +32,8 @@ export const EDITABLE_TERMS_DOCUMENTS: readonly EditableTermsDocument[] = [
         label: "Términos y Condiciones de Uso y Contratación",
         controlCode: "SL-LEGAL-001",
         shownIn: "Checkout (casilla «Acepto») y la página pública /terminos",
+        purpose: "Es el contrato entre Simplia y cada negocio que paga: qué incluye el servicio, precios y cobros, permanencia mínima, uso de los datos, responsabilidades y cómo se termina.",
+        acceptedWhen: "Lo acepta el negocio al contratar un plan, marcando «Acepto» en el paso 3 del checkout. Cualquiera puede leerlo en /terminos.",
         surface: "contract",
         requiresCheckoutPhrase: true,
     },
@@ -36,6 +42,8 @@ export const EDITABLE_TERMS_DOCUMENTS: readonly EditableTermsDocument[] = [
         label: "Términos y Condiciones de SQL calificado",
         controlCode: "SL-LEGAL-002",
         shownIn: "Al final de «Qué preguntar antes», en el onboarding y en Configuración del asistente",
+        purpose: "Define qué cuenta como SQL calificado (lo que se descuenta del plan y, pasado el cupo, se cobra como adicional), cuándo no cuenta y cómo el negocio objeta uno.",
+        acceptedWhen: "Forma parte de los Términos y Condiciones: rige para todo negocio con la cuenta activa, sin una casilla aparte.",
         surface: "sql",
         requiresCheckoutPhrase: false,
     },
@@ -44,6 +52,8 @@ export const EDITABLE_TERMS_DOCUMENTS: readonly EditableTermsDocument[] = [
         label: "Términos y Condiciones · Programa FUNDADOR100",
         controlCode: "SL-LEGAL-001",
         shownIn: "Checkout con el código de descuento FUNDADOR100",
+        purpose: "Es el mismo contrato general con las condiciones del Programa FUNDADOR100. No reemplaza al general: los dos rigen a la vez, cada uno para quien lo aceptó.",
+        acceptedWhen: "Lo acepta, en lugar del contrato general, quien contrata con el código FUNDADOR100, en el paso 3 del checkout.",
         surface: "contract",
         requiresCheckoutPhrase: true,
     },
@@ -52,6 +62,8 @@ export const EDITABLE_TERMS_DOCUMENTS: readonly EditableTermsDocument[] = [
         label: "Términos de la prueba gratuita",
         controlCode: "SL-LEGAL-TRIAL",
         shownIn: "Registro de la prueba gratuita (/register)",
+        purpose: "Las reglas de la prueba gratuita: cuánto dura, qué pasa al vencer, cuándo se elimina la cuenta y qué datos se guardan para impedir pruebas repetidas.",
+        acceptedWhen: "Lo acepta quien crea una cuenta de prueba, al registrarse.",
         surface: "trial",
         requiresCheckoutPhrase: false,
     },
@@ -88,6 +100,17 @@ export const nextTermsVersion = (current: string): string => {
     if (parts.length === 1) return `${parts[0]}.1`;
     parts[parts.length - 1] += 1;
     return parts.join(".");
+};
+
+/**
+ * La versión que se propone al editar: la siguiente de la mayor entre este entorno y el otro. Pruebas y producción
+ * comparten los textos legales (decisión del dueño, 2026-12-23): proponer la siguiente de la propia chocaría con una
+ * versión que el otro entorno ya tenga.
+ */
+export const nextTermsVersionAfter = (...versions: ReadonlyArray<string | null | undefined>): string => {
+    const valid = versions.map((version) => String(version ?? "").trim()).filter((version) => VERSION_PATTERN.test(version));
+    if (!valid.length) return "1.0";
+    return nextTermsVersion(valid.reduce((highest, version) => (compareTermsVersions(version, highest) > 0 ? version : highest)));
 };
 
 /** Cuántas secciones numeradas «## N. Título» tiene el texto (las que el lector pinta como títulos de sección). */
