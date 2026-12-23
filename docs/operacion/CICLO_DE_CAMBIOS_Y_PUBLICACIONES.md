@@ -3,6 +3,7 @@
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-12-23 | Primera versión: ciclo de ramas, verificación en cada PR, reglas de `main` y `staging`, Codex, Cloudflare Workers Builds y un correo por publicación a producción |
+| 1.1 | 2026-12-23 | La nota espera a que Cloudflare publique; «Verificación» corre en Linux: el fin de línea no puede decidir una prueba |
 
 Cómo viaja un cambio desde una rama hasta producción, qué lo revisa en el camino y qué avisos llegan. El detalle de
 cada entorno (llaves, Supabase, n8n) está en [`ENTORNO_DE_PRUEBAS.md`](ENTORNO_DE_PRUEBAS.md) §4.
@@ -91,9 +92,15 @@ Settings → Build). Comprobado el 2026-12-23 en la lista de despliegues del Wor
 ## 6. Avisos: un correo por publicación a producción
 
 - **Nota de publicación** (`.github/workflows/nota-de-publicacion.yml`): en cada push a `main`, `scripts/release-notes.mjs`
-  arma la lista de PR que entraron desde la nota anterior, sin llamar a ninguna API: los títulos salen del mensaje
-  de cada merge. El flujo crea la etiqueta `produccion/<fecha>-<hora>-<commit>` y la Release «Producción · 23 dic
-  2026, 13:18», en hora de Ecuador.
+  arma la lista de PR que entraron desde la nota anterior: los títulos salen del mensaje de cada merge. El flujo crea
+  la etiqueta `produccion/<fecha>-<hora>-<commit>` y la Release «Producción · 23 dic 2026, 13:22», en hora de
+  Ecuador.
+  - **Solo si Cloudflare publicó ese commit.** Con `--wait-deploy`, el script consulta cada 20 s el check
+    «Workers Builds: simplia-leads-saas» del commit (`GET /commits/{sha}/check-runs`, con el `GITHUB_TOKEN`).
+    Si termina bien, la nota lleva la hora en que la versión quedó viva. Si falla, o no aparece en 10 min, o no
+    termina en 30, el flujo queda en rojo y no hay Release. Anunciar algo que no está en producción mentiría, y
+    su etiqueta sería la base de la nota siguiente, que omitiría esos cambios (lo señaló Codex en el PR #134).
+    Si Cloudflare reintenta, manda el intento más reciente.
   - La lista va agrupada en Nuevo / Arreglos / Mantenimiento: «feat(equipo): …» se lee «Equipo: …».
   - Los PR entre `staging` y `main` no se listan, porque solo mueven lo que ya está.
   - Corre solo con `GITHUB_TOKEN`; su autor es «github-actions».
@@ -120,5 +127,10 @@ a forzar la rama.
   «nada». Por eso el paso 2 de §6 lo hace el dueño.
 - **El correo de comentarios no se puede apagar por bot.** GitHub manda correo de todo comentario en un PR propio.
   La salida es «Participating» sin Email; las Releases van por «Watching».
+- **«Verificación» corre en Linux y las pruebas se escribieron en Windows.** El primer PR que la estrenó (#134) cayó
+  en `aiReportPrompt`: comparaba el registro de prompts (con `\r\n` escritos) con `archive/promt *.txt`, que git
+  guarda con LF y Windows saca con CRLF. Se compara línea por línea. Para buscar fallos así sin esperar al CI, se
+  saca el repo con `git -c core.autocrlf=false worktree add --detach <carpeta> <commit>` y se corren ahí las
+  pruebas.
 - **Un correo propio por SES se descartó.** Necesitaba credenciales de SES en GitHub o en la máquina que publica, y
   la Release de GitHub ya da un correo con formato, el historial y el enlace al código, sin secretos nuevos.

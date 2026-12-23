@@ -410,7 +410,7 @@ Reglas:
 - **Una rama de GitHub por entorno** (`ENTORNO_DE_PRUEBAS.md` §4, política 1; ciclo completo en `docs/operacion/CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md`): `main` = producción, `staging` = pruebas, y el trabajo va en `feat/…`/`fix/…`, una rama por cambio que **se borra sola al unirse**.
   - **Unir a `main` publica la app de producción en ~4 min** (Cloudflare Workers Builds, conectado al Worker `simplia-leads-saas`; medido 2026-12-23). Migraciones, funciones y n8n van enseguida, así que un cambio que los necesite se escribe aditivo. `deploy:prod` comprueba que quedó viva.
   - **«Verificación»** (`.github/workflows/verificacion.yml`) corre `npm run check` en cada PR a `staging` y `main`, y es obligatoria: `main` y `staging` no aceptan push directo, force-push ni borrado. Codex comenta cada PR: **lee sus comentarios antes de unir** (en #133 encontró 2 fallos reales).
-  - **Un correo por publicación a producción:** `nota-de-publicacion.yml` crea en cada push a `main` una Release en español (`scripts/release-notes.mjs`). Pruebas no manda correo.
+  - **Un correo por publicación a producción:** `nota-de-publicacion.yml` crea en cada push a `main` una Release en español (`scripts/release-notes.mjs`), **solo después de que el check «Workers Builds: simplia-leads-saas» de ese commit termina bien** (`--wait-deploy`); si Cloudflare falla, no hay Release. Pruebas no manda correo.
   - **Commits, PR y notas sin marcas de IA** (sin «Co-Authored-By: Claude» ni «Generated with Claude Code»; decisión del dueño, 2026-12-23).
   - Camino: rama → pull request a `staging` → pruebas → «a producción» → pull request `staging` → `main` → producción.
   - Un arreglo urgente va `fix/…` → `main`, y después se integra `main` en `staging`.
