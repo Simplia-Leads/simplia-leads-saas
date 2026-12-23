@@ -4,14 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { parseTermsBlocks, parseTermsInline } from "@/domain/legal/termsBlocks";
+import type { SqlTermsDocument } from "@/domain/legal/sqlTerms";
 
-export interface SqlTermsDocument {
-    code: string;
-    version: string;
-    title: string;
-    contentMd: string;
-    effectiveAt: string | null;
-}
+export type { SqlTermsDocument };
 
 const InlineText = ({ text }: { text: string }) => (
     <>

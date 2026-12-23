@@ -18,6 +18,8 @@ import {
 import { CatalogWorkspace, type CatalogSubStep } from '@/shared/ui/catalog/CatalogWorkspace';
 import { QualifyingWorkspace } from '@/shared/ui/qualifying-flow/QualifyingWorkspace';
 import { useAuth } from '@/context/useAuth';
+import { useSqlTerms } from '@/hooks/useSqlTerms';
+import { SqlTermsNotice } from '@/shared/ui/legal/SqlTermsNotice';
 import type { BotSettings, BotSettingsModuleKey } from '../domain/botSettings';
 import { deleteCatalogDocumentFromSettings, uploadCatalogDocumentFromSettings } from '../infrastructure/BotSettingsClient';
 
@@ -123,6 +125,7 @@ export const CatalogForm = ({ settings, saving, onSave, onDocumentsChanged }: Mo
 
 export const QualifyingForm = ({ settings, saving, onSave, onOpenProducts }: ModuleFormProps & { onOpenProducts?: () => void }) => {
     const { role, isAdminViewingAs } = useAuth();
+    const sqlTerms = useSqlTerms();
     const objective = settings.objective.objective;
     // Mismo editor y mismas reglas que el onboarding (2026-10-26): preguntas y
     // datos del lead se editan y validan juntos, y se guardan en un solo módulo.
@@ -195,11 +198,20 @@ export const QualifyingForm = ({ settings, saving, onSave, onOpenProducts }: Mod
                     onStackChange={setStack}
                     showAdminControls={role === 'platform_admin' && !isAdminViewingAs}
                     actions={(editingKey) => editingKey === null && (
-                        <div className="flex justify-end">
-                            <Button disabled={saving || tree.questions.length === 0} onClick={submit}>
-                                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                                Guardar cambios
-                            </Button>
+                        <div className="space-y-4">
+                            <div className="flex justify-end">
+                                <Button disabled={saving || tree.questions.length === 0} onClick={submit}>
+                                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                                    Guardar cambios
+                                </Button>
+                            </div>
+                            {/* SL-LEGAL-002: dónde está y que ya está aceptado. Nunca bloquea el guardado. */}
+                            <SqlTermsNotice
+                                document={sqlTerms.data?.document ?? null}
+                                effectiveAt={sqlTerms.data?.effectiveAt ?? null}
+                                isLoading={sqlTerms.isLoading}
+                                isError={sqlTerms.isError}
+                            />
                         </div>
                     )}
                 />

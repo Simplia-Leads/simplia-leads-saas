@@ -103,6 +103,15 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     delete_member_group: 'Borró un grupo del equipo',
     set_member_group: 'Cambió el grupo de una persona',
     replace_group_member: 'Actualizó el contacto de un grupo',
+    // Nombre, correo y contraseña del equipo (2026-12-22/23).
+    resend_member_invitation: 'Reenvió la invitación a una persona del equipo',
+    update_member_display_name: 'Cambió el nombre de una persona del equipo',
+    update_own_display_name: 'Cambió su propio nombre',
+    request_member_email_change: 'Pidió cambiar el correo de una persona del equipo',
+    resend_member_email_change: 'Reenvió el enlace para confirmar un correo nuevo',
+    cancel_member_email_change: 'Canceló un cambio de correo pendiente',
+    confirm_member_email_change: 'Confirmó su nuevo correo de acceso',
+    send_member_password_reset: 'Envió a una persona del equipo el correo para cambiar su contraseña',
 };
 
 /** Etiqueta legible por código de acción; si es una acción desconocida, devuelve el código tal cual. */

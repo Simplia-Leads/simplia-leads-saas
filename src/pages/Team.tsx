@@ -20,10 +20,16 @@ import {
     removeTeamMember,
     renameTeamGroup,
     replaceTeamMember,
+    cancelTeamMemberEmailChange,
+    requestTeamMemberEmailChange,
+    resendTeamInvitation,
+    resendTeamMemberEmailChange,
     revokeInvitation,
+    sendTeamMemberPasswordReset,
     setTeamMemberGroup,
     setTeamMemberLeadSettings,
     setTeamMemberProducts,
+    updateTeamMemberDisplayName,
     updateTeamMemberRole,
     type AssignableProductOption,
     type MemberLeadSettings,
@@ -39,12 +45,23 @@ import { MemberLeadSettingsDialog } from '@/features/team/components/MemberLeadS
 import { RemoveMemberDialog } from '@/features/team/components/RemoveMemberDialog';
 import { TeamGroupsCard } from '@/features/team/components/TeamGroupsCard';
 import { ReplaceMemberDialog } from '@/features/team/components/ReplaceMemberDialog';
+import { EditMemberIdentityDialog } from '@/features/team/components/EditMemberIdentityDialog';
 import { MemberGroupDialog, type MemberGroupDialogMode } from '@/features/team/components/MemberGroupDialog';
 import { RedistributeLeadsDialog } from '@/shared/ui/lead-redistribution/RedistributeLeadsDialog';
 import { useLeadRedistribution } from '@/hooks/useLeadAvailabilityRequests';
 
 // Solo en el entorno de pruebas: el correo sale solo a las direcciones permitidas (EMAIL_ALLOWED_RECIPIENTS), para
 // que nada de pruebas le llegue a un cliente real. Auth da la invitación por enviada igual, así que se avisa aquí.
+/**
+ * Por qué el correo de esta persona no se cambia desde Equipo: el propio se cambia en Ajustes → Cuenta, y el del
+ * propietario solo él (es la cuenta fundadora). Mismas reglas que `request_member_email_change`.
+ */
+const emailLockedReason = (member: OrganizationMember, currentUserId: string | null | undefined): string | null => {
+    if (member.user_id === currentUserId) return 'Tu propio correo lo cambias en Ajustes → Cuenta.';
+    if (member.role === 'company_owner') return 'El correo del propietario solo lo cambia él mismo, desde Ajustes → Cuenta.';
+    return null;
+};
+
 const RETAINED_IN_STAGING =
     'no le llegará el correo: en el entorno de pruebas solo sale a las direcciones permitidas. '
     + 'Pide a Simplia que agregue ese correo y vuelva a enviar la invitación.';
@@ -78,6 +95,10 @@ const Team = () => {
     const [timezone, setTimezone] = useState('America/Guayaquil');
     const [removeDialogMember, setRemoveDialogMember] = useState<OrganizationMember | null>(null);
     const [changingRoleFor, setChangingRoleFor] = useState<string | null>(null);
+    const [resendingFor, setResendingFor] = useState<string | null>(null);
+    // «Editar nombre y correo» y sus acciones de la fila (2026-12-23).
+    const [identityDialogMember, setIdentityDialogMember] = useState<OrganizationMember | null>(null);
+    const [identityBusyFor, setIdentityBusyFor] = useState<string | null>(null);
 
     const canManageTeam = isAdmin(role);
 
@@ -140,6 +161,109 @@ const Team = () => {
             setError(err instanceof Error ? err.message : 'No se pudo revocar la invitación.');
         }
     };
+
+    // Quien fue invitado ya figura como miembro activo (la membresía nace al invitar), así que el reenvío vive en su
+    // fila y no en «Invitaciones pendientes».
+    const handleResendInvitation = async (member: OrganizationMember) => {
+        setError('');
+        setSuccess('');
+        setResendingFor(member.user_id);
+        const target = member.email || member.displayName || 'esta persona';
+        try {
+            const outcome = await resendTeamInvitation(member.user_id);
+            if (outcome.emailRetainedInStaging) setError(`Se volvió a crear la invitación de ${target}, pero ${RETAINED_IN_STAGING}`);
+            else setSuccess(`Invitación reenviada a ${target}.`);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo reenviar la invitación.');
+        } finally {
+            setResendingFor(null);
+        }
+    };
+
+    // «Editar nombre y correo»: la misma persona (otra persona es «Actualizar contacto»). El nombre cambia al guardar;
+    // el correo, cuando la persona confirma desde el correo nuevo, salvo que nunca haya entrado (decisión del dueño,
+    // 2026-12-22). Un error lo muestra el diálogo, que queda abierto.
+    const handleSaveIdentity = async (
+        member: OrganizationMember,
+        change: { displayName: string | null; email: string | null },
+    ) => {
+        setError('');
+        setSuccess('');
+        const notes: string[] = [];
+        if (change.displayName !== null) {
+            await updateTeamMemberDisplayName(member.user_id, change.displayName);
+            notes.push('Nombre actualizado: lo que ya hizo conserva el nombre de su momento.');
+        }
+        if (change.email !== null) {
+            try {
+                const outcome = await requestTeamMemberEmailChange(member.user_id, change.email);
+                if (outcome.mode === 'reinvited') {
+                    if (outcome.emailRetainedInStaging) {
+                        setIdentityDialogMember(null);
+                        setError(`Se corrigió el correo a ${outcome.maskedEmail}, pero ${RETAINED_IN_STAGING}`);
+                        await load();
+                        return;
+                    }
+                    notes.push(`Correo corregido: le enviamos la invitación a ${outcome.maskedEmail}.`);
+                } else if (outcome.linkRetainedInStaging) {
+                    setIdentityDialogMember(null);
+                    setError(`Se pidió el cambio a ${outcome.maskedEmail}, pero ${RETAINED_IN_STAGING}`);
+                    await load();
+                    return;
+                } else {
+                    notes.push(
+                        `Le enviamos un enlace a ${outcome.maskedEmail}: el correo cambia cuando lo confirme. `
+                        + 'Mientras tanto sigue entrando con el actual.',
+                    );
+                }
+            } catch (err) {
+                // El nombre pudo quedar guardado: se recarga para no mostrar uno viejo.
+                if (change.displayName !== null) await load();
+                throw err;
+            }
+        }
+        setIdentityDialogMember(null);
+        setSuccess(notes.join(' '));
+        await load();
+    };
+
+    const runIdentityAction = async (member: OrganizationMember, run: () => Promise<string | null>) => {
+        setError('');
+        setSuccess('');
+        setIdentityBusyFor(member.user_id);
+        try {
+            const message = await run();
+            if (message) setSuccess(message);
+            await load();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo completar la acción.');
+        } finally {
+            setIdentityBusyFor(null);
+        }
+    };
+
+    const handleResendEmailChange = (member: OrganizationMember) => runIdentityAction(member, async () => {
+        const outcome = await resendTeamMemberEmailChange(member.user_id);
+        if (outcome.linkRetainedInStaging) {
+            setError(`Se generó un enlace nuevo para ${outcome.maskedEmail}, pero ${RETAINED_IN_STAGING}`);
+            return null;
+        }
+        return `Enlace reenviado a ${outcome.maskedEmail}. Vence en 48 horas.`;
+    });
+
+    const handleCancelEmailChange = (member: OrganizationMember) => runIdentityAction(member, async () => {
+        await cancelTeamMemberEmailChange(member.user_id);
+        return 'Cambio de correo cancelado: sigue con su correo de siempre.';
+    });
+
+    const handleSendPasswordReset = (member: OrganizationMember) => runIdentityAction(member, async () => {
+        const outcome = await sendTeamMemberPasswordReset(member.user_id);
+        if (outcome.resetRetainedInStaging) {
+            setError(`No le llegará el correo a ${outcome.maskedEmail}: en el entorno de pruebas solo sale a las direcciones permitidas.`);
+            return null;
+        }
+        return `Le enviamos a ${outcome.maskedEmail} el correo para cambiar su contraseña.`;
+    });
 
     const handleRemove = async (userId: string, transferTo: string | null) => {
         setError('');
@@ -450,6 +574,39 @@ const Team = () => {
                                                         ? <span className="font-medium">{member.displayName}</span>
                                                         : <span className="text-xs italic text-muted-foreground">Sin nombre</span>}
                                                     <div className="text-xs text-muted-foreground">{member.email}</div>
+                                                    {member.accessConfirmed === false ? (
+                                                        <p className="mt-1 text-xs text-amber-800">
+                                                            Invitación enviada: aún no entra a la app.
+                                                        </p>
+                                                    ) : null}
+                                                    {member.pendingEmailChange ? (
+                                                        <div className="mt-1 text-xs text-amber-800">
+                                                            <p>
+                                                                Cambio de correo pendiente: {member.pendingEmailChange.maskedEmail}
+                                                                {member.pendingEmailChange.expired
+                                                                    ? '. El enlace venció.'
+                                                                    : '. Cambia cuando lo confirme desde ese correo.'}
+                                                            </p>
+                                                            <div className="mt-1 flex gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    className="underline disabled:opacity-50"
+                                                                    disabled={identityBusyFor === member.user_id}
+                                                                    onClick={() => void handleResendEmailChange(member)}
+                                                                >
+                                                                    Reenviar enlace
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="underline disabled:opacity-50"
+                                                                    disabled={identityBusyFor === member.user_id}
+                                                                    onClick={() => void handleCancelEmailChange(member)}
+                                                                >
+                                                                    Cancelar
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    ) : null}
                                                 </TableCell>
                                                 <TableCell>
                                                     {editable ? (
@@ -525,11 +682,46 @@ const Team = () => {
                                                     )}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
-                                                        {member.status === 'active' ? 'Activo' : 'Deshabilitado'}
-                                                    </Badge>
+                                                    {member.accessConfirmed === false ? (
+                                                        <Badge variant="secondary">Aún no entra</Badge>
+                                                    ) : (
+                                                        <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
+                                                            {member.status === 'active' ? 'Activo' : 'Deshabilitado'}
+                                                        </Badge>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell className="text-right">
+                                                    {member.accessConfirmed === false && !isSelf ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            disabled={resendingFor === member.user_id}
+                                                            onClick={() => handleResendInvitation(member)}
+                                                        >
+                                                            {resendingFor === member.user_id
+                                                                ? <Loader2 className="h-4 w-4 animate-spin" />
+                                                                : 'Reenviar invitación'}
+                                                        </Button>
+                                                    ) : null}
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => setIdentityDialogMember(member)}
+                                                    >
+                                                        Editar nombre y correo
+                                                    </Button>
+                                                    {member.accessConfirmed !== false && !isSelf ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            disabled={identityBusyFor === member.user_id}
+                                                            onClick={() => void handleSendPasswordReset(member)}
+                                                        >
+                                                            {identityBusyFor === member.user_id
+                                                                ? <Loader2 className="h-4 w-4 animate-spin" />
+                                                                : 'Enviar correo para cambiar contraseña'}
+                                                        </Button>
+                                                    ) : null}
                                                     {member.status === 'active' ? (
                                                         <Button
                                                             variant="ghost"
@@ -670,6 +862,13 @@ const Team = () => {
                     member={replaceDialogMember}
                     onClose={() => setReplaceDialogMember(null)}
                     onConfirm={handleReplace}
+                />
+
+                <EditMemberIdentityDialog
+                    member={identityDialogMember}
+                    emailLockedReason={identityDialogMember ? emailLockedReason(identityDialogMember, userId) : null}
+                    onClose={() => setIdentityDialogMember(null)}
+                    onConfirm={handleSaveIdentity}
                 />
 
                 <MemberGroupDialog

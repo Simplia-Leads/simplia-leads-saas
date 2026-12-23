@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
-| Versión | 0.10 |
-| Fecha | 2026-12-16 |
+| Versión | 0.11 |
+| Fecha | 2026-12-23 |
 | Estado | 🟡 Las etiquetas (§2-§4) están **desplegadas en pruebas** desde el 2026-12-13 (§8); a producción no suben solas. **La fase 4 (datos y API) y las pantallas de Conversaciones (fase 5), Seguimiento (fase 6) y Aprobaciones (fase 8) están aplicadas y desplegadas en pruebas** (2026-12-16). **Construidas y sin aplicar:** la fase 7 (Importar leads y Venta manual con responsable y aprobación, rama `feat/c5-importar-y-venta-manual`, migración `20261217140000_bulk_leads_import_and_manual_sale.sql`) y la fase 9 (reingreso del lead, campañas de asesor e inscripción en el seguimiento automático, rama `feat/c6-reingreso-y-campanas`, migraciones `20261217200000` y `20261217210000`), que se integran juntas. **P-4 ya está implementado** en el dashboard (§9). |
 | Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
 
@@ -12,6 +12,7 @@
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 0.11 | 2026-12-23 | «Qué llega aquí»: cada pestaña de Aprobaciones, cada vista de Conversaciones y cada sección de Seguimiento dice qué entra, desde una sola fuente (`src/domain/lead/inboxDescriptions.ts`, §5 «Módulo Aprobaciones»). |
 | 0.10 | 2026-12-16 | Fase 9 construida: el lead extra y el reingreso completos (§6), las campañas de asesor por WhatsApp y correo (`campaigns.advisor_user_id`, `campaign_recipients.advisor_route_*`, `routeCampaignAdvisorReplies`), y la inscripción de un lead del Historial en el seguimiento automático (`followup_enrollments`, acciones `followup_eligibility` y `enroll_followup`, casilla en «Resuelto» y botón en el Historial). El **envío** desde el Historial queda apagado (`billing_settings.followup_enrollment.delivery_enabled = false`) hasta desplegar un cambio mínimo del reclamo y de n8n que se documenta pero NO se aplicó (§5 «Fase 9»). §8 suma 4 funciones y 2 migraciones. |
 | 0.9 | 2026-12-16 | Fase 7 construida: «Importar leads» sale de Reportes y vive en Conversaciones (asesor obligatorio, canal en desplegable, teléfono o correo, cruce primero por teléfono y luego por correo, el lead entra a Leads por atender con `gestion_humana`); la venta manual (formulario y Excel) exige responsable del equipo; las dos van por `lead-workflow-api` (acciones `manual_sale` e `import_leads`): el administrador las ejecuta al momento y el asesor las manda a aprobación. `decide_approval` **ejecuta** las dos categorías (una vez, reintentable); la pestaña Aprobaciones muestra su detalle. Migración `20261217140000`. §5 y §8 describen lo construido. |
 | 0.8 | 2026-12-15 | Fase 5 construida: pantallas de Conversaciones (Listado, Leads por atender e Historial), el asesor ve el Listado en solo lectura, `EdgeFunctionError.code`, filtro «Sin etiqueta», banda «Viendo los leads de», consulta de citas de otro asesor (`search_human_appointments`). |
@@ -124,7 +125,7 @@ Función de usuario (`verify_jwt` por defecto; no la llama ningún cron). Está 
 | `send_to_my_tray` | `conversationId` | Solo administrador, desde la Cola: se la queda |
 | `manual_sale` | `rows` (1 a 100): `fullName`, `amount`, `saleDate`, `saleOrigin`, `responsibleUserId`, y `cedula?`, `phone?`, `agency?` | Administrador: **se guarda al momento** (venta, origen, Historial del responsable, `venta_exitosa`). Asesor: se valida cada fila, se guardan solo las válidas **con la carga completa** en una solicitud `manual_sale` (`conversation_id` nulo) y responde `{ mode: 'approval', requestId, rowCount, rejected }` |
 | `import_leads` | `rows` (1 a 100): `fullName`, `channel`, `responsibleUserId`, `lastInteraction`, y `phone?`, `email?` (uno de los dos), `cedula?`, `summary?`; `defaultCallingCode?` | Igual: el administrador importa al momento y el asesor pide aprobación. Cada lead entra a Leads por atender del asesor elegido con `gestion_humana` |
-| `list_approvals` | `status?` (`pending` por defecto, `all`), `category?`, `limit?` (≤100), `offset?` | Un asesor ve solo lo que pidió; el administrador, todo el negocio. Devuelve `items` (con nombre del lead, del solicitante, destino, monto y fecha; nunca datos del cliente), `total` |
+| `list_approvals` | `status?` (`pending` por defecto, `all`), `category?`, `limit?` (≤100), `offset?` | Un asesor ve solo lo que pidió; el administrador, todo el negocio. Devuelve `items` (con nombre del lead, del solicitante, destino, monto y fecha; nunca datos del cliente), `total`. Los nombres de personas son **los de su momento** (desde 2026-12-23): quien pidió, el destino y los responsables a la fecha de la solicitud, quien decidió a la de la decisión (`organization_member_identity_history`, [perfiles](PERFILES_DE_ASESOR_EN_LA_APP.md) §1 ter) |
 | `approval_counts` | — | `{ scope: 'all' \| 'mine', total, byCategory }`. La categoría `disponibilidad` suma las solicitudes de `lead_availability_requests` |
 | `decide_approval` | `requestId`, `decision` (`approve`/`reject`), `reason?` | Solo administrador. Reclama la solicitud, la **revalida** y la ejecuta con el plan de la acción; si el lead cambió queda `obsolete` con su motivo; si la ejecución falla, vuelve a `pending`. Con `manual_sale` o `import_leads` **ejecuta la carga guardada** (ver «Importar leads y Venta manual») y devuelve `{ status: 'approved', summary, problems }` |
 | `sync_history_mirror` | `limit?` (≤50) | Solo administrador. Refleja en Chatwoot las entradas migradas (etiqueta, `en_historial`, conversación resuelta) y marca `chatwoot_synced_at` |
@@ -232,6 +233,11 @@ Guarda: `tests/features/followupBandejas.test.mjs` (registrada al final de `foll
 - Cada solicitud se **revalida** al aprobarla (`decide_approval`, §5 «Backend»). Solo una solicitud pendiente por lead y tipo. Tabla `lead_approval_requests`: evidencia, nunca se purga por edad.
 - **Aviso de disponibilidad en Conversaciones:** `AvailabilityRequestsBanner.tsx` ya no lista ni reparte nada: es una línea («N asesores pidieron dejar de recibir leads») con el botón «Revisar en Aprobaciones», que lleva a `/aprobaciones?tab=disponibilidad`. La solicitud se decide en un solo sitio.
 - Guarda: `tests/features/approvalsModule.test.mjs` (registrada al final de `actingForHeaderScope.test.mjs`).
+
+**«Qué llega aquí» en cada lista** (decisión del dueño, 2026-12-22: «no se sabe el listado, qué va a llegar ahí»)
+- Una sola fuente de textos: `src/domain/lead/inboxDescriptions.ts`. Cada pestaña de Aprobaciones muestra, bajo las pestañas, un recuadro «Qué llega aquí» (`approvalCategoryDescription`), con una introducción arriba (`APPROVALS_INTRO`: aquí llega solo lo que pide un asesor; lo que hace un administrador se aplica al momento y queda en Actividad). Las tres vistas de Conversaciones (`conversationsViewDescription`, con un texto para quien ve todo y otro para el asesor) y las tres secciones de Seguimiento (`followupSectionDescription`) leen la misma fuente.
+- Cada texto describe la regla viva: `APPROVAL_CATEGORY_OF_TYPE` y `decideLeadWorkflowRoute`, `leads_to_attend` v4 (fuera de horario y fallas del modelo ya no entran) y §6 (una cita o una venta del Historial no se reabren). **Si cambia una de esas reglas, cambia el texto.**
+- Guarda: `tests/features/inboxDescriptions.test.mjs`: toda categoría de `APPROVAL_CATEGORIES` y toda vista de `CONVERSATIONS_VIEWS` tienen texto, ninguno dice «Chatwoot», «bot» ni un nombre técnico de etiqueta, y las pantallas lo leen de la fuente única.
 
 ### Fase 9: reingreso, campañas de asesor y seguimiento desde el Historial (construida)
 

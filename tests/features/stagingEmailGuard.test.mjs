@@ -248,13 +248,17 @@ test("pruebas: la invitación a un correo que no está en la lista se avisa en p
     }
 
     const invite = functionSources.find((source) => source.file === "invite-organization-member/index.ts").text;
-    const flags = invite.match(/emailRetainedInStaging: isRetainedInStaging\(email\)/g) ?? [];
-    assert.equal(flags.length, 2, "«invite» y «replace_member» dicen si el correo de invitación queda retenido");
-    assert.equal((invite.match(/inviteUserByEmail\(/g) ?? []).length, 2, "un camino nuevo de invitación también debe avisarlo");
+    // Cada camino que manda una invitación (invitar, «Actualizar contacto», «Reenviar invitación» y el cambio de correo
+    // de quien nunca entró) dice si el correo queda retenido, y la pantalla lo avisa. No se cuenta un número fijo: se
+    // exige que cada `inviteUserByEmail` tenga su aviso de punta a punta.
+    const invitePaths = (invite.match(/inviteUserByEmail\(/g) ?? []).length;
+    assert.ok(invitePaths >= 3, "invitar, «Actualizar contacto» y «Reenviar invitación»");
+    const flags = invite.match(/emailRetainedInStaging: isRetainedInStaging\([a-zA-Z.]+\)/g) ?? [];
+    assert.equal(flags.length, invitePaths, "cada camino de invitación dice si el correo queda retenido");
 
     const client = readFileSync(join(ROOT, "src", "infrastructure", "supabase", "TeamClient.ts"), "utf8");
-    assert.equal((client.match(/emailRetainedInStaging: result\.emailRetainedInStaging === true/g) ?? []).length, 2);
+    assert.equal((client.match(/emailRetainedInStaging: result\.emailRetainedInStaging === true/g) ?? []).length, invitePaths);
     const page = readFileSync(join(ROOT, "src", "pages", "Team.tsx"), "utf8");
-    assert.equal((page.match(/\.emailRetainedInStaging\)/g) ?? []).length, 2, "Equipo avisa en invitar y en «Actualizar contacto»");
+    assert.equal((page.match(/\.emailRetainedInStaging\)/g) ?? []).length, invitePaths, "Equipo avisa en cada camino");
     assert.match(page, /no le llegará/);
 });

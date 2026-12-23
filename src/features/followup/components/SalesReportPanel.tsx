@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { DEFAULT_TAG_CONFIG, type TagConfig } from "@/domain/dashboard";
 import { formatFieldLabel } from "@/lib/displayCopy";
 import { money } from "@/lib/leadDisplay";
+import { followupSectionDescription } from "@/domain/lead/inboxDescriptions";
 
 type SalesExportFieldGroup = {
     title: string;
@@ -113,9 +114,7 @@ export const SalesReportPanel = ({
                             <FileSpreadsheet className="h-6 w-6 text-primary" />
                             Reporte de ventas exitosas
                         </CardTitle>
-                        <CardDescription>
-                            Filtra y exporta las ventas y operaciones que han sido marcadas como exitosas.
-                        </CardDescription>
+                        <CardDescription>{followupSectionDescription("ventas", true)}</CardDescription>
                     </div>
                     <div className="flex items-center gap-2 rounded-lg border bg-primary/10 px-3 py-2 text-sm text-primary">
                         <CheckCircle2 className="h-4 w-4" />

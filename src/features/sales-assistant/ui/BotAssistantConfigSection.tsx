@@ -18,6 +18,7 @@ import { BusinessDataForm } from './BusinessDataForm';
 import { BusinessContextForm } from './BusinessContextForm';
 import { ObjectiveSwitchCard } from './ObjectiveSwitchCard';
 import { CatalogForm, QualifyingForm } from './BotCatalogForms';
+import { useAuth } from '@/context/useAuth';
 
 /**
  * Orden de «Configuración del asistente» (decisión del dueño, 2026-12-21): el mismo recorrido y los mismos nombres que
@@ -37,8 +38,14 @@ const CONFIG_MODULES = [
     { key: 'filters', label: 'Filtros' },
     { key: 'lead_fields', label: 'Datos del lead' },
 ] as const;
-const MODULES = CONFIG_MODULES;
-const MODULE_KEYS: string[] = CONFIG_MODULES.map((module) => module.key);
+/**
+ * «Filtros» solo lo ve Simplia en «Entrar como administrador» (decisión del dueño, 2026-12-22): son reglas técnicas que
+ * el sistema arma solo desde «Qué preguntar antes» y «Datos del lead», y al negocio lo confundían. Ocultarlo no borra
+ * nada: `bre.filter_rules` se conserva y `filters_block` se sigue compilando en el prompt.
+ */
+const SIMPLIA_ONLY_MODULES: readonly string[] = ['filters'];
+const visibleModules = (isAdminViewingAs: boolean) =>
+    CONFIG_MODULES.filter((module) => isAdminViewingAs || !SIMPLIA_ONLY_MODULES.includes(module.key));
 
 interface SaveFeedback {
     changedBlocks: string[];
@@ -76,10 +83,15 @@ export const BotAssistantConfigSection = ({
     onReloadSettings,
     requestedModule,
 }: BotAssistantConfigSectionProps) => {
+    const { isAdminViewingAs } = useAuth();
+    const modules = visibleModules(isAdminViewingAs);
+    const moduleKeys: string[] = modules.map((module) => module.key);
     // Controlado: «Qué preguntar antes» lleva a «Productos» cuando una respuesta necesita relacionar uno.
-    const [tab, setTab] = useState(requestedModule && MODULE_KEYS.includes(requestedModule) ? requestedModule : 'business_context');
+    const [tab, setTab] = useState(requestedModule && moduleKeys.includes(requestedModule) ? requestedModule : 'business_context');
     useEffect(() => {
-        if (requestedModule && MODULE_KEYS.includes(requestedModule)) setTab(requestedModule);
+        if (requestedModule && moduleKeys.includes(requestedModule)) setTab(requestedModule);
+        // moduleKeys solo cambia al entrar o salir de «Entrar como administrador», que recarga la página.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [requestedModule]);
     return (
     <>
@@ -170,7 +182,7 @@ export const BotAssistantConfigSection = ({
         <Tabs value={tab} onValueChange={setTab}>
             <div className="overflow-x-auto pb-1">
                 <TabsList className="inline-flex h-auto flex-wrap justify-start">
-                    {MODULES.map((module) => (
+                    {modules.map((module) => (
                         <TabsTrigger key={module.key} value={module.key} className="min-h-11 sm:min-h-9">{module.label}</TabsTrigger>
                     ))}
                 </TabsList>
@@ -208,9 +220,11 @@ export const BotAssistantConfigSection = ({
             <TabsContent value="catalog">
                 <CatalogForm settings={settings} saving={saving} onSave={onModuleSave} onDocumentsChanged={onReloadSettings} />
             </TabsContent>
-            <TabsContent value="filters">
-                <FiltersForm filters={settings.filters} saving={saving} onSave={onModuleSave} />
-            </TabsContent>
+            {isAdminViewingAs ? (
+                <TabsContent value="filters">
+                    <FiltersForm filters={settings.filters} saving={saving} onSave={onModuleSave} />
+                </TabsContent>
+            ) : null}
             <TabsContent value="qualifying">
                 <QualifyingForm settings={settings} saving={saving} onSave={onModuleSave} onOpenProducts={() => setTab('catalog')} />
             </TabsContent>

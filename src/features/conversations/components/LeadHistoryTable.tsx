@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, MessageSquareText, RefreshCw, Search, UsersRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ import {
     type LeadHistoryExitFilter,
 } from "@/domain/lead/leadHistoryFilters";
 import { formatBusinessLabel } from "@/lib/displayCopy";
+import { memberNameAt } from "@/domain/team/memberIdentity";
+import { useMemberIdentityHistory } from "@/hooks/useMemberIdentityHistory";
 import { OtherAdvisorAppointmentsPanel } from "@/features/conversations/components/OtherAdvisorAppointmentsPanel";
 
 const OUTCOME_CLASS: Record<LeadHistoryOutcome, string> = {
@@ -76,6 +78,12 @@ export const LeadHistoryTable = ({
     const [exit, setExit] = useState<LeadHistoryExitFilter>("all");
     const [page, setPage] = useState(1);
     const [consultingOthers, setConsultingOthers] = useState(false);
+    // Quién cerró el lead, con el nombre que tenía ese día (decisión del dueño, 2026-12-22).
+    const identityHistory = useMemberIdentityHistory();
+    const creditedName = useCallback(
+        (entry: LeadHistoryEntry) => memberNameAt(identityHistory, entry.creditedUserId, entry.outcomeAt, entry.creditedUserName),
+        [identityHistory],
+    );
 
     const filtered = useMemo(() => {
         const needle = search.trim().toLowerCase().replace(/^#/, "");
@@ -84,11 +92,11 @@ export const LeadHistoryTable = ({
             if (!matchesHistoryExitFilter(entry, exit)) return false;
             if (!needle) return true;
             // «115» y «ID 115» encuentran la conversación 115, igual que en las otras tablas.
-            const haystack = [resolveName(entry), entry.contact, entry.product, entry.creditedUserName, entry.conversationId, `id ${entry.conversationId}`]
+            const haystack = [resolveName(entry), entry.contact, entry.product, creditedName(entry), entry.conversationId, `id ${entry.conversationId}`]
                 .filter(Boolean).join(" ").toLowerCase();
             return haystack.includes(needle);
         });
-    }, [entries, advisorFilter, exit, search, resolveName]);
+    }, [entries, advisorFilter, exit, search, resolveName, creditedName]);
     const windowed = buildWindowedListState(filtered, page);
     const columnCount = seesEverything ? 7 : 6;
 
@@ -191,7 +199,7 @@ export const LeadHistoryTable = ({
                                     </td>
                                     <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatOutcomeDate(entry.outcomeAt)}</td>
                                     {seesEverything && (
-                                        <td className="px-6 py-4 text-xs">{entry.creditedUserName || <span className="text-muted-foreground">-</span>}</td>
+                                        <td className="px-6 py-4 text-xs">{creditedName(entry) || <span className="text-muted-foreground">-</span>}</td>
                                     )}
                                     <td className="px-6 py-4 text-xs font-medium text-foreground">{entry.product || "-"}</td>
                                     <td className="break-words px-6 py-4 text-xs text-muted-foreground">{entry.contact || "-"}</td>

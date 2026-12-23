@@ -141,8 +141,6 @@ export const TERMS_DOCUMENTS = [
 --      («leads sin datos mínimos de contacto»), lo que contradecía la regla nueva.
 -- El resto de las 49 secciones no cambia de contenido.
 --
--- ⚠️ PENDIENTE DE REVISIÓN LEGAL antes de producción: el cambio de la sección 13 y el
--- documento SL-LEGAL-002 que ahora prevalece sobre ella deben pasar por el abogado del
 -- ✅ APROBADO por el dueño el 2026-12-22 (metadata.requires_legal_approval = false,
 -- approved_by = 'owner'): no queda revisión pendiente antes de producción.
 --
@@ -255,7 +253,7 @@ export const TERMS_DOCUMENTS = [
 -- configuración del Cliente pasa al equipo sin pedirlos). El resto del documento no
 -- cambió.
 --
--- ⚠️ PENDIENTE DE REVISIÓN LEGAL antes de producción, igual que la v1.2 del general.
+-- ✅ APROBADO por el dueño el 2026-12-22, igual que la v1.2 del general.
 --
 -- La corrección que trajo la v1.3 sigue vigente: el onboarding del Programa FUNDADOR100
 -- se paga SIEMPRE en 2 cuotas, sin mencionar la opción de un solo pago.

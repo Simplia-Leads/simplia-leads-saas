@@ -120,8 +120,8 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `README.md` | Cómo se publica un documento legal (`.md` → migración → `terms_documents` → checkout/`/terminos`, o el modal dentro de la app para el de SQL calificado), dónde se ve cada uno, qué evidencia de aceptación se guarda y las trampas del renderizador | 🟢 |
-| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.2.md` | Términos y Condiciones de Uso y Contratación (49 secciones, permanencia mínima de 3 meses en todos los planes desde v1.1), documento controlado y fuente de la migración. v1.2 reescribe la sección 13 para que SL-LEGAL-002 prevalezca sobre ella en qué cuenta como SQL calificado | 🟡 vigente 2026-12-21, pendiente de revisión del abogado |
-| `SL-LEGAL-002_Terminos_SQL_Calificado_v1.0.md` | Qué cuenta como SQL calificado y se cobra: la salida del árbol de preguntas hacia la cita, la reunión o el equipo humano. Documento controlado propio (`simplialeads-sql-calificado`), **aceptado dentro de la app** y no en el checkout, porque su fecha de aceptación es la frontera de cobro de ese negocio | 🟡 vigente 2026-12-21, pendiente de revisión del abogado |
+| `SL-LEGAL-001_Terminos_Condiciones_SimpliaLeads_v1.2.md` | Términos y Condiciones de Uso y Contratación (49 secciones, permanencia mínima de 3 meses en todos los planes desde v1.1), documento controlado y fuente de la migración. v1.2 reescribe la sección 13 para que SL-LEGAL-002 prevalezca sobre ella en qué cuenta como SQL calificado | 🟢 vigente 2026-12-21, aprobado por el dueño (2026-12-22) |
+| `SL-LEGAL-002_Terminos_SQL_Calificado_v1.0.md` | Qué cuenta como SQL calificado y se cobra: la salida del árbol de preguntas hacia la cita, la reunión o el equipo humano. Documento controlado propio (`simplialeads-sql-calificado`), **aceptado al mantener activa la cuenta** (§11), sin casilla ni checkout; rige desde una sola fecha global y se lee al final de «Qué preguntar antes» | 🟢 vigente 2026-12-21, aprobado por el dueño (2026-12-22) |
 
 ## `payments-qa/` — Pruebas de pagos y facturación (🟢 vivos)
 | Documento | Qué es | Estado |

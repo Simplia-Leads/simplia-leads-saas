@@ -23,6 +23,7 @@ import {
     withConversationsView,
     type ConversationsView,
 } from '@/shared/conversation/conversationsView';
+import { conversationsViewDescription } from '@/domain/lead/inboxDescriptions';
 import {
     EMPTY_CONVERSATION_LIST_FILTERS,
     collectConversationFilterOptions,
@@ -672,11 +673,7 @@ const ConversationsLayer = () => {
                                 <UserCheck className="h-5 w-5 text-primary" />
                                 {CONVERSATIONS_VIEW_LABEL.atender}
                             </CardTitle>
-                            <CardDescription>
-                                {seesEverything
-                                    ? 'La bandeja de cada asesor: lo que el asistente le pasó al equipo (pidió una persona, se derivó, faltan datos, no pudo responder) y lo que un administrador le mandó. Primero lo más urgente.'
-                                    : 'Tu bandeja: los leads que te tocan. Primero lo más urgente; respóndeles y, al terminar, márcalos como resueltos.'}
-                            </CardDescription>
+                            <CardDescription>{conversationsViewDescription('atender', seesEverything)}</CardDescription>
                         </div>
                     ) : view === 'historial' ? (
                         <div className="space-y-1">
@@ -684,11 +681,7 @@ const ConversationsLayer = () => {
                                 <History className="h-5 w-5 text-primary" />
                                 {CONVERSATIONS_VIEW_LABEL.historial}
                             </CardTitle>
-                            <CardDescription>
-                                {seesEverything
-                                    ? 'Los leads que una persona cerró, en las fechas de arriba: con quién y con qué etiqueta salieron.'
-                                    : 'Los leads que ya cerraste, en las fechas de arriba. Aquí también puedes consultar y pedir las citas de otro asesor.'}
-                            </CardDescription>
+                            <CardDescription>{conversationsViewDescription('historial', seesEverything)}</CardDescription>
                         </div>
                     ) : (
                     <div className="flex flex-col lg:flex-row gap-4 justify-between lg:items-center">
@@ -697,8 +690,8 @@ const ConversationsLayer = () => {
                                 <MessageSquare className="h-5 w-5 text-primary" />
                                 Listado de Conversaciones
                             </CardTitle>
+                            <CardDescription className="max-w-3xl">{conversationsViewDescription('listado', seesEverything)}</CardDescription>
                             <CardDescription>
-                                {!seesEverything && <span className="mr-2">Solo lectura: lo atiende el asistente. Si quieres un lead, ábrelo y pídelo.</span>}
                                 Total encontrado: <span className="font-bold text-foreground">{windowedConversations.total}</span>
                                 {windowedConversations.total > 0 && (
                                     <span> · página {windowedConversations.page} de {windowedConversations.pageCount}</span>

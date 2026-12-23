@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/context/useAuth';
 import { approvalCategoryLabel } from '@/domain/lead/leadWorkflowRules';
+import { APPROVALS_INTRO, approvalCategoryDescription } from '@/domain/lead/inboxDescriptions';
 import { useApprovalCounts } from '@/hooks/useApprovals';
 import {
     APPROVAL_STATUS_FILTERS,
@@ -49,9 +50,7 @@ export const ApprovalsPage = () => {
                     <h2 className="flex items-center gap-2 text-xl font-bold text-[#071D4F]">
                         <ShieldCheck className="h-5 w-5" /> Aprobaciones
                     </h2>
-                    <p className="max-w-2xl text-sm text-muted-foreground">
-                        Lo que los asesores piden y necesita tu visto bueno. Antes de aplicar cada solicitud revisamos que el lead siga como cuando se pidió.
-                    </p>
+                    <p className="max-w-2xl text-sm text-muted-foreground">{APPROVALS_INTRO}</p>
                 </div>
                 <label className="flex items-center gap-2 text-sm">
                     <span className="font-medium">Mostrar</span>
@@ -91,6 +90,11 @@ export const ApprovalsPage = () => {
                         );
                     })}
                 </TabsList>
+                {/* Qué llega a esta pestaña (decisión del dueño, 2026-12-22). */}
+                <p className="rounded-lg border border-[#DFDDED] bg-white px-3 py-2 text-sm text-muted-foreground">
+                    <span className="font-medium text-[#071D4F]">Qué llega aquí: </span>
+                    {approvalCategoryDescription(tab)}
+                </p>
                 {/* La lista se monta con `key`: al cambiar de pestaña o de filtro vuelve a la página 1. */}
                 {tab === 'disponibilidad'
                     ? <AvailabilityApprovalsPanel key={`${tab}:${status}`} status={status} />

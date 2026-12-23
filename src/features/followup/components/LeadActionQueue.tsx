@@ -51,6 +51,7 @@ import { ActingForRequiredDialog, AssignFollowUpDialog, SaleResultDialog } from 
 import { SalesReportPanel } from "./SalesReportPanel";
 import { HumanFlowConfigPanel } from "./HumanFlowConfigPanel";
 import { LeadMessageHistoryDialog } from "./LeadMessageHistoryDialog";
+import { followupSectionDescription } from "@/domain/lead/inboxDescriptions";
 import type { MetaCapiEventKind, MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 
 type QueueLead = Omit<DashboardQueueLead, "id" | "labels" | "meta" | "source"> &
@@ -398,9 +399,7 @@ const LeadActionQueue = () => {
 
             <FollowupQueueTable<QueueLead>
                 title="Cola de Trabajo Diaria"
-                description={isLeadAdmin
-                    ? "Leads que el seguimiento automático pasó al equipo y todavía no tienen asesor. Quédate con uno o asígnalo: pasa a «Leads por atender»."
-                    : "Leads que el seguimiento automático pasó al equipo y todavía no tienen asesor. Pide el seguimiento de uno: un administrador lo aprueba y pasa a tu «Leads por atender»."}
+                description={followupSectionDescription("cola", isLeadAdmin)}
                 configuredTags={humanFollowupQueueTags}
                 leads={followUpQueue}
                 renderRowActions={(lead) => (
@@ -421,7 +420,7 @@ const LeadActionQueue = () => {
 
             <FollowupQueueTable<QueueLead>
                 title="Citas Agendadas"
-                description="Leads con una cita que agendó el asistente. Cuando se concreta, registra la venta exitosa o la venta perdida: el lead pasa a su Historial."
+                description={followupSectionDescription("citas", isLeadAdmin)}
                 configuredTags={humanSalesQueueTags}
                 leads={scheduledAppointmentsQueue}
                 renderRowActions={(lead) => (

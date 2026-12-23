@@ -81,6 +81,7 @@ import {
     type BulkResultRecord,
 } from "../_shared/lead-bulk-executor.ts";
 import { summarizeBulkOutcomes, type BulkRowOutcome } from "../_shared/lead-bulk-rules.ts";
+import { indexMemberIdentityHistory, memberNameAt } from "../_shared/member-identity.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { hasOperationalOrganizationAccess, resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
@@ -307,6 +308,20 @@ serve(async (req) => {
                     names.set(profile.id, cleanText(profile.display_name) || cleanText(profile.email).split("@")[0] || "Persona");
                 }
             }
+            // Lo fechado conserva el nombre de su momento (decisión del dueño, 2026-12-22): quien pidió, a la fecha de la
+            // solicitud; quien decidió, a la de la decisión. Sin historia (o si la lectura falla), el nombre de hoy.
+            const { data: identityRows } = memberIds.length
+                ? await supabase.rpc("organization_member_identity_history", { p_organization_id: caller.organizationId })
+                : { data: [] };
+            const identityIndex = indexMemberIdentityHistory((identityRows || []).map((identity) => ({
+                userId: identity.user_id,
+                displayName: identity.display_name,
+                email: identity.email,
+                validFrom: identity.valid_from,
+                validTo: identity.valid_to,
+            })));
+            const nameAt = (userId: unknown, at: string | null): string | null =>
+                isUuid(userId) ? memberNameAt(identityIndex, userId as string, at, names.get(userId as string) ?? null) : null;
             const conversationIds = [...new Set(rows.map((row) => row.conversation_id).filter((id): id is string => Boolean(id) && CHATWOOT_CONVERSATION.test(id!)))];
             const leads = new Map<string, { name: string | null; contact: string | null }>();
             if (conversationIds.length) {
@@ -336,11 +351,11 @@ serve(async (req) => {
                     leadName: lead?.name ?? null,
                     leadContact: lead?.contact ?? null,
                     requesterUserId: row.requester_user_id,
-                    requesterName: row.requester_user_id ? names.get(row.requester_user_id) ?? null : null,
+                    requesterName: nameAt(row.requester_user_id, row.created_at),
                     // Solo lo que la pantalla necesita: el destino, el monto y la fecha. Nunca datos del cliente.
                     detail: {
                         targetUserId: isUuid(payload.targetUserId) ? payload.targetUserId : null,
-                        targetName: isUuid(payload.targetUserId) ? names.get(payload.targetUserId) ?? null : null,
+                        targetName: nameAt(payload.targetUserId, row.created_at),
                         amount: typeof payload.amount === "number" ? payload.amount : null,
                         eventDate: typeof payload.eventDate === "string" ? payload.eventDate : null,
                         note: typeof payload.note === "string" ? payload.note : null,
@@ -351,19 +366,19 @@ serve(async (req) => {
                             rowCount: bulkRowsOf(payload).length,
                             totalAmount: typeof payload.totalAmount === "number" ? payload.totalAmount : null,
                             responsibleNames: (Array.isArray(payload.responsibleIds) ? (payload.responsibleIds as unknown[]) : [])
-                                .map((id) => (isUuid(id) ? names.get(id) ?? null : null))
+                                .map((id) => nameAt(id, row.created_at))
                                 .filter((name): name is string => Boolean(name)),
                             rows: bulkRowsOf(payload).slice(0, BULK_PREVIEW_ROWS).map((bulkRow) => ({
                                 name: cleanText(bulkRow.fullName) || null,
                                 amount: typeof bulkRow.amount === "number" ? bulkRow.amount : null,
                                 date: cleanText(bulkRow.saleDate) || cleanText(bulkRow.lastInteraction) || null,
                                 channel: cleanText(bulkRow.channel) || null,
-                                responsibleName: isUuid(bulkRow.responsibleUserId) ? names.get(bulkRow.responsibleUserId as string) ?? null : null,
+                                responsibleName: nameAt(bulkRow.responsibleUserId, row.created_at),
                             })),
                             result: isRecord(payload.result) ? payload.result : null,
                         }
                         : null,
-                    decidedByName: row.decided_by ? names.get(row.decided_by) ?? null : null,
+                    decidedByName: nameAt(row.decided_by, row.decided_at),
                     decidedAt: row.decided_at,
                     decisionReason: row.decision_reason,
                     createdAt: row.created_at,

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleX, HelpCircle, Lightbulb, Loader2, RotateCcw, Route, Save, ScrollText, Users } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleX, HelpCircle, Lightbulb, Loader2, RotateCcw, Route, Save, Users } from "lucide-react";
 import { toast } from "sonner";
 import { emptyQualifyingTree, type QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { prepareQualifyingTreeForSave, qualifyingFlowErrors, type LocationSuggestion } from "@/domain/bre/qualifyingEditor";
@@ -21,7 +21,8 @@ import { projectKey, LoadingOverlay, toSpanishError } from "@/features/onboardin
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { SUB_STEP_PARAM, useSubStep } from "@/features/onboarding-bre/ui/shared/useSubStep";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
-import { SqlTermsDialog } from "@/features/onboarding-bre/ui/shared/SqlTermsDialog";
+import { SqlTermsNotice } from "@/shared/ui/legal/SqlTermsNotice";
+import { useSqlTerms } from "@/hooks/useSqlTerms";
 import { QualifyingConversationPreview } from "@/shared/ui/qualifying-flow/QualifyingConversationPreview";
 import { QualifyingWorkspace } from "@/shared/ui/qualifying-flow/QualifyingWorkspace";
 import { useAuth } from "@/context/useAuth";
@@ -195,12 +196,8 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
 
     // SL-LEGAL-002, solo para leerlo: aquí no se acepta nada y no bloquea el guardado. La frontera de cobro v2 → v3 es
     // una fecha global, la misma para todos los negocios (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
-    const sqlTerms = useQuery({
-        queryKey: ["bre", "sql-terms"],
-        queryFn: () => onboardingBreApiClient.getSqlTerms(),
-        staleTime: 5 * 60 * 1000,
-    });
-    const [termsOpen, setTermsOpen] = useState(false);
+    const sqlTerms = useSqlTerms();
+
 
     const restoreArchive = () => {
         if (!archive) return;
@@ -432,27 +429,24 @@ export const QualifyingStep = ({ project, onSaved }: { project: OnboardingBrePro
                         onStackChange={(next) => navDraft.setValue(next)}
                         showAdminControls={role === "platform_admin" && !isAdminViewingAs}
                         actions={(editingKey) => editingKey === null && (
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
-                                <div className="flex flex-wrap items-center gap-3">
-                                    {sqlTerms.data?.document && (
-                                        <Button type="button" variant="ghost" className="min-h-11 text-xs" onClick={() => setTermsOpen(true)}>
-                                            <ScrollText className="mr-1.5 h-4 w-4" />Términos de SQL calificado
-                                        </Button>
-                                    )}
-                                    <Button size="lg" className="min-h-12" disabled={mutation.isPending || tree.questions.length === 0} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar preguntas y datos</Button>
+                            <div className="space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <Button type="button" variant="outline" className="min-h-11" onClick={() => goSub("recomendacion")}><ChevronLeft className="mr-1 h-4 w-4" />Recomendación</Button>
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <Button size="lg" className="min-h-12" disabled={mutation.isPending || tree.questions.length === 0} onClick={submit}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar preguntas y datos</Button>
+                                    </div>
                                 </div>
+                                {/* SL-LEGAL-002: dónde está y que ya está aceptado. Nunca bloquea el guardado. */}
+                                <SqlTermsNotice
+                                    document={sqlTerms.data?.document ?? null}
+                                    effectiveAt={sqlTerms.data?.effectiveAt ?? null}
+                                    isLoading={sqlTerms.isLoading}
+                                    isError={sqlTerms.isError}
+                                />
                             </div>
                         )}
                     />
                 )}
-
-                <SqlTermsDialog
-                    open={termsOpen}
-                    document={sqlTerms.data?.document ?? null}
-                    effectiveAt={sqlTerms.data?.effectiveAt ?? null}
-                    onOpenChange={setTermsOpen}
-                />
 
                 {activeSub === "como_conversa" && (
                     <ConversationOptionsSubStep
