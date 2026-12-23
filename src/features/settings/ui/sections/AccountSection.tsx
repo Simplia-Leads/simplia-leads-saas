@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,6 +14,7 @@ import {
 } from '@/infrastructure/supabase/OrganizationSettingsClient';
 import { PASSWORD_MIN_LENGTH } from '@/domain/auth/passwordPolicy';
 import { PasswordInput } from '@/shared/ui/forms/PasswordInput';
+import { getMyDisplayName, setMyDisplayName } from '@/infrastructure/supabase/MyProfileClient';
 
 export const AccountSection = () => {
     const { user, role, organizationId, signIn, updatePassword, updateEmail, isAdminViewingAs } = useAuth();
@@ -28,6 +30,50 @@ export const AccountSection = () => {
     const [loadingProfile, setLoadingProfile] = useState(false);
     const [savingName, setSavingName] = useState(false);
     const [nameMessage, setNameMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+    const queryClient = useQueryClient();
+    const [displayName, setDisplayName] = useState('');
+    const [savedDisplayName, setSavedDisplayName] = useState('');
+    const [savingDisplayName, setSavingDisplayName] = useState(false);
+    const [displayNameMessage, setDisplayNameMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+    useEffect(() => {
+        if (!user?.id || isAdminViewingAs) return;
+        let cancelled = false;
+        getMyDisplayName(user.id)
+            .then((name) => {
+                if (cancelled) return;
+                setDisplayName(name);
+                setSavedDisplayName(name.trim());
+            })
+            .catch(() => undefined);
+        return () => {
+            cancelled = true;
+        };
+    }, [user?.id, isAdminViewingAs]);
+
+    // El nombre propio (2026-12-23): lo nuevo usa el nombre nuevo y lo de antes conserva el viejo
+    // (`set_my_display_name` deja la versión en la historia). Se refrescan los nombres del equipo y su historia.
+    const handleSaveDisplayName = async (event: React.FormEvent) => {
+        event.preventDefault();
+        setDisplayNameMessage(null);
+        setSavingDisplayName(true);
+        try {
+            const saved = await setMyDisplayName(displayName);
+            setDisplayName(saved);
+            setSavedDisplayName(saved.trim());
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['organization-member-names'] }),
+                queryClient.invalidateQueries({ queryKey: ['organization-member-identity-history'] }),
+                queryClient.invalidateQueries({ queryKey: ['settings', 'activity-log'] }),
+            ]);
+            setDisplayNameMessage({ type: 'success', text: 'Nombre guardado.' });
+        } catch (error) {
+            setDisplayNameMessage({ type: 'error', text: error instanceof Error ? error.message : 'No se pudo guardar el nombre.' });
+        } finally {
+            setSavingDisplayName(false);
+        }
+    };
 
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
@@ -167,6 +213,33 @@ export const AccountSection = () => {
                     <CardDescription>Tu identidad dentro de SimpliaLeads.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                    {/* Tu nombre (2026-12-23): es el que ve el equipo. Simplia en «Entrar como administrador» no lo
+                        edita aquí: sería el suyo, no el del negocio. */}
+                    {!isAdminViewingAs && user?.id ? (
+                        <form onSubmit={(e) => void handleSaveDisplayName(e)} className="space-y-2">
+                            <div className="space-y-1">
+                                <Label htmlFor="my-display-name">Nombre</Label>
+                                <Input
+                                    id="my-display-name"
+                                    value={displayName}
+                                    onChange={(e) => setDisplayName(e.target.value)}
+                                    disabled={savingDisplayName}
+                                    maxLength={120}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Es el nombre con el que te ve tu equipo. Lo que ya hiciste conserva el nombre que tenías en ese momento.
+                                </p>
+                            </div>
+                            {feedback(displayNameMessage)}
+                            <Button
+                                type="submit"
+                                disabled={savingDisplayName || !displayName.trim() || displayName.trim() === savedDisplayName}
+                            >
+                                {savingDisplayName && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Guardar mi nombre
+                            </Button>
+                        </form>
+                    ) : null}
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1">
                             <Label>Correo</Label>

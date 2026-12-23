@@ -224,7 +224,7 @@ Lo que el asistente recopila llega a la app. **No hay correos nuevos:** con much
 | **Recorrido**, en la misma ficha | Qué pasó y cuándo, desde el primer mensaje hasta la reserva o la cancelación | Igual |
 | **Leads por atender**, en Conversaciones (`/?tab=chats&view=atender`) | Quién necesita a una persona, por qué, desde cuándo, qué hacer, su prioridad, su asesor y si alguien del equipo ya le respondió | Todo el equipo. Arranca en «Mis leads» para el asesor y en «Todas» para quien administra; las pastillas cambian de asesor |
 | **Dónde se quedan los leads** | Por pregunta, en 30 días: cuántos llegaron, cuántos no respondieron y cuántos pasaron a una persona. **Oculta desde el 2026-12-01** por decisión del dueño; el componente y sus RPC se conservan | Nadie, por ahora |
-| **Avisos en el editor de preguntas** | Una opción que pasa a una persona sin pedir datos, o una opción sin datos propios cuando las demás los tienen. No impiden guardar | Quien edita |
+| **Avisos en el editor de preguntas** | Lo que contradice o pierde algo: la 4.ª pregunta seguida, una salida al equipo que pide datos sin elegir ninguno, datos que ninguna salida pide, una respuesta libre que no se guarda, un dato personal en una pregunta, opciones repetidas. No impiden guardar. **No avisa** (decisión del dueño, 2026-12-22) de una pregunta que no lleva a agendar ni de una opción que pasa al equipo sin pedir datos: son formas válidas de armar el recorrido | Quien edita |
 | **Aviso en la app** | El asistente no pudo responder en las últimas 24 horas, y qué hacer | Administrador, salvo en prueba gratuita |
 | **Monitor diario** | Una pregunta donde 60 % o más se queda o deriva, con al menos 10 leads en 7 días | Simplia |
 

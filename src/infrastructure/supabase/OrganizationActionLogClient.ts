@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import type { MemberIdentityVersion } from '@/domain/team/memberIdentity';
 
 /**
  * Cliente de "Mis acciones" (/ajustes/actividad) — auditoría de negocio,
@@ -84,4 +85,28 @@ export async function listOrganizationMemberNames(organizationId: string): Promi
             groupId: row.group_id ?? null,
             groupName: row.group_name ?? null,
         }));
+}
+
+/**
+ * La historia del nombre y el correo del equipo (migración 20261223120000), para que cada fila de Actividad diga
+ * quién era la persona en ese momento (decisión del dueño, 2026-12-22). `validFrom` nulo = «desde siempre».
+ */
+export async function listOrganizationMemberIdentityHistory(organizationId: string): Promise<MemberIdentityVersion[]> {
+    const { data, error } = await supabase.rpc('organization_member_identity_history', {
+        p_organization_id: organizationId,
+    });
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Array<{
+        user_id: string;
+        display_name: string | null;
+        email: string | null;
+        valid_from: string | null;
+        valid_to: string | null;
+    }>).map((row) => ({
+        userId: row.user_id,
+        displayName: row.display_name,
+        email: row.email,
+        validFrom: row.valid_from,
+        validTo: row.valid_to,
+    }));
 }

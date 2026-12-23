@@ -17,6 +17,9 @@ const CheckoutStatusPage = lazy(() => import("@/pages/CheckoutStatusPage"));
 const TermsPage = lazy(() => import("@/pages/TermsPage"));
 // Pública: la abre el enlace de baja de las Campañas por correo (docs/campaigns/CAMPANAS_POR_CORREO.md §7).
 const UnsubscribePage = lazy(() => import("@/pages/UnsubscribePage"));
+// Pública: la abre el enlace que llega al correo nuevo cuando un administrador lo cambia en Equipo
+// (docs/operacion/PERFILES_DE_ASESOR_EN_LA_APP.md §1 ter).
+const ConfirmEmailChangePage = lazy(() => import("@/pages/ConfirmEmailChangePage"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Team = lazy(() => import("@/pages/Team"));
@@ -62,6 +65,7 @@ export const AppRouter = () => (
                 <Route path="/checkout/status/:token" element={<CheckoutStatusPage />} />
                 <Route path="/terminos" element={<TermsPage />} />
                 <Route path="/baja" element={<UnsubscribePage />} />
+                <Route path="/confirmar-correo" element={<ConfirmEmailChangePage />} />
                 <Route path="/activar-plan" element={<PreservingRedirect to="/ajustes/elegir-plan" />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/register/:token" element={<Register />} />

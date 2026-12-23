@@ -19,7 +19,6 @@ import {
     type QualifyingQuestion,
     type QualifyingTree,
 } from "./qualifyingTree";
-import { canReachBooking } from "./qualifyingRuntime";
 import { hasLeadFieldCondition, leadFieldGeneralScope, leadFieldStorageKey, type LeadFieldCondition } from "./leadFieldConditions";
 import { collectsDataBeforeHandoff, listQualifyingExits, teamFieldKeysInUse, teamFieldsForExit, type FlowLeadField } from "./qualifyingFlow";
 
@@ -149,16 +148,9 @@ export const collectQualifyingWarnings = (
     const deep = firstDeepQuestion(questions);
     if (deep) warnings.push({ id: "deep-question", questionKey: deep.nodeKey, message: DEEP_QUESTION_WARNING_MESSAGE });
 
-    // Quien llega aquí nunca podrá agendar con el asistente, responda lo que responda.
-    for (const question of questions) {
-        if (numbering[question.nodeKey]?.reachable && !canReachBooking(tree, question.nodeKey)) {
-            warnings.push({
-                id: `no-booking-path:${question.nodeKey}`,
-                questionKey: question.nodeKey,
-                message: `${questionLabel(question, numbering)} no lleva a agendar con ninguna respuesta: quien llegue ahí siempre pasa a una persona de tu equipo y el asistente no podrá agendarle.`,
-            });
-        }
-    }
+    // NO se avisa (decisión del dueño, 2026-12-22) de una pregunta que no lleva a agendar, de una opción que pasa al
+    // equipo sin pedir datos ni de una opción sin datos propios cuando otras los piden: son flujos válidos (termina en
+    // cita o pasa a un asesor) y el aviso solo confundía. Se avisa de contradicciones y de datos que se pierden.
 
     // Pregunta abierta sin dónde guardar la respuesta: se pregunta y se descarta.
     for (const question of questions) {
@@ -169,36 +161,6 @@ export const collectQualifyingWarnings = (
                 message: `${questionLabel(question, numbering)} es de texto libre pero no tiene dónde guardar la respuesta — el asistente la pregunta y la respuesta se pierde.`,
             });
         }
-    }
-
-    // Derivar sin pedir datos: el equipo recibe solo lo que el cliente haya escrito (2026-11-05). Desde el
-    // 2026-11-18 cada opción puede pedirlos antes («Pedir datos antes de pasar al equipo»).
-    for (const question of questions) {
-        const handedOff = question.options
-            .filter((option) => option.outcome === "handoff" && option.collectDataBeforeHandoff !== true)
-            .map((option) => `"${option.label}"`);
-        if (handedOff.length && numbering[question.nodeKey]?.reachable) {
-            warnings.push({
-                id: `handoff-without-data:${question.nodeKey}`,
-                questionKey: question.nodeKey,
-                message: `En ${questionLabel(question, numbering)}, ${handedOff.join(", ")} pasa${handedOff.length > 1 ? "n" : ""} a una persona sin pedir datos: tu equipo solo tendrá lo que el cliente haya escrito en el chat. Si quieres sus datos, marca «Pedir datos antes de pasar al equipo».`,
-            });
-        }
-    }
-
-    // Una opción sin datos propios cuando las demás los tienen suele ser un olvido, y llega sin lo necesario para cotizar.
-    const asksRouteData = (questionKey: string, optionKey: string) => leadFields.some((field) => field.enabled !== false
-        && (field.conditionExitRefs ?? []).some((ref) => ref.questionKey === questionKey && ref.exit === "option" && ref.optionKey === optionKey));
-    for (const question of questions) {
-        const booking = question.options.filter((option) => option.outcome === "qualify");
-        const withData = booking.filter((option) => asksRouteData(question.nodeKey, option.optionKey));
-        if (!withData.length || withData.length === booking.length) continue;
-        const without = booking.filter((option) => !withData.includes(option)).map((option) => `"${option.label}"`);
-        warnings.push({
-            id: `option-without-route-data:${question.nodeKey}`,
-            questionKey: question.nodeKey,
-            message: `En ${questionLabel(question, numbering)}, ${without.join(", ")} no pide${without.length > 1 ? "n" : ""} datos propios y otras opciones sí. Revisa si tu equipo necesita algo más para atender ese caso.`,
-        });
     }
 
     // «Pedir datos antes de pasar al equipo» (2026-11-19): cada salida que pasa al equipo elige sus datos, así

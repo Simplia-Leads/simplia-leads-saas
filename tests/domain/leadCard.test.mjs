@@ -120,7 +120,8 @@ test("una pregunta solo se resalta con volumen suficiente", () => {
     assert.equal(isSignificantDropoff(row(10, 1, 1)), false);
 });
 
-test("el editor avisa si una opción deriva sin pedir datos o se queda sin los datos que las demás piden", () => {
+// Decisión del dueño (2026-12-22): pasar al equipo sin pedir datos, o una opción sin datos propios, son flujos válidos.
+test("el editor ya no avisa si una opción deriva sin pedir datos o se queda sin los datos que las demás piden", () => {
     const option = (optionKey, label, outcome) => ({ optionKey, label, outcome, nextQuestionKey: null, displayOrder: 0, captureVariable: null, captureValue: null });
     const tree = {
         config: { enabled: true, maxQuestionsPerConversation: 3 },
@@ -131,11 +132,7 @@ test("el editor avisa si una opción deriva sin pedir datos o se queda sin los d
     };
     const fields = [{ enabled: true, label: "Placa", conditionExitRefs: [{ questionKey: "p1", exit: "option", optionKey: "veh" }] }];
     const warnings = collectQualifyingWarnings(tree, fields);
-    const handoff = warnings.find((warning) => warning.id === "handoff-without-data:p1");
-    assert.match(handoff.message, /"Otro" pasa a una persona sin pedir datos/);
-    const missing = warnings.find((warning) => warning.id === "option-without-route-data:p1");
-    assert.match(missing.message, /"Hogar" no pide datos propios/);
-    assert.equal(collectQualifyingWarnings(tree).some((warning) => warning.id.startsWith("option-without-route-data")), false, "si ninguna pide datos propios, no hay nada que comparar");
-    const complete = [...fields, { enabled: true, label: "Dirección", conditionExitRefs: [{ questionKey: "p1", exit: "option", optionKey: "hog" }] }];
-    assert.equal(collectQualifyingWarnings(tree, complete).some((warning) => warning.id.startsWith("option-without-route-data")), false);
+    assert.equal(warnings.some((warning) => warning.id.startsWith("handoff-without-data")), false);
+    assert.equal(warnings.some((warning) => warning.id.startsWith("option-without-route-data")), false);
+    assert.equal(warnings.some((warning) => /sin pedir datos|no pide datos propios/.test(warning.message)), false);
 });

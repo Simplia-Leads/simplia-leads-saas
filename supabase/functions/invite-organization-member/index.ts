@@ -4,7 +4,17 @@ import type { Database } from "../_shared/database.types.ts";
 import { deriveAssignableProducts } from "../_shared/assignable-products.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
-import { isRetainedInStaging } from "../_shared/staging-email-guard.ts";
+import { BLOCKED_IN_STAGING_ID_PREFIX, isRetainedInStaging } from "../_shared/staging-email-guard.ts";
+import { maskEmailAddress, normalizeEmailAddress } from "../_shared/email-address.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { sendSimpliaEmail } from "../_shared/ses-email.ts";
+import {
+    emailChangeConfirmLink,
+    emailChangeExpiresAt,
+    isEmailChangeExpired,
+    newEmailChangeToken,
+    renderEmailChangeRequestEmail,
+} from "../_shared/member-email-change.ts";
 
 const WEEK_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 type WeekDay = (typeof WEEK_DAYS)[number];
@@ -294,10 +304,41 @@ serve(async (req) => {
                 openLeadsByUser.set(userId, (openLeadsByUser.get(userId) || 0) + 1);
             }
 
+            // Quién entró alguna vez (2026-12-23). `handle_new_user` da de alta la membresía al invitar, así que un
+            // invitado figura como activo aunque nunca haya abierto el correo: solo `auth.users` lo sabe. Se pregunta
+            // solo por los activos (un equipo es pequeño) y un fallo deja el dato en null, sin tumbar la lista.
+            const accessConfirmedByUser = new Map<string, boolean | null>();
+            await Promise.all(((members as UnknownRecord[] | null) || [])
+                .filter((m) => cleanText(m.status) === "active")
+                .map(async (m) => {
+                    const id = String(m.user_id);
+                    const { data, error } = await supabase.auth.admin.getUserById(id);
+                    accessConfirmedByUser.set(
+                        id,
+                        error || !data?.user ? null : Boolean(data.user.email_confirmed_at || data.user.last_sign_in_at),
+                    );
+                }));
+
+            // Cambios de correo que esperan que la persona confirme desde el correo nuevo (2026-12-23). Solo el correo
+            // enmascarado: la pantalla no necesita el completo.
+            const { data: pendingChanges, error: pendingChangesError } = await supabase
+                .from("organization_member_email_changes")
+                .select("user_id, new_email, expires_at")
+                .eq("organization_id", profile.organizationId)
+                .eq("status", "pending");
+            if (pendingChangesError) throw new Error(pendingChangesError.message);
+            const pendingEmailChangeByUser = new Map((pendingChanges || []).map((change) => [String(change.user_id), {
+                maskedEmail: maskEmailAddress(change.new_email),
+                expiresAt: change.expires_at,
+                expired: isEmailChangeExpired(change.expires_at),
+            }]));
+
             const enrichedMembers = (members as UnknownRecord[] | null || []).map((m) => ({
                 ...m,
                 user_id: String(m.user_id),
                 status: cleanText(m.status),
+                accessConfirmed: accessConfirmedByUser.get(String(m.user_id)) ?? null,
+                pendingEmailChange: pendingEmailChangeByUser.get(String(m.user_id)) ?? null,
                 email: profilesById.get(m.user_id)?.email ?? null,
                 displayName: profilesById.get(m.user_id)?.display_name ?? null,
                 groupId: cleanText(m.group_id) || null,
@@ -520,38 +561,6 @@ serve(async (req) => {
         // actualizar solo una deja al usuario con permisos distintos según por
         // dónde entre, que es un bug ya existente para el fundador y que no
         // conviene multiplicar.
-        // Poner o corregir el nombre de alguien del equipo.
-        //
-        // Hace falta pasar por aquí porque `user_profiles` tiene RLS de «solo yo»: nadie puede
-        // escribir el nombre de otra persona desde el navegador. Es lo que hace que las pastillas de
-        // asesor digan «Lukas» en vez de su correo.
-        if (action === "set_member_display_name") {
-            const targetUserId = cleanText(body.userId);
-            const displayName = cleanText(body.displayName).slice(0, 120);
-            if (!targetUserId) {
-                return jsonResponse({ ok: false, error: "Falta el usuario." }, { status: 400 });
-            }
-            // Sin esta comprobación, un administrador podría renombrar a cualquier usuario de la
-            // plataforma: `supabase` aquí es `service_role` y se salta la RLS de `user_profiles`.
-            const { data: member, error: memberError } = await supabase
-                .from("organization_members")
-                .select("user_id")
-                .eq("organization_id", profile.organizationId)
-                .eq("user_id", targetUserId)
-                .maybeSingle();
-            if (memberError) throw new Error(memberError.message);
-            if (!member) {
-                return jsonResponse({ ok: false, error: "Esa persona no es parte de tu equipo." }, { status: 404 });
-            }
-
-            const { error: nameError } = await supabase
-                .from("user_profiles")
-                .update({ display_name: displayName || null })
-                .eq("id", targetUserId);
-            if (nameError) throw new Error(nameError.message);
-            return jsonResponse({ ok: true });
-        }
-
         if (action === "update_member_role") {
             const userId = cleanText(body.userId);
             const role = cleanText(body.role);
@@ -778,6 +787,361 @@ serve(async (req) => {
             response: jsonResponse({ ok: false, error }, { status }),
             errorMessage: error,
         });
+
+        // Reenviar la invitación a alguien que todavía no entra (2026-12-23).
+        //
+        // `handle_new_user` da de alta la membresía en el mismo instante en que se invita, así que un invitado que
+        // nunca abrió el correo ya figura como miembro activo y no había cómo volver a mandárselo: en pruebas, la
+        // guarda de correos lo retenía si su dirección no estaba permitida, y después de permitirla quedaba fuera.
+        // Supabase reenvía la invitación a un usuario sin confirmar y la rechaza si ya confirmó; se comprueba antes
+        // para dar un motivo claro. No pasa por `handle_new_user` otra vez (no hay INSERT): grupo y rol se conservan.
+        if (action === "resend_invitation") {
+            const targetUserId = cleanText(body.userId);
+            return await auditedAction(auditContext("resend_member_invitation"), async () => {
+                if (!targetUserId) return rejectWith("Falta el usuario.");
+                const { data: member, error: memberError } = await supabase
+                    .from("organization_members")
+                    .select("role, status")
+                    .eq("organization_id", profile.organizationId)
+                    .eq("user_id", targetUserId)
+                    .maybeSingle();
+                if (memberError) throw new Error(memberError.message);
+                if (!member) return rejectWith("Esa persona no es parte de tu equipo.", 404);
+                if (cleanText((member as UnknownRecord).status) !== "active") {
+                    return rejectWith("Esa persona no tiene acceso. Devuélvele el acceso antes de reenviar la invitación.", 409);
+                }
+
+                const { data: authUser, error: authError } = await supabase.auth.admin.getUserById(targetUserId);
+                if (authError || !authUser?.user) throw new Error(authError?.message || "No se encontró la cuenta.");
+                if (authUser.user.email_confirmed_at || authUser.user.last_sign_in_at) {
+                    return rejectWith(
+                        "Esta persona ya entró a la app: no necesita otra invitación. Si olvidó su contraseña, "
+                        + "puede usar «¿Olvidaste tu contraseña?» al iniciar sesión.",
+                        409,
+                    );
+                }
+                const email = cleanText(authUser.user.email).toLowerCase();
+                if (!email) return rejectWith("Esa cuenta no tiene correo.", 409);
+
+                const [{ data: orgData }, { data: targetProfile }] = await Promise.all([
+                    supabase.from("organizations").select("name").eq("id", profile.organizationId).maybeSingle(),
+                    supabase.from("user_profiles").select("display_name").eq("id", targetUserId).maybeSingle(),
+                ]);
+                const displayName = cleanText((targetProfile as UnknownRecord | null)?.display_name);
+                const { error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
+                    data: {
+                        invited_organization_id: profile.organizationId,
+                        invited_role: cleanText((member as UnknownRecord).role),
+                        invited_by: profile.userId,
+                        business_name: (orgData as UnknownRecord | null)?.name ?? "tu negocio",
+                        ...(displayName ? { full_name: displayName } : {}),
+                    },
+                    redirectTo: cleanText(body.redirectTo) || undefined,
+                });
+                if (inviteError) throw new Error(inviteError.message);
+
+                return {
+                    response: jsonResponse({ ok: true, emailRetainedInStaging: isRetainedInStaging(email) }),
+                    resourceType: "organization_member",
+                    resourceId: targetUserId,
+                };
+            });
+        }
+
+        // ── Nombre, correo y contraseña de una persona del equipo (2026-12-23) ─────────────────────────────────────
+        // Decisión del dueño (2026-12-22): el administrador edita el nombre y el correo de la MISMA persona (que otra
+        // persona ocupe el grupo es «Actualizar contacto») y le manda el correo para cambiar la contraseña. El correo
+        // no cambia hasta que la persona confirma desde el correo nuevo (`member-email-change-confirm`), salvo que nunca
+        // haya entrado: entonces se corrige y se le reinvita al nuevo. Lo histórico conserva el nombre y el correo de su
+        // momento (`user_identity_history`). Doc: docs/operacion/PERFILES_DE_ASESOR_EN_LA_APP.md §1 ter.
+        type TeamTarget =
+            | { ok: true; role: string; email: string; displayName: string; accessConfirmed: boolean }
+            | { ok: false; outcome: ReturnType<typeof rejectWith> };
+        const loadTeamTarget = async (targetUserId: string): Promise<TeamTarget> => {
+            if (!targetUserId) return { ok: false, outcome: rejectWith("Falta el usuario.") };
+            const { data: member, error: memberError } = await supabase
+                .from("organization_members")
+                .select("role, status")
+                .eq("organization_id", profile.organizationId)
+                .eq("user_id", targetUserId)
+                .maybeSingle();
+            if (memberError) throw new Error(memberError.message);
+            if (!member) return { ok: false, outcome: rejectWith("Esa persona no es parte de tu equipo.", 404) };
+            if (cleanText(member.status) !== "active") {
+                return { ok: false, outcome: rejectWith("Esa persona no tiene acceso. Devuélvele el acceso antes de editarla.", 409) };
+            }
+            const { data: targetProfile } = await supabase
+                .from("user_profiles")
+                .select("role, display_name")
+                .eq("id", targetUserId)
+                .maybeSingle();
+            // Nunca se edita una cuenta de Simplia desde un negocio.
+            if (cleanText(targetProfile?.role) === "platform_admin") {
+                return { ok: false, outcome: rejectWith("Las cuentas de Simplia no se editan desde aquí.", 403) };
+            }
+            const { data: authUser, error: authError } = await supabase.auth.admin.getUserById(targetUserId);
+            if (authError || !authUser?.user) throw new Error(authError?.message || "No se encontró la cuenta.");
+            return {
+                ok: true,
+                role: cleanText(member.role),
+                email: cleanText(authUser.user.email).toLowerCase(),
+                displayName: cleanText(targetProfile?.display_name),
+                accessConfirmed: Boolean(authUser.user.email_confirmed_at || authUser.user.last_sign_in_at),
+            };
+        };
+        const organizationName = async (): Promise<string> => {
+            const { data } = await supabase.from("organizations").select("name").eq("id", profile.organizationId).maybeSingle();
+            return cleanText((data as UnknownRecord | null)?.name) || "tu negocio";
+        };
+        /** Manda el enlace al correo nuevo. Devuelve si en pruebas quedó retenido (no saldrá). */
+        const sendEmailChangeLink = async (newEmail: string, token: string): Promise<boolean> => {
+            const message = renderEmailChangeRequestEmail({
+                businessName: await organizationName(),
+                link: emailChangeConfirmLink(resolveAppBaseUrl(), token),
+            });
+            const sent = await sendSimpliaEmail({
+                role: "account",
+                to: [newEmail],
+                subject: message.subject,
+                html: message.html,
+                text: message.text,
+            });
+            return sent.id.startsWith(BLOCKED_IN_STAGING_ID_PREFIX);
+        };
+        const cancelPendingEmailChanges = async (targetUserId: string) => {
+            const { data, error } = await supabase
+                .from("organization_member_email_changes")
+                .update({ status: "cancelled", resolved_at: new Date().toISOString() })
+                .eq("organization_id", profile.organizationId)
+                .eq("user_id", targetUserId)
+                .eq("status", "pending")
+                .select("id");
+            if (error) throw new Error(error.message);
+            return (data || []).length;
+        };
+
+        // Poner o corregir el nombre de alguien del equipo.
+        //
+        // Pasa por aquí porque `user_profiles` tiene RLS de «solo yo»: nadie escribe el nombre de otra persona desde el
+        // navegador. Va por `set_member_display_name_as` para que la historia diga quién lo cambió.
+        if (action === "set_member_display_name") {
+            const targetUserId = cleanText(body.userId);
+            const displayName = cleanText(body.displayName).slice(0, 120);
+            return await auditedAction(auditContext("update_member_display_name"), async () => {
+                if (!targetUserId) return rejectWith("Falta el usuario.");
+                // Sin esta comprobación, un administrador podría renombrar a cualquier usuario de la plataforma:
+                // `supabase` aquí es `service_role` y se salta la RLS de `user_profiles`.
+                const { data: member, error: memberError } = await supabase
+                    .from("organization_members")
+                    .select("user_id")
+                    .eq("organization_id", profile.organizationId)
+                    .eq("user_id", targetUserId)
+                    .maybeSingle();
+                if (memberError) throw new Error(memberError.message);
+                if (!member) return rejectWith("Esa persona no es parte de tu equipo.", 404);
+                const { data: targetProfile } = await supabase
+                    .from("user_profiles")
+                    .select("role, display_name")
+                    .eq("id", targetUserId)
+                    .maybeSingle();
+                if (cleanText(targetProfile?.role) === "platform_admin") {
+                    return rejectWith("Las cuentas de Simplia no se editan desde aquí.", 403);
+                }
+                const previous = cleanText(targetProfile?.display_name) || null;
+                const { error: nameError } = await supabase.rpc("set_member_display_name_as", {
+                    p_user_id: targetUserId,
+                    p_display_name: displayName,
+                    p_changed_by: profile.userId,
+                });
+                if (nameError) return rejectWith(nameError.message);
+                return {
+                    response: jsonResponse({ ok: true }),
+                    resourceType: "organization_member",
+                    resourceId: targetUserId,
+                    previousValue: { display_name: previous },
+                    newValue: { display_name: displayName || null },
+                };
+            });
+        }
+
+        // Pedir el cambio de correo: manda el enlace al correo nuevo (o, si nunca entró, lo corrige y lo reinvita).
+        if (action === "request_member_email_change") {
+            const targetUserId = cleanText(body.userId);
+            return await auditedAction(auditContext("request_member_email_change"), async () => {
+                const normalized = normalizeEmailAddress(body.email);
+                if (!normalized.ok) return rejectWith("Escribe un correo válido.");
+                const newEmail = normalized.email;
+                if (targetUserId && targetUserId === profile.userId) {
+                    return rejectWith("Tu propio correo lo cambias en Ajustes → Cuenta.");
+                }
+                const target = await loadTeamTarget(targetUserId);
+                if (!target.ok) return target.outcome;
+                // El correo del propietario es el de la cuenta fundadora: solo él lo cambia, desde su perfil.
+                if (target.role === "company_owner") {
+                    return rejectWith("El correo del propietario solo lo cambia él mismo, desde Ajustes → Cuenta.", 403);
+                }
+                if (newEmail === target.email) return rejectWith("Ese ya es su correo.");
+                const { data: taken, error: takenError } = await supabase
+                    .from("user_profiles")
+                    .select("id")
+                    .eq("email", newEmail)
+                    .neq("id", targetUserId)
+                    .limit(1);
+                if (takenError) throw new Error(takenError.message);
+                if ((taken || []).length) return rejectWith("Ese correo ya lo usa otra cuenta de SimpliaLeads.", 409);
+
+                // Vale la última solicitud: lo que hubiera pendiente se cancela.
+                await cancelPendingEmailChanges(targetUserId);
+
+                if (!target.accessConfirmed) {
+                    // Nunca entró: no hay cuenta que proteger. Se corrige el correo y se le invita al nuevo (Supabase
+                    // reenvía la invitación a un usuario sin confirmar).
+                    const { error: updateError } = await supabase.auth.admin.updateUserById(targetUserId, { email: newEmail });
+                    if (updateError) {
+                        return rejectWith(
+                            /already|registered|exists/i.test(updateError.message)
+                                ? "Ese correo ya lo usa otra cuenta de SimpliaLeads."
+                                : updateError.message,
+                            409,
+                        );
+                    }
+                    const { error: inviteError } = await supabase.auth.admin.inviteUserByEmail(newEmail, {
+                        data: {
+                            invited_organization_id: profile.organizationId,
+                            invited_role: target.role,
+                            invited_by: profile.userId,
+                            business_name: await organizationName(),
+                            ...(target.displayName ? { full_name: target.displayName } : {}),
+                        },
+                        redirectTo: cleanText(body.redirectTo) || undefined,
+                    });
+                    if (inviteError) throw new Error(inviteError.message);
+                    return {
+                        response: jsonResponse({
+                            ok: true,
+                            mode: "reinvited",
+                            maskedEmail: maskEmailAddress(newEmail),
+                            emailRetainedInStaging: isRetainedInStaging(newEmail),
+                        }),
+                        resourceType: "organization_member",
+                        resourceId: targetUserId,
+                        previousValue: { email: maskEmailAddress(target.email) },
+                        newValue: { email: maskEmailAddress(newEmail), mode: "reinvited" },
+                    };
+                }
+
+                const { token, tokenHash } = await newEmailChangeToken();
+                const expiresAt = emailChangeExpiresAt();
+                const { error: insertError } = await supabase.from("organization_member_email_changes").insert({
+                    organization_id: profile.organizationId,
+                    user_id: targetUserId,
+                    old_email: target.email,
+                    new_email: newEmail,
+                    token_hash: tokenHash,
+                    requested_by: profile.userId,
+                    expires_at: expiresAt,
+                });
+                if (insertError) throw new Error(insertError.message);
+                const linkRetainedInStaging = await sendEmailChangeLink(newEmail, token);
+                return {
+                    response: jsonResponse({
+                        ok: true,
+                        mode: "link_sent",
+                        maskedEmail: maskEmailAddress(newEmail),
+                        expiresAt,
+                        linkRetainedInStaging,
+                    }),
+                    resourceType: "organization_member",
+                    resourceId: targetUserId,
+                    previousValue: { email: maskEmailAddress(target.email) },
+                    newValue: { email: maskEmailAddress(newEmail), mode: "link_sent" },
+                };
+            });
+        }
+
+        // Reenviar el enlace: token nuevo (el anterior deja de servir) y otras 48 horas.
+        if (action === "resend_member_email_change") {
+            const targetUserId = cleanText(body.userId);
+            return await auditedAction(auditContext("resend_member_email_change"), async () => {
+                const target = await loadTeamTarget(targetUserId);
+                if (!target.ok) return target.outcome;
+                const { data: pending, error: pendingError } = await supabase
+                    .from("organization_member_email_changes")
+                    .select("id, new_email")
+                    .eq("organization_id", profile.organizationId)
+                    .eq("user_id", targetUserId)
+                    .eq("status", "pending")
+                    .maybeSingle();
+                if (pendingError) throw new Error(pendingError.message);
+                if (!pending) return rejectWith("No hay un cambio de correo pendiente para esta persona.", 404);
+                const { token, tokenHash } = await newEmailChangeToken();
+                const expiresAt = emailChangeExpiresAt();
+                const { error: updateError } = await supabase
+                    .from("organization_member_email_changes")
+                    .update({ token_hash: tokenHash, expires_at: expiresAt })
+                    .eq("id", pending.id)
+                    .eq("status", "pending");
+                if (updateError) throw new Error(updateError.message);
+                const linkRetainedInStaging = await sendEmailChangeLink(pending.new_email, token);
+                return {
+                    response: jsonResponse({
+                        ok: true,
+                        maskedEmail: maskEmailAddress(pending.new_email),
+                        expiresAt,
+                        linkRetainedInStaging,
+                    }),
+                    resourceType: "organization_member",
+                    resourceId: targetUserId,
+                };
+            });
+        }
+
+        if (action === "cancel_member_email_change") {
+            const targetUserId = cleanText(body.userId);
+            return await auditedAction(auditContext("cancel_member_email_change"), async () => {
+                if (!targetUserId) return rejectWith("Falta el usuario.");
+                const cancelled = await cancelPendingEmailChanges(targetUserId);
+                if (!cancelled) return rejectWith("No hay un cambio de correo pendiente para esta persona.", 404);
+                return {
+                    response: jsonResponse({ ok: true }),
+                    resourceType: "organization_member",
+                    resourceId: targetUserId,
+                };
+            });
+        }
+
+        // «Enviar correo para cambiar contraseña»: el mismo correo de «¿Olvidaste tu contraseña?», al correo registrado.
+        // Sale por `auth-email-hook` (plantilla de recuperación) y su guarda de pruebas.
+        if (action === "send_member_password_reset") {
+            const targetUserId = cleanText(body.userId);
+            return await auditedAction(auditContext("send_member_password_reset"), async () => {
+                const target = await loadTeamTarget(targetUserId);
+                if (!target.ok) return target.outcome;
+                if (!target.accessConfirmed) {
+                    return rejectWith("Esta persona aún no entra a la app: usa «Reenviar invitación».", 409);
+                }
+                if (!target.email) return rejectWith("Esa cuenta no tiene correo.", 409);
+                const redirectTo = cleanText(body.redirectTo) || `${resolveAppBaseUrl()}/reset-password`;
+                const { error: resetError } = await supabase.auth.resetPasswordForEmail(target.email, { redirectTo });
+                if (resetError) {
+                    return rejectWith(
+                        /security purposes|seconds|rate limit/i.test(resetError.message)
+                            ? "Ya se le envió hace un momento. Espera un minuto antes de volver a enviarlo."
+                            : resetError.message,
+                        429,
+                    );
+                }
+                return {
+                    response: jsonResponse({
+                        ok: true,
+                        maskedEmail: maskEmailAddress(target.email),
+                        resetRetainedInStaging: isRetainedInStaging(target.email),
+                    }),
+                    resourceType: "organization_member",
+                    resourceId: targetUserId,
+                };
+            });
+        }
 
         if (action === "create_group") {
             const name = cleanText(body.name);

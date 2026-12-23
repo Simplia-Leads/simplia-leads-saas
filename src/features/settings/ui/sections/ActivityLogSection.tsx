@@ -8,10 +8,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAuth } from '@/context/useAuth';
 import {
     listMyOrganizationActions,
+    listOrganizationMemberIdentityHistory,
     listOrganizationMemberNames,
     type OrganizationMemberName,
 } from '@/infrastructure/supabase/OrganizationActionLogClient';
 import { actionLabel } from '@/domain/audit/organizationActionLabels';
+import { indexMemberIdentityHistory, memberNameAt, type MemberIdentityIndex } from '@/domain/team/memberIdentity';
 
 const PAGE_SIZE = 50;
 
@@ -21,40 +23,54 @@ const PAGE_SIZE = 50;
  * Sin nombre guardado se muestra lo que va antes de la @ y nunca el correo entero: el dueño puede
  * poner el nombre en Ajustes → Equipo, y mientras no lo haga esto sigue siendo legible.
  */
-const memberLabel = (userId: string, names: Map<string, OrganizationMemberName>): string => {
-    const member = names.get(userId);
-    if (!member) return 'Alguien que ya no está en el equipo';
-    if (member.displayName) return member.displayName;
-    return member.email ? member.email.split('@')[0] : 'Miembro del equipo';
+/** Los nombres de hoy y su historia: con ellos cada fila dice quién era la persona en ese momento. */
+interface MemberNames {
+    current: Map<string, OrganizationMemberName>;
+    history: MemberIdentityIndex;
+}
+
+const currentLabel = (member: OrganizationMemberName | undefined): string | null =>
+    member?.displayName || member?.email?.split('@')[0] || null;
+
+/**
+ * El nombre que tenía la persona en `at` (decisión del dueño, 2026-12-22: lo histórico conserva el nombre de su
+ * momento). Sin historia, el de hoy; sin ninguno, lo que va antes de la @, nunca el correo entero.
+ */
+const memberLabel = (userId: string, names: MemberNames, at: string): string => {
+    const member = names.current.get(userId);
+    const label = memberNameAt(names.history, userId, at, currentLabel(member));
+    if (label) return label;
+    return member ? 'Miembro del equipo' : 'Alguien que ya no está en el equipo';
 };
 
 const actorName = (
     actorUserId: string | null,
     actorRole: string | null,
-    names: Map<string, OrganizationMemberName>,
+    names: MemberNames,
+    at: string,
     onBehalfOfUserId: string | null = null,
 ): string => {
     // Simplia con «Entrar como administrador» registra a nombre de un miembro (fase 2, 2026-12-01): se dicen los
     // dos, para que nadie crea que lo hizo el miembro en persona.
-    if (onBehalfOfUserId) return `Simplia, en nombre de ${memberLabel(onBehalfOfUserId, names)}`;
+    if (onBehalfOfUserId) return `Simplia, en nombre de ${memberLabel(onBehalfOfUserId, names, at)}`;
     if (actorRole === 'platform_admin') return 'Simplia';
     // `logOrgActionEvent` escribe la fila sin actor cuando el llamador no lo pasa, y los procesos
     // automáticos (crones, webhooks) tampoco tienen uno.
     if (!actorUserId) return 'Sistema';
-    return memberLabel(actorUserId, names);
+    return memberLabel(actorUserId, names, at);
 };
 
 /** «sobre un lead de Paolo»: la mitad del registro que explica que se atendió un lead ajeno. */
 const leadOwnerNote = (
     newValue: unknown,
     actorUserId: string | null,
-    names: Map<string, OrganizationMemberName>,
+    names: MemberNames,
+    at: string,
 ): string | null => {
     const payload = newValue && typeof newValue === 'object' ? newValue as Record<string, unknown> : null;
     const ownerId = typeof payload?.lead_asignado_a === 'string' ? payload.lead_asignado_a : null;
     if (!ownerId || ownerId === actorUserId) return null;
-    const owner = names.get(ownerId);
-    const label = owner?.displayName || owner?.email?.split('@')[0] || 'otro asesor';
+    const label = memberNameAt(names.history, ownerId, at, currentLabel(names.current.get(ownerId))) || 'otro asesor';
     return `sobre un lead de ${label}`;
 };
 
@@ -92,9 +108,19 @@ export const ActivityLogSection = () => {
 
     const events = query.data?.events ?? [];
     const total = query.data?.total ?? 0;
-    const namesById = useMemo(
-        () => new Map((membersQuery.data ?? []).map((member) => [member.userId, member])),
-        [membersQuery.data],
+    // La historia de nombres se pide una vez por negocio: si falla, cada fila usa el nombre de hoy.
+    const identityQuery = useQuery({
+        queryKey: ['settings', 'activity-log', 'identity-history', organizationId],
+        queryFn: () => listOrganizationMemberIdentityHistory(organizationId as string),
+        enabled: Boolean(organizationId),
+        staleTime: 5 * 60 * 1000,
+    });
+    const names = useMemo<MemberNames>(
+        () => ({
+            current: new Map((membersQuery.data ?? []).map((member) => [member.userId, member])),
+            history: indexMemberIdentityHistory(identityQuery.data ?? []),
+        }),
+        [membersQuery.data, identityQuery.data],
     );
 
     return (
@@ -145,13 +171,13 @@ export const ActivityLogSection = () => {
                                                 {new Date(event.created_at).toLocaleString('es-EC')}
                                             </TableCell>
                                             <TableCell className="text-sm">
-                                                {actorName(event.actor_user_id, event.actor_role, namesById, event.on_behalf_of_user_id)}
+                                                {actorName(event.actor_user_id, event.actor_role, names, event.created_at, event.on_behalf_of_user_id)}
                                             </TableCell>
                                             <TableCell className="text-sm">
                                                 {actionLabel(event.action)}
                                                 {(() => {
                                                     // Se compara con quien cuenta: el miembro, si Simplia actuó a su nombre.
-                                                    const nota = leadOwnerNote(event.new_value, event.on_behalf_of_user_id ?? event.actor_user_id, namesById);
+                                                    const nota = leadOwnerNote(event.new_value, event.on_behalf_of_user_id ?? event.actor_user_id, names, event.created_at);
                                                     return nota
                                                         ? <span className="block text-xs text-amber-700">{nota}</span>
                                                         : null;

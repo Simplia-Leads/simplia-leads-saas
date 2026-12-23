@@ -9380,6 +9380,56 @@ export type Database = {
           },
         ]
       }
+      organization_member_email_changes: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          new_email: string
+          old_email: string
+          organization_id: string
+          requested_by: string | null
+          resolved_at: string | null
+          status: string
+          token_hash: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          new_email: string
+          old_email: string
+          organization_id: string
+          requested_by?: string | null
+          resolved_at?: string | null
+          status?: string
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          new_email?: string
+          old_email?: string
+          organization_id?: string
+          requested_by?: string | null
+          resolved_at?: string | null
+          status?: string
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_member_email_changes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_member_groups: {
         Row: {
           created_at: string
@@ -12640,6 +12690,42 @@ export type Database = {
           },
         ]
       }
+      user_identity_history: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          display_name: string | null
+          email: string | null
+          id: number
+          source: string
+          user_id: string
+          valid_from: string
+          valid_to: string | null
+        }
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          id?: never
+          source?: string
+          user_id: string
+          valid_from?: string
+          valid_to?: string | null
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          display_name?: string | null
+          email?: string | null
+          id?: never
+          source?: string
+          user_id?: string
+          valid_from?: string
+          valid_to?: string | null
+        }
+        Relationships: []
+      }
       user_profiles: {
         Row: {
           business_name: string | null
@@ -13996,6 +14082,16 @@ export type Database = {
         Args: { p_chatwoot_account_id: number }
         Returns: string
       }
+      organization_member_identity_history: {
+        Args: { p_organization_id: string }
+        Returns: {
+          display_name: string
+          email: string
+          user_id: string
+          valid_from: string
+          valid_to: string
+        }[]
+      }
       organization_member_names: {
         Args: { p_organization_id: string }
         Returns: {
@@ -14363,6 +14459,15 @@ export type Database = {
         Args: { p_at?: string; p_project_id: string }
         Returns: boolean
       }
+      set_member_display_name_as: {
+        Args: {
+          p_changed_by: string
+          p_display_name: string
+          p_user_id: string
+        }
+        Returns: string
+      }
+      set_my_display_name: { Args: { p_display_name: string }; Returns: string }
       set_my_lead_availability: {
         Args: { p_available: boolean; p_organization_id: string }
         Returns: Json

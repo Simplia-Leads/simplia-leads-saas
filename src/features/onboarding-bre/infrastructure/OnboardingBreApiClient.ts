@@ -184,18 +184,6 @@ export class OnboardingBreApiClient {
         return { ...project, dynamicQuestions: buildDynamicQuestions(project.contextFields) };
     }
 
-    /**
-     * SL-LEGAL-002 («Términos y Condiciones de SQL calificado»), solo para leerlo. No hay aceptación por negocio:
-     * `effectiveAt` es la frontera de cobro v2 → v3, una sola fecha global e igual para todos
-     * (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
-     */
-    async getSqlTerms() {
-        return this.invoke<{
-            document: { id: string; code: string; version: string; title: string; contentMd: string; effectiveAt: string | null } | null;
-            effectiveAt: string | null;
-        }>({ action: "get_sql_terms" });
-    }
-
     /** Preguntas filtro + datos del lead en un solo guardado validado en conjunto. */
     async saveQualifyingFlow(projectId: string, qualifying: QualifyingTree, fields: BreLeadCaptureFieldV1[]) {
         const { project } = await this.invoke<{ project: OnboardingBreProjectV1 }>({

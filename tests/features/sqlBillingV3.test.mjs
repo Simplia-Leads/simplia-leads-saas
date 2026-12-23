@@ -405,7 +405,17 @@ await test("la app enseña el documento sin pedir aceptación, y guardar pregunt
     const step = fs.readFileSync(path.join(root, "src", "features", "onboarding-bre", "ui", "steps", "QualifyingStep.tsx"), "utf8");
     assert.doesNotMatch(step, /acceptSqlTerms|setTermsOpen\("accept"\)/,
         "guardar las preguntas no se detiene en ningún cuadro legal");
-    assert.match(step, /SqlTermsDialog/, "pero el documento se puede leer desde «Qué preguntar antes»");
+    // Al final de «Qué preguntar antes», en el onboarding y en Configuración del asistente: dónde está y que ya está
+    // aceptado (decisión del dueño, 2026-12-22). El aviso lo dice; nunca pide una casilla.
+    const appForm = fs.readFileSync(path.join(root, "src", "features", "sales-assistant", "ui", "BotCatalogForms.tsx"), "utf8");
+    for (const [name, source] of [["onboarding", step], ["app", appForm]]) {
+        assert.match(source, /<SqlTermsNotice/, `${name}: el documento se ve al final de «Qué preguntar antes»`);
+        assert.match(source, /useSqlTerms\(\)/, `${name}: el mismo dato en los dos lados`);
+    }
+    const notice = fs.readFileSync(path.join(root, "src", "shared", "ui", "legal", "SqlTermsNotice.tsx"), "utf8");
+    assert.match(notice, /Aceptados\./);
+    assert.match(notice, /<SqlTermsDialog/);
+    assert.doesNotMatch(notice, /Checkbox|checked=/, "no hay casilla: estar en la app ya es haber aceptado");
 
     // La frontera se lee igual en la Edge Function y en SQL: billing_settings.sql_rule.v3.effective_at.
     const shared = fs.readFileSync(path.join(root, "supabase", "functions", "_shared", "sql-terms.ts"), "utf8");

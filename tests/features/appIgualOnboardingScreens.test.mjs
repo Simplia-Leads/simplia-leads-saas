@@ -27,6 +27,16 @@ test('Configuración del asistente: el orden y los nombres son los del onboardin
     assert.doesNotMatch(config, /Comportamiento/);
 });
 
+// Decisión del dueño (2026-12-22): «Filtros» lo ve solo Simplia en «Entrar como administrador». Se oculta la pestaña
+// y su contenido; los datos y el bloque del prompt no se tocan.
+test('«Filtros» solo aparece en «Entrar como administrador»', () => {
+    assert.match(config, /const SIMPLIA_ONLY_MODULES: readonly string\[\] = \['filters'\]/);
+    assert.match(config, /const \{ isAdminViewingAs \} = useAuth\(\)/);
+    assert.match(config, /\{modules\.map\(\(module\) =>/);
+    assert.match(config, /\{isAdminViewingAs \? \(\s*<TabsContent value="filters">/);
+    assert.doesNotMatch(config, /MODULES\.map/, 'la barra de pestañas usa la lista ya filtrada');
+});
+
 test('el objetivo se cambia en Configuración del asistente; «Cuenta» conserva la clave y el costo, y ?tab=cuenta sigue abriendo', () => {
     assert.match(config, /<ObjectiveSwitchCard projectId=/);
     assert.match(page, /SALES_ASSISTANT_TABS = \['disponibilidad', 'cuenta', 'asistente'\]/);

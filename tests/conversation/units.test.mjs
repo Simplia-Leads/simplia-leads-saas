@@ -273,11 +273,11 @@ test('solicitudes viejas sin motivo: el texto de la cola dice si pidió una pers
     assert.equal(handoffAskedForPerson('human_request', 'Una respuesta del filtro requiere seguimiento del equipo.'), true);
 });
 
-test('el editor avisa de la pregunta que no lleva a agendar, sin bloquear', () => {
+// Decisión del dueño (2026-12-22): una pregunta que siempre pasa al equipo es un flujo válido, no un error.
+test('el editor ya no avisa de la pregunta que no lleva a agendar', () => {
     const warnings = collectQualifyingWarnings(prodeseg);
-    const dead = warnings.filter((item) => item.id.startsWith('no-booking-path:'));
-    assert.deepEqual(dead.map((item) => item.questionKey), ['seguro_asesoria']);
-    assert.match(dead[0].message, /no lleva a agendar/);
+    assert.equal(warnings.some((item) => item.id.startsWith('no-booking-path:')), false);
+    assert.equal(warnings.some((item) => /no lleva a agendar/.test(item.message)), false);
 });
 
 // PRODESEG, conversación 19 (2026-11-18): el cliente dio todo en un mensaje y se le pidió el celular tres veces.

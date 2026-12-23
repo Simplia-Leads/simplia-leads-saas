@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.11 |
-| Fecha | 2026-12-21 |
+| Versión | 1.12 |
+| Fecha | 2026-12-23 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.12 | 2026-12-23 | Nombre, correo y contraseña de cada persona: «Editar nombre y correo» y «Enviar correo para cambiar contraseña» en Equipo, el nombre propio en Ajustes → Cuenta, el correo nuevo solo cambia al confirmarlo, y lo fechado conserva el nombre de su momento (§1 ter, §4) |
 | 1.11 | 2026-12-21 | Reparto por producto (bloque 5): un lead abierto que vuelve con otro producto pasa al asesor del producto nuevo y el anterior lo ve en su Historial como **«Cambió de producto»**, solo lectura; la Ficha dice «Producto relacionado» (§1) |
 | 1.10 | 2026-12-16 | Fase 9 de bandejas: las respuestas a una **campaña de asesor** caen en sus «Leads por atender»; en el Historial, el dueño o un administrador pueden **inscribir** un lead en el seguimiento automático (con la explicación de por qué sí o por qué no) y un lead inscrito que responde vuelve al Listado (§1) |
 | 1.9 | 2026-12-16 | Fase 7 de bandejas: el asesor puede importar leads y registrar una venta manual, y un administrador lo aprueba (§5 deja de vedarle la venta manual); el responsable de la venta manual y del lead importado es obligatorio y del equipo (§1 bis) |
@@ -90,6 +91,11 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   `invite-organization-member` (400 sin grupo, 409 si está ocupado), no solo la pantalla. El grupo viaja en
   `organization_invitations.group_id` y se fija en la membresía justo después de `inviteUserByEmail`, que ya la
   creó vía `handle_new_user`: así no se toca `handle_new_user`, que es el alta de todo registro.
+- **«Reenviar invitación»** (2026-12-22): la fila de quien nunca entró dice «Invitación enviada: aún no entra a la app» y
+  ofrece el botón. La acción `resend_invitation` de `invite-organization-member` vuelve a llamar `inviteUserByEmail`
+  (Supabase reenvía a un usuario sin confirmar y rechaza a uno confirmado) y responde 409 si la persona ya entró. El
+  dato sale de `list` (`accessConfirmed`: `email_confirmed_at` o `last_sign_in_at` de Auth). En pruebas el correo solo
+  sale si la dirección está en `EMAIL_ALLOWED_RECIPIENTS`, y la pantalla avisa si quedó retenido.
 - **«Actualizar contacto»** (fila de la persona): se escriben el nombre y el correo de quien toma su lugar y se le
   envía la invitación con el mismo rol. En una transacción (`public.replace_group_member`):
   - la persona anterior pierde el acceso y **conserva su grupo** (historial);
@@ -112,6 +118,72 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   Conversaciones (`WorkflowField`, que guarda el nombre). **La venta manual** (formulario y columna del Excel) y
   **«Importar leads»** (el «Asesor») lo usan desde la fase 7 (2026-12-16) y ahí es **obligatorio**: la venta queda en el
   Historial de esa persona y el lead entra a su «Leads por atender».
+
+## 1 ter. Nombre, correo y contraseña de cada persona (2026-12-23)
+
+Decisiones del dueño (2026-12-22): el administrador cambia el **nombre y el correo de la misma persona** y le manda el
+correo para cambiar la contraseña; la persona cambia **su propio nombre** desde su perfil; **lo fechado conserva el nombre
+de su momento** y lo de hoy usa el nombre nuevo; y un correo cambiado por un administrador **no cambia hasta que la
+persona lo confirma desde el correo nuevo**.
+
+**Editar ≠ «Actualizar contacto».** Editar corrige a la misma persona (se casó, escribió mal su correo, cambió de
+dirección). «Actualizar contacto» (§1 bis) es otra persona que ocupa el grupo. La ventana de editar lo dice.
+
+- **Ajustes → Equipo → «Editar nombre y correo»** (`EditMemberIdentityDialog`), en la fila de cada persona activa:
+  - **Nombre:** cambia al guardar (`set_member_display_name` → `public.set_member_display_name_as`, que deja quién lo
+    cambió en la historia). Queda en Actividad como «Cambió el nombre de una persona del equipo».
+  - **Correo, si la persona ya entró alguna vez:** se crea una solicitud en `public.organization_member_email_changes`
+    y le llega al **correo nuevo** «Confirma tu nuevo correo de acceso» (plantilla `TEAM-EMAIL-CHANGE-CONFIRM`) con un
+    enlace a `/confirmar-correo?token=…` que vence en **48 horas**. Hasta que lo confirma, sigue entrando con el
+    actual. La fila muestra «Cambio de correo pendiente: n***@…» con **«Reenviar enlace»** (token nuevo: el anterior
+    deja de servir) y **«Cancelar»**. Una sola solicitud pendiente por persona; pedir otra cancela la anterior.
+  - **Correo, si la persona nunca entró:** no hay cuenta que proteger: se corrige el correo y se le **reinvita** al
+    nuevo directo.
+  - **Guardas** (en `invite-organization-member`, no solo en la pantalla): la persona debe ser del equipo y activa;
+    nunca una cuenta de Simplia (`platform_admin`); **el correo del Propietario solo lo cambia él mismo** (403); el
+    propio correo se cambia en Ajustes → Cuenta (400); un correo ya usado por otra cuenta → error claro (409).
+- **La confirmación** es pública: la página `/confirmar-correo` (`ConfirmEmailChangePage`) llama a la función
+  `member-email-change-confirm` (**`verify_jwt = false`**). Abrir el enlace **no** cambia nada: los escáneres de enlaces
+  de las empresas abren los correos, así que pide un clic en «Confirmar mi nuevo correo» (POST). Un GET a la función
+  solo redirige a la página. El token se guarda con hash (SHA-256), es de un solo uso (se reclama `pending → confirmed`
+  antes de tocar Auth; si Auth falla, vuelve a `pending`), vence, y no aplica si la persona perdió el acceso. Al
+  confirmar: `auth.admin.updateUserById(…, { email, email_confirm: true })`, fila en Actividad («Confirmó su nuevo correo
+  de acceso») y aviso al **correo viejo** («Tu correo de acceso cambió», `TEAM-EMAIL-CHANGED`). La persona sigue con
+  su contraseña de siempre.
+- **«Enviar correo para cambiar contraseña»** (fila de quien ya entró, nunca la propia): `send_member_password_reset`
+  llama `resetPasswordForEmail` al **correo registrado** (nunca a uno del cuerpo de la petición), con la misma ruta de
+  «¿Olvidaste tu contraseña?» (`/reset-password`). Sale por `auth-email-hook` (plantilla `recovery`). A quien nunca
+  entró se le ofrece «Reenviar invitación», no esto.
+- **Ajustes → Cuenta → «Perfil» → «Nombre»:** cada persona cambia **su** nombre con `public.set_my_display_name` (1 a
+  120 caracteres; queda en Actividad como «Cambió su propio nombre»). Simplia en «Entrar como administrador» no ve el
+  campo: sería el nombre de su propia cuenta. El correo y la contraseña propios siguen en esa misma tarjeta, con la
+  doble confirmación de Supabase.
+- **Todo correo** de estas acciones pasa por `sendSimpliaEmail` → `guardOutgoingEmail` o por `auth-email-hook`: en
+  pruebas solo sale a `EMAIL_ALLOWED_RECIPIENTS`, y la pantalla avisa si quedó retenido.
+
+**El nombre de su momento.** `public.user_identity_history` guarda versiones (`display_name`, `email`, `valid_from`,
+`valid_to`, `changed_by`, `source`: `created`/`backfill`/`self`/`admin`/`email_change`/`system`). La llena un disparador
+sobre `user_profiles` (`after insert or update of display_name, email`), así que **cualquier** camino deja historia.
+El relleno del 2026-12-23 dejó una versión abierta por persona desde `-infinity`: lo anterior a hoy se ve con el
+nombre de hoy, porque es lo único que se sabe. La pantalla la lee con `public.organization_member_identity_history`
+(miembro del negocio o Simplia) y la resuelve `resolveMemberIdentityAt` (`src/domain/team/memberIdentity.ts` ↔
+`_shared/member-identity.ts`, copia exacta).
+
+| Con el nombre de su momento | Con el nombre de hoy |
+|---|---|
+| Ajustes → Actividad (a la fecha de cada fila) | Equipo, desplegables (`ResponsableSelect`), la banda «Viendo los leads de» |
+| Aprobaciones (`list_approvals`: quien pidió a la fecha de la solicitud, quien decidió a la de la decisión) | Leads por atender y Rendimiento por asesor (es la misma persona) |
+| Historial de leads (quien lo gestionó, a la fecha de salida) | El «Responsable» de una cita o venta ya era una copia de texto y no cambia |
+
+**Arreglo de paso:** `user_profiles.email` no seguía a `auth.users` cuando alguien cambiaba su correo, así que el
+equipo veía el viejo. Ahora lo sincroniza el disparador `on_auth_user_email_changed` (`public.sync_user_profile_email`),
+y la migración corrigió una vez los que ya diferían.
+
+Migración `20261223120000_member_identity_history.sql`. Guardas: `memberIdentityHistory.test.mjs` (PGlite: relleno,
+versiones, sincronía de correo, permisos), `memberIdentity.test.mjs` (resolución y paridad) y
+`teamIdentityActions.test.mjs` (guardas de cada acción, token con hash, un GET nunca confirma).
+
+**Al subir a producción** (hoy solo en pruebas, desde el 2026-12-23): (1) `npx supabase db push --remote --yes` con `20261223120000`; (2) desplegar `member-email-change-confirm` con `--no-verify-jwt` (la primera vez no hay `verify_jwt` vivo que leer) y redesplegar `invite-organization-member` y `lead-workflow-api` con su `verify_jwt` vivo; (3) cuando la tabla exista en producción y se refresque la foto `tests/features/cloneCatalog.*.json`, decidir en `TABLE_PLAN` (`scripts/pruebas/clone-plan.mjs`) `public.organization_member_email_changes` (se omite: lleva tokens de un solo uso). `public.user_identity_history` no tiene `organization_id` y cuelga de `auth.users`: no se copia. La copia escribe con `session_replication_role = replica`, así que el disparador no corre y los copiados quedan sin versiones; la pantalla usa entonces el nombre de hoy (`memberNameAt` cae al actual), que es lo mismo que el relleno daría.
 
 ## 2. Dónde se impone, y su límite
 
@@ -216,10 +288,11 @@ producción lo tenían vacío, así que las pastillas habrían mostrado `dxpitun
 
 Ahora el **dueño escribe el nombre al invitar** (Ajustes → Equipo), y la Edge Function lo guarda en
 `organization_invitations.metadata.display_name` **y** lo pasa como `full_name` en la metadata del
-invite de Auth — esa clave que faltaba era toda la causa. Se corrige después con la acción
-`set_member_display_name`, que comprueba que la persona sea del propio equipo (sin esa comprobación,
+invite de Auth — esa clave que faltaba era toda la causa. Se corrige después con «Editar nombre y correo»
+(acción `set_member_display_name`, §1 ter), que comprueba que la persona sea del propio equipo (sin esa comprobación,
 un administrador podría renombrar a cualquier usuario de la plataforma, porque la función corre con
-`service_role`).
+`service_role`), o la persona misma desde Ajustes → Cuenta. Cada cambio deja una versión en
+`public.user_identity_history`: lo fechado conserva el nombre de su momento.
 
 ## 4 bis. Disponible / Ausente, desde Conversaciones
 
@@ -298,6 +371,9 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
 | `public.replace_group_member` (mig. `20261208120000`) | «Actualizar contacto»: la persona nueva toma el lugar, los leads por atender y el reparto de la anterior |
 | `src/domain/team/memberGroups.ts` | Grupo libre, nombre válido, «grupo · nombre · correo» y el orden del desplegable |
 | `src/features/team/components/TeamGroupsCard.tsx`, `ReplaceMemberDialog.tsx`, `MemberGroupDialog.tsx` | Tarjeta «Grupos», «Actualizar contacto» y elegir grupo (asignar o devolver acceso) |
+| `public.user_identity_history`, `organization_member_identity_history`, `set_my_display_name`, `set_member_display_name_as`, `organization_member_email_changes` (mig. `20261223120000`) | La historia de nombre y correo, su lectura, el nombre propio, el del administrador y las solicitudes de cambio de correo (§1 ter) |
+| `src/domain/team/memberIdentity.ts` ↔ `supabase/functions/_shared/member-identity.ts`, `src/hooks/useMemberIdentityHistory.ts` | El nombre de su momento (copia exacta) y el hook que lo trae |
+| `src/features/team/components/EditMemberIdentityDialog.tsx`, `src/pages/ConfirmEmailChangePage.tsx`, `supabase/functions/member-email-change-confirm/` | «Editar nombre y correo», la página pública y la función que confirma el correo nuevo |
 | `tests/features/teamGroups.test.mjs` | Guarda: una persona por grupo, llave que no rompe el borrado de negocios, el anterior sale antes de que entre el nuevo, invitar sin grupo se rechaza en el servidor |
 | `supabase/functions/chatwoot-proxy/leadActions.ts` | Qué acción sobre un lead es cada petición |
 | `tests/features/advisorScope.test.mjs` | Guarda: «Todas» nunca esconde un lead sin asignar, y el resumen no lleva datos del cliente |

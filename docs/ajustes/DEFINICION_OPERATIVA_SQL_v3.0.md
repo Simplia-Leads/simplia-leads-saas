@@ -66,7 +66,7 @@ La migración `20261221140000` escribe la fecha con `now()`, es decir el día en
 
 **Nunca el mismo caso dos veces al cruzar la frontera.** Una cita creada **después** de esa fecha ya no se evalúa como `bot_booking`. Y un SQL v3 de una conversación que ya cobró (como `legacy_label` o `bot_booking`) dentro del período abierto queda `already_counted`; ese crédito se usa una sola vez, así que un segundo SQL posterior de la misma conversación sí cobra.
 
-**El documento se lee, no se acepta.** SL-LEGAL-002 desarrolla la sección 13 de SL-LEGAL-001 y se acepta con los términos generales (§11 del propio documento). La app lo muestra desde «Qué preguntar antes» con el enlace «Términos de SQL calificado» (`SqlTermsDialog`, acción `get_sql_terms`), que también dice desde cuándo se cuentan así los SQLs. Guardar preguntas y datos no depende de nada de eso.
+**El documento se lee, no se acepta.** SL-LEGAL-002 desarrolla la sección 13 de SL-LEGAL-001 y se acepta con los términos generales (§11 del propio documento). La app lo muestra **al final de «Qué preguntar antes»**, en el onboarding y en Configuración del asistente, con un aviso que dice «Aceptados», su versión y desde cuándo rige, y el botón «Leer documento» (`SqlTermsNotice` + `SqlTermsDialog` en `src/shared/ui/legal/`, hook `useSqlTerms`, acción `get_sql_terms`). Guardar preguntas y datos no depende de nada de eso.
 
 ### Prueba gratuita
 
