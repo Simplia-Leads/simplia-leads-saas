@@ -294,10 +294,26 @@ serve(async (req) => {
                 openLeadsByUser.set(userId, (openLeadsByUser.get(userId) || 0) + 1);
             }
 
+            // Quién entró alguna vez (2026-12-23). `handle_new_user` da de alta la membresía al invitar, así que un
+            // invitado figura como activo aunque nunca haya abierto el correo: solo `auth.users` lo sabe. Se pregunta
+            // solo por los activos (un equipo es pequeño) y un fallo deja el dato en null, sin tumbar la lista.
+            const accessConfirmedByUser = new Map<string, boolean | null>();
+            await Promise.all(((members as UnknownRecord[] | null) || [])
+                .filter((m) => cleanText(m.status) === "active")
+                .map(async (m) => {
+                    const id = String(m.user_id);
+                    const { data, error } = await supabase.auth.admin.getUserById(id);
+                    accessConfirmedByUser.set(
+                        id,
+                        error || !data?.user ? null : Boolean(data.user.email_confirmed_at || data.user.last_sign_in_at),
+                    );
+                }));
+
             const enrichedMembers = (members as UnknownRecord[] | null || []).map((m) => ({
                 ...m,
                 user_id: String(m.user_id),
                 status: cleanText(m.status),
+                accessConfirmed: accessConfirmedByUser.get(String(m.user_id)) ?? null,
                 email: profilesById.get(m.user_id)?.email ?? null,
                 displayName: profilesById.get(m.user_id)?.display_name ?? null,
                 groupId: cleanText(m.group_id) || null,
@@ -778,6 +794,66 @@ serve(async (req) => {
             response: jsonResponse({ ok: false, error }, { status }),
             errorMessage: error,
         });
+
+        // Reenviar la invitación a alguien que todavía no entra (2026-12-23).
+        //
+        // `handle_new_user` da de alta la membresía en el mismo instante en que se invita, así que un invitado que
+        // nunca abrió el correo ya figura como miembro activo y no había cómo volver a mandárselo: en pruebas, la
+        // guarda de correos lo retenía si su dirección no estaba permitida, y después de permitirla quedaba fuera.
+        // Supabase reenvía la invitación a un usuario sin confirmar y la rechaza si ya confirmó; se comprueba antes
+        // para dar un motivo claro. No pasa por `handle_new_user` otra vez (no hay INSERT): grupo y rol se conservan.
+        if (action === "resend_invitation") {
+            const targetUserId = cleanText(body.userId);
+            return await auditedAction(auditContext("resend_member_invitation"), async () => {
+                if (!targetUserId) return rejectWith("Falta el usuario.");
+                const { data: member, error: memberError } = await supabase
+                    .from("organization_members")
+                    .select("role, status")
+                    .eq("organization_id", profile.organizationId)
+                    .eq("user_id", targetUserId)
+                    .maybeSingle();
+                if (memberError) throw new Error(memberError.message);
+                if (!member) return rejectWith("Esa persona no es parte de tu equipo.", 404);
+                if (cleanText((member as UnknownRecord).status) !== "active") {
+                    return rejectWith("Esa persona no tiene acceso. Devuélvele el acceso antes de reenviar la invitación.", 409);
+                }
+
+                const { data: authUser, error: authError } = await supabase.auth.admin.getUserById(targetUserId);
+                if (authError || !authUser?.user) throw new Error(authError?.message || "No se encontró la cuenta.");
+                if (authUser.user.email_confirmed_at || authUser.user.last_sign_in_at) {
+                    return rejectWith(
+                        "Esta persona ya entró a la app: no necesita otra invitación. Si olvidó su contraseña, "
+                        + "puede usar «¿Olvidaste tu contraseña?» al iniciar sesión.",
+                        409,
+                    );
+                }
+                const email = cleanText(authUser.user.email).toLowerCase();
+                if (!email) return rejectWith("Esa cuenta no tiene correo.", 409);
+
+                const [{ data: orgData }, { data: targetProfile }] = await Promise.all([
+                    supabase.from("organizations").select("name").eq("id", profile.organizationId).maybeSingle(),
+                    supabase.from("user_profiles").select("display_name").eq("id", targetUserId).maybeSingle(),
+                ]);
+                const displayName = cleanText((targetProfile as UnknownRecord | null)?.display_name);
+                const { error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
+                    data: {
+                        invited_organization_id: profile.organizationId,
+                        invited_role: cleanText((member as UnknownRecord).role),
+                        invited_by: profile.userId,
+                        business_name: (orgData as UnknownRecord | null)?.name ?? "tu negocio",
+                        ...(displayName ? { full_name: displayName } : {}),
+                    },
+                    redirectTo: cleanText(body.redirectTo) || undefined,
+                });
+                if (inviteError) throw new Error(inviteError.message);
+
+                return {
+                    response: jsonResponse({ ok: true, emailRetainedInStaging: isRetainedInStaging(email) }),
+                    resourceType: "organization_member",
+                    resourceId: targetUserId,
+                };
+            });
+        }
 
         if (action === "create_group") {
             const name = cleanText(body.name);

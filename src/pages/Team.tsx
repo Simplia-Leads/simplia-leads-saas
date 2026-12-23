@@ -20,6 +20,7 @@ import {
     removeTeamMember,
     renameTeamGroup,
     replaceTeamMember,
+    resendTeamInvitation,
     revokeInvitation,
     setTeamMemberGroup,
     setTeamMemberLeadSettings,
@@ -78,6 +79,7 @@ const Team = () => {
     const [timezone, setTimezone] = useState('America/Guayaquil');
     const [removeDialogMember, setRemoveDialogMember] = useState<OrganizationMember | null>(null);
     const [changingRoleFor, setChangingRoleFor] = useState<string | null>(null);
+    const [resendingFor, setResendingFor] = useState<string | null>(null);
 
     const canManageTeam = isAdmin(role);
 
@@ -138,6 +140,24 @@ const Team = () => {
             await load();
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo revocar la invitación.');
+        }
+    };
+
+    // Quien fue invitado ya figura como miembro activo (la membresía nace al invitar), así que el reenvío vive en su
+    // fila y no en «Invitaciones pendientes».
+    const handleResendInvitation = async (member: OrganizationMember) => {
+        setError('');
+        setSuccess('');
+        setResendingFor(member.user_id);
+        const target = member.email || member.displayName || 'esta persona';
+        try {
+            const outcome = await resendTeamInvitation(member.user_id);
+            if (outcome.emailRetainedInStaging) setError(`Se volvió a crear la invitación de ${target}, pero ${RETAINED_IN_STAGING}`);
+            else setSuccess(`Invitación reenviada a ${target}.`);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo reenviar la invitación.');
+        } finally {
+            setResendingFor(null);
         }
     };
 
@@ -450,6 +470,11 @@ const Team = () => {
                                                         ? <span className="font-medium">{member.displayName}</span>
                                                         : <span className="text-xs italic text-muted-foreground">Sin nombre</span>}
                                                     <div className="text-xs text-muted-foreground">{member.email}</div>
+                                                    {member.accessConfirmed === false ? (
+                                                        <p className="mt-1 text-xs text-amber-800">
+                                                            Invitación enviada: aún no entra a la app.
+                                                        </p>
+                                                    ) : null}
                                                 </TableCell>
                                                 <TableCell>
                                                     {editable ? (
@@ -525,11 +550,27 @@ const Team = () => {
                                                     )}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
-                                                        {member.status === 'active' ? 'Activo' : 'Deshabilitado'}
-                                                    </Badge>
+                                                    {member.accessConfirmed === false ? (
+                                                        <Badge variant="secondary">Aún no entra</Badge>
+                                                    ) : (
+                                                        <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
+                                                            {member.status === 'active' ? 'Activo' : 'Deshabilitado'}
+                                                        </Badge>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell className="text-right">
+                                                    {member.accessConfirmed === false && !isSelf ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            disabled={resendingFor === member.user_id}
+                                                            onClick={() => handleResendInvitation(member)}
+                                                        >
+                                                            {resendingFor === member.user_id
+                                                                ? <Loader2 className="h-4 w-4 animate-spin" />
+                                                                : 'Reenviar invitación'}
+                                                        </Button>
+                                                    ) : null}
                                                     {member.status === 'active' ? (
                                                         <Button
                                                             variant="ghost"
