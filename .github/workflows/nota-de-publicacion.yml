@@ -1,0 +1,49 @@
+name: Nota de publicación
+
+# Cada merge a main publica producción (Cloudflare Workers Builds). Este flujo espera a que esa publicación termine
+# bien y deja una Release con la lista de cambios en español; GitHub la manda por correo a quien mira «Releases».
+# Un correo por publicación, no uno por comentario. Si Cloudflare falla, no hay Release y el flujo queda en rojo.
+# Ejecutarlo a mano es un ensayo: arma la nota y la muestra, sin esperar ni crear la Release.
+# docs/operacion/CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  checks: read
+
+concurrency:
+  group: nota-de-publicacion
+  cancel-in-progress: false
+
+jobs:
+  nota:
+    name: Nota de publicación
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Armar la nota (ensayo)
+        if: github.event_name != 'push'
+        run: node scripts/release-notes.mjs --to "$GITHUB_SHA" --out "$RUNNER_TEMP/nota.json"
+      - name: Esperar a que Cloudflare publique y armar la nota
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-notes.mjs --to "$GITHUB_SHA" --wait-deploy --out "$RUNNER_TEMP/nota.json"
+      - name: Crear la Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(node -p 'require(process.argv[1]).tag' "$RUNNER_TEMP/nota.json")
+          title=$(node -p 'require(process.argv[1]).title' "$RUNNER_TEMP/nota.json")
+          node -e 'process.stdout.write(require(process.argv[1]).body)' "$RUNNER_TEMP/nota.json" > "$RUNNER_TEMP/nota.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes-file "$RUNNER_TEMP/nota.md" --latest

@@ -4,6 +4,7 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import { DashboardDataProvider } from "@/context/DashboardDataContext";
 import LegacyOnboardingRedirect from "@/app/LegacyOnboardingRedirect";
 import PreservingRedirect from "@/app/PreservingRedirect";
+import AppUpdateWatcher from "@/app/AppUpdateWatcher";
 import { LEGACY_ONBOARDING_PATH, ONBOARDING_PATH } from "@/app/routes";
 import { BrandMonogram } from "@/shared/ui/brand";
 
@@ -57,6 +58,7 @@ const RouteFallback = () => (
 
 export const AppRouter = () => (
     <BrowserRouter>
+        <AppUpdateWatcher />
         <Suspense fallback={<RouteFallback />}>
             <Routes>
                 <Route path="/login" element={<Login />} />

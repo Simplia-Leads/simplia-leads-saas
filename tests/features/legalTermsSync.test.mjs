@@ -201,6 +201,34 @@ test("copiar lo que ya rige no hace nada; una versión igual o menor se rechaza;
     assert.equal(empty.status, 404, "sin versión vigente allá no se crea la primera por aquí");
 });
 
+test("el mismo texto con una versión más nueva se copia: si no, los dos entornos quedarían distintos para siempre", async () => {
+    // Allá se publicó la 1.3 sin tocar el texto (por ejemplo, solo para igualar números); aquí rige la 1.2.
+    const here = fakeDatabase({ id: "vigente", version: "1.2", title: "Términos", content_md: CONTRACT });
+    const result = await sync.applySyncedTermsDocument(here, incoming({ contentMd: CONTRACT }));
+    assert.deepEqual([result.ok, result.status, result.version], [true, "published", "1.3"]);
+    assert.equal(here.calls.filter((call) => call.op === "publish").length, 1);
+
+    // El editor sigue exigiendo un cambio: igualar versiones solo se hace copiando.
+    const draft = { code: "simplialeads-mvp", version: "1.3", title: "Términos", contentMd: CONTRACT, reason: "Sin cambios" };
+    const current = { version: "1.2", title: "Términos", contentMd: CONTRACT };
+    assert.match(editor.termsDraftError(draft, current, TERMS_ACCEPTANCE_CHECKBOX_TEXT), /No hay cambios/);
+    assert.equal(editor.termsDraftError(draft, current, TERMS_ACCEPTANCE_CHECKBOX_TEXT, { allowSameText: true }), null);
+    // Y permitir el mismo texto no relaja ninguna otra regla.
+    assert.match(
+        editor.termsDraftError({ ...draft, contentMd: "## 1. Objeto\n\nSin la frase." }, { ...current, contentMd: "## 1. Objeto\n\nSin la frase." }, TERMS_ACCEPTANCE_CHECKBOX_TEXT, { allowSameText: true }),
+        /frase de la casilla/,
+    );
+});
+
+test("«Sí, igualar» no deja que Radix cierre el diálogo: si lo cierra, se borra la solicitud y el código nunca se pide", () => {
+    const panel = read("src/features/admin/ui/legal/LegalDocumentsPanel.tsx");
+    const action = panel.match(/<AlertDialogAction onClick=\{(.*?)\}>Sí, igualar<\/AlertDialogAction>/);
+    assert.ok(action, "existe el botón «Sí, igualar»");
+    assert.match(action[1], /preventDefault\(\)/, "el clic evita el cierre automático de Radix");
+    // El diálogo de confirmación borra la solicitud al cerrarse: por eso el clic no puede cerrarlo.
+    assert.match(panel, /onOpenChange=\{\(open\) => \{ if \(!open\) setSyncRequest\(null\); \}\}/);
+});
+
 test("la función que recibe: firma antes que nada, solo para este entorno, y no le escribe a nadie", () => {
     const fn = read("supabase/functions/legal-terms-sync/index.ts");
     const verify = fn.indexOf("verifyLegalSyncSignature(");

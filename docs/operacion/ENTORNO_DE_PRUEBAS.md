@@ -117,16 +117,17 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
    | `staging` | Pruebas (`pruebas.simplialeads.com`, el proyecto de pruebas, los flujos « - Entorno Pruebas» de `n8n-padre`) | Exactamente lo que está en pruebas: `main` más lo que se está probando |
    | `feat/…`, `fix/…` | Ninguno | El trabajo en curso. Nunca se publica directo |
 
-   - **El camino de todo cambio:**
-     1. rama de trabajo;
-     2. pull request a `staging`;
+   - **El camino de todo cambio** (detalle en [`CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md`](CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md)):
+     1. rama de trabajo desde `staging`;
+     2. pull request a `staging`, con «Verificación» (`npm run check` en GitHub) en verde; al unirse, la rama se borra sola;
      3. se publica en pruebas y se revisa;
      4. «a producción»;
-     5. pull request de `staging` a `main`;
-     6. se publica en producción.
+     5. pull request de `staging` a `main`, con «Verificación» otra vez;
+     6. **al unirse, Cloudflare Workers Builds publica la app en ~4 min**; migraciones, funciones y n8n van enseguida (política 12).
+   - `main` y `staging` no aceptan push directo, force-push ni borrado: todo entra por pull request.
    - **La rama no cambia sola la base ni el n8n:** el código es el mismo en las dos ramas. Lo que apunta a un entorno es el comando:
      - `npm run deploy:staging` o `--env=pruebas`, con las llaves y la configuración de pruebas;
-     - `scripts/deploy-production.mjs` o `--env=produccion --confirmar-produccion`, con las de producción.
+     - `scripts/deploy-production.mjs` o `--env=produccion --confirmar-produccion`, con las de producción. La app de producción además se publica sola al unir a `main` (Workers Builds); `deploy:prod` comprueba que quedó viva.
    - **Cada comando que publica o escribe exige la rama de su entorno.** Además pide que no haya cambios sin confirmar y que el commit sea el mismo que está en GitHub, así que hay que hacer push antes de publicar.
      - Pruebas exige además contener `origin/main`.
      - La regla vive en un solo lugar: `branchProblems` de `scripts/lib/environment.mjs`. Desde `feat/…` no se puede publicar en ningún entorno.
@@ -165,7 +166,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
     1. migraciones (`db push --remote --yes`);
     2. funciones, con su `verify_jwt` vivo;
     3. n8n (`n8n_guarded_deploy`, `verify:n8n` y la exportación);
-    4. la app;
+    4. la app (ya la publicó Workers Builds al unir; `npm run deploy:prod` lo comprueba);
     5. los scripts de datos, primero con su ensayo;
     6. el humo.
 

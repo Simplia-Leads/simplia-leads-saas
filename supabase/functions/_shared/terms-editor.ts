@@ -131,8 +131,21 @@ export interface TermsDraftBase {
     contentMd: string;
 }
 
+export interface TermsDraftOptions {
+    /**
+     * Solo para la copia entre entornos: el otro entorno pudo publicar el mismo texto con un número mayor, y sin esto
+     * los dos quedarían distintos para siempre. El editor nunca lo pasa: publicar sin cambios no tiene sentido ahí.
+     */
+    allowSameText?: boolean;
+}
+
 /** Lo que impide publicar. Null = se puede. `checkoutPhrase` es la frase de la casilla del checkout. */
-export const termsDraftError = (draft: TermsDraft, current: TermsDraftBase, checkoutPhrase: string): string | null => {
+export const termsDraftError = (
+    draft: TermsDraft,
+    current: TermsDraftBase,
+    checkoutPhrase: string,
+    options: TermsDraftOptions = {},
+): string | null => {
     const document = editableTermsDocument(draft.code);
     if (!document) return "Ese documento no se edita desde aquí.";
     const title = String(draft.title ?? "").trim();
@@ -149,7 +162,7 @@ export const termsDraftError = (draft: TermsDraft, current: TermsDraftBase, chec
     }
     if (reason.length < 4) return "Cuenta en pocas palabras qué cambió (queda en la auditoría).";
     if (reason.length > TERMS_REASON_MAX_LENGTH) return `El motivo no puede pasar de ${TERMS_REASON_MAX_LENGTH} caracteres.`;
-    if (content === String(current.contentMd ?? "").trim() && title === String(current.title ?? "").trim()) {
+    if (!options.allowSameText && content === String(current.contentMd ?? "").trim() && title === String(current.title ?? "").trim()) {
         return "No hay cambios frente a la versión vigente.";
     }
     if (document.requiresCheckoutPhrase && !content.includes(checkoutPhrase)) {
