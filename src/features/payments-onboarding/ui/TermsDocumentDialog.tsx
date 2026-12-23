@@ -1,4 +1,4 @@
-import { FileText, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -9,20 +9,8 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { ContractTermsArticle } from "@/shared/ui/legal/ContractTermsArticle";
 import type { TermsDocument } from "../model/types";
-import { parseTermsBlocks, parseTermsInline } from "@/domain/legal/termsBlocks";
-
-// Los segmentos en negrita del contrato (las definiciones de la sección 1) se pintan
-// como <strong>; el parser los deja marcados en vez de borrarlos.
-const TermsInlineText = ({ text }: { text: string }) => (
-    <>
-        {parseTermsInline(text).map((segment, index) =>
-            segment.bold
-                ? <strong key={`${segment.text}-${index}`} className="font-semibold text-foreground">{segment.text}</strong>
-                : <span key={`${segment.text}-${index}`}>{segment.text}</span>,
-        )}
-    </>
-);
 
 interface TermsDocumentDialogProps {
     open: boolean;
@@ -31,11 +19,8 @@ interface TermsDocumentDialogProps {
     onRead?: () => void;
 }
 
+// El cuerpo del contrato es `ContractTermsArticle`, el mismo que pinta la vista previa de /admin → Legal.
 export const TermsDocumentDialog = ({ open, terms, onOpenChange, onRead }: TermsDocumentDialogProps) => {
-    const blocks = parseTermsBlocks(terms.contentMd);
-    const effectiveDate = terms.effectiveAt
-        ? new Intl.DateTimeFormat("es-EC", { dateStyle: "long" }).format(new Date(terms.effectiveAt))
-        : "Fecha vigente";
     const handleConfirmRead = () => {
         onRead?.();
         onOpenChange(false);
@@ -76,49 +61,7 @@ export const TermsDocumentDialog = ({ open, terms, onOpenChange, onRead }: Terms
                 </div>
 
                 <ScrollArea className="h-[64vh] bg-muted/50">
-                    <article className="mx-auto my-6 max-w-3xl bg-white px-8 py-10 text-foreground shadow-sm ring-1 ring-border sm:px-12">
-                        <header className="mb-8 border-b border-border pb-6 text-center">
-                            <div className="brand-gradient mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-brand">
-                                <FileText className="h-6 w-6" />
-                            </div>
-                            <h2 className="font-display text-2xl font-bold text-foreground">{terms.title}</h2>
-                            <p className="mt-2 text-sm text-muted-foreground">
-                                Simplia Servicios S.A.S. · RUC 1793224254001 · Vigente desde {effectiveDate}
-                            </p>
-                        </header>
-
-                        <div className="space-y-5 text-[15px] leading-7">
-                            {blocks.map((block, index) => {
-                                if (block.type === "heading") {
-                                    const Tag = block.level <= 1 ? "h3" : "h4";
-                                    return (
-                                        <Tag key={`${block.text}-${index}`} className="pt-4 font-display text-lg font-bold uppercase tracking-wide text-[#071D4F]">
-                                            {block.text}
-                                        </Tag>
-                                    );
-                                }
-
-                                if (block.type === "list") {
-                                    return (
-                                        <ol key={`list-${index}`} className="space-y-3 pl-5">
-                                            {block.items.map((item, itemIndex) => (
-                                                <li key={`${item}-${itemIndex}`} className="list-decimal pl-2">
-                                                    <TermsInlineText text={item} />
-                                                </li>
-                                            ))}
-                                        </ol>
-                                    );
-                                }
-
-                                return <p key={`${block.text}-${index}`}><TermsInlineText text={block.text} /></p>;
-                            })}
-                        </div>
-
-                        <footer className="mt-10 border-t border-border pt-5 text-xs leading-6 text-muted-foreground">
-                            <p>Documento controlado SL-LEGAL-001 · Simplia Servicios S.A.S. · Quito, Ecuador.</p>
-                            <p>La versión aceptada se conserva como evidencia dentro del checkout.</p>
-                        </footer>
-                    </article>
+                    <ContractTermsArticle title={terms.title} contentMd={terms.contentMd} effectiveAt={terms.effectiveAt} />
                 </ScrollArea>
 
                 <DialogFooter className="border-t bg-white px-6 py-4">

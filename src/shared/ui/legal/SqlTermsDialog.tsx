@@ -16,8 +16,11 @@ const InlineText = ({ text }: { text: string }) => (
     </>
 );
 
-/** El documento completo, con el mismo parser que el contrato del checkout y la página pública /terminos. */
-const DocumentBody = ({ document }: { document: SqlTermsDocument }) => (
+/**
+ * El documento completo, con el mismo parser que el contrato del checkout y la página pública /terminos. Exportado
+ * para la vista previa de /admin → Legal: lo que se revisa antes de publicar es lo que verá el negocio.
+ */
+export const SqlTermsDocumentBody = ({ document }: { document: SqlTermsDocument }) => (
     <article className="mx-auto my-4 max-w-3xl bg-white px-6 py-8 text-foreground shadow-sm ring-1 ring-border sm:px-10">
         <header className="mb-6 border-b border-border pb-5 text-center">
             <div className="brand-gradient mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-brand">
@@ -92,7 +95,7 @@ export const SqlTermsDialog = ({
                     </div>
                 ) : reading ? (
                     <ScrollArea className="min-h-0 flex-1 bg-muted/50">
-                        <DocumentBody document={document} />
+                        <SqlTermsDocumentBody document={document} />
                     </ScrollArea>
                 ) : (
                     <div className="space-y-3 px-6 py-6 text-sm leading-6 text-muted-foreground">

@@ -69,6 +69,9 @@ import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
+import { EDITABLE_TERMS_DOCUMENTS, editableTermsDocument, termsDraftError } from "../_shared/terms-editor.ts";
+import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
+import { asUntypedRpcClient } from "../_shared/chatwoot-test-instances.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { logAuditEvent, resolveRequestIp } from "../_shared/audit-log.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
@@ -140,6 +143,9 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     // en Campañas. Step-up + motivo + audit_events; sin maker/checker (no
     // cambia ningún cobro de Simplia). La lectura va por PostgREST.
     admin_update_whatsapp_prices: ["manage_finance"],
+    admin_list_terms_documents: ["manage_legal_documents"],
+    admin_get_terms_document: ["manage_legal_documents"],
+    admin_publish_terms_document: ["manage_legal_documents"],
     // Finanzas → Métricas (/admin): 7 lecturas agregadas nuevas — ninguna
     // pasa por maker/checker, "Marcar pago" sigue siendo
     // admin_update_billing_period_payment de arriba, reutilizado tal cual.
@@ -5231,6 +5237,157 @@ serve(async (req) => {
                 ip: resolveRequestIp(req),
             });
             return jsonResponse({ ok: true, changedRows: Number(changedRows ?? 0) });
+        }
+
+        // /admin → Legal: los textos legales que el cliente acepta (decisión del dueño, 2026-12-23; docs/legal/README.md,
+        // «Editar desde /admin»). Publicar crea una versión nueva y archiva la vigente, nunca sobrescribe: la versión que
+        // un cliente aceptó es la evidencia de lo que leyó. Rige al instante en el entorno donde se publica.
+        if (action === "admin_list_terms_documents") {
+            const codes = EDITABLE_TERMS_DOCUMENTS.map((document) => document.code);
+            const { data, error } = await supabase
+                .from("terms_documents")
+                .select("id, code, version, title, status, effective_at, created_by, metadata")
+                .in("code", codes)
+                .in("status", ["active", "archived"])
+                .order("effective_at", { ascending: false });
+            if (error) throw new Error(error.message);
+            const rows = (data ?? []) as UnknownRecord[];
+            const activeIds = rows.filter((row) => row.status === "active").map((row) => cleanText(row.id));
+            const authorIds = [...new Set(rows.map((row) => cleanText(row.created_by)).filter(Boolean))];
+            const [contentResult, authorResult] = await Promise.all([
+                activeIds.length
+                    ? supabase.from("terms_documents").select("id, content_md").in("id", activeIds)
+                    : Promise.resolve({ data: [] as UnknownRecord[], error: null }),
+                authorIds.length
+                    ? supabase.from("user_profiles").select("id, email, display_name").in("id", authorIds)
+                    : Promise.resolve({ data: [] as UnknownRecord[], error: null }),
+            ]);
+            if (contentResult.error) throw new Error(contentResult.error.message);
+            const contentById = new Map(((contentResult.data ?? []) as UnknownRecord[])
+                .map((row) => [cleanText(row.id), String(row.content_md ?? "")]));
+            const authorById = new Map(((authorResult.data ?? []) as UnknownRecord[])
+                .map((row) => [cleanText(row.id), cleanText(row.display_name) || cleanText(row.email)]));
+            const describe = (row: UnknownRecord) => {
+                const metadata = (row.metadata ?? {}) as UnknownRecord;
+                return {
+                    id: cleanText(row.id),
+                    version: cleanText(row.version),
+                    title: cleanText(row.title),
+                    status: cleanText(row.status),
+                    effectiveAt: row.effective_at ?? null,
+                    publishedFromAdmin: cleanText(metadata.published_from) === "admin_editor",
+                    publishedBy: authorById.get(cleanText(row.created_by)) || null,
+                    reason: cleanText(metadata.reason) || null,
+                };
+            };
+            const documents = EDITABLE_TERMS_DOCUMENTS.map((document) => {
+                const versions = rows.filter((row) => row.code === document.code);
+                const active = versions.find((row) => row.status === "active") ?? null;
+                return {
+                    ...document,
+                    active: active ? { ...describe(active), contentMd: contentById.get(cleanText(active.id)) ?? "" } : null,
+                    history: versions.map(describe),
+                };
+            });
+            return jsonResponse({ ok: true, documents, checkoutPhrase: TERMS_ACCEPTANCE_CHECKBOX_TEXT });
+        }
+
+        if (action === "admin_get_terms_document") {
+            const documentId = cleanText(body.documentId);
+            if (!documentId) return jsonResponse({ ok: false, error: "Falta la versión." }, { status: 400 });
+            const { data, error } = await supabase
+                .from("terms_documents")
+                .select("id, code, version, title, content_md, status, effective_at")
+                .eq("id", documentId)
+                .maybeSingle();
+            if (error) throw new Error(error.message);
+            if (!data || !editableTermsDocument(cleanText(data.code))) {
+                return jsonResponse({ ok: false, error: "No se encontró esa versión." }, { status: 404 });
+            }
+            return jsonResponse({
+                ok: true,
+                document: {
+                    id: cleanText(data.id),
+                    code: cleanText(data.code),
+                    version: cleanText(data.version),
+                    title: cleanText(data.title),
+                    contentMd: String(data.content_md ?? ""),
+                    status: cleanText(data.status),
+                    effectiveAt: data.effective_at ?? null,
+                },
+            });
+        }
+
+        if (action === "admin_publish_terms_document") {
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const code = cleanText(body.code);
+            const baseDocumentId = cleanText(body.baseDocumentId);
+            // Tal cual llegaron: el hash del step-up se calculó sobre estos valores exactos.
+            const version = String(body.version ?? "");
+            const title = String(body.title ?? "");
+            const contentMd = String(body.contentMd ?? "");
+            const reason = cleanText(body.reason);
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (!editableTermsDocument(code)) return jsonResponse({ ok: false, error: "Ese documento no se edita desde aquí." }, { status: 400 });
+            if (!baseDocumentId) return jsonResponse({ ok: false, error: "Falta la versión sobre la que editaste." }, { status: 400 });
+
+            const { data: current, error: currentError } = await supabase
+                .from("terms_documents")
+                .select("id, version, title, content_md")
+                .eq("code", code)
+                .eq("status", "active")
+                .order("effective_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (currentError) throw new Error(currentError.message);
+            if (!current) return jsonResponse({ ok: false, error: "Ese documento no tiene una versión vigente." }, { status: 404 });
+            if (cleanText(current.id) !== baseDocumentId) {
+                return jsonResponse({
+                    ok: false,
+                    error: "Otra persona publicó una versión mientras editabas. Recarga y vuelve a aplicar tus cambios.",
+                }, { status: 409 });
+            }
+            const draftError = termsDraftError(
+                { code, version, title, contentMd, reason },
+                { version: cleanText(current.version), title: cleanText(current.title), contentMd: String(current.content_md ?? "") },
+                TERMS_ACCEPTANCE_CHECKBOX_TEXT,
+            );
+            if (draftError) return jsonResponse({ ok: false, error: draftError }, { status: 400 });
+
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "publish_terms_document",
+                resourceType: "terms_document",
+                resourceId: code,
+                payload: { code, baseDocumentId, version, title, contentMd },
+            });
+            // La función SQL es de 20261223140000 y database.types.ts se regenera desde la base: hasta entonces, sin tipos.
+            const { data: published, error } = await asUntypedRpcClient(supabase).rpc("admin_publish_terms_document", {
+                p_code: code,
+                p_base_document_id: baseDocumentId,
+                p_version: version.trim(),
+                p_title: title.trim(),
+                p_content_md: contentMd.replace(/\r\n/g, "\n").trim(),
+                p_reason: reason,
+                p_actor: profile.userId,
+            });
+            if (error) {
+                if (/Otra persona publicó|Ya existe la versión/.test(error.message)) {
+                    return jsonResponse({ ok: false, error: error.message }, { status: 409 });
+                }
+                throw new Error(error.message);
+            }
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "terms_document.published",
+                resourceType: "terms_document",
+                resourceId: code,
+                previousValue: { documentId: baseDocumentId, version: cleanText(current.version), title: cleanText(current.title) },
+                newValue: { ...((published ?? {}) as UnknownRecord), title: title.trim() },
+                reason,
+                riskLevel: "N2",
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, published });
         }
 
         // Decide (aprueba/rechaza) las solicitudes creadas por
