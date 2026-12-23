@@ -190,8 +190,8 @@ const ConversationsLayer = () => {
         () => filterLeadsToAttend(leadsToAttend.leads, { ...EMPTY_LEAD_ATTEND_FILTERS, advisor: advisorFilter }).length,
         [leadsToAttend.leads, advisorFilter],
     );
-    // «Grupo · nombre · correo» de cada persona del equipo: la banda «Viendo los leads de» y los desplegables de
-    // asesor y de responsable. `currentMemberName` es quien registra (en view-as, el miembro elegido).
+    // Cada persona del equipo por su grupo («Operador 1»): la banda «Viendo los leads de» y los desplegables de
+    // asesor y de responsable.
     const { responsableOptions } = useOrganizationMembers();
     const actingFor = useActingForMember();
     const [listFilters, setListFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
@@ -725,7 +725,7 @@ const ConversationsLayer = () => {
                     </div>
                     )}
 
-                    {/* De quién son los leads que se ven: la banda «Viendo los leads de: grupo · nombre · correo», solo para
+                    {/* De quién son los leads que se ven: la banda «Viendo los leads de: Operador 1», solo para
                         quien ve todo el negocio y solo en «Leads por atender» e «Historial de leads». El Listado muestra todas
                         las conversaciones del negocio, sin banda. Un asesor ve lo suyo y nada más: lo recorta el servidor. */}
                     <div className="flex flex-wrap items-center gap-3">

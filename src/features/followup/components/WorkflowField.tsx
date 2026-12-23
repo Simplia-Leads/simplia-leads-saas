@@ -34,8 +34,8 @@ type WorkflowFieldProps = {
 const LEGACY_RESPONSIBLE_VALUE = "__texto_anterior__";
 
 /**
- * «Responsable» como desplegable de personas del equipo («grupo · nombre · correo», administradores primero). El
- * formulario sigue guardando el NOMBRE: es lo que leen Operación, los reportes y `chatwoot-proxy`.
+ * «Responsable» como desplegable del equipo, nombrado por grupo y con los administradores primero. El formulario guarda
+ * ese nombre («Operador 1», `responsibleNameOf`): es lo que leen Operación, los reportes y `chatwoot-proxy`.
  */
 const ResponsibleMemberSelect = ({
     value,
@@ -44,8 +44,9 @@ const ResponsibleMemberSelect = ({
     value: string;
     onValueChange: (name: string) => void;
 }) => {
-    const { members, responsableOptions, loading } = useOrganizationMembers();
-    const selected = findResponsibleMember(members, value);
+    // Solo activos: quien dejó su grupo lo conserva, y «Operador 1» debe ser quien lo ocupa hoy.
+    const { activeMembers, responsableOptions, loading } = useOrganizationMembers();
+    const selected = findResponsibleMember(activeMembers, value);
     const legacy = value.trim() && !selected ? value.trim() : "";
     const options: ResponsableOption[] = legacy
         ? [{ value: LEGACY_RESPONSIBLE_VALUE, label: legacy }, ...responsableOptions]
@@ -57,7 +58,7 @@ const ResponsibleMemberSelect = ({
             value={selected?.userId ?? (legacy ? LEGACY_RESPONSIBLE_VALUE : null)}
             onChange={(userId) => {
                 if (userId === LEGACY_RESPONSIBLE_VALUE) return;
-                const member = members.find((item) => item.userId === userId);
+                const member = activeMembers.find((item) => item.userId === userId);
                 if (member) onValueChange(responsibleNameOf(member));
             }}
             disabled={loading}

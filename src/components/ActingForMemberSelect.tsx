@@ -9,7 +9,7 @@ import { ResponsableSelect } from '@/shared/ui/team/ResponsableSelect';
  * una cita, una venta, los datos) cuenta para el miembro elegido, y Actividad lo muestra como «Simplia, en nombre
  * de X». Sin elegir, el servidor rechaza esas acciones (409). Campañas y configuración no lo necesitan.
  *
- * Desde el 2026-12-08 muestra a cada persona como «grupo · nombre · correo», con los administradores primero
+ * Muestra a cada persona por su grupo («Operador 1», decisión del dueño, 2026-12-23), con los administradores primero
  * (`orderResponsableCandidates`), igual que cualquier desplegable de responsable.
  */
 export const ActingForMemberSelect = () => {

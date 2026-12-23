@@ -17,8 +17,8 @@ type CampaignAdvisorFieldProps = {
 /**
  * «Campaña de asesor»: quien arma la campaña elige a qué asesor le llegan las respuestas. Los destinatarios que
  * responden pasan a «Leads por atender» de esa persona (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5). Sin elegir a
- * nadie, la campaña funciona como siempre. Las opciones salen del equipo (`useOrganizationMembers`): grupo · nombre ·
- * correo, administradores primero.
+ * nadie, la campaña funciona como siempre. Las opciones salen del equipo (`useOrganizationMembers`): cada persona por
+ * su grupo, administradores primero.
  */
 export const CampaignAdvisorField = ({ idPrefix, value, onChange, channelNoun }: CampaignAdvisorFieldProps) => {
     const { responsableOptions, loading } = useOrganizationMembers();

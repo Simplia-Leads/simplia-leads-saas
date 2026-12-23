@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/useAuth";
+import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import type { LeadToAttend } from "@/domain/lead/leadCard";
 import { leadCardClient } from "@/infrastructure/supabase/LeadCardClient";
 
@@ -38,5 +39,12 @@ export const useLeadsToAttend = () => {
         void load();
     }, [load]);
 
-    return { leads, loading, loaded, reload: load };
+    // El asesor se muestra por su grupo («Operador 1», decisión del dueño, 2026-12-23), no por la persona.
+    const { memberLabel } = useOrganizationMembers();
+    const namedLeads = useMemo(
+        () => leads.map((lead) => ({ ...lead, assignedUserName: memberLabel(lead.assignedUserId, lead.assignedUserName) })),
+        [leads, memberLabel],
+    );
+
+    return { leads: namedLeads, loading, loaded, reload: load };
 };

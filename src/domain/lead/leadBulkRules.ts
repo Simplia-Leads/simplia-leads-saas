@@ -100,14 +100,16 @@ const memberLabels = (member: BulkMember): string[] => {
     const email = text(member.email);
     const group = text(member.groupName);
     const full = [group, name, email].filter(Boolean);
-    return [member.userId, name, email, [...new Set(full)].join(" · "), [...new Set([group, name].filter(Boolean))].join(" · ")]
+    // El grupo solo («Operador 1») es como la app nombra a cada persona (decisión del dueño, 2026-12-23): una sola
+    // persona activa por grupo, así que no es ambiguo.
+    return [member.userId, group, name, email, [...new Set(full)].join(" · "), [...new Set([group, name].filter(Boolean))].join(" · ")]
         .map(foldBulkText)
         .filter(Boolean);
 };
 
 /**
- * Quién es el responsable que se escribió en una celda de Excel. Acepta el nombre, el correo o «grupo · nombre ·
- * correo» (lo que muestra el desplegable). Un nombre que comparten dos personas es ambiguo: hay que escribir el
+ * Quién es el responsable que se escribió en una celda de Excel. Acepta el grupo («Operador 1», como lo muestra la
+ * app), el nombre, el correo o «grupo · nombre · correo». Un nombre que comparten dos personas es ambiguo: hay que escribir el
  * correo. Alguien que no está en el equipo no se crea desde aquí: primero se invita (decisión del dueño).
  */
 export const resolveResponsible = (raw: unknown, members: readonly BulkMember[]): ResponsibleResolution => {

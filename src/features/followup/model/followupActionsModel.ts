@@ -1,3 +1,4 @@
+import { memberGroupLabel } from "../../../domain/team/memberGroups";
 import type {
     LeadActionInput,
     LeadActionResult,
@@ -167,17 +168,30 @@ export interface ResponsibleMemberLike {
     userId: string;
     displayName?: string | null;
     email?: string | null;
+    groupName?: string | null;
+    status?: string | null;
 }
 
 const foldName = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("es");
 
-/** El nombre con el que se guarda a un miembro en `responsable`: su nombre, o su correo si no puso nombre. */
+/**
+ * Lo que se guarda en `responsable`: el grupo del miembro («Operador 1»), y sin grupo su nombre o su correo
+ * (decisión del dueño, 2026-12-23: todo con el nombre del grupo). Es lo que leen Operación y los reportes.
+ */
 export const responsibleNameOf = (member: ResponsibleMemberLike | null | undefined): string =>
-    member?.displayName?.trim() || member?.email?.trim() || "";
+    member ? memberGroupLabel(member) ?? "" : "";
 
-/** El miembro cuyo nombre es el texto guardado en `responsable`, o `null` si es texto libre de antes. */
+/**
+ * El miembro del texto guardado en `responsable`, o `null` si es texto libre. Reconoce el grupo y también el nombre o
+ * el correo de la persona: así se guardaba hasta el 2026-12-23, y esas citas y ventas siguen siendo de alguien.
+ */
 export const findResponsibleMember = <T extends ResponsibleMemberLike>(members: readonly T[], value: unknown): T | null => {
     const wanted = foldName(value);
     if (!wanted) return null;
-    return members.find((member) => foldName(responsibleNameOf(member)) === wanted) ?? null;
+    // Quien dejó su grupo («Actualizar contacto») lo conserva: el grupo es de quien lo ocupa hoy.
+    const isActive = (member: T) => !member.status || member.status === "active";
+    const ordered = [...members.filter(isActive), ...members.filter((member) => !isActive(member))];
+    return ordered.find((member) => foldName(responsibleNameOf(member)) === wanted)
+        ?? ordered.find((member) => [member.displayName, member.email].some((candidate) => foldName(candidate) === wanted))
+        ?? null;
 };

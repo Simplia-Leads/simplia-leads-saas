@@ -2,6 +2,7 @@ import { useState } from "react";
 import { HandHeart, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import {
     OTHER_APPOINTMENTS_MIN_QUERY,
     useOtherAdvisorAppointments,
@@ -20,6 +21,8 @@ type OtherAdvisorAppointmentsPanelProps = {
  */
 export const OtherAdvisorAppointmentsPanel = ({ busy, onRequest }: OtherAdvisorAppointmentsPanelProps) => {
     const [query, setQuery] = useState("");
+    // Quien lo lleva, por su grupo («Operador 1», decisión del dueño, 2026-12-23).
+    const { memberLabel: ownerLabel } = useOrganizationMembers();
     const { results, loading, error, searchable } = useOtherAdvisorAppointments(query, true);
 
     return (
@@ -60,7 +63,7 @@ export const OtherAdvisorAppointmentsPanel = ({ busy, onRequest }: OtherAdvisorA
                                 <p className="text-xs text-muted-foreground">
                                     {item.contact || "Sin contacto"}
                                     {item.eventDate ? ` · cita el ${item.eventDate}${item.eventTime ? ` a las ${item.eventTime}` : ""}` : ""}
-                                    {item.ownerName ? ` · lo lleva ${item.ownerName}` : ""}
+                                    {ownerLabel(item.ownerUserId, item.ownerName) ? ` · lo lleva ${ownerLabel(item.ownerUserId, item.ownerName)}` : ""}
                                 </p>
                             </div>
                             <Button type="button" size="sm" className="gap-2" disabled={busy} onClick={() => void onRequest(item.conversationId)}>

@@ -15,6 +15,7 @@
 import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "./database.types.ts";
 import type { ChatwootConversationAccess } from "./bot-labels.ts";
+import { memberGroupNames } from "./member-group-names.ts";
 import {
     LEAD_BULK_MAX_ROWS_PER_REQUEST,
     importLeadIdentity,
@@ -389,6 +390,12 @@ export const createBulkPorts = (input: CreateBulkPortsInput): BulkPorts => {
                 for (const profile of profiles || []) {
                     names.set(profile.id, text(profile.display_name) || text(profile.email).split("@")[0] || "Persona");
                 }
+            }
+            // El responsable se escribe con su grupo («Operador 1»), como lo muestra la app (2026-12-23).
+            const groups = await memberGroupNames(supabase, organizationId);
+            for (const id of ids) {
+                const group = groups.get(id);
+                if (group) names.set(id, group);
             }
             // Un miembro activo sin perfil sigue siendo un responsable válido.
             for (const id of ids) if (!names.has(id)) names.set(id, "Persona");

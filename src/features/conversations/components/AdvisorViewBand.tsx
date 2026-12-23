@@ -3,14 +3,14 @@ import { ADVISOR_SCOPE_ALL, ADVISOR_SCOPE_UNASSIGNED } from "@/domain/followup/a
 import { ResponsableSelect, type ResponsableOption } from "@/shared/ui/team/ResponsableSelect";
 
 type AdvisorViewBandProps = {
-    /** «Grupo · nombre · correo», administradores primero (`useOrganizationMembers().responsableOptions`). */
+    /** Cada persona por su grupo, administradores primero (`useOrganizationMembers().responsableOptions`). */
     responsableOptions: ResponsableOption[];
     value: string;
     onChange: (value: string) => void;
 };
 
 /**
- * «Viendo los leads de: grupo · nombre · correo» (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5): de quién son los
+ * «Viendo los leads de: Operador 1» (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5): de quién son los
  * leads que se ven en «Leads por atender» e «Historial de leads». Solo para quien ve todo el negocio; un asesor ve lo
  * suyo y nada más (lo recorta el servidor). Es un filtro de vista, nunca suplantación: lo que uno haga sobre un lead
  * ajeno queda registrado a su propio nombre.

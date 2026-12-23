@@ -1,7 +1,7 @@
 import * as xlsx from "xlsx";
 import { applyPlainHeaderStyle } from "@/infrastructure/report/excelSheetStyles";
 import { META_CAPI_SALE_ORIGIN_OPTIONS } from "@/domain/meta/metaCapiConfig";
-import { memberOptionLabel } from "@/domain/team/memberGroups";
+import { memberGroupLabel } from "@/domain/team/memberGroups";
 import type { BulkMember } from "@/domain/lead/leadBulkRules";
 import {
     MANUAL_SALE_BULK_MAX_FILE_SIZE_BYTES,
@@ -41,13 +41,13 @@ const buildInstructionsRows = (): unknown[][] => {
 
 /** La hoja con las personas del equipo: lo que se puede escribir en «Responsable». */
 export const buildTeamSheetRows = (members: readonly BulkMember[]): unknown[][] => [
-    ["Personas del equipo (escribe el nombre o el correo en la columna Responsable)"],
+    ["Personas del equipo (escribe el grupo, el nombre o el correo en la columna Responsable)"],
     [],
     ["Nombre", "Correo", "Como lo muestra la aplicación"],
     ...members.map((member) => [
         member.displayName ?? "",
         member.email ?? "",
-        memberOptionLabel({ displayName: member.displayName, email: member.email, groupName: member.groupName ?? null }),
+        memberGroupLabel({ displayName: member.displayName, email: member.email, groupName: member.groupName ?? null }) ?? "",
     ]),
 ];
 

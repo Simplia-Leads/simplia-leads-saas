@@ -227,7 +227,7 @@ export const AccountSection = () => {
                                     maxLength={120}
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    Es el nombre con el que te ve tu equipo. Lo que ya hiciste conserva el nombre que tenías en ese momento.
+                                    Tu equipo lo ve en Ajustes → Equipo y en Actividad; en el resto de la app te ve por tu grupo. Lo que ya hiciste conserva el nombre que tenías en ese momento.
                                 </p>
                             </div>
                             {feedback(displayNameMessage)}

@@ -55,7 +55,7 @@ todos los roles. La vista vive en la URL (`?view=atender`, `src/shared/conversat
 abren el correo de derivación y el aviso de «el asistente falló»; sin `view`, el administrador abre el Listado y el
 asesor su bandeja. Se relee en cada navegación del router (`location.key`) y el segmento escribe con `replaceState`,
 igual que las pestañas del dashboard. `DashboardLayout` borra `view` al salir de Conversaciones. «Disponible para
-recibir leads» se comparte entre las vistas; la banda **«Viendo los leads de: grupo · nombre · correo»** es solo del
+recibir leads» se comparte entre las vistas; la banda **«Viendo los leads de: Operador 1»** (cada persona por su grupo) es solo del
 administrador y solo de «Leads por atender» e «Historial». «Leads por atender» está documentada en
 [`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md) y el reparto de roles en
 [`PERFILES_DE_ASESOR_EN_LA_APP.md`](../operacion/PERFILES_DE_ASESOR_EN_LA_APP.md) §1.

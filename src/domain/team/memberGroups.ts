@@ -54,7 +54,25 @@ export interface MemberLabelInput {
     email?: string | null;
 }
 
-/** «Operador 1 · Lukas · lukas@negocio.com»: cómo se elige a una persona en cualquier desplegable de responsable. */
+/**
+ * Cómo se nombra a un miembro en la app: por su GRUPO («Operador 1»), nunca por la persona (decisión del dueño,
+ * 2026-12-23: «que esté todo con el nombre del grupo, más no con el nombre de la persona»). El grupo no cambia cuando
+ * otra persona ocupa el lugar («Actualizar contacto»), así que lo de antes y lo de ahora se leen igual. Sin grupo,
+ * su nombre o su correo. Las únicas excepciones: Ajustes → Equipo (persona y correo, para saber quién es quién) y
+ * Ajustes → Actividad («Operador 1 · persona», `memberOptionLabel`).
+ */
+export const memberGroupLabel = ({ groupName, displayName, email }: MemberLabelInput): string | null =>
+    (groupName ?? '').trim() || (displayName ?? '').trim() || (email ?? '').trim() || null;
+
+/**
+ * Cómo se muestra a alguien de una lista del servidor, que trae su id y un nombre: el grupo; sin grupo, el nombre que
+ * trajo la lista (en lo fechado, el de su momento); y si no trajo ninguno, el de hoy. `member` falta si ya no está en
+ * el equipo: entonces vale lo que dijo el servidor.
+ */
+export const memberLabelFor = (member: MemberLabelInput | null | undefined, fallback?: string | null): string | null =>
+    (member?.groupName ?? '').trim() || (fallback ?? '').trim() || (member ? memberGroupLabel(member) : null);
+
+/** «Operador 1 · Lukas · lukas@negocio.com»: el grupo con la persona (Actividad, y quien necesita saber quién es). */
 export const memberOptionLabel = ({ groupName, displayName, email }: MemberLabelInput): string => {
     const parts = [groupName, displayName, email]
         .map((part) => (part ?? '').trim())

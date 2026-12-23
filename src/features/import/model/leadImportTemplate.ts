@@ -1,7 +1,7 @@
 import * as xlsx from "xlsx";
 import { applyPlainHeaderStyle } from "@/infrastructure/report/excelSheetStyles";
 import { IMPORT_CHANNELS, type BulkMember } from "@/domain/lead/leadBulkRules";
-import { memberOptionLabel } from "@/domain/team/memberGroups";
+import { memberGroupLabel } from "@/domain/team/memberGroups";
 import {
     LEAD_IMPORT_MAX_FILE_SIZE_BYTES,
     LEAD_IMPORT_MAX_ROWS,
@@ -36,13 +36,13 @@ export const buildLeadImportInstructionsRows = (): unknown[][] => {
 
 /** La hoja con las personas del equipo: lo que se puede escribir en «Asesor». */
 export const buildLeadImportTeamRows = (members: readonly BulkMember[]): unknown[][] => [
-    ["Personas del equipo (escribe el nombre o el correo en la columna Asesor)"],
+    ["Personas del equipo (escribe el grupo, el nombre o el correo en la columna Asesor)"],
     [],
     ["Nombre", "Correo", "Como lo muestra la aplicación"],
     ...members.map((member) => [
         member.displayName ?? "",
         member.email ?? "",
-        memberOptionLabel({ displayName: member.displayName, email: member.email, groupName: member.groupName ?? null }),
+        memberGroupLabel({ displayName: member.displayName, email: member.email, groupName: member.groupName ?? null }) ?? "",
     ]),
 ];
 

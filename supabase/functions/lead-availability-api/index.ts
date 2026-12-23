@@ -21,6 +21,7 @@ import type { Database, Json } from "../_shared/database.types.ts";
 import { resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { memberGroupNames } from "../_shared/member-group-names.ts";
 
 const serve = Deno.serve;
 
@@ -92,12 +93,14 @@ const resolveCaller = async (supabase: SupabaseClient, req: Request): Promise<Ca
     };
 };
 
-const memberNames = async (supabase: SupabaseClient, userIds: string[]): Promise<Map<string, string>> => {
+/** Cada asesor por su grupo («Operador 1», decisión del dueño, 2026-12-23); sin grupo, su nombre. */
+const memberNames = async (supabase: SupabaseClient, organizationId: string, userIds: string[]): Promise<Map<string, string>> => {
     const names = new Map<string, string>();
     if (!userIds.length) return names;
+    const groups = await memberGroupNames(supabase, organizationId);
     const { data } = await supabase.from("user_profiles").select("id, display_name, email").in("id", userIds);
     for (const row of data || []) {
-        names.set(row.id, cleanText(row.display_name) || cleanText(row.email).split("@")[0] || "Asesor");
+        names.set(row.id, groups.get(row.id) || cleanText(row.display_name) || cleanText(row.email).split("@")[0] || "Asesor");
     }
     return names;
 };
@@ -233,7 +236,7 @@ serve(async (req) => {
                 .eq("status", "pending")
                 .order("requested_at", { ascending: true });
             if (error) throw new Error(error.message);
-            const names = await memberNames(supabase, (requests || []).map((row) => row.user_id));
+            const names = await memberNames(supabase, caller.organizationId, (requests || []).map((row) => row.user_id));
             const items = await Promise.all((requests || []).map(async (row) => ({
                 id: row.id,
                 userId: row.user_id,
@@ -278,7 +281,7 @@ serve(async (req) => {
                 p_user_id: target.userId,
             });
             if (error) throw new Error(error.message);
-            const names = await memberNames(supabase, [target.userId]);
+            const names = await memberNames(supabase, caller.organizationId, [target.userId]);
             return jsonResponse({
                 ok: true,
                 requestId: target.requestId,
