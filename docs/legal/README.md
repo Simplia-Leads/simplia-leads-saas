@@ -112,6 +112,13 @@ con la capacidad interna `manage_legal_documents` (`docs/admin/RBAC_INTERNO_SIMP
 - **El navegador ya no escribe `terms_documents`:** la migración quitó la política `terms_documents_admin_all` y
   los permisos de escritura de `anon`/`authenticated`. Antes un `platform_admin` podía cambiar un contrato por
   PostgREST sin doble autenticación.
+- **Ningún texto legal se lee por PostgREST sin sesión** (comprobado el 2026-12-23, en producción y en pruebas):
+  `GET /rest/v1/terms_documents` con la llave pública responde **401 «permission denied for function
+  check_is_platform_admin»**, aun filtrando `status=eq.active`. La política de lectura
+  (`status = 'active' or public.check_is_platform_admin()`, migración `20260710120000`) se evalúa fila por fila antes
+  del filtro, y `anon` no puede ejecutar esa función. Hoy no rompe nada: `/terminos`, el checkout y el registro leen
+  por `payments-onboarding-api` (`get_checkout_catalog`) y «Qué preguntar antes» por `get_sql_terms`, todas con la
+  llave de servicio. Una pantalla pública nueva debe leer igual, por una función, no directo de la tabla.
 - **Efecto en los clientes:** el checkout acepta solo la versión vigente; quien tenga el checkout abierto con la
   anterior verá «ya no está vigente. Recarga». El de SQL calificado se lee en «Qué preguntar antes» con la fecha
   nueva.
