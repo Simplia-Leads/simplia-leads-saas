@@ -77,7 +77,8 @@ export type InternalCapability =
     | "approve_marketing_campaign"
     | "view_analytics"
     | "approve_critical_action"
-    | "manage_partners";
+    | "manage_partners"
+    | "manage_legal_documents";
 
 const ALL_CAPABILITIES: InternalCapability[] = [
     "manage_internal_staff",
@@ -96,6 +97,7 @@ const ALL_CAPABILITIES: InternalCapability[] = [
     "view_analytics",
     "approve_critical_action",
     "manage_partners",
+    "manage_legal_documents",
 ];
 
 /**

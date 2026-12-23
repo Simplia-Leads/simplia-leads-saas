@@ -130,8 +130,8 @@ export const RedistributeLeadsDialog = ({
                     <DialogTitle>Repartir los leads de {advisorName}</DialogTitle>
                     <DialogDescription>
                         {total === 0
-                            ? `${advisorName} no tiene leads por atender: solo quedará como Ausente.`
-                            : `${advisorName} tiene ${total} ${total === 1 ? "lead" : "leads"} por atender. Elige a quién pasan: desde ese momento ellos son los responsables y ${advisorName} queda como Ausente.`}
+                            ? `${advisorName} no tiene leads por atender: solo quedará como No disponible.`
+                            : `${advisorName} tiene ${total} ${total === 1 ? "lead" : "leads"} por atender. Elige a quién pasan: desde ese momento ellos son los responsables y ${advisorName} queda como No disponible.`}
                     </DialogDescription>
                     {requestNote ? <p className="pt-1 text-sm"><span className="font-medium">Motivo:</span> {requestNote}</p> : null}
                 </DialogHeader>

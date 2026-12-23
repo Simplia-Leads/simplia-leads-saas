@@ -174,7 +174,7 @@ serve(async (req) => {
             }
             return await auditedAction(audit("request_lead_unavailability"), async () => {
                 if (!(await isAvailable(supabase, caller.organizationId, caller.userId))) {
-                    return { response: jsonResponse({ ok: false, error: "Ya estás como Ausente." }, { status: 409 }) };
+                    return { response: jsonResponse({ ok: false, error: "Ya estás como No disponible." }, { status: 409 }) };
                 }
                 const note = noteOf(body.note);
                 const { data: existing } = await supabase

@@ -215,7 +215,7 @@ export interface AdminDiscountRow {
 }
 
 /** Navegación/filtro compartido entre los módulos del portal admin. */
-export const ADMIN_PORTAL_TABS = ["overview", "companies", "finance", "support", "operations", "marketing", "partners", "security"] as const;
+export const ADMIN_PORTAL_TABS = ["overview", "companies", "finance", "support", "operations", "marketing", "partners", "legal", "security"] as const;
 export const COMPANIES_SUB_TABS = ["subscriptions", "activations", "invoices"] as const;
 export const FINANCE_SUB_TABS = ["plans", "metrics", "whatsapp_prices"] as const;
 export type AdminPortalTab = (typeof ADMIN_PORTAL_TABS)[number];

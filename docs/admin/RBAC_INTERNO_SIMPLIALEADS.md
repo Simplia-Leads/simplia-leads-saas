@@ -21,6 +21,7 @@
 | 2.0 | 2026-08-28 | Cierre real de `marketing_admin`/`marketing_operator` contra `marketing-api`: 20/20 verificaciones en producción (§20 corregido, §22 nuevo). La v1.9 había dado por hecho ese cierre sin evidencia propia — quedaba solo lo verificado en el manual de Marketing a nivel de motor de aprobación, no por rol. Con esto, los 11 roles internos quedan verificados conductualmente contra al menos una acción real. |
 | 2.1 | 2026-10-22 | `purge_contact` se integra al motor maker/checker: la solicitud exige `manage_operations` o `manage_clients`, MFA fresco y otra persona con `approve_critical_action`; la ejecución se enruta a `organization-integrations-api`. Ver `docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md`. |
 | 2.2 | 2026-10-22 | La superficie se mueve desde Operación global hacia la app del negocio en modo view-as. Listado, búsqueda, ficha y solicitud quedan obligatoriamente aislados a la organización del encabezado administrativo. |
+| 2.3 | 2026-12-23 | Capacidad nueva `manage_legal_documents` para /admin → Legal (editar y publicar los textos legales con step-up). Solo la tiene `platform_owner` (`ALL_CAPABILITIES`); se puede pedir por break-glass. Ver §24. |
 
 ## 1. Por qué existe
 
@@ -313,3 +314,21 @@ Con esto, **los 11 roles internos quedan verificados conductualmente contra al m
 ## 23. Qué falta
 
 **Nada.** Las 6 fases del plan original (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md`) están completas, desplegadas en producción y verificadas en vivo. Cualquier trabajo futuro sobre este RBAC (nuevas capacidades, nuevos roles, ajustes de umbrales, campañas de Marketing más sofisticadas) es una decisión de producto nueva, no una fase pendiente de este plan.
+
+## 24. Textos legales: `manage_legal_documents` (2026-12-23)
+
+La pestaña **Legal** de `/admin` (decisión del dueño, 2026-12-23) edita los cuatro textos que aceptan los clientes y
+publica una versión nueva al instante. Manual: `docs/legal/README.md` §«Editar desde /admin → Legal».
+
+- **Capacidad:** `manage_legal_documents`, solo en `platform_owner` (vía `ALL_CAPABILITIES`); ningún otro rol la
+  trae. Se puede pedir por break-glass («Editar los textos legales»).
+- **Acciones** (`organization-integrations-api`, mapa `ORG_INTEGRATIONS_ACTION_CAPABILITIES`):
+  `admin_list_terms_documents`, `admin_get_terms_document` y `admin_publish_terms_document`, las tres con
+  `manage_legal_documents`.
+- **Publicar exige step-up** `publish_terms_document` (recurso `terms_document`, id = `code`), atado al payload
+  `{ code, baseDocumentId, version, title, contentMd }`: un código de 2FA no sirve para publicar otro texto. Sin
+  doble aprobación: el dueño pidió que fuera instantáneo. Queda en `audit_events` como `terms_document.published`.
+- **El navegador ya no escribe `terms_documents`** (migración `20261223140000`): se quitó la política
+  `terms_documents_admin_all` y los permisos de escritura de `anon`/`authenticated`. La única escritura es
+  `public.admin_publish_terms_document`, que solo ejecuta `service_role`.
+- Guarda: `tests/features/termsEditor.test.mjs`.

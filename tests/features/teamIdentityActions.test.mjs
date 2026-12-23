@@ -46,7 +46,8 @@ test("reenviar: miembro activo del negocio, nunca a quien ya entró, auditado y 
     assert.match(resend, /email_confirmed_at \|\| authUser\.user\.last_sign_in_at/);
     assert.match(resend, /409/);
     assert.match(resend, /inviteUserByEmail\(email/);
-    assert.match(resend, /isRetainedInStaging\(email\)/);
+    // En pruebas el correo del equipo queda permitido antes de reenviar (staging-team-recipients.ts, 2026-12-23).
+    assert.match(resend, /trustStagingTeamEmail\(\{/);
     // El correo sale del registro de Auth, nunca del cuerpo de la petición.
     assert.doesNotMatch(resend, /body\.email/);
     // auditContext se define antes que la acción: sin eso, la acción revienta en tiempo de ejecución.
@@ -57,7 +58,8 @@ test("el cliente manda la ruta de /reset-password y la pantalla ofrece el botón
     assert.match(teamClient, /action: "resend_invitation", userId, redirectTo: invitationRedirect\(\)/);
     assert.match(teamClient, /accessConfirmed: typeof member\.accessConfirmed === "boolean"/);
     assert.match(teamPage, /member\.accessConfirmed === false && !isSelf \?/);
-    assert.match(teamPage, /Reenviar invitación/);
+    assert.match(teamPage, /action="resend_invitation"/);
+    assert.match(read("src", "features", "team", "model", "memberSections.ts"), /label: "Reenviar invitación"/);
     assert.match(teamPage, /Aún no entra/);
 });
 
@@ -142,10 +144,15 @@ test("la confirmación pública: un GET nunca cambia nada; un solo uso; vence; a
 });
 
 test("la pantalla: editar distingue de «Actualizar contacto», el cambio pendiente se ve y el perfil edita el nombre", () => {
-    assert.match(teamPage, /Editar nombre y correo/);
+    // Las etiquetas de los botones de la fila viven en el modelo de Equipo (memberSections.ts, 2026-12-23).
+    const teamActions = read("src", "features", "team", "model", "memberSections.ts");
+    assert.match(teamActions, /Editar nombre y correo/);
+    assert.match(teamPage, /action="edit_identity"/);
     assert.match(teamPage, /Cambio de correo pendiente/);
     assert.match(teamPage, /Reenviar enlace/);
-    assert.match(teamPage, /Enviar correo para cambiar contraseña/);
+    assert.match(teamActions, /label: "Cambiar contraseña"/);
+    assert.match(teamActions, /Le llega un correo con un enlace para crear una contraseña nueva/);
+    assert.match(teamPage, /action="password_reset"/);
     assert.match(teamPage, /member\.role === 'company_owner'\) return 'El correo del propietario solo lo cambia él mismo/);
     const dialog = read("src", "features", "team", "components", "EditMemberIdentityDialog.tsx");
     assert.match(dialog, /Si otra persona toma su lugar, usa\s+«Actualizar contacto»/);
