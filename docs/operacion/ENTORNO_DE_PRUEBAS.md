@@ -1427,6 +1427,20 @@ Esa última fila es la razón de la suite: la regla está viva y **nunca ha prod
 
 **El arnés exige un commit.** `resolveScriptEnvironment` rechaza un árbol con cambios sin confirmar («lo publicado debe ser exactamente un commit»), también en `--solo-preflight`: hay que confirmar los cambios de la propia suite antes de poder probarla.
 
+**El preflight del 2026-12-22 pasó completo:** bandeja temporal 8 creada sin agentes → «clave de QA cargada y contacto 162 con `simplia_prueba=qa`, sin mensajes enviados» → limpieza de los dos. La marca es `qa`, no `silenciosa`: paga la clave de QA y **los avisos al negocio salen normales**, que es justo lo que los escenarios comprueban.
+
+#### Por qué `campanas` seguirá marcando DRIFT en pruebas
+
+Se regeneró el flujo de pruebas ese día (`BfQRVzHHHIgcBdvi`, 16 nodos, **sigue apagado**; el generador nunca toca `active`) y `export --check --env=pruebas` **siguió** marcando DRIFT. La causa no es una edición a mano: **el generador va por delante del archivo versionado**. El diff, hecho sin tocar la red:
+
+| Nodo | Generador | `n8n/workflows/campanas.json` |
+|---|---|---|
+| `Lead Still Eligible?` | 791 caracteres de parámetros | 545 |
+| `Every 5 Minutes` | 63 | 43 |
+| Los otros 14 | solo cambia el orden de las claves | — |
+
+El generador cambió en `fb2a654b` (el encendido del seguimiento desde el Historial, 2026-12-21) y el JSON versionado se quedó en `4a0aa1fd`. Como el versionado tiene forma de producción y **solo se refresca exportando desde producción**, el DRIFT de `campanas` en pruebas es el estado correcto hasta que producción se regenere, con «a producción». **No se arregla a mano**: el generador escribe un respaldo, nunca el archivo versionado.
+
 ### 14.5 Cuando pruebas se queda más de un parche atrás (2026-12-22)
 
 `n8n_guarded_deploy.mjs` acepta **un solo parche por corrida** y, antes de escribir, exige que **lo vivo + ese parche
