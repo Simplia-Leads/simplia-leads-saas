@@ -17,7 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
-| 1.14 | 2026-12-23 | Ajustes → Equipo: «Miembros activos» por secciones de rol, «Disponible» en verde y «No disponible» en rojo (la app deja de decir «Ausente»), acciones una por fila con color y ayuda (§1 bis) |
+| 1.14 | 2026-12-23 | Ajustes → Equipo: «Miembros activos» por secciones de rol, «Disponible» en verde y «No disponible» en rojo (la app deja de decir «Ausente»), acciones una por fila con color y ayuda, y la tabla en tres columnas para que quepa en 1366 px (§1 bis) |
 | 1.13 | 2026-12-23 | El enlace de la invitación vence en 1 hora: `/reset-password` lo explica y ofrece «Enviarme un enlace nuevo» (§1 bis, incidente de Metrovalores) |
 | 1.12 | 2026-12-23 | Nombre, correo y contraseña de cada persona: «Editar nombre y correo» y «Enviar correo para cambiar contraseña» en Equipo, el nombre propio en Ajustes → Cuenta, el correo nuevo solo cambia al confirmarlo, y lo fechado conserva el nombre de su momento (§1 ter, §4) |
 | 1.11 | 2026-12-21 | Reparto por producto (bloque 5): un lead abierto que vuelve con otro producto pasa al asesor del producto nuevo y el anterior lo ve en su Historial como **«Cambió de producto»**, solo lectura; la Ficha dice «Producto relacionado» (§1) |
@@ -93,7 +93,10 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   cada uno con su explicación al pasar el mouse; la app ya no dice «Ausente» en ninguna pantalla. En «Acciones» va
   **un botón por fila**, cada uno con su color (violeta reenviar, azul marino editar, gris contraseña, verde azulado
   productos, verde reparto, ámbar actualizar contacto, rojo eliminar) y una ayuda que dice qué hace y qué pasa al
-  usarlo. Orden, textos y colores viven en `src/features/team/model/memberSections.ts` y
+  usarlo. La tabla tiene **tres columnas** («Persona y rol», «Reparto y productos», «Acciones»): el rol va dentro de
+  la celda de la persona, porque con siete columnas, y después con cuatro, «Acciones» quedaba cortada a la derecha en
+  una pantalla de 1366 px (medido en pruebas). «Invitar a un integrante» va en cuadrícula (Nombre | Correo, Grupo |
+  Rol) por la misma razón. Orden, textos y colores viven en `src/features/team/model/memberSections.ts` y
   `MemberActionButton`; guarda: `tests/features/teamMemberSections.test.mjs`.
 - **Ajustes → Equipo → «Grupos»:** crear, renombrar y borrar. Un grupo que tiene o tuvo a alguien (aunque esa
   persona ya no tenga acceso) **no se borra, se renombra**: lo que hizo esa persona tiene que seguir diciendo de
@@ -178,7 +181,7 @@ dirección). «Actualizar contacto» (§1 bis) es otra persona que ocupa el grup
   confirmar: `auth.admin.updateUserById(…, { email, email_confirm: true })`, fila en Actividad («Confirmó su nuevo correo
   de acceso») y aviso al **correo viejo** («Tu correo de acceso cambió», `TEAM-EMAIL-CHANGED`). La persona sigue con
   su contraseña de siempre.
-- **«Enviar correo para cambiar contraseña»** (fila de quien ya entró, nunca la propia): `send_member_password_reset`
+- **«Cambiar contraseña»** (envía un correo; fila de quien ya entró, nunca la propia): `send_member_password_reset`
   llama `resetPasswordForEmail` al **correo registrado** (nunca a uno del cuerpo de la petición), con la misma ruta de
   «¿Olvidaste tu contraseña?» (`/reset-password`). Sale por `auth-email-hook` (plantilla `recovery`). A quien nunca
   entró se le ofrece «Reenviar invitación», no esto.

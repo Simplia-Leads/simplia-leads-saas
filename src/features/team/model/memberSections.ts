@@ -122,7 +122,7 @@ export const TEAM_MEMBER_ACTION_HELP: Record<TeamMemberAction, { label: string; 
         help: "Corrige el nombre o el correo de esta misma persona. El nombre cambia al guardar; el correo, cuando la persona lo confirma desde el correo nuevo. Lo que hizo antes conserva el nombre de ese momento.",
     },
     password_reset: {
-        label: "Enviar correo para cambiar contraseña",
+        label: "Cambiar contraseña",
         help: "Le llega un correo con un enlace para crear una contraseña nueva. La actual sigue sirviendo hasta que la cambie.",
     },
     products: {

@@ -76,7 +76,18 @@ test("cada acción de la fila tiene su texto de ayuda y la pantalla la pinta con
         assert.match(page, new RegExp(`action="${action}"`), `${action} debe ser un botón de la fila`);
     }
     assert.match(page, /sectionMembersByRole\(members\.filter\(\(member\) => member\.status === 'active'\)\)/);
-    assert.match(page, /flex min-w-\[220px\] flex-col gap-1\.5/, "las acciones van una debajo de otra");
+    assert.match(page, /flex min-w-\[190px\] flex-col gap-1\.5/, "las acciones van una debajo de otra");
+});
+
+test("la tabla de miembros cabe en 1366 px: 3 columnas, rol dentro de «Persona» y secciones del mismo ancho", () => {
+    const page = read("src/pages/Team.tsx");
+    // Con 7 columnas «Acciones» quedaba cortada a la derecha; con 4 seguía cortada en 1366 px (medido en pruebas).
+    const membersTable = page.slice(page.indexOf("<TableHead>Persona y rol</TableHead>"), page.indexOf("{/* Secciones por rol"));
+    const heads = membersTable.match(/<TableHead[ >]/g) ?? [];
+    assert.equal(heads.length, 3, "Persona y rol · Reparto y productos · Acciones");
+    assert.match(page, /<TableCell colSpan=\{3\} className="py-2\.5">/, "el encabezado de cada sección abarca las 3 columnas");
+    const personCell = page.slice(page.indexOf('<TableCell className="min-w-[200px]">'), page.indexOf('<TableCell className="min-w-[170px]">'));
+    assert.match(personCell, /handleRoleChange\(member\.user_id, next\)/, "el selector de rol vive en la celda de la persona");
 });
 
 test("la app ya no muestra «Ausente»: dice «No disponible»", () => {
