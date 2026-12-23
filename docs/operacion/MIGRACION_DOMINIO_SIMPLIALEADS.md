@@ -527,3 +527,17 @@ tuviera que servirse por HTTP.
 **Cómo se comprueba que quedó:** `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n'
 http://simplialeads.com/login` debe devolver `301` hacia `https://…`, y la respuesta por HTTPS debe
 traer la cabecera `strict-transport-security`.
+
+### 8.1 Cerrado y verificado (2026-12-22)
+
+El dueño encendió «Always Use HTTPS» el mismo día. Comprobado en vivo sobre los **tres** hosts de la
+zona, con la ruta de inicio de sesión, que era la expuesta:
+
+| Host | `http://…/login` |
+|---|---|
+| `simplialeads.com` | `301` → `https://simplialeads.com/login` |
+| `www.simplialeads.com` | `301` → `https://www.simplialeads.com/login` |
+| `pruebas.simplialeads.com` | `301` → `https://pruebas.simplialeads.com/login` |
+
+Las dos capas están puestas: el `301` del borde cubre la primera visita y el HSTS de `public/_headers`
+las siguientes. **Ya no queda ningún host de la zona sirviendo la pantalla de contraseña por HTTP.**

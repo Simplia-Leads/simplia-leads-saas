@@ -2917,6 +2917,10 @@ const openRecurringIntentFor = async (supabase: SupabaseClient, billingPeriodId:
  * ticket lo crea `service_role`, porque `support_tickets` no es del negocio. Si el ticket falla, la objeción queda
  * guardada igual y sale en la bandeja de `pending_qualified_sql_objections`: nunca se pierde.
  */
+// Una objeción quita plata de una factura: entra como `p1` (4 h hábiles para la primera respuesta,
+// 9 para resolverla), no como `p0`, que se reserva para una caída. El valor es de la lista del CHECK
+// de `support_tickets.priority`, que NO es la de `billing_collection_cases` ni la de las FAQ.
+const OBJECTION_TICKET_PRIORITY = "p1";
 const submitSqlObjection = async (
     supabase: SupabaseClient,
     req: Request,
@@ -2939,7 +2943,10 @@ const submitSqlObjection = async (
     if (!row) throw new Error("No se pudo registrar la objeción.");
 
     const now = new Date();
-    const dueDates = ticketDueDates(now, "high");
+    // `p1`, no «high»: el CHECK de `support_tickets.priority` solo acepta p0..p3, y `ticketDueDates`
+    // indexa por esas mismas claves. Cualquier otra palabra rompe el insert (23514) y, de paso, cae en
+    // el plazo de respaldo de un `p2`. Lo vigila `supportTicketPriority.test.mjs`.
+    const dueDates = ticketDueDates(now, OBJECTION_TICKET_PRIORITY);
     const { data: organization } = await supabase
         .from("organizations").select("name").eq("id", member.organizationId).maybeSingle();
     const conversationId = asNumber(row.chatwoot_conversation_id);
@@ -2951,7 +2958,7 @@ const submitSqlObjection = async (
         source_channel: "dashboard",
         module: "Facturación",
         category: "billing",
-        priority: "high",
+        priority: OBJECTION_TICKET_PRIORITY,
         status: "new",
         title: `Objeción de SQL calificado #${qualifiedLeadId}`,
         description: `El negocio objeta el SQL calificado #${qualifiedLeadId} (conversación ${conversationId}, `
@@ -2962,7 +2969,12 @@ const submitSqlObjection = async (
         created_by: member.userId,
         updated_by: member.userId,
     }).select("id, ticket_number").maybeSingle();
-    if (!ticketError && ticket) {
+    if (ticketError) {
+        // No aborta a propósito (la objeción ya está guardada y sale en la bandeja de Simplia), pero sí
+        // deja rastro: descartarlo en silencio fue lo que escondió durante horas una prioridad inválida,
+        // que hacía fallar TODOS los tickets de objeción sin un solo síntoma visible.
+        console.error("[submit_sql_objection] no se pudo crear el ticket de soporte:", errorMessage(ticketError));
+    } else if (ticket) {
         await supabase.from("qualified_sql_objections")
             .update({ support_ticket_id: cleanText((ticket as UnknownRecord).id) })
             .eq("id", cleanText(row.id));

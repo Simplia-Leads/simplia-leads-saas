@@ -176,9 +176,19 @@ Desde 2026-08-12 hay un tipo de ticket que **no es una incidencia sino una tarea
 ### 5 bis. Objeciones de SQL calificado (2026-12-22)
 
 Un negocio puede pedir que se revise un SQL que se le cobró (SL-LEGAL-002 §9). **Entra como un ticket más**, con
-prioridad `high`, módulo «Facturación» y los mismos tiempos de la matriz de SLA (§3), pero **no se responde desde
+prioridad **`p1`**, módulo «Facturación» y los mismos tiempos de la matriz de SLA (§3), pero **no se responde desde
 Tickets**: la respuesta se escribe en `/admin` → Soporte → **Objeciones de SQL**, porque desde ahí se puede quitar el
 cobro.
+
+> **⚠️ Trampa de la prioridad, y costó un ticket invisible.** `support_tickets.priority` solo acepta `p0|p1|p2|p3`.
+> Las tablas vecinas usan otro vocabulario —`billing_collection_cases` acepta `normal|high|urgent`, y los videos y las
+> FAQ `critical|high|medium|low`—, así que **«high» es una palabra válida en dos de las tres y letra muerta en esta**.
+> La primera versión insertaba `priority: "high"`: el CHECK la rechazaba con `23514`, el error se descartaba sin
+> avisar, la objeción se guardaba igual y **el ticket nunca llegaba a Soporte**. Y el mismo valor degradaba el plazo:
+> `ticketDueDates` indexa por `p0..p3`, así que caía en el respaldo `?? 9 / ?? 27`, el de un `p2`. Corregido el
+> 2026-12-22 y vigilado por `tests/features/supportTicketPriority.test.mjs`, que lee la lista del CHECK de la migración
+> —no una copia— y revisa todos los `insert` a `support_tickets` de las funciones. **Un camino nuevo que cree un ticket
+> toma su prioridad de esa lista, nunca de la tabla de al lado.**
 
 - **Es una ida y una vuelta**, por decisión del dueño: el negocio escribe una vez, Simplia responde una vez y el caso
   se cierra. No hay dónde seguir conversando dentro de la objeción. Si hace falta hablar más, se sigue por el ticket.

@@ -77,8 +77,8 @@ La migración `20261221140000` escribe la fecha con `now()`, es decir el día en
 `public.run_qualified_leads_metering()`, cron `billing-qualified-leads-metering` cada 15 min (migraciones `20261208110000` y `20261221140000`). Tres etapas, una por regla:
 
 1. **v1** — eventos de etiqueta anteriores al corte global → `legacy_label`.
-2. **v2** — cada cita del asistente entre el corte global y la aceptación del negocio, en el orden en que se agendó, con una decisión por cita en `public.billing_appointment_decisions`: `rescheduled` (reagendó una reserva cuya fecha no había llegado), `already_counted` (la conversación ya cobró como «interesado» en el período) o `billed`.
-3. **v3** — cada fila de `qualification_sql_events` con `counts = true` y `qualified_at >=` la aceptación, con una decisión por SQL en `public.billing_sql_decisions`: `trial`, `already_counted` o `billed`. El motor ya descartó antes lo que no cumple la regla, el caso abierto y las pruebas silenciosas.
+2. **v2** — cada cita del asistente entre el corte global y `sql_rule.v3.effective_at`, en el orden en que se agendó, con una decisión por cita en `public.billing_appointment_decisions`: `rescheduled` (reagendó una reserva cuya fecha no había llegado), `already_counted` (la conversación ya cobró como «interesado» en el período), `objected` (Simplia aceptó la objeción del negocio) o `billed`.
+3. **v3** — cada fila de `qualification_sql_events` con `counts = true` y `qualified_at >= sql_rule.v3.effective_at`, con una decisión por SQL en `public.billing_sql_decisions`: `trial`, `already_counted`, `objected` o `billed`. El motor ya descartó antes lo que no cumple la regla, el caso abierto y las pruebas silenciosas.
 
 Cada cita y cada SQL se deciden **una sola vez**: lo que no cobró no cobra al cambiar de período, y los períodos ya cerrados no se recalculan (`close_due_billing_periods()` cuenta filas de `billing_qualified_leads` dentro del período y guarda el número en el snapshot, así que no necesitó ningún cambio para la v3).
 
