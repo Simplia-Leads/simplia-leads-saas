@@ -312,14 +312,14 @@ un administrador podría renombrar a cualquier usuario de la plataforma, porque 
 `service_role`), o la persona misma desde Ajustes → Cuenta. Cada cambio deja una versión en
 `public.user_identity_history`: lo fechado conserva el nombre de su momento.
 
-## 4 bis. Disponible / Ausente, desde Conversaciones
+## 4 bis. Disponible / No disponible, desde Conversaciones
 
-En Conversaciones, quien recibe leads ve **«Disponible para recibir leads»**. Ausente, el reparto no le da ningún
+En Conversaciones, quien recibe leads ve **«Disponible para recibir leads»**. No disponible, el reparto no le da ningún
 lead nuevo (vacaciones, enfermedad).
 
 **Apagarlo no es directo** (decisión del dueño, 2026-12-01): abre «Pedir dejar de recibir leads» y la solicitud
 llega a los administradores dentro de la app, en el módulo **Aprobaciones → Disponibilidad** y su contador (sin correo, desde 2026-12-15); el aviso de Conversaciones solo lleva a esa pestaña. Mientras nadie la apruebe sigue disponible, y la puede
-cancelar. Al aprobar, el administrador reparte sus «Leads por atender» entre otros asesores y él queda Ausente; si
+cancelar. Al aprobar, el administrador reparte sus «Leads por atender» entre otros asesores y él queda No disponible; si
 no la aprueba, lo ve junto a su interruptor. **Prenderse sí es directo** (RPC `set_my_lead_availability`, que solo
 toca `available` y solo la fila de quien llama). Peso, turno y productos los decide el dueño en Ajustes → Equipo →
 «Reparto». Reglas completas: [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](./REPARTO_DE_LEADS_POR_PRODUCTO.md) §2 bis.

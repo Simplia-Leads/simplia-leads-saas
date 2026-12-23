@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/useAuth';
 import { isAdmin } from '@/domain/auth/permissions';
@@ -38,6 +38,9 @@ import {
     type TeamGroup,
 } from '@/infrastructure/supabase/TeamClient';
 import { isRoutingAdvisor, weightLabel } from '@/domain/assignment/leadRouting';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { MemberActionButton } from '@/features/team/components/MemberActionButton';
+import { availabilityBadge, sectionMembersByRole } from '@/features/team/model/memberSections';
 import { freeGroups } from '@/domain/team/memberGroups';
 import { PageHeader } from '@/shared/ui/brand';
 import { MemberProductsDialog } from '@/features/team/components/MemberProductsDialog';
@@ -361,8 +364,8 @@ const Team = () => {
     const redistribution = useLeadRedistribution(({ moved, approved }) => {
         if (!approved) return;
         setSuccess(moved > 0
-            ? `Quedó como Ausente y ${moved} ${moved === 1 ? 'lead pasó' : 'leads pasaron'} a otros asesores.`
-            : 'Quedó como Ausente.');
+            ? `Quedó como No disponible y ${moved} ${moved === 1 ? 'lead pasó' : 'leads pasaron'} a otros asesores.`
+            : 'Quedó como No disponible.');
         void load();
     });
 
@@ -539,18 +542,28 @@ const Team = () => {
                                         <TableHead>Productos que atiende</TableHead>
                                         <TableHead>Reparto</TableHead>
                                         <TableHead>Estado</TableHead>
-                                        <TableHead className="text-right">Acciones</TableHead>
+                                        <TableHead className="w-[240px]">Acciones</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {members.filter((member) => member.status === 'active').map((member) => {
+                                    {sectionMembersByRole(members.filter((member) => member.status === 'active')).map(({ section, members: sectionMembers }) => (
+                                        <Fragment key={section.key}>
+                                            {/* Secciones por rol (pedido del dueño, 2026-12-23): administradores arriba, solo lectura abajo. */}
+                                            <TableRow className="bg-[#F5F5F8] hover:bg-[#F5F5F8]">
+                                                <TableCell colSpan={7} className="py-2.5">
+                                                    <span className="text-sm font-semibold text-[#071D4F]">{section.title}</span>
+                                                    <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs font-medium text-[#5F6F8C]">{sectionMembers.length}</span>
+                                                    <span className="ml-2 text-xs text-[#5F6F8C]">{section.description}</span>
+                                                </TableCell>
+                                            </TableRow>
+                                    {sectionMembers.map((member) => {
                                         // El propietario no se toca: es la cuenta fundadora y
                                         // degradarla dejaría al negocio sin acceso a facturación.
                                         const isOwner = member.role === 'company_owner';
                                         const isSelf = member.user_id === userId;
                                         const editable = !isOwner && !isSelf && member.status === 'active';
                                         return (
-                                            <TableRow key={member.user_id}>
+                                            <TableRow key={member.user_id} className="[&>td]:align-top">
                                                 <TableCell>
                                                     {member.groupName ? (
                                                         <span className="text-sm font-medium">{member.groupName}</span>
@@ -661,13 +674,26 @@ const Team = () => {
                                                 <TableCell>
                                                     {isRoutingAdvisor(member) ? (
                                                         <div className="flex flex-wrap gap-1">
-                                                            {member.leadSettings.available ? (
-                                                                <Badge variant="outline" className="font-normal">Disponible</Badge>
-                                                            ) : (
-                                                                <Badge className="border-amber-300 bg-amber-50 font-normal text-amber-900 hover:bg-amber-50">
-                                                                    Ausente
-                                                                </Badge>
-                                                            )}
+                                                            {(() => {
+                                                                const availability = availabilityBadge(member.leadSettings.available);
+                                                                return (
+                                                                    <Tooltip>
+                                                                        <TooltipTrigger asChild>
+                                                                            <span tabIndex={0} className="inline-flex rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#773AFB]">
+                                                                                <Badge
+                                                                                    className={availability.tone === 'available'
+                                                                                        ? 'gap-1.5 border-emerald-300 bg-emerald-50 font-medium text-emerald-800 hover:bg-emerald-50'
+                                                                                        : 'gap-1.5 border-red-300 bg-red-50 font-medium text-red-700 hover:bg-red-50'}
+                                                                                >
+                                                                                    <span className={`h-2 w-2 rounded-full ${availability.tone === 'available' ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                                                                                    {availability.label}
+                                                                                </Badge>
+                                                                            </span>
+                                                                        </TooltipTrigger>
+                                                                        <TooltipContent className="max-w-xs text-xs leading-5">{availability.help}</TooltipContent>
+                                                                    </Tooltip>
+                                                                );
+                                                            })()}
                                                             {member.leadSettings.weight !== 1 ? (
                                                                 <Badge variant="secondary" className="font-normal">
                                                                     {weightLabel(member.leadSettings.weight)}
@@ -690,72 +716,45 @@ const Team = () => {
                                                         </Badge>
                                                     )}
                                                 </TableCell>
-                                                <TableCell className="text-right">
-                                                    {member.accessConfirmed === false && !isSelf ? (
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            disabled={resendingFor === member.user_id}
-                                                            onClick={() => handleResendInvitation(member)}
-                                                        >
-                                                            {resendingFor === member.user_id
-                                                                ? <Loader2 className="h-4 w-4 animate-spin" />
-                                                                : 'Reenviar invitación'}
-                                                        </Button>
-                                                    ) : null}
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={() => setIdentityDialogMember(member)}
-                                                    >
-                                                        Editar nombre y correo
-                                                    </Button>
-                                                    {member.accessConfirmed !== false && !isSelf ? (
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            disabled={identityBusyFor === member.user_id}
-                                                            onClick={() => void handleSendPasswordReset(member)}
-                                                        >
-                                                            {identityBusyFor === member.user_id
-                                                                ? <Loader2 className="h-4 w-4 animate-spin" />
-                                                                : 'Enviar correo para cambiar contraseña'}
-                                                        </Button>
-                                                    ) : null}
-                                                    {member.status === 'active' ? (
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            onClick={() => setProductsDialogMember(member)}
-                                                        >
-                                                            Productos
-                                                        </Button>
-                                                    ) : null}
-                                                    {isRoutingAdvisor(member) ? (
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            onClick={() => setLeadSettingsMember(member)}
-                                                        >
-                                                            Reparto
-                                                        </Button>
-                                                    ) : null}
-                                                    {/* Cuando alguien se va: otra persona entra a su grupo y recibe sus
-                                                        «Leads por atender». Requiere que tenga grupo. */}
-                                                    {editable && member.groupId ? (
-                                                        <Button variant="ghost" size="sm" onClick={() => setReplaceDialogMember(member)}>
-                                                            Actualizar contacto
-                                                        </Button>
-                                                    ) : null}
-                                                    {editable ? (
-                                                        <Button variant="ghost" size="sm" onClick={() => setRemoveDialogMember(member)}>
-                                                            Eliminar
-                                                        </Button>
-                                                    ) : null}
+                                                <TableCell>
+                                                    {/* Un botón por fila, con su color y su ayuda al pasar el mouse (2026-12-23). */}
+                                                    <div className="flex min-w-[220px] flex-col gap-1.5">
+                                                        {member.accessConfirmed === false && !isSelf ? (
+                                                            <MemberActionButton
+                                                                action="resend_invitation"
+                                                                busy={resendingFor === member.user_id}
+                                                                onClick={() => handleResendInvitation(member)}
+                                                            />
+                                                        ) : null}
+                                                        <MemberActionButton action="edit_identity" onClick={() => setIdentityDialogMember(member)} />
+                                                        {member.accessConfirmed !== false && !isSelf ? (
+                                                            <MemberActionButton
+                                                                action="password_reset"
+                                                                busy={identityBusyFor === member.user_id}
+                                                                onClick={() => void handleSendPasswordReset(member)}
+                                                            />
+                                                        ) : null}
+                                                        {member.status === 'active' ? (
+                                                            <MemberActionButton action="products" onClick={() => setProductsDialogMember(member)} />
+                                                        ) : null}
+                                                        {isRoutingAdvisor(member) ? (
+                                                            <MemberActionButton action="lead_settings" onClick={() => setLeadSettingsMember(member)} />
+                                                        ) : null}
+                                                        {/* Cuando alguien se va: otra persona entra a su grupo y recibe sus
+                                                            «Leads por atender». Requiere que tenga grupo. */}
+                                                        {editable && member.groupId ? (
+                                                            <MemberActionButton action="replace_member" onClick={() => setReplaceDialogMember(member)} />
+                                                        ) : null}
+                                                        {editable ? (
+                                                            <MemberActionButton action="remove_member" onClick={() => setRemoveDialogMember(member)} />
+                                                        ) : null}
+                                                    </div>
                                                 </TableCell>
                                             </TableRow>
                                         );
                                     })}
+                                        </Fragment>
+                                    ))}
                                 </TableBody>
                             </Table>
                         )}
@@ -856,7 +855,7 @@ const Team = () => {
                     onSave={handleSaveLeadSettings}
                 />
 
-                <RedistributeLeadsDialog {...redistribution.dialogProps} approveLabel="Dejar como Ausente y repartir" />
+                <RedistributeLeadsDialog {...redistribution.dialogProps} approveLabel="Dejar como No disponible y repartir" />
 
                 <ReplaceMemberDialog
                     member={replaceDialogMember}

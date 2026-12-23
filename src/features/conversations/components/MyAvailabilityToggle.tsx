@@ -64,7 +64,7 @@ export const MyAvailabilityToggle = ({ isAdvisor }: { isAdvisor: boolean }) => {
                 className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-1.5 ${available ? 'border-[#DFDDED]' : 'border-amber-300 bg-amber-50'}`}
                 title={available
                     ? 'Te llegan leads nuevos según tus productos, tu turno y tu peso. Para dejar de recibirlos, un administrador tiene que aprobarlo.'
-                    : 'Ausente: no te llega ningún lead nuevo.'}
+                    : 'No disponible: no te llega ningún lead nuevo.'}
             >
                 <Switch
                     id="my-lead-availability"
@@ -76,7 +76,7 @@ export const MyAvailabilityToggle = ({ isAdvisor }: { isAdvisor: boolean }) => {
                     }}
                 />
                 <Label htmlFor="my-lead-availability" className="cursor-pointer text-sm">
-                    {available ? 'Disponible para recibir leads' : 'Ausente: no recibo leads nuevos'}
+                    {available ? 'Disponible para recibir leads' : 'No disponible: no recibo leads nuevos'}
                 </Label>
                 {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" /> : null}
                 {error ? <span className="text-xs text-destructive">{error}</span> : null}
@@ -93,7 +93,7 @@ export const MyAvailabilityToggle = ({ isAdvisor }: { isAdvisor: boolean }) => {
                         <DialogTitle>Pedir dejar de recibir leads</DialogTitle>
                         <DialogDescription>
                             Le llega a los administradores del negocio. Al aprobarla pasan tus leads por atender a otros asesores y
-                            quedas como Ausente. Mientras tanto sigues disponible.
+                            quedas como No disponible. Mientras tanto sigues disponible.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-2">

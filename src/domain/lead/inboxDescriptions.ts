@@ -34,7 +34,7 @@ const APPROVAL_CATEGORY_DESCRIPTION: Record<ApprovalCategory, string> = {
         "Leads que un asesor importó de un Excel. Al aprobar, cada uno entra a «Leads por atender» del asesor elegido, "
         + "salvo los que ya tienen otro asesor, una cita o una venta.",
     disponibilidad:
-        "Un asesor pide dejar de recibir leads. Para aprobar, repartes sus «Leads por atender» entre el equipo y queda como Ausente.",
+        "Un asesor pide dejar de recibir leads. Para aprobar, repartes sus «Leads por atender» entre el equipo y queda como No disponible.",
 };
 
 export const approvalCategoryDescription = (category: ApprovalCategory): string => APPROVAL_CATEGORY_DESCRIPTION[category];

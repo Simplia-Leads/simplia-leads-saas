@@ -735,7 +735,7 @@ serve(async (req) => {
                         dayColumns[`${day}_start`] = HHMM.test(start) ? start : null;
                         dayColumns[`${day}_end`] = HHMM.test(end) ? end : null;
                     }
-                    if (!enabledDays) return reject("Elige al menos un día de turno, o márcalo como Ausente.");
+                    if (!enabledDays) return reject("Elige al menos un día de turno, o márcalo como No disponible.");
                 }
 
                 const { data: previousRow } = await supabase

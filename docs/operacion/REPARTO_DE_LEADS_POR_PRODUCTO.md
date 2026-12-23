@@ -30,7 +30,7 @@ Sin fila = peso normal, disponible y sin turno: un negocio que nunca abre la pan
 | Ajuste | Qué hace |
 |---|---|
 | **Productos** | **Exclusivos.** Quien tiene productos recibe solo esos. Sin productos = **generalista**: recibe los leads sin producto o de un producto que nadie cubre. |
-| **Disponible / Ausente** | Ausente no recibe **nada** nuevo, ni como último recurso. **Pasar a Ausente reparte antes sus «Leads por atender»** (§2 bis): lo hace un administrador, al aprobar la solicitud del asesor o al apagarlo en Ajustes → Equipo. El asesor se vuelve a prender solo, desde Conversaciones (`set_my_lead_availability`). |
+| **Disponible / No disponible** | En la pantalla, «Disponible» va en verde y «No disponible» en rojo (Ajustes → Equipo, columna «Reparto»). No disponible no recibe **nada** nuevo, ni como último recurso. **Pasar a No disponible reparte antes sus «Leads por atender»** (§2 bis): lo hace un administrador, al aprobar la solicitud del asesor o al apagarlo en Ajustes → Equipo. El asesor se vuelve a prender solo, desde Conversaciones (`set_my_lead_availability`). |
 | **Peso** | «La mitad / Normal / El doble / El triple» (0.5 / 1 / 2 / 3). Solo cuenta entre asesores que reciben los mismos leads. La pantalla muestra «de cada 5 leads → Lukas 2 · Paolo 1 · Ana 2», calculado con el mismo espejo que el reparto, y dice que es una proporción **a la larga**. |
 | **Turno** | Semanal, por día, en el huso de la **agenda** del negocio (`bre.agenda_configs.timezone`), no el de `bre.service_hours` (en Test 3 son distintos). Sin turno = disponible a cualquier hora. Un turno de inicio mayor que su fin cruza la medianoche. |
 
@@ -68,10 +68,10 @@ Decisión del dueño: un asesor no puede dejar sus leads por atender sin dueño.
    va → generalista → menos cargado según su peso. El primero viene marcado «Recomendado» y preseleccionado.
 4. **Aprobar** (`approve_lead_availability_request`, una sola transacción): valida el plan, mueve cada lead
    (primero a un destino con cupo que cubra su producto; en aleatorio, al azar) con `assigned_by = 'transfer'` y
-   `assigned_at = now()`, y deja al asesor **Ausente**. Desde ahí, los que recibieron los leads son los
+   `assigned_at = now()`, y deja al asesor **No disponible**. Desde ahí, los que recibieron los leads son los
    responsables. **No aprobar** deja la solicitud `rejected` y el asesor lo ve junto a su interruptor durante 7 días.
 5. **Desde Ajustes → Equipo**, apagar a un asesor guarda el resto (peso, turno) y abre la misma ventana; es la
-   aprobación la que lo deja Ausente. Si se cancela, sigue disponible.
+   aprobación la que lo deja No disponible. Si se cancela, sigue disponible.
 
 Todo queda en Actividad: `request_lead_unavailability`, `cancel_lead_unavailability_request`,
 `approve_lead_unavailability` (con la distribución) y `reject_lead_unavailability`. Guardas:

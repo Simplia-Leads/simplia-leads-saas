@@ -142,7 +142,7 @@ export const MemberLeadSettingsDialog = ({ member, members, timezone, onClose, o
                             <p className="text-xs text-muted-foreground">
                                 {available
                                     ? 'Recibe leads nuevos según sus productos, su turno y su peso. Si lo apagas, al guardar eliges a quién pasan sus leads por atender.'
-                                    : 'Ausente: no recibe ningún lead nuevo (vacaciones, enfermedad).'}
+                                    : 'No disponible: no recibe ningún lead nuevo (vacaciones, enfermedad).'}
                                 {' '}El propio asesor puede volver a prenderse desde Conversaciones; para apagarse te pide permiso.
                             </p>
                         </div>
@@ -176,7 +176,7 @@ export const MemberLeadSettingsDialog = ({ member, members, timezone, onClose, o
                                     <p className="text-[#5F6F8C]">
                                         {available
                                             ? `Hoy ${name} es el único que recibe estos leads: el peso se nota cuando haya otro asesor ${share.generalist ? 'sin productos' : 'con sus mismos productos'}.`
-                                            : 'Mientras esté ausente no recibe leads, así que el peso no cuenta.'}
+                                            : 'Mientras no esté disponible no recibe leads, así que el peso no cuenta.'}
                                     </p>
                                 ) : (
                                     <>
@@ -262,7 +262,7 @@ export const MemberLeadSettingsDialog = ({ member, members, timezone, onClose, o
                                 </div>
                                 {noShiftDays ? (
                                     <p className="text-xs text-destructive">
-                                        Elige al menos un día de turno. Si no va a trabajar ningún día, márcalo como ausente.
+                                        Elige al menos un día de turno. Si no va a trabajar ningún día, márcalo como no disponible.
                                     </p>
                                 ) : null}
                             </>
