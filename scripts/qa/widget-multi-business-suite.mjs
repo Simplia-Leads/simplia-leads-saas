@@ -137,10 +137,20 @@ const QA_VALUE = 'qa';
 const MARK_VALUE = suite.silentTest ? SILENT_VALUE : QA_VALUE;
 const createdConversations = [];
 const createdContacts = [];
+// De qué escenario es cada conversación. La evidencia del flujo (bandeja, asesor, SQL) se lee al final, cuando el
+// despachador ya pasó, así que sin este mapa no se podría decir a qué caso pertenece cada fila.
+const scenarioByConversation = new Map();
 let tempInboxId = null;
-if (suite.silentTest && !PREFLIGHT) {
-  const [{ abierto }] = await sql(`select public.service_hours_open_at('${projectId}', now()) abierto`);
-  if (abierto !== true) throw new Error('El asistente está fuera de horario: la prueba daría el aviso de horario, no el árbol');
+// Fuera de horario el asistente contesta el aviso de horario y NO recorre el árbol: la corrida se paga igual y no
+// prueba nada. Vale para un negocio real y para uno de prueba que afirme algo sobre el flujo (`inboxEvidence`).
+if ((suite.silentTest || suite.inboxEvidence) && !PREFLIGHT) {
+  const [{ abierto, hora_local: horaLocal }] = await sql(
+    `select public.service_hours_open_at('${projectId}', now()) abierto,
+      (now() at time zone coalesce((select timezone from bre.agenda_configs where project_id='${projectId}'), 'UTC'))::timestamp hora_local`);
+  if (abierto !== true) {
+    throw new Error(`El asistente está fuera de horario (son las ${horaLocal} donde atiende el negocio): la prueba daría`
+      + ' el aviso de horario, no el árbol. Corre dentro del horario de atención.');
+  }
 }
 
 let websiteToken = knownToken;
@@ -239,7 +249,10 @@ const runScenario = async (scenario) => {
       const created = await (await fetch(`${base}/api/v1/widget/conversations?website_token=${websiteToken}`, {
         method: 'POST', headers, body: JSON.stringify({ message }) })).json();
       conversationId = created.id;
-      if (conversationId) createdConversations.push(conversationId);
+      if (conversationId) {
+        createdConversations.push(conversationId);
+        scenarioByConversation.set(String(conversationId), scenario.id);
+      }
       sentId = Math.max(...(created.messages || [{ id: 0 }]).map((item) => item.id));
     } else {
       const sent = await (await fetch(`${base}/api/v1/widget/messages?website_token=${websiteToken}`, {
@@ -365,6 +378,56 @@ for (const scenario of target) {
   writeFileSync(`${process.env.QA_REPORT_DIR || '.'}/qa-${businessKey}.json`, JSON.stringify(report, null, 2));
 }
 console.log(`turns used: ${turnsUsed}`);
+
+// Evidencia del flujo completo: qué pasó DESPUÉS de la conversación. Ninguna otra suite lo mira, y es justo lo que
+// no se puede deducir del chat: a qué asesor llegó el lead, si aparece en «Leads por atender» y si se cobró un SQL.
+// Va aquí, una vez y para todas las conversaciones, y no dentro de cada escenario, porque la derivación, el correo y
+// la asignación los hace el cron `qualification-handoff-dispatcher`: esperar por escenario multiplicaría la espera.
+if (suite.inboxEvidence && createdConversations.length) {
+  const ids = createdConversations.map((id) => `'${id}'`).join(',');
+  await sleep(90000);
+  try {
+    const [assignments, inbox, sqlEvents, notices, billed] = await Promise.all([
+      sql(`select conversation_id, status, (assigned_user_id is not null) tiene_asesor, assigned_by, routing_pool, product_value
+        from public.lead_assignments where organization_id='${orgId}' and conversation_id in (${ids})`),
+      // La bandeja tal como la ve un administrador: la misma función que pinta la pantalla, no una consulta paralela.
+      sql(`select conversation_id, reason, priority, product, (assigned_user_id is not null) tiene_asesor
+        from public.leads_to_attend('${orgId}', 30, 200) where conversation_id in (${ids})`),
+      sql(`select conversation_id, rule_code, destination, counts, skip_reason, related_product_name, location_name
+        from public.qualification_sql_events where organization_id='${orgId}' and conversation_id in (${ids})`),
+      sql(`select conversation_id, status from public.qualification_handoff_notifications
+        where organization_id='${orgId}' and conversation_id in (${ids})`).catch(() => []),
+      sql(`select conversation_id, rule_source from public.billing_qualified_leads
+        where organization_id='${orgId}' and conversation_id in (${ids})`).catch(() => []),
+    ]);
+    for (const entry of report) {
+      const scenario = suite.scenarios.find((item) => item.id === entry.id);
+      if (!scenario || !entry.conversationId) continue;
+      const cid = String(entry.conversationId);
+      const mine = (rows) => rows.filter((row) => String(row.conversation_id) === cid);
+      const counted = mine(sqlEvents).filter((row) => row.counts);
+      entry.flags = entry.flags ?? [];
+      if (Object.hasOwn(scenario, 'expectSqlRule')) {
+        if (scenario.expectSqlRule === null) {
+          if (counted.length) entry.flags.push(`SQL QUE NO DEBÍA COBRARSE: ${JSON.stringify(counted)}`);
+        } else if (!counted.some((row) => row.rule_code === scenario.expectSqlRule)) {
+          entry.flags.push(`FALTA EL SQL ${scenario.expectSqlRule}; hay ${JSON.stringify(mine(sqlEvents))}`);
+        }
+      }
+      if (scenario.expectInbox) {
+        if (!mine(inbox).length) entry.flags.push('NO LLEGÓ A «Leads por atender»');
+        else if (!mine(inbox).some((row) => row.tiene_asesor)) entry.flags.push('EN LA BANDEJA SIN ASESOR');
+      }
+      entry.flujo = { asignacion: mine(assignments), bandeja: mine(inbox), sql: mine(sqlEvents), avisos: mine(notices), cobro: mine(billed) };
+      console.log(`== ${entry.id} flujo | bandeja ${JSON.stringify(mine(inbox))} | sql ${JSON.stringify(mine(sqlEvents))} | flags ${JSON.stringify(entry.flags)}`);
+    }
+    report.push({ id: 'FLUJO', escenarioPorConversacion: Object.fromEntries(scenarioByConversation),
+      assignments, inbox, sqlEvents, notices, billed });
+  } catch (error) {
+    report.push({ id: 'FLUJO', error: String(error) });
+    console.error(`!! No se pudo leer la evidencia del flujo: ${error instanceof Error ? error.message : error}`);
+  }
+}
 
 // Prueba silenciosa: antes de borrar, la evidencia de que al negocio no le salió nada por estas conversaciones.
 if (suite.silentTest && createdConversations.length) {

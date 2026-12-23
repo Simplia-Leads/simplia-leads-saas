@@ -392,6 +392,33 @@ node scripts/qa/widget-multi-business-suite.mjs --business=test3 --env=produccio
 
 De dónde sale cada cosa: la URL de Supabase y la llave de servicio, del entorno; el token de la Management API, de `.env.pruebas.local` en pruebas y de `MGMT_TOKEN` en producción; la cuenta de Chatwoot, su dirección y su token se siguen resolviendo en caliente desde esa misma base, así que un negocio pedido en el entorno equivocado se detiene con «ese negocio no vive en este entorno» en vez de dar un 401 sin explicación.
 
+### La suite del flujo completo: `flujoProdtest` (2026-12-22)
+
+Las demás suites terminan donde termina el chat. Esta sigue hasta el final: **de la primera palabra del cliente hasta que el lead aparece en «Leads por atender» con un asesor, y hasta la fila de SQL calificado que se le cobrará al negocio.** Es lo único que evidencia de punta a punta el SQL v3, que en pruebas rige desde el 2026-12-22 y **todavía no había escrito ni un evento**.
+
+Una suite con `inboxEvidence: true` hace dos cosas más que las otras:
+
+- **Al terminar espera 90 s al cron `qualification-handoff-dispatcher` y lee lo que ninguna otra mira:** `lead_assignments` (a quién le tocó y por qué grupo), `public.leads_to_attend` —la misma función que pinta la pantalla, no una consulta paralela—, `qualification_sql_events`, `qualification_handoff_notifications` y `billing_qualified_leads`. Todo eso queda en el informe bajo `FLUJO` y, por escenario, en `flujo`.
+- **Afirma por escenario** con `expectSqlRule` (el `rule_code` esperado, o `null` para «esto NO se cobra») y `expectInbox`. Las banderas son explícitas: `FALTA EL SQL …`, `SQL QUE NO DEBÍA COBRARSE: …`, `NO LLEGÓ A «Leads por atender»`, `EN LA BANDEJA SIN ASESOR`.
+
+Los cuatro casos salen de la **tabla de la regla**, no de lo que redacte el modelo: opción → reunión (`option_to_booking`), opción → equipo pidiendo datos (`option_to_team_with_data`), «sin respuesta clara» (no se cobra) y pedir una persona fuera de las preguntas (no se cobra).
+
+```sh
+# Gratis: el plan y el preflight (ni un turno, ni una llamada al modelo)
+node scripts/qa/widget-multi-business-suite.mjs --business=flujoProdtest --plan
+node scripts/qa/widget-multi-business-suite.mjs --business=flujoProdtest --env=pruebas --solo-preflight --bandeja-temporal --limpiar
+
+# La corrida real, SOLO con el «aprobado» del dueño para esa corrida. Sin --limpiar a propósito:
+# las conversaciones quedan en la bandeja del negocio para poder verlas en la app.
+node scripts/qa/widget-multi-business-suite.mjs --business=flujoProdtest --env=pruebas --confirm-cost --max-turns=30
+```
+
+> **⚠️ Fuera del horario de atención la corrida no sirve y se paga igual.** El asistente contesta el aviso de horario y nunca entra al árbol. Desde el 2026-12-22 el arnés **se niega a arrancar** fuera de horario en una suite `silentTest` o `inboxEvidence`, y dice la hora local del negocio. Prodeseg Test atiende 09:00–18:00 en `America/Guayaquil`. El huso sale de `bre.agenda_configs`, nunca de `bre.service_hours`.
+
+> **Los guiones son números de opción, así que dependen del árbol vivo.** Los de `flujoProdtest` se leyeron de la base de pruebas el 2026-12-22 (`intencion_principal` → `seguro_cotizacion`/`seguro_asesoria`, tope de 4 preguntas). Si el negocio cambia su árbol, **vuelve a leer la base antes de correr**: un número que ya no existe no elige nada y la corrida se gasta en una pregunta repetida.
+
+**Lo que esta suite todavía NO puede evidenciar, y por qué:** en el árbol de Prodeseg Test ninguna opción está marcada como sede ni tiene producto relacionado, y su versión publicada es del 19 de noviembre, anterior a esas claves (la instantánea no trae `isLocation` ni `relatedProductName`). Así que `location_name` y `related_product_name` saldrán vacíos. Para evidenciarlos hay que configurar una sede y un producto en el árbol y **volver a publicar**, que es un cambio de configuración del negocio.
+
 Reglas que costó aprender:
 - **Tras detener una corrida, comprueba que no quede un `node` vivo.** Detener el proceso en segundo plano no detuvo a su hijo, que siguió escribiendo a un cliente real (2026-11-04).
 - **Un negocio a la vez y sin la app abierta.** Cuatro suites en paralelo saturaron los Chatwoot autoalojados (500/502/404) y parecían fallos del asistente. n8n comparte servidor con ellos, así que esa carga también frena el asistente de los clientes reales: con 3 suites y 2 navegadores, un turno tardó unos 2 minutos el 2026-11-05. Exige `--confirm-cost` y `--max-turns`.

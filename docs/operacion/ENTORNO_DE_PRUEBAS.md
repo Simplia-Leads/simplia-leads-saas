@@ -1405,6 +1405,28 @@ Ninguna con dos etiquetas, ninguna bandera de fallo, 0 citas. Los dos escenarios
 
 **La regla de costo no cambia en pruebas** (§4, política 8): una corrida real sigue exigiendo la plantilla de aprobación y el «aprobado» del dueño para esa corrida, con su clave y su presupuesto.
 
+### 14.9 El flujo completo, hasta «Leads por atender» (2026-12-22)
+
+Las suites anteriores terminan donde termina el chat, y por eso nada probaba lo que el dueño quiere ver: **que el lead llegue a la bandeja de un asesor y que el SQL se cobre cuando toca, y solo cuando toca**. La suite `flujoProdtest` lo recorre entero; el detalle vive en [`BATERIA_CONVERSACIONAL.md`](../qa/BATERIA_CONVERSACIONAL.md) §«La suite del flujo completo».
+
+Lo comprobado el 2026-12-22, **sin gastar un centavo**, antes de pedir la aprobación:
+
+| Comprobación | Resultado |
+|---|---|
+| Migraciones del repo aplicadas en pruebas | Todas, hasta `20261222130000`: `migration list` no deja ninguna local sin su remota |
+| Funciones | Las 39 desplegadas; las últimas, `onboarding-bre-api` y `payments-onboarding-api`, ese mismo día |
+| App de `pruebas.simplialeads.com` | **Byte a byte igual al build de `staging`** (`index-BvvPl7Ay.js` y el fragmento de Facturación, que ya trae «Objetar este SQL») |
+| n8n de pruebas | `citas` y `reuniones` **iguales** a lo versionado y activos; `campanas` y `soporte-tecnico` con DRIFT |
+| Clave de QA de Prodeseg Test | `openai_api_key_qa` cargada: la corrida no se le cobraría al negocio |
+| Asesores | 2 `operator` activos, más el propietario |
+| Corte del SQL v3 | `2026-12-22 23:05:54 UTC`, con **`qualification_sql_events` en 0 filas** |
+
+Esa última fila es la razón de la suite: la regla está viva y **nunca ha producido un SQL**.
+
+**Fuera de horario la corrida no sirve y se paga igual.** Se descubrió al preparar esto: a las 22:40 de Guayaquil el asistente habría contestado el aviso de horario sin entrar al árbol. Desde ahora el arnés **se niega a arrancar** fuera de horario en una suite `silentTest` o `inboxEvidence`, y dice la hora local del negocio. El huso sale de `bre.agenda_configs`, no de `bre.service_hours`.
+
+**El arnés exige un commit.** `resolveScriptEnvironment` rechaza un árbol con cambios sin confirmar («lo publicado debe ser exactamente un commit»), también en `--solo-preflight`: hay que confirmar los cambios de la propia suite antes de poder probarla.
+
 ### 14.5 Cuando pruebas se queda más de un parche atrás (2026-12-22)
 
 `n8n_guarded_deploy.mjs` acepta **un solo parche por corrida** y, antes de escribir, exige que **lo vivo + ese parche

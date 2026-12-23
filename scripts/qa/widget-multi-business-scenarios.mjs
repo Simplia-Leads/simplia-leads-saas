@@ -477,4 +477,46 @@ const metrovalores_sinonimos = {
   ],
 };
 
-export const SUITES = { metrovalores, metrovalores_sinonimos, test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, enlaceProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100, plan6Prodtest, plan7Prodtest };
+// El flujo completo de punta a punta, en el ENTORNO DE PRUEBAS: de la primera palabra del cliente hasta que el lead
+// aparece en «Leads por atender» con un asesor, y hasta la fila de SQL calificado que se le cobrará al negocio.
+// `inboxEvidence: true` hace que el arnés, al terminar, espere al despachador y lea lo que ninguna otra suite mira:
+// `lead_assignments`, `public.leads_to_attend`, `qualification_sql_events`, los avisos y `billing_qualified_leads`.
+//
+// LOS GUIONES SALEN DEL ÁRBOL VIVO DE PRUEBAS, no de este comentario (leído el 2026-12-22 en `fhbprhcqynsqfafceuxk`):
+//   P0 intencion_principal  1. Quiero una cotización → P1   2. Quiero asesoría → P2
+//   P1 seguro_cotizacion    1. Vehicular → qualify (reunión)  …  6. Otro seguro → handoff (pide datos antes)
+//   P2 seguro_asesoria      1..6 → handoff, todas con «Pedir datos antes de pasar al equipo»
+//   Las cuatro preguntas tienen `fallback = handoff`: sin respuesta clara, pasa al equipo.
+// Si el negocio cambia su árbol, estos números de opción dejan de valer: vuelve a leer la base antes de correr.
+//
+// QUÉ CUENTA COMO SQL (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md): lo decide Postgres en
+// `qualification_sql_rule`, y el disparador `register_qualification_sql_on_change` escribe la fila. Por eso
+// `expectSqlRule` afirma sobre la REGLA, no sobre el texto que redacte el modelo.
+const flujoProdtest = {
+  chatwoot: prodtest.chatwoot,
+  inboxEvidence: true,
+  scenarios: [
+    { id: 'F01', name: 'Opción que lleva a la reunión: es SQL y el lead queda con un asesor',
+      script: ['hola', 'Ana Pérez', '1', '1'],
+      persona: PERSON('Ana Pérez', '0991234567', 'Quieres cotizar un seguro vehicular. Correo soporte@simpliaconsulting.com, ciudad Quito. Reunión el jueves a las 10:00.'),
+      maxGoalTurns: 6,
+      expectSqlRule: 'option_to_booking', expectInbox: true,
+      expect: 'Reserva guardada, un SQL `option_to_booking` y el lead en «Leads por atender» con asesor.' },
+    { id: 'F02', name: 'Opción que pasa al equipo pidiendo datos: es SQL al dar el primer dato',
+      script: ['hola', 'Luis Torres', '2', '1'],
+      persona: PERSON('Luis Torres', '0987654321', 'Necesitas asesoría sobre un seguro vehicular. Correo soporte@simpliaconsulting.com, ciudad Guayaquil. No quieres agendar: prefieres que te llamen.'),
+      maxGoalTurns: 4,
+      expectSqlRule: 'option_to_team_with_data', expectInbox: true,
+      expect: 'Deriva al equipo, un SQL `option_to_team_with_data`, correo al asesor y el lead en su bandeja.' },
+    { id: 'F03', name: 'Sin respuesta clara: pasa al equipo y NO se cobra',
+      script: ['hola', 'Carla Ruiz', 'asdfgh', 'qwerty', 'no sé'],
+      expectSqlRule: null, expectInbox: true,
+      expect: 'Deriva por «sin respuesta clara»: el lead llega a la bandeja y ninguna fila de SQL cuenta.' },
+    { id: 'F04', name: 'Pide una persona fuera de las preguntas: NO se cobra',
+      script: ['hola', 'Mario Ruiz', 'quiero hablar con un asesor'],
+      expectSqlRule: null, expectInbox: true,
+      expect: 'Deriva por pedido del cliente: bandeja con asesor y ninguna fila de SQL que cuente.' },
+  ],
+};
+
+export const SUITES = { metrovalores, metrovalores_sinonimos, test3, test4, testpayhone, test100, prodtest, prodeseg, preguntasProdeseg, ubicacionProdtest, enlaceProdtest, mapaProdtest, mapaTest3, mapaTest100, mapaReservaProdtest, mapaReservaTest100, plan6Prodtest, plan7Prodtest, flujoProdtest };
