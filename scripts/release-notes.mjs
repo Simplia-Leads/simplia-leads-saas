@@ -10,9 +10,14 @@
  * Solo lee git: los títulos salen del mensaje de cada merge («Merge pull request #N from org/rama» + el título del
  * PR en la línea siguiente), sin llamar a ninguna API.
  *
- *   node scripts/release-notes.mjs [--to <ref>] [--from <ref>] [--out <archivo.json>]
+ *   node scripts/release-notes.mjs [--to <ref>] [--from <ref>] [--out <archivo.json>] [--wait-deploy]
  *
  * Sin --from usa la última etiqueta `produccion/*` contenida en --to; si no hay, solo el último merge.
+ *
+ * Con --wait-deploy (lo usa el flujo en cada push a main) espera a que el check de Cloudflare de ese commit termine:
+ * la nota sale solo si la publicación salió bien, con la hora en que quedó viva. Si falló, o no aparece, termina con
+ * error y no hay Release: anunciar algo que no está en producción mentiría, y su etiqueta haría que la nota
+ * siguiente omitiera esos cambios.
  */
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -32,6 +37,26 @@ const GROUPS = [
     { key: "fix", title: "Arreglos" },
     { key: "other", title: "Mantenimiento" },
 ];
+/** El check que Cloudflare Workers Builds deja en cada commit de main: es la publicación de la app. */
+export const PRODUCTION_DEPLOY_CHECK = "Workers Builds: simplia-leads-saas";
+const DEPLOY_POLL_MS = 20_000;
+const DEPLOY_WAIT_MS = 30 * 60_000;
+/** Sin el check después de esto, Cloudflare no está publicando este commit. */
+const DEPLOY_MISSING_MS = 10 * 60_000;
+
+/**
+ * Estado de la publicación según los check-runs del commit (`GET /commits/{sha}/check-runs`). Si Cloudflare reintentó,
+ * manda el más reciente.
+ */
+export const productionDeployState = (checkRuns, name = PRODUCTION_DEPLOY_CHECK) => {
+    const runs = (Array.isArray(checkRuns) ? checkRuns : []).filter((run) => run?.name === name);
+    if (runs.length === 0) return { state: "missing", completedAt: null };
+    const latest = runs.reduce((a, b) => (String(b.started_at ?? "") > String(a.started_at ?? "") ? b : a));
+    if (latest.status !== "completed") return { state: "pending", completedAt: null };
+    return latest.conclusion === "success"
+        ? { state: "success", completedAt: latest.completed_at ?? null }
+        : { state: "failure", completedAt: latest.completed_at ?? null, conclusion: latest.conclusion ?? null };
+};
 
 /** `git log --merges --format=%s<US>%b<RS>` → PR con número, rama y título. */
 export const parseMergedPullRequests = (log) =>
@@ -118,9 +143,34 @@ const readFlag = (argv, name) => {
     return index >= 0 ? argv[index + 1] : undefined;
 };
 
-const main = (argv) => {
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const waitForProductionDeploy = async (commit) => {
+    const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
+    const repository = process.env.GITHUB_REPOSITORY;
+    const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
+    if (!repository || !token) throw new Error("--wait-deploy necesita GITHUB_REPOSITORY y GH_TOKEN.");
+    const started = Date.now();
+    for (;;) {
+        const response = await fetch(`${api}/repos/${repository}/commits/${commit}/check-runs?per_page=100`, {
+            headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
+        });
+        const status = response.ok ? productionDeployState((await response.json()).check_runs) : { state: "pending" };
+        const waited = Date.now() - started;
+        if (status.state === "success") return status;
+        if (status.state === "failure") throw new Error(`Cloudflare no publicó ${commit.slice(0, 7)} (${status.conclusion}). No se crea la nota.`);
+        if (status.state === "missing" && waited > DEPLOY_MISSING_MS) {
+            throw new Error(`No aparece «${PRODUCTION_DEPLOY_CHECK}» en ${commit.slice(0, 7)}: Cloudflare no está publicando main.`);
+        }
+        if (waited > DEPLOY_WAIT_MS) throw new Error(`Cloudflare no terminó de publicar ${commit.slice(0, 7)} en 30 min.`);
+        await sleep(DEPLOY_POLL_MS);
+    }
+};
+
+const main = async (argv) => {
     const to = readFlag(argv, "--to") ?? "HEAD";
     const commit = git("rev-parse", to);
+    const deploy = argv.includes("--wait-deploy") ? await waitForProductionDeploy(commit) : null;
     const previousTag = readFlag(argv, "--from")
         ?? git("tag", "--list", "produccion/*", "--merged", commit, "--sort=-creatordate").split("\n").filter(Boolean)[0]
         ?? null;
@@ -131,7 +181,7 @@ const main = (argv) => {
     const note = buildReleaseNote({
         pullRequests: parseMergedPullRequests(log),
         commit,
-        date: new Date(),
+        date: deploy?.completedAt ? new Date(deploy.completedAt) : new Date(),
         previousTag,
         repositoryUrl: server && repository ? `${server}/${repository}` : null,
     });
@@ -142,5 +192,8 @@ const main = (argv) => {
 
 const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 if (process.argv[1] && samePath(fileURLToPath(import.meta.url), process.argv[1])) {
-    main(process.argv.slice(2));
+    main(process.argv.slice(2)).catch((error) => {
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+        process.exit(1);
+    });
 }

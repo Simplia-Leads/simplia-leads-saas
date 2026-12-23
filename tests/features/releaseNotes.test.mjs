@@ -59,6 +59,28 @@ test("una publicación sin PR nuevos lo dice, en vez de mandar una lista vacía"
     assert.match(note.body, /no trae cambios nuevos registrados en un PR/);
 });
 
+test("la nota sale solo si Cloudflare publicó ese commit, y con la hora en que quedó viva", () => {
+    const check = (over) => ({
+        name: notes.PRODUCTION_DEPLOY_CHECK,
+        status: "completed",
+        conclusion: "success",
+        started_at: "2026-12-23T18:19:00Z",
+        completed_at: "2026-12-23T18:22:44Z",
+        ...over,
+    });
+    assert.deepEqual(notes.productionDeployState([check()]), { state: "success", completedAt: "2026-12-23T18:22:44Z" });
+    assert.equal(notes.productionDeployState([check({ status: "in_progress", conclusion: null })]).state, "pending");
+    assert.equal(notes.productionDeployState([check({ conclusion: "failure" })]).state, "failure", "si Cloudflare falla, no se anuncia");
+    assert.equal(notes.productionDeployState([{ name: "Verificación", status: "completed", conclusion: "success" }]).state, "missing");
+    assert.equal(notes.productionDeployState(undefined).state, "missing");
+    // Si Cloudflare reintentó, manda el intento más reciente.
+    const retried = [
+        check({ conclusion: "failure" }),
+        check({ started_at: "2026-12-23T18:30:00Z", completed_at: "2026-12-23T18:34:00Z" }),
+    ];
+    assert.deepEqual(notes.productionDeployState(retried), { state: "success", completedAt: "2026-12-23T18:34:00Z" });
+});
+
 test("el flujo: solo en main, solo con el token de GitHub y sin acciones de terceros; el ensayo no publica", () => {
     const flow = read(".github/workflows/nota-de-publicacion.yml");
     assert.match(flow, /on:\n {2}push:\n {4}branches: \[main\]/);
@@ -66,6 +88,10 @@ test("el flujo: solo en main, solo con el token de GitHub y sin acciones de terc
     assert.match(flow, /node scripts\/release-notes\.mjs/);
     assert.match(flow, /gh release create/);
     assert.match(flow, /if: github\.event_name == 'push'/, "el ensayo manual no crea la Release");
+    assert.match(flow, /--wait-deploy/, "en un push espera a que Cloudflare publique antes de anunciar");
+    assert.match(flow, /checks: read/);
+    // La Release va después de esperar a Cloudflare, nunca antes.
+    assert.ok(flow.indexOf("--wait-deploy") < flow.indexOf("gh release create"));
     assert.doesNotMatch(flow, /secrets\./, "sin secretos: solo GITHUB_TOKEN");
     for (const [, action] of flow.matchAll(/uses: ([^\s@]+)@/g)) assert.match(action, /^actions\//, `${action} no es una acción oficial`);
 });
