@@ -399,7 +399,7 @@ Reglas:
   - En producción, sin definir, caen en el valor de siempre. En pruebas son obligatorias y no pueden ser hosts de producción, salvo `N8N_BASE_URL` = `n8n-padre` (`SHARED_N8N_HOST`): el n8n es el mismo.
   - **Lo que una función crea en n8n lleva `n8nObjectName()`**, que en pruebas suma « - Entorno Pruebas» (hoy, la credencial de Google de cada negocio).
   - `APP_BASE_URL` es el único nombre; `APP_PUBLIC_URL` ya no existe.
-- **Todo correo que sale de una función pasa por `guardOutgoingEmail`** (`_shared/staging-email-guard.ts`): en pruebas solo sale a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]». Un camino de envío nuevo sin él hace fallar `stagingEmailGuard.test.mjs`. **Auth (`auth-email-hook`) da por enviado un correo retenido:** una invitación nueva desde Equipo avisa con `isRetainedInStaging`; para que llegue, se suma la dirección a la lista y se reenvía.
+- **Todo correo que sale de una función pasa por `guardOutgoingEmail`** (`_shared/staging-email-guard.ts`): en pruebas solo sale a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]». **Excepción (2026-12-23):** el correo que un administrador escribe en Equipo (invitar, reenviar, «Actualizar contacto», cambio de correo) queda en `staging_team_email_recipients` antes de enviar, y `sendSimpliaEmail` lo deja salir (`_shared/staging-team-recipients.ts`). El buzón del negocio y los cobros no la leen, porque le escriben a leads. Un camino de envío nuevo sin él hace fallar `stagingEmailGuard.test.mjs`. **Auth (`auth-email-hook`) da por enviado un correo retenido:** una invitación nueva desde Equipo avisa con `isRetainedInStaging`; para que llegue, se suma la dirección a la lista y se reenvía.
 - **Meta CAPI en pruebas funciona como en producción** (decisión del dueño, 2026-12-13): sin `META_TEST_EVENT_CODE` los eventos llegan como reales; con él, todo evento sale como prueba.
 - **La app de pruebas** (`ENTORNO_DE_PRUEBAS.md` §13):
   - se compila con `npm run build:staging`, a `dist-staging/` y con `.env.staging`;
@@ -422,7 +422,7 @@ Reglas:
   - **Toda tabla nueva con `organization_id`/`project_id`, o colgada de una copiada, se decide en `TABLE_PLAN`** (`scripts/pruebas/clone-plan.mjs`): se copia o se omite con su motivo. Si no, la herramienta se detiene.
   - Nunca copia secretos, colas de envío, audiencias ni tokens.
   - `integration_project_ids`: la fila `google_calendar_oauth` no viaja (es el id de una credencial de producción en `n8n-padre`) y la fila `n8n` pasa a la ruta de pruebas.
-  - Los usuarios entran sin contraseña («¿Olvidaste tu contraseña?»), y solo si su correo está en `EMAIL_ALLOWED_RECIPIENTS`.
+  - Los usuarios entran sin contraseña («¿Olvidaste tu contraseña?»), y solo si su correo está en `EMAIL_ALLOWED_RECIPIENTS` o un administrador los reinvita desde Equipo.
   - Guarda: `cloneOrganizationsPlan.test.mjs`, con la escritura probada en PGlite.
 - **Preparación del proyecto de pruebas** (`scripts/pruebas/preparar-proyecto.mjs`, `ENTORNO_DE_PRUEBAS.md` §16): secretos → funciones → auth → api → datos → vault. A producción solo le lee por la Management API (funciones, ajustes de Auth, los de la API de datos y nombres de secretos); escribe solo en el ref de pruebas; Vault no lo escribe, imprime el SQL del dueño.
   - **Un proyecto nuevo expone solo `public` y `graphql_public`:** el paso `api` copia `db_schema` de producción, porque sin `cw` y `bre` las funciones fallan con `PGRST106`. **`GET /postgrest` de la Management API trae `jwt_secret`:** se lee solo con lista blanca (`POSTGREST_COPIED_KEYS`), nunca se imprime la respuesta entera.

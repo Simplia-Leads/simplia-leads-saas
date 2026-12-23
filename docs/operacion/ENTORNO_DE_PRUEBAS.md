@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.26 · 2026-12-14.**
+**Versión 2.27 · 2026-12-23.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -890,13 +890,20 @@ Puntos clave:
   - Un dominio de correo gratuito entero (`@gmail.com`, `@hotmail.com`…) se rechaza: dejaría pasar a cualquier persona. Para esas cuentas va la dirección completa.
   - Una entrada mal escrita es un error, no se ignora.
   - Un subdominio no cuenta como su dominio.
+- **O a quien un administrador agregó a su equipo** (decisión del dueño, 2026-12-23: «que en pruebas sea igual que en producción»). Antes había que sumar a mano cada correo nuevo del equipo a la lista, y si se olvidaba, la invitación no llegaba (Operadores 3, 4 y 5 de Prodeseg Test, 2026-12-22).
+  - `invite-organization-member` anota en `public.staging_team_email_recipients` (migración `20261223130000`) la dirección que el administrador escribió al **invitar**, **«Reenviar invitación»**, **«Actualizar contacto»** y al **cambiar un correo**. La anota antes de enviar, porque Auth manda la invitación dentro de la misma llamada a `inviteUserByEmail`.
+  - `sendSimpliaEmail` (SES) lee esa tabla y se la pasa a la guarda. Así le llega todo lo que manda Simplia a esa persona: invitación, recuperación de contraseña, confirmación de correo nuevo y avisos de derivación al asesor. Código: `_shared/staging-team-recipients.ts`.
+  - **No entran solas las personas copiadas de producción** (§15): sus correos son reales y nadie los escribió en pruebas. Siguen necesitando la lista, salvo que un administrador las reinvite o les reenvíe la invitación.
+  - **El buzón del negocio y los cobros no la miran:** le escriben a leads y clientes, y siguen solo con la lista.
+  - Si la tabla no se puede leer, decide solo la lista y el envío sigue. En producción la tabla existe vacía y el código no la lee ni la escribe.
+  - Guarda: `stagingEmailGuard.test.mjs`.
 - **El asunto lleva «[PRUEBAS] »** delante.
 - **Lo retenido se registra enmascarado** en los logs de la función: `[pruebas] correo (support): correo retenido para cl***@gmail.com; …`.
 - **Si todos los destinatarios quedan retenidos, el flujo sigue:**
   - SES devuelve el id `bloqueado-en-pruebas:<uuid>`;
   - en las campañas por correo, ese id queda como `provider_message_id` de la fila;
   - la confirmación de pago de `lead-payments-api` se omite.
-- **Auth también pasa por la guarda** (invitaciones, recuperación de contraseña y confirmaciones salen por `auth-email-hook`, que usa SES), **pero da el correo por enviado aunque se retenga:** el usuario se crea y el pedido responde 200. Por eso «Invitar» y «Actualizar contacto» de Equipo devuelven `emailRetainedInStaging` (`isRetainedInStaging`), y la pantalla dice «no le llegará el correo…» en vez de «Invitación enviada». Hasta el 2026-12-13 decía «Invitación enviada» igual, y el dueño esperó un correo que nunca iba a llegar. En producción el aviso nunca aparece. Para que le llegue a esa persona: sumar su correo a la lista y reenviar la invitación (un usuario sin confirmar recibe otra). La recuperación de contraseña no avisa: responde igual exista o no la cuenta, a propósito.
+- **Auth también pasa por la guarda** (invitaciones, recuperación de contraseña y confirmaciones salen por `auth-email-hook`, que usa SES), **pero da el correo por enviado aunque se retenga:** el usuario se crea y el pedido responde 200. Por eso cada camino de Equipo que invita (invitar, «Actualizar contacto», «Reenviar invitación» y el cambio de correo de quien nunca entró) devuelve `emailRetainedInStaging`. Desde el 2026-12-23 solo es verdadero si el correo no se pudo anotar en la lista del equipo y tampoco está en `EMAIL_ALLOWED_RECIPIENTS`, y entonces la pantalla dice «no le llegará el correo…» en vez de «Invitación enviada». Hasta el 2026-12-13 decía «Invitación enviada» igual, y el dueño esperó un correo que nunca iba a llegar. En producción el aviso nunca aparece. Para que le llegue a alguien que quedó retenido: «Reenviar invitación» en Equipo, que vuelve a anotar el correo (un usuario sin confirmar recibe otra). La recuperación de contraseña no avisa: responde igual exista o no la cuenta, a propósito.
 - **Pasan por ahí los tres caminos que entregan correo desde las funciones:**
   - `sendSimpliaEmail` (SES);
   - `sendBusinessEmail` (Gmail o Microsoft 365 del negocio);
@@ -1783,6 +1790,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
 | 2.21 | 2026-12-13 | Fase 3, paso 7: humo completo (asesor y `chatwoot-test3` de vuelta). Fase 4 en pruebas: comprobada, llaves antiguas apagadas y secreto JWT antiguo revocado por la Management API. §12.1: después de un `db reset --remote`, el programador de `pg_cron` sigue con la lista vieja hasta reiniciar el proyecto (el monitor de proveedores nunca había corrido en pruebas) |
+| 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
 | 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |
 | 2.25 | 2026-12-14 | §14.8: la clave de QA paga TODA corrida, en negocios de prueba y reales, y el arnés no arranca sin ella (decisión del dueño). La primera corrida en pruebas pasó con una sola etiqueta en los 7 escenarios, pero la pagó la clave del negocio: la marca `silenciosa` solo se ponía en las suites de negocios reales. Marca nueva `qa`, que cobra la clave de QA sin silenciar los avisos. Segundo parche de n8n y prueba de regresión |
 | 2.24 | 2026-12-13 | §14.7: la batería de QA por entorno. Los 4 arneses dejan de traer fijas la URL de Supabase, la llave pública y el ref de producción, y las rutas de webhook salen de la variante. El hub es perezoso a propósito, o `--plan` moría pidiendo `--env`. Evidencia: preflight completo en pruebas sobre Prodeseg Test, sin gastar modelo. **Corrección:** las fechas de la versión 2.22 y 2.23 decían 2026-12-14, un día de más por usar UTC; todo ese trabajo es del 2026-12-13 |

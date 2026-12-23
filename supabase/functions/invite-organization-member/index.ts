@@ -4,7 +4,8 @@ import type { Database } from "../_shared/database.types.ts";
 import { deriveAssignableProducts } from "../_shared/assignable-products.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
-import { BLOCKED_IN_STAGING_ID_PREFIX, isRetainedInStaging } from "../_shared/staging-email-guard.ts";
+import { BLOCKED_IN_STAGING_ID_PREFIX } from "../_shared/staging-email-guard.ts";
+import { isRetainedForTeam, trustStagingTeamEmail } from "../_shared/staging-team-recipients.ts";
 import { maskEmailAddress, normalizeEmailAddress } from "../_shared/email-address.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import { sendSimpliaEmail } from "../_shared/ses-email.ts";
@@ -496,6 +497,14 @@ serve(async (req) => {
             }
             if (recordError) throw new Error(recordError.message);
 
+            // En pruebas, el correo que el administrador escribió queda permitido antes de enviar: Auth manda la
+            // invitación dentro de esta misma llamada (staging-team-recipients.ts). En producción no hace nada.
+            const emailRetainedInStaging = await trustStagingTeamEmail({
+                email: email,
+                organizationId: profile.organizationId,
+                addedBy: profile.userId,
+                source: "invite",
+            });
             const { data: invited, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
                 data: {
                     invited_organization_id: profile.organizationId,
@@ -535,7 +544,7 @@ serve(async (req) => {
             }
 
             // En pruebas, Auth da la invitación por enviada aunque la guarda retenga el correo: la pantalla lo avisa.
-            return jsonResponse({ ok: true, emailRetainedInStaging: isRetainedInStaging(email) });
+            return jsonResponse({ ok: true, emailRetainedInStaging });
         }
 
         if (action === "revoke_invitation") {
@@ -828,6 +837,14 @@ serve(async (req) => {
                     supabase.from("user_profiles").select("display_name").eq("id", targetUserId).maybeSingle(),
                 ]);
                 const displayName = cleanText((targetProfile as UnknownRecord | null)?.display_name);
+                // En pruebas, el correo que el administrador escribió queda permitido antes de enviar: Auth manda la
+                // invitación dentro de esta misma llamada (staging-team-recipients.ts). En producción no hace nada.
+                const emailRetainedInStaging = await trustStagingTeamEmail({
+                    email: email,
+                    organizationId: profile.organizationId,
+                    addedBy: profile.userId,
+                    source: "resend_invitation",
+                });
                 const { error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
                     data: {
                         invited_organization_id: profile.organizationId,
@@ -841,7 +858,7 @@ serve(async (req) => {
                 if (inviteError) throw new Error(inviteError.message);
 
                 return {
-                    response: jsonResponse({ ok: true, emailRetainedInStaging: isRetainedInStaging(email) }),
+                    response: jsonResponse({ ok: true, emailRetainedInStaging }),
                     resourceType: "organization_member",
                     resourceId: targetUserId,
                 };
@@ -895,6 +912,13 @@ serve(async (req) => {
         };
         /** Manda el enlace al correo nuevo. Devuelve si en pruebas quedó retenido (no saldrá). */
         const sendEmailChangeLink = async (newEmail: string, token: string): Promise<boolean> => {
+            // En pruebas, el correo nuevo que escribió el administrador queda permitido (staging-team-recipients.ts).
+            await trustStagingTeamEmail({
+                email: newEmail,
+                organizationId: profile.organizationId,
+                addedBy: profile.userId,
+                source: "email_change",
+            });
             const message = renderEmailChangeRequestEmail({
                 businessName: await organizationName(),
                 link: emailChangeConfirmLink(resolveAppBaseUrl(), token),
@@ -1005,6 +1029,14 @@ serve(async (req) => {
                             409,
                         );
                     }
+                    // En pruebas, el correo que el administrador escribió queda permitido antes de enviar: Auth manda la
+                    // invitación dentro de esta misma llamada (staging-team-recipients.ts). En producción no hace nada.
+                    const emailRetainedInStaging = await trustStagingTeamEmail({
+                        email: newEmail,
+                        organizationId: profile.organizationId,
+                        addedBy: profile.userId,
+                        source: "email_change",
+                    });
                     const { error: inviteError } = await supabase.auth.admin.inviteUserByEmail(newEmail, {
                         data: {
                             invited_organization_id: profile.organizationId,
@@ -1021,7 +1053,7 @@ serve(async (req) => {
                             ok: true,
                             mode: "reinvited",
                             maskedEmail: maskEmailAddress(newEmail),
-                            emailRetainedInStaging: isRetainedInStaging(newEmail),
+                            emailRetainedInStaging,
                         }),
                         resourceType: "organization_member",
                         resourceId: targetUserId,
@@ -1135,7 +1167,7 @@ serve(async (req) => {
                     response: jsonResponse({
                         ok: true,
                         maskedEmail: maskEmailAddress(target.email),
-                        resetRetainedInStaging: isRetainedInStaging(target.email),
+                        resetRetainedInStaging: await isRetainedForTeam(target.email),
                     }),
                     resourceType: "organization_member",
                     resourceId: targetUserId,
@@ -1320,6 +1352,14 @@ serve(async (req) => {
                 if (isUniqueViolation(recordError)) return rejectWith("Ese grupo ya espera a otra persona.", 409);
                 if (recordError) throw new Error(recordError.message);
 
+                // En pruebas, el correo que el administrador escribió queda permitido antes de enviar: Auth manda la
+                // invitación dentro de esta misma llamada (staging-team-recipients.ts). En producción no hace nada.
+                const emailRetainedInStaging = await trustStagingTeamEmail({
+                    email: email,
+                    organizationId: profile.organizationId,
+                    addedBy: profile.userId,
+                    source: "replace_member",
+                });
                 const { data: invited, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
                     data: {
                         invited_organization_id: profile.organizationId,
@@ -1357,7 +1397,7 @@ serve(async (req) => {
                 const transferredLeads = Number(outcome.transferredLeads) || 0;
 
                 return {
-                    response: jsonResponse({ ok: true, transferredLeads, emailRetainedInStaging: isRetainedInStaging(email) }),
+                    response: jsonResponse({ ok: true, transferredLeads, emailRetainedInStaging }),
                     resourceType: "member",
                     resourceId: oldUserId,
                     previousValue: {
