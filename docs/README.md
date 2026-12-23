@@ -71,6 +71,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | Documento | Qué es | Estado |
 |---|---|---|
 | `ENTORNO_DE_PRUEBAS.md` | Entorno de pruebas aparte de producción: decisiones del dueño, arquitectura (`pruebas.simplialeads.com`, segundo proyecto de Supabase, y los flujos « - Entorno Pruebas» en su carpeta del mismo `n8n-padre`), costos de Supabase Pro (US$35/40 al mes) y cómo cobra, políticas, cómo se entra a cada cosa, las 5 fases con la lista del dueño, y **«Seguridad: quién entra como servicio»**: el arreglo urgente del 2026-12-09 (6 funciones con `verify_jwt = false` aceptaban un token inventado) con su evidencia y hallazgos negativos | 🟡 Fase 0 en producción · Fases 1-5 pendientes |
+| `CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md` | Cómo viaja un cambio: rama desde `staging` → PR con «Verificación» (`npm run check` en GitHub Actions) y la revisión de Codex → `staging` (pruebas) → «a producción» → `main`, que Cloudflare Workers Builds publica solo en ~4 min (medido). Reglas de `main`/`staging`, ramas que se borran al unirse, un correo por publicación a producción (Release de GitHub) y sin marcas de IA | 🟢 |
 | `BORRADO_DE_NEGOCIO.md` | Purga de una organización: qué borra, qué conserva a propósito (memoria antiabuso), los dos llamadores (borrado manual desde `/admin` y cron de pruebas), runbook de verificación de huérfanos y el post-mortem del bug que dejaba residuos en 10 tablas y 3 buckets | 🟢 |
 | `REINICIO_CONVERSACIONES_POR_NEGOCIO.md` | Reinicio de conversaciones de prueba por organización en Chatwoot y Supabase, sin tocar credenciales, integraciones, pagos ni facturación | 🟢 |
 | `INCIDENTE_PRODESEG_TEST_2026-10-13.md` | Causa y reparación del bucle de agenda, publicación del árbol, captura de datos y reglas de emojis de Prodeseg Test | 🟢 |
@@ -267,6 +268,7 @@ humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `out
 | `Arquitectura_Dashboard.md` | Arquitectura del dashboard | 📄 |
 | `Arquitectura_Final_Dashboard_SimpliaLeads.docx` | Arquitectura final del dashboard | 📄 |
 | `Manual_Arquitectura_Contrato.md` / `.pdf` | Contrato de arquitectura (reglas de capas) | 🟢 |
+| `ACTUALIZACION_DE_LA_APP_EN_EL_NAVEGADOR.md` | Una pestaña abierta se entera de una publicación nueva: pregunta por el HTML (solo a la vista, sin Supabase), avisa «Hay una versión nueva» y se recarga sola al cambiar de pantalla. Cómo sirve Cloudflare el HTML (medido) y lo que se descartó (service worker, recarga inmediata) | 🟢 en pruebas |
 | `PAGINACION_DE_LISTAS.md` | Regla global: ninguna lista que crece se pinta completa — 20 filas por página con `buildWindowedListState` + `TablePaginationControls`. Qué NO se pagina (resúmenes «top N», gráficas, exportaciones), dónde está aplicada y el pendiente de paginar contra el servidor | 🟢 |
 | `Decision_Estrategica_Arquitectura_SaaS_SimpliaLeads.md` / `.docx` | Decisión estratégica de arquitectura SaaS | 📄 (implementado — ver `PROJECT_STATUS.md`) |
 | `Decision_Arquitectura_SaaS_Multiempresa_SimpliaLeads.md` | Decisión de multi-tenancy | 📄 (implementado) |

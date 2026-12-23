@@ -306,7 +306,9 @@ export const LegalDocumentsPanel = () => {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => setSyncConfirmed(true)}>Sí, igualar</AlertDialogAction>
+                        {/* preventDefault: sin él, Radix cierra el diálogo después del clic, su
+                            onOpenChange(false) borra la solicitud y el código nunca se pide. */}
+                        <AlertDialogAction onClick={(event) => { event.preventDefault(); setSyncConfirmed(true); }}>Sí, igualar</AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

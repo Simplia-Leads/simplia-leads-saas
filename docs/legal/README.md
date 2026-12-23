@@ -166,6 +166,12 @@ clientes.
   de …»** (si la de allá es mayor), cada uno con «¿Seguro?» y step-up `sync_terms_document` atado a la versión y la
   huella que se ven (`admin_sync_terms_document`). Si las dos tienen el mismo número con textos distintos, se edita y
   se publica una versión mayor.
+  - «Sí, igualar» evita que el diálogo se cierre solo (`event.preventDefault()`): cerrado por Radix, su
+    `onOpenChange(false)` borraba la solicitud y el código nunca se pedía. Los dos botones no hacían nada hasta el
+    2026-12-23. Lo encontró la revisión automática de Codex en el PR #133.
+  - **Copiar el mismo texto con un número mayor sí se puede** (`termsDraftError(…, { allowSameText: true })`, solo
+    desde `applySyncedTermsDocument`). Si no, cuando un entorno publica el mismo texto con otra versión, el otro lo
+    rechazaría con «No hay cambios» y quedarían «Distinto» para siempre. El editor sigue exigiendo un cambio.
 - **Nunca retrocede:** el otro entorno rechaza una versión igual o menor que la suya. Por eso, antes de publicar, el
   editor propone la siguiente de la mayor entre los dos (`nextTermsVersionAfter`) y el servidor rechaza una versión que
   el otro ya tenga. Si el otro no responde, se publica igual aquí y el aviso dice que falta copiar.

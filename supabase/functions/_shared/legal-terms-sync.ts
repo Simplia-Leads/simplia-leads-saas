@@ -256,6 +256,8 @@ export const applySyncedTermsDocument = async (database: TermsSyncDatabase, inco
         { code: incoming.code, version, title, contentMd, reason },
         { version: currentVersion, title: String(current.title ?? ""), contentMd: String(current.content_md ?? "") },
         TERMS_ACCEPTANCE_CHECKBOX_TEXT,
+        // El otro entorno pudo publicar este mismo texto con un número mayor: copiarlo es lo que los iguala.
+        { allowSameText: true },
     );
     if (draftError) return { ok: false, status: 400, error: draftError };
 
