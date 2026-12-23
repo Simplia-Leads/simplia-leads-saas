@@ -24,6 +24,7 @@ import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "@/domain/billing/termsAcceptance
 import { nextTermsVersion, termsDraftError, termsDraftWarnings } from "@/domain/legal/termsEditor";
 import { APP_ENVIRONMENT } from "@/lib/appEnvironment";
 import {
+    LEGAL_DOCUMENTS_QUERY_KEY,
     publishTermsDocument,
     publishTermsStepUpPayload,
     type LegalDocumentEntry,
@@ -32,8 +33,6 @@ import {
 import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 import { formatLines, insertParagraphBreak, toggleBold, type LineFormat, type TextSelection } from "../../model/termsEditorFormatting";
 import { TermsDocumentPreview } from "./TermsDocumentPreview";
-
-export const LEGAL_DOCUMENTS_QUERY_KEY = ["admin", "legal-documents"] as const;
 
 const ENVIRONMENT_LABEL = APP_ENVIRONMENT === "staging" ? "el entorno de pruebas" : "producción";
 

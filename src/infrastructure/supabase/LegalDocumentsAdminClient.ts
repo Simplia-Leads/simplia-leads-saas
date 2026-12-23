@@ -5,6 +5,8 @@ import type { EditableTermsDocument } from "@/domain/legal/termsEditor";
 // `manage_legal_documents`; publicar exige además el step-up atado al texto exacto.
 const FUNCTION_NAME = "organization-integrations-api";
 
+export const LEGAL_DOCUMENTS_QUERY_KEY = ["admin", "legal-documents"] as const;
+
 interface BaseResponse {
     ok: boolean;
     error?: string;

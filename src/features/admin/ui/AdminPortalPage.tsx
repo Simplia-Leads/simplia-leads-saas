@@ -33,6 +33,7 @@ import { MetricsTab } from "./MetricsTab";
 import { WhatsappPricesPanel } from "./finance/WhatsappPricesPanel";
 import { MarketingTab } from "./marketing/MarketingTab";
 import { PartnersTab } from "./partners/PartnersTab";
+import { LegalDocumentsPanel } from "./legal/LegalDocumentsPanel";
 import { BrandWordmark, PageHeader } from "@/shared/ui/brand";
 
 const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: string }> = {
@@ -64,6 +65,10 @@ const ADMIN_TAB_META: Record<AdminPortalTab, { title: string; description: strin
         title: "Partners",
         description: "Programa de referidos: registros de partners, vínculo con negocios y decisión de recompensas.",
     },
+    legal: {
+        title: "Legal",
+        description: "Los textos legales que aceptan los clientes: edítalos, revisa cómo se ven y publica una versión nueva con tu código de doble autenticación.",
+    },
     security: {
         title: "Seguridad",
         description: "Usuarios internos, roles y auditoría del portal /admin.",
@@ -92,6 +97,7 @@ export const AdminPortalPage = () => {
         || hasInternalCapability(internalRoles, "approve_marketing_campaign")
         || hasInternalCapability(internalRoles, "view_analytics");
     const canSeePartners = hasInternalCapability(internalRoles, "manage_partners");
+    const canSeeLegal = hasInternalCapability(internalRoles, "manage_legal_documents");
     const [activeTab, setActiveTab] = useState<AdminPortalTab>("overview");
     const [companiesSubTab, setCompaniesSubTab] = useState<CompaniesSubTab>("subscriptions");
     const [financeSubTab, setFinanceSubTab] = useState<FinanceSubTab>("plans");
@@ -169,6 +175,7 @@ export const AdminPortalPage = () => {
                         {canSeeOperations && <TabsTrigger value="operations">Operación</TabsTrigger>}
                         {canSeeMarketing && <TabsTrigger value="marketing">Marketing</TabsTrigger>}
                         {canSeePartners && <TabsTrigger value="partners">Partners</TabsTrigger>}
+                        {canSeeLegal && <TabsTrigger value="legal">Legal</TabsTrigger>}
                         <TabsTrigger value="security">Seguridad</TabsTrigger>
                     </TabsList>
                     </div>
@@ -245,6 +252,11 @@ export const AdminPortalPage = () => {
                     {canSeePartners && (
                     <TabsContent value="partners">
                         <PartnersTab />
+                    </TabsContent>
+                    )}
+                    {canSeeLegal && (
+                    <TabsContent value="legal">
+                        <LegalDocumentsPanel />
                     </TabsContent>
                     )}
                     <TabsContent value="security">

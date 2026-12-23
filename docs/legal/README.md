@@ -84,6 +84,47 @@ del texto, así que borrar una versión antigua destruiría la evidencia de lo q
 firmó. Un documento con `code` distinto (como `simplialeads-fundador100` frente a `simplialeads-mvp`)
 nunca archiva al otro: son contratos independientes que coexisten `active` a la vez.
 
+### Editar desde /admin → Legal (sin desplegar)
+
+Desde el 2026-12-23 (decisión del dueño) los cuatro textos que acepta el cliente se editan también en **/admin →
+Legal**: el contrato general (`simplialeads-mvp`), el de FUNDADOR100 (`simplialeads-fundador100`), el de SQL
+calificado (`simplialeads-sql-calificado`) y el de la prueba gratuita (`SL-LEGAL-TRIAL`). La pestaña solo aparece
+con la capacidad interna `manage_legal_documents` (`docs/admin/RBAC_INTERNO_SIMPLIALEADS.md`).
+
+- **Cómo se usa:** «Editar» abre el texto con una barra de formato (negrita, título de sección, título principal,
+  lista numerada, viñetas, texto normal, párrafo nuevo; cada botón explica qué hace al pasar el mouse) y la pestaña
+  «Vista previa», que pinta el documento con **el mismo componente** que ve el cliente (`ContractTermsArticle` del
+  checkout, `SqlTermsDocumentBody` de «Qué preguntar antes» o la caja de texto del registro de la prueba). Se
+  escribe la versión nueva (por defecto, la siguiente) y «Qué cambió», que queda en la auditoría.
+- **Guardar:** «Guardar y publicar» → «¿Estás seguro de guardar los cambios?» → código de doble autenticación
+  (step-up `publish_terms_document`, atado al texto exacto) → se publica **al instante en el entorno de la app**:
+  en pruebas cambia pruebas, en producción cambia producción. No hay que desplegar nada.
+- **Qué hace por dentro:** `organization-integrations-api` (`admin_publish_terms_document`) valida con
+  `termsDraftError` (`src/domain/legal/termsEditor.ts` ↔ `_shared/terms-editor.ts`, copia exacta) y llama
+  `public.admin_publish_terms_document` (migración `20261223140000`, solo `service_role`): bloquea la versión
+  vigente, **la archiva** e inserta la nueva `active` con `effective_at = now()` y en `metadata` quién, por qué y
+  qué versión reemplazó. Nunca sobrescribe: la evidencia de lo que aceptó cada cliente se conserva. Si otra persona
+  publicó mientras tanto, responde «Otra persona publicó…» y pide recargar. Queda en la auditoría interna
+  (`terms_document.published`).
+- **Reglas que no se pueden saltar:** la versión nueva debe ser mayor que la vigente; «Qué cambió» es obligatorio;
+  sin cambios no se publica; los dos contratos del checkout deben conservar **al pie de la letra** la frase de la
+  casilla (`TERMS_ACCEPTANCE_CHECKBOX_TEXT`). Perder secciones numeradas avisa, pero no impide.
+- **El navegador ya no escribe `terms_documents`:** la migración quitó la política `terms_documents_admin_all` y
+  los permisos de escritura de `anon`/`authenticated`. Antes un `platform_admin` podía cambiar un contrato por
+  PostgREST sin doble autenticación.
+- **Efecto en los clientes:** el checkout acepta solo la versión vigente; quien tenga el checkout abierto con la
+  anterior verá «ya no está vigente. Recarga». El de SQL calificado se lee en «Qué preguntar antes» con la fecha
+  nueva.
+
+> ⚠️ **SL-LEGAL-002 §10 promete avisar antes de que una regla nueva de SQL entre en vigencia.** El editor publica
+> al instante: si cambias qué cuenta como SQL, avisa a los negocios antes de guardar.
+
+> ⚠️ **Después de editar en /admin, la base manda y el `.md` de esta carpeta queda atrás.** «Ver como el cliente»
+> muestra el texto vivo. Si después se publica una versión por el camino del repositorio (generador + migración),
+> parte del texto vivo, no del `.md` viejo, y usa una versión **mayor que la viva**: la migración generada hace
+> `on conflict (code, version) do update` y, con el mismo número, **sobrescribiría** la versión publicada desde
+> /admin, que ya pudo haber aceptado alguien.
+
 ## Dónde se ve el documento
 
 | Superficie | Documento | Código |
