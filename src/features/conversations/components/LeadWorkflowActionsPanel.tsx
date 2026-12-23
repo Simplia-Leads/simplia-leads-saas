@@ -26,7 +26,7 @@ type LeadWorkflowActionsPanelProps = {
     conversationId: string | null;
     /** Estado en «Leads por atender». Nulo fuera de esa bandeja. */
     attendStatus: LeadAttendStatus | null;
-    /** Todas las personas del equipo («grupo · nombre · correo», administradores primero). */
+    /** Todas las personas del equipo, cada una por su grupo y con los administradores primero. */
     responsableOptions: ResponsableOption[];
     /** Quién lo tiene hoy, para no ofrecer mandárselo a la misma persona. */
     currentOwnerId: string | null;

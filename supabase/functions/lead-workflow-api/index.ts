@@ -82,6 +82,7 @@ import {
 } from "../_shared/lead-bulk-executor.ts";
 import { summarizeBulkOutcomes, type BulkRowOutcome } from "../_shared/lead-bulk-rules.ts";
 import { indexMemberIdentityHistory, memberNameAt } from "../_shared/member-identity.ts";
+import { memberGroupNames } from "../_shared/member-group-names.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { hasOperationalOrganizationAccess, resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
@@ -320,8 +321,13 @@ serve(async (req) => {
                 validFrom: identity.valid_from,
                 validTo: identity.valid_to,
             })));
+            // Cada persona se nombra por su grupo («Operador 1», decisión del dueño, 2026-12-23); sin grupo, el nombre
+            // de su momento.
+            const groupNames = memberIds.length ? await memberGroupNames(supabase, caller.organizationId) : new Map<string, string>();
             const nameAt = (userId: unknown, at: string | null): string | null =>
-                isUuid(userId) ? memberNameAt(identityIndex, userId as string, at, names.get(userId as string) ?? null) : null;
+                isUuid(userId)
+                    ? groupNames.get(userId as string) ?? memberNameAt(identityIndex, userId as string, at, names.get(userId as string) ?? null)
+                    : null;
             const conversationIds = [...new Set(rows.map((row) => row.conversation_id).filter((id): id is string => Boolean(id) && CHATWOOT_CONVERSATION.test(id!)))];
             const leads = new Map<string, { name: string | null; contact: string | null }>();
             if (conversationIds.length) {
@@ -737,7 +743,7 @@ serve(async (req) => {
                     historyOwnerUserId: state.historyEntry?.ownerUserId ?? null,
                     amount: typeof payload.amount === "number" ? payload.amount : null,
                     eventDate: typeof payload.eventDate === "string" ? payload.eventDate : null,
-                    responsibleName: await memberDisplayName(supabase, requesterId),
+                    responsibleName: await memberDisplayName(supabase, caller.organizationId, requesterId),
                 };
                 const plan = planLeadEffect(approvalAction, params);
 
@@ -957,7 +963,7 @@ serve(async (req) => {
                 amount,
                 eventDate,
                 eventTime,
-                responsibleName: await memberDisplayName(supabase, responsibleId),
+                responsibleName: await memberDisplayName(supabase, caller.organizationId, responsibleId),
                 fromHistory: leadInbox(state.snapshot) === "historial",
                 // Una venta o una cita que sale del Historial le cuenta a quien ya era su dueño.
                 historyOwnerUserId: state.historyEntry?.ownerUserId ?? null,

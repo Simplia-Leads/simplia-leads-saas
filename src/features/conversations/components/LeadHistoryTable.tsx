@@ -19,6 +19,7 @@ import {
 } from "@/domain/lead/leadHistoryFilters";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { memberNameAt } from "@/domain/team/memberIdentity";
+import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { useMemberIdentityHistory } from "@/hooks/useMemberIdentityHistory";
 import { OtherAdvisorAppointmentsPanel } from "@/features/conversations/components/OtherAdvisorAppointmentsPanel";
 
@@ -78,11 +79,16 @@ export const LeadHistoryTable = ({
     const [exit, setExit] = useState<LeadHistoryExitFilter>("all");
     const [page, setPage] = useState(1);
     const [consultingOthers, setConsultingOthers] = useState(false);
-    // Quién cerró el lead, con el nombre que tenía ese día (decisión del dueño, 2026-12-22).
+    // Quién cerró el lead, por su grupo («Operador 1», decisión del dueño, 2026-12-23); sin grupo, con el nombre que
+    // tenía ese día (2026-12-22).
     const identityHistory = useMemberIdentityHistory();
+    const { memberLabel } = useOrganizationMembers();
     const creditedName = useCallback(
-        (entry: LeadHistoryEntry) => memberNameAt(identityHistory, entry.creditedUserId, entry.outcomeAt, entry.creditedUserName),
-        [identityHistory],
+        (entry: LeadHistoryEntry) => memberLabel(
+            entry.creditedUserId,
+            memberNameAt(identityHistory, entry.creditedUserId, entry.outcomeAt, entry.creditedUserName),
+        ),
+        [identityHistory, memberLabel],
     );
 
     const filtered = useMemo(() => {

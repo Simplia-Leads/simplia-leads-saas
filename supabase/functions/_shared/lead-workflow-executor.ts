@@ -14,6 +14,7 @@
 import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "./database.types.ts";
 import type { ChatwootConversationAccess } from "./bot-labels.ts";
+import { memberGroupNames } from "./member-group-names.ts";
 import {
     buildSnapshotUpdate,
     readLiveConversation,
@@ -117,8 +118,15 @@ export const isActiveMember = async (supabase: SupabaseClient, organizationId: s
     return Boolean(data);
 };
 
-export const memberDisplayName = async (supabase: SupabaseClient, userId: string | null): Promise<string | null> => {
+/** Lo que se escribe en `responsable`: el grupo del miembro («Operador 1»), y sin grupo su nombre (2026-12-23). */
+export const memberDisplayName = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    userId: string | null,
+): Promise<string | null> => {
     if (!userId) return null;
+    const group = (await memberGroupNames(supabase, organizationId)).get(userId);
+    if (group) return group;
     const { data } = await supabase.from("user_profiles").select("display_name, email").eq("id", userId).maybeSingle();
     return cleanText(data?.display_name) || cleanText(data?.email).split("@")[0] || null;
 };

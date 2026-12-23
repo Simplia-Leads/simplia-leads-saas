@@ -38,6 +38,9 @@ const PRODUCTION_DEFAULTS = {
     BILLING_REPLY_DOMAIN: "recepcion.simplialeads.com",
 } as const;
 
+/** La función de producción que recibe los textos legales publicados en pruebas (`resolveLegalSyncPeer`). */
+const PRODUCTION_LEGAL_SYNC_URL = "https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/legal-terms-sync";
+
 /** Hosts que el entorno de pruebas nunca puede usar. `pruebas.simplialeads.com` no está: es el de pruebas. */
 export const PRODUCTION_HOSTS: readonly string[] = Object.freeze([
     "simplialeads.com",
@@ -167,3 +170,33 @@ export const readStagingEmailAllowList = (): string | null =>
  */
 export const resolveStagingMetaTestEventCode = (): string | null =>
     isStagingEnvironment() ? readEnv("META_TEST_EVENT_CODE") || null : null;
+
+export interface LegalSyncPeer {
+    /** La función `legal-terms-sync` del otro entorno. */
+    url: string;
+    /** El otro entorno: siempre el contrario a este. */
+    environment: AppEnvironment;
+}
+
+/**
+ * El otro entorno, al que se copian los textos legales publicados aquí (decisión del dueño, 2026-12-23: pruebas y
+ * producción tienen siempre el mismo texto; docs/legal/README.md, «Pruebas y producción, siempre iguales»).
+ *
+ * Es la única dirección que va al revés del resto: desde pruebas DEBE ser producción (sin variable, la de siempre),
+ * y desde producción nunca puede serlo. Producción sin `LEGAL_SYNC_PEER_URL` no copia a ningún lado (null).
+ */
+export const resolveLegalSyncPeer = (): LegalSyncPeer | null => {
+    const configured = stripTrailingSlashes(readEnv("LEGAL_SYNC_PEER_URL"));
+    if (isStagingEnvironment()) {
+        const url = requireHttpsUrl("LEGAL_SYNC_PEER_URL", configured || PRODUCTION_LEGAL_SYNC_URL);
+        if (!isProductionHost(url)) {
+            throw new EnvironmentConfigError(`LEGAL_SYNC_PEER_URL debe ser la de producción en el entorno de pruebas (es ${hostOf(url)}).`);
+        }
+        return { url, environment: "production" };
+    }
+    if (!configured) return null;
+    if (isProductionHost(configured)) {
+        throw new EnvironmentConfigError("LEGAL_SYNC_PEER_URL apunta a producción desde producción: debe ser la de pruebas.");
+    }
+    return { url: requireHttpsUrl("LEGAL_SYNC_PEER_URL", configured), environment: "staging" };
+};

@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.15 |
+| Versión | 1.16 |
 | Fecha | 2026-12-23 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.16 | 2026-12-23 | Todo con el nombre del grupo: bandejas, Aprobaciones, Rendimiento, el reparto, los desplegables, las plantillas y lo que se escribe en `responsable` dicen «Operador 1», no la persona; Equipo y Actividad son la excepción (§1 quater, §4 ter) |
 | 1.15 | 2026-12-23 | Todos los grupos con el mismo formato «<Rol> N»: la migración `20261215120500` dio grupo a toda membresía sin grupo y renombró los que tenían el nombre de una persona (§1 bis) |
 | 1.14 | 2026-12-23 | Ajustes → Equipo: «Miembros activos» por secciones de rol, «Disponible» en verde y «No disponible» en rojo (la app deja de decir «Ausente»), acciones una por fila con color y ayuda, y la tabla en tres columnas para que quepa en 1366 px (§1 bis) |
 | 1.13 | 2026-12-23 | El enlace de la invitación vence en 1 hora: `/reset-password` lo explica y ofrece «Enviarme un enlace nuevo» (§1 bis, incidente de Metrovalores) |
@@ -34,7 +35,7 @@
 | | Administrador (dueño, administrador del negocio, administrador del asistente, Simplia) | Asesor (`operator`) |
 |---|---|---|
 | **Listado de conversaciones** | Todas las del negocio, sin banda de asesor. Conversación **de solo lectura** con la Ficha. Cambia la etiqueta **solo entre la escalera** (`bienvenida`, `solicita_informacion`, `desinteresado`, `interesado`) o usa **«Asignar a un asesor»** (también a sí mismo) | Todas, **en solo lectura**: sin caja de respuesta, sin «Seguimiento manual» ni etiquetas. Con la Ficha y **«Pedir este lead»** (pasa por aprobación) |
-| **Leads por atender** | La de todos o la de una persona, con la banda **«Viendo los leads de: grupo · nombre · correo»** | Solo la suya |
+| **Leads por atender** | La de todos o la de una persona, con la banda **«Viendo los leads de: Operador 1»** | Solo la suya |
 | **Historial de leads** | Lo de todos o lo de una persona, en las fechas del dashboard | Solo lo que cerró él, más la consulta **«Consultar citas agendadas de otro asesor»** |
 
 Sin `view` en la URL, el administrador abre el Listado y el asesor su bandeja.
@@ -151,7 +152,7 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   su propietario sin grupo: la pantalla muestra «Asignar grupo».
 - **Desplegable de responsable/asesor** (`ResponsableSelect`, `src/shared/ui/team/`): solo personas activas del
   equipo, **administradores primero** (Propietario, Administrador, Administrador de proyecto; `isLeadAdminRole`) y
-  cada una como **«grupo · nombre · correo»** (`memberOptionLabel`, `orderResponsableCandidates` en
+  cada una por su **grupo** («Operador 1»; sin grupo, su nombre; `memberGroupLabel`, `orderResponsableCandidates` en
   `src/domain/team/memberGroups.ts`). Lo usan la banda de Simplia «a nombre de» (§3 bis), «Asignar seguimiento» y el responsable de la venta en
   Seguimiento (solo el administrador lo ve) y el «Responsable» de los formularios de cita y venta de
   Conversaciones (`WorkflowField`, que guarda el nombre). **La venta manual** (formulario y columna del Excel) y
@@ -208,11 +209,43 @@ nombre de hoy, porque es lo único que se sabe. La pantalla la lee con `public.o
 (miembro del negocio o Simplia) y la resuelve `resolveMemberIdentityAt` (`src/domain/team/memberIdentity.ts` ↔
 `_shared/member-identity.ts`, copia exacta).
 
+Desde el 2026-12-23 casi todo se ve por el **grupo** (§1 quater). El nombre de su momento queda para quien no tiene
+grupo en lo fechado y para Actividad:
+
 | Con el nombre de su momento | Con el nombre de hoy |
 |---|---|
-| Ajustes → Actividad (a la fecha de cada fila) | Equipo, desplegables (`ResponsableSelect`), la banda «Viendo los leads de» |
-| Aprobaciones (`list_approvals`: quien pidió a la fecha de la solicitud, quien decidió a la de la decisión) | Leads por atender y Rendimiento por asesor (es la misma persona) |
-| Historial de leads (quien lo gestionó, a la fecha de salida) | El «Responsable» de una cita o venta ya era una copia de texto y no cambia |
+| Ajustes → Actividad, junto al grupo («Operador 1 · Lukas», a la fecha de cada fila) | Ajustes → Equipo |
+| Aprobaciones e Historial de leads, solo si la persona no tiene grupo | El resto, solo si la persona no tiene grupo |
+
+## 1 quater. Todo con el nombre del grupo (2026-12-23)
+
+Decisión del dueño: «para que esté todo con el nombre del grupo, más no con el nombre de la persona». El grupo no
+cambia cuando otra persona ocupa el lugar («Actualizar contacto»), así que lo de antes y lo de ahora se leen igual.
+
+| Dónde | Cómo se nombra |
+|---|---|
+| Pastillas y banda «Viendo los leads de», desplegables de responsable y asesor, banda de Simplia «a nombre de», Leads por atender, Historial de leads, Aprobaciones, Rendimiento por asesor y tiempo de respuesta, «Consultar citas de otro asesor», el reparto («Repartir los leads de…») y la hoja del equipo de las plantillas de Excel | Por su **grupo** («Operador 1»). Sin grupo, por su nombre; en lo fechado, el de su momento |
+| Lo que se escribe en `responsable` (cita, venta, venta manual, importación y el reflejo del asesor en Chatwoot) | El grupo. Lo guardado antes con el nombre o el correo se sigue reconociendo |
+| Ajustes → Actividad | «Operador 1 · Lukas»: el grupo y la persona, porque el grupo pasa de una a otra |
+| Ajustes → Equipo | La persona y su correo, para saber quién es quién |
+
+**Cómo está hecho.** Navegador: `memberGroupLabel` y `memberLabelFor` (`src/domain/team/memberGroups.ts`) y
+`useOrganizationMembers().memberLabel(userId, nombreDeLaLista)`; las listas del servidor siguen trayendo el id y el
+nombre, y el navegador los traduce (`useLeadsToAttend`, `LeadHistoryTable`, `useTeamPerformance`,
+`useLeadAvailabilityRequests`, `OtherAdvisorAppointmentsPanel`). Servidor: `_shared/member-group-names.ts`
+(`memberGroupNames`, filtrado por negocio y sin filtrar por estado, porque quien salió conserva su grupo), que usan
+`memberDisplayName` (`_shared/lead-workflow-executor.ts`), `team()` de `_shared/lead-bulk-executor.ts`, `list_approvals`
+de `lead-workflow-api`, `lead-availability-api` y `_shared/lead-assignment.ts`. «Responsable» busca solo entre los
+activos (`findResponsibleMember` prefiere al activo): «Operador 1» es de quien lo ocupa hoy. En Excel, el grupo solo
+(«Operador 2») identifica al responsable (`resolveResponsible`). Guarda: `tests/features/memberGroupLabels.test.mjs`.
+
+**Límites conocidos.**
+- `responsable` es texto: las citas y ventas de antes del 2026-12-23 dicen el nombre de la persona y las nuevas el
+  grupo. «Desempeño por responsable», los reportes programados y `ai-reporting` agrupan por ese texto, así que durante
+  un tiempo la misma persona aparece dos veces (su nombre y su grupo). No se reescribió el pasado: es un atributo de
+  Chatwoot por conversación y una migración tocaría cada lead.
+- Renombrar un grupo cambia al instante todo lo que se lee por id; el `responsable` ya escrito conserva el nombre
+  viejo del grupo.
 
 **Arreglo de paso:** `user_profiles.email` no seguía a `auth.users` cuando alguien cambiaba su correo, así que el
 equipo veía el viejo. Ahora lo sincroniza el disparador `on_auth_user_email_changed` (`public.sync_user_profile_email`),
@@ -348,10 +381,10 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
 ## 4 ter. «Responsable» de una cita o una venta, y lo que se puede marcar a mano (2026-12-01)
 
 - **Lo que uno registra cuenta para uno.** Al marcar «Cita agendada» o «Venta exitosa» (Seguimiento o
-  Conversaciones) y en la venta manual, el atributo `responsable` del lead queda con el nombre de quien lo
-  registra (`useOrganizationMembers().currentMemberName`, de `organization_member_names`). Eso es lo que leen hoy
-  «Desempeño por responsable», los reportes y las exportaciones.
-  - Si el negocio pide el campo «Responsable», ahora es **opcional** y viene **prellenado** con ese nombre.
+  Conversaciones) y en la venta manual, el atributo `responsable` del lead queda con el **grupo** de quien lo
+  registra («Operador 1»; sin grupo, su nombre; §1 quater). El formulario manda el id y el servidor escribe el
+  grupo. Eso es lo que leen hoy «Desempeño por responsable», los reportes y las exportaciones.
+  - Si el negocio pide el campo «Responsable», ahora es **opcional** y viene **prellenado** con quien registra.
     Vacío = quien registra.
   - El estándar (`DEFAULT_TAG_CONFIG`) **no** lo pide, y aun así se pone (`buildWorkflowFieldPayload`).
   - Un «Responsable» vacío nunca se envía como `""`, porque borraría el que el lead ya tenía.
@@ -392,7 +425,7 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
 | Pieza | Qué hace |
 |---|---|
 | `src/domain/followup/advisorScope.ts` | El predicado puro: ¿entra este lead en la vista elegida? |
-| `src/features/conversations/components/AdvisorViewBand.tsx` | La banda «Viendo los leads de: grupo · nombre · correo» (administradores) |
+| `src/features/conversations/components/AdvisorViewBand.tsx` | La banda «Viendo los leads de: Operador 1» (administradores) |
 | `src/hooks/useQueueAssignments.ts` | El mapa de asignaciones, los asesores y con quién arranca la vista |
 | `public.lead_assignment_advisors(uuid)` (mig. `20261127130000`) | Los asesores del equipo, no solo quien ya tiene un lead |
 | `src/shared/conversation/conversationsView.ts` | Las vistas (las tres, para todos) y con cuál abre cada quien (`resolveConversationsView`) |
@@ -408,7 +441,7 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
 | `src/hooks/useOrganizationMembers.ts` | Los nombres del equipo, el de quien registra («Responsable») y las opciones del desplegable de responsable |
 | `public.organization_member_groups`, `organization_members.group_id` (mig. `20261208120000`) | Grupos del equipo; una persona activa por grupo (`organization_members_active_group_key`) |
 | `public.replace_group_member` (mig. `20261208120000`) | «Actualizar contacto»: la persona nueva toma el lugar, los leads por atender y el reparto de la anterior |
-| `src/domain/team/memberGroups.ts` | Grupo libre, nombre válido, «grupo · nombre · correo» y el orden del desplegable |
+| `src/domain/team/memberGroups.ts` | Grupo libre, nombre válido, el nombre por grupo (`memberGroupLabel`, `memberLabelFor`), «grupo · nombre · correo» de Actividad y el orden del desplegable |
 | `src/features/team/components/TeamGroupsCard.tsx`, `ReplaceMemberDialog.tsx`, `MemberGroupDialog.tsx` | Tarjeta «Grupos», «Actualizar contacto» y elegir grupo (asignar o devolver acceso) |
 | `public.user_identity_history`, `organization_member_identity_history`, `set_my_display_name`, `set_member_display_name_as`, `organization_member_email_changes` (mig. `20261223120000`) | La historia de nombre y correo, su lectura, el nombre propio, el del administrador y las solicitudes de cambio de correo (§1 ter) |
 | `src/domain/team/memberIdentity.ts` ↔ `supabase/functions/_shared/member-identity.ts`, `src/hooks/useMemberIdentityHistory.ts` | El nombre de su momento (copia exacta) y el hook que lo trae |

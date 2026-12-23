@@ -17,6 +17,7 @@ import {
     resolveProductBucket,
     UNASSIGNED_PRODUCT_VALUE,
 } from "./assignable-products.ts";
+import { memberGroupNames } from "./member-group-names.ts";
 
 /** La etiqueta que mete un lead en la Cola de Trabajo Diaria. */
 export const HUMAN_QUEUE_LABEL = "seguimiento_humano";
@@ -296,9 +297,11 @@ export const assignLeadOnHandoff = async (
     let warning: string | undefined;
     if (input.chatwoot) {
         try {
-            const { data: profile } = await supabase.from("user_profiles")
+            // `responsable` va con el grupo del asesor («Operador 1», decisión del dueño, 2026-12-23).
+            const group = (await memberGroupNames(supabase, organizationId)).get(assignedUserId);
+            const { data: profile } = group ? { data: null } : await supabase.from("user_profiles")
                 .select("display_name, email").eq("id", assignedUserId).maybeSingle();
-            const displayName = cleanText(profile?.display_name) || cleanText(profile?.email) || "Asesor";
+            const displayName = group || cleanText(profile?.display_name) || cleanText(profile?.email) || "Asesor";
             await reflectAdvisorInChatwoot(
                 input.chatwoot.baseUrl,
                 input.chatwoot.accountId,

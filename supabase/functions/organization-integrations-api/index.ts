@@ -5,7 +5,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { n8nBotWebhookBaseUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
-import { n8nObjectName, resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
+import { appEnvironment, n8nObjectName, resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
 import { ensureBotDeliverySigningSecret } from "../_shared/bot-delivery-secret.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
@@ -69,8 +69,19 @@ import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
-import { EDITABLE_TERMS_DOCUMENTS, editableTermsDocument, termsDraftError } from "../_shared/terms-editor.ts";
+import { compareTermsVersions, EDITABLE_TERMS_DOCUMENTS, editableTermsDocument, termsDraftError } from "../_shared/terms-editor.ts";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
+import {
+    applySyncedTermsDocument,
+    callLegalSyncPeer,
+    comparePeerDocument,
+    environmentLabel,
+    normalizeTermsContent,
+    otherEnvironment,
+    peerDocumentsByCode,
+    termsContentHash,
+    termsSyncDatabase,
+} from "../_shared/legal-terms-sync.ts";
 import { asUntypedRpcClient } from "../_shared/chatwoot-test-instances.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { logAuditEvent, resolveRequestIp } from "../_shared/audit-log.ts";
@@ -146,6 +157,7 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_list_terms_documents: ["manage_legal_documents"],
     admin_get_terms_document: ["manage_legal_documents"],
     admin_publish_terms_document: ["manage_legal_documents"],
+    admin_sync_terms_document: ["manage_legal_documents"],
     // Finanzas → Métricas (/admin): 7 lecturas agregadas nuevas — ninguna
     // pasa por maker/checker, "Marcar pago" sigue siendo
     // admin_update_billing_period_payment de arriba, reutilizado tal cual.
@@ -5278,18 +5290,50 @@ serve(async (req) => {
                     publishedFromAdmin: cleanText(metadata.published_from) === "admin_editor",
                     publishedBy: authorById.get(cleanText(row.created_by)) || null,
                     reason: cleanText(metadata.reason) || null,
+                    // Copiada desde el otro entorno (legal-terms-sync): de cuál.
+                    syncedFrom: cleanText(((metadata.synced_from ?? {}) as UnknownRecord).environment) || null,
                 };
             };
-            const documents = EDITABLE_TERMS_DOCUMENTS.map((document) => {
+            // Pruebas y producción, siempre iguales (decisión del dueño, 2026-12-23): lo vigente del otro entorno, para
+            // comparar. Si no responde, la pantalla lo dice y lo de aquí se sigue viendo y editando.
+            const here = appEnvironment();
+            const peerEnvironment = otherEnvironment(here);
+            const peerStatus = await callLegalSyncPeer("status");
+            const peerDocuments = peerDocumentsByCode(peerStatus.ok ? peerStatus.data : {});
+            const documents = await Promise.all(EDITABLE_TERMS_DOCUMENTS.map(async (document) => {
                 const versions = rows.filter((row) => row.code === document.code);
                 const active = versions.find((row) => row.status === "active") ?? null;
+                const contentMd = active ? contentById.get(cleanText(active.id)) ?? "" : "";
+                const contentHash = active ? await termsContentHash(cleanText(active.title), contentMd) : "";
+                const peer = peerDocuments.get(document.code) ?? null;
                 return {
                     ...document,
-                    active: active ? { ...describe(active), contentMd: contentById.get(cleanText(active.id)) ?? "" } : null,
+                    active: active ? { ...describe(active), contentMd, contentHash } : null,
                     history: versions.map(describe),
+                    peer: peerStatus.ok
+                        ? {
+                            state: comparePeerDocument(active ? { version: cleanText(active.version), contentHash } : null, peer),
+                            version: peer?.version ?? null,
+                            title: peer?.title ?? null,
+                            contentHash: peer?.contentHash ?? null,
+                            effectiveAt: peer?.effectiveAt ?? null,
+                        }
+                        : null,
                 };
+            }));
+            return jsonResponse({
+                ok: true,
+                documents,
+                checkoutPhrase: TERMS_ACCEPTANCE_CHECKBOX_TEXT,
+                sync: {
+                    environment: here,
+                    peerEnvironment,
+                    peerLabel: environmentLabel(peerEnvironment),
+                    available: peerStatus.ok,
+                    reason: peerStatus.ok ? null : peerStatus.reason,
+                    message: peerStatus.ok ? null : peerStatus.message,
+                },
             });
-            return jsonResponse({ ok: true, documents, checkoutPhrase: TERMS_ACCEPTANCE_CHECKBOX_TEXT });
         }
 
         if (action === "admin_get_terms_document") {
@@ -5353,6 +5397,17 @@ serve(async (req) => {
                 TERMS_ACCEPTANCE_CHECKBOX_TEXT,
             );
             if (draftError) return jsonResponse({ ok: false, error: draftError }, { status: 400 });
+            // El otro entorno no puede tener ya esa versión (u otra mayor): la copia chocaría y quedarían distintos.
+            // Si no responde, se publica igual aquí y la copia se repite después con «Copiar a …».
+            const peerBefore = await callLegalSyncPeer("status");
+            const peerCurrent = peerBefore.ok ? peerDocumentsByCode(peerBefore.data).get(code) : undefined;
+            if (peerCurrent && compareTermsVersions(version.trim(), peerCurrent.version) <= 0) {
+                const peerLabel = environmentLabel(otherEnvironment(appEnvironment()));
+                return jsonResponse({
+                    ok: false,
+                    error: `En ${peerLabel} ya rige la versión ${peerCurrent.version}. Usa una versión mayor para que los dos entornos queden iguales.`,
+                }, { status: 409 });
+            }
 
             await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
                 actionType: "publish_terms_document",
@@ -5387,7 +5442,133 @@ serve(async (req) => {
                 riskLevel: "N2",
                 ip: resolveRequestIp(req),
             });
-            return jsonResponse({ ok: true, published });
+            // Y el mismo texto, al otro entorno. Nunca se avisa a los clientes.
+            const copy = await callLegalSyncPeer("publish", {
+                code,
+                version: version.trim(),
+                title: title.trim(),
+                contentMd: normalizeTermsContent(contentMd),
+                reason,
+                sourceDocumentId: cleanText(((published ?? {}) as UnknownRecord).id) || null,
+                sourcePublishedBy: profile.email || null,
+            });
+            const peerLabel = environmentLabel(otherEnvironment(appEnvironment()));
+            return jsonResponse({
+                ok: true,
+                published,
+                sync: copy.ok
+                    ? { ok: true, peerLabel, status: cleanText(copy.data.status) || "published", message: null }
+                    : { ok: false, peerLabel, status: copy.reason, message: copy.message },
+            });
+        }
+
+        // «Copiar a …» / «Traer de …»: iguala un documento entre pruebas y producción cuando quedaron distintos (la copia
+        // automática falló, o se publicó con una migración en un solo entorno). Step-up atado a la versión y la huella
+        // exactas que se ven en pantalla: si cambió mientras tanto, se pide recargar.
+        if (action === "admin_sync_terms_document") {
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const code = cleanText(body.code);
+            const direction = cleanText(body.direction);
+            const version = cleanText(body.version);
+            const contentHash = cleanText(body.contentHash);
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (!editableTermsDocument(code)) return jsonResponse({ ok: false, error: "Ese documento no se edita desde aquí." }, { status: 400 });
+            if (direction !== "push" && direction !== "pull") return jsonResponse({ ok: false, error: "Dirección inválida." }, { status: 400 });
+            if (!version || !contentHash) return jsonResponse({ ok: false, error: "Falta la versión que se va a copiar." }, { status: 400 });
+            const here = appEnvironment();
+            const peerEnvironment = otherEnvironment(here);
+            const peerLabel = environmentLabel(peerEnvironment);
+            const changedMessage = "El documento cambió mientras tanto. Recarga y vuelve a intentarlo.";
+
+            // Lo que se va a copiar, comprobado contra lo que se vio en pantalla.
+            let source: { id: string | null; version: string; title: string; contentMd: string; reason: string | null };
+            if (direction === "push") {
+                const { data: current, error: currentError } = await supabase
+                    .from("terms_documents")
+                    .select("id, version, title, content_md, metadata")
+                    .eq("code", code)
+                    .eq("status", "active")
+                    .order("effective_at", { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (currentError) throw new Error(currentError.message);
+                if (!current) return jsonResponse({ ok: false, error: "Ese documento no tiene una versión vigente aquí." }, { status: 404 });
+                source = {
+                    id: cleanText(current.id),
+                    version: cleanText(current.version),
+                    title: cleanText(current.title),
+                    contentMd: String(current.content_md ?? ""),
+                    reason: cleanText(((current.metadata ?? {}) as UnknownRecord).reason) || null,
+                };
+            } else {
+                const fetched = await callLegalSyncPeer("get", { code });
+                if (!fetched.ok) return jsonResponse({ ok: false, error: fetched.message }, { status: 502 });
+                const document = (fetched.data.document ?? {}) as UnknownRecord;
+                source = {
+                    id: cleanText(document.id) || null,
+                    version: cleanText(document.version),
+                    title: cleanText(document.title),
+                    contentMd: String(document.contentMd ?? ""),
+                    reason: cleanText(document.reason) || null,
+                };
+            }
+            if (source.version !== version || await termsContentHash(source.title, source.contentMd) !== contentHash) {
+                return jsonResponse({ ok: false, error: changedMessage }, { status: 409 });
+            }
+
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "sync_terms_document",
+                resourceType: "terms_document",
+                resourceId: code,
+                payload: { code, direction, version, contentHash },
+            });
+
+            if (direction === "push") {
+                const copy = await callLegalSyncPeer("publish", {
+                    code,
+                    version: source.version,
+                    title: source.title,
+                    contentMd: normalizeTermsContent(source.contentMd),
+                    reason: source.reason ?? "",
+                    sourceDocumentId: source.id,
+                    sourcePublishedBy: profile.email || null,
+                });
+                if (!copy.ok) return jsonResponse({ ok: false, error: copy.message }, { status: copy.status === 409 ? 409 : 502 });
+                await logAuditEvent(supabase, {
+                    actorUserId: profile.userId,
+                    action: "terms_document.sync_requested",
+                    resourceType: "terms_document",
+                    resourceId: code,
+                    newValue: { direction, to: peerEnvironment, version: source.version, status: cleanText(copy.data.status) },
+                    riskLevel: "N2",
+                    ip: resolveRequestIp(req),
+                });
+                return jsonResponse({ ok: true, status: cleanText(copy.data.status) || "published", version: source.version, peerLabel });
+            }
+
+            const applied = await applySyncedTermsDocument(termsSyncDatabase(supabase), {
+                code,
+                version: source.version,
+                title: source.title,
+                contentMd: source.contentMd,
+                reason: source.reason ?? "",
+                sourceEnvironment: peerEnvironment,
+                sourceDocumentId: source.id,
+                sourcePublishedBy: null,
+                actorUserId: profile.userId,
+            });
+            if (!applied.ok) return jsonResponse({ ok: false, error: applied.error }, { status: applied.status });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "terms_document.sync_requested",
+                resourceType: "terms_document",
+                resourceId: code,
+                previousValue: { version: applied.previousVersion },
+                newValue: { direction, from: peerEnvironment, version: applied.version, status: applied.status, documentId: applied.documentId },
+                riskLevel: "N2",
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, status: applied.status, version: applied.version, peerLabel });
         }
 
         // Decide (aprueba/rechaza) las solicitudes creadas por

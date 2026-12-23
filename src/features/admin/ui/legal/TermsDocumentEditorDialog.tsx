@@ -21,7 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "@/domain/billing/termsAcceptance";
-import { nextTermsVersion, termsDraftError, termsDraftWarnings } from "@/domain/legal/termsEditor";
+import { nextTermsVersionAfter, termsDraftError, termsDraftWarnings } from "@/domain/legal/termsEditor";
 import { APP_ENVIRONMENT } from "@/lib/appEnvironment";
 import {
     LEGAL_DOCUMENTS_QUERY_KEY,
@@ -35,6 +35,8 @@ import { formatLines, insertParagraphBreak, toggleBold, type LineFormat, type Te
 import { TermsDocumentPreview } from "./TermsDocumentPreview";
 
 const ENVIRONMENT_LABEL = APP_ENVIRONMENT === "staging" ? "el entorno de pruebas" : "producción";
+/** El otro entorno, al que se copia lo que se publica aquí (pruebas y producción, siempre iguales). */
+const PEER_LABEL = APP_ENVIRONMENT === "staging" ? "producción" : "pruebas";
 
 interface ToolbarButtonProps {
     label: string;
@@ -62,14 +64,16 @@ interface TermsDocumentEditorDialogProps {
 
 /**
  * Editar un texto legal (decisión del dueño, 2026-12-23). Guardar → «¿Estás seguro?» → código 2FA → se publica una
- * versión nueva al instante en el entorno de esta app; la anterior queda archivada, nunca se sobrescribe.
+ * versión nueva al instante en el entorno de esta app y se copia al otro; la anterior queda archivada, nunca se
+ * sobrescribe. Nunca se avisa a los clientes.
  */
 export const TermsDocumentEditorDialog = ({ entry, onClose }: TermsDocumentEditorDialogProps) => {
     const queryClient = useQueryClient();
     const active = entry.active;
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const [title, setTitle] = useState(active?.title ?? entry.label);
-    const [version, setVersion] = useState(nextTermsVersion(active?.version ?? "1.0"));
+    // La siguiente de la mayor entre los dos entornos: la misma versión no puede tener dos textos.
+    const [version, setVersion] = useState(nextTermsVersionAfter(active?.version, entry.peer?.version));
     const [reason, setReason] = useState("");
     const [contentMd, setContentMd] = useState(active?.contentMd ?? "");
     const [tab, setTab] = useState<"edit" | "preview">("edit");
@@ -88,7 +92,14 @@ export const TermsDocumentEditorDialog = ({ entry, onClose }: TermsDocumentEdito
     const publish = useMutation({
         mutationFn: ({ input, challengeId }: { input: PublishTermsInput; challengeId: string }) => publishTermsDocument(input, challengeId),
         onSuccess: (result) => {
-            toast.success(`Publicada la versión ${result.version}. Ya rige en ${ENVIRONMENT_LABEL}.`);
+            if (result.copy && !result.copy.ok) {
+                toast.warning(
+                    `Publicada la versión ${result.version} en ${ENVIRONMENT_LABEL}, pero no se copió a ${PEER_LABEL}: ${result.copy.message ?? "no respondió"}. Cuando se pueda, usa «Copiar a ${PEER_LABEL}» en la tarjeta del documento.`,
+                    { duration: 15000 },
+                );
+            } else {
+                toast.success(`Publicada la versión ${result.version}. Ya rige en ${ENVIRONMENT_LABEL} y en ${PEER_LABEL}.`);
+            }
             void queryClient.invalidateQueries({ queryKey: LEGAL_DOCUMENTS_QUERY_KEY });
             setPending(null);
             onClose();
@@ -135,12 +146,13 @@ export const TermsDocumentEditorDialog = ({ entry, onClose }: TermsDocumentEdito
                             <DialogTitle className="font-display text-xl text-[#071D4F]">Editar: {entry.label}</DialogTitle>
                             <Badge variant="outline">{entry.controlCode}</Badge>
                             <Badge className={APP_ENVIRONMENT === "staging" ? "bg-amber-100 text-amber-900 hover:bg-amber-100" : "bg-red-100 text-red-800 hover:bg-red-100"}>
-                                Se publica en {ENVIRONMENT_LABEL}
+                                Se publica en {ENVIRONMENT_LABEL} y se copia a {PEER_LABEL}
                             </Badge>
                         </div>
                         <DialogDescription>
-                            Versión vigente {active?.version ?? "—"}. Al guardar se publica una versión nueva al instante y la
-                            anterior queda archivada como evidencia de lo que aceptaron los clientes. Se muestra en: {entry.shownIn}.
+                            Versión vigente {active?.version ?? "—"}. Al guardar se publica una versión nueva al instante, aquí y en
+                            {" "}{PEER_LABEL}, sin avisar a los clientes; la anterior queda archivada como evidencia de lo que
+                            aceptaron. Se muestra en: {entry.shownIn}.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -257,9 +269,9 @@ export const TermsDocumentEditorDialog = ({ entry, onClose }: TermsDocumentEdito
                     <AlertDialogHeader>
                         <AlertDialogTitle>¿Estás seguro de guardar los cambios?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Se publica la versión {version} de «{entry.label}» en {ENVIRONMENT_LABEL}, al instante: desde ahora es
-                            el texto que leen los clientes. La versión {current.version} queda archivada. Después te pediremos tu
-                            código de doble autenticación.
+                            Se publica la versión {version} de «{entry.label}» al instante en {ENVIRONMENT_LABEL} y se copia a
+                            {" "}{PEER_LABEL}: desde ahora es el texto que leen los clientes en los dos. No se les avisa. La versión
+                            {" "}{current.version} queda archivada. Después te pediremos tu código de doble autenticación.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -281,7 +293,7 @@ export const TermsDocumentEditorDialog = ({ entry, onClose }: TermsDocumentEdito
                     open={Boolean(pending)}
                     onOpenChange={(open) => { if (!open && !publish.isPending) setPending(null); }}
                     title="Confirma con tu código de doble autenticación"
-                    description={`Publicar la versión ${pending.version} de «${entry.label}» en ${ENVIRONMENT_LABEL}.`}
+                    description={`Publicar la versión ${pending.version} de «${entry.label}» en ${ENVIRONMENT_LABEL} y copiarla a ${PEER_LABEL}.`}
                     target={{
                         actionType: "publish_terms_document",
                         resourceType: "terms_document",

@@ -9,7 +9,7 @@ export interface LeadImportFormValues {
     telefono: string;
     correo: string;
     resumen: string;
-    /** Obligatorio: el asesor que va a atender al lead. Formulario: `user_id`. Excel: nombre, correo o «grupo · nombre · correo». */
+    /** Obligatorio: el asesor que va a atender al lead. Formulario: `user_id`. Excel: grupo, nombre, correo o «grupo · nombre · correo». */
     asesor: string;
     /** AAAA-MM-DD: la última vez que el lead escribió. */
     ultima_interaccion: string;

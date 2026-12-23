@@ -77,6 +77,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     PAYPHONE_PROXY_URL: local(false, "el proxy hacia PayPhone, si pruebas lo usa"),
     PAYPHONE_PROXY_SECRET: local(false, "el secreto de ese proxy"),
     LEAD_PAYMENTS_WORKER_SECRET: local(false, "el mismo valor que la credencial «Lead Payments Worker Secret (pruebas)» de n8n-padre"),
+    LEGAL_SYNC_SECRET: local(false, "firma la copia de los textos legales entre pruebas y producción: el MISMO valor en los dos proyectos (docs/legal/README.md); sin él, lo que se publica en /admin → Legal rige solo en pruebas"),
 
     // --- Se generan una vez y no se reescriben ---------------------------------------------------------------
     [AUTH_HOOK_SECRET_NAME]: generated("se genera junto con el gancho de correo de Auth, con el mismo valor en los dos"),
@@ -98,6 +99,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
 
     // --- Valen lo que trae el código ------------------------------------------------------------------------
     EMAIL_ASSET_BASE_URL: codeDefault("sin ella, la app de pruebas"),
+    LEGAL_SYNC_PEER_URL: codeDefault("en pruebas, la función legal-terms-sync de producción que trae _shared/environment.ts; solo producción la define, con la de pruebas"),
     META_CACHE_TTL_SECONDS: codeDefault(),
     META_GRAPH_API_VERSION: codeDefault(),
     WHATSAPP_GRAPH_VERSION: codeDefault(),

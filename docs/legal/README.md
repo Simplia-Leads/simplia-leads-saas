@@ -91,14 +91,20 @@ Legal**: el contrato general (`simplialeads-mvp`), el de FUNDADOR100 (`simpliale
 calificado (`simplialeads-sql-calificado`) y el de la prueba gratuita (`SL-LEGAL-TRIAL`). La pestaña solo aparece
 con la capacidad interna `manage_legal_documents` (`docs/admin/RBAC_INTERNO_SIMPLIALEADS.md`).
 
+- **Dónde está:** `/admin`, pestaña **«Legal»**, entre «Partners» y «Seguridad» (en pruebas,
+  `pruebas.simplialeads.com/admin`). Arriba, un texto explica para qué es la sección; cada tarjeta dice **para qué
+  sirve** el documento, **quién lo acepta y cuándo**, y **dónde lo lee** el cliente (`purpose`, `acceptedWhen` y
+  `shownIn` de `EDITABLE_TERMS_DOCUMENTS`, `src/domain/legal/termsEditor.ts`).
+
 - **Cómo se usa:** «Editar» abre el texto con una barra de formato (negrita, título de sección, título principal,
   lista numerada, viñetas, texto normal, párrafo nuevo; cada botón explica qué hace al pasar el mouse) y la pestaña
   «Vista previa», que pinta el documento con **el mismo componente** que ve el cliente (`ContractTermsArticle` del
   checkout, `SqlTermsDocumentBody` de «Qué preguntar antes» o la caja de texto del registro de la prueba). Se
   escribe la versión nueva (por defecto, la siguiente) y «Qué cambió», que queda en la auditoría.
 - **Guardar:** «Guardar y publicar» → «¿Estás seguro de guardar los cambios?» → código de doble autenticación
-  (step-up `publish_terms_document`, atado al texto exacto) → se publica **al instante en el entorno de la app**:
-  en pruebas cambia pruebas, en producción cambia producción. No hay que desplegar nada.
+  (step-up `publish_terms_document`, atado al texto exacto) → se publica **al instante en los dos entornos**: aquí y,
+  por la copia, en el otro (§«Pruebas y producción, siempre iguales»). No hay que desplegar nada, y **nunca se avisa a
+  los clientes** (decisión del dueño, 2026-12-23).
 - **Qué hace por dentro:** `organization-integrations-api` (`admin_publish_terms_document`) valida con
   `termsDraftError` (`src/domain/legal/termsEditor.ts` ↔ `_shared/terms-editor.ts`, copia exacta) y llama
   `public.admin_publish_terms_document` (migración `20261223140000`, solo `service_role`): bloquea la versión
@@ -123,14 +129,56 @@ con la capacidad interna `manage_legal_documents` (`docs/admin/RBAC_INTERNO_SIMP
   anterior verá «ya no está vigente. Recarga». El de SQL calificado se lee en «Qué preguntar antes» con la fecha
   nueva.
 
-> ⚠️ **SL-LEGAL-002 §10 promete avisar antes de que una regla nueva de SQL entre en vigencia.** El editor publica
-> al instante: si cambias qué cuenta como SQL, avisa a los negocios antes de guardar.
+> ⚠️ **Nunca se avisa a los clientes** (decisión del dueño, 2026-12-23): publicar no manda correos ni avisos, y el
+> texto nuevo rige al instante. **Pero SL-LEGAL-002 §10 todavía dice** «Si Simplia modifica estas reglas, publicará una
+> versión nueva de este documento y te avisará antes de que entre en vigencia». Mientras esa frase siga, el contrato
+> promete algo que la app no hace: quitarla o cambiarla es una edición más desde /admin → Legal (pendiente del dueño).
 
 > ⚠️ **Después de editar en /admin, la base manda y el `.md` de esta carpeta queda atrás.** «Ver como el cliente»
 > muestra el texto vivo. Si después se publica una versión por el camino del repositorio (generador + migración),
 > parte del texto vivo, no del `.md` viejo, y usa una versión **mayor que la viva**: la migración generada hace
 > `on conflict (code, version) do update` y, con el mismo número, **sobrescribiría** la versión publicada desde
-> /admin, que ya pudo haber aceptado alguien.
+> /admin, que ya pudo haber aceptado alguien. Con la copia entre entornos, la versión tiene que ser mayor que la vigente
+> **en los dos**, y la migración llega a producción días después que a pruebas: mientras tanto, la tarjeta dice
+> «Distinto en producción».
+
+### Pruebas y producción, siempre iguales
+
+**Decisión del dueño (2026-12-23):** «si yo actualizo en el entorno de pruebas, se actualiza en el prod, y si yo
+actualizo en prod, se actualiza en el entorno de pruebas, para que siempre maneje lo mismo». Y nunca se avisa a los
+clientes.
+
+- **Cómo:** al publicar, `organization-integrations-api` publica aquí y llama a la función **`legal-terms-sync`** del
+  otro entorno, que publica el mismo texto con la misma función SQL (`admin_publish_terms_document`, archiva y nunca
+  sobrescribe) y la misma regla (`termsDraftError`). La versión copiada guarda en `metadata.synced_from` de qué
+  entorno vino, qué versión y quién la publicó allá (migración `20261223150000`, argumento `p_origin`), y la tarjeta
+  dice «Copiada desde pruebas» o «Copiada desde producción». Queda en `audit_events` (`terms_document.synced`).
+- **Quién puede pedir una copia:** solo el otro entorno. `legal-terms-sync` corre sin `verify_jwt` (las llaves de un
+  proyecto no valen en el otro) y exige una firma HMAC-SHA256 del cuerpo y la hora con **`LEGAL_SYNC_SECRET`**, el
+  mismo valor en los dos proyectos; una firma de más de 5 minutos no sirve, y el pedido debe decir que va de un entorno
+  al otro. Del lado que publica siguen la capacidad `manage_legal_documents` y el step-up. Código:
+  `_shared/legal-terms-sync.ts`; prueba: `tests/features/legalTermsSync.test.mjs`.
+- **A dónde:** `resolveLegalSyncPeer()` (`_shared/environment.ts`). Desde pruebas, siempre la función de producción
+  (sin variable, la que trae el código; una que no sea de producción es un error). Desde producción, la de pruebas, en
+  `LEGAL_SYNC_PEER_URL`; sin ella, producción no copia a ningún lado, y nunca puede apuntar a producción.
+- **Comparar:** cada tarjeta muestra el mismo documento en el otro entorno: **«Igual»** (misma versión y misma huella
+  SHA-256 del título y el texto) o **«Distinto»**, con **«Copiar a …»** (si la versión de aquí es mayor) o **«Traer
+  de …»** (si la de allá es mayor), cada uno con «¿Seguro?» y step-up `sync_terms_document` atado a la versión y la
+  huella que se ven (`admin_sync_terms_document`). Si las dos tienen el mismo número con textos distintos, se edita y
+  se publica una versión mayor.
+- **Nunca retrocede:** el otro entorno rechaza una versión igual o menor que la suya. Por eso, antes de publicar, el
+  editor propone la siguiente de la mayor entre los dos (`nextTermsVersionAfter`) y el servidor rechaza una versión que
+  el otro ya tenga. Si el otro no responde, se publica igual aquí y el aviso dice que falta copiar.
+- **Hasta «a producción»:** producción no tiene `legal-terms-sync` ni el editor, así que pruebas muestra «Producción
+  todavía no tiene la copia de textos legales» y lo que se publique ahí rige solo en pruebas. Al subir: `db push` (que
+  lleva las versiones de las migraciones del 2026-12-21), desplegar `legal-terms-sync` con `--no-verify-jwt` y
+  `organization-integrations-api`, y `supabase secrets set LEGAL_SYNC_SECRET=<el de pruebas>
+  LEGAL_SYNC_PEER_URL=https://<ref de pruebas>.supabase.co/functions/v1/legal-terms-sync` en producción. Después,
+  cada tarjeta dice si quedaron iguales; si el dueño publicó algo en pruebas mientras tanto, saldrá «Distinto» con
+  «Copiar a producción».
+- **Riesgo aceptado:** desde pruebas se puede cambiar un contrato de producción. Lo frenan el secreto compartido (que
+  vive solo en los secretos de las dos funciones y en `.env.pruebas.local`), la capacidad `manage_legal_documents`
+  (solo `platform_owner`) y el step-up, los mismos que protegen el editor de producción.
 
 ## Dónde se ve el documento
 

@@ -33,12 +33,20 @@ const currentLabel = (member: OrganizationMemberName | undefined): string | null
     member?.displayName || member?.email?.split('@')[0] || null;
 
 /**
- * El nombre que tenía la persona en `at` (decisión del dueño, 2026-12-22: lo histórico conserva el nombre de su
- * momento). Sin historia, el de hoy; sin ninguno, lo que va antes de la @, nunca el correo entero.
+ * «Operador 1 · Lukas»: el grupo y la persona que tenía en `at`. En el resto de la app se nombra a cada uno por su
+ * grupo (decisión del dueño, 2026-12-23); Actividad es la excepción que además dice quién fue, porque el grupo pasa
+ * de una persona a otra con «Actualizar contacto». El nombre es el de su momento (2026-12-22); sin historia, el de
+ * hoy; sin ninguno, lo que va antes de la @, nunca el correo entero.
  */
+const withGroup = (member: OrganizationMemberName | undefined, person: string | null): string | null => {
+    const group = member?.groupName?.trim();
+    if (!group) return person;
+    return person && person !== group ? `${group} · ${person}` : group;
+};
+
 const memberLabel = (userId: string, names: MemberNames, at: string): string => {
     const member = names.current.get(userId);
-    const label = memberNameAt(names.history, userId, at, currentLabel(member));
+    const label = withGroup(member, memberNameAt(names.history, userId, at, currentLabel(member)));
     if (label) return label;
     return member ? 'Miembro del equipo' : 'Alguien que ya no está en el equipo';
 };
@@ -70,7 +78,8 @@ const leadOwnerNote = (
     const payload = newValue && typeof newValue === 'object' ? newValue as Record<string, unknown> : null;
     const ownerId = typeof payload?.lead_asignado_a === 'string' ? payload.lead_asignado_a : null;
     if (!ownerId || ownerId === actorUserId) return null;
-    const label = memberNameAt(names.history, ownerId, at, currentLabel(names.current.get(ownerId))) || 'otro asesor';
+    const owner = names.current.get(ownerId);
+    const label = withGroup(owner, memberNameAt(names.history, ownerId, at, currentLabel(owner))) || 'otro asesor';
     return `sobre un lead de ${label}`;
 };
 
