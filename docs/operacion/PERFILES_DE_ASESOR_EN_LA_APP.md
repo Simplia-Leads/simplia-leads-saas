@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.13 |
+| Versión | 1.14 |
 | Fecha | 2026-12-23 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.14 | 2026-12-23 | Ajustes → Equipo: «Miembros activos» por secciones de rol, «Disponible» en verde y «No disponible» en rojo (la app deja de decir «Ausente»), acciones una por fila con color y ayuda (§1 bis) |
 | 1.13 | 2026-12-23 | El enlace de la invitación vence en 1 hora: `/reset-password` lo explica y ofrece «Enviarme un enlace nuevo» (§1 bis, incidente de Metrovalores) |
 | 1.12 | 2026-12-23 | Nombre, correo y contraseña de cada persona: «Editar nombre y correo» y «Enviar correo para cambiar contraseña» en Equipo, el nombre propio en Ajustes → Cuenta, el correo nuevo solo cambia al confirmarlo, y lo fechado conserva el nombre de su momento (§1 ter, §4) |
 | 1.11 | 2026-12-21 | Reparto por producto (bloque 5): un lead abierto que vuelve con otro producto pasa al asesor del producto nuevo y el anterior lo ve en su Historial como **«Cambió de producto»**, solo lectura; la Ficha dice «Producto relacionado» (§1) |
@@ -85,6 +86,15 @@ Decisión del dueño: **cada persona del equipo pertenece a un grupo** («Operad
 **una sola persona activa por grupo**; varias por grupo «será en un futuro». Sirve para que, cuando alguien se va,
 su lugar lo tome otra persona sin perder de quién fue cada cosa.
 
+- **Ajustes → Equipo → «Miembros activos»** (pedido del dueño, 2026-12-23): una sección por rol, en este orden:
+  Propietario y administradores → Administradores de proyecto → Marketing → Operadores → Solo lectura (un rol
+  desconocido va al final, en «Otros»). Dentro de cada una, el propietario primero y después por grupo en orden
+  natural («Operador 2» antes que «Operador 10»). En «Reparto», **«Disponible» va en verde y «No disponible» en rojo**,
+  cada uno con su explicación al pasar el mouse; la app ya no dice «Ausente» en ninguna pantalla. En «Acciones» va
+  **un botón por fila**, cada uno con su color (violeta reenviar, azul marino editar, gris contraseña, verde azulado
+  productos, verde reparto, ámbar actualizar contacto, rojo eliminar) y una ayuda que dice qué hace y qué pasa al
+  usarlo. Orden, textos y colores viven en `src/features/team/model/memberSections.ts` y
+  `MemberActionButton`; guarda: `tests/features/teamMemberSections.test.mjs`.
 - **Ajustes → Equipo → «Grupos»:** crear, renombrar y borrar. Un grupo que tiene o tuvo a alguien (aunque esa
   persona ya no tenga acceso) **no se borra, se renombra**: lo que hizo esa persona tiene que seguir diciendo de
   qué grupo era. La llave de la base también lo impide.
