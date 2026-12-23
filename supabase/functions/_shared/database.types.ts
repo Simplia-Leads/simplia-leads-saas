@@ -671,51 +671,6 @@ export type Database = {
           },
         ]
       }
-      location_references: {
-        Row: {
-          confidence: string | null
-          created_at: string
-          id: string
-          location_id: string
-          project_id: string
-          reference_type: string
-          value: string
-        }
-        Insert: {
-          confidence?: string | null
-          created_at?: string
-          id?: string
-          location_id: string
-          project_id: string
-          reference_type: string
-          value: string
-        }
-        Update: {
-          confidence?: string | null
-          created_at?: string
-          id?: string
-          location_id?: string
-          project_id?: string
-          reference_type?: string
-          value?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "location_references_location_id_fkey"
-            columns: ["location_id"]
-            isOneToOne: false
-            referencedRelation: "locations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "location_references_project_id_fkey"
-            columns: ["project_id"]
-            isOneToOne: false
-            referencedRelation: "projects"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       locations: {
         Row: {
           address: string

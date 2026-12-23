@@ -195,7 +195,8 @@ export const TABLE_PLAN = Object.freeze({
     "bre.filter_rules": copy(byProject),
     "bre.lead_capture_fields": copy(byProject),
     "bre.locations": copy(byProject),
-    "bre.location_references": copy(byProject),
+    // La borra la migracion 20261222130000; sigue aqui porque produccion la tiene hasta «a produccion».
+    "bre.location_references": skip("tabla de la IA de scraping retirada: en pruebas ya no existe"),
     "bre.lopdp_config": copy(byProject),
     "bre.matcher_versions": copy(byProject),
     "bre.onboarding_coordination_requests": copy(byOrganization),

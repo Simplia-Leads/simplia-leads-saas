@@ -6110,8 +6110,9 @@ serve(async (req) => {
          * proyectan a `bre.locations` para que el compilador del prompt y los demás lectores sigan leyéndolas donde
          * siempre: una fila por sede (una misma sede usada en dos respuestas cuenta una vez), con `hours` = el horario
          * agrupado que lee el cliente. Una sede que ya existía con ese nombre se actualiza en lugar de recrearse, así
-         * conserva su zona horaria. Un árbol sin sedes no toca las que ya haya. `bre.location_references` (zonas y
-         * referencias por sede, de la IA eliminada) ya nadie la llena ni la lee; cae en cascada con la sede que se borra.
+         * conserva su zona horaria. Un árbol sin sedes no toca las que ya haya. Lo que la persona escribe en
+         * «Referencias» viaja en la opción y llega al cliente y al prompt; `bre.location_references` (zonas de la
+         * IA eliminada) ya no existe: la borró la migración 20261222130000.
          */
         const syncLocationsFromTree = async (projectId: string, tree: QualifyingTree, updatedBy: string) => {
             const { data: objectiveRow, error: objectiveError } = await bre.from("operational_objectives")

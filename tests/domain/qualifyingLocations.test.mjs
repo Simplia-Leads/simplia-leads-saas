@@ -376,6 +376,23 @@ test("las sedes salen bajo su opción y se respetan los saltos de línea de una 
     assert.match(block, /Nombre: Centro/);
 });
 
+// «Referencias» es opcional y por eso es lo primero que se cae sin que nadie lo note: el dueño pidió expresamente
+// (2026-12-22) que lo que la persona escribe ahí llegue al asistente. Se comprueba el camino entero, no solo que se
+// guarde: lo que ve el cliente, el bloque del prompt publicado y la respuesta determinista de «¿dónde están?».
+test("lo escrito en «Referencias» de una sede llega al cliente y al prompt publicado", () => {
+    const REFERENCIA = "Frente al parque, junto a la farmacia";
+    const conReferencia = sede("Centro", { references: REFERENCIA });
+    assert.match(loc.formatLocationForCustomer(conReferencia), /Referencias: Frente al parque, junto a la farmacia/);
+
+    const t = mk([q("sede", "¿Cuál sede te queda mejor?", [{ ...opt("centro", "Centro"), location: conReferencia }])]);
+    assert.match(tree.buildQualifyingTreeBlock(t, "appointments"), /Referencias: Frente al parque/,
+        "sin esto el asistente no puede decirle al cliente cómo llegar");
+    assert.match(tree.renderQualifyingQuestionForCustomer(t.questions[0]), /Referencias: Frente al parque/);
+
+    // Vacío no inventa una línea en blanco en medio de los datos de la sede.
+    assert.doesNotMatch(loc.formatLocationForCustomer(sede("Norte")), /Referencias/);
+});
+
 // ---------------------------------------------------------------------------
 // Resumen de reglas del motor: lo nuevo anuncia el cambio
 // ---------------------------------------------------------------------------

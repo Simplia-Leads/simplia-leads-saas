@@ -1,0 +1,16 @@
+-- Fuera `bre.location_references`: la tabla de la IA que ya no existe (decisión del dueño, 2026-12-22).
+--
+-- Guardaba alias, ciudad, sector y frases por sede, que generaba `buildDetailedLocationReferencesWithAi` desde lo
+-- rastreado. Esa IA y su extracción se quitaron en el bloque del scraper (2026-12-21): desde entonces **nadie la
+-- llena y nadie la lee**. `onboarding-bre-api` solo la nombra en un comentario y en `RETIRED_CONTEXT_FIELD_KEYS`.
+--
+-- Lo que la persona escribe en «Referencias» al marcar una respuesta como sede **no vive aquí** y no se pierde: va en
+-- `bre.qualifying_options.location_references`, se proyecta a `bre.locations` y llega al cliente y al prompt
+-- publicado (`formatLocationForCustomer` → `buildQualifyingTreeBlock`). Lo vigila
+-- `tests/domain/qualifyingLocations.test.mjs`, «lo escrito en «Referencias» de una sede llega al cliente y al prompt
+-- publicado».
+--
+-- Se borra con sus filas: son referencias geográficas que generó un modelo para una función retirada, no evidencia
+-- legal, de cobro ni de auditoría (`docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`). El índice y las llaves
+-- foráneas caen con la tabla.
+drop table if exists bre.location_references;
