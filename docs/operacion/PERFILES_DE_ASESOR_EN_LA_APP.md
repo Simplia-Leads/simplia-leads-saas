@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.5 |
-| Fecha | 2026-12-08 |
+| Versión | 1.6 |
+| Fecha | 2026-12-23 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-01 (revierte la del 2026-11-27): el asesor **solo ve lo suyo** en Conversaciones —su bandeja «Leads por atender» y su «Historial de leads»—, sin el Listado ni los leads de otros asesores. El administrador ve todo y puede mandar un lead a un asesor. Un lead sale de la bandeja con Cita agendada, Venta exitosa o Enviar al historial. Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -18,6 +18,7 @@
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
 | 1.5 | 2026-12-08 | Grupos del equipo: invitar exige grupo, «Actualizar contacto» y el desplegable «grupo · nombre · correo» (§1 bis) |
+| 1.6 | 2026-12-23 | El enlace de la invitación vence en 1 hora: `/reset-password` lo explica y ofrece «Enviarme un enlace nuevo» (§1 bis, incidente de Metrovalores) |
 
 ## 1. Qué ve cada quien en Conversaciones
 
@@ -62,6 +63,23 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   (Supabase reenvía a un usuario sin confirmar y rechaza a uno confirmado) y responde 409 si la persona ya entró. El
   dato sale de `list` (`accessConfirmed`: `email_confirmed_at` o `last_sign_in_at` de Auth). En pruebas el correo solo
   sale si la dirección está en `EMAIL_ALLOWED_RECIPIENTS`, y la pantalla avisa si quedó retenido.
+- **El enlace de la invitación vence en 1 hora y sirve una vez** (`mailer_otp_exp = 3600` en producción y en
+  pruebas; vale también para «¿Olvidaste tu contraseña?»). Abierto después, Supabase devuelve a `/reset-password` con
+  `#error=access_denied&error_code=otp_expired` (la misma respuesta para un enlace vencido y para uno ya usado).
+  La página lee ese error con `supabase.auth.initialize()` (`src/domain/auth/authLinkError.ts`): dice «Este enlace ya
+  venció», «No pudimos validar el enlace» o «Abre el enlace que te llegó por correo», y ofrece **«Enviarme un enlace
+  nuevo»**, que es `resetPasswordForEmail`. Sirve también a quien fue invitado y nunca entró: al abrirlo, Supabase
+  confirma su correo, y la página lo reconoce como invitado por `invited_organization_id` («Crea tu contraseña»).
+  Con error en la URL nunca se muestra el formulario, aunque la pestaña tenga otra sesión. La pantalla no escribe la
+  duración: es un ajuste del proyecto. Guarda: `tests/domain/authLinkError.test.mjs`.
+  - **Incidente del 2026-12-23 (Metrovalores):** tres invitados (dos del 2026-12-22 y uno del 2026-12-16) nunca
+    entraron. Abrían el enlace horas o días después, y la página se quedaba para siempre en «Validando enlace...»:
+    solo esperaba una sesión, sin leer el error. Comprobado con Auth de producción (`email_confirmed_at` y
+    `last_sign_in_at` vacíos, sin canje del enlace) y reproducido en pruebas: el segundo uso de un enlace devuelve
+    `otp_expired`. Un filtro de correo corporativo que abriera el enlace antes que la persona no fue la causa: habría
+    confirmado el correo. **No se cambió `mailer_otp_exp`:** con «Enviarme un enlace nuevo», un enlace vencido se
+    resuelve en la misma página. El endpoint de logs de la Management API (`analytics/endpoints/logs.all`) responde
+    410: los logs de Auth se leen en el panel de Supabase.
 - **«Actualizar contacto»** (fila de la persona): se escriben el nombre y el correo de quien toma su lugar y se le
   envía la invitación con el mismo rol. En una transacción (`public.replace_group_member`):
   - la persona anterior pierde el acceso y **conserva su grupo** (historial);
