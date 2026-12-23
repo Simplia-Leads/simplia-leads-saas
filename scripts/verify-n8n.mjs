@@ -21,6 +21,7 @@
 
 import { SPINE, cleanNodeName } from "./n8n_no_customer_left_spine_2026-11-05.mjs";
 import { resolveScriptEnvironment } from "./lib/environment.mjs";
+import { AGENT_GATE_LEFT_VALUE, OUT_OF_HOURS_PERSON_ATTENDING, bodyReadsAfterDeliveryClaim } from "./n8n/agent-gate.mjs";
 import { environmentWorkflowId, fromEnvironment, loadVariant, productionLeftovers } from "./n8n/environment-variant.mjs";
 
 const setup = () => {
@@ -59,6 +60,19 @@ const asProductionShape = (live, key) => {
 
 /** Cada regla dice qué debe cumplirse y por qué, para que un fallo se entienda sin buscar. */
 const REGLAS = [
+    {
+        id: "«Seguimiento manual» calla al asistente (Agent? lee el Webhook)",
+        ambos: true,
+        porque: "Agent? y OUT_OF_HOURS_NOTICE leían agente de Incoming Message?, que corre después de BOT_DELIVERY_CLAIM y no trae body: daba vacío, se leía como falso y el asistente respondía con la casilla marcada (Metrovalores, 2026-12-23; N8N_WORKFLOW.md §18).",
+        check: (w) => {
+            const gate = nodo(w, "Agent?").parameters.conditions.conditions[0];
+            const outOfHours = nodo(w, "OUT_OF_HOURS_NOTICE").parameters.jsCode ?? "";
+            return gate.leftValue === AGENT_GATE_LEFT_VALUE
+                && gate.operator?.operation === "false"
+                && outOfHours.includes(OUT_OF_HOURS_PERSON_ATTENDING)
+                && bodyReadsAfterDeliveryClaim(w).length === 0;
+        },
+    },
     {
         id: "Cobros en el chat pausado sin afectar citas normales",
         soloEn: "citas",

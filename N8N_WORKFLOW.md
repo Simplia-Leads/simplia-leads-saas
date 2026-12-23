@@ -307,7 +307,11 @@ n8n lo acepta y falla solo al ejecutarse. Lo cubre la regla `todos los nodos Cod
 
 ## 18. `Agent?`: el negocio silencia al bot por contacto
 
-El IF `Agent?` lee el atributo de contacto `agente`: el bot solo responde con `false`. El panel de conversación lo expone como casilla ([manual](docs/conversaciones/PANEL_DE_CONVERSACION.md)). No lo borres ni lo renombres: es parte del producto.
+El IF `Agent?` lee el atributo de contacto `agente`: el bot solo responde si no está marcado. El panel de conversación lo expone como la casilla **«Seguimiento manual»** ([manual](docs/conversaciones/PANEL_DE_CONVERSACION.md)). No lo borres ni lo renombres: es parte del producto. `OUT_OF_HOURS_NOTICE` lo lee igual: fuera de horario, a un lead en seguimiento manual no se le manda el aviso.
+
+- **Se lee del `Webhook`, nunca de un nodo posterior a `BOT_DELIVERY_CLAIM`** (`$('Webhook').first().json.body.sender.custom_attributes.agente`, o `conversation.meta.sender` si faltara; la expresión exacta vive en `scripts/n8n/agent-gate.mjs`). `BOT_DELIVERY_CLAIM` es un nodo de Postgres y su salida es solo `{ first_time }`: desde ahí ningún ítem trae `body`.
+- **Incidente del 2026-12-23 (Metrovalores):** «el botón de seguimiento manual no funciona, pasa en todos los contactos». Desde el 2026-11-05 `Agent?` leía `$('Incoming Message?').first().json.body…`; `Incoming Message?` corre después del claim, la lectura daba `undefined` y n8n trata lo vacío como «falso»: el asistente nunca callaba, sin error ni aviso. En producción, con la casilla marcada, respondió tres mensajes seguidos en la conversación 90 y otros en la 23 y la 84 (a n8n le llegaba `agente = true` en `bot_event_deliveries.payload`). Arreglo: `scripts/n8n_agent_gate_from_webhook.mjs` (por `n8n_guarded_deploy.mjs`); la condición siempre evalúa un booleano. Guardas: `tests/features/agentHandoffGate.test.mjs` (evalúa la condición con el ítem que de verdad tiene cada nodo) y la regla de `verify:n8n`, que además falla si **cualquier** nodo lee `.json.body` de un nodo posterior al claim.
+- **Antes de concluir «la casilla no funciona»:** `organization_action_log` (`toggle_agent_handoff`, con `seguimiento_manual`) dice cuándo se marcó y desmarcó, y `bot_event_deliveries.payload.sender.custom_attributes.agente` qué recibió n8n en cada mensaje. Una respuesta del asistente con la casilla apagada en ese momento no es la falla.
 
 ### 18.1. Correos Brand V2
 
