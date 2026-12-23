@@ -238,13 +238,16 @@ for (const flow of ["citas", "reuniones"]) {
         assert.deepEqual(calls.incidents.map((item) => item.kind), ["audio_failed"]);
     });
 
+    // Lo que de verdad tiene `Incoming Message?`: la fila de BOT_DELIVERY_CLAIM, sin `body`. El mensaje (y `agente`, la
+    // casilla «Seguimiento manual») se lee del Webhook: N8N_WORKFLOW.md §18, incidente del 2026-12-23.
+    const CLAIM_ROW = { first_time: true };
     const hours = {
         monday: { enabled: true, start: "09:00", end: "18:00" }, tuesday: { enabled: true, start: "09:00", end: "18:00" },
         wednesday: { enabled: true, start: "09:00", end: "18:00" }, thursday: { enabled: true, start: "09:00", end: "18:00" },
         friday: { enabled: true, start: "09:00", end: "18:00" }, saturday: { enabled: false }, sunday: { enabled: false },
     };
     const outOfHours = (schedule, extra = {}) => run(flow, "OUT_OF_HOURS_NOTICE", {
-        values: { "activation schedule": { debug_schedule: { serviceHours: hours, ...schedule } }, "Incoming Message?": { body: { sender: { custom_attributes: {} } } }, ...extra.values },
+        values: { "activation schedule": { debug_schedule: { serviceHours: hours, ...schedule } }, "Webhook": { body: { sender: { custom_attributes: {} } } }, "Incoming Message?": CLAIM_ROW, ...extra.values },
         runtimeReply: extra.runtimeReply,
     });
 
@@ -266,13 +269,13 @@ for (const flow of ["citas", "reuniones"]) {
     test(`${flow}: sin aviso con el asistente apagado o con una persona atendiendo`, async () => {
         const off = await outOfHours({ reason: "bot_disabled" });
         assert.equal(off.calls.messages.length + off.calls.incidents.length, 0);
-        const person = await outOfHours({ day: 1, minutes: 20 * 60 }, { values: { "Incoming Message?": { body: { sender: { custom_attributes: { agente: true } } } } } });
+        const person = await outOfHours({ day: 1, minutes: 20 * 60 }, { values: { "Webhook": { body: { sender: { custom_attributes: { agente: true } } } } } });
         assert.equal(person.calls.messages.length + person.calls.incidents.length, 0);
     });
 
     test(`${flow}: si no hay ningún día abierto, no inventa una hora`, async () => {
         const closed = await run(flow, "OUT_OF_HOURS_NOTICE", {
-            values: { "activation schedule": { debug_schedule: { serviceHours: {}, day: 1, minutes: 600 } }, "Incoming Message?": { body: { sender: { custom_attributes: {} } } } },
+            values: { "activation schedule": { debug_schedule: { serviceHours: {}, day: 1, minutes: 600 } }, "Webhook": { body: { sender: { custom_attributes: {} } } }, "Incoming Message?": CLAIM_ROW },
         });
         assert.match(closed.calls.messages[0].content, /en cuanto estemos disponibles\.$/);
     });
