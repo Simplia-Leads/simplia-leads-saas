@@ -1,0 +1,32 @@
+name: Verificación
+
+# Cada PR a staging (pruebas) y a main (producción) corre la verificación completa del repo. Unir a main publica
+# producción (Cloudflare Workers Builds), así que esta es la única puerta antes de producción.
+# docs/operacion/CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md
+on:
+  pull_request:
+    branches: [staging, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verificacion-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificacion:
+    name: Verificación
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: npm run check
+        run: npm run check
