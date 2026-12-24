@@ -61,22 +61,26 @@ test("AI report prompt composes base instruction, company context, TXT prompt an
     assert.match(prompt, /Estrategia, Embudo, Rendimiento Humano, Tendencias/);
 });
 
+// Se compara línea por línea: git guarda los TXT con LF y en Windows los saca con CRLF, así que el fin de línea del
+// archivo depende de la máquina (en Linux, el CI de GitHub, fallaba). El registro lleva "\r\n" escritos.
+const sameLines = (text) => text.replace(/\r\n/g, "\n");
+
 test("backend prompt registry preserves TXT source structure", () => {
     assert.equal(
-        getAiReportPromptTemplate("management"),
-        readFileSync("archive/promt gerencial.txt", "utf8"),
+        sameLines(getAiReportPromptTemplate("management")),
+        sameLines(readFileSync("archive/promt gerencial.txt", "utf8")),
     );
     assert.equal(
-        getAiReportPromptTemplate("daily_operations"),
-        readFileSync("archive/promt operacion comercial.txt", "utf8"),
+        sameLines(getAiReportPromptTemplate("daily_operations")),
+        sameLines(readFileSync("archive/promt operacion comercial.txt", "utf8")),
     );
     assert.equal(
-        getAiReportPromptTemplate("team_performance"),
-        readFileSync("archive/promt rendimiento Equipo.txt", "utf8"),
+        sameLines(getAiReportPromptTemplate("team_performance")),
+        sameLines(readFileSync("archive/promt rendimiento Equipo.txt", "utf8")),
     );
     assert.equal(
-        getAiReportPromptTemplate("marketing_quality"),
-        readFileSync("archive/promt calidad leads.txt", "utf8"),
+        sameLines(getAiReportPromptTemplate("marketing_quality")),
+        sameLines(readFileSync("archive/promt calidad leads.txt", "utf8")),
     );
 });
 
