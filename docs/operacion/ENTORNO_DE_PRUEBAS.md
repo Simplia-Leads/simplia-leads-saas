@@ -525,7 +525,7 @@ Para volver atrás: `PUT …/api-keys/legacy?enabled=true`.
 **El secreto JWT antiguo de pruebas quedó revocado** (00:00 UTC del 2026-12-14), el ensayo del paso 8 de producción: apagar las llaves no basta, porque ese secreto firma JWT que el proyecto seguiría aceptando. Se hizo con la Management API: `GET …/config/auth/signing-keys` (la HS256 estaba `previously_used` y la ES256 `in_use`) y `PATCH …/config/auth/signing-keys/{id}` con `{"status": "revoked"}`. Según la guía de llaves de firma, es reversible: una revocada puede volver a «en espera» y rotarse; solo borrarla es definitivo. Después, la publicable (función sin sesión, PostgREST y Auth) y la secreta (Auth admin, PostgREST y Storage) siguen en 200, la sonda da 35 de 35 y los cron corren sin fallas. Las sesiones de los usuarios no cambian: ya eran ES256.
 
 **Pendiente también:**
-- **El camino «confirmado por Auth» de `verifyServiceCaller`** se borra cuando producción ya use `cron_service_key`: hoy lo necesita, porque la llave antigua de Vault no es igual byte a byte a la del runtime (§9.2).
+- **El camino «confirmado por Auth» de `verifyServiceCaller` y el respaldo de `cron_service_headers()`** (paso 9): construidos en la rama `fix/fase4-sin-respaldo-antiguo` (§9.2). Falta desplegarlos en pruebas y subirlos con «a producción».
 - `.env.qa` y el respaldo de GitHub con la llave nueva de producción.
 
 **«A producción», en este orden** (aprobado por el dueño el 2026-12-13; estado al 2026-12-13):
@@ -556,7 +556,10 @@ Para volver atrás: `PUT …/api-keys/legacy?enabled=true`.
 6. **El resto de llaves:** la credencial «Supabase API» de n8n de producción, `.env.qa` y el respaldo de GitHub.
 7. **Apagar las antiguas en producción,** que es reversible, y vigilar.
 8. **Revocar el secreto JWT antiguo** (Settings → JWT Keys: pasar a llaves de firma y revocar la antigua). Apagar las llaves antiguas no basta: ese secreto firma JWT que el proyecto sigue aceptando. El de producción quedó en el registro local de una sesión de trabajo el 2026-12-11, porque `GET /postgrest` de la Management API lo trae (§16.7). Por eso este paso no es opcional.
-9. **Borrar el respaldo:** el camino «confirmado por Auth» y la llave antigua de `cron_service_headers()`.
+9. **Borrar el respaldo:** el camino «confirmado por Auth» y la llave antigua de `cron_service_headers()`. **Construido para pruebas el 2026-12-24** (rama `fix/fase4-sin-respaldo-antiguo`, pendiente de desplegar):
+   - `verifyServiceCaller` acepta solo la llave exacta (§9.2);
+   - la migración `20261224130000_cron_service_headers_sin_respaldo.sql` deja `cron_service_headers()` con la misma firma y sin respaldo: sin `cron_service_key`, cada cron falla con «Falta Vault secret cron_service_key» en `cron.job_run_details`. `schedule_provider_status_cron()` también la exige. La migración aborta, sin cambiar nada, si Vault tiene la URL del proyecto y no `cron_service_key`;
+   - las 17 funciones de los cron importan `_shared/service-caller.ts`: se redespliegan todas (`--no-verify-jwt`) y después se corre la sonda.
 
 ### Fase 5 — El gran cambio, en pruebas (pendiente)
 
@@ -600,21 +603,18 @@ La auditoría del 2026-08-24 ya lo había marcado como P1 ([`AUDITORIA_WAF_Y_PRO
 
 ### 9.2 El arreglo: `verifyServiceCaller` (`_shared/service-caller.ts`)
 
-Entra como servicio solo quien trae una llave de servicio **comprobada**. Hay dos caminos:
+Entra como servicio solo quien trae **la llave de servicio exacta del entorno de la función**: `SUPABASE_SERVICE_ROLE_KEY` o una de `SUPABASE_SECRET_KEYS`, en `Authorization: Bearer` o en `apikey`. La comparación es en tiempo constante y no se le pregunta nada a nadie. Es lo que mandan los cron (Vault `cron_service_key`, la `sb_secret_…`, con `public.cron_service_headers()`) y otra función con supabase-js, por ejemplo `/admin → borrar prueba`.
 
-1. **La llave exacta del entorno de la función:** `SUPABASE_SERVICE_ROLE_KEY` o una de `SUPABASE_SECRET_KEYS`, en `Authorization: Bearer` o en `apikey`. La comparación es en tiempo constante. Es lo que manda otra función con supabase-js, por ejemplo `/admin → borrar prueba`.
-2. **Un JWT que dice ser `service_role` de este proyecto y que Supabase Auth acepta como administrador.**
-   - Se comprueba con `GET /auth/v1/admin/users?per_page=1`, que solo responde 200 con firma válida.
-   - Es el camino de los cron mientras manden la llave antigua de Vault (`chatwoot_sync_jwt`). Con la Fase 4 mandan `cron_service_key` (la `sb_secret_…`), que entra por el camino 1, y este camino se borra cuando producción también cambie.
-   - Un acierto se recuerda 10 minutos por aislado. Si Auth no responde, se rechaza.
+**Un JWT no entra**, aunque diga ser `service_role` del proyecto y aunque Supabase Auth lo acepte como administrador. Ese segundo camino («confirmado por Auth», con `GET /auth/v1/admin/users?per_page=1`) solo servía para la llave antigua de los cron, que no era igual byte a byte a la del runtime (§9.3), y se quitó en el paso 9 de la Fase 4, con los dos entornos en `cron_service_key` y las llaves antiguas apagadas. Construido el 2026-12-24 en la rama `fix/fase4-sin-respaldo-antiguo`, hacia `staging`, y pendiente de desplegar; producción conserva el camino de Auth hasta «a producción». Después de redesplegar, se corre la sonda (§9.6).
 
 Además:
-- **Devuelve `{ trusted }` y no un booleano.** Si alguien olvida el `await`, `.trusted` de una promesa es `undefined` y se rechaza, y `deno check` lo marca. Una promesa suelta, en cambio, siempre es verdad.
+- **Devuelve `{ trusted, via }` y no un booleano.** Si alguien olvida el `await`, `.trusted` de una promesa es `undefined` y se rechaza, y `deno check` lo marca. Una promesa suelta, en cambio, siempre es verdad.
 - **`tests/features/serviceCallerAuth.test.mjs` vigila:**
-  - los dos caminos y que todo falle cerrado;
-  - que las seis funciones lo usen con `await`;
+  - que la llave exacta entre (Bearer, `apikey`, `sb_secret_…`) y que todo lo demás se rechace, también un JWT de `service_role`, sin llamar a `fetch`;
+  - que `service-caller.ts` no le pregunte a nadie ni lea claims;
+  - que las 17 funciones de los cron lo usen con `await`;
   - que nadie más lea claims sin verificar, salvo las funciones con `verify_jwt = true` de su lista;
-  - que el helper borrado no vuelva.
+  - que los helpers borrados no vuelvan.
 
 ### 9.3 Evidencia (producción, 2026-12-09)
 

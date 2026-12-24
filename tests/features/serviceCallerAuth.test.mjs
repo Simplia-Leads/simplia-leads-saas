@@ -1,11 +1,12 @@
-// Quién entra como «servicio» a una Edge Function (2026-12-09; Fase 4, 2026-12-11).
+// Quién entra como «servicio» a una Edge Function (2026-12-09; Fase 4, 2026-12-11 y paso 9, 2026-12-24).
 //
 // Seis funciones corrían con verify_jwt = false y autorizaban su camino de cron con un JWT que solo
 // DECÍA role = "service_role": nadie comprobaba la firma, así que cualquiera entraba como el cron
 // (en cleanup-expired-trials, hasta borrar un negocio en prueba con su id). Y cuatro con verify_jwt
 // encendido no comprobaban nada: la llave pública del navegador las abría. Ahora las 17 funciones que
-// llaman los cron (SERVICE_CALLER_FUNCTIONS) usan verifyServiceCaller: la llave exacta del entorno
-// (también la `sb_secret_…` nueva), o un JWT que Supabase Auth acepta como administrador.
+// llaman los cron (SERVICE_CALLER_FUNCTIONS) usan verifyServiceCaller, que solo acepta la llave exacta
+// del entorno (también la `sb_secret_…` nueva) y no le pregunta nada a nadie: un JWT, aunque Supabase Auth
+// lo aceptara, ya no entra.
 // Doc: docs/operacion/ENTORNO_DE_PRUEBAS.md, «Seguridad: quién entra como servicio» y «Fase 4».
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -15,31 +16,28 @@ import { fileURLToPath } from "node:url";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
+const serviceCaller = jiti("../../supabase/functions/_shared/service-caller.ts");
 const {
-    claimsProjectServiceRole,
     constantTimeEquals,
     parseSecretKeys,
     presentedServiceCredentials,
-    projectRefFromUrl,
-    resetVerifiedServiceKeys,
     trustedServiceKeys,
     verifyServiceCaller,
-} = jiti("../../supabase/functions/_shared/service-caller.ts");
+} = serviceCaller;
 const { SERVICE_CALLER_FUNCTIONS } = await import("../../scripts/pruebas/project-setup-plan.mjs");
 const { forgedServiceToken, PROBE_TARGETS } = await import("../../scripts/ops/probe-service-caller-auth.mjs");
 
 const REF = "abcdefghijklmnopqrst";
 const SUPABASE_URL = `https://${REF}.supabase.co`;
-const AUTH_ADMIN_URL = `${SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1`;
 
 const b64url = (value) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
 const jwt = (claims, signature) => `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url(claims)}.${b64url(signature)}`;
 const serviceClaims = (iat) => ({ iss: "supabase", ref: REF, role: "service_role", iat, exp: 4102444800 });
 
-// Lo medido en producción el 2026-12-09: la llave del runtime y la que mandan los cron (Vault
-// `chatwoot_sync_jwt`) dicen lo mismo pero no son iguales byte a byte.
+// La llave antigua del runtime, la del panel que mandaban los cron (Vault `chatwoot_sync_jwt`; dice lo mismo
+// pero no es igual byte a byte, medido en producción el 2026-12-09) y una inventada.
 const RUNTIME_SERVICE_KEY = jwt(serviceClaims(1), "firma-del-runtime-0123456789");
-const CRON_VAULT_KEY = jwt(serviceClaims(2), "firma-del-panel-0123456789");
+const PANEL_LEGACY_KEY = jwt(serviceClaims(2), "firma-del-panel-0123456789");
 const FORGED_SERVICE_KEY = jwt(serviceClaims(3), "firma-inventada");
 const SB_SECRET = `sb_secret_${"k".repeat(40)}`;
 
@@ -52,87 +50,53 @@ const productionLikeEnv = envOf({
 
 const requestWith = (headers = {}) => new Request(`${SUPABASE_URL}/functions/v1/prueba`, { method: "POST", headers });
 
-/** Un Supabase Auth de mentira: 200 con usuarios solo para las llaves que «firmó». */
-const fakeAuth = (genuineKeys = [CRON_VAULT_KEY]) => {
+/** Corre `run` con un fetch global que anota cada llamada y responde como un Auth que lo acepta todo. */
+const withFetchSpy = async (run) => {
     const calls = [];
-    const fetchImpl = async (url, init) => {
-        const headers = new Headers(init?.headers);
-        calls.push({ url, apikey: headers.get("apikey"), authorization: headers.get("authorization") });
-        if (genuineKeys.includes(headers.get("apikey"))) {
-            return new Response(JSON.stringify({ users: [], aud: "authenticated" }), { status: 200 });
-        }
-        return new Response(JSON.stringify({ code: 401, msg: "invalid JWT" }), { status: 401 });
+    const original = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+        calls.push(String(url));
+        return new Response(JSON.stringify({ users: [] }), { status: 200 });
     };
-    return { calls, fetchImpl };
+    try {
+        await run();
+    } finally {
+        globalThis.fetch = original;
+    }
+    return calls;
 };
 
-const verify = (headers, deps = {}) => verifyServiceCaller(requestWith(headers), { env: productionLikeEnv, ...deps });
+const verify = (headers, env = productionLikeEnv) => verifyServiceCaller(requestWith(headers), { env });
 
-test("la llave exacta entra sin preguntarle a Auth: Bearer, apikey o sb_secret", async () => {
-    resetVerifiedServiceKeys();
-    const auth = fakeAuth([]);
-    for (const headers of [
-        { Authorization: `Bearer ${RUNTIME_SERVICE_KEY}` },
-        { authorization: `bearer ${RUNTIME_SERVICE_KEY}` },
-        { apikey: RUNTIME_SERVICE_KEY },
-        { Authorization: `Bearer ${SB_SECRET}` },
-        { apikey: SB_SECRET },
-        { Authorization: "Bearer llave-anon-cualquiera", apikey: SB_SECRET },
-    ]) {
-        assert.deepEqual(await verify(headers, { fetchImpl: auth.fetchImpl }), { trusted: true, via: "exact_key" });
-    }
-    assert.equal(auth.calls.length, 0);
-});
-
-test("un JWT inventado con role service_role de este proyecto se rechaza: Auth no lo acepta", async () => {
-    resetVerifiedServiceKeys();
-    const auth = fakeAuth();
-    const result = await verify({ Authorization: `Bearer ${FORGED_SERVICE_KEY}`, apikey: FORGED_SERVICE_KEY }, { fetchImpl: auth.fetchImpl });
-    assert.deepEqual(result, { trusted: false, via: null });
-    assert.equal(auth.calls.length, 1, "la misma llave en Bearer y apikey se pregunta una vez");
-    assert.deepEqual(auth.calls[0], {
-        url: AUTH_ADMIN_URL,
-        apikey: FORGED_SERVICE_KEY,
-        authorization: `Bearer ${FORGED_SERVICE_KEY}`,
+test("la llave exacta entra sin preguntarle a nadie: Bearer, apikey o sb_secret", async () => {
+    const calls = await withFetchSpy(async () => {
+        for (const headers of [
+            { Authorization: `Bearer ${RUNTIME_SERVICE_KEY}` },
+            { authorization: `bearer ${RUNTIME_SERVICE_KEY}` },
+            { apikey: RUNTIME_SERVICE_KEY },
+            { Authorization: `Bearer ${SB_SECRET}` },
+            { apikey: SB_SECRET },
+            { Authorization: "Bearer llave-anon-cualquiera", apikey: SB_SECRET },
+        ]) {
+            assert.deepEqual(await verify(headers), { trusted: true, via: "exact_key" });
+        }
     });
+    assert.deepEqual(calls, []);
 });
 
-test("la llave del cron (Vault, distinta de la del runtime) entra porque Auth la confirma, y se recuerda 10 min", async () => {
-    resetVerifiedServiceKeys();
-    const auth = fakeAuth();
-    let clock = 1_000_000;
-    const deps = { fetchImpl: auth.fetchImpl, now: () => clock };
-    const cron = { Authorization: `Bearer ${CRON_VAULT_KEY}` };
-
-    assert.deepEqual(await verify(cron, deps), { trusted: true, via: "auth_verified" });
-    assert.equal(auth.calls.length, 1);
-    clock += 9 * 60 * 1000;
-    assert.deepEqual(await verify(cron, deps), { trusted: true, via: "auth_verified" });
-    assert.equal(auth.calls.length, 1, "dentro de los 10 min no vuelve a preguntar");
-    clock += 2 * 60 * 1000;
-    assert.deepEqual(await verify(cron, deps), { trusted: true, via: "auth_verified" });
-    assert.equal(auth.calls.length, 2, "pasados los 10 min vuelve a preguntar");
-});
-
-test("si Auth falla o responde algo raro, se rechaza (falla cerrado)", async () => {
-    const cron = { Authorization: `Bearer ${CRON_VAULT_KEY}` };
-    const answers = [
-        async () => { throw new Error("timeout"); },
-        async () => new Response("<html>ok</html>", { status: 200 }),
-        async () => new Response(JSON.stringify({ users: "no-es-lista" }), { status: 200 }),
-        async () => new Response(JSON.stringify({ users: [] }), { status: 404 }),
-        async () => new Response(JSON.stringify({ users: [] }), { status: 403 }),
-        async () => new Response(JSON.stringify({ users: [] }), { status: 500 }),
-    ];
-    for (const fetchImpl of answers) {
-        resetVerifiedServiceKeys();
-        assert.deepEqual(await verify(cron, { fetchImpl }), { trusted: false, via: null });
-    }
+test("un JWT que dice ser service_role de este proyecto se rechaza sin preguntarle a Auth, aunque Auth lo aceptara", async () => {
+    // El fetch espía responde 200 con usuarios a todo: si el respaldo «confirmado por Auth» volviera, entrarían.
+    const calls = await withFetchSpy(async () => {
+        for (const token of [PANEL_LEGACY_KEY, FORGED_SERVICE_KEY, forgedServiceToken(REF)]) {
+            for (const headers of [{ Authorization: `Bearer ${token}` }, { apikey: token }, { Authorization: `Bearer ${token}`, apikey: token }]) {
+                assert.deepEqual(await verify(headers), { trusted: false, via: null });
+            }
+        }
+    });
+    assert.deepEqual(calls, [], "nunca se llama a fetch");
 });
 
 test("la llave pública del navegador nunca entra como servicio: anon ni sb_publishable", async () => {
-    resetVerifiedServiceKeys();
-    const auth = fakeAuth([]);
     const publishable = `sb_publishable_${"p".repeat(32)}`;
     const env = envOf({
         SUPABASE_URL,
@@ -141,58 +105,38 @@ test("la llave pública del navegador nunca entra como servicio: anon ni sb_publ
         SUPABASE_ANON_KEY: jwt({ iss: "supabase", ref: REF, role: "anon", iat: 1, exp: 4102444800 }, "firma-anon"),
         SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: publishable }),
     });
-    for (const headers of [
-        { apikey: publishable },
-        { apikey: publishable, Authorization: `Bearer ${publishable}` },
-        { apikey: env.get("SUPABASE_ANON_KEY"), Authorization: `Bearer ${env.get("SUPABASE_ANON_KEY")}` },
-    ]) {
-        assert.deepEqual(await verifyServiceCaller(requestWith(headers), { env, fetchImpl: auth.fetchImpl }), { trusted: false, via: null });
-    }
-    assert.equal(auth.calls.length, 0, "ni siquiera se le pregunta a Auth");
+    const calls = await withFetchSpy(async () => {
+        for (const headers of [
+            { apikey: publishable },
+            { apikey: publishable, Authorization: `Bearer ${publishable}` },
+            { apikey: env.get("SUPABASE_ANON_KEY"), Authorization: `Bearer ${env.get("SUPABASE_ANON_KEY")}` },
+        ]) {
+            assert.deepEqual(await verify(headers, env), { trusted: false, via: null });
+        }
+    });
+    assert.deepEqual(calls, []);
 });
 
-test("el token inventado de la sonda es justo lo que se rechaza: dice ser service_role del proyecto", async () => {
-    resetVerifiedServiceKeys();
-    const forged = forgedServiceToken(REF);
-    assert.equal(claimsProjectServiceRole(forged, REF), true);
-    const auth = fakeAuth();
-    assert.deepEqual(await verify({ Authorization: `Bearer ${forged}`, apikey: forged }, { fetchImpl: auth.fetchImpl }), { trusted: false, via: null });
-    assert.equal(auth.calls.length, 1);
-});
-
-test("ni siquiera se le pregunta a Auth si el token no dice ser service_role de ESTE proyecto", async () => {
-    resetVerifiedServiceKeys();
-    const auth = fakeAuth([
-        jwt({ ...serviceClaims(4), role: "authenticated" }, "x"),
-        jwt({ ...serviceClaims(5), ref: "otroproyectoxxxxxxxx" }, "x"),
-        jwt({ ...serviceClaims(6), role: "anon" }, "x"),
-    ]);
-    for (const headers of [
-        {},
-        { Authorization: "Bearer " },
-        { Authorization: "Bearer hola" },
-        { Authorization: `Bearer ${jwt({ ...serviceClaims(4), role: "authenticated" }, "x")}` },
-        { Authorization: `Bearer ${jwt({ ...serviceClaims(5), ref: "otroproyectoxxxxxxxx" }, "x")}` },
-        { apikey: jwt({ ...serviceClaims(6), role: "anon" }, "x") },
-        { Authorization: "Bearer a.b.c" },
-    ]) {
-        assert.deepEqual(await verify(headers, { fetchImpl: auth.fetchImpl }), { trusted: false, via: null });
-    }
-    assert.equal(auth.calls.length, 0);
-});
-
-test("fuera de *.supabase.co solo vale la llave exacta", async () => {
-    resetVerifiedServiceKeys();
-    const auth = fakeAuth();
-    const localEnv = envOf({ SUPABASE_URL: "http://kong:8000", SUPABASE_SERVICE_ROLE_KEY: RUNTIME_SERVICE_KEY });
-    const result = await verifyServiceCaller(requestWith({ Authorization: `Bearer ${CRON_VAULT_KEY}` }), { env: localEnv, fetchImpl: auth.fetchImpl });
-    assert.deepEqual(result, { trusted: false, via: null });
-    assert.equal(auth.calls.length, 0);
+test("cualquier otra credencial se rechaza", async () => {
+    const calls = await withFetchSpy(async () => {
+        for (const headers of [
+            {},
+            { Authorization: "Bearer " },
+            { Authorization: "Bearer hola" },
+            { Authorization: `Bearer ${jwt({ ...serviceClaims(4), role: "authenticated" }, "x")}` },
+            { Authorization: `Bearer ${jwt({ ...serviceClaims(5), ref: "otroproyectoxxxxxxxx" }, "x")}` },
+            { apikey: jwt({ ...serviceClaims(6), role: "anon" }, "x") },
+            { Authorization: "Bearer a.b.c" },
+            { apikey: `sb_secret_${"z".repeat(40)}` },
+            { apikey: SB_SECRET.slice(0, -1) },
+        ]) {
+            assert.deepEqual(await verify(headers), { trusted: false, via: null });
+        }
+    });
+    assert.deepEqual(calls, []);
 });
 
 test("una llave vacía o corta en el entorno nunca coincide", async () => {
-    resetVerifiedServiceKeys();
-    const auth = fakeAuth([]);
     assert.deepEqual(trustedServiceKeys(envOf({ SUPABASE_SERVICE_ROLE_KEY: "  ", SUPABASE_SECRET_KEYS: "{}" })), []);
     assert.deepEqual(trustedServiceKeys(envOf({ SUPABASE_SERVICE_ROLE_KEY: "corta" })), []);
     for (const [env, headers] of [
@@ -200,7 +144,7 @@ test("una llave vacía o corta en el entorno nunca coincide", async () => {
         [envOf({ SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: "corta" }), { Authorization: "Bearer corta" }],
         [envOf({ SUPABASE_URL, SUPABASE_SECRET_KEYS: JSON.stringify({ default: "corta" }) }), { apikey: "corta" }],
     ]) {
-        assert.deepEqual(await verifyServiceCaller(requestWith(headers), { env, fetchImpl: auth.fetchImpl }), { trusted: false, via: null });
+        assert.deepEqual(await verify(headers, env), { trusted: false, via: null });
     }
 });
 
@@ -214,7 +158,7 @@ test("SUPABASE_SECRET_KEYS: objeto, lista o llave suelta; lo inválido no da lla
     assert.deepEqual(parseSecretKeys(undefined), []);
 });
 
-test("piezas: comparación, credenciales presentadas, ref y claims", () => {
+test("piezas: comparación y credenciales presentadas", () => {
     assert.equal(constantTimeEquals("abc", "abc"), true);
     assert.equal(constantTimeEquals("abc", "abd"), false);
     assert.equal(constantTimeEquals("abc", "abcd"), false);
@@ -222,15 +166,15 @@ test("piezas: comparación, credenciales presentadas, ref y claims", () => {
     assert.deepEqual(presentedServiceCredentials(new Headers({ Authorization: "Bearer  x ", apikey: "x" })), ["x"]);
     assert.deepEqual(presentedServiceCredentials(new Headers({ Authorization: "Bearer a", apikey: "b" })), ["a", "b"]);
     assert.deepEqual(presentedServiceCredentials(new Headers()), []);
-    assert.equal(projectRefFromUrl(SUPABASE_URL), REF);
-    assert.equal(projectRefFromUrl(`${SUPABASE_URL}/`), REF);
-    assert.equal(projectRefFromUrl("http://kong:8000"), "");
-    assert.equal(projectRefFromUrl("no es una url"), "");
-    assert.equal(claimsProjectServiceRole(CRON_VAULT_KEY, REF), true);
-    assert.equal(claimsProjectServiceRole(jwt({ iss: `${SUPABASE_URL}/auth/v1`, role: "service_role" }, "x"), REF), true);
-    assert.equal(claimsProjectServiceRole(CRON_VAULT_KEY, "otroproyectoxxxxxxxx"), false);
-    assert.equal(claimsProjectServiceRole(CRON_VAULT_KEY, ""), false);
-    assert.equal(claimsProjectServiceRole(`${b64url({ alg: "HS256" })}.${b64url("null")}.x`, REF), false);
+});
+
+test("el respaldo «confirmado por Auth» no vuelve: service-caller.ts no llama a nadie ni lee claims", () => {
+    for (const name of ["claimsProjectServiceRole", "isServiceKeyAcceptedByAuth", "projectRefFromUrl", "resetVerifiedServiceKeys"]) {
+        assert.equal(name in serviceCaller, false, name);
+    }
+    const source = readFileSync(fileURLToPath(new URL("../../supabase/functions/_shared/service-caller.ts", import.meta.url)), "utf8");
+    const code = source.split(/\r?\n/).filter((line) => !/^\s*\/\//.test(line)).join("\n");
+    assert.doesNotMatch(code, /\bfetch\b|auth\/v1|SUPABASE_URL|atob\(|JSON\.parse\(decode|auth_verified/);
 });
 
 // ── Guardas estáticas ────────────────────────────────────────────────────────────────────────
@@ -251,7 +195,8 @@ const VERIFY_JWT_ON_CLAIM_READERS = new Set([
     "chatwoot-repair-conversations",
     "internal-admin-api",
 ]);
-const SHARED_CLAIM_MODULES = new Set(["_shared/service-caller.ts", "_shared/step-up.ts"]);
+// service-caller.ts ya no lee claims (desde el paso 9 de la Fase 4): no está en la lista.
+const SHARED_CLAIM_MODULES = new Set(["_shared/step-up.ts"]);
 const CLAIM_READING = [
     /service-role-auth\.ts/,
     /\breadJwtRole\(/,
@@ -331,10 +276,15 @@ test("cada cron HTTP llama a una función de la lista, con los encabezados de cr
     assert.match(text, /headers := public\.cron_service_headers\('provider_status_cron_jwt'\)/);
 });
 
+// cron_service_headers() es la única que arma el Bearer, para un JWT cargado en Vault cron_service_key: su cuerpo
+// no cuenta como un cron que lo arme a mano.
+const withoutCronHeadersFunction = (text) =>
+    text.replace(/create or replace function public\.cron_service_headers\([\s\S]*?\$function\$;/gi, "");
+
 test("un cron HTTP nuevo usa cron_service_headers y llama a una función de la lista", () => {
     const offenders = [];
     for (const file of migrationFiles.filter((name) => name > CRON_KEY_MIGRATION)) {
-        const text = readFileSync(join(migrationsRoot, file), "utf8");
+        const text = withoutCronHeadersFunction(readFileSync(join(migrationsRoot, file), "utf8"));
         for (const match of text.matchAll(/\/functions\/v1\/([a-z0-9-]+)/g)) {
             if (!SERVICE_CALLER_FUNCTIONS.includes(match[1])) offenders.push(`${file}: ${match[1]} no está en SERVICE_CALLER_FUNCTIONS`);
         }
@@ -344,6 +294,21 @@ test("un cron HTTP nuevo usa cron_service_headers y llama a una función de la l
         if (/'Authorization',\s*'Bearer '\s*\|\|/.test(text)) offenders.push(`${file}: arma un Bearer a mano`);
     }
     assert.deepEqual(offenders, []);
+});
+
+test("sin respaldo antiguo (paso 9 de la Fase 4): la definición vigente de cron_service_headers solo lee cron_service_key", () => {
+    const defining = migrationFiles.filter((name) => /create or replace function public\.cron_service_headers\(/i
+        .test(readFileSync(join(migrationsRoot, name), "utf8")));
+    const latest = defining.at(-1);
+    assert.equal(latest, "20261224130000_cron_service_headers_sin_respaldo.sql");
+    const code = readFileSync(join(migrationsRoot, latest), "utf8").replace(/--[^\n]*/g, "");
+    const body = code.match(/create or replace function public\.cron_service_headers\([\s\S]*?\$function\$;/i)[0];
+    assert.match(body, /where name = 'cron_service_key'/);
+    assert.doesNotMatch(body, /name = p_legacy_secret|provider_status_cron_jwt/);
+    assert.equal(body.match(/chatwoot_sync_jwt/g).length, 1, "solo en el valor por defecto de la firma, que no se usa");
+    assert.match(body, /if v_key is null then\s+raise exception/);
+    assert.match(code, /headers := public\.cron_service_headers\(\),/, "el monitor de proveedores se agenda sin argumento");
+    assert.doesNotMatch(code, /'provider_status_cron_jwt'/);
 });
 
 // Cuatro funciones de cron con verify_jwt = true no comprobaban nada más (2026-12-11): el portón

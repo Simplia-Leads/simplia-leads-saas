@@ -575,8 +575,8 @@ export const STAGING_VAULT_SECRETS = Object.freeze([
 
 /** Nombres de Vault que leen las migraciones o las funciones y no carga nadie en pruebas, con el motivo. */
 export const VAULT_NOT_LOADED = Object.freeze({
-    chatwoot_sync_jwt: "llave antigua (JWT) de respaldo de los cron: la usa producción hasta cargar cron_service_key; pruebas no tiene llaves antiguas",
-    provider_status_cron_jwt: "llave antigua del monitor de proveedores, igual que la anterior",
+    chatwoot_sync_jwt: "llave antigua (JWT) de los cron: solo la nombran los comandos originales de migraciones viejas, que 20261211120000 reescribe, y cron_service_headers() ya no la lee (20261224130000); pruebas no tiene llaves antiguas",
+    provider_status_cron_jwt: "llave antigua del monitor de proveedores: solo la nombra 20260729121000, reemplazada; igual que la anterior",
     qualification_runtime_shared_secret: "lo genera su propia migración (20261011170000) en una base nueva",
     partner_network_supabase_url: "Partners está apagado en pruebas: sin ella, partners-api dice que falta y nunca toca la red de partners real",
     partner_network_supabase_service_role_key: "Partners está apagado en pruebas (igual que la anterior)",
