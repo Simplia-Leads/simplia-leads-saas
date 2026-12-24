@@ -159,6 +159,8 @@ Guardas: `tests/features/followupDeliveryFromHistorySql.test.mjs` (la migración
 
 ### Encendido, en este orden (pruebas primero)
 
+**Estado (2026-12-23):** en **pruebas** están hechos los pasos 1 a 3. El reclamo trae `enrolled`, comprobado dentro de `begin … rollback` sin nada que reclamar. El flujo `BfQRVzHHHIgcBdvi` coincide con el generador nodo por nodo, así que no hizo falta volver a aplicarlo. `verify:n8n -- --env=pruebas` está en verde y `delivery_enabled = true`. Ese flujo sigue **apagado**: el paso 4 (humo) lo hace el dueño encendiéndolo. En **producción** no se ha hecho nada: sube con «a producción».
+
 **Requisitos.** El entorno de pruebas funcionando (Fase 3 de `docs/operacion/ENTORNO_DE_PRUEBAS.md`), `npm run check` en verde y la rama integrada en `staging`. Un negocio de pruebas de pago con la campaña **encendida** (`enabled_at` anterior al último mensaje del lead: nada es retroactivo), el asistente encendido y horario abierto. El flujo de campañas de pruebas (`BfQRVzHHHIgcBdvi`) está **desactivado**: activarlo es una decisión aparte del dueño y este procedimiento no lo hace.
 
 1. **Migración** (`npx supabase db push` con `--dry-run` primero; debe subir solo `20261221180000`). Comprobar sin consumir nada, porque el reclamo **no es de solo lectura**:

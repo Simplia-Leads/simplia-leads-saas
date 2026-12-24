@@ -4,6 +4,7 @@
 |---|---|---|
 | 1.0 | 2026-12-23 | Primera versión: ciclo de ramas, verificación en cada PR, reglas de `main` y `staging`, Codex, Cloudflare Workers Builds y un correo por publicación a producción |
 | 1.1 | 2026-12-23 | La nota espera a que Cloudflare publique; «Verificación» corre en Linux: el fin de línea no puede decidir una prueba |
+| 1.2 | 2026-12-23 | Builds de otras ramas apagados (§5), dónde está «Production branch» y el paso 3 del ajuste de GitHub («System» → «Actions» sin correo) |
 
 Cómo viaja un cambio desde una rama hasta producción, qué lo revisa en el camino y qué avisos llegan. El detalle de
 cada entorno (llaves, Supabase, n8n) está en [`ENTORNO_DE_PRUEBAS.md`](ENTORNO_DE_PRUEBAS.md) §4.
@@ -78,10 +79,11 @@ Settings → Build). Comprobado el 2026-12-23 en la lista de despliegues del Wor
 - **Builds de otras ramas: apagados** (lo hace el dueño en esa misma pantalla, «Branch control»). Encendidos,
   cada commit de cada rama se subía como versión de vista previa del Worker de producción, con `.env.production`
   (la base real) y un enlace público `*.workers.dev`, y Cloudflare comentaba cada PR.
-- Configuración (leída el 2026-12-22):
-  - build `npm run build`, deploy `npx wrangler deploy` en `main`, y `npx wrangler versions upload` en las demás;
-  - las vistas previas de PR, apagadas;
-  - los builds de otras ramas, encendidos.
+- Configuración (leída el 2026-12-22; el dueño apagó los builds de otras ramas el 2026-12-23):
+  - build `npm run build` y deploy `npx wrangler deploy` en `main`;
+  - las vistas previas de PR y los builds de otras ramas, apagados. El último build de otra rama que falló
+    (la vista previa del PR #137 en `staging`) fue justo al apagarlos y no tocó producción.
+  - «Production branch» es la casilla debajo de «Git repository» en Settings → Build, y dice `main`.
 - **El 2026-12-22 se quitaron las variables `VITE_*` del panel** (URL y llave de Supabase, base de Chatwoot). El
   build lee las de `.env.production`, que se versiona, y unas copias en el panel podían quedar viejas sin que nadie
   lo notara. Solo queda `NODE_VERSION = 20`.
@@ -114,6 +116,10 @@ Settings → Build). Comprobado el 2026-12-23 en la lista de despliegues del Wor
        comentarios de Codex y de cualquier bot.
      - «Watching»: con Email.
   2. En el repo, Watch → Custom → solo «Releases».
+  3. En la misma página de Notifications, más abajo, sección «System» → «Actions»: sin «Email». Si no, cada
+     corrida fallida de «Verificación» manda un correo.
+
+  Estado (2026-12-23): el dueño hizo 1 y 2; falta el 3.
 
 ## 7. Sin marcas de IA
 
