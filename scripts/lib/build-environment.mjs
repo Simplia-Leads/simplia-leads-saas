@@ -78,17 +78,26 @@ export const projectRefFromHost = (host) => {
     return ref && !ref.includes(".") ? ref : null;
 };
 
-/** `ref` del proyecto dentro de una llave JWT de Supabase; `null` si no es un JWT (por ejemplo, una `sb_publishable_…`). */
-export const jwtProjectRef = (key) => {
+/** Contenido de una llave JWT de Supabase; `null` si no es un JWT (por ejemplo, una `sb_publishable_…`). */
+const jwtPayload = (key) => {
     const parts = clean(key).split(".");
     if (parts.length !== 3) return null;
     try {
         const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-        return typeof payload?.ref === "string" && payload.ref ? payload.ref.toLowerCase() : null;
+        return payload && typeof payload === "object" ? payload : null;
     } catch {
         return null;
     }
 };
+
+/** `ref` del proyecto dentro de una llave JWT de Supabase; `null` si no es un JWT (por ejemplo, una `sb_publishable_…`). */
+export const jwtProjectRef = (key) => {
+    const ref = jwtPayload(key)?.ref;
+    return typeof ref === "string" && ref ? ref.toLowerCase() : null;
+};
+
+/** Una llave que salta la RLS: la secreta nueva (`sb_secret_…`) o la antigua `service_role`. Nunca va al navegador. */
+const isSecretKey = (key) => clean(key).startsWith("sb_secret_") || jwtPayload(key)?.role === "service_role";
 
 export const productionReferenceFrom = (env) => {
     const supabaseHost = supabaseHostOf(env.VITE_SUPABASE_URL);
@@ -114,6 +123,12 @@ export const assertBuildEnvironment = ({ mode, env, production }) => {
     const host = supabaseHostOf(env.VITE_SUPABASE_URL);
     const key = clean(env.VITE_SUPABASE_ANON_KEY);
     const keyRef = jwtProjectRef(key);
+
+    if ((mode === STAGING_MODE || mode === PRODUCTION_MODE) && isSecretKey(key)) {
+        throw new BuildEnvironmentError(
+            "VITE_SUPABASE_ANON_KEY es una llave secreta (sb_secret_… o service_role): el bundle lo descarga cualquiera. En el navegador va solo la pública (sb_publishable_… o anon).",
+        );
+    }
 
     if (mode === STAGING_MODE) {
         if (appEnvironment !== "staging") {
@@ -159,6 +174,12 @@ export const assertBuildEnvironment = ({ mode, env, production }) => {
         }
         if (keyRef && production.supabaseRef && keyRef !== production.supabaseRef) {
             throw new BuildEnvironmentError(`La llave del build de producción es de otro proyecto (${keyRef}).`);
+        }
+        // Una «publishable» no dice de qué proyecto es: la única forma de saber que es la de producción es compararla.
+        if (key !== production.anonKey) {
+            throw new BuildEnvironmentError(
+                "La llave del build de producción no es la de .env.production. Algo la cambió: .env.production.local o una variable VITE_* del proceso.",
+            );
         }
     }
 };
