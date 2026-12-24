@@ -68,7 +68,8 @@ manual no se podía borrar desde la app.
 ## 4. Alcance técnico
 
 La lista de lo que se borra vive en **una sola función**, `public.purge_lead_rows(organización, conversaciones,
-contactos)` (migración `20261223180000`), que no se puede llamar desde fuera (ni siquiera con `service_role`). La
+contactos)` (las de venta manual no se marcan, por la misma razón que su contacto:
+la app reutiliza ese ID al registrar la misma venta) (migración `20261223180000`), que no se puede llamar desde fuera (ni siquiera con `service_role`). La
 llaman `purge_contact_data` (un contacto) y `purge_orphan_lead_data` (restos, §10). Elimina o desvincula:
 
 - contacto, conversaciones y mensajes sincronizados de Chatwoot (los mensajes, etiquetas, historial de atributos y
@@ -230,7 +231,7 @@ a reinsertarlos.
 alcanza (solicitudes de calificación, entregas al asistente, memoria). El script los busca, **confirma cada uno con un
 `GET` a Chatwoot que responda 404** y los borra con `public.purge_orphan_lead_data`. Esa función se niega si alguno
 sigue en la copia local o tiene cobros finalizados (por conversación **o** por `contact_id`), y deja tombstone por cada
-contacto positivo. Las conversaciones de restos van a una **fila centinela del contacto 0** (ningún contacto real
+contacto positivo. Las conversaciones de restos de Chatwoot (ID positivo) van a una **fila centinela del contacto 0** (ningún contacto real
 tiene ese ID), que `cw.block_purged_contact_reingest` ya lee por `chatwoot_conversation_ids`: un resto de solo
 conversación no tiene contacto conocido, y sin esa marca un webhook o un sync atrasado lo reinsertaría (migración
 `20261224120000`, en pruebas; sube con «a producción»).

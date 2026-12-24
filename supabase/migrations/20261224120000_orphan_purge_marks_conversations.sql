@@ -26,6 +26,7 @@ declare
     v_conversation_text_ids text[] := '{}';
     v_contact_text_ids text[] := '{}';
     v_account_id bigint;
+    v_marked_conversation_ids bigint[] := '{}';
     v_storage jsonb;
 begin
     if auth.role() <> 'service_role' then
@@ -76,10 +77,12 @@ begin
 
     -- Marcas contra la reinserción (cw.block_purged_contact_reingest):
     --   - cada contacto positivo, con su propia fila, igual que purge_contact_data (las ventas manuales no);
-    --   - cada conversación, en la fila centinela del contacto 0, que ningún contacto real tiene. Un resto de solo
-    --     conversación no tiene contacto conocido, y sin marca un webhook o un sync atrasado la reinsertaría
-    --     (purge_lead_rows borra también su conversation_source_tombstones).
-    if exists (select 1 from unnest(v_contact_ids) value where value > 0) or cardinality(v_conversation_ids) > 0 then
+    --   - cada conversación de Chatwoot, en la fila centinela del contacto 0, que ningún contacto real tiene. Un
+    --     resto de solo conversación no tiene contacto conocido, y sin marca un webhook o un sync atrasado la
+    --     reinsertaría (purge_lead_rows borra también su conversation_source_tombstones). Las de venta manual (id
+    --     negativo) no: la app reutiliza ese id si se registra la misma venta otra vez, y la marca la ocultaría.
+    v_marked_conversation_ids := array(select value from unnest(v_conversation_ids) value where value > 0 order by value);
+    if exists (select 1 from unnest(v_contact_ids) value where value > 0) or cardinality(v_marked_conversation_ids) > 0 then
         select chatwoot_account_id into v_account_id
           from public.organization_chatwoot_accounts
          where organization_id = p_organization_id;
@@ -94,11 +97,11 @@ begin
       from unnest(v_contact_ids) value
      where value > 0
     on conflict (organization_id, chatwoot_contact_id) do update set purged_at = excluded.purged_at;
-    if cardinality(v_conversation_ids) > 0 then
+    if cardinality(v_marked_conversation_ids) > 0 then
         insert into cw.contact_purge_tombstones (
             organization_id, chatwoot_account_id, chatwoot_contact_id, chatwoot_conversation_ids, requested_by, purged_at
         ) values (
-            p_organization_id, v_account_id, 0, v_conversation_ids, null, now()
+            p_organization_id, v_account_id, 0, v_marked_conversation_ids, null, now()
         )
         on conflict (organization_id, chatwoot_contact_id) do update set
             chatwoot_conversation_ids = array(
