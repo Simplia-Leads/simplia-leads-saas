@@ -318,6 +318,13 @@ const normalizeAccountId = (value: unknown) => {
     return Number.isFinite(numeric) && numeric > 0 ? Math.trunc(numeric) : null;
 };
 
+// Un contacto de la copia puede tener id negativo: lo creó la app (venta manual) y nunca existió en
+// Chatwoot. El borrado integral lo acepta (docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md §4).
+const normalizeContactId = (value: unknown) => {
+    const numeric = Number(value);
+    return Number.isSafeInteger(numeric) && numeric !== 0 ? numeric : null;
+};
+
 const validateChatwootCredentials = async (baseUrl: string, accountId: number, apiToken: string) => {
     const response = await fetch(`${baseUrl}/api/v1/profile`, {
         headers: { api_access_token: apiToken },
@@ -1612,7 +1619,7 @@ const executeContactPurge = async (
     reason?: string,
 ) => {
     const organizationId = cleanText(payload.organizationId);
-    const contactId = normalizeAccountId(payload.chatwootContactId);
+    const contactId = normalizeContactId(payload.chatwootContactId);
     if (!organizationId || !contactId) throw new Error("Solicitud de borrado de contacto inválida.");
 
     const access = await resolveOrgChatwootAccess(supabase, organizationId);
@@ -1637,7 +1644,8 @@ const executeContactPurge = async (
     // Si el borrado remoto funciona y la transacción local falla, una nueva
     // solicitud es segura: el 404 remoto se trata como idempotencia y permite
     // terminar la limpieza local.
-    const remote = await deleteChatwootContact(access, contactId);
+    // Un id negativo (venta manual) nunca existió en Chatwoot: allá no hay nada que borrar.
+    const remote = contactId > 0 ? await deleteChatwootContact(access, contactId) : { alreadyMissing: true };
     const { data: purgeResult, error: purgeError } = await supabase.rpc("purge_contact_data" as never, {
         p_organization_id: organizationId,
         p_chatwoot_contact_id: contactId,
@@ -3304,7 +3312,7 @@ serve(async (req) => {
         }
 
         if (action === "admin_preview_contact_purge") {
-            const chatwootContactId = normalizeAccountId(body.chatwootContactId);
+            const chatwootContactId = normalizeContactId(body.chatwootContactId);
             if (!adminViewOrganizationId || profile.organizationId !== adminViewOrganizationId) {
                 return jsonResponse({ ok: false, error: "Entra primero al negocio desde Entrar como administrador." }, { status: 403 });
             }
@@ -3333,7 +3341,7 @@ serve(async (req) => {
         }
 
         if (action === "admin_execute_contact_purge") {
-            const chatwootContactId = normalizeAccountId(body.chatwootContactId);
+            const chatwootContactId = normalizeContactId(body.chatwootContactId);
             const confirmation = cleanText(body.confirmation);
             const stepUpChallengeId = cleanText(body.stepUpChallengeId);
             const reason = cleanText(body.reason);
