@@ -203,3 +203,12 @@ test("las tablas que todavía solo existen en pruebas se tocan solo si existen",
         assert.doesNotMatch(body, new RegExp(`^\\s*delete\\s+from\\s+public\\.${table}\\b`, "im"), `${table} debe ir en un execute protegido`);
     }
 });
+
+test("los restos dejan su marca y su guarda financiera mira también el contact_id del cobro", () => {
+    const orphan = latestFunctionBody("purge_orphan_lead_data").body;
+    // Sin marca, una sincronización que leyó el contacto antes del DELETE en Chatwoot lo reinsertaría.
+    assert.match(orphan, /insert\s+into\s+cw\.contact_purge_tombstones/i, "purge_orphan_lead_data no deja tombstone");
+    assert.match(orphan, /where\s+value\s*>\s*0/i, "la marca es solo para ids de Chatwoot (las ventas manuales no)");
+    // lead_payment_intents guarda su propio contact_id, sin llave hacia la copia local.
+    assert.match(orphan, /contact_id\s*=\s*any\(v_contact_text_ids\)/i, "la guarda financiera no mira lead_payment_intents.contact_id");
+});

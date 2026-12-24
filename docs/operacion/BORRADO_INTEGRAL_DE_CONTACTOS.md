@@ -169,9 +169,10 @@ una transacción que se revierte:
 - con la función anterior (`20261022160000`) quedaron **14 filas en 10 tablas** del lead borrado: entregas al
   asistente, incidentes, respuestas humanas, salidas de «Leads por atender», avisos al equipo, avisos de canal
   apagado, inscripciones de seguimiento, historial de leads, solicitudes de aprobación e invitaciones de WhatsApp;
-- con la nueva, 15 comprobaciones en verde: el contacto real y la venta manual quedan en cero, el control intacto,
+- con la nueva, 18 comprobaciones en verde: el contacto real y la venta manual quedan en cero, el control intacto,
   tombstone solo para el ID positivo, volver a registrar la misma venta manual funciona, el segundo borrado devuelve
-  `alreadyPurged`, `purge_orphan_lead_data` rechaza una conversación o un contacto que siguen vivos, y
+  `alreadyPurged`, los restos dejan tombstone (salvo los negativos), un cobro pagado ligado solo por `contact_id`
+  detiene el borrado de restos, `purge_orphan_lead_data` rechaza una conversación o un contacto que siguen vivos, y
   `service_role` no puede ejecutar `purge_lead_rows`.
 
 ## 9. Operación y diagnóstico
@@ -215,10 +216,24 @@ Las cuatro hacen falta: la lista de Chatwoot no devuelve los contactos sin conve
 primer uso hubo 6 que solo aparecían en los webhooks y seguían vivos en Chatwoot), y la copia local tiene las ventas
 manuales, que Chatwoot no conoce.
 
+**Protección financiera del negocio entero.** La vista previa solo ve los contactos de la copia local, y
+`lead_payment_intents` guarda su propio `contact_id` sin llave hacia esa copia. Por eso, antes de tocar el primer
+contacto, el script cuenta los cobros finalizados y los documentos emitidos de **cualquier** lead del negocio: si hay
+alguno, no borra nada.
+
+**Contactos que solo están en Chatwoot.** Justo después de su DELETE pasan por `purge_orphan_lead_data`, que les deja
+tombstone y borra lo que quede de ellos. Va en seguida y no al final, para que una sincronización atrasada no alcance
+a reinsertarlos.
+
 **Restos.** Una conversación o un contacto borrados antes en Chatwoot dejan filas en la base que ningún contacto vivo
 alcanza (solicitudes de calificación, entregas al asistente, memoria). El script los busca, **confirma cada uno con un
-`GET` a Chatwoot que responda 404** y los borra con `public.purge_orphan_lead_data`, que se niega si alguno sigue en la
-copia local.
+`GET` a Chatwoot que responda 404** y los borra con `public.purge_orphan_lead_data`. Esa función se niega si alguno
+sigue en la copia local o tiene cobros finalizados (por conversación **o** por `contact_id`), y deja tombstone por cada
+contacto positivo.
+
+**Paginación de Chatwoot.** Se recorren todas las páginas hasta una vacía (o hasta que Chatwoot repite la misma). No se
+corta porque una página no traiga IDs nuevos: en conversaciones el ID que se junta es el del remitente, y una página
+puede repetir remitentes con más páginas detrás.
 
 **Al terminar** vuelve a pedir cada contacto a Chatwoot (debe dar 404), avisa de los contactos que llegaron durante el
 borrado e imprime los totales que quedan. Lo único que debe quedar es evidencia: `billing_qualified_leads` y las

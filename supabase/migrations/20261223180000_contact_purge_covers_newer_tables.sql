@@ -19,6 +19,7 @@
 --   - `purge_contact_data`: el borrado de la pantalla, ahora sobre `purge_lead_rows`;
 --   - `purge_orphan_lead_data`: lo que quedó de conversaciones o contactos que ya no existen en la copia
 --     (borrados antes en Chatwoot). Se niega si le pasan algo que sigue vivo: eso va por `purge_contact_data`.
+--     Deja tombstone por cada contacto positivo y su guarda financiera mira también `lead_payment_intents.contact_id`.
 --
 -- Se conservan a propósito la evidencia de cobro (`billing_*`, `qualification_sql_events`,
 -- `qualified_sql_objections`) y la audiencia de campañas (`campaign_recipients`). La guarda
@@ -448,6 +449,8 @@ declare
     v_conversation_ids bigint[] := coalesce(p_conversation_ids, '{}'::bigint[]);
     v_contact_ids bigint[] := coalesce(p_contact_ids, '{}'::bigint[]);
     v_conversation_text_ids text[] := '{}';
+    v_contact_text_ids text[] := '{}';
+    v_account_id bigint;
     v_storage jsonb;
 begin
     if auth.role() <> 'service_role' then
@@ -479,19 +482,39 @@ begin
     end if;
 
     select coalesce(array_agg(value::text), '{}'::text[]) into v_conversation_text_ids from unnest(v_conversation_ids) value;
+    select coalesce(array_agg(value::text), '{}'::text[]) into v_contact_text_ids from unnest(v_contact_ids) value;
+    -- lead_payment_intents guarda su propio contact_id, sin llave hacia la copia: se mira por los dos lados.
     if exists (
         select 1 from public.lead_payment_intents
          where organization_id = p_organization_id
-           and conversation_id = any(v_conversation_text_ids)
+           and (conversation_id = any(v_conversation_text_ids) or contact_id = any(v_contact_text_ids))
            and status in ('paid', 'partially_paid', 'refunded')
     ) or exists (
         select 1 from public.lead_sales_documents d
           join public.lead_payment_intents p on p.id = d.lead_payment_intent_id
          where p.organization_id = p_organization_id
-           and p.conversation_id = any(v_conversation_text_ids)
+           and (p.conversation_id = any(v_conversation_text_ids) or p.contact_id = any(v_contact_text_ids))
            and (d.issued_at is not null or nullif(trim(d.document_number), '') is not null)
     ) then
-        raise exception 'Hay pagos finalizados o documentos emitidos en esas conversaciones.' using errcode = '23514';
+        raise exception 'Hay pagos finalizados o documentos emitidos en esas conversaciones o contactos.' using errcode = '23514';
+    end if;
+
+    -- Un contacto de Chatwoot ya borrado deja su marca, igual que purge_contact_data: sin ella, una
+    -- sincronización que lo leyó antes del DELETE lo volvería a insertar. Las ventas manuales (id negativo) no.
+    if exists (select 1 from unnest(v_contact_ids) value where value > 0) then
+        select chatwoot_account_id into v_account_id
+          from public.organization_chatwoot_accounts
+         where organization_id = p_organization_id;
+        if v_account_id is null then
+            raise exception 'Organization has no Chatwoot account' using errcode = '22023';
+        end if;
+        insert into cw.contact_purge_tombstones (
+            organization_id, chatwoot_account_id, chatwoot_contact_id, chatwoot_conversation_ids, requested_by, purged_at
+        )
+        select p_organization_id, v_account_id, value, '{}'::bigint[], null, now()
+          from unnest(v_contact_ids) value
+         where value > 0
+        on conflict (organization_id, chatwoot_contact_id) do update set purged_at = excluded.purged_at;
     end if;
 
     v_storage := public.purge_lead_rows(p_organization_id, v_conversation_ids, v_contact_ids);

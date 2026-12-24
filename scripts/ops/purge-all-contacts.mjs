@@ -207,21 +207,59 @@ const main = async () => {
         method,
         headers: { api_access_token: token, Authorization: `Bearer ${token}`, Accept: "application/json" },
     });
-    const chatwootPages = async (pathAndQuery, pick) => {
+    // Recorre todas las páginas: corta con una página vacía o si Chatwoot devuelve la misma página otra vez
+    // (cuando ignora `page`). No corta porque una página no traiga ids nuevos: en conversaciones el id que se
+    // junta es el del remitente, y una página puede repetir remitentes con más páginas detrás.
+    const chatwootPages = async (pathAndQuery, rowsOf, pick) => {
         const ids = new Set();
-        for (let page = 1; page < 2000; page += 1) {
+        let previous = null;
+        for (let page = 1; page < 5000; page += 1) {
             const response = await chatwoot("GET", `${pathAndQuery}${pathAndQuery.includes("?") ? "&" : "?"}page=${page}`);
             if (!response.ok) throw new Error(`Chatwoot GET ${pathAndQuery} → ${response.status}`);
-            const json = await response.json();
-            const rows = pick(json);
+            const rows = rowsOf(await response.json());
             if (!rows.length) break;
-            const before = ids.size;
-            for (const row of rows) ids.add(row);
-            if (ids.size === before) break;
+            const signature = rows.map((row) => row?.id).join(",");
+            if (signature === previous) break;
+            previous = signature;
+            for (const row of rows) {
+                const value = Number(pick(row));
+                if (Number.isSafeInteger(value) && value !== 0) ids.add(value);
+            }
             await sleep(CHATWOOT_PAUSE_MS);
         }
         return ids;
     };
+    const contactRows = (json) => json?.payload ?? [];
+    const conversationRows = (json) => json?.data?.payload ?? [];
+    // Cobros finalizados y documentos emitidos de cualquier lead del negocio (misma regla que la vista previa).
+    const financialEvidence = async () => {
+        let finalizedPayments = 0;
+        let issuedDocuments = 0;
+        const intentIds = [];
+        for (let offset = 0; ; offset += 1000) {
+            const rows = await rest(
+                "GET",
+                "public",
+                `lead_payment_intents?select=id,status&organization_id=eq.${organizationId}&order=id&limit=1000&offset=${offset}`,
+            );
+            for (const row of rows) {
+                intentIds.push(row.id);
+                if (["paid", "partially_paid", "refunded"].includes(row.status)) finalizedPayments += 1;
+            }
+            if (rows.length < 1000) break;
+        }
+        for (let index = 0; index < intentIds.length; index += 100) {
+            const docs = await rest(
+                "GET",
+                "public",
+                `lead_sales_documents?select=issued_at,document_number&lead_payment_intent_id=in.(${intentIds.slice(index, index + 100).join(",")})`,
+            );
+            issuedDocuments += docs.filter((doc) => doc.issued_at || String(doc.document_number ?? "").trim()).length;
+        }
+        return { finalizedPayments, issuedDocuments };
+    };
+    const listContacts = () => chatwootPages("contacts?sort=-last_activity_at", contactRows, (contact) => contact?.id);
+    const listSenders = () => chatwootPages("conversations?status=all&assignee_type=all", conversationRows, (conversation) => conversation?.meta?.sender?.id);
 
     console.log(`Negocio: ${organization.name} (${organizationId}) · Chatwoot ${new URL(chatwootOrigin).host}, cuenta ${account}`);
     const startedAt = new Date().toISOString();
@@ -309,10 +347,8 @@ const main = async () => {
         for (const row of rows) local.add(Number(row.chatwoot_contact_id));
         if (rows.length < 1000) break;
     }
-    const listed = await chatwootPages("contacts?sort=-last_activity_at", (json) =>
-        (json?.payload ?? []).map((contact) => Number(contact.id)).filter(Number.isFinite));
-    const senders = await chatwootPages("conversations?status=all&assignee_type=all", (json) =>
-        (json?.data?.payload ?? []).map((conversation) => Number(conversation?.meta?.sender?.id)).filter(Number.isFinite));
+    const listed = await listContacts();
+    const senders = await listSenders();
     // La lista de Chatwoot omite a quien no tiene teléfono, correo ni identificador; si además no tiene
     // conversación, solo aparece en los webhooks de contacto. Un id de ahí que ya no exista da 404 al borrar.
     const webhooks = await distinctValues("cw", "raw_ingest_v2", "contact:payload->>id", "&event_name=like.contact*");
@@ -337,6 +373,16 @@ const main = async () => {
         throw new ScriptEnvironmentError(
             `${blocked.length} contacto(s) tienen pagos finalizados o documentos emitidos (${blocked.join(", ")}). No se borró nada: `
                 + "esos necesitan el proceso legal/contable de anonimización.",
+        );
+    }
+    // La vista previa solo ve los contactos de la copia local. Un contacto que solo está en Chatwoot puede
+    // tener cobros: lead_payment_intents guarda su propio contact_id, sin llave hacia la copia. Como aquí se
+    // borra el negocio entero, la evidencia financiera de cualquier lead del negocio detiene todo.
+    const financial = await financialEvidence();
+    if (financial.finalizedPayments || financial.issuedDocuments) {
+        throw new ScriptEnvironmentError(
+            `El negocio tiene ${financial.finalizedPayments} cobro(s) finalizado(s) y ${financial.issuedDocuments} documento(s) emitido(s) `
+                + "de sus leads. No se borró nada: necesitan el proceso legal/contable de anonimización.",
         );
     }
 
@@ -389,6 +435,15 @@ const main = async () => {
             });
             if (!result?.alreadyPurged) localPurged += 1;
             // 4. Archivos privados.
+            storageObjects += await removeStorage(result?.storageTargets, `contacto ${id}`, warnings);
+        } else if (id > 0) {
+            // Solo estaba en Chatwoot (o en restos): su marca y lo que quede de él, en seguida y no al final,
+            // para que una sincronización atrasada no alcance a reinsertarlo.
+            result = await rpc("purge_orphan_lead_data", {
+                p_organization_id: organizationId,
+                p_conversation_ids: [],
+                p_contact_ids: [id],
+            });
             storageObjects += await removeStorage(result?.storageTargets, `contacto ${id}`, warnings);
         }
         // 5. Auditoría, sin PII. Un id que ya no existía en ningún lado no borró nada aquí: sus restos los
@@ -459,9 +514,8 @@ const main = async () => {
         if (response.status !== 404) survivors.push(`${id} (${response.status})`);
         await sleep(CHATWOOT_PAUSE_MS);
     }
-    const leftListed = await chatwootPages("contacts", (json) => (json?.payload ?? []).map((c) => Number(c.id)));
-    const leftSenders = await chatwootPages("conversations?status=all&assignee_type=all", (json) =>
-        (json?.data?.payload ?? []).map((c) => Number(c?.meta?.sender?.id)));
+    const leftListed = await listContacts();
+    const leftSenders = await listSenders();
     const newcomers = [...new Set([...leftListed, ...leftSenders])].filter((id) => !all.includes(id));
     console.log(`Chatwoot después: ${survivors.length} de los borrados siguen ahí${survivors.length ? ` (${survivors.join(", ")})` : ""}; ${newcomers.length} contacto(s) nuevos llegaron durante el borrado${newcomers.length ? ` (${newcomers.join(", ")})` : ""}.`);
     const after = await totals();
