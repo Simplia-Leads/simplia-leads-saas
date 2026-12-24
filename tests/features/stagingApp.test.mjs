@@ -78,7 +78,11 @@ test("el Supabase de producción sale de .env.production, sin repetirlo en el c�
     assert.ok(production.supabaseHost.endsWith(".supabase.co"));
     assert.equal(production.supabaseHost, `${production.supabaseRef}.supabase.co`);
     assert.equal(production.anonKey, PRODUCTION_ENV.VITE_SUPABASE_ANON_KEY);
-    assert.equal(jwtProjectRef(production.anonKey), production.supabaseRef, "la llave de producción es de su propio proyecto");
+    // La pública de su propio proyecto: la «publishable» nueva (sin `ref` que leer) o una anon (JWT) con su `ref`.
+    assert.ok(
+        production.anonKey.startsWith("sb_publishable_") || jwtProjectRef(production.anonKey) === production.supabaseRef,
+        "la llave de producción es la pública de su propio proyecto",
+    );
     const source = read("scripts/lib/build-environment.mjs");
     assert.ok(!source.includes(production.supabaseRef), "build-environment.mjs no trae fijo el proyecto de producción");
 });
@@ -139,6 +143,25 @@ test("build de producción: el de siempre pasa; con la banda de pruebas o con ot
         /otro proyecto/,
         "producción con la llave de pruebas",
     );
+    // Una «publishable» no dice de qué proyecto es: el build de producción lleva exactamente la de .env.production.
+    throwsBuildError(
+        { mode: "production", env: { ...PRODUCTION_ENV, VITE_SUPABASE_ANON_KEY: "sb_publishable_deOtroProyecto" }, production },
+        /\.env\.production/,
+        "producción con otra llave publishable",
+    );
+});
+
+test("una llave secreta nunca entra al bundle: ni sb_secret_ ni un JWT service_role (2026-12-13)", () => {
+    // El bundle lo descarga cualquiera: con la secreta, quien abra el sitio se salta la RLS de todos los negocios.
+    const cases = [
+        ["staging", STAGING_ENV, "sb_secret_abc123"],
+        ["staging", STAGING_ENV, fakeJwt({ iss: "supabase", ref: STAGING_REF, role: "service_role" })],
+        ["production", PRODUCTION_ENV, "sb_secret_abc123"],
+        ["production", PRODUCTION_ENV, fakeJwt({ iss: "supabase", ref: production.supabaseRef, role: "service_role" })],
+    ];
+    for (const [mode, env, key] of cases) {
+        throwsBuildError({ mode, env: { ...env, VITE_SUPABASE_ANON_KEY: key }, production }, /llave secreta/, `${mode}: ${key.slice(0, 10)}`);
+    }
 });
 
 test("desarrollo: sin reglas (npm run dev y build:dev usan .env)", () => {
