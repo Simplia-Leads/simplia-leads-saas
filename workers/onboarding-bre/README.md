@@ -5,7 +5,7 @@ Worker independiente que consume `bre_scrape_jobs`, extrae contenido público y 
 ## Variables
 
 - `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`: la llave **pública** del proyecto, la `sb_publishable_…` (la misma de `VITE_SUPABASE_ANON_KEY` en `.env.production`). Con una llave antigua (`anon` JWT) el worker recibe 401 del gateway en cuanto se apagan: en pruebas desde el 2026-12-13, en producción con la Fase 4 (`docs/operacion/ENTORNO_DE_PRUEBAS.md`). Va en `apikey` y en `Authorization`, y el gateway la acepta porque `onboarding-bre-api` corre con `verify_jwt = false`; la autorización real es `x-bre-worker-secret`.
+- `SUPABASE_ANON_KEY`: la llave **pública** del proyecto, la `sb_publishable_…` (la misma de `VITE_SUPABASE_ANON_KEY` en `.env.production`). Con una llave antigua (`anon` JWT) el worker recibe 401 del gateway, porque están apagadas en los dos entornos: en pruebas desde el 2026-12-13 y en producción desde el 2026-12-24, cuando el Job de producción pasó a la publicable (Fase 4 de `docs/operacion/ENTORNO_DE_PRUEBAS.md`). Va en `apikey` y en `Authorization`, y el gateway la acepta porque `onboarding-bre-api` corre con `verify_jwt = false`; la autorización real es `x-bre-worker-secret`.
 - `BRE_WORKER_SECRET`
 - `OPENAI_API_KEY`
 - `BRE_NORMALIZATION_MODEL` (por defecto `gpt-5.4`)
