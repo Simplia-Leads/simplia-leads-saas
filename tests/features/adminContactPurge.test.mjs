@@ -103,3 +103,16 @@ test("muestra recientes por páginas y la ficha del lead sin historial de mensaj
     assert.match(panel, /Sin historial de mensajes/i);
 });
 
+
+test("una venta manual (id negativo, nunca estuvo en Chatwoot) también se puede borrar", () => {
+    // Hasta el 2026-12-23 el id se normalizaba como cuenta (> 0) y la SQL rechazaba todo id <= 0: la ficha de
+    // una venta manual respondía «El contacto de destino es inválido».
+    for (const action of ["admin_preview_contact_purge", "admin_execute_contact_purge"]) {
+        const block = edge.match(new RegExp(`if \\(action === "${action}"\\)[\\s\\S]*?const chatwootContactId = (\\w+)\\(`, "i"));
+        assert.equal(block?.[1], "normalizeContactId", `${action} debe aceptar ids negativos`);
+    }
+    const executor = edge.match(/const executeContactPurge =[\s\S]*?registerApprovalExecutor\("purge_contact"/i)?.[0] ?? "";
+    assert.match(executor, /normalizeContactId\(payload\.chatwootContactId\)/i);
+    assert.match(executor, /contactId > 0 \? await deleteChatwootContact\(access, contactId\) : \{ alreadyMissing: true \}/i);
+    assert.match(edge, /const normalizeContactId = [\s\S]*?numeric !== 0/i);
+});
