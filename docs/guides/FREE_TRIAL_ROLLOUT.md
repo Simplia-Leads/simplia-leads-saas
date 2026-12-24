@@ -53,11 +53,12 @@ habilitar solamente `enabled` no es suficiente para abrir el registro.
    - `send-billing-reminders`
 
 4. Confirmar que Vault tiene la llave con que entran los cron
-   (`public.cron_service_headers()`, migración `20261211120000`):
-   `cron_service_key` (la `sb_secret_…`, Fase 4 del entorno de pruebas) o,
-   mientras no esté cargada, `chatwoot_sync_jwt` (la `service_role` antigua).
-   `cleanup-expired-trials` la comprueba con `verifyServiceCaller`; la llave
-   pública del navegador (`anon` o `sb_publishable_…`) se rechaza.
+   (`public.cron_service_headers()`, migraciones `20261211120000` y
+   `20261224130000`): `cron_service_key`, la `sb_secret_…` del proyecto. No
+   hay respaldo: sin ella, cada cron falla con «Falta Vault secret
+   cron_service_key». `cleanup-expired-trials` la comprueba con
+   `verifyServiceCaller`, que solo acepta la llave exacta; la llave pública
+   del navegador (`anon` o `sb_publishable_…`) se rechaza.
 
 5. Ejecutar `supabase/scripts/whitebox_billing_invariants.sql`. El resultado
    válido es cero filas. Antes de validar las restricciones `NOT VALID` de

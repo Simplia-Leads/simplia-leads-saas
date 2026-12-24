@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.27 · 2026-12-23.**
+**Versión 2.28 · 2026-12-24.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -492,12 +492,12 @@ El gateway valida toda llave `sb_…`, aunque la función tenga `verify_jwt = fa
   - `preparar-proyecto.mjs` las despliega sin `verify_jwt` en pruebas, aunque producción aún lo tenga encendido.
   - Nada en el camino del cron lee claims (§9.5).
 - **Llamadas de función a función:** `organization-integrations-api` llama a `chatwoot-sync` y a `cleanup-expired-trials` con `supabaseKeyHeaders`.
-- **Los cron:** migración `20261211120000_cron_service_key.sql`, con `public.cron_service_headers(legado)`. Según lo que tenga Vault `cron_service_key`, el cron manda:
+- **Los cron:** `public.cron_service_headers()` (migración `20261211120000_cron_service_key.sql`; sin respaldo desde `20261224130000_cron_service_headers_sin_respaldo.sql`). Según lo que tenga Vault `cron_service_key`, el cron manda:
   - una `sb_…`: en `apikey`;
   - un JWT: en `Authorization: Bearer`;
-  - nada: la llave antigua de siempre (`chatwoot_sync_jwt`, o `provider_status_cron_jwt` para el monitor de proveedores) en `Authorization: Bearer`. Es byte a byte lo que se mandaba antes, así que **en producción la migración no cambia nada hasta que el dueño carga `cron_service_key`**.
+  - nada: un error con el motivo, que queda en `cron.job_run_details` en vez de un 401 de la función. La migración `20261224130000` se niega a aplicarse en un proyecto con Vault cargado y sin `cron_service_key`.
 
-  La migración reescribe solo el comando de los 19 jobs HTTP vivos, sin tocar horario ni encendido. `schedule_provider_status_cron()` acepta `cron_service_key` y usa el horario escalonado `1-59/5`. La función solo la ejecuta `postgres`.
+  La migración reescribe solo el comando de los 19 jobs HTTP vivos, sin tocar horario ni encendido. `schedule_provider_status_cron()` exige `cron_service_key` y usa el horario escalonado `1-59/5`. La función solo la ejecuta `postgres`.
 - **Navegador:** `.env.staging` lleva la `sb_publishable_…` de pruebas. La variable conserva el nombre `VITE_SUPABASE_ANON_KEY`. `AiReportClient.ts` ya no manda una llave `sb_…` en `Authorization`.
 - **Scripts:**
   - `scripts/lib/environment.mjs` suma `supabaseKeyHeaders` y `publicKey()`, y `clonar-negocios.mjs` los usa;
@@ -525,7 +525,7 @@ Para volver atrás: `PUT …/api-keys/legacy?enabled=true`.
 **El secreto JWT antiguo de pruebas quedó revocado** (00:00 UTC del 2026-12-14), el ensayo del paso 8 de producción: apagar las llaves no basta, porque ese secreto firma JWT que el proyecto seguiría aceptando. Se hizo con la Management API: `GET …/config/auth/signing-keys` (la HS256 estaba `previously_used` y la ES256 `in_use`) y `PATCH …/config/auth/signing-keys/{id}` con `{"status": "revoked"}`. Según la guía de llaves de firma, es reversible: una revocada puede volver a «en espera» y rotarse; solo borrarla es definitivo. Después, la publicable (función sin sesión, PostgREST y Auth) y la secreta (Auth admin, PostgREST y Storage) siguen en 200, la sonda da 35 de 35 y los cron corren sin fallas. Las sesiones de los usuarios no cambian: ya eran ES256.
 
 **Pendiente también:**
-- **El camino «confirmado por Auth» de `verifyServiceCaller`** se borra cuando producción ya use `cron_service_key`: hoy lo necesita, porque la llave antigua de Vault no es igual byte a byte a la del runtime (§9.2).
+- **El camino «confirmado por Auth» de `verifyServiceCaller` y el respaldo de `cron_service_headers()`** (paso 9): construidos en la rama `fix/fase4-sin-respaldo-antiguo` (§9.2). Falta desplegarlos en pruebas y subirlos con «a producción».
 - `.env.qa` y el respaldo de GitHub con la llave nueva de producción.
 
 **«A producción», en este orden** (aprobado por el dueño el 2026-12-13; estado al 2026-12-13):
@@ -556,7 +556,10 @@ Para volver atrás: `PUT …/api-keys/legacy?enabled=true`.
 6. **El resto de llaves:** la credencial «Supabase API» de n8n de producción, `.env.qa` y el respaldo de GitHub.
 7. **Apagar las antiguas en producción,** que es reversible, y vigilar.
 8. **Revocar el secreto JWT antiguo** (Settings → JWT Keys: pasar a llaves de firma y revocar la antigua). Apagar las llaves antiguas no basta: ese secreto firma JWT que el proyecto sigue aceptando. El de producción quedó en el registro local de una sesión de trabajo el 2026-12-11, porque `GET /postgrest` de la Management API lo trae (§16.7). Por eso este paso no es opcional.
-9. **Borrar el respaldo:** el camino «confirmado por Auth» y la llave antigua de `cron_service_headers()`.
+9. **Borrar el respaldo:** el camino «confirmado por Auth» y la llave antigua de `cron_service_headers()`. **Construido para pruebas el 2026-12-24** (rama `fix/fase4-sin-respaldo-antiguo`, pendiente de desplegar):
+   - `verifyServiceCaller` acepta solo la llave exacta (§9.2);
+   - la migración `20261224130000_cron_service_headers_sin_respaldo.sql` deja `cron_service_headers()` con la misma firma y sin respaldo: sin `cron_service_key`, cada cron falla con «Falta Vault secret cron_service_key» en `cron.job_run_details`. `schedule_provider_status_cron()` también la exige. La migración aborta, sin cambiar nada, si Vault tiene la URL del proyecto y no `cron_service_key`;
+   - las 17 funciones de los cron importan `_shared/service-caller.ts`: se redespliegan todas (`--no-verify-jwt`) y después se corre la sonda.
 
 ### Fase 5 — El gran cambio, en pruebas (pendiente)
 
@@ -600,21 +603,18 @@ La auditoría del 2026-08-24 ya lo había marcado como P1 ([`AUDITORIA_WAF_Y_PRO
 
 ### 9.2 El arreglo: `verifyServiceCaller` (`_shared/service-caller.ts`)
 
-Entra como servicio solo quien trae una llave de servicio **comprobada**. Hay dos caminos:
+Entra como servicio solo quien trae **la llave de servicio exacta del entorno de la función**: `SUPABASE_SERVICE_ROLE_KEY` o una de `SUPABASE_SECRET_KEYS`, en `Authorization: Bearer` o en `apikey`. La comparación es en tiempo constante y no se le pregunta nada a nadie. Es lo que mandan los cron (Vault `cron_service_key`, la `sb_secret_…`, con `public.cron_service_headers()`) y otra función con supabase-js, por ejemplo `/admin → borrar prueba`.
 
-1. **La llave exacta del entorno de la función:** `SUPABASE_SERVICE_ROLE_KEY` o una de `SUPABASE_SECRET_KEYS`, en `Authorization: Bearer` o en `apikey`. La comparación es en tiempo constante. Es lo que manda otra función con supabase-js, por ejemplo `/admin → borrar prueba`.
-2. **Un JWT que dice ser `service_role` de este proyecto y que Supabase Auth acepta como administrador.**
-   - Se comprueba con `GET /auth/v1/admin/users?per_page=1`, que solo responde 200 con firma válida.
-   - Es el camino de los cron mientras manden la llave antigua de Vault (`chatwoot_sync_jwt`). Con la Fase 4 mandan `cron_service_key` (la `sb_secret_…`), que entra por el camino 1, y este camino se borra cuando producción también cambie.
-   - Un acierto se recuerda 10 minutos por aislado. Si Auth no responde, se rechaza.
+**Un JWT no entra**, aunque diga ser `service_role` del proyecto y aunque Supabase Auth lo acepte como administrador. Ese segundo camino («confirmado por Auth», con `GET /auth/v1/admin/users?per_page=1`) solo servía para la llave antigua de los cron, que no era igual byte a byte a la del runtime (§9.3), y se quitó en el paso 9 de la Fase 4, con los dos entornos en `cron_service_key` y las llaves antiguas apagadas. Construido el 2026-12-24 en la rama `fix/fase4-sin-respaldo-antiguo`, hacia `staging`, y pendiente de desplegar; producción conserva el camino de Auth hasta «a producción». Después de redesplegar, se corre la sonda (§9.6).
 
 Además:
-- **Devuelve `{ trusted }` y no un booleano.** Si alguien olvida el `await`, `.trusted` de una promesa es `undefined` y se rechaza, y `deno check` lo marca. Una promesa suelta, en cambio, siempre es verdad.
+- **Devuelve `{ trusted, via }` y no un booleano.** Si alguien olvida el `await`, `.trusted` de una promesa es `undefined` y se rechaza, y `deno check` lo marca. Una promesa suelta, en cambio, siempre es verdad.
 - **`tests/features/serviceCallerAuth.test.mjs` vigila:**
-  - los dos caminos y que todo falle cerrado;
-  - que las seis funciones lo usen con `await`;
+  - que la llave exacta entre (Bearer, `apikey`, `sb_secret_…`) y que todo lo demás se rechace, también un JWT de `service_role`, sin llamar a `fetch`;
+  - que `service-caller.ts` no le pregunte a nadie ni lea claims;
+  - que las 17 funciones de los cron lo usen con `await`;
   - que nadie más lea claims sin verificar, salvo las funciones con `verify_jwt = true` de su lista;
-  - que el helper borrado no vuelva.
+  - que los helpers borrados no vuelvan.
 
 ### 9.3 Evidencia (producción, 2026-12-09)
 
@@ -680,9 +680,7 @@ Hasta la Fase 4, nueve funciones leían claims de un JWT sin verificar su firma.
     - `billing-generate-invoices`: confirmado el 2026-12-10 a las 05:29 UTC.
     - `partner-rewards-third-period-scan`: su última corrida (2026-12-09 06:30 UTC) fue antes del despliegue; se confirma con la del 2026-12-10 a las 06:30 UTC.
   - **Revisión del 2026-12-10 (05:46 UTC):** los seis latidos con 0 fallas seguidas, y la última falla de cualquiera es de septiembre.
-- **Si se rota la llave de servicio, se actualiza Vault, o los cron dejan de entrar.** Eso lo hace el dueño. Qué secreto depende de la llave:
-  - con la Fase 4 en el proyecto, `cron_service_key` (la `sb_secret_…`);
-  - antes, `chatwoot_sync_jwt` y `provider_status_cron_jwt` (la `service_role` antigua).
+- **Si se rota la llave de servicio, se actualiza Vault, o los cron dejan de entrar.** Eso lo hace el dueño. Depende de ella `cron_service_key` (la `sb_secret_…`), que tiene que ser igual a una de `SUPABASE_SECRET_KEYS` del runtime.
 
 ### 9.7 Segundo hueco: cron con `verify_jwt = true` y nada más (cerrado el 2026-12-11)
 
@@ -1713,7 +1711,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
   - Motivo: el 2026-12-11 el SQL era un `select vault.create_secret('<PEGA AQUÍ …>', …)` y se corrió sin reemplazar el texto. Quedó guardado tal cual, y `cron_service_headers()` habría mandado `Bearer <PEGA AQUÍ…>` en cada cron.
 - **Es la `sb_secret_…`, no la `service_role` JWT:** pruebas apaga las llaves antiguas (Fase 4). `public.cron_service_headers()` la manda en `apikey`, y las funciones que llaman los cron la comprueban con `verifyServiceCaller`.
 - **No se cargan:**
-  - `chatwoot_sync_jwt` y `provider_status_cron_jwt`: son la llave antigua de respaldo, que usa producción hasta cargar `cron_service_key`;
+  - `chatwoot_sync_jwt` y `provider_status_cron_jwt`: la llave antigua, que ningún cron lee desde `20261224130000`;
   - `qualification_runtime_shared_secret`: lo genera su propia migración en una base nueva, y n8n lo lee de la base en cada turno con su credencial de Postgres, así que no se copia a ningún lado;
   - los dos `partner_network_*`: Partners está apagado en pruebas, y `partners-api` dice que faltan y nunca toca la red real.
 
@@ -1793,6 +1791,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
 | 2.21 | 2026-12-13 | Fase 3, paso 7: humo completo (asesor y `chatwoot-test3` de vuelta). Fase 4 en pruebas: comprobada, llaves antiguas apagadas y secreto JWT antiguo revocado por la Management API. §12.1: después de un `db reset --remote`, el programador de `pg_cron` sigue con la lista vieja hasta reiniciar el proyecto (el monitor de proveedores nunca había corrido en pruebas) |
+| 2.28 | 2026-12-24 | Fase 4, paso 9 construido en `fix/fase4-sin-respaldo-antiguo`: `verifyServiceCaller` acepta solo la llave exacta (§9.2) y `cron_service_headers()` falla si no hay `cron_service_key` (migración `20261224130000`, que se niega a aplicarse sin ella). Los textos que describían el respaldo pasan al estado vigente. |
 | 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
 | 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |
 | 2.25 | 2026-12-14 | §14.8: la clave de QA paga TODA corrida, en negocios de prueba y reales, y el arnés no arranca sin ella (decisión del dueño). La primera corrida en pruebas pasó con una sola etiqueta en los 7 escenarios, pero la pagó la clave del negocio: la marca `silenciosa` solo se ponía en las suites de negocios reales. Marca nueva `qa`, que cobra la clave de QA sin silenciar los avisos. Segundo parche de n8n y prueba de regresión |
