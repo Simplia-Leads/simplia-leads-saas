@@ -209,6 +209,11 @@ test("los restos dejan su marca y su guarda financiera mira también el contact_
     // Sin marca, una sincronización que leyó el contacto antes del DELETE en Chatwoot lo reinsertaría.
     assert.match(orphan, /insert\s+into\s+cw\.contact_purge_tombstones/i, "purge_orphan_lead_data no deja tombstone");
     assert.match(orphan, /where\s+value\s*>\s*0/i, "la marca es solo para ids de Chatwoot (las ventas manuales no)");
+    // Un resto de solo conversación no tiene contacto conocido: va a la fila centinela del contacto 0, que
+    // cw.block_purged_contact_reingest ya lee por chatwoot_conversation_ids.
+    assert.match(orphan, /values\s*\(\s*p_organization_id\s*,\s*v_account_id\s*,\s*0\s*,\s*v_marked_conversation_ids/i, "las conversaciones de restos no dejan marca");
+    // Las de venta manual (id negativo) no: la app reutiliza ese id al registrar la misma venta otra vez.
+    assert.match(orphan, /v_marked_conversation_ids\s*:=\s*array\(\s*select\s+value\s+from\s+unnest\(v_conversation_ids\)\s+value\s+where\s+value\s*>\s*0/i, "la centinela guardaría conversaciones de venta manual");
     // lead_payment_intents guarda su propio contact_id, sin llave hacia la copia local.
     assert.match(orphan, /contact_id\s*=\s*any\(v_contact_text_ids\)/i, "la guarda financiera no mira lead_payment_intents.contact_id");
 });
