@@ -18,6 +18,7 @@ import {
     UNASSIGNED_PRODUCT_VALUE,
 } from "./assignable-products.ts";
 import { memberGroupNames } from "./member-group-names.ts";
+import { markAssignmentOrigin } from "./assignment-origin.ts";
 
 /** La etiqueta que mete un lead en la Cola de Trabajo Diaria. */
 export const HUMAN_QUEUE_LABEL = "seguimiento_humano";
@@ -293,6 +294,13 @@ export const assignLeadOnHandoff = async (
         // admin lo ve en "Sin asignar": es un hueco de cobertura, no un fallo.
         return { action: "unassigned", productValue };
     }
+
+    // Routing writes `assigned_by = 'auto'`, which does not say where it came from: it is an assistant handoff
+    // (advisor reminder, `_shared/assignment-origin.ts`). If it already had an owner and origin, it is left alone.
+    await markAssignmentOrigin(supabase, organizationId, conversationId, "assistant_handoff", {
+        onlyIfUnset: true,
+        assignedUserId,
+    });
 
     let warning: string | undefined;
     if (input.chatwoot) {

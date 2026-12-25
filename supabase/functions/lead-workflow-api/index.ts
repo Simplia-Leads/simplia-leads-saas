@@ -28,6 +28,7 @@ import { toJson } from "../_shared/db-typing.ts";
 import { resolveOrganizationChatwootAccess, type ChatwootConversationAccess } from "../_shared/bot-labels.ts";
 import { ACTING_FOR_HEADER, decideLeadActorForLead, parseActingForHeader } from "../_shared/lead-actor.ts";
 import { enrollFollowup, evaluateFollowupForLead } from "../_shared/followup-enrollment.ts";
+import { assignmentOriginForLeadAction } from "../_shared/attend-reminder.ts";
 import type { FollowupEligibility } from "../_shared/followup-enrollment-rules.ts";
 import {
     executeLeadPlan,
@@ -773,7 +774,10 @@ serve(async (req) => {
                     onBehalfOfUserId: requesterId === caller.userId ? null : requesterId,
                 };
                 try {
-                    const result = await executeLeadPlan({ supabase, access, organizationId: caller.organizationId, conversationId, state, plan, actor });
+                    const result = await executeLeadPlan({
+                        supabase, access, organizationId: caller.organizationId, conversationId, state, plan, actor,
+                        assignmentOrigin: assignmentOriginForLeadAction(approvalAction),
+                    });
                     // An approved sale is a sale: it goes to Meta with the amount and date the advisor requested.
                     const metaSale = approvalAction === "register_sale"
                         ? await reportSalesToMeta(supabase, caller.organizationId, [{ conversationId, amount: params.amount, saleDate: params.eventDate }])
@@ -995,7 +999,11 @@ serve(async (req) => {
             }
             const plan = planLeadEffect(action, params);
             try {
-                const result = await executeLeadPlan({ supabase, access, organizationId: caller.organizationId, conversationId, state, plan, actor });
+                const result = await executeLeadPlan({
+                    supabase, access, organizationId: caller.organizationId, conversationId, state, plan, actor,
+                    // Where the assignment comes from, for the advisor reminder (`_shared/assignment-origin.ts`).
+                    assignmentOrigin: assignmentOriginForLeadAction(action),
+                });
                 // The sale goes to Meta from here, with the amount and date of THIS sale (the conversation row
                 // still holds the previous sale's until the webhook arrives).
                 const metaSale = action === "register_sale"

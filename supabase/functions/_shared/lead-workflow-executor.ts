@@ -35,6 +35,8 @@ import {
     newMessageBehavior,
     resolvesConversation,
 } from "./lead-workflow-rules.ts";
+import { markAssignmentOrigin } from "./assignment-origin.ts";
+import { effectiveAssignmentOrigin, type AttendReminderOrigin } from "./attend-reminder.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, unknown>;
@@ -149,6 +151,11 @@ export interface ExecuteInput {
     actor: LeadActorIds;
     /** El destino de un envío o de un regreso con asesor ya decidido. */
     productHint?: string | null;
+    /**
+     * Where the assignment comes from, if the plan assigns (advisor reminder, `_shared/assignment-origin.ts`). Without
+     * it, the database's value from `assigned_by` stays (`admin`, `transfer`).
+     */
+    assignmentOrigin?: AttendReminderOrigin | null;
 }
 
 /** Aplica el plan. Ver el orden y la idempotencia en la cabecera del archivo. */
@@ -245,6 +252,9 @@ export const executeLeadPlan = async (input: ExecuteInput): Promise<ExecuteResul
             p_conversation_id: conversationId,
         });
         if (error) throw new Error(error.message);
+    }
+    if (assignedUserId && input.assignmentOrigin) {
+        await markAssignmentOrigin(supabase, organizationId, conversationId, input.assignmentOrigin, { assignedUserId });
     }
 
     // 3. La fila que lee el dashboard, para que la bandeja cambie al instante (el webhook la confirma después).
@@ -345,6 +355,13 @@ export const returnHistoryLeadOnCustomerMessage = async (
         });
     // El sistema actúa por el dueño del lead: no hay una persona que haya pulsado nada.
     const actor: LeadActorIds = { actorUserId: null, creditedUserId: ownerUserId, onBehalfOfUserId: null };
-    await executeLeadPlan({ supabase, access, organizationId, conversationId, state, plan, actor });
+    // Back because the customer wrote: keeps the origin its assignment had (advisor reminder).
+    const { data: previous } = await db.from("lead_assignments")
+        .select("origin, assigned_by")
+        .eq("organization_id", organizationId)
+        .eq("conversation_id", conversationId)
+        .maybeSingle();
+    const assignmentOrigin = previous ? effectiveAssignmentOrigin(previous.origin, previous.assigned_by) : "assistant_handoff";
+    await executeLeadPlan({ supabase, access, organizationId, conversationId, state, plan, actor, assignmentOrigin });
     return true;
 };

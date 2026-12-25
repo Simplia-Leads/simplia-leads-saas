@@ -49,6 +49,7 @@ import {
     type LeadWorkflowSnapshot,
 } from "./lead-workflow-rules.ts";
 import { inferCallingCode, normalizePhoneE164 } from "./phone.ts";
+import { markAssignmentOrigin } from "./assignment-origin.ts";
 import type { SaleEventInput } from "./meta-capi-sale.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -630,6 +631,8 @@ export const createBulkPorts = (input: CreateBulkPortsInput): BulkPorts => {
                 p_assigned_by: "admin",
             });
             if (assignError) throw new Error(assignError.message);
+            // Came in an Excel import: origin «Cola de seguimiento humano» (advisor reminder).
+            await markAssignmentOrigin(db, organizationId, String(conversationId), "followup_queue", { assignedUserId: lead.responsibleUserId });
         },
 
         async moveToAttend({ candidate, snapshot, lead, fromHistory }) {
@@ -643,7 +646,7 @@ export const createBulkPorts = (input: CreateBulkPortsInput): BulkPorts => {
             if (candidate.conversationId > 0) {
                 const state = await readLeadState(supabase, access, organizationId, conversationId);
                 if (!state) throw new Error("La conversación de ese lead ya no está disponible.");
-                await executeLeadPlan({ supabase, access, organizationId, conversationId, state, plan, actor });
+                await executeLeadPlan({ supabase, access, organizationId, conversationId, state, plan, actor, assignmentOrigin: "followup_queue" });
                 return;
             }
             // Un lead sin conversación en Chatwoot: la etiqueta se escribe en la base y el Historial se cierra aquí.
@@ -668,6 +671,7 @@ export const createBulkPorts = (input: CreateBulkPortsInput): BulkPorts => {
                 p_assigned_by: "admin",
             });
             if (assignError) throw new Error(assignError.message);
+            await markAssignmentOrigin(db, organizationId, conversationId, "followup_queue", { assignedUserId: lead.responsibleUserId });
         },
     };
 };

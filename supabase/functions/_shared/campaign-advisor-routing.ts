@@ -121,6 +121,8 @@ const routeOne = async (
         state,
         plan,
         actor,
+        // Replied to a follow-up campaign: it comes from Seguimiento (advisor reminder).
+        assignmentOrigin: "followup_queue",
     });
     return "assigned";
 };

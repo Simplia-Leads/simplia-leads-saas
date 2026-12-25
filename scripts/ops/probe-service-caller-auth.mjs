@@ -32,6 +32,7 @@ export const PROBE_TARGETS = [
     ["chatwoot-sync", { organization_id: NO_ORG }],
     ["cleanup-expired-trials", { audit_only: true, organization_id: NO_ORG }],
     ["cron-heartbeat-monitor", {}],
+    ["lead-attend-reminder-sweep", { dryRun: true }],
     ["lead-file-maintenance-api", {}],
     ["marketing-api", { action: "sweep_scheduled_campaigns" }],
     ["meta-capi-sweeper", { dryRun: true, organizationId: NO_ORG }],

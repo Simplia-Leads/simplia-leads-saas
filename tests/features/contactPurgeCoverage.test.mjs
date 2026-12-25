@@ -46,6 +46,8 @@ const CASCADES_FROM = {
     "cw.contact_inboxes_v2": "cw.contacts_current_v2",
     "public.qualification_handoff_notifications": "public.qualification_requests",
     "public.qualification_billing_events": "public.qualification_requests",
+    // Recordatorio al asesor (2026-12-24): cuelga de su asignación con ON DELETE CASCADE.
+    "public.lead_attend_reminders": "public.lead_assignments",
 };
 
 /**

@@ -84,11 +84,11 @@ React con Feature-Sliced Design y Clean Architecture: `domain` → `application`
 
 ### 3.3 Edge Functions
 
-41 funciones en `supabase/functions/` (38 desplegadas en producción). **29 corren con `verify_jwt = false`** (consulta del 2026-12-24) y se redespliegan con `--no-verify-jwt`; la lista se lee del proyecto vivo, nunca de memoria.
+42 funciones en `supabase/functions/` (38 desplegadas en producción; `lead-attend-reminder-sweep` está en pruebas, pendiente de «a producción»). **29 corren con `verify_jwt = false`** (consulta del 2026-12-24) y se redespliegan con `--no-verify-jwt`; la lista se lee del proyecto vivo, nunca de memoria.
 
 En esas funciones nadie verifica la firma antes del código. Su camino de servicio (cron u otra función) se autoriza con `verifyServiceCaller`, nunca por un claim ([seguridad](docs/operacion/ENTORNO_DE_PRUEBAS.md) §9).
 
-Desde la Fase 4 (en producción desde el 2026-12-13), las 17 funciones que llaman los cron van siempre sin `verify_jwt` y autorizan con `verifyServiceCaller` ([Fase 4](docs/operacion/ENTORNO_DE_PRUEBAS.md)).
+Desde la Fase 4 (en producción desde el 2026-12-13), las 17 funciones que llaman los cron (18 con `lead-attend-reminder-sweep`, en pruebas) van siempre sin `verify_jwt` y autorizan con `verifyServiceCaller` ([Fase 4](docs/operacion/ENTORNO_DE_PRUEBAS.md)).
 
 | Área | Funciones |
 |---|---|
@@ -99,7 +99,7 @@ Desde la Fase 4 (en producción desde el 2026-12-13), las 17 funciones que llama
 | Meta | `meta-capi`, `meta-capi-bot`, `meta-capi-sweeper`, `meta-campaign-insights` |
 | Campañas | `campaigns-api` (cuenta de WhatsApp Cloud, plantillas de WhatsApp y de correo, campañas e importación), `campaign-dispatch-worker` (envío por cron de WhatsApp y de correo), `campaign-email-unsubscribe` (baja pública de las campañas por correo, `--no-verify-jwt`) |
 | Reportes y correo | `generate-ai-report`, `send-scheduled-reports`, `auth-email-hook`, `marketing-api` |
-| Operación | `internal-admin-api`, `support-api`, `provider-status-api`, `archive-onboarding-live-data`, `cron-heartbeat-monitor`, `operational-reminders-sweep` |
+| Operación | `internal-admin-api`, `support-api`, `provider-status-api`, `archive-onboarding-live-data`, `cron-heartbeat-monitor`, `operational-reminders-sweep`, `lead-attend-reminder-sweep` (recordatorio al asesor por leads sin responder; en pruebas, pendiente de «a producción») |
 | Legal | `legal-terms-sync` (recibe los textos legales que se publican en el otro entorno; firmada con `LEGAL_SYNC_SECRET`, `--no-verify-jwt`; solo en pruebas hasta «a producción») |
 
 `_shared/` se empaqueta dentro de cada función: cambiarlo no llega a producción hasta redesplegar las que lo importan.
@@ -240,14 +240,14 @@ Solo el dueño y los administradores del negocio.
 
 ## 11. Crons y datos vivos
 
-27 jobs de `pg_cron`. La lista real está en `cron.job`. Agenda y latidos: [`CONFIABILIDAD_CRON_Y_SOPORTE.md`](docs/operacion/CONFIABILIDAD_CRON_Y_SOPORTE.md).
+27 jobs de `pg_cron` en producción; 28 con `lead-attend-reminder-sweep` (`11-59/15`), en pruebas, pendiente de «a producción». La lista real está en `cron.job`. Agenda y latidos: [`CONFIABILIDAD_CRON_Y_SOPORTE.md`](docs/operacion/CONFIABILIDAD_CRON_Y_SOPORTE.md).
 
 | Área | Jobs |
 |---|---|
 | Chatwoot | `sync-chatwoot-diario`, `reconcile-chatwoot-inventory`, `bot-event-delivery-retry`, `provider-status-chatwoot` |
 | Asistente | `qualification-handoff-notifications`, `lead-file-maintenance`, `meta-capi-sweeper` |
 | Facturación | `billing-qualified-leads-metering`, `billing-close-due-periods`, `billing-generate-invoices`, `billing-send-reminders`, `billing-suspend-overdue`, `billing-expire-payphone-intents`, `usage-alerts-sweep`, `cleanup-expired-trials` |
-| Operación | `send-scheduled-reports`, `marketing-campaign-sender`, `campaign-dispatch-worker`, `support-sla-sweep`, `operational-reminders-sweep`, `approval-requests-expire`, `enforce-admin-session-max-duration`, `partner-rewards-third-period-scan`, `bre-scrape-stall-sweep`, `archive-onboarding-live-data`, `log-retention-sweep`, `cron-heartbeat-monitor` |
+| Operación | `send-scheduled-reports`, `marketing-campaign-sender`, `campaign-dispatch-worker`, `support-sla-sweep`, `operational-reminders-sweep`, `approval-requests-expire`, `enforce-admin-session-max-duration`, `partner-rewards-third-period-scan`, `bre-scrape-stall-sweep`, `archive-onboarding-live-data`, `log-retention-sweep`, `cron-heartbeat-monitor`, `lead-attend-reminder-sweep` (en pruebas) |
 
 **`net.http_post` no prueba nada:** el job sale «succeeded» aunque la función falle. Mira `cron_job_heartbeats`. **Una tabla de logs nueva se clasifica** en [`RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`](docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md). Al renombrar un job, borra su fila vieja de latidos.
 
@@ -396,7 +396,8 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Rediseño 2026-12-01 (fases 1, 2 y 3): QA en vivo | Construidas y desplegadas el 2026-12-01 (pedido del dueño tras la reunión con Metrovalores). Falta probarlas en el navegador con Test 3:<br>• el correo de derivación abre «Leads por atender» con la conversación;<br>• Seguimiento ya no tiene pastillas;<br>• «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano`;<br>• en view-as, sin elegir miembro, se bloquea; eligiéndolo, Actividad muestra «Simplia, en nombre de …»;<br>• un lead sin asesor pasa a quien lo responde;<br>• Operación muestra la tarjeta del asesor con los casos de Prodeseg Test y la fila «Asistente · {negocio}»;<br>• **vistas por rol (fase A, `20261201150000`):** el asesor solo ve «Leads por atender» e «Historial de leads» con lo suyo; el administrador manda un lead a un asesor desde el Listado y le aparece en su bandeja; Enviar al historial / Cita agendada / Venta exitosa lo sacan de la bandeja al Historial. Comprobado por SQL (el asesor de la conversación 8 de Test 3 recibe solo esa); falta el navegador. | [`PERFILES_DE_ASESOR_EN_LA_APP.md`](docs/operacion/PERFILES_DE_ASESOR_EN_LA_APP.md), [`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`](docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md) |
 | Apagarse con aprobación (fase B, `20261201160000`): QA en vivo | Desplegado el 2026-12-01. Comprobado por SQL: la vista previa de un asesor de Test 3 con un lead de vehículo recomienda primero a los dos generalistas (nadie más cubre vehículo). Falta en el navegador con Test 3: un asesor pide apagarse → llega el correo y el aviso en Conversaciones → «Parejo entre 2» → sus leads quedan con los otros dos y él queda Ausente; y apagar a alguien desde Ajustes → Equipo abre el mismo reparto. | [`REPARTO_DE_LEADS_POR_PRODUCTO.md`](docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md) §2 bis |
 | Asistente por canal (`20261202100000`): QA en vivo y una decisión | Desplegado el 2026-12-02 (Integraciones → Canales, interruptor «Asistente de Ventas» en cada canal). Comprobado en producción: tabla con RLS y sin grants al navegador, y `claim_due_followups` con la condición nueva y sin perder la de lápidas. Falta en el navegador:<br>• apagar un canal de un negocio de prueba y escribir por él: el asistente no contesta (sin costo de modelo);<br>• comprobar que otro canal encendido sí contesta (llama al modelo: exige la aprobación de `BATERIA_CONVERSACIONAL.md`).<br>**Decisión de producto pendiente:** las conversaciones de un canal apagado no entran a «Leads por atender»; ¿se reparten solas a un asesor? | [`CANALES_DE_CHATWOOT.md`](docs/integraciones/CANALES_DE_CHATWOOT.md) §5.3 |
-| Catálogo de correos: `BOT-TEAM-NOTICE`, `TEAM-EMAIL-CHANGE-CONFIRM`, `TEAM-EMAIL-CHANGED` | `BOT-TEAM-NOTICE` está en producción (2026-11-30) y los dos de cambio de correo del equipo en pruebas (2026-12-23, `_shared/member-email-change.ts`), pero ninguno está en `docs/email/email-catalog.json` ni en el manifiesto de evidencia: falta su ficha y la captura renderizada. (`TEAM-AVAILABILITY-REQUEST` se retiró el 2026-12-15: las solicitudes de apagarse ya no mandan correo.) `emailBrandV2.test.mjs` no lo detecta porque comprueba del catálogo al código, no al revés. | [`Manual_Integral_Correos_SimpliaLeads_Brand_V2.md`](docs/email/Manual_Integral_Correos_SimpliaLeads_Brand_V2.md) | [`PERFILES_DE_ASESOR_EN_LA_APP.md`](docs/operacion/PERFILES_DE_ASESOR_EN_LA_APP.md), [`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`](docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md) |
+| Catálogo de correos: `BOT-TEAM-NOTICE`, `TEAM-EMAIL-CHANGE-CONFIRM`, `TEAM-EMAIL-CHANGED`, `BOT-ATTEND-REMINDER` | `BOT-TEAM-NOTICE` está en producción (2026-11-30), los dos de cambio de correo del equipo en pruebas (2026-12-23, `_shared/member-email-change.ts`) y el recordatorio al asesor en pruebas (2026-12-24, `_shared/attend-reminder-email.ts`), pero ninguno está en `docs/email/email-catalog.json` ni en el manifiesto de evidencia: falta su ficha y la captura renderizada. (`TEAM-AVAILABILITY-REQUEST` se retiró el 2026-12-15: las solicitudes de apagarse ya no mandan correo.) `emailBrandV2.test.mjs` no lo detecta porque comprueba del catálogo al código, no al revés. | [`Manual_Integral_Correos_SimpliaLeads_Brand_V2.md`](docs/email/Manual_Integral_Correos_SimpliaLeads_Brand_V2.md) | [`PERFILES_DE_ASESOR_EN_LA_APP.md`](docs/operacion/PERFILES_DE_ASESOR_EN_LA_APP.md), [`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`](docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md) |
+| Recordatorio al asesor | **En pruebas, pendiente de «a producción»** (2026-12-24): correo al asesor asignado cuando un lead de su «Leads por atender» lleva N horas de su turno sin respuesta, por origen. Falta la QA en pruebas con un asesor de la lista blanca y, al subir, decidir `lead_attend_reminders` en `TABLE_PLAN` de la copia de negocios | [`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`](docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md) §8 |
 
 ### Integraciones y bot
 
