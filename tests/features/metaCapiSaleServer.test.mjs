@@ -328,9 +328,12 @@ await test("una venta sola sin respuesta clara, o un 200 sin eventos contados: t
     });
 });
 
-await test("el barrido sigue la misma regla: solo un rechazo confirmado de Meta se reintenta", () => {
+await test("el barrido sigue la misma regla: lo que no llegó a enviarse o Meta rechazó se reintenta; lo dudoso no", () => {
     const sweeper = read("supabase/functions/meta-capi-sweeper/index.ts");
-    assert.match(sweeper, /const retryable = detail !== null;/);
+    // Antes de enviar nada llegó a Meta: se reintenta. Después, solo un rechazo confirmado.
+    assert.match(sweeper, /let submitted = false;/);
+    assert.match(sweeper, /submitted = true;\s*const responsePayload = await sendPayloadToMeta\(/);
+    assert.match(sweeper, /const retryable = !submitted \|\| detail !== null;/);
     assert.match(sweeper, /tooOld \? "skipped_too_old" : retryable \? "error_meta" : "error_internal"/);
     // Y lo único que reencola es error_meta.
     assert.match(sweeper, /\.eq\(plan\.statusColumn, "error_meta"\)/);

@@ -382,7 +382,7 @@ Ahora el estado vive en la base. `cw.conversations_current_v2` lleva, por conver
 |---|---|
 | `sent` | Meta lo aceptó |
 | `sent_browser` | ya se envió desde el dashboard; no se duplica |
-| `error_meta` | Meta lo rechazó: se reintenta hasta `meta_capi_attempts = 5` |
+| `error_meta` | Meta lo rechazó, o algo falló antes de enviarlo (leer la base, armar el evento): se reintenta hasta `meta_capi_attempts = 5` |
 | `error_internal` | sin respuesta clara de Meta (red cortada, 200 sin eventos, o falló guardar el estado después de enviar): **no se reintenta solo**, porque el evento pudo haber entrado y Meta no deduplica la mensajería |
 | `skipped_too_old` | más de 7 días (subcódigo 2804003 de Meta) |
 | `skipped_no_match` | sin teléfono, correo ni nombre |
