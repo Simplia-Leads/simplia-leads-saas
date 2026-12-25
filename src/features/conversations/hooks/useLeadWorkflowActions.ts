@@ -6,6 +6,7 @@ import type { LeadWorkflowAction } from "@/domain/lead/leadWorkflowRules";
 import { EdgeFunctionError } from "@/infrastructure/supabase/EdgeFunctionClient";
 import { leadWorkflowClient } from "@/infrastructure/supabase/LeadWorkflowClient";
 import { ACTING_FOR_REQUIRED_MESSAGE } from "@/hooks/useActingForMember";
+import { announceMetaSale } from "@/shared/meta/announceMetaSale";
 
 /** Los códigos con los que `lead-workflow-api` dice que falta (o no vale) a nombre de quién registra Simplia. */
 export const ACTING_FOR_REQUIRED_CODE = "acting_for_required";
@@ -30,6 +31,8 @@ export const useLeadWorkflowActions = () => {
             const result = await leadWorkflowClient.performLeadAction(action, input);
             setActingForRequired(false);
             toast.success(leadActionNotice(action, result));
+            // La venta la manda a Meta el servidor; aquí solo se cuenta qué pasó.
+            if (result.mode === "direct") announceMetaSale(result.metaSale);
             return result;
         } catch (error) {
             if (error instanceof EdgeFunctionError && (error.code === ACTING_FOR_REQUIRED_CODE || error.code === ACTING_FOR_INVALID_CODE)) {

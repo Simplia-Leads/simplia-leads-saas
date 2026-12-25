@@ -11,10 +11,9 @@ import { useLeadConversationActions } from "@/hooks/useLeadConversationActions";
 import { DateRangePicker } from "@/shared/ui/dashboard/DateRangePicker";
 import { ChannelSelector } from "@/shared/ui/dashboard/ChannelSelector";
 import { TabExportMenu } from "@/features/dashboard/components/TabExportMenu";
-import { getGuayaquilDateString, getGuayaquilTimeString } from "@/lib/guayaquilTime";
+import { getGuayaquilDateString } from "@/lib/guayaquilTime";
 import type { MinifiedConversation } from "@/services/StorageService";
 import type { Inbox } from "@/domain/lead";
-import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
 import { DateRange } from "react-day-picker";
 import {
     getAttrs,
@@ -26,7 +25,6 @@ import {
     getRawLeadPhone,
 } from "@/lib/leadDisplay";
 import { ManualSaleDialog } from "@/features/manual-sale/components/ManualSaleDialog";
-import { toast } from "sonner";
 import {
     calculateSalesTotal,
     filterQueueBySearch,
@@ -52,7 +50,6 @@ import { SalesReportPanel } from "./SalesReportPanel";
 import { HumanFlowConfigPanel } from "./HumanFlowConfigPanel";
 import { LeadMessageHistoryDialog } from "./LeadMessageHistoryDialog";
 import { followupSectionDescription } from "@/domain/lead/inboxDescriptions";
-import type { MetaCapiEventKind, MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 
 type QueueLead = Omit<DashboardQueueLead, "id" | "labels" | "meta" | "source"> &
     Partial<ResolvedConversation> & {
@@ -70,9 +67,6 @@ type QueueLead = Omit<DashboardQueueLead, "id" | "labels" | "meta" | "source"> &
         name?: unknown;
         raw_payload?: unknown;
     };
-
-const getWorkflowString = (value: unknown, fallback = "") =>
-    String(value ?? fallback).trim();
 
 const LeadActionQueue = () => {
     const {
@@ -172,51 +166,6 @@ const LeadActionQueue = () => {
         const inbox = lead?.inbox_id ? inboxMap.get(Number(lead.inbox_id)) : null;
         return getLeadChannelName(lead, inbox);
     }, [inboxMap]);
-
-    const buildMetaCapiLeadPayload = useCallback((lead: QueueLead, meetingId?: unknown): MetaCapiLeadPayload => {
-        const channel = getChannelName(lead);
-        return {
-            id: lead.id,
-            fullName: getLeadName(lead),
-            email: getLeadEmail(lead),
-            phone: getRawLeadPhone(lead) || getLeadPhone(lead, channel),
-            conversationId: String(lead.id),
-            meetingId: getWorkflowString(meetingId, String(lead.id)),
-        };
-    }, [getChannelName]);
-
-    const sendMetaCapiWorkflowEvent = useCallback(async (params: {
-        eventKind: Exclude<MetaCapiEventKind, "test">;
-        lead: QueueLead;
-        appointmentDate: string;
-        appointmentTime: string;
-        meetingId?: unknown;
-    }) => {
-        // Free trial: no Meta CAPI events go out, even from a manual
-        // workflow update (docs/business/SL-PMO-011).
-        if (planTier === "trial") return;
-        try {
-            const result = await metaCapiClient.sendEvent({
-                eventKind: params.eventKind,
-                lead: buildMetaCapiLeadPayload(params.lead, params.meetingId),
-                channel: getChannelName(params.lead),
-                appointmentDate: params.appointmentDate,
-                appointmentTime: params.appointmentTime,
-            });
-
-            if (result.skipped) {
-                if (result.reason && !result.reason.toLowerCase().includes("no esta configurado")) {
-                    toast.info(`Meta CAPI omitido: ${result.reason}`);
-                }
-                return;
-            }
-
-            toast.success(result.testMode ? "Meta CAPI enviado en modo test" : "Meta CAPI enviado correctamente");
-        } catch (capiError) {
-            console.error("Meta CAPI event failed after workflow update:", capiError);
-            toast.error("El cambio se guardó, pero Meta CAPI no pudo recibir el evento.");
-        }
-    }, [buildMetaCapiLeadPayload, getChannelName, planTier]);
 
     const getQueueSearchValues = useCallback((lead: QueueLead) => {
         const attrs = getAttrs(lead);
@@ -322,21 +271,9 @@ const LeadActionQueue = () => {
 
     const handleSaleResultConfirm = async (form: SaleResultForm) => {
         if (!saleLead) return;
-        const lead = saleLead;
-        const { action, input } = buildSaleResultRequest(lead.id, form, isLeadAdmin);
-        await perform({ action, input }, (result) => {
-            setSaleLead(null);
-            // `lead-workflow-api` no avisa a Meta: una venta registrada directo sigue mandando su evento desde aquí.
-            if (result.mode === "direct" && action === "register_sale") {
-                void sendMetaCapiWorkflowEvent({
-                    eventKind: "sale",
-                    lead,
-                    appointmentDate: getWorkflowString(input.eventDate, getGuayaquilDateString()),
-                    appointmentTime: getGuayaquilTimeString(),
-                    meetingId: lead.id,
-                });
-            }
-        });
+        const { action, input } = buildSaleResultRequest(saleLead.id, form, isLeadAdmin);
+        // La venta la manda a Meta `lead-workflow-api` al guardarla o al aprobarla; el hook avisa cómo le fue.
+        await perform({ action, input }, () => setSaleLead(null));
     };
 
     if (loading) {

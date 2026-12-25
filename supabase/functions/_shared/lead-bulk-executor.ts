@@ -49,6 +49,7 @@ import {
     type LeadWorkflowSnapshot,
 } from "./lead-workflow-rules.ts";
 import { inferCallingCode, normalizePhoneE164 } from "./phone.ts";
+import type { SaleEventInput } from "./meta-capi-sale.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, unknown>;
@@ -180,6 +181,23 @@ export const executeManualSaleRows = async (ports: BulkPorts, rawRows: readonly 
         }
     });
 };
+
+/**
+ * Las ventas que quedaron guardadas, listas para mandarlas a Meta con `sendSaleEvents` (`_shared/meta-capi-sale.ts`):
+ * solo las filas creadas o actualizadas, con el monto, la fecha y el lugar del cierre de ESA fila.
+ */
+export const manualSaleEventInputs = (outcomes: readonly BulkRowOutcome[], rawRows: readonly unknown[]): SaleEventInput[] =>
+    outcomes.flatMap((outcome) => {
+        if ((outcome.status !== "created" && outcome.status !== "updated") || outcome.conversationId === undefined) return [];
+        const row = coerceManualSaleRow(rawRows[outcome.index]);
+        return [{
+            conversationId: outcome.conversationId,
+            amount: typeof row.amount === "number" ? row.amount : null,
+            saleDate: row.saleDate || null,
+            saleOrigin: row.saleOrigin || null,
+            lead: { fullName: row.fullName || null, phone: row.phone || null },
+        }];
+    });
 
 // --- Importar leads -------------------------------------------------------------------------------------
 

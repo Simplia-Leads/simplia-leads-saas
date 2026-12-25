@@ -7,3 +7,4 @@ await import("./metaTokenScopes.test.mjs");
 await import("./metaCapiAdvancedGate.test.mjs");
 await import("./metaAdClickPicker.test.mjs");
 await import("./campaignFromReferral.test.mjs");
+await import("./metaCapiSaleServer.test.mjs");

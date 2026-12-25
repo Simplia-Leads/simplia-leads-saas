@@ -1,7 +1,7 @@
 # Meta Ads Insights y Meta CAPI
 
 > Manual del módulo. Decisión de producto: `docs/business/SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md`.
-> Última actualización: 2026-12-15 (`campana` se llena sola desde el anuncio, §11; selector «Consultar ctwa_clid» en la prueba; antes: credencial única, Graph v25.0, permisos 1/3/6, panel de prueba separado).
+> Última actualización: 2026-12-24 (la venta sale del servidor en todos sus caminos, también aprobada y por Excel, §4ter). Antes: `campana` desde el anuncio (§11), credencial única, Graph v25.0, permisos 1/3/6, panel de prueba separado.
 > Versión simple para el cliente (guías separadas, §10): `GUIA_META_ADS.html`, `GUIA_META_CREAR_APP.html`, `GUIA_META_CAPI.html`, `GUIA_META_ASOCIAR_DATASET.html`, `GUIA_META_WHATSAPP_ANUNCIO.html`, `GUIA_META_ADS_MANAGER.html` y `GUIA_WHATSAPP_NOMBRE_FOTO.html`, todas en `docs/onboarding-cliente/guias-simples-integraciones/`.
 
 **No confundir con los canales de Meta.** Facebook e Instagram como canales de *conversación* se conectan en `/integraciones` → pestaña **Canales** y se documentan en `CANALES_DE_CHATWOOT.md`. Este documento trata la **publicidad**: el rendimiento de las campañas y los eventos de conversión.
@@ -145,7 +145,8 @@ Lo que **ya no existe**: el diálogo «Configurar campañas» de Tendencias (aho
 | Configuración inicial | El contador es `3/3` y cuenta solo las obligatorias. `request_activation` no exige Meta. |
 | Tendencias | La tabla se pinta con KPIs en cero y una alerta explicando que Meta Ads no está configurado, con enlace a `/integraciones?tab=meta`. |
 | Bot de n8n (cita agendada) | El nodo **`META_CAPI_GATE`** comprueba el conjunto principal y `enabled` del negocio; si falta cualquiera, corta sin alerta. La función interna vuelve a comprobar plan, estado, token y datos antes de llamar a Meta. Ver `N8N_WORKFLOW.md §20`. |
-| Cita o venta marcada a mano | `meta-capi` responde `200 { sent:false, skipped:true }` y deja una fila `status='skipped'` en `cw.meta_capi_events`. La interfaz **no** muestra aviso: es un caso normal, no un fallo. |
+| Cita marcada a mano | `meta-capi` responde `200 { sent:false, skipped:true }` y deja una fila `status='skipped'` en `cw.meta_capi_events`. La interfaz **no** muestra aviso: es un caso normal, no un fallo. |
+| Venta (directa, aprobada o manual) | `lead-workflow-api` guarda la venta igual; `sendSaleEvents` devuelve `inactive` sin llamar a Meta ni escribir en `cw.meta_capi_events`, y la pantalla no muestra aviso (§4ter). |
 
 ## 4. Prueba gratuita
 
@@ -157,7 +158,8 @@ La pestaña se ve, con `PlanLockedOverlay` («Disponible en el plan completo»),
 | `meta-capi` → `save_config`, `save_credential`, `test_event` | **403** |
 | `get_config` (ambas) | Permitido — la interfaz bloqueada necesita pintar su estado |
 | `revoke_token` (ambas) | Permitido — retirar una credencial nunca debe impedirse |
-| `meta-capi` → `send_event` | Permitido — el corte en prueba lo hacen `TRIAL_PERSIST_GATE` en n8n y el `if (planTier === "trial") return` del frontend. Bloquearlo aquí rompería a un negocio que pasa a pagado a mitad de conversación |
+| `meta-capi` → `send_event` | Permitido — el corte en prueba lo hacen `TRIAL_PERSIST_GATE` en n8n y el `if (planTier === "trial") return` del frontend (solo citas: la venta ya no pasa por aquí). Bloquearlo aquí rompería a un negocio que pasa a pagado a mitad de conversación |
+| Venta desde `lead-workflow-api` | No sale: `sendSaleEvents` lee `organization_plan_tier` y `can_run_organization_automation` antes de construir nada (§4ter) |
 
 El tier sale de `public.organization_plan_tier(organization_id)` a través de `supabase/functions/_shared/plan-tier.ts`, el mismo helper que usa el gate de canales.
 
@@ -167,8 +169,10 @@ Un negocio ya configurado puede recibir un evento CAPI por **cuatro caminos**. T
 
 | Camino | Dónde | Estado |
 |---|---|---|
-| Marcar "Cita Agendada" / "Venta exitosa" desde la cola | `LeadActionQueue.tsx` y `ConversationsLayer.tsx` | ✅ En producción desde antes de esta sección |
-| **"Registrar Venta Manual"** | `src/features/manual-sale/components/ManualSaleDialog.tsx` | ✅ Conectado — antes **no disparaba Meta CAPI en absoluto** (gap conocido, ya cerrado). Envía `eventKind: "sale"` con `channel: "Ingreso Manual"` (así se distingue en Meta Events Manager de una venta nacida en la cola, que lleva el canal real de Chatwoot), respeta el gate de prueba gratuita (`if (planTier !== "trial")`) y es *best-effort*: si Meta falla, la venta queda guardada igual, solo cambia el toast. **Limitación**: el formulario no pide correo (solo cédula/celular), así que `user_data` llega sin `em`, solo `ph`/`fn` hasheados — el evento se marca `skipped` únicamente si faltan *todos* los campos de identificación |
+| Marcar «Cita agendada» desde Conversaciones o Seguimiento | `ConversationsLayer.tsx` y `LeadActionQueue.tsx` → `meta-capi` `send_event` | ✅ En producción |
+| **Cualquier venta**: «Venta exitosa» directa o aprobada, «Registrar venta manual» y la carga masiva por Excel, directa o aprobada | `lead-workflow-api` → `_shared/meta-capi-sale.ts` (§4ter). Ninguna pantalla manda la venta | ✅ En pruebas (2026-12-24); producción con «a producción» |
+| `meta-capi-sweeper` (cron, §8) | Edge Function, cada 15 min | ✅ En producción — es la red de seguridad para lo que los demás caminos no cubren (etiquetas puestas por el bot, n8n, un agente o la sincronización nocturna, y un envío de venta que falló), **solo en los negocios con `sweeper_enabled`** |
+| n8n (workflows Citas/Reuniones) | Ver §5 | ✅ Nodo `CAPI meta` activo, detrás de `META_CAPI_GATE` |
 
 **Carga masiva de ventas manuales (2026-11-26; por el servidor desde 2026-12-16).** El mismo diálogo tiene una
 pestaña "Carga masiva" (`ManualSaleBulkPanel.tsx`), presente en Conversaciones y Seguimiento porque ambas reusan el
@@ -177,20 +181,98 @@ mismo `ManualSaleDialog`. Descarga una plantilla `.xlsx` (encabezados fijos, `ma
 única fuente de verdad para ambos flujos) y la envía por tandas a `lead-workflow-api` (acción `manual_sale`, hasta 100
 filas por llamada), con barra de progreso. **La columna «Responsable» es obligatoria** y se lee contra el equipo del
 negocio. **El navegador ya no escribe la venta:** el servidor llama a `cw.save_manual_sale_v2`, guarda `sale_origin` en
-la conversación (la carga masiva también: el barrido de Meta lo lee para el origen del evento) y la deja en el
-Historial del responsable. Un asesor no la guarda: queda en Aprobaciones y se ejecuta al aprobarla
-([`BANDEJAS_Y_APROBACIONES.md`](../operacion/BANDEJAS_Y_APROBACIONES.md) §5, «Importar leads y Venta manual»).
+la conversación y la deja en el Historial del responsable. Un asesor no la guarda: queda en Aprobaciones y se ejecuta al
+aprobarla ([`BANDEJAS_Y_APROBACIONES.md`](../operacion/BANDEJAS_Y_APROBACIONES.md) §5, «Importar leads y Venta manual»).
 Límites: 500 filas y 5 MB por archivo (`MANUAL_SALE_BULK_MAX_ROWS`/`MANUAL_SALE_BULK_MAX_FILE_SIZE_BYTES` en
 `manualSaleBulkTypes.ts`); reintentar subiendo el mismo archivo no duplica nada (la RPC es idempotente por
-`identity_key`).
+`identity_key`). Cada tanda guardada sale a Meta en **una sola llamada** (§4ter), y la pantalla da un solo aviso al final.
 
-**A propósito, el lote NO llama `metaCapiClient.sendEvent()` por fila** (serían cientos de llamadas
-desde el navegador): la RPC deja `meta_capi_sale_status` en `NULL` igual que siempre, y
-`meta-capi-sweeper` (cron cada 15 min, ver más abajo) las recoge solas en el siguiente barrido. La
-venta única guardada directo (por un administrador) sigue enviando el evento al instante desde el navegador, con el
-`conversationId` que devuelve el servidor; la que un asesor pide y un administrador aprueba después la recoge el barrido.
-| `meta-capi-sweeper` (cron, §8) | Edge Function, cada 15 min | ✅ En producción — es la red de seguridad para lo que los dos caminos de clic no alcanzan a cubrir (etiquetas puestas por el bot, n8n, un agente, o la sincronización nocturna) |
-| n8n (workflows Citas/Reuniones) | Ver §5 | ⏸️ Código listo, nodo de envío **desactivado a propósito** |
+**Limitación de la venta manual:** el formulario no pide correo (solo cédula y celular), así que `user_data` llega sin
+`em`, con `ph`/`fn` hasheados. El evento se omite solo si faltan *todos* los datos de identificación. En Events Manager
+se distingue por `custom_data.sale_origin` (dónde se cerró) y el canal de la fila.
+
+## 4ter. La venta sale del servidor (2026-12-24)
+
+**Por qué.** Hasta el 2026-12-24 el evento de venta lo mandaba la pantalla, y solo cuando la persona registraba la
+venta ella misma. Se quedaban fuera:
+
+- la venta que un asesor pide y un administrador **aprueba** (se aprueba en otra pantalla, que no mandaba nada);
+- la **venta manual por Excel**;
+- la venta directa si la pestaña se cerraba antes de que terminara la llamada.
+
+Además, el navegador tomaba la fecha de la fila de la conversación, que en ese instante todavía tenía la fecha de la
+venta **anterior** (esa columna la escribe después el webhook de Chatwoot), así que el `event_id` y la hora del evento
+podían salir con otro día. Todo eso dependía de que el barrido estuviera encendido, y viene apagado.
+
+**Cómo es ahora.** `lead-workflow-api` llama a `sendSaleEvents` (`_shared/meta-capi-sale.ts`) justo después de que la
+venta queda guardada, en sus cuatro caminos:
+
+| Camino | Qué manda |
+|---|---|
+| «Venta exitosa» directa (`register_sale`) | El monto y la fecha que escribió la persona |
+| «Venta exitosa» aprobada (`decide_approval` de un `register_sale`) | El monto y la fecha que pidió el asesor |
+| «Registrar venta manual» y su carga masiva, directas (`manual_sale`) | Cada fila guardada, con su monto, fecha, lugar del cierre, nombre y celular |
+| Venta manual aprobada (`decide_approval` de un `manual_sale`) | Lo mismo, al aprobar |
+
+Reglas:
+
+- **Nunca deshace ni bloquea la venta.** Si Meta falla, queda en `cw.meta_capi_events` (`status='error'`) y en la fila
+  (`meta_capi_sale_status='error_meta'`, `meta_capi_attempts + 1`). Lo reintenta el barrido **solo si el negocio tiene
+  `sweeper_enabled`**.
+- **No sale nada** en prueba gratuita, sin automatización permitida, con Meta CAPI apagado, sin conjunto de datos o sin
+  token. Son las mismas reglas que la cita y el bot.
+- **Sin duplicados.** Meta no deduplica los eventos de mensajería, así que la deduplicación es nuestra: el `event_id` es
+  el mismo de siempre (`sale_<conversación>_<día>`, `buildEventId`), y uno que ya salió con éxito (`status='success'`,
+  `test_mode=false`) no se vuelve a mandar. Por eso aprobar dos veces o subir el mismo Excel otra vez no duplica.
+  Además, la fila queda marcada `meta_capi_sale_status='sent'`, que el barrido respeta.
+- **Un lote es una llamada.** Las ventas se agrupan por conjunto de datos y salen en tandas de hasta 500
+  (`META_EVENTS_PER_REQUEST`; Meta acepta 1.000).
+  - Si Meta **rechaza la llamada** (un evento inválido tumba el lote entero), nada entró, así que se reintenta evento
+    por evento para que uno malo no se lleve a los demás.
+  - Si Meta **contesta 200** aunque cuente menos eventos, no se reenvía nada: no se sabe cuáles entraron y reenviar
+    duplicaría. Queda un `console.error`.
+- **Evento demasiado viejo** (subcódigo `2804003`, más de 7 días): queda `skipped_too_old` y no gasta un intento.
+- **Una sola inserción** del registro por llamada, y las marcas de la fila de 5 en 5.
+- **Las ventas manuales tienen fila.** `cw.save_manual_sale_v2` escribe en `cw.conversations_current_v2` una fila con
+  id negativo determinista, así que también se marcan. No tienen clic de anuncio, porque ese se busca solo con
+  id > 0.
+- **El constructor es el mismo** que el del barrido y la pantalla (`buildCapiPayload`), con `origin_system: crm_saas`.
+  El único que habla con Meta sigue siendo `meta-capi-transport.ts`.
+
+**Qué ve la persona.** La respuesta trae `metaSale`, un resumen sin datos del cliente
+(`sent | already_sent | skipped | failed | inactive`, con los conteos y el motivo). `src/domain/lead/metaSaleNotice.ts`
+lo convierte en el aviso y `src/shared/meta/announceMetaSale.ts` lo muestra:
+
+- **Sin aviso:** negocio sin Meta CAPI (`inactive`), o la venta ya estaba en Meta (`already_sent`).
+- **Salió:** «Venta enviada a Meta.» o «N ventas enviadas a Meta.».
+- **Falló:** «La venta se guardó, pero no llegó a Meta. Motivo: …».
+- **Omitida:** por ejemplo, sin datos de match o demasiado vieja.
+
+Lo muestran Conversaciones y Seguimiento (en sus hooks de acciones), la venta manual, la carga masiva (un aviso con las
+tandas juntas, `mergeMetaSaleOutcomes`) y Aprobaciones al aprobar.
+
+**Lo que no cambió:**
+
+- `chatwoot-proxy` `register_sale` (una etiqueta `venta_exitosa` puesta por el proxy) no manda el evento al instante:
+  en ese momento no hay monto ni fecha, y ninguna pantalla lo usa hoy (la etiqueta es intocable en `labelPolicy`). La
+  recoge el barrido si está encendido.
+- La cita marcada a mano sigue saliendo desde la pantalla (`meta-capi` `send_event`).
+- El bot sigue por `meta-capi-bot`.
+
+**En pruebas** el evento sale como real, salvo que se cargue `META_TEST_EVENT_CODE` en las funciones de pruebas (§1 bis).
+Entonces `test_mode=true` en el registro, y ese envío no cuenta como «ya enviado» para la deduplicación de producción.
+
+Guarda: `tests/features/metaCapiSaleServer.test.mjs` (dentro de `metaSuite`). Comprueba:
+
+- que los cuatro caminos llaman a `reportSalesToMeta`;
+- que ninguna pantalla manda `eventKind: 'sale'`;
+- que un lote es una llamada;
+- que no sale nada en prueba gratuita ni con CAPI apagado;
+- que no se manda dos veces;
+- el reintento uno por uno;
+- que con 200 no reenvía;
+- que nunca lanza;
+- los textos del aviso.
 
 ## 5. Contrato con n8n
 
@@ -266,7 +348,7 @@ Dónde buscar la prueba en Meta: el escenario principal sale con `action_source:
 | Ayuda de permisos | `src/components/meta/MetaPermissionsInfo.tsx` |
 | Hooks compartidos | `src/hooks/useMetaAdsCampaignConfig.ts`, `src/hooks/useMetaCapiConfig.ts` |
 | Clientes | `src/infrastructure/supabase/MetaAdsInsightsClient.ts`, `MetaCapiClient.ts` |
-| Otro disparador (venta manual) | `src/features/manual-sale/components/ManualSaleDialog.tsx` — ver §4bis |
+| La venta, desde el servidor | `supabase/functions/_shared/meta-capi-sale.ts` (lo llama `lead-workflow-api`), `src/domain/lead/metaSaleNotice.ts`, `src/shared/meta/announceMetaSale.ts` — ver §4ter |
 | Informe (solo lectura) | `src/features/meta-ads/components/MetaCampaignInsightsTable.tsx` |
 | Ayuda del campo de WhatsApp | `src/components/meta/MetaWhatsAppAttributionInfo.tsx` (idéntico en los 4 repos del CRM) |
 | Selector de clics | `src/features/integrations/ui/meta/AdClickPickerDialog.tsx`, `src/domain/meta/adClickPicker.ts`, `_shared/meta-ad-click-list.ts` |

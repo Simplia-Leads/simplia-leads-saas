@@ -1,4 +1,5 @@
 import type { BulkRowOutcome, BulkSummary, ImportLeadRowInput, ManualSaleRowInput } from "@/domain/lead/leadBulkRules";
+import type { MetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
 import type {
     ApprovalCategory,
     ApprovalStatus,
@@ -64,6 +65,8 @@ export type LeadActionResult =
         conversationReopened: boolean;
         /** Solo si se pidió inscribirlo al resolver: qué pasó con la inscripción. */
         followup: (FollowupEligibilityView & { enrolled: boolean }) | null;
+        /** Solo en una venta: qué pasó con el evento de Meta, que manda el servidor. */
+        metaSale: MetaSaleOutcome | null;
     }
     | {
         mode: "approval";
@@ -147,7 +150,7 @@ export interface ApprovalCounts {
 export type ApprovalDecision = "approve" | "reject";
 
 export type ApprovalDecisionResult =
-    | { status: "approved"; labels: string[]; assignedUserId: string | null; summary?: BulkSummary }
+    | { status: "approved"; labels: string[]; assignedUserId: string | null; summary?: BulkSummary; metaSale: MetaSaleOutcome | null }
     | { status: "rejected" }
     /** La solicitud ya no aplica (el lead cambió): queda cerrada y se dice por qué. */
     | { status: "obsolete"; reason: string };
@@ -161,6 +164,8 @@ export type BulkSubmitResult =
         mode: "direct";
         outcomes: BulkRowOutcome[];
         summary: BulkSummary;
+        /** Solo en ventas manuales: qué pasó con el evento de Meta de las ventas guardadas. */
+        metaSale: MetaSaleOutcome | null;
     }
     | {
         mode: "approval";
