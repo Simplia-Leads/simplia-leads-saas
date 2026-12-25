@@ -71,7 +71,42 @@ test("un recordatorio nunca rompe el lote: cada grupo y cada registro tienen su 
     assert.match(loop.slice(0, 200), /try \{/);
     assert.match(sweep, /catch \(groupError\)/);
     assert.match(sweep, /catch \(evaluationError\)/);
-    assert.match(sweep, /insertError\.code === "23505"/);
+    assert.match(sweep, /insertError\?\.code === "23505"/);
+});
+
+test("reclama antes de enviar: el correo solo lleva lo que este barrido reclamó, y dos barridos no mandan dos veces", () => {
+    // Revisión de Codex en el PR #146: antes se enviaba y después se registraba, así que dos barridos a la vez
+    // mandaban el mismo correo antes de que el índice único rechazara el segundo registro.
+    const loop = code(sweep.slice(sweep.indexOf("for (const leads of groups.values())")));
+    const claimAt = loop.indexOf('insertReminders(db, real, "sending", null)');
+    const sendAt = loop.indexOf("sendSimpliaEmail(");
+    assert.ok(claimAt > 0 && sendAt > claimAt, "el reclamo va antes del envío");
+    assert.match(loop, /if \(!claim\.inserted\.length\) continue;/);
+    assert.match(loop, /leads: claimed\.map\(/);
+    assert.doesNotMatch(loop, /leads: real\.map\(/);
+    assert.match(loop, /settleReminders\(db, claimIds, "failed", sendError\)/);
+    assert.match(loop, /settleReminders\(db, claimIds, "sent", null\)/);
+    // Cerrar un reclamo solo toca filas que siguen en `sending`.
+    assert.match(sweep, /\.in\("id", ids\)\s*\.eq\("status", "sending"\)/);
+    // El índice único cubre el reclamo, y el candidato no vuelve a ofrecer una asignación reclamada.
+    assert.match(migration, /on public\.lead_attend_reminders \(assignment_id, assigned_at\)\s+where status in \('sending', 'sent', 'skipped'\);/);
+    assert.match(migration, /check \(status in \('sending', 'sent', 'failed', 'skipped'\)\)/);
+});
+
+test("lo que aún no vence se aparta hasta su próxima revisión y no tapa a los que sí vencieron", () => {
+    // Revisión de Codex en el PR #146: los 300 más viejos sin vencer por turno se leían en cada barrido y nunca
+    // dejaban lugar a los más nuevos que sí vencieron, también de otros negocios.
+    assert.match(sweep, /check_after: nextAttendReminderCheckAt\(evaluation, now\)\.toISOString\(\)/);
+    assert.match(sweep, /upsert\(chunk, \{ onConflict: "assignment_id" \}\)/);
+    const afterDryRun = sweep.slice(sweep.indexOf("if (dryRun) return result;"));
+    assert.match(afterDryRun.slice(0, 120), /result\.failed \+= await saveChecks\(db, checks\);/, "la sonda no escribe");
+    const body = migration.slice(migration.indexOf("create or replace function public.attend_reminder_candidates"));
+    assert.ok(body.includes("c.assignment_id = o.a_id and c.assigned_at = o.a_at"));
+    assert.ok(body.includes("c.threshold_hours = o.a_hours and c.check_after > now()"));
+    assert.match(migration, /assignment_id uuid primary key references public\.lead_assignments\(id\) on delete cascade/);
+    assert.match(migration, /alter table public\.lead_attend_reminder_checks enable row level security;/);
+    assert.match(migration, /revoke all on public\.lead_attend_reminder_checks from anon, authenticated;/);
+    assert.match(migration, /grant select, insert, update on public\.lead_attend_reminder_checks to service_role;/);
 });
 
 test("respeta la prueba silenciosa y al asesor sin correo", () => {
@@ -143,11 +178,11 @@ test("varios leads del mismo asesor van en un correo, con un enlace por lead", (
 
 // ── La migración ──────────────────────────────────────────────────────────────────────────────────────────
 
-test("la tabla de recordatorios queda cerrada al navegador y solo de inserción", () => {
+test("la tabla de recordatorios queda cerrada al navegador; el servicio inserta y solo cierra sus reclamos", () => {
     assert.match(migration, /alter table public\.lead_attend_reminders enable row level security;/);
     assert.match(migration, /revoke all on public\.lead_attend_reminders from anon, authenticated;/);
-    assert.match(migration, /grant select, insert on public\.lead_attend_reminders to service_role;/);
-    assert.doesNotMatch(migration, /grant[^;]*(update|delete|truncate|all)[^;]*lead_attend_reminders/i);
+    assert.match(migration, /grant select, insert, update on public\.lead_attend_reminders to service_role;/);
+    assert.doesNotMatch(migration, /grant[^;]*(delete|truncate|all)[^;]*lead_attend_reminders/i);
     assert.match(migration, /organization_id uuid not null references public\.organizations\(id\) on delete cascade/);
     assert.match(migration, /assignment_id uuid not null references public\.lead_assignments\(id\) on delete cascade/);
 });
@@ -179,7 +214,7 @@ test("el candidato repite las condiciones de «Leads por atender» y la respuest
         "h.replied_at >= o.a_at",
         "coalesce(ms.available, true)",
         "m.status = 'active'",
-        "r.status in ('sent', 'skipped')",
+        "r.status in ('sending', 'sent', 'skipped')",
         "failed.attempts < 3",
     ]) {
         assert.ok(body.includes(piece), piece);

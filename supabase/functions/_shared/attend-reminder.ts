@@ -302,31 +302,19 @@ export const isInReminderShift = (schedule: ReminderSchedule | null, timezone: s
     return windowCovers(schedule[day], minutesOfDay);
 };
 
-/** Nothing older than this is counted: a lead forgotten for months does not need the exact figure to be overdue. */
-export const REMINDER_MAX_SCAN_DAYS = 60;
-
 const MINUTE_MS = 60_000;
 const MAX_STEP_MS = 60 * MINUTE_MS;
+const WEEK_MS = 7 * 24 * 60 * MINUTE_MS;
 
 /**
- * Shift minutes between `from` and `to`. Without a schedule every minute counts (wall-clock hours).
- *
- * Advances boundary by boundary (start, end or local midnight), at most one hour per step: between two boundaries
- * the «on shift?» answer does not change, and the one-hour step absorbs a daylight-saving change.
+ * Exact shift minutes between two instants, boundary by boundary (start, end or local midnight), at most one hour per
+ * step: between two boundaries the «on shift?» answer does not change, and the one-hour step absorbs a
+ * daylight-saving change.
  */
-export const inShiftMinutesBetween = (
-    schedule: ReminderSchedule | null,
-    timezone: string,
-    from: Date,
-    to: Date,
-): number => {
-    const end = to.getTime();
-    let cursor = Math.max(from.getTime(), end - REMINDER_MAX_SCAN_DAYS * 24 * 60 * MINUTE_MS);
-    if (!Number.isFinite(cursor) || !Number.isFinite(end) || end <= cursor) return 0;
-    if (!schedule) return (end - cursor) / MINUTE_MS;
-
+const scanInShiftMinutes = (schedule: ReminderSchedule, timezone: string, from: number, to: number): number => {
+    let cursor = from;
     let insideMs = 0;
-    while (cursor < end) {
+    while (cursor < to) {
         const at = new Date(cursor);
         const { day, minutesOfDay } = localDayMinute(timezone, at);
         const window = schedule[day];
@@ -339,11 +327,36 @@ export const inShiftMinutesBetween = (
         // Today's time zones are offset by whole minutes: local seconds equal UTC seconds.
         const intoMinuteMs = at.getUTCSeconds() * 1000 + at.getUTCMilliseconds();
         const stepMs = Math.min((nextBoundary - minutesOfDay) * MINUTE_MS - intoMinuteMs, MAX_STEP_MS);
-        const stepEnd = Math.min(cursor + Math.max(stepMs, 1), end);
+        const stepEnd = Math.min(cursor + Math.max(stepMs, 1), to);
         if (windowCovers(window, minutesOfDay)) insideMs += stepEnd - cursor;
         cursor = stepEnd;
     }
     return insideMs / MINUTE_MS;
+};
+
+/**
+ * Shift minutes between `from` and `to`. Without a schedule every minute counts (wall-clock hours).
+ *
+ * Up to two weeks are scanned exactly. A longer span is never truncated: the schedule repeats every week, so all
+ * whole weeks but the last count as one scanned week times their number, and the last one to two weeks are scanned
+ * exactly. That keeps the cost bounded and lets a sparse shift (one hour a week) still reach a 72-hour deadline
+ * (Codex review on PR #146). A daylight-saving change inside the multiplied weeks can move the count by at most an
+ * hour per change; Ecuador has none.
+ */
+export const inShiftMinutesBetween = (
+    schedule: ReminderSchedule | null,
+    timezone: string,
+    from: Date,
+    to: Date,
+): number => {
+    const start = from.getTime();
+    const end = to.getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
+    if (!schedule) return (end - start) / MINUTE_MS;
+    const wholeWeeks = Math.floor((end - start) / WEEK_MS) - 1;
+    if (wholeWeeks < 1) return scanInShiftMinutes(schedule, timezone, start, end);
+    const oneWeek = scanInShiftMinutes(schedule, timezone, start, start + WEEK_MS);
+    return oneWeek * wholeWeeks + scanInShiftMinutes(schedule, timezone, start + wholeWeeks * WEEK_MS, end);
 };
 
 const toDate = (value: unknown): Date | null => {
@@ -381,6 +394,21 @@ export const evaluateAttendReminder = (input: AttendReminderClockInput): AttendR
     const clockStartedAt = enabledAt && enabledAt.getTime() > assignedAt.getTime() ? enabledAt : assignedAt;
     const inShiftMinutes = inShiftMinutesBetween(input.schedule, input.timezone, clockStartedAt, input.now);
     return { due: inShiftMinutes >= thresholdHours * 60, clockStartedAt, inShiftMinutes, thresholdHours };
+};
+
+/** The cron runs every 15 minutes: re-checking sooner would never change anything. */
+export const MIN_RECHECK_MINUTES = 15;
+
+/**
+ * When a not-yet-due assignment is worth evaluating again. Shift time never runs faster than the clock, so the shift
+ * minutes still missing, counted as wall-clock minutes from now, are the earliest moment it could become due: never
+ * later than the real due time, whatever the schedule does in between (a changed shift included). Until then the
+ * sweep leaves it out, so not-yet-due assignments cannot fill every batch and hide the due ones (Codex review on
+ * PR #146).
+ */
+export const nextAttendReminderCheckAt = (evaluation: AttendReminderEvaluation, now: Date): Date => {
+    const missing = Math.max(evaluation.thresholdHours * 60 - evaluation.inShiftMinutes, 0);
+    return new Date(now.getTime() + Math.max(missing, MIN_RECHECK_MINUTES) * MINUTE_MS);
 };
 
 /** «45 min», «2 h», «3 h 10 min». */

@@ -239,6 +239,64 @@ test("sumar de límite en límite da lo mismo que mirar minuto a minuto", () => 
     }
 });
 
+test("más de dos semanas: las semanas completas se multiplican y da lo mismo que mirar minuto a minuto", () => {
+    // Sin horario de verano el resultado es exacto: cada semana repite el mismo horario.
+    const sparse = { ...weekdays("09:00", "18:00"), tuesday: window(false), wednesday: window(true, "22:00", "02:00") };
+    for (const schedule of [sparse, ...SCHEDULES]) {
+        const start = at("2026-11-03T14:23:41Z");
+        const end = new Date(start.getTime() + 23 * 24 * 3_600_000 + 7 * 60_000);
+        let brute = 0;
+        const firstMinute = Math.ceil(start.getTime() / 60_000) * 60_000;
+        if (rule.isInReminderShift(schedule, TZ, start)) brute += (firstMinute - start.getTime()) / 60_000;
+        let t = firstMinute;
+        for (; t + 60_000 <= end.getTime(); t += 60_000) {
+            if (rule.isInReminderShift(schedule, TZ, new Date(t))) brute += 1;
+        }
+        if (t < end.getTime() && rule.isInReminderShift(schedule, TZ, new Date(t))) brute += (end.getTime() - t) / 60_000;
+        const computed = rule.inShiftMinutesBetween(schedule, TZ, start, end);
+        assert.ok(Math.abs(computed - brute) < 0.001, `calculado ${computed}, minuto a minuto ${brute}`);
+    }
+});
+
+test("un turno de una hora a la semana igual llega a un plazo de 24 horas: nada se descarta por antiguo", () => {
+    // Revisión de Codex en el PR #146: con la ventana de 60 días este caso nunca vencía (como mucho 9 horas).
+    const oneHourMondays = {
+        monday: window(true, "09:00", "10:00"),
+        tuesday: window(false), wednesday: window(false), thursday: window(false),
+        friday: window(false), saturday: window(false), sunday: window(false),
+    };
+    const assignedAt = at("2026-01-05T12:00:00Z"); // lunes 07:00 en Guayaquil
+    const now = new Date(assignedAt.getTime() + 30 * 7 * 24 * 3_600_000 + 6 * 3_600_000); // 30 semanas después, lunes 13:00
+    // 31 lunes con su hora de turno: el de la asignación, los 29 de en medio y el de hoy.
+    const minutes = rule.inShiftMinutesBetween(oneHourMondays, TZ, assignedAt, now);
+    assert.equal(minutes, 31 * 60);
+    const evaluation = rule.evaluateAttendReminder({ assignedAt, now, thresholdHours: 24, schedule: oneHourMondays, timezone: TZ });
+    assert.equal(evaluation.due, true);
+});
+
+test("lo que aún no vence se vuelve a mirar en el momento más temprano en que podría vencer, nunca después", () => {
+    const now = at("2026-12-21T15:00:00Z");
+    const notYet = { due: false, clockStartedAt: now, inShiftMinutes: 50, thresholdHours: 2 };
+    assert.equal(rule.nextAttendReminderCheckAt(notYet, now).toISOString(), "2026-12-21T16:10:00.000Z");
+    // Le faltan 5 minutos de turno: el cron corre cada 15, así que antes no vale la pena mirar.
+    assert.equal(rule.nextAttendReminderCheckAt({ ...notYet, inShiftMinutes: 115 }, now).toISOString(), "2026-12-21T15:15:00.000Z");
+    // Con cualquier horario, el turno no corre más rápido que el reloj: la hora calculada nunca pasa la real.
+    // Viernes 16:30 con turno de 9 a 18 y plazo de 4 horas: 1 h 30 el viernes y 2 h 30 el lunes, vence el lunes 11:30.
+    const schedule = weekdays("09:00", "18:00");
+    const assignedAt = at("2026-12-18T21:30:00Z");
+    const dueAt = at("2026-12-21T16:30:00Z").getTime();
+    let cursor = new Date(assignedAt.getTime() + 60_000);
+    for (let i = 0; i < 200; i += 1) {
+        const evaluation = rule.evaluateAttendReminder({ assignedAt, now: cursor, thresholdHours: 4, schedule, timezone: TZ });
+        if (evaluation.due) break;
+        const next = rule.nextAttendReminderCheckAt(evaluation, cursor);
+        assert.ok(next.getTime() <= dueAt, `${next.toISOString()} pasa el vencimiento`);
+        cursor = next;
+    }
+    assert.equal(cursor.getTime(), dueAt);
+    assert.equal(rule.evaluateAttendReminder({ assignedAt, now: cursor, thresholdHours: 4, schedule, timezone: TZ }).due, true);
+});
+
 test("un huso inválido no rompe el lote: cae en el de Ecuador", () => {
     const schedule = weekdays("09:00", "18:00");
     const valid = rule.inShiftMinutesBetween(schedule, TZ, at("2026-12-21T14:00:00Z"), at("2026-12-21T16:00:00Z"));

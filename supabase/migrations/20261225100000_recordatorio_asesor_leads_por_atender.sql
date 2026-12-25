@@ -12,7 +12,9 @@
 --      Deno callers set `assistant_handoff` and `followup_queue`, which `assigned_by` cannot tell apart. No SQL
 --      function signature changes. Old rows keep a null `origin`: `lead_assignment_effective_origin` reads them
 --      through `assigned_by`, and `auto` (handoff routing) counts as «Derivado por el asistente».
---   3. `lead_attend_reminders`: one row per reminder (sent, failed or skipped), insert-only.
+--   3. `lead_attend_reminders`: one row per attempt. It is born `sending` (the claim taken before the email goes
+--      out) and is closed as `sent` or `failed`; `skipped` is inserted directly. Plus
+--      `lead_attend_reminder_checks`: when to look again at an assignment that is not due yet.
 --   4. `attend_reminder_candidates`: the leads that could be due. The SHIFT hours are computed by the
 --      `lead-attend-reminder-sweep` function with `_shared/attend-reminder.ts` (mirror of `weeklyShift.ts`).
 --   5. Changing the reminder is logged in Actividad (`organization_action_log`, action `set_attend_reminder`).
@@ -136,8 +138,13 @@ revoke all on function public.lead_assignment_effective_origin(text, text) from 
 grant execute on function public.lead_assignment_effective_origin(text, text) to service_role;
 
 -- 3. The reminders -------------------------------------------------------------------------------------------
--- Insert-only. It is what prevents a second reminder for the same assignment: never purged by age
--- (docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md). Deleting the contact cascades it with its assignment.
+-- One row per attempt. The sweep claims each reminder BEFORE sending it, by inserting it as `sending`: the partial
+-- unique index lets only one sweep hold that claim, so two overlapping sweeps never send the same reminder twice
+-- (Codex review on PR #146). After the email the row becomes `sent`, or `failed` so the next sweep retries it (up to
+-- 3). A row left in `sending` (the sweep died between the claim and closing it) may or may not have been sent and is
+-- never retried automatically: at most once, like a campaign claim. It is what prevents a second reminder for the
+-- same assignment: never purged by age (docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md). Deleting the contact
+-- cascades it with its assignment.
 create table if not exists public.lead_attend_reminders (
     id uuid primary key default gen_random_uuid(),
     organization_id uuid not null references public.organizations(id) on delete cascade,
@@ -150,19 +157,19 @@ create table if not exists public.lead_attend_reminders (
     in_shift_hours numeric(8, 2) not null default 0,
     threshold_hours integer not null check (threshold_hours between 1 and 72),
     schedule_source text check (schedule_source in ('advisor', 'agenda', 'none')),
-    status text not null check (status in ('sent', 'failed', 'skipped')),
+    status text not null check (status in ('sending', 'sent', 'failed', 'skipped')),
     error text,
     sent_at timestamptz,
     created_at timestamptz not null default now()
 );
 
 comment on table public.lead_attend_reminders is
-    'Recordatorios al asesor por leads sin respuesta en «Leads por atender» (lead-attend-reminder-sweep). Solo inserción; uno enviado u omitido por asignación, y hasta 3 intentos fallidos.';
+    'Recordatorios al asesor por leads sin respuesta en «Leads por atender» (lead-attend-reminder-sweep). Una fila por intento: nace sending (el reclamo) y queda sent o failed; skipped se inserta directo. Uno reclamado, enviado u omitido por asignación, y hasta 3 intentos fallidos.';
 
--- One sent (or deliberately skipped) per assignment. A failed attempt does not block the next sweep.
+-- One claimed, sent or deliberately skipped per assignment. A failed attempt does not block the next sweep.
 create unique index if not exists lead_attend_reminders_one_per_assignment
     on public.lead_attend_reminders (assignment_id, assigned_at)
-    where status in ('sent', 'skipped');
+    where status in ('sending', 'sent', 'skipped');
 create index if not exists lead_attend_reminders_assignment_idx
     on public.lead_attend_reminders (assignment_id, assigned_at);
 create index if not exists lead_attend_reminders_org_created_idx
@@ -170,13 +177,40 @@ create index if not exists lead_attend_reminders_org_created_idx
 
 alter table public.lead_attend_reminders enable row level security;
 revoke all on public.lead_attend_reminders from anon, authenticated;
-grant select, insert on public.lead_attend_reminders to service_role;
+-- `update` only closes a claim (`sending` → `sent` or `failed`).
+grant select, insert, update on public.lead_attend_reminders to service_role;
+
+-- When to look again at an assignment that is not due yet. Without it, the oldest not-yet-due assignments (a weekend
+-- backlog for weekday advisors, for example) would fill every batch and hide newer ones that are already due, in any
+-- business (Codex review on PR #146). `check_after` is the earliest moment it could become due
+-- (`nextAttendReminderCheckAt`: shift time never runs faster than the clock), so it is never late. It only applies to
+-- the same assignment (`assigned_at`) and the same deadline (`threshold_hours`): changing either re-evaluates it on
+-- the next sweep. Live state, not a log: one row per assignment, it cascades with the assignment and the business.
+create table if not exists public.lead_attend_reminder_checks (
+    assignment_id uuid primary key references public.lead_assignments(id) on delete cascade,
+    organization_id uuid not null references public.organizations(id) on delete cascade,
+    assigned_at timestamptz not null,
+    threshold_hours integer not null check (threshold_hours between 1 and 72),
+    check_after timestamptz not null,
+    updated_at timestamptz not null default now()
+);
+
+comment on table public.lead_attend_reminder_checks is
+    'Recordatorio al asesor: cuándo volver a mirar una asignación que todavía no vence (lead-attend-reminder-sweep). Estado vivo, una fila por asignación.';
+
+create index if not exists lead_attend_reminder_checks_org_idx
+    on public.lead_attend_reminder_checks (organization_id);
+
+alter table public.lead_attend_reminder_checks enable row level security;
+revoke all on public.lead_attend_reminder_checks from anon, authenticated;
+grant select, insert, update on public.lead_attend_reminder_checks to service_role;
 
 -- 4. The candidates ------------------------------------------------------------------------------------------
 -- The same as `leads_to_attend` lists (live tiene_dudas/gestion_humana label, outside the History, no outcome since
 -- this assignment) with an active, non-Absent advisor, no human reply since the assignment, from an origin the
 -- business checked and no reminder for this assignment. The function counts the SHIFT hours: here we only discard
 -- what has not reached the deadline even in wall-clock hours (the shift never adds up to more than the clock).
+-- An assignment the sweep already found not yet due stays out until its `check_after`.
 -- Imported leads without a conversation (negative id) are excluded: nobody can reply to them from the app.
 create or replace function public.attend_reminder_candidates(p_limit integer default 200)
 returns table (
@@ -266,7 +300,12 @@ begin
           )
           and not exists (
             select 1 from public.lead_attend_reminders r
-            where r.assignment_id = o.a_id and r.assigned_at = o.a_at and r.status in ('sent', 'skipped')
+            where r.assignment_id = o.a_id and r.assigned_at = o.a_at and r.status in ('sending', 'sent', 'skipped')
+          )
+          and not exists (
+            select 1 from public.lead_attend_reminder_checks c
+            where c.assignment_id = o.a_id and c.assigned_at = o.a_at
+              and c.threshold_hours = o.a_hours and c.check_after > now()
           )
     )
     select w.a_org,

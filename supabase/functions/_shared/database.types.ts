@@ -7079,6 +7079,48 @@ export type Database = {
           },
         ]
       }
+      lead_attend_reminder_checks: {
+        Row: {
+          assigned_at: string
+          assignment_id: string
+          check_after: string
+          organization_id: string
+          threshold_hours: number
+          updated_at: string
+        }
+        Insert: {
+          assigned_at: string
+          assignment_id: string
+          check_after: string
+          organization_id: string
+          threshold_hours: number
+          updated_at?: string
+        }
+        Update: {
+          assigned_at?: string
+          assignment_id?: string
+          check_after?: string
+          organization_id?: string
+          threshold_hours?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_attend_reminder_checks_assignment_id_fkey"
+            columns: ["assignment_id"]
+            isOneToOne: true
+            referencedRelation: "lead_assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_attend_reminder_checks_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_attend_reminders: {
         Row: {
           advisor_user_id: string | null

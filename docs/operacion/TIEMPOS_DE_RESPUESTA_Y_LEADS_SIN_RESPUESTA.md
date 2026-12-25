@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Cómo mide Operación al asistente y a cada persona del equipo |
-| Versión | 2.1 |
-| Fecha | 2026-12-24 |
+| Versión | 2.2 |
+| Fecha | 2026-12-25 |
 | Estado | 🟢 Vigente. Las respuestas de personas se registran desde el 2026-11-26 (`lead_human_replies`); las acciones con nombre, desde el 2026-12-01. El recordatorio al asesor (§8) está **en pruebas, pendiente de «a producción»** |
 | Decisión del dueño | 2026-12-01 (texto y audio tras la reunión con Metrovalores): el tiempo de respuesta sale de Seguimiento y va a **Operación**, después de las 3 tarjetas de arriba y antes de «Desempeño por responsable». Vista **General** (promedio de todos) y **Por asesor**: respondidos, sin responder (incluye lo que solo respondió el asistente) y tiempo promedio desde que se le asigna o se le envía el aviso por correo. Una lista desplegable con los casos que llegan a un asesor **en ese negocio**, armada sola. **Nunca mencionar Chatwoot** en esa tarjeta. «Desempeño por responsable»: primero el asistente, con el nombre del negocio, y después cada miembro invitado |
 
@@ -16,6 +16,7 @@
 | 1.1 | 2026-12-01 | Las tarjetas salen de Seguimiento |
 | 2.0 | 2026-12-01 | Rehecho en Operación: un reloj desde la asignación, respondidos / sin responder, casos del negocio y desempeño por persona desde la base |
 | 2.1 | 2026-12-24 | §8 «Recordatorio al asesor»: correo al asesor asignado por un lead sin respuesta tras N horas de su turno, por origen. **En pruebas, pendiente de «a producción»** |
+| 2.2 | 2026-12-25 | §8, tres arreglos de la revisión de Codex (PR #146): el recordatorio se reclama antes de enviar (`sending`), lo que aún no vence se aparta hasta su próxima revisión (`lead_attend_reminder_checks`) y las horas de turno ya no se cortan a 60 días |
 
 ## 1. Qué muestra Operación
 
@@ -204,7 +205,9 @@ asignación si cumple todo esto:
   en el Historial y sin salida (`lead_attend_outcomes`) desde esta asignación;
 - **nadie le respondió desde la app desde que se asignó** (`lead_human_replies.replied_at >= assigned_at`, el mismo
   predicado de `leads_to_attend`). Lo que respondió solo el asistente no cuenta como respuesta, igual que en §3;
-- todavía no tiene un recordatorio enviado u omitido de esta asignación, y lleva menos de 3 intentos fallidos;
+- todavía no tiene un recordatorio reclamado, enviado u omitido de esta asignación, y lleva menos de 3 intentos
+  fallidos;
+- no está apartada: si un barrido anterior la encontró sin vencer, no vuelve hasta su `check_after` (abajo);
 - ya pasaron N horas **corridas** desde que empezó el reloj. Es un filtro barato: las horas de turno nunca suman
   más que las corridas.
 
@@ -217,6 +220,11 @@ Las **horas de turno** las cuenta la función con `src/domain/assignment/attendR
 - **Si no tiene turno**, o lo tiene cargado sin ningún día usable: el horario de la **agenda del negocio**
   (`weekly_hours`).
 - **Si tampoco hay agenda:** horas corridas.
+- **Nada se descarta por antiguo.** Hasta dos semanas se cuentan exactas, de límite en límite. Más que eso: el
+  horario se repite cada semana, así que las semanas completas cuentan como una semana contada por su número, y la
+  última o las dos últimas se cuentan exactas. Así un turno de una hora a la semana igual llega a un plazo de 72
+  horas. Un cambio de horario de verano dentro de esas semanas mueve la cuenta como mucho una hora por cambio;
+  Ecuador no tiene.
 
 Además:
 
@@ -225,6 +233,13 @@ Además:
   retroactivo**.
 - **No entran:** los leads importados sin conversación (id negativo), porque nadie puede responderles desde la app,
   y los contactos de prueba silenciosa (`simplia_prueba = silenciosa`), que quedan `skipped`.
+- **Lo que todavía no vence se aparta.** El barrido guarda en `public.lead_attend_reminder_checks` el momento más
+  temprano en que podría vencer (`nextAttendReminderCheckAt`): las horas de turno que le faltan, contadas como horas
+  corridas desde ahora. El turno nunca corre más rápido que el reloj, así que ese momento nunca llega tarde, aunque
+  el asesor cambie de turno. Hasta entonces no ocupa lugar en el lote de 300; si no, los más viejos sin vencer (un
+  fin de semana de leads para asesores de lunes a viernes) llenaban cada lote y tapaban a los que sí vencieron, de
+  cualquier negocio. Cambiar el plazo, o reasignar el lead, lo vuelve a mirar en el siguiente barrido. Como mínimo
+  se vuelve a mirar a los 15 minutos, lo que tarda el cron.
 
 ### 8.3 El correo
 
@@ -238,14 +253,20 @@ pruebas solo a la lista blanca). Nunca menciona Chatwoot.
 - **Varios leads del mismo asesor en el mismo barrido** (un traspaso de 30 leads, por ejemplo): un solo correo con
   hasta 15 leads, cada uno con su enlace «Abrir conversación», y el botón «Abrir Leads por atender». Cada lead sigue
   recibiendo un único recordatorio; esto solo evita 30 correos seguidos.
-- Asesor sin correo: `skipped`. Fallo de envío: `failed`, que se reintenta en el siguiente barrido hasta 3 veces.
+- **Se reclama antes de enviar.** Cada recordatorio entra primero como `sending`, y el índice único parcial deja
+  hacerlo a un solo barrido. El correo lleva solo lo que ese barrido reclamó, así que dos barridos a la vez nunca
+  mandan el mismo recordatorio dos veces. Después del envío queda `sent`; si el envío falla, `failed`, que se
+  reintenta en el siguiente barrido hasta 3 veces. Si el barrido se cae entre el reclamo y el cierre, la fila queda
+  `sending`: puede o no haber salido, y no se reenvía sola (a lo sumo una vez, como el reclamo de una campaña).
+- Asesor sin correo o prueba silenciosa: `skipped`, directo, sin reclamo.
 
 ### 8.4 Dónde vive
 
 | Pieza | Qué hace |
 |---|---|
-| Migración `20261225100000_recordatorio_asesor_leads_por_atender.sql` | Ajustes, `lead_assignments.origin`, `lead_attend_reminders`, candidatos, Actividad y cron |
-| `public.lead_attend_reminders` | Un renglón por recordatorio (`sent`, `failed` o `skipped`), solo inserción, cerrada a `anon`/`authenticated`. Único parcial (`assignment_id`, `assigned_at`) para `sent`/`skipped`. **Nunca se purga por antigüedad**: es lo que impide un segundo correo. Borrar el contacto la lleva en cascada con su asignación |
+| Migración `20261225100000_recordatorio_asesor_leads_por_atender.sql` | Ajustes, `lead_assignments.origin`, `lead_attend_reminders`, `lead_attend_reminder_checks`, candidatos, Actividad y cron |
+| `public.lead_attend_reminders` | Un renglón por intento: nace `sending` (el reclamo) y queda `sent` o `failed`; `skipped` se inserta directo. Cerrada a `anon`/`authenticated`; `service_role` inserta y solo actualiza para cerrar un reclamo. Único parcial (`assignment_id`, `assigned_at`) para `sending`/`sent`/`skipped`. **Nunca se purga por antigüedad**: es lo que impide un segundo correo. Borrar el contacto la lleva en cascada con su asignación |
+| `public.lead_attend_reminder_checks` | Cuándo volver a mirar una asignación que aún no vence: una fila por asignación (`assignment_id` es la llave), con `assigned_at`, `threshold_hours` y `check_after`. Estado vivo, cerrada al navegador, cae en cascada con la asignación y el negocio |
 | `public.attend_reminder_candidates(integer)` | Los candidatos, solo `service_role` |
 | `supabase/functions/lead-attend-reminder-sweep/index.ts` | El barrido: `verifyServiceCaller`, latido (falla si falla cualquier recordatorio), `dryRun` para la sonda |
 | `src/domain/assignment/attendReminder.ts` ↔ `_shared/attend-reminder.ts` | Orígenes, ajustes, turno y «¿ya toca?». Puro |
@@ -258,9 +279,10 @@ pruebas solo a la lista blanca). Nunca menciona Chatwoot.
 `_shared` tocados: `qualification-handoff-dispatcher`, `lead-workflow-api`, `campaign-dispatch-worker` y
 `chatwoot-label-webhook` (son todas las que los importan). Después,
 `node scripts/ops/probe-service-caller-auth.mjs --solo=lead-attend-reminder-sweep`. La copia de negocios a pruebas
-(`scripts/pruebas/clone-plan.mjs`) no lista la tabla nueva: su prueba compara contra el catálogo de producción, y la
-tabla aún no existe ahí. Se decide en `TABLE_PLAN` cuando suba: **se omite**, porque es un registro de correos
-enviados, no configuración.
+(`scripts/pruebas/clone-plan.mjs`) no lista las dos tablas nuevas: su prueba compara contra el catálogo de
+producción, y aún no existen ahí. Se deciden en `TABLE_PLAN` cuando suban: **las dos se omiten**, porque una es
+un registro de correos enviados y la otra, una agenda de revisiones que el barrido rehace sola; ninguna es
+configuración.
 
 ### 8.5 Lo que se descartó
 
@@ -274,12 +296,20 @@ enviados, no configuración.
   son menos que las de turno, y la función decide con la copia pura, que las pruebas comparan contra la original.
 - **Un correo por lead siempre.** Un traspaso o una importación grande mandaría decenas de correos seguidos al
   mismo asesor; por eso, si vencen varios en el mismo barrido, van juntos (§8.3).
+- **Cortar la cuenta a los últimos 60 días** para acotar el costo. Un turno de una hora a la semana con plazo de
+  24 horas nunca vencía: como mucho sumaba 9 horas (revisión de Codex en el PR #146). Multiplicar las semanas
+  completas acota el costo igual, sin perder horas.
+- **Registrar después de enviar.** Dos barridos a la vez mandaban el mismo correo antes de que el índice único
+  rechazara el segundo registro (revisión de Codex en el PR #146). Por eso se reclama antes (§8.3).
+- **Paginar los candidatos en cada barrido**, en vez de apartar lo que aún no vence. Con un tope de páginas, los
+  primeros seguirían tapando al resto; sin tope, cada barrido releería todo. Apartar hasta `check_after` deja
+  avanzar la cola siempre (§8.2).
 
 ## 9. Pendiente
 
 - **Recordatorio al asesor (§8): QA en pruebas y «a producción».** Probar en pruebas con un asesor de la lista
   blanca: encender, derivar un lead, esperar el umbral y comprobar el renglón en `lead_attend_reminders`, el
-  correo y la entrada en Actividad. Al subir: decidir `lead_attend_reminders` en `TABLE_PLAN` (§8.4).
+  correo y la entrada en Actividad. Al subir: decidir `lead_attend_reminders` y `lead_attend_reminder_checks` en `TABLE_PLAN` (§8.4).
 - **El correo de derivación de n8n NO duplica al del despachador. No lo "arregles".** Existe un segundo emisor en
   los flujos (`have doubts?` → `link id2` → `Send a message2 Fields` → `Send a message2`), pero **no se
   dispara**: la condición compara `runtime_override === true ? 'runtime_handoff' : pipeline_stage` contra
