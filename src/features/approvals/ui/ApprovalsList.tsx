@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { describeMetaSaleOutcome } from '@/domain/lead/metaSaleNotice';
+import { showToastNotice } from '@/shared/ui/toastNotice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -65,7 +67,11 @@ export const ApprovalsList = ({ category, status }: { category: ApprovalCategory
             {
                 onSuccess: (result) => {
                     if (result.status === 'obsolete') toast.warning(`Ya no aplica: ${result.reason}`);
-                    else if (result.status === 'approved') toast.success('Solicitud aprobada.');
+                    else if (result.status === 'approved') {
+                        toast.success('Solicitud aprobada.');
+                        // The server sends an approved sale to Meta when it is approved; here we only report what happened.
+                        showToastNotice(describeMetaSaleOutcome(result.metaSale));
+                    }
                     else toast.success('Solicitud rechazada.');
                     setSelected(null);
                 },

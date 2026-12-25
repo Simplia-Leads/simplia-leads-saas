@@ -618,14 +618,8 @@ const ConversationsLayer = () => {
                     appointmentTime: input.eventTime ?? getGuayaquilTimeString(),
                 });
             }
-            if (action === 'register_sale') {
-                void sendMetaCapiWorkflowEvent({
-                    eventKind: 'sale',
-                    lead: conversation,
-                    appointmentDate: input.eventDate ?? getGuayaquilDateString(),
-                    appointmentTime: getGuayaquilTimeString(),
-                });
-            }
+            // The sale is not sent from here: `lead-workflow-api` sends it when saving (and approving) it, and the
+            // hook reports the outcome (docs/integraciones/META_ADS_Y_CAPI.md, «La venta sale del servidor»).
             setViewingConv(null);
         }
         return true;

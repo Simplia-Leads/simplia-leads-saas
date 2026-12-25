@@ -16,6 +16,7 @@ import type {
     ManualSaleSubmitRow,
 } from '@/application/lead-workflow/ports';
 import type { BulkRowOutcome, BulkSummary } from '@/domain/lead/leadBulkRules';
+import { readMetaSaleOutcome } from '@/domain/lead/metaSaleNotice';
 import type { LeadWorkflowAction } from '@/domain/lead/leadWorkflowRules';
 
 /**
@@ -57,6 +58,7 @@ const readBulkResult = (raw: ActionResponse & Record<string, unknown>, fallback:
         mode: 'direct',
         outcomes: Array.isArray(result.outcomes) ? (result.outcomes as BulkRowOutcome[]) : [],
         summary: result.summary as BulkSummary,
+        metaSale: readMetaSaleOutcome(result.metaSale),
     };
 };
 
@@ -82,6 +84,7 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             conversationResolved: result.conversationResolved === true,
             conversationReopened: result.conversationReopened === true,
             followup: readFollowup(result.followup),
+            metaSale: readMetaSaleOutcome(result.metaSale),
         };
     },
 
@@ -118,6 +121,7 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             labels: Array.isArray(result.labels) ? (result.labels as string[]) : [],
             assignedUserId: (result.assignedUserId as string | null) ?? null,
             ...(result.summary ? { summary: result.summary as BulkSummary } : {}),
+            metaSale: readMetaSaleOutcome(result.metaSale),
         };
     },
 

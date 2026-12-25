@@ -159,9 +159,12 @@ Guardas: `tests/features/followupDeliveryFromHistorySql.test.mjs` (la migración
 
 ### Encendido, en este orden (pruebas primero)
 
-**Estado (2026-12-23):** en **pruebas** están hechos los pasos 1 a 3. El reclamo trae `enrolled`, comprobado dentro de `begin … rollback` sin nada que reclamar. El flujo `BfQRVzHHHIgcBdvi` coincide con el generador nodo por nodo, así que no hizo falta volver a aplicarlo. `verify:n8n -- --env=pruebas` está en verde y `delivery_enabled = true`. Ese flujo sigue **apagado**: el paso 4 (humo) lo hace el dueño encendiéndolo. En **producción** no se ha hecho nada: sube con «a producción».
+**Estado (2026-12-25):** en **pruebas** están hechos los pasos 1 a 3 y el flujo `BfQRVzHHHIgcBdvi` está **encendido** desde el 2026-12-25 (pedido del dueño). `verify:n8n -- --env=pruebas` está en verde y `delivery_enabled = true`. En **producción** no se ha hecho nada: sube con «a producción».
 
-**Requisitos.** El entorno de pruebas funcionando (Fase 3 de `docs/operacion/ENTORNO_DE_PRUEBAS.md`), `npm run check` en verde y la rama integrada en `staging`. Un negocio de pruebas de pago con la campaña **encendida** (`enabled_at` anterior al último mensaje del lead: nada es retroactivo), el asistente encendido y horario abierto. El flujo de campañas de pruebas (`BfQRVzHHHIgcBdvi`) está **desactivado**: activarlo es una decisión aparte del dueño y este procedimiento no lo hace.
+- **Solo Prodeseg Test tiene la campaña encendida en pruebas** (configurada el 2026-12-24 desde la sesión de su dueño, por la misma escritura con RLS que la pantalla): recordatorios a los 20 min y a las 3 h, pase a `seguimiento_humano` a las 16 h, gracia 10 min, horario silencioso de 15 min, etapas `bienvenida`, `solicita_informacion` e `interesado`, y dos textos de corredora de seguros que no prometen precios. `enabled_at` es 2026-12-24 19:49 UTC: nada anterior recibe recordatorios. El reclamo dentro de `begin … rollback` devolvió 0 filas, como se esperaba. Ningún otro negocio de pruebas tiene fila en `organization_campaign_settings` ni inscripciones, así que encender el flujo no le escribe a nadie más.
+- **El flujo de pruebas estaba viejo, aunque el 2026-12-23 parecía igual.** Le faltaban `retryOnFail` en el reclamo y otros parámetros: la comparación de ese día se hizo desde una copia atrasada del repositorio. Se volvió a aplicar el generador el 2026-12-24 (respaldo en `scripts/.n8n_backups/`). El reclamo con `retryOnFail` lo trae el generador desde el 2026-12-25 (§4.4), y llega a pruebas al volver a aplicarlo después de integrar esa rama. **Al comparar, hazlo desde una copia igual a `origin/staging`.**
+
+**Requisitos.** El entorno de pruebas funcionando (Fase 3 de `docs/operacion/ENTORNO_DE_PRUEBAS.md`), `npm run check` en verde y la rama integrada en `staging`. Un negocio de pruebas de pago con la campaña **encendida** (`enabled_at` anterior al último mensaje del lead: nada es retroactivo), el asistente encendido y horario abierto. El flujo de campañas de pruebas (`BfQRVzHHHIgcBdvi`) se enciende por decisión del dueño, aparte de este procedimiento (lo encendió el 2026-12-25).
 
 1. **Migración** (`npx supabase db push` con `--dry-run` primero; debe subir solo `20261221180000`). Comprobar sin consumir nada, porque el reclamo **no es de solo lectura**:
    ```sql
@@ -268,6 +271,7 @@ Cosas que **no** se pueden cambiar sin romperlo:
   lo escribe el negocio y puede llevar comillas, saltos de línea o emojis.
 - Los parámetros de las consultas van como **array** (`={{ [a, b] }}`), no como lista separada por
   comas: n8n parte la cadena por comas y cualquier valor que lleve una las correría en silencio.
+- **El reclamo (`Claim Due Follow-ups`) lleva `retryOnFail`**: un corte pasajero de Postgres no se pierde el tick. Estaba solo en el flujo vivo de producción; el generador lo trae desde el 2026-12-25 (`tests/features/campaignConversationMissing.test.mjs` compara el generador con `n8n/workflows/campanas.json`). Sin él, aplicar el generador se lo quitaba.
 - `POST /labels` **reemplaza** todas las etiquetas de la conversación. Es intencional y coincide con
   el resto del producto (una etiqueta por conversación, no el multi-etiqueta de Chatwoot).
 

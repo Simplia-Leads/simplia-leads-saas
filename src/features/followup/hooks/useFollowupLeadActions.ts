@@ -5,6 +5,8 @@ import { useAuth } from "@/context/useAuth";
 import { leadWorkflowClient } from "@/infrastructure/supabase/LeadWorkflowClient";
 import type { LeadActionInput, LeadActionResult } from "@/application/lead-workflow/ports";
 import type { LeadWorkflowAction } from "@/domain/lead/leadWorkflowRules";
+import { describeMetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import { showToastNotice } from "@/shared/ui/toastNotice";
 import {
     describeLeadActionResult,
     isActingForRequiredError,
@@ -45,7 +47,7 @@ type UseFollowupLeadActionsParams = {
     onChanged: () => void | Promise<unknown>;
 };
 
-/** Lo que se hace al terminar bien una acción (cerrar su ventana, mandar el evento de Meta CAPI de una venta…). */
+/** What runs after an action succeeds (closing its dialog, the Meta CAPI event of an appointment…). */
 export type FollowupActionSuccess = (result: LeadActionResult) => void;
 
 type PendingRetry = { request: FollowupActionRequest; onSuccess?: FollowupActionSuccess };
@@ -66,6 +68,8 @@ export const useFollowupLeadActions = ({ onChanged }: UseFollowupLeadActionsPara
         try {
             const result = await leadWorkflowClient.performLeadAction(request.action, request.input);
             toast.success(describeLeadActionResult(request.action, result));
+            // The server sends the sale to Meta; here we only report what happened.
+            if (result.mode === "direct") showToastNotice(describeMetaSaleOutcome(result.metaSale));
             onSuccess?.(result);
             if (result.mode === "direct") await onChanged();
             void queryClient.invalidateQueries({ queryKey: [PENDING_QUERY_KEY] });

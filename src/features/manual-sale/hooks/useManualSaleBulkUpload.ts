@@ -5,6 +5,8 @@ import { ensureActingForMember } from "@/hooks/useActingForMember";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { bulkChunkSize, bulkGoesToApproval, chunkBulkRows } from "@/domain/lead/leadBulkSubmit";
 import type { BulkRowOutcome } from "@/domain/lead/leadBulkRules";
+import { describeMetaSaleOutcome, mergeMetaSaleOutcomes, type MetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import { showToastNotice } from "@/shared/ui/toastNotice";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
 import { ManualSaleBulkFileError, readManualSaleBulkFile } from "../model/manualSaleBulkParser";
 import { toManualSaleSubmitRow } from "../model/manualSaleValidation";
@@ -94,11 +96,13 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
         setResults([...finalResults]);
 
         const size = bulkChunkSize(goesToApproval);
+        const metaSales: MetaSaleOutcome[] = [];
         let offset = 0;
         for (const batch of chunkBulkRows(validRows, size)) {
             try {
                 const response = await manualSaleRepository.submit(batch.map((row) => toManualSaleSubmitRow(row.values, bulkMembers)));
                 if (response.mode === "direct") {
+                    if (response.metaSale) metaSales.push(response.metaSale);
                     batch.forEach((row, index) => {
                         finalResults[offset + index] = outcomeToResult(row, response.outcomes.find((outcome) => outcome.index === index));
                     });
@@ -133,6 +137,8 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
         } else {
             toast.error(`${saved + sent} listas, ${failed} con error. Revisa el detalle para corregir y volver a subir.`);
         }
+        // The server sent the Meta sale event while saving each batch; here we notify only once.
+        showToastNotice(describeMetaSaleOutcome(mergeMetaSaleOutcomes(metaSales)));
         await onSuccess?.();
     };
 

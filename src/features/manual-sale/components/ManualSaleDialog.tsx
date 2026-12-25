@@ -25,7 +25,7 @@ import {
     AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { getGuayaquilDateString, getGuayaquilTimeString } from "@/lib/guayaquilTime";
+import { getGuayaquilDateString } from "@/lib/guayaquilTime";
 import { parseAmountValue } from "@/features/import/model/importNormalizers";
 import { useAuth } from "@/context/useAuth";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
@@ -36,7 +36,8 @@ import { bulkGoesToApproval } from "@/domain/lead/leadBulkSubmit";
 import { ResponsableSelect } from "@/shared/ui/team/ResponsableSelect";
 import { ManualSaleBulkPanel } from "./ManualSaleBulkPanel";
 import type { ManualSaleFormValues } from "../domain/manualSaleTypes";
-import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
+import { describeMetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import { showToastNotice } from "@/shared/ui/toastNotice";
 import { META_CAPI_SALE_ORIGIN_OPTIONS } from "@/domain/meta/metaCapiConfig";
 import {
     Select,
@@ -45,7 +46,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import type { MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 
 interface ManualSaleDialogProps {
     onSuccess?: () => void;
@@ -53,7 +53,7 @@ interface ManualSaleDialogProps {
 }
 
 export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) {
-    const { role, planTier, isAdminViewingAs } = useAuth();
+    const { role, isAdminViewingAs } = useAuth();
     // «Responsable» es obligatorio (decisión del dueño, 2026-12-15) y llega prellenado con quien registra. Nulo si
     // Simplia mira el negocio sin elegir a un miembro.
     const { currentMemberUserId, responsableOptions, bulkMembers } = useOrganizationMembers();
@@ -142,40 +142,12 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                 setStep("confirm");
                 return;
             }
-            const savedConversationId = outcome.conversationId;
-
             toast.success("¡Venta manual guardada exitosamente!");
+            // `lead-workflow-api` sends the Meta sale event when saving it; here we only report what happened.
+            showToastNotice(describeMetaSaleOutcome(response.metaSale));
             setOpen(false);
             handleReset();
             onSuccess?.();
-
-            // Meta CAPI: la venta manual no pasaba por aquí (SL-PMO gap conocido). No
-            // bloquea el guardado si falla, mismo criterio que "Venta exitosa" de la cola.
-            if (planTier !== "trial" && savedConversationId !== undefined) {
-                const leadPayload: MetaCapiLeadPayload = {
-                    id: savedConversationId,
-                    fullName: values.nombre_completo.trim(),
-                    phone: values.celular?.trim() || "",
-                    conversationId: savedConversationId,
-                    meetingId: savedConversationId,
-                };
-                metaCapiClient.sendEvent({
-                    eventKind: "sale",
-                    lead: leadPayload,
-                    channel: "Ingreso Manual",
-                    appointmentDate: values.fecha_monto_operacion.trim(),
-                    appointmentTime: getGuayaquilTimeString(),
-                    // Donde se cerró la venta: Meta lo usa como action_source del evento.
-                    saleOrigin: values.sale_origin || undefined,
-                }).then((result) => {
-                    if (!result.skipped) {
-                        toast.success(result.testMode ? "Meta CAPI enviado en modo test" : "Meta CAPI enviado correctamente");
-                    }
-                }).catch((capiError) => {
-                    console.error("Meta CAPI event failed after manual sale:", capiError);
-                    toast.error("La venta se guardó, pero Meta CAPI no pudo recibir el evento.");
-                });
-            }
         } catch (error: any) {
             console.error("Error guardando venta manual:", error);
             const errDetails = error?.message || error?.details || error?.hint || error?.error_description || (typeof error === "object" ? JSON.stringify(error) : String(error));

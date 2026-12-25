@@ -54,8 +54,8 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                     )}
 
                     <p className="text-xs text-muted-foreground">
-                        El envío a Meta CAPI de las ventas cargadas así se procesa automáticamente en segundo plano,
-                        en los minutos siguientes — no es inmediato como al registrar una sola venta.
+                        Si el negocio tiene Meta CAPI conectado, cada venta guardada se envía a Meta como «venta» al
+                        momento, en un solo envío por tanda (y, si pasa por aprobación, cuando un administrador la aprueba).
                     </p>
                 </div>
             )}
