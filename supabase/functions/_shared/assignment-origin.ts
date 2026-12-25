@@ -1,25 +1,26 @@
 /**
- * De dónde vino una asignación (`lead_assignments.origin`), para el recordatorio al asesor (2026-12-24).
+ * Where an assignment came from (`lead_assignments.origin`), for the advisor reminder (2026-12-24).
  *
- * `admin`, `transfer` y `claim` los pone la base sola: el disparador `lead_assignments_fill_origin` los lee de
- * `assigned_by` (migración 20261225100000). Lo que `assigned_by` no distingue lo pone quien asigna, justo después:
- *   - `assistant_handoff`: la derivación del asistente (`assignLeadOnHandoff`), que reparte con `assigned_by = 'auto'`;
- *   - `followup_queue`: lo que sale de Seguimiento (Cola, campañas, importación de Excel), que asigna como `admin`.
+ * The database sets `admin`, `transfer` and `claim` by itself: the `lead_assignments_fill_origin` trigger reads them
+ * from `assigned_by` (migration 20261225100000). What `assigned_by` cannot tell apart is set by the assigner, right
+ * after:
+ *   - `assistant_handoff`: the assistant's handoff (`assignLeadOnHandoff`), which routes with `assigned_by = 'auto'`;
+ *   - `followup_queue`: whatever comes from Seguimiento (queue, campaigns, Excel import), which assigns as `admin`.
  *
- * Así ninguna función SQL cambia de firma. Es MEJOR ESFUERZO: si esto falla, la asignación ya quedó hecha y el
- * recordatorio lee el origen por `assigned_by` (`lead_assignment_effective_origin`); un lead nunca se queda sin asesor
- * por no saber de dónde vino.
+ * This way no SQL function changes its signature. It is BEST EFFORT: if this fails, the assignment is already done and
+ * the reminder reads the origin from `assigned_by` (`lead_assignment_effective_origin`); a lead is never left without
+ * an advisor for not knowing where it came from.
  */
 import type { AttendReminderOrigin } from "./attend-reminder.ts";
 
-// Lo usan módulos con clientes tipados y sin tipar (LeadWorkflowDb): solo toca `lead_assignments`.
+// Used by modules with typed and untyped clients (LeadWorkflowDb): it only touches `lead_assignments`.
 // deno-lint-ignore no-explicit-any
 type AnyClient = any;
 
 export interface MarkAssignmentOriginOptions {
-    /** Solo si la base no lo llenó (asignaciones `auto`): la derivación nunca pisa un traspaso o un envío. */
+    /** Only if the database did not fill it (`auto` assignments): a handoff never overwrites a transfer or a send. */
     onlyIfUnset?: boolean;
-    /** Solo si la asignación abierta es de esta persona: nunca se marca la asignación de otro. */
+    /** Only if the open assignment belongs to this person: never marks someone else's assignment. */
     assignedUserId?: string | null;
 }
 

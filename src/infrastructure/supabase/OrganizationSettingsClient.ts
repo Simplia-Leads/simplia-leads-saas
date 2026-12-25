@@ -121,9 +121,9 @@ export async function saveNotificationSettings(
 }
 
 /**
- * Recordatorio al asesor por leads sin respuesta en «Leads por atender» (migración 20261225100000). Vive en la misma
- * fila que los correos, pero se guarda aparte: el upsert de arriba no toca sus columnas y este no toca los correos.
- * La fecha de encendido la pone la base, y el cambio queda en Actividad por un disparador.
+ * Advisor reminder for leads unanswered in «Leads por atender» (migration 20261225100000). It lives in the same row
+ * as the emails but is saved separately: the upsert above does not touch its columns and this one does not touch the
+ * emails. The database sets the enabled-at date, and a trigger records the change in Actividad.
  */
 export async function fetchAttendReminderSettings(organizationId: string): Promise<AttendReminderSettings> {
     const { data, error } = await supabase

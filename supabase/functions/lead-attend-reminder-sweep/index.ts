@@ -1,15 +1,15 @@
-// Recordatorio al asesor por los leads que siguen sin respuesta en «Leads por atender» (2026-12-24).
+// Reminder to the advisor about leads still unanswered in «Leads por atender» (2026-12-24).
 //
-// Cron `lead-attend-reminder-sweep` cada 15 min (migración 20261225100000). Por cada negocio con el recordatorio
-// encendido, `public.attend_reminder_candidates` trae las asignaciones abiertas sin respuesta humana desde que
-// empezaron, del origen que el negocio marcó y sin recordatorio todavía. Aquí se cuentan las horas DEL TURNO del
-// asesor (`_shared/attend-reminder.ts`, espejo de weeklyShift.ts; sin turno, la agenda del negocio; sin agenda, horas
-// corridas) y, a las que llegaron al plazo, se les manda UN correo al asesor asignado: nunca a los administradores
-// ni a otros asesores. Cada lead deja su renglón en `lead_attend_reminders` (enviado, fallido u omitido), que es lo que
-// impide un segundo recordatorio de la misma asignación.
+// Cron `lead-attend-reminder-sweep` every 15 min (migration 20261225100000). For each business with the reminder on,
+// `public.attend_reminder_candidates` returns the open assignments with no human reply since they started, from an
+// origin the business checked and with no reminder yet. Here the advisor's SHIFT hours are counted
+// (`_shared/attend-reminder.ts`, mirror of weeklyShift.ts; without a shift, the business's agenda; without an agenda,
+// wall-clock hours) and, for those past the deadline, ONE email goes to the assigned advisor: never to admins or other
+// advisors. Each lead leaves its row in `lead_attend_reminders` (sent, failed or skipped), which is what prevents a
+// second reminder for the same assignment.
 //
-// verify_jwt = false: solo entra el cron con la llave de servicio verificada (`verifyServiceCaller`). `dryRun: true`
-// (la sonda de después del despliegue) calcula sin mandar, sin escribir y sin latido.
+// verify_jwt = false: only the cron gets in, with the verified service key (`verifyServiceCaller`). `dryRun: true`
+// (the post-deploy probe) computes without sending, writing or heartbeat.
 //
 // Doc: docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md §«Recordatorio al asesor».
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -39,7 +39,7 @@ type ReminderInsert = Database["public"]["Tables"]["lead_attend_reminders"]["Ins
 
 const JOB_NAME = "lead-attend-reminder-sweep";
 const EXPECTED_INTERVAL_MINUTES = 15;
-/** Candidatos por barrido. Lo que no entra sigue ahí en el siguiente, 15 min después. */
+/** Candidates per sweep. Whatever does not fit is still there for the next one, 15 min later. */
 const BATCH_LIMIT = 300;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -84,7 +84,7 @@ const reminderRow = (lead: DueLead, status: "sent" | "failed" | "skipped", error
     sent_at: status === "sent" ? new Date().toISOString() : null,
 });
 
-/** Guarda un renglón por lead. Nunca lanza: devuelve cuántos fallaron y cuántos ya existían (otro barrido). */
+/** Saves one row per lead. Never throws: returns how many failed and how many already existed (another sweep). */
 const recordReminders = async (
     db: SupabaseClient,
     leads: DueLead[],
@@ -97,7 +97,7 @@ const recordReminders = async (
         try {
             const { error: insertError } = await db.from("lead_attend_reminders").insert(reminderRow(lead, status, error));
             if (!insertError) continue;
-            // Índice único parcial: ya hay un enviado u omitido de esta asignación (dos barridos a la vez).
+            // Partial unique index: this assignment already has a sent or skipped row (two sweeps at once).
             if (insertError.code === "23505") duplicates += 1;
             else {
                 failed += 1;
@@ -128,7 +128,7 @@ const sweep = async (db: SupabaseClient, dryRun: boolean): Promise<SweepResult> 
         duplicates: 0,
     };
 
-    // 1. ¿Cuáles ya llegaron al plazo, contando solo horas de turno?
+    // 1. Which ones reached the deadline, counting only shift hours?
     const groups = new Map<string, DueLead[]>();
     for (const candidate of candidates) {
         try {
@@ -163,11 +163,11 @@ const sweep = async (db: SupabaseClient, dryRun: boolean): Promise<SweepResult> 
     }
     if (dryRun) return result;
 
-    // 2. Un correo por asesor y negocio, solo al asesor asignado.
+    // 2. One email per advisor and business, only to the assigned advisor.
     const dashboardUrl = resolveAppBaseUrl();
     for (const leads of groups.values()) {
         try {
-            // Prueba silenciosa (2026-12-10): a esos contactos no se les avisa a nadie.
+            // Silent test (2026-12-10): nobody is notified about these contacts.
             const silent = leads.filter((lead) => isSilentTestContact(lead.candidate.contact_attributes));
             const real = leads.filter((lead) => !isSilentTestContact(lead.candidate.contact_attributes));
             if (silent.length) {
@@ -211,7 +211,7 @@ const sweep = async (db: SupabaseClient, dryRun: boolean): Promise<SweepResult> 
             }
 
             if (sendError) {
-                // Se reintenta en el siguiente barrido, hasta 3 intentos por asignación.
+                // Retried on the next sweep, up to 3 attempts per assignment.
                 const outcome = await recordReminders(db, real, "failed", sendError);
                 result.failed += real.length;
                 result.duplicates += outcome.duplicates;
@@ -233,7 +233,7 @@ const sweep = async (db: SupabaseClient, dryRun: boolean): Promise<SweepResult> 
 
 serve(async (req) => {
     if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
-    // Solo el cron (o la sonda) con la llave de servicio verificada; nunca un JWT que solo dice ser service_role.
+    // Only the cron (or the probe) with the verified service key; never a JWT that merely claims service_role.
     if (!(await verifyServiceCaller(req)).trusted) return json({ error: "No autorizado." }, 401);
 
     const url = Deno.env.get("SUPABASE_URL") || "";
@@ -245,7 +245,7 @@ serve(async (req) => {
     try {
         body = await req.json();
     } catch {
-        // El cron manda un objeto vacío.
+        // The cron sends an empty object.
     }
     const dryRun = body.dryRun === true;
 

@@ -1,26 +1,26 @@
--- Recordatorio al asesor por los leads que siguen sin respuesta en «Leads por atender» (2026-12-24).
+-- Reminder to the advisor about leads still unanswered in «Leads por atender» (2026-12-24).
 --
--- Decisión del dueño: un correo SOLO al asesor asignado (nunca a administradores ni a otros asesores) cuando un lead
--- de su bandeja lleva N horas DE SU TURNO sin que nadie le responda desde la app. N es una por negocio (1 a 72) y el
--- negocio elige con casillas de qué ORIGEN tienen que venir los leads. Un solo recordatorio por asignación.
+-- Owner's decision: an email ONLY to the assigned advisor (never to admins or other advisors) when a lead in their
+-- tray has gone N hours OF THEIR SHIFT without anyone replying from the app. N is one per business (1 to 72) and the
+-- business uses checkboxes to choose which ORIGIN the leads must come from. A single reminder per assignment.
 --
--- Qué deja esta migración:
---   1. Los ajustes en `organization_notification_settings` (apagado por defecto) y la hora en que se encendió: el
---      reloj nunca cuenta desde antes, así que encenderlo no dispara recordatorios atrasados.
---   2. `lead_assignments.origin`: de dónde vino cada asignación. El disparador `lead_assignments_fill_origin` lo llena
---      desde `assigned_by` (admin / transfer / claim) y lo limpia cuando la fila pasa a ser OTRA asignación; los
---      llamadores de Deno ponen `assistant_handoff` y `followup_queue`, que `assigned_by` no distingue. Ninguna
---      firma de función SQL cambia. Las filas viejas quedan con `origin` nulo: `lead_assignment_effective_origin`
---      las lee por `assigned_by`, y `auto` (el reparto de la derivación) cuenta como «Derivado por el asistente».
---   3. `lead_attend_reminders`: un renglón por recordatorio (enviado, fallido u omitido), solo inserción.
---   4. `attend_reminder_candidates`: los leads que podrían tocar. Las horas DE TURNO las calcula la función
---      `lead-attend-reminder-sweep` con `_shared/attend-reminder.ts` (espejo de `weeklyShift.ts`).
---   5. Cambiar el recordatorio queda en Actividad (`organization_action_log`, acción `set_attend_reminder`).
---   6. El cron cada 15 min (minutos 11, 26, 41 y 56: residuo 1, el de la sonda liviana de proveedores).
+-- What this migration adds:
+--   1. The settings in `organization_notification_settings` (off by default) and when they were turned on: the
+--      clock never counts from before that, so turning it on does not fire overdue reminders.
+--   2. `lead_assignments.origin`: where each assignment came from. The `lead_assignments_fill_origin` trigger fills
+--      it from `assigned_by` (admin / transfer / claim) and clears it when the row becomes ANOTHER assignment; the
+--      Deno callers set `assistant_handoff` and `followup_queue`, which `assigned_by` cannot tell apart. No SQL
+--      function signature changes. Old rows keep a null `origin`: `lead_assignment_effective_origin` reads them
+--      through `assigned_by`, and `auto` (handoff routing) counts as «Derivado por el asistente».
+--   3. `lead_attend_reminders`: one row per reminder (sent, failed or skipped), insert-only.
+--   4. `attend_reminder_candidates`: the leads that could be due. The SHIFT hours are computed by the
+--      `lead-attend-reminder-sweep` function with `_shared/attend-reminder.ts` (mirror of `weeklyShift.ts`).
+--   5. Changing the reminder is logged in Actividad (`organization_action_log`, action `set_attend_reminder`).
+--   6. The cron every 15 min (minutes 11, 26, 41 and 56: residue 1, the light provider-status probe's).
 --
 -- Doc: docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md §«Recordatorio al asesor».
 
--- 1. Ajustes del negocio -------------------------------------------------------------------------------------
+-- 1. Business settings ---------------------------------------------------------------------------------------
 alter table public.organization_notification_settings
     add column if not exists attend_reminder_enabled boolean not null default false,
     add column if not exists attend_reminder_hours integer not null default 2,
@@ -49,7 +49,7 @@ comment on column public.organization_notification_settings.attend_reminder_orig
 comment on column public.organization_notification_settings.attend_reminder_enabled_at is
     'Cuándo se encendió por última vez. El reloj de cada lead arranca en el más tardío entre su asignación y esto. Lo pone el disparador.';
 
--- La fecha de encendido la pone la base, no el navegador: nadie la mueve a mano.
+-- The database sets the enabled-at date, not the browser: nobody moves it by hand.
 create or replace function public.attend_reminder_track_enabled_at()
 returns trigger
 language plpgsql
@@ -72,7 +72,7 @@ create trigger attend_reminder_track_enabled_at
 before insert or update on public.organization_notification_settings
 for each row execute function public.attend_reminder_track_enabled_at();
 
--- 2. De dónde vino cada asignación ----------------------------------------------------------------------------
+-- 2. Where each assignment came from --------------------------------------------------------------------------
 alter table public.lead_assignments add column if not exists origin text;
 
 alter table public.lead_assignments drop constraint if exists lead_assignments_origin_check;
@@ -83,9 +83,10 @@ alter table public.lead_assignments
 comment on column public.lead_assignments.origin is
     'De dónde vino ESTA asignación: assistant_handoff, followup_queue, admin, transfer o claim. Nulo = fila vieja o reparto automático sin origen (cuenta como assistant_handoff, ver lead_assignment_effective_origin).';
 
--- Una fila de lead_assignments por conversación: reasignar o reabrir la reescribe. Si cambió la asignación (otra
--- fecha, otra persona, otro `assigned_by`, o se reabrió) y quien escribió no dijo el origen, el anterior ya no
--- vale: se vuelve a leer de `assigned_by`. `auto` queda nulo; quien sabe de dónde vino lo pone después.
+-- One lead_assignments row per conversation: reassigning or reopening rewrites it. If the assignment changed (another
+-- date, another person, another `assigned_by`, or it was reopened) and the writer did not set the origin, the
+-- previous one no longer applies: it is read again from `assigned_by`. `auto` stays null; whoever knows the source
+-- sets it afterwards.
 create or replace function public.lead_assignments_fill_origin()
 returns trigger
 language plpgsql
@@ -117,7 +118,7 @@ create trigger lead_assignments_fill_origin
 before insert or update on public.lead_assignments
 for each row execute function public.lead_assignments_fill_origin();
 
--- Espejo de `effectiveAssignmentOrigin` (src/domain/assignment/attendReminder.ts).
+-- Mirror of `effectiveAssignmentOrigin` (src/domain/assignment/attendReminder.ts).
 create or replace function public.lead_assignment_effective_origin(p_origin text, p_assigned_by text)
 returns text
 language sql
@@ -134,14 +135,14 @@ $$;
 revoke all on function public.lead_assignment_effective_origin(text, text) from public, anon, authenticated;
 grant execute on function public.lead_assignment_effective_origin(text, text) to service_role;
 
--- 3. Los recordatorios ---------------------------------------------------------------------------------------
--- Solo inserción. Es lo que evita un segundo recordatorio de la misma asignación: nunca se purga por antigüedad
--- (docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md). Borrar el contacto lo lleva en cascada con su asignación.
+-- 3. The reminders -------------------------------------------------------------------------------------------
+-- Insert-only. It is what prevents a second reminder for the same assignment: never purged by age
+-- (docs/operacion/RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md). Deleting the contact cascades it with its assignment.
 create table if not exists public.lead_attend_reminders (
     id uuid primary key default gen_random_uuid(),
     organization_id uuid not null references public.organizations(id) on delete cascade,
     assignment_id uuid not null references public.lead_assignments(id) on delete cascade,
-    -- La asignación es una fila por conversación que se reescribe: (assignment_id, assigned_at) es UNA asignación.
+    -- The assignment is one row per conversation that gets rewritten: (assignment_id, assigned_at) is ONE assignment.
     assigned_at timestamptz not null,
     conversation_id text not null,
     advisor_user_id uuid references auth.users(id) on delete set null,
@@ -158,7 +159,7 @@ create table if not exists public.lead_attend_reminders (
 comment on table public.lead_attend_reminders is
     'Recordatorios al asesor por leads sin respuesta en «Leads por atender» (lead-attend-reminder-sweep). Solo inserción; uno enviado u omitido por asignación, y hasta 3 intentos fallidos.';
 
--- Uno enviado (u omitido a propósito) por asignación. Un intento fallido no bloquea el siguiente barrido.
+-- One sent (or deliberately skipped) per assignment. A failed attempt does not block the next sweep.
 create unique index if not exists lead_attend_reminders_one_per_assignment
     on public.lead_attend_reminders (assignment_id, assigned_at)
     where status in ('sent', 'skipped');
@@ -171,12 +172,12 @@ alter table public.lead_attend_reminders enable row level security;
 revoke all on public.lead_attend_reminders from anon, authenticated;
 grant select, insert on public.lead_attend_reminders to service_role;
 
--- 4. Los candidatos ------------------------------------------------------------------------------------------
--- Lo mismo que lista `leads_to_attend` (etiqueta viva tiene_dudas/gestion_humana, fuera del Historial, sin salida
--- desde esta asignación) con asesor activo y no Ausente, sin respuesta humana desde la asignación, de un origen que
--- el negocio marcó y sin recordatorio de esta asignación. Las horas de TURNO las cuenta la función: aquí solo se
--- descarta lo que ni en horas corridas llegó al plazo (el turno nunca suma más que el reloj).
--- Leads importados sin conversación (id negativo) no entran: nadie puede responderles desde la app.
+-- 4. The candidates ------------------------------------------------------------------------------------------
+-- The same as `leads_to_attend` lists (live tiene_dudas/gestion_humana label, outside the History, no outcome since
+-- this assignment) with an active, non-Absent advisor, no human reply since the assignment, from an origin the
+-- business checked and no reminder for this assignment. The function counts the SHIFT hours: here we only discard
+-- what has not reached the deadline even in wall-clock hours (the shift never adds up to more than the clock).
+-- Imported leads without a conversation (negative id) are excluded: nobody can reply to them from the app.
 create or replace function public.attend_reminder_candidates(p_limit integer default 200)
 returns table (
     organization_id uuid,
@@ -324,9 +325,9 @@ $$;
 revoke all on function public.attend_reminder_candidates(integer) from public, anon, authenticated;
 grant execute on function public.attend_reminder_candidates(integer) to service_role;
 
--- 5. Actividad -----------------------------------------------------------------------------------------------
--- El negocio guarda sus ajustes directo por PostgREST (la RLS deja solo a dueño y administrador); el registro lo
--- escribe la base para que ningún camino lo salte. Solo si cambió el recordatorio: guardar los correos no cuenta.
+-- 5. Activity log --------------------------------------------------------------------------------------------
+-- The business saves its settings directly through PostgREST (RLS allows only owner and admin); the database writes
+-- the log entry so no path can skip it. Only when the reminder changed: saving the emails does not count.
 create or replace function public.log_attend_reminder_settings_change()
 returns trigger
 language plpgsql
@@ -358,7 +359,7 @@ begin
         'horas', 2,
         'origenes', to_jsonb(array['assistant_handoff', 'followup_queue', 'admin', 'transfer']::text[])
     ) then
-        -- Una fila nueva con los valores por defecto (se guardaron los correos por primera vez): nada que contar.
+        -- A new row with the defaults (the emails were saved for the first time): nothing to log.
         return null;
     end if;
 
@@ -388,11 +389,11 @@ create trigger log_attend_reminder_settings_change
 after insert or update on public.organization_notification_settings
 for each row execute function public.log_attend_reminder_settings_change();
 
--- 6. El cron -------------------------------------------------------------------------------------------------
--- Cada 15 min en el residuo 1 mod 5 (11, 26, 41, 56). No queda residuo libre de jobs HTTP de 5 min (0 marketing,
+-- 6. The cron ------------------------------------------------------------------------------------------------
+-- Every 15 min on residue 1 mod 5 (11, 26, 41, 56). No residue is free of 5-minute HTTP jobs (0 marketing,
 -- 1 provider-status-chatwoot, 2 reconcile-chatwoot-inventory, 3 send-scheduled-reports, 4 campaign-dispatch-worker):
--- comparte minuto solo con provider-status-chatwoot, liviano, nunca con reconcile-chatwoot-inventory. La URL sale de Vault
--- y los encabezados de public.cron_service_headers(), como todo cron HTTP desde la Fase 4.
+-- it shares a minute only with the light provider-status-chatwoot, never with reconcile-chatwoot-inventory. The URL
+-- comes from Vault and the headers from public.cron_service_headers(), like every HTTP cron since Phase 4.
 do $$
 begin
     if exists (select 1 from cron.job where jobname = 'lead-attend-reminder-sweep') then

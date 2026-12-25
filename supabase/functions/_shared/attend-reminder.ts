@@ -1,28 +1,28 @@
 /**
- * Recordatorio al asesor por los leads que siguen sin respuesta en «Leads por atender» (2026-12-24).
+ * Reminder to the advisor about leads still unanswered in «Leads por atender» (2026-12-24).
  *
- * Decisión del dueño:
- *   - El correo va SOLO al asesor asignado. Nunca a los administradores ni a otros asesores.
- *   - Un plazo por negocio (horas enteras, de 1 a 72) y casillas para elegir de qué ORIGEN viene el lead.
- *   - El reloj cuenta SOLO las horas del turno del asesor; si no tiene turno, el horario de la agenda del negocio;
- *     si tampoco hay agenda, las horas corridas.
- *   - Un solo recordatorio por asignación. Si alguien le responde desde la app antes del plazo, no llega nada.
+ * Owner's decision:
+ *   - The email goes ONLY to the assigned advisor. Never to admins or other advisors.
+ *   - One deadline per business (whole hours, 1 to 72) and checkboxes to choose which ORIGIN the lead comes from.
+ *   - The clock counts ONLY the advisor's shift hours; without a shift, the business's agenda hours; without an
+ *     agenda either, wall-clock hours.
+ *   - A single reminder per assignment. If someone replies from the app before the deadline, nothing is sent.
  *
- * El cálculo de «¿está en turno?» es el de `weeklyShift.ts` (mismo día de la semana en el huso dado, mismo cruce de
- * medianoche cuando inicio > fin), escrito aquí otra vez porque este archivo tiene una COPIA EXACTA en
- * `supabase/functions/_shared/attend-reminder.ts` (Deno no importa de `src/`). Paridad:
- * `tests/features/attendReminderParity.test.mjs`; que el turno cuente igual que `isOnWeeklyShift` minuto a minuto lo
- * comprueba `tests/domain/attendReminder.test.mjs`.
+ * The «is on shift?» check is the one in `weeklyShift.ts` (same weekday in the given time zone, same midnight
+ * crossing when start > end), written here again because this file has an EXACT COPY in
+ * `supabase/functions/_shared/attend-reminder.ts` (Deno does not import from `src/`). Parity:
+ * `tests/features/attendReminderParity.test.mjs`; `tests/domain/attendReminder.test.mjs` checks minute by minute
+ * that the shift counts the same as `isOnWeeklyShift`.
  *
- * Puro: sin React, sin red, sin `Deno`. Doc: docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md
+ * Pure: no React, no network, no `Deno`. Doc: docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md
  * §«Recordatorio al asesor».
  */
 
 type UnknownRecord = Record<string, unknown>;
 
-// ── Orígenes ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── Origins ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Códigos estables: viven en `lead_assignments.origin` y en `organization_notification_settings`. */
+/** Stable codes: stored in `lead_assignments.origin` and in `organization_notification_settings`. */
 export const ATTEND_REMINDER_ORIGINS = ['assistant_handoff', 'followup_queue', 'admin', 'transfer', 'claim'] as const;
 export type AttendReminderOrigin = typeof ATTEND_REMINDER_ORIGINS[number];
 
@@ -34,7 +34,7 @@ export const ATTEND_REMINDER_ORIGIN_LABELS: Record<AttendReminderOrigin, string>
     claim: 'Tomado por el asesor',
 };
 
-/** Una línea por origen, para Ajustes → Notificaciones. Dice de dónde sale el lead, con los nombres de la app. */
+/** One line per origin, for Ajustes → Notificaciones. Says where the lead comes from, using the app's names. */
 export const ATTEND_REMINDER_ORIGIN_DESCRIPTIONS: Record<AttendReminderOrigin, string> = {
     assistant_handoff:
         'El asistente pasó la conversación al equipo (el cliente pidió una persona o tenía una duda que no pudo resolver) y el reparto automático se la dio a este asesor.',
@@ -48,7 +48,7 @@ export const ATTEND_REMINDER_ORIGIN_DESCRIPTIONS: Record<AttendReminderOrigin, s
         'El asesor lo tomó él mismo al registrar una cita o una venta de un lead que no tenía dueño. Viene apagado: si lo tomó él, ya lo está atendiendo.',
 };
 
-/** Todos menos «Tomado por el asesor». */
+/** All but «Tomado por el asesor». */
 export const DEFAULT_ATTEND_REMINDER_ORIGINS: AttendReminderOrigin[] = ['assistant_handoff', 'followup_queue', 'admin', 'transfer'];
 
 export const ATTEND_REMINDER_MIN_HOURS = 1;
@@ -58,14 +58,14 @@ export const DEFAULT_ATTEND_REMINDER_HOURS = 2;
 export const isAttendReminderOrigin = (value: unknown): value is AttendReminderOrigin =>
     typeof value === 'string' && (ATTEND_REMINDER_ORIGINS as readonly string[]).includes(value);
 
-/** Horas enteras entre 1 y 72; lo que no es un número vuelve al valor por defecto. */
+/** Whole hours between 1 and 72; anything that is not a number falls back to the default. */
 export const clampAttendReminderHours = (value: unknown): number => {
     const parsed = typeof value === 'number' ? value : Number(String(value ?? '').trim());
     if (!Number.isFinite(parsed) || String(value ?? '').trim() === '') return DEFAULT_ATTEND_REMINDER_HOURS;
     return Math.min(Math.max(Math.trunc(parsed), ATTEND_REMINDER_MIN_HOURS), ATTEND_REMINDER_MAX_HOURS);
 };
 
-/** Solo códigos conocidos, sin repetir, en el orden canónico. Sin arreglo = los de por defecto; `[]` es válido. */
+/** Only known codes, without repeats, in canonical order. No array = the defaults; `[]` is valid. */
 export const normalizeAttendReminderOrigins = (value: unknown): AttendReminderOrigin[] => {
     if (!Array.isArray(value)) return [...DEFAULT_ATTEND_REMINDER_ORIGINS];
     const chosen = new Set(value.filter(isAttendReminderOrigin));
@@ -73,10 +73,10 @@ export const normalizeAttendReminderOrigins = (value: unknown): AttendReminderOr
 };
 
 /**
- * El origen de una asignación. Una fila sin `origin` es anterior a esta función o la dejó el reparto automático sin
- * decir de dónde venía: `admin`/`transfer`/`claim` se leen de `assigned_by` (lo mismo que hace el disparador
- * `lead_assignments_fill_origin`) y `auto` cuenta como derivado por el asistente, que es como nacían esas filas.
- * Espejo SQL: `public.lead_assignment_effective_origin`.
+ * The origin of an assignment. A row without `origin` predates this feature or was left by automatic routing without
+ * saying where it came from: `admin`/`transfer`/`claim` are read from `assigned_by` (as the
+ * `lead_assignments_fill_origin` trigger does) and `auto` counts as handed off by the assistant, which is how those
+ * rows were born. SQL mirror: `public.lead_assignment_effective_origin`.
  */
 export const effectiveAssignmentOrigin = (origin: unknown, assignedBy: unknown): AttendReminderOrigin => {
     if (isAttendReminderOrigin(origin)) return origin;
@@ -85,8 +85,8 @@ export const effectiveAssignmentOrigin = (origin: unknown, assignedBy: unknown):
 };
 
 /**
- * Qué origen deja cada acción de `lead-workflow-api` que pone el lead en la bandeja de alguien. `null` = esa acción no
- * asigna (o el origen lo decide otro: el regreso automático del Historial conserva el que tenía).
+ * Which origin each `lead-workflow-api` action that puts the lead in someone's tray leaves. `null` = that action does
+ * not assign (or someone else decides the origin: the automatic return from the History keeps the one it had).
  */
 export const assignmentOriginForLeadAction = (action: unknown): AttendReminderOrigin | null => {
     switch (action) {
@@ -104,7 +104,7 @@ export const assignmentOriginForLeadAction = (action: unknown): AttendReminderOr
     }
 };
 
-// ── Ajustes del negocio ──────────────────────────────────────────────────────────────────────────────────
+// ── Business settings ────────────────────────────────────────────────────────────────────────────────────
 
 export interface AttendReminderSettings {
     enabled: boolean;
@@ -118,7 +118,7 @@ export const DEFAULT_ATTEND_REMINDER_SETTINGS: AttendReminderSettings = {
     origins: [...DEFAULT_ATTEND_REMINDER_ORIGINS],
 };
 
-/** La fila de `organization_notification_settings` (o nada) como ajustes completos. */
+/** The `organization_notification_settings` row (or nothing) as complete settings. */
 export const normalizeAttendReminderSettings = (row: unknown): AttendReminderSettings => {
     const record = asRecord(row);
     if (!record) return { ...DEFAULT_ATTEND_REMINDER_SETTINGS, origins: [...DEFAULT_ATTEND_REMINDER_ORIGINS] };
@@ -129,7 +129,7 @@ export const normalizeAttendReminderSettings = (row: unknown): AttendReminderSet
     };
 };
 
-/** `null` = se puede guardar. Encendido sin ningún origen no recordaría nada: se pide apagarlo. */
+/** `null` = can be saved. Enabled without any origin would remind nothing: the user is asked to turn it off. */
 export const validateAttendReminderSettings = (settings: { enabled: boolean; hours: unknown; origins: unknown }): string | null => {
     const hours = Number(settings.hours);
     if (!Number.isInteger(hours) || hours < ATTEND_REMINDER_MIN_HOURS || hours > ATTEND_REMINDER_MAX_HOURS) {
@@ -141,13 +141,13 @@ export const validateAttendReminderSettings = (settings: { enabled: boolean; hou
     return null;
 };
 
-// ── El turno ─────────────────────────────────────────────────────────────────────────────────────────────
+// ── The shift ────────────────────────────────────────────────────────────────────────────────────────────
 
 export type ReminderWeekDay = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 
 export const REMINDER_WEEK_DAYS: ReminderWeekDay[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
-/** Misma forma que `ShiftWindow` de `weeklyShift.ts`: «HH:MM», 24 h; inicio > fin cruza la medianoche. */
+/** Same shape as `ShiftWindow` in `weeklyShift.ts`: «HH:MM», 24 h; start > end crosses midnight. */
 export interface ReminderShiftWindow {
     enabled: boolean;
     start: string;
@@ -156,10 +156,10 @@ export interface ReminderShiftWindow {
 
 export type ReminderSchedule = Record<ReminderWeekDay, ReminderShiftWindow>;
 
-/** De dónde salió el horario con el que se contó: el turno del asesor, la agenda del negocio o ninguno. */
+/** Where the schedule used for counting came from: the advisor's shift, the business's agenda, or none. */
 export type ReminderScheduleSource = 'advisor' | 'agenda' | 'none';
 
-/** Cómo se dice en el correo cuántas horas lleva: «de su turno», «del horario de la agenda» o «corridas». */
+/** How the email phrases the hours waited: «de su turno», «del horario de la agenda» or «corridas». */
 export const REMINDER_SCHEDULE_SOURCE_PHRASES: Record<ReminderScheduleSource, string> = {
     advisor: 'de su turno',
     agenda: 'del horario de atención del negocio',
@@ -173,7 +173,7 @@ const HHMM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const asRecord = (value: unknown): UnknownRecord | null =>
     value && typeof value === 'object' && !Array.isArray(value) ? value as UnknownRecord : null;
 
-/** «HH:MM» o «HH:MM:SS» (Postgres devuelve `time` con segundos) → minutos desde la medianoche. */
+/** «HH:MM» or «HH:MM:SS» (Postgres returns `time` with seconds) → minutes since midnight. */
 const minutesOfDayFrom = (value: unknown): number | null => {
     const text = String(value ?? '').slice(0, 5);
     if (!HHMM_PATTERN.test(text)) return null;
@@ -190,7 +190,7 @@ const closedSchedule = (): ReminderSchedule => {
     return schedule;
 };
 
-/** Al menos un día con inicio y fin válidos y distintos: sin eso el reloj nunca avanzaría. */
+/** At least one day with a valid start and end that differ: without it the clock would never advance. */
 const hasUsableWindow = (schedule: ReminderSchedule): boolean => REMINDER_WEEK_DAYS.some((day) => {
     const window = schedule[day];
     const start = minutesOfDayFrom(window.start);
@@ -199,8 +199,8 @@ const hasUsableWindow = (schedule: ReminderSchedule): boolean => REMINDER_WEEK_D
 });
 
 /**
- * El turno del asesor desde su fila de `organization_member_lead_settings` (`has_schedule`, `monday_enabled`,
- * `monday_start`, `monday_end`…). Sin fila, sin `has_schedule` o sin ningún día usable = no tiene turno.
+ * The advisor's shift from their `organization_member_lead_settings` row (`has_schedule`, `monday_enabled`,
+ * `monday_start`, `monday_end`…). No row, no `has_schedule` or no usable day = no shift.
  */
 export const scheduleFromAdvisorSettings = (row: unknown): ReminderSchedule | null => {
     const record = asRecord(row);
@@ -217,8 +217,8 @@ export const scheduleFromAdvisorSettings = (row: unknown): ReminderSchedule | nu
 };
 
 /**
- * El horario de la agenda del negocio (`bre.agenda_configs.weekly_hours`: `[{ day, enabled, startTime, endTime }]`).
- * La agenda no cruza la medianoche (`agenda-slots.ts` trata inicio ≥ fin como cerrado): aquí igual.
+ * The business's agenda hours (`bre.agenda_configs.weekly_hours`: `[{ day, enabled, startTime, endTime }]`).
+ * The agenda does not cross midnight (`agenda-slots.ts` treats start ≥ end as closed): same here.
  */
 export const scheduleFromAgendaWeeklyHours = (value: unknown): ReminderSchedule | null => {
     if (!Array.isArray(value)) return null;
@@ -239,7 +239,7 @@ export const scheduleFromAgendaWeeklyHours = (value: unknown): ReminderSchedule 
     return hasUsableWindow(schedule) ? schedule : null;
 };
 
-/** Turno del asesor → agenda del negocio → ninguno (horas corridas). */
+/** Advisor's shift → business's agenda → none (wall-clock hours). */
 export const resolveReminderSchedule = (
     advisorSettings: unknown,
     agendaWeeklyHours: unknown,
@@ -258,7 +258,10 @@ const WEEKDAY_NAME_TO_DAY: Record<string, ReminderWeekDay> = {
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Un formateador por huso (crearlo es lo caro). Un huso inválido cae en el de Ecuador en vez de romper el lote. */
+/**
+ * One formatter per time zone (creating it is the expensive part). An invalid zone falls back to Ecuador's instead of
+ * breaking the batch.
+ */
 const formatterFor = (timezone: string): Intl.DateTimeFormat => {
     const key = String(timezone || '').trim() || DEFAULT_REMINDER_TIMEZONE;
     const cached = formatters.get(key);
@@ -274,14 +277,14 @@ const formatterFor = (timezone: string): Intl.DateTimeFormat => {
     return formatter;
 };
 
-/** Día de la semana y minuto del día en `timezone` (lo mismo que `localMoment` de `weeklyShift.ts`). */
+/** Weekday and minute of the day in `timezone` (same as `localMoment` in `weeklyShift.ts`). */
 const localDayMinute = (timezone: string, at: Date): { day: ReminderWeekDay; minutesOfDay: number } => {
     const parts = Object.fromEntries(formatterFor(timezone).formatToParts(at).map((part) => [part.type, part.value]));
     const day = WEEKDAY_NAME_TO_DAY[parts.weekday] ?? 'monday';
     return { day, minutesOfDay: (Number(parts.hour) % 24) * 60 + Number(parts.minute) };
 };
 
-/** ¿La ventana de ese día cubre este minuto? Igual que `windowCoversMinute` de `weeklyShift.ts`. */
+/** Does that day's window cover this minute? Same as `windowCoversMinute` in `weeklyShift.ts`. */
 const windowCovers = (window: ReminderShiftWindow, minutesOfDay: number): boolean => {
     if (!window.enabled) return false;
     const start = minutesOfDayFrom(window.start);
@@ -292,24 +295,24 @@ const windowCovers = (window: ReminderShiftWindow, minutesOfDay: number): boolea
         : minutesOfDay >= start || minutesOfDay < end;
 };
 
-/** ¿Está en turno en este instante? Sin horario, siempre (igual que `isOnWeeklyShift` con `null`). */
+/** On shift at this instant? Without a schedule, always (same as `isOnWeeklyShift` with `null`). */
 export const isInReminderShift = (schedule: ReminderSchedule | null, timezone: string, at: Date): boolean => {
     if (!schedule) return true;
     const { day, minutesOfDay } = localDayMinute(timezone, at);
     return windowCovers(schedule[day], minutesOfDay);
 };
 
-/** Más atrás de esto no se cuenta: un lead olvidado meses no necesita el número exacto para estar vencido. */
+/** Nothing older than this is counted: a lead forgotten for months does not need the exact figure to be overdue. */
 export const REMINDER_MAX_SCAN_DAYS = 60;
 
 const MINUTE_MS = 60_000;
 const MAX_STEP_MS = 60 * MINUTE_MS;
 
 /**
- * Minutos de turno entre `from` y `to`. Sin horario cuentan todos (horas corridas).
+ * Shift minutes between `from` and `to`. Without a schedule every minute counts (wall-clock hours).
  *
- * Avanza de límite en límite (inicio, fin o medianoche del día local), como mucho una hora por paso: entre dos
- * límites la respuesta de «¿está en turno?» no cambia, y el paso de una hora absorbe un cambio de horario de verano.
+ * Advances boundary by boundary (start, end or local midnight), at most one hour per step: between two boundaries
+ * the «on shift?» answer does not change, and the one-hour step absorbs a daylight-saving change.
  */
 export const inShiftMinutesBetween = (
     schedule: ReminderSchedule | null,
@@ -333,7 +336,7 @@ export const inShiftMinutesBetween = (
                 if (boundary !== null && boundary > minutesOfDay && boundary < nextBoundary) nextBoundary = boundary;
             }
         }
-        // Los husos de hoy se corren en minutos enteros: los segundos locales son los de UTC.
+        // Today's time zones are offset by whole minutes: local seconds equal UTC seconds.
         const intoMinuteMs = at.getUTCSeconds() * 1000 + at.getUTCMilliseconds();
         const stepMs = Math.min((nextBoundary - minutesOfDay) * MINUTE_MS - intoMinuteMs, MAX_STEP_MS);
         const stepEnd = Math.min(cursor + Math.max(stepMs, 1), end);
@@ -351,9 +354,9 @@ const toDate = (value: unknown): Date | null => {
 };
 
 export interface AttendReminderClockInput {
-    /** `lead_assignments.assigned_at`: cuándo empezó ESTA asignación. */
+    /** `lead_assignments.assigned_at`: when THIS assignment started. */
     assignedAt: unknown;
-    /** `attend_reminder_enabled_at`: encender el recordatorio nunca es retroactivo. */
+    /** `attend_reminder_enabled_at`: turning the reminder on is never retroactive. */
     enabledAt?: unknown;
     now: Date;
     thresholdHours: unknown;
@@ -363,13 +366,13 @@ export interface AttendReminderClockInput {
 
 export interface AttendReminderEvaluation {
     due: boolean;
-    /** El más tardío entre la asignación y el encendido del recordatorio. `null` = la asignación no tiene fecha. */
+    /** The later of the assignment and the reminder being turned on. `null` = the assignment has no date. */
     clockStartedAt: Date | null;
     inShiftMinutes: number;
     thresholdHours: number;
 }
 
-/** ¿Ya pasaron las horas de turno del plazo desde que empezó el reloj? */
+/** Have the deadline's shift hours elapsed since the clock started? */
 export const evaluateAttendReminder = (input: AttendReminderClockInput): AttendReminderEvaluation => {
     const thresholdHours = clampAttendReminderHours(input.thresholdHours);
     const assignedAt = toDate(input.assignedAt);

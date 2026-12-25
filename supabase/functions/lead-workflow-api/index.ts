@@ -1001,7 +1001,7 @@ serve(async (req) => {
             try {
                 const result = await executeLeadPlan({
                     supabase, access, organizationId: caller.organizationId, conversationId, state, plan, actor,
-                    // De dónde viene la asignación, para el recordatorio al asesor (`_shared/assignment-origin.ts`).
+                    // Where the assignment comes from, for the advisor reminder (`_shared/assignment-origin.ts`).
                     assignmentOrigin: assignmentOriginForLeadAction(action),
                 });
                 // The sale goes to Meta from here, with the amount and date of THIS sale (the conversation row

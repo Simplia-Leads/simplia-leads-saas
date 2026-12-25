@@ -295,8 +295,8 @@ export const assignLeadOnHandoff = async (
         return { action: "unassigned", productValue };
     }
 
-    // El reparto escribe `assigned_by = 'auto'`, que no dice de dónde vino: es una derivación del asistente
-    // (recordatorio al asesor, `_shared/assignment-origin.ts`). Si ya tenía dueño y origen, no se toca.
+    // Routing writes `assigned_by = 'auto'`, which does not say where it came from: it is an assistant handoff
+    // (advisor reminder, `_shared/assignment-origin.ts`). If it already had an owner and origin, it is left alone.
     await markAssignmentOrigin(supabase, organizationId, conversationId, "assistant_handoff", {
         onlyIfUnset: true,
         assignedUserId,

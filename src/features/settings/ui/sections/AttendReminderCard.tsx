@@ -23,8 +23,8 @@ import {
 } from '@/infrastructure/supabase/OrganizationSettingsClient';
 
 /**
- * Ajustes → Notificaciones → «Recordar al asesor los leads sin responder» (2026-12-24). Solo lo ven el dueño, el
- * administrador del negocio y Simplia en view-as (la página entera). El correo le llega SOLO al asesor asignado.
+ * Ajustes → Notificaciones → «Recordar al asesor los leads sin responder» (2026-12-24). Only the owner, the business
+ * admin and Simplia in view-as see it (the whole page). The email goes ONLY to the assigned advisor.
  * Doc: docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md §«Recordatorio al asesor».
  */
 export const AttendReminderCard = () => {

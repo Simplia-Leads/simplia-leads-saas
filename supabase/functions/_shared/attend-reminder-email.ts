@@ -2,23 +2,23 @@ import { renderSimpliaEmailV2 } from "./ses-email.ts";
 import { leadsToAttendLink } from "./handoff-email.ts";
 
 /**
- * Correo del recordatorio al asesor (lead-attend-reminder-sweep). Lo recibe SOLO el asesor asignado: nunca los
- * administradores ni otros asesores (decisión del dueño, 2026-12-24). Mismo remitente y misma marca compartida que el
- * aviso de derivación (`buildHandoffEmail`), y el mismo enlace a «Conversaciones → Leads por atender».
+ * The advisor reminder email (lead-attend-reminder-sweep). ONLY the assigned advisor receives it: never admins or
+ * other advisors (owner's decision, 2026-12-24). Same sender and shared branding as the handoff notice
+ * (`buildHandoffEmail`), and the same link to «Conversaciones → Leads por atender».
  *
- * Uno por lead. Si al mismo asesor se le vencen varios en el mismo barrido (un traspaso de 30 leads, por ejemplo),
- * van todos en un solo correo con un enlace por lead: cada lead sigue recibiendo un único recordatorio.
+ * One per lead. If several come due for the same advisor in the same sweep (a 30-lead transfer, for example), they
+ * all go in a single email with one link per lead: each lead still gets a single reminder.
  *
- * Puro, para probarlo sin SES. Nunca menciona Chatwoot.
+ * Pure, so it can be tested without SES. Never mentions Chatwoot.
  */
 export interface AttendReminderEmailLead {
     conversationId: string;
     leadName?: string | null;
-    /** «Derivado por el asistente», «Traspaso»… */
+    /** «Derivado por el asistente», «Traspaso»… (the origin label). */
     originLabel: string;
     /** «2 h 10 min». */
     waited: string;
-    /** «de su turno», «del horario de atención del negocio» o «corridas». */
+    /** «de su turno», «del horario de atención del negocio» or «corridas». */
     schedulePhrase: string;
     product?: string | null;
 }
@@ -31,13 +31,13 @@ export interface AttendReminderEmailInput {
     leads: AttendReminderEmailLead[];
 }
 
-/** En un correo con varios leads se listan hasta estos; el resto se ve en la bandeja. */
+/** An email with several leads lists up to this many; the rest are visible in the tray. */
 export const ATTEND_REMINDER_EMAIL_MAX_LISTED = 15;
 
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
-/** La bandeja del asesor, sin una conversación abierta. */
+/** The advisor's tray, without an open conversation. */
 export const leadsToAttendTrayLink = (dashboardUrl: string): string =>
     `${dashboardUrl.replace(/\/$/, "")}/?tab=chats&view=atender`;
 

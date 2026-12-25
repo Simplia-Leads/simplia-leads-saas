@@ -631,7 +631,7 @@ export const createBulkPorts = (input: CreateBulkPortsInput): BulkPorts => {
                 p_assigned_by: "admin",
             });
             if (assignError) throw new Error(assignError.message);
-            // Vino en una importación de Excel: origen «Cola de seguimiento humano» (recordatorio al asesor).
+            // Came in an Excel import: origin «Cola de seguimiento humano» (advisor reminder).
             await markAssignmentOrigin(db, organizationId, String(conversationId), "followup_queue", { assignedUserId: lead.responsibleUserId });
         },
 

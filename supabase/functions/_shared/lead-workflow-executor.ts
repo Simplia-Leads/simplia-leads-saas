@@ -152,8 +152,8 @@ export interface ExecuteInput {
     /** El destino de un envío o de un regreso con asesor ya decidido. */
     productHint?: string | null;
     /**
-     * De dónde viene la asignación, si el plan asigna (recordatorio al asesor, `_shared/assignment-origin.ts`). Sin
-     * esto queda lo que pone la base desde `assigned_by` (`admin`, `transfer`).
+     * Where the assignment comes from, if the plan assigns (advisor reminder, `_shared/assignment-origin.ts`). Without
+     * it, the database's value from `assigned_by` stays (`admin`, `transfer`).
      */
     assignmentOrigin?: AttendReminderOrigin | null;
 }
@@ -355,7 +355,7 @@ export const returnHistoryLeadOnCustomerMessage = async (
         });
     // El sistema actúa por el dueño del lead: no hay una persona que haya pulsado nada.
     const actor: LeadActorIds = { actorUserId: null, creditedUserId: ownerUserId, onBehalfOfUserId: null };
-    // Vuelve porque el cliente escribió: conserva el origen que tenía su asignación (recordatorio al asesor).
+    // Back because the customer wrote: keeps the origin its assignment had (advisor reminder).
     const { data: previous } = await db.from("lead_assignments")
         .select("origin, assigned_by")
         .eq("organization_id", organizationId)
