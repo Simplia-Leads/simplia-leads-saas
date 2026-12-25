@@ -5,8 +5,8 @@ import { ensureActingForMember } from "@/hooks/useActingForMember";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { bulkChunkSize, bulkGoesToApproval, chunkBulkRows } from "@/domain/lead/leadBulkSubmit";
 import type { BulkRowOutcome } from "@/domain/lead/leadBulkRules";
-import { mergeMetaSaleOutcomes, type MetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
-import { announceMetaSale } from "@/shared/meta/announceMetaSale";
+import { describeMetaSaleOutcome, mergeMetaSaleOutcomes, type MetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import { showToastNotice } from "@/shared/ui/toastNotice";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
 import { ManualSaleBulkFileError, readManualSaleBulkFile } from "../model/manualSaleBulkParser";
 import { toManualSaleSubmitRow } from "../model/manualSaleValidation";
@@ -138,7 +138,7 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
             toast.error(`${saved + sent} listas, ${failed} con error. Revisa el detalle para corregir y volver a subir.`);
         }
         // El evento de venta a Meta lo mandó el servidor al guardar cada tanda; aquí se avisa una sola vez.
-        announceMetaSale(mergeMetaSaleOutcomes(metaSales));
+        showToastNotice(describeMetaSaleOutcome(mergeMetaSaleOutcomes(metaSales)));
         await onSuccess?.();
     };
 

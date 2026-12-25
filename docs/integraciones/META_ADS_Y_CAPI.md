@@ -1,7 +1,7 @@
 # Meta Ads Insights y Meta CAPI
 
 > Manual del módulo. Decisión de producto: `docs/business/SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md`.
-> Última actualización: 2026-12-24 (la venta sale del servidor en todos sus caminos, también aprobada y por Excel, §4ter). Antes: `campana` desde el anuncio (§11), credencial única, Graph v25.0, permisos 1/3/6, panel de prueba separado.
+> Última actualización: 2026-12-25 (la venta sale del servidor en todos sus caminos, también aprobada y por Excel, §4ter; solo un rechazo confirmado de Meta se reintenta, también en el barrido, §4ter y §8). Antes: `campana` desde el anuncio (§11), credencial única, Graph v25.0, permisos 1/3/6, panel de prueba separado.
 > Versión simple para el cliente (guías separadas, §10): `GUIA_META_ADS.html`, `GUIA_META_CREAR_APP.html`, `GUIA_META_CAPI.html`, `GUIA_META_ASOCIAR_DATASET.html`, `GUIA_META_WHATSAPP_ANUNCIO.html`, `GUIA_META_ADS_MANAGER.html` y `GUIA_WHATSAPP_NOMBRE_FOTO.html`, todas en `docs/onboarding-cliente/guias-simples-integraciones/`.
 
 **No confundir con los canales de Meta.** Facebook e Instagram como canales de *conversación* se conectan en `/integraciones` → pestaña **Canales** y se documentan en `CANALES_DE_CHATWOOT.md`. Este documento trata la **publicidad**: el rendimiento de las campañas y los eventos de conversión.
@@ -216,9 +216,13 @@ venta queda guardada, en sus cuatro caminos:
 
 Reglas:
 
-- **Nunca deshace ni bloquea la venta.** Si Meta falla, queda en `cw.meta_capi_events` (`status='error'`) y en la fila
-  (`meta_capi_sale_status='error_meta'`, `meta_capi_attempts + 1`). Lo reintenta el barrido **solo si el negocio tiene
-  `sweeper_enabled`**.
+- **Nunca deshace ni bloquea la venta.** Si el envío falla, queda en `cw.meta_capi_events` (`status='error'`) y en la
+  fila, con `meta_capi_attempts + 1`. El estado depende de si Meta contestó:
+  - **Rechazo confirmado** (Meta contestó con un error, `MetaCapiError`): `error_meta`. Lo reintenta el barrido **solo
+    si el negocio tiene `sweeper_enabled`**.
+  - **Sin respuesta clara** (se cortó la red, la respuesta no se pudo leer o Meta contestó 200 sin contar eventos): el
+    evento pudo haber entrado. Queda `error_internal`, que el barrido no reencola, con el motivo «No se pudo confirmar si
+    Meta recibió la venta; no se reenvía sola para no contarla dos veces». Reenviarlo a ciegas contaría dos veces la venta.
 - **No sale nada** en prueba gratuita, sin automatización permitida, con Meta CAPI apagado, sin conjunto de datos o sin
   token. Son las mismas reglas que la cita y el bot.
 - **Sin duplicados.** Meta no deduplica los eventos de mensajería, así que la deduplicación es nuestra: el `event_id` es
@@ -229,8 +233,12 @@ Reglas:
   (`META_EVENTS_PER_REQUEST`; Meta acepta 1.000).
   - Si Meta **rechaza la llamada** (un evento inválido tumba el lote entero), nada entró, así que se reintenta evento
     por evento para que uno malo no se lleve a los demás.
+  - Si la llamada **falla sin respuesta clara**, no se reenvía nada: todo el lote queda `error_internal`.
   - Si Meta **contesta 200** aunque cuente menos eventos, no se reenvía nada: no se sabe cuáles entraron y reenviar
     duplicaría. Queda un `console.error`.
+- **La misma persona en dos fechas son dos ventas.** El `event_id` lleva la fecha, así que en un Excel con dos ventas
+  del mismo cliente (la misma fila sintética) salen las dos. La fila de la conversación guarda un solo estado: el de la
+  última venta de la tanda, que es la que la fila tiene escrita.
 - **Evento demasiado viejo** (subcódigo `2804003`, más de 7 días): queda `skipped_too_old` y no gasta un intento.
 - **Una sola inserción** del registro por llamada, y las marcas de la fila de 5 en 5.
 - **Las ventas manuales tienen fila.** `cw.save_manual_sale_v2` escribe en `cw.conversations_current_v2` una fila con
@@ -241,7 +249,8 @@ Reglas:
 
 **Qué ve la persona.** La respuesta trae `metaSale`, un resumen sin datos del cliente
 (`sent | already_sent | skipped | failed | inactive`, con los conteos y el motivo). `src/domain/lead/metaSaleNotice.ts`
-lo convierte en el aviso y `src/shared/meta/announceMetaSale.ts` lo muestra:
+lo convierte en el aviso y `showToastNotice` (`src/shared/ui/toastNotice.ts`, solo presentación: `shared/` no importa del
+dominio) lo muestra. Cada pantalla llama `showToastNotice(describeMetaSaleOutcome(…))`:
 
 - **Sin aviso:** negocio sin Meta CAPI (`inactive`), o la venta ya estaba en Meta (`already_sent`).
 - **Salió:** «Venta enviada a Meta.» o «N ventas enviadas a Meta.».
@@ -269,7 +278,9 @@ Guarda: `tests/features/metaCapiSaleServer.test.mjs` (dentro de `metaSuite`). Co
 - que un lote es una llamada;
 - que no sale nada en prueba gratuita ni con CAPI apagado;
 - que no se manda dos veces;
-- el reintento uno por uno;
+- el reintento uno por uno, solo ante un rechazo confirmado;
+- que una falla sin respuesta clara no se reenvía (`error_internal`), ni aquí ni en el barrido;
+- que la misma persona en dos fechas son dos ventas;
 - que con 200 no reenvía;
 - que nunca lanza;
 - los textos del aviso.
@@ -348,7 +359,7 @@ Dónde buscar la prueba en Meta: el escenario principal sale con `action_source:
 | Ayuda de permisos | `src/components/meta/MetaPermissionsInfo.tsx` |
 | Hooks compartidos | `src/hooks/useMetaAdsCampaignConfig.ts`, `src/hooks/useMetaCapiConfig.ts` |
 | Clientes | `src/infrastructure/supabase/MetaAdsInsightsClient.ts`, `MetaCapiClient.ts` |
-| La venta, desde el servidor | `supabase/functions/_shared/meta-capi-sale.ts` (lo llama `lead-workflow-api`), `src/domain/lead/metaSaleNotice.ts`, `src/shared/meta/announceMetaSale.ts` — ver §4ter |
+| La venta, desde el servidor | `supabase/functions/_shared/meta-capi-sale.ts` (lo llama `lead-workflow-api`), `src/domain/lead/metaSaleNotice.ts`, `src/shared/ui/toastNotice.ts` — ver §4ter |
 | Informe (solo lectura) | `src/features/meta-ads/components/MetaCampaignInsightsTable.tsx` |
 | Ayuda del campo de WhatsApp | `src/components/meta/MetaWhatsAppAttributionInfo.tsx` (idéntico en los 4 repos del CRM) |
 | Selector de clics | `src/features/integrations/ui/meta/AdClickPickerDialog.tsx`, `src/domain/meta/adClickPicker.ts`, `_shared/meta-ad-click-list.ts` |
@@ -371,7 +382,8 @@ Ahora el estado vive en la base. `cw.conversations_current_v2` lleva, por conver
 |---|---|
 | `sent` | Meta lo aceptó |
 | `sent_browser` | ya se envió desde el dashboard; no se duplica |
-| `error_meta` / `error_internal` | se reintenta hasta `meta_capi_attempts = 5` |
+| `error_meta` | Meta lo rechazó: se reintenta hasta `meta_capi_attempts = 5` |
+| `error_internal` | sin respuesta clara de Meta (red cortada, 200 sin eventos, o falló guardar el estado después de enviar): **no se reintenta solo**, porque el evento pudo haber entrado y Meta no deduplica la mensajería |
 | `skipped_too_old` | más de 7 días (subcódigo 2804003 de Meta) |
 | `skipped_no_match` | sin teléfono, correo ni nombre |
 | `skipped_no_value` | venta de WhatsApp sin monto (`Purchase` exige `value`) |

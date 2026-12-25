@@ -462,9 +462,14 @@ const sweepKind = async (
             const detail = metaCapiErrorDetail(error);
             const tooOld = isTooOldMetaError(error) || isTooOldMetaError(message);
             const attempts = Number(row.meta_capi_attempts ?? 0) || 0;
+            // Solo un rechazo confirmado de Meta (`detail`) queda `error_meta`, que se reencola. Sin respuesta clara
+            // (red cortada, 200 sin eventos, o falló guardar el estado DESPUÉS de que Meta lo aceptó) el evento pudo
+            // haber entrado, y Meta no deduplica la mensajería: queda `error_internal`, que no se reenvía solo
+            // (mismo criterio que `_shared/meta-capi-sale.ts`, revisión de Codex en el PR #145).
+            const retryable = detail !== null;
 
             await updateRowStatus(supabase, organizationId, conversationId, {
-                [plan.statusColumn]: tooOld ? "skipped_too_old" : "error_meta",
+                [plan.statusColumn]: tooOld ? "skipped_too_old" : retryable ? "error_meta" : "error_internal",
                 meta_capi_attempts: tooOld ? attempts : attempts + 1,
                 meta_capi_last_error: message.slice(0, 1200),
             });

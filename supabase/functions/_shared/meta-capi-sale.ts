@@ -19,6 +19,12 @@
  *   - Un lote va en una sola llamada por conjunto de datos (hasta `META_EVENTS_PER_REQUEST`). Meta rechaza la llamada
  *     entera si un evento es inválido: entonces se reintenta cada evento por separado, para que uno malo no tumbe
  *     a los demás.
+ *   - Solo un RECHAZO CONFIRMADO (`MetaCapiError`: Meta contestó con un error) se reintenta, aquí uno por uno y luego
+ *     en el barrido (`error_meta`). Una falla sin respuesta clara (se cortó la red, la respuesta no se pudo leer o
+ *     llegó sin contar eventos) puede haber entrado igual: queda `error_internal`, que el barrido no reencola, y no se
+ *     reenvía sola, porque contaría dos veces la venta (revisión de Codex en el PR #145).
+ *   - Dos ventas de la misma conversación con fechas distintas son dos eventos (el `event_id` lleva la fecha). La fila
+ *     de la conversación guarda un solo estado: el de la última venta de la tanda, que es la que tiene la fila.
  *   - El único que habla con Meta sigue siendo `meta-capi-transport.ts` (`stagingEmailGuard.test.mjs`).
  */
 import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -129,8 +135,10 @@ export const usableSales = (sales: readonly SaleEventInput[]): SaleEventInput[] 
     const out: SaleEventInput[] = [];
     for (const sale of sales) {
         const id = cleanText(sale.conversationId);
-        if (!/^-?\d+$/.test(id) || id === "0" || seen.has(id)) continue;
-        seen.add(id);
+        // El `event_id` de una venta es conversación + fecha: la misma persona en dos fechas son dos ventas.
+        const key = `${id}|${cleanText(sale.saleDate)}`;
+        if (!/^-?\d+$/.test(id) || id === "0" || seen.has(key)) continue;
+        seen.add(key);
         out.push({ ...sale, conversationId: id });
     }
     return out;
@@ -247,7 +255,12 @@ const readAlreadySent = async (supabase: SupabaseClient, organizationId: string,
     return sent;
 };
 
+/** Prefijo del error cuando no se sabe si Meta recibió el evento (no se reenvía solo). */
+export const UNCONFIRMED_PREFIX = "No se pudo confirmar si Meta recibió la venta; no se reenvía sola para no contarla dos veces. Detalle: ";
+
 interface BuiltSale {
+    /** Posición de la venta en la tanda: decide qué estado queda en la fila si la conversación se repite. */
+    order: number;
     conversationId: string;
     attempts: number;
     built: MetaCapiBuildResult;
@@ -276,7 +289,12 @@ export const sendSaleEvents = async (
 
         const rows = await readConversationRows(supabase, organizationId, sales.map((sale) => Number(sale.conversationId)));
         const logRows: UnknownRecord[] = [];
-        const marks: Array<{ conversationId: string; patch: UnknownRecord }> = [];
+        // Un estado por conversación: si se repite en la tanda, gana el de la venta que va más abajo (la de la fila).
+        const marks = new Map<string, { order: number; patch: UnknownRecord }>();
+        const setMark = (conversationId: string, order: number, patch: UnknownRecord) => {
+            const current = marks.get(conversationId);
+            if (!current || order >= current.order) marks.set(conversationId, { order, patch });
+        };
         const log = (entry: {
             conversationId: string;
             built?: MetaCapiBuildResult;
@@ -301,19 +319,16 @@ export const sendSaleEvents = async (
                 sent_at: entry.status === "skipped" ? null : new Date().toISOString(),
             });
         };
-        const markSent = (item: BuiltSale) => marks.push({
-            conversationId: item.conversationId,
-            patch: {
-                meta_capi_sale_status: "sent",
-                meta_capi_sale_sent_at: new Date().toISOString(),
-                meta_capi_sale_event_id: item.built.eventId,
-                meta_capi_last_error: null,
-            },
+        const markSent = (item: BuiltSale) => setMark(item.conversationId, item.order, {
+            meta_capi_sale_status: "sent",
+            meta_capi_sale_sent_at: new Date().toISOString(),
+            meta_capi_sale_event_id: item.built.eventId,
+            meta_capi_last_error: null,
         });
 
         // 1. Construir cada evento con el mismo constructor que el barrido y la pantalla.
         const ready: BuiltSale[] = [];
-        for (const sale of sales) {
+        for (const [order, sale] of sales.entries()) {
             const conversationId = cleanText(sale.conversationId);
             const row = rows.get(conversationId) ?? {};
             const referral = await readAdReferral(supabase, organizationId, conversationId);
@@ -355,17 +370,14 @@ export const sendSaleEvents = async (
                 noteReason(built.reason);
                 log({ conversationId, built, status: "skipped", errorMessage: built.reason });
                 if (rows.has(conversationId)) {
-                    marks.push({
-                        conversationId,
-                        patch: {
-                            meta_capi_sale_status: STATUS_BY_SKIP_CODE[built.skipCode] || "skipped_no_match",
-                            meta_capi_last_error: built.reason.slice(0, 1200),
-                        },
+                    setMark(conversationId, order, {
+                        meta_capi_sale_status: STATUS_BY_SKIP_CODE[built.skipCode] || "skipped_no_match",
+                        meta_capi_last_error: built.reason.slice(0, 1200),
                     });
                 }
                 continue;
             }
-            ready.push({ conversationId, attempts, built, datasetId: cleanText(built.datasetId) });
+            ready.push({ order, conversationId, attempts, built, datasetId: cleanText(built.datasetId) });
         }
 
         // 2. Lo que ya salió con éxito no se vuelve a mandar.
@@ -387,8 +399,13 @@ export const sendSaleEvents = async (
             if (rows.has(item.conversationId)) markSent(item);
         };
         const recordFailure = (item: BuiltSale, error: unknown) => {
-            const message = errorText(error) || "Meta rechazó el evento.";
-            const tooOld = isTooOldMetaError(error) || isTooOldMetaError(message);
+            // Rechazo confirmado: Meta contestó con un error, así que el evento no entró y se puede reintentar.
+            // Cualquier otra falla puede haber entrado: se registra y no se reenvía sola.
+            const confirmed = metaCapiErrorDetail(error) !== null;
+            const message = confirmed
+                ? errorText(error) || "Meta rechazó el evento."
+                : `${UNCONFIRMED_PREFIX}${errorText(error) || "sin respuesta de Meta"}`;
+            const tooOld = confirmed && (isTooOldMetaError(error) || isTooOldMetaError(message));
             if (tooOld) summary.skipped += 1;
             else summary.failed += 1;
             noteReason(message);
@@ -401,13 +418,10 @@ export const sendSaleEvents = async (
                 errorMessage: message,
             });
             if (rows.has(item.conversationId)) {
-                marks.push({
-                    conversationId: item.conversationId,
-                    patch: {
-                        meta_capi_sale_status: tooOld ? "skipped_too_old" : "error_meta",
-                        meta_capi_attempts: tooOld ? item.attempts : item.attempts + 1,
-                        meta_capi_last_error: message.slice(0, 1200),
-                    },
+                setMark(item.conversationId, item.order, {
+                    meta_capi_sale_status: tooOld ? "skipped_too_old" : confirmed ? "error_meta" : "error_internal",
+                    meta_capi_attempts: tooOld ? item.attempts : item.attempts + 1,
+                    meta_capi_last_error: message.slice(0, 1200),
                 });
             }
         };
@@ -430,9 +444,15 @@ export const sendSaleEvents = async (
                 try {
                     response = await sendPayloadToMeta({ ...config, access_token: accessToken }, { data: events }, datasetId);
                 } catch (batchError) {
+                    if (metaCapiErrorDetail(batchError) === null) {
+                        // Sin respuesta clara de Meta: el lote pudo haber entrado. Reenviarlo contaría dos veces.
+                        console.error("Meta CAPI (venta): el lote falló sin respuesta clara, no se reenvía:", errorText(batchError));
+                        for (const item of part) recordFailure(item, batchError);
+                        continue;
+                    }
                     // Meta rechazó la llamada entera (un evento inválido tumba el lote): nada entró, así que reenviar
                     // uno por uno no duplica y deja pasar a los buenos.
-                    console.error("Meta CAPI (venta): el lote falló, se manda evento por evento:", errorText(batchError));
+                    console.error("Meta CAPI (venta): Meta rechazó el lote, se manda evento por evento:", errorText(batchError));
                     for (const item of part) await sendOne(item);
                     continue;
                 }
@@ -448,7 +468,7 @@ export const sendSaleEvents = async (
             const { error } = await supabase.schema("cw").from("meta_capi_events").insert(logRows as never);
             if (error) console.error("Meta CAPI (venta): no se pudo registrar el envío:", error.message);
         }
-        await mapWithLimit(marks, MARK_CONCURRENCY, async ({ conversationId, patch }) => {
+        await mapWithLimit([...marks].map(([conversationId, { patch }]) => ({ conversationId, patch })), MARK_CONCURRENCY, async ({ conversationId, patch }) => {
             const { error } = await supabase.schema("cw").from("conversations_current_v2")
                 .update(patch as ConversationUpdate)
                 .eq("organization_id", organizationId)

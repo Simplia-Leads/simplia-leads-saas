@@ -36,7 +36,8 @@ import { bulkGoesToApproval } from "@/domain/lead/leadBulkSubmit";
 import { ResponsableSelect } from "@/shared/ui/team/ResponsableSelect";
 import { ManualSaleBulkPanel } from "./ManualSaleBulkPanel";
 import type { ManualSaleFormValues } from "../domain/manualSaleTypes";
-import { announceMetaSale } from "@/shared/meta/announceMetaSale";
+import { describeMetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import { showToastNotice } from "@/shared/ui/toastNotice";
 import { META_CAPI_SALE_ORIGIN_OPTIONS } from "@/domain/meta/metaCapiConfig";
 import {
     Select,
@@ -143,7 +144,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
             }
             toast.success("¡Venta manual guardada exitosamente!");
             // El evento de venta a Meta lo manda `lead-workflow-api` al guardarla; aquí solo se cuenta qué pasó.
-            announceMetaSale(response.metaSale);
+            showToastNotice(describeMetaSaleOutcome(response.metaSale));
             setOpen(false);
             handleReset();
             onSuccess?.();

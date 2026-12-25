@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { announceMetaSale } from '@/shared/meta/announceMetaSale';
+import { describeMetaSaleOutcome } from '@/domain/lead/metaSaleNotice';
+import { showToastNotice } from '@/shared/ui/toastNotice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -69,7 +70,7 @@ export const ApprovalsList = ({ category, status }: { category: ApprovalCategory
                     else if (result.status === 'approved') {
                         toast.success('Solicitud aprobada.');
                         // Una venta aprobada la manda a Meta el servidor al aprobarla; aquí solo se cuenta qué pasó.
-                        announceMetaSale(result.metaSale);
+                        showToastNotice(describeMetaSaleOutcome(result.metaSale));
                     }
                     else toast.success('Solicitud rechazada.');
                     setSelected(null);

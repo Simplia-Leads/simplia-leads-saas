@@ -7,7 +7,9 @@
  *   2. Un lote es UNA llamada a Meta, no una por fila.
  *   3. Prueba gratuita, Meta CAPI apagado o sin token: no sale nada.
  *   4. Lo que ya salió con éxito no se vuelve a mandar (Meta no deduplica los eventos de mensajería).
- *   5. Si Meta rechaza el lote entero, se reintenta evento por evento; si contesta 200, nunca se reenvía.
+ *   5. Si Meta RECHAZA el lote entero, se reintenta evento por evento; si contesta 200, nunca se reenvía. Si no hay
+ *      respuesta clara (red cortada, 200 sin eventos), tampoco: queda `error_internal`, que el barrido no reencola.
+ *   5 bis. La misma persona en dos fechas son dos ventas, y la fila guarda el estado de la última.
  *   6. Nunca lanza: la venta ya quedó guardada.
  *   7. El aviso de la pantalla (`metaSaleNotice.ts`) y cómo se juntan las tandas del Excel.
  * Datos sintéticos: ningún teléfono, correo, token ni id real.
@@ -126,7 +128,8 @@ const withFakeMeta = async (reply, fn) => {
     globalThis.fetch = async (url, init) => {
         const body = JSON.parse(init.body);
         calls.push({ url: String(url), body });
-        const { status = 200, json } = reply(body, calls.length);
+        const { status = 200, json, throws } = reply(body, calls.length);
+        if (throws) throw new TypeError("fetch failed");
         return { ok: status < 400, status, text: async () => JSON.stringify(json) };
     };
     console.error = () => {};
@@ -160,7 +163,7 @@ await test("ninguna pantalla manda el evento de venta por su cuenta", () => {
     ]) {
         assert.doesNotMatch(read(file), /eventKind:\s*["']sale["']/, `${file} vuelve a mandar la venta desde el navegador`);
     }
-    // Las cuatro entradas avisan lo que hizo el servidor.
+    // Las cuatro entradas avisan lo que hizo el servidor: el texto lo arma el dominio y `shared/` solo lo muestra.
     for (const file of [
         "src/features/conversations/hooks/useLeadWorkflowActions.ts",
         "src/features/followup/hooks/useFollowupLeadActions.ts",
@@ -168,8 +171,11 @@ await test("ninguna pantalla manda el evento de venta por su cuenta", () => {
         "src/features/manual-sale/hooks/useManualSaleBulkUpload.ts",
         "src/features/approvals/ui/ApprovalsList.tsx",
     ]) {
-        assert.match(read(file), /announceMetaSale\(/, `${file} ya no avisa qué pasó con Meta`);
+        assert.match(read(file), /showToastNotice\(describeMetaSaleOutcome\(/, `${file} ya no avisa qué pasó con Meta`);
     }
+    // `shared/` no importa del dominio (regla de capas de CLAUDE.md / AGENTS.md; revisión de Codex en el PR #145).
+    assert.doesNotMatch(read("src/shared/ui/toastNotice.ts"), /@\/domain|@\/features/);
+    assert.equal(fs.existsSync(path.join(root, "src/shared/meta/announceMetaSale.ts")), false);
 });
 
 // --- 2 a 6. El envío ----------------------------------------------------------------------------------------
@@ -287,6 +293,68 @@ await test("Meta contesta 200 contando menos: no se reenvía nada (duplicaría)"
     });
 });
 
+await test("el lote falla sin respuesta clara (se cortó la red): no se reenvía nada y queda error_internal", async () => {
+    const rows = [manualRow(-611), manualRow(-612), manualRow(-613)];
+    const { db, log } = makeDb({ rows });
+    await withFakeMeta(() => ({ throws: true }), async (calls) => {
+        const summary = await sale.sendSaleEvents(db, { organizationId: ORG, sales: rows.map((row) => ({ conversationId: row.chatwoot_conversation_id })) });
+        assert.equal(calls.length, 1, "Meta pudo haber recibido el lote: reenviarlo contaría dos veces");
+        assert.equal(summary.failed, 3);
+        assert.equal(summary.sent, 0);
+        assert.ok(summary.reason.startsWith(sale.UNCONFIRMED_PREFIX));
+        assert.equal(log.updates.length, 3);
+        assert.ok(log.updates.every((update) => update.patch.meta_capi_sale_status === "error_internal" && update.patch.meta_capi_attempts === 1),
+            "error_internal: el barrido solo reencola error_meta");
+        assert.ok(log.inserts[0].every((entry) => entry.status === "error"));
+    });
+});
+
+await test("una venta sola sin respuesta clara, o un 200 sin eventos contados: tampoco se reenvía", async () => {
+    for (const reply of [() => ({ throws: true }), () => ({ json: { events_received: 0 } })]) {
+        const { db, log } = makeDb({ rows: [manualRow(-621)] });
+        await withFakeMeta(reply, async (calls) => {
+            const summary = await sale.sendSaleEvents(db, { organizationId: ORG, sales: [{ conversationId: -621 }] });
+            assert.equal(calls.length, 1);
+            assert.equal(summary.failed, 1);
+            assert.equal(log.updates[0].patch.meta_capi_sale_status, "error_internal");
+        });
+    }
+    // Con dos, el 200 sin eventos también es un lote sin respuesta clara.
+    const { db, log } = makeDb({ rows: [manualRow(-622), manualRow(-623)] });
+    await withFakeMeta(() => ({ json: { events_received: 0 } }), async (calls) => {
+        await sale.sendSaleEvents(db, { organizationId: ORG, sales: [{ conversationId: -622 }, { conversationId: -623 }] });
+        assert.equal(calls.length, 1);
+        assert.ok(log.updates.every((update) => update.patch.meta_capi_sale_status === "error_internal"));
+    });
+});
+
+await test("el barrido sigue la misma regla: solo un rechazo confirmado de Meta se reintenta", () => {
+    const sweeper = read("supabase/functions/meta-capi-sweeper/index.ts");
+    assert.match(sweeper, /const retryable = detail !== null;/);
+    assert.match(sweeper, /tooOld \? "skipped_too_old" : retryable \? "error_meta" : "error_internal"/);
+    // Y lo único que reencola es error_meta.
+    assert.match(sweeper, /\.eq\(plan\.statusColumn, "error_meta"\)/);
+});
+
+await test("la misma persona en dos fechas son dos ventas, y la fila guarda el estado de la última", async () => {
+    const yesterday = new Date(Date.now() - 29 * 3600 * 1000).toISOString().slice(0, 10);
+    const { db, log } = makeDb({ rows: [manualRow(-631)] });
+    await withFakeMeta(accepted, async (calls) => {
+        const summary = await sale.sendSaleEvents(db, {
+            organizationId: ORG,
+            sales: [
+                { conversationId: -631, amount: 100, saleDate: yesterday },
+                { conversationId: -631, amount: 250, saleDate: today() },
+            ],
+        });
+        assert.equal(calls.length, 1);
+        assert.deepEqual(calls[0].body.data.map((event) => event.event_id), [`sale_-631_${yesterday}`, `sale_-631_${today()}`]);
+        assert.equal(summary.sent, 2);
+        assert.equal(log.updates.length, 1, "un solo estado por conversación");
+        assert.equal(log.updates[0].patch.meta_capi_sale_event_id, `sale_-631_${today()}`);
+    });
+});
+
 await test("nunca lanza: si la base falla, la venta queda como no enviada", async () => {
     const { db } = makeDb({ failRpc: true });
     await withFakeMeta(accepted, async (calls) => {
@@ -297,9 +365,15 @@ await test("nunca lanza: si la base falla, la venta queda como no enviada", asyn
     });
 });
 
-await test("ids sin valor no se mandan ni se inventan, y un id repetido va una vez", () => {
+await test("ids sin valor no se mandan ni se inventan, y una venta repetida (misma conversación y fecha) va una vez", () => {
     const usable = sale.usableSales([{ conversationId: "abc" }, { conversationId: 0 }, { conversationId: "" }, { conversationId: 12 }, { conversationId: "12" }, { conversationId: -5 }]);
     assert.deepEqual(usable.map((entry) => entry.conversationId), ["12", "-5"]);
+    const dated = sale.usableSales([
+        { conversationId: -5, saleDate: "2026-12-20" },
+        { conversationId: -5, saleDate: "2026-12-21" },
+        { conversationId: "-5", saleDate: "2026-12-20" },
+    ]);
+    assert.deepEqual(dated.map((entry) => entry.saleDate), ["2026-12-20", "2026-12-21"]);
 });
 
 await test("un lote se parte en llamadas de META_EVENTS_PER_REQUEST como máximo", () => {

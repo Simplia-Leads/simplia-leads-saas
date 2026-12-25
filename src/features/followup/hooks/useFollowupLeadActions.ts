@@ -5,7 +5,8 @@ import { useAuth } from "@/context/useAuth";
 import { leadWorkflowClient } from "@/infrastructure/supabase/LeadWorkflowClient";
 import type { LeadActionInput, LeadActionResult } from "@/application/lead-workflow/ports";
 import type { LeadWorkflowAction } from "@/domain/lead/leadWorkflowRules";
-import { announceMetaSale } from "@/shared/meta/announceMetaSale";
+import { describeMetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import { showToastNotice } from "@/shared/ui/toastNotice";
 import {
     describeLeadActionResult,
     isActingForRequiredError,
@@ -68,7 +69,7 @@ export const useFollowupLeadActions = ({ onChanged }: UseFollowupLeadActionsPara
             const result = await leadWorkflowClient.performLeadAction(request.action, request.input);
             toast.success(describeLeadActionResult(request.action, result));
             // La venta la manda a Meta el servidor; aquí solo se cuenta qué pasó.
-            if (result.mode === "direct") announceMetaSale(result.metaSale);
+            if (result.mode === "direct") showToastNotice(describeMetaSaleOutcome(result.metaSale));
             onSuccess?.(result);
             if (result.mode === "direct") await onChanged();
             void queryClient.invalidateQueries({ queryKey: [PENDING_QUERY_KEY] });
