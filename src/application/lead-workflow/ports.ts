@@ -65,7 +65,7 @@ export type LeadActionResult =
         conversationReopened: boolean;
         /** Solo si se pidió inscribirlo al resolver: qué pasó con la inscripción. */
         followup: (FollowupEligibilityView & { enrolled: boolean }) | null;
-        /** Solo en una venta: qué pasó con el evento de Meta, que manda el servidor. */
+        /** Sales only: what happened to the Meta event, which the server sends. */
         metaSale: MetaSaleOutcome | null;
     }
     | {
@@ -164,7 +164,7 @@ export type BulkSubmitResult =
         mode: "direct";
         outcomes: BulkRowOutcome[];
         summary: BulkSummary;
-        /** Solo en ventas manuales: qué pasó con el evento de Meta de las ventas guardadas. */
+        /** Manual sales only: what happened to the Meta event of the saved sales. */
         metaSale: MetaSaleOutcome | null;
     }
     | {

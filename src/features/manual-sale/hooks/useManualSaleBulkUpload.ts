@@ -137,7 +137,7 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
         } else {
             toast.error(`${saved + sent} listas, ${failed} con error. Revisa el detalle para corregir y volver a subir.`);
         }
-        // El evento de venta a Meta lo mandó el servidor al guardar cada tanda; aquí se avisa una sola vez.
+        // The server sent the Meta sale event while saving each batch; here we notify only once.
         showToastNotice(describeMetaSaleOutcome(mergeMetaSaleOutcomes(metaSales)));
         await onSuccess?.();
     };

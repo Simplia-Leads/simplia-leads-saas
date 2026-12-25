@@ -143,7 +143,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                 return;
             }
             toast.success("¡Venta manual guardada exitosamente!");
-            // El evento de venta a Meta lo manda `lead-workflow-api` al guardarla; aquí solo se cuenta qué pasó.
+            // `lead-workflow-api` sends the Meta sale event when saving it; here we only report what happened.
             showToastNotice(describeMetaSaleOutcome(response.metaSale));
             setOpen(false);
             handleReset();

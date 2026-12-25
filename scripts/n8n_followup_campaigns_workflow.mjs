@@ -165,8 +165,8 @@ export const buildWorkflow = () => ({
                 // negocio lo hace seguro.
                 "select * from public.claim_due_followups(200);",
             ),
-            // Lo tiene el flujo de producción (se puso a mano antes de que el generador lo supiera): un corte
-            // pasajero de Postgres no deja el tick vacío. Sin esto, regenerar lo quitaba (N8N_WORKFLOW.md §80).
+            // The production flow already has it (set by hand before the generator knew about it): a transient
+            // Postgres outage does not leave the tick empty. Without this, regenerating removed it (N8N_WORKFLOW.md §80).
             retryOnFail: true,
         },
         {

@@ -1,31 +1,31 @@
 /**
- * El evento «venta» a Meta desde el servidor, en el momento en que la venta queda guardada (2026-12-24,
+ * The «venta» (Purchase) event sent to Meta from the server, at the moment the sale is saved (2026-12-24,
  * docs/integraciones/META_ADS_Y_CAPI.md §«La venta sale del servidor»).
  *
- * Por qué aquí y no en la pantalla: el navegador solo mandaba el evento cuando la persona registraba la venta ella
- * misma. Una venta que pasaba por Aprobaciones (la aprueba otro, en otra pestaña) y las ventas manuales por Excel
- * nunca llegaban a Meta, y si la pestaña se cerraba a tiempo tampoco la venta directa. Además el navegador leía la
- * fecha de la venta de la fila de la conversación, que en ese instante todavía tenía la de la venta ANTERIOR (la
- * columna la escribe después el webhook de Chatwoot), y el `event_id` salía con otro día.
+ * Why here and not in the screen: the browser only sent the event when the person registered the sale themselves.
+ * A sale that went through Approvals (approved by someone else, in another tab) and manual Excel sales never reached
+ * Meta, and neither did a direct sale if the tab closed too early. The browser also read the sale date from the
+ * conversation row, which at that moment still held the PREVIOUS sale's date (the Chatwoot webhook writes that
+ * column later), so the `event_id` came out with another day.
  *
- * Lo llaman `lead-workflow-api` (venta directa, venta aprobada, venta manual individual y por lote, directa o
- * aprobada). El barrido (`meta-capi-sweeper`) sigue siendo la red de seguridad: comparte el `event_id` determinista y
- * lee las mismas columnas de estado, así que nunca manda dos veces la misma venta.
+ * Called by `lead-workflow-api` (direct sale, approved sale, single and bulk manual sale, direct or approved). The
+ * sweeper (`meta-capi-sweeper`) remains the safety net: it shares the deterministic `event_id` and reads the same
+ * status columns, so the same sale is never sent twice.
  *
- * Reglas:
- *   - Nunca lanza ni deshace la venta: todo error queda en `cw.meta_capi_events` y en la fila de la conversación.
- *   - Meta NO deduplica los eventos de mensajería, así que la deduplicación es nuestra: un `event_id` que ya salió
- *     con éxito no se vuelve a mandar.
- *   - Un lote va en una sola llamada por conjunto de datos (hasta `META_EVENTS_PER_REQUEST`). Meta rechaza la llamada
- *     entera si un evento es inválido: entonces se reintenta cada evento por separado, para que uno malo no tumbe
- *     a los demás.
- *   - Solo un RECHAZO CONFIRMADO (`MetaCapiError`: Meta contestó con un error) se reintenta, aquí uno por uno y luego
- *     en el barrido (`error_meta`). Una falla sin respuesta clara (se cortó la red, la respuesta no se pudo leer o
- *     llegó sin contar eventos) puede haber entrado igual: queda `error_internal`, que el barrido no reencola, y no se
- *     reenvía sola, porque contaría dos veces la venta (revisión de Codex en el PR #145).
- *   - Dos ventas de la misma conversación con fechas distintas son dos eventos (el `event_id` lleva la fecha). La fila
- *     de la conversación guarda un solo estado: el de la última venta de la tanda, que es la que tiene la fila.
- *   - El único que habla con Meta sigue siendo `meta-capi-transport.ts` (`stagingEmailGuard.test.mjs`).
+ * Rules:
+ *   - Never throws nor undoes the sale: every error is recorded in `cw.meta_capi_events` and on the conversation row.
+ *   - Meta does NOT deduplicate messaging events, so deduplication is ours: an `event_id` already sent successfully
+ *     is not sent again.
+ *   - A batch goes in a single call per dataset (up to `META_EVENTS_PER_REQUEST`). Meta rejects the whole call when
+ *     one event is invalid: then each event is retried on its own, so one bad event does not take down the rest.
+ *   - Only a CONFIRMED REJECTION (`MetaCapiError`: Meta answered with an error) is retried, here one by one and later
+ *     by the sweeper (`error_meta`). A failure without a clear answer (the network dropped, the response could not be
+ *     read, or it arrived without counting events) may have gone through anyway: it becomes `error_internal`, which
+ *     the sweeper does not requeue, and it is never resent automatically, because the sale would count twice (Codex
+ *     review on PR #145).
+ *   - Two sales of the same conversation on different dates are two events (the `event_id` includes the date). The
+ *     conversation row keeps a single status: that of the batch's last sale, which is the one the row holds.
+ *   - `meta-capi-transport.ts` is still the only module that talks to Meta (`stagingEmailGuard.test.mjs`).
  */
 import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "./database.types.ts";
@@ -40,38 +40,38 @@ type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, unknown>;
 type ConversationUpdate = Database["cw"]["Tables"]["conversations_current_v2"]["Update"];
 
-/** Meta acepta hasta 1.000 eventos por llamada; 500 deja margen de tamaño del cuerpo. */
+/** Meta accepts up to 1,000 events per call; 500 leaves headroom for the body size. */
 export const META_EVENTS_PER_REQUEST = 500;
-/** Cuántas filas se marcan a la vez (mismo criterio que el ejecutor de cargas: no saturar PostgREST). */
+/** How many rows are marked at once (same criterion as the bulk executor: do not saturate PostgREST). */
 const MARK_CONCURRENCY = 5;
-/** Lecturas por `in (...)`: una URL de PostgREST con cientos de ids se corta. */
+/** Reads via `in (...)`: a PostgREST URL with hundreds of ids gets truncated. */
 const READ_CHUNK = 100;
 
 export interface SaleEventInput {
-    /** Id de la conversación en Chatwoot, o el negativo determinista de una venta manual. */
+    /** Chatwoot conversation id, or the deterministic negative id of a manual sale. */
     conversationId: string | number;
-    /** El monto de ESTA venta. Sin él se usa el de la fila (`monto_operacion`). */
+    /** The amount of THIS sale. Without it, the row's (`monto_operacion`) is used. */
     amount?: number | null;
-    /** La fecha de ESTA venta (AAAA-MM-DD). Sin ella, la de la fila: puede ser la de una venta anterior. */
+    /** The date of THIS sale (YYYY-MM-DD). Without it, the row's: it may belong to a previous sale. */
     saleDate?: string | null;
-    /** Dónde se cerró una venta manual (chat, phone_call, physical_store, website). */
+    /** Where a manual sale was closed (chat, phone_call, physical_store, website). */
     saleOrigin?: string | null;
-    /** Datos del cliente que trae la venta (una fila de Excel); mandan sobre los de la fila. */
+    /** Customer data carried by the sale (an Excel row); it takes precedence over the conversation row's. */
     lead?: { fullName?: string | null; phone?: string | null; email?: string | null };
 }
 
 export interface SaleEventsSummary {
-    /** No nulo si el negocio no manda ventas a Meta: sin Meta CAPI, apagado, en prueba gratuita o sin token. */
+    /** Non-null when the business does not send sales to Meta: no Meta CAPI, disabled, free trial or no token. */
     inactiveReason: string | null;
     sent: number;
     alreadySent: number;
     skipped: number;
     failed: number;
-    /** El primer motivo legible de lo omitido o fallido, para el aviso de la pantalla. */
+    /** The first readable reason for what was skipped or failed, for the screen's notice. */
     reason: string | null;
 }
 
-/** Lo que recibe la pantalla: un resumen sin datos del cliente. */
+/** What the screen receives: a summary without customer data. */
 export type MetaSaleOutcome = {
     status: "sent" | "already_sent" | "skipped" | "failed" | "inactive";
     sent: number;
@@ -82,7 +82,7 @@ export type MetaSaleOutcome = {
 
 const emptySummary = (): SaleEventsSummary => ({ inactiveReason: null, sent: 0, alreadySent: 0, skipped: 0, failed: 0, reason: null });
 
-/** Resume para la pantalla. Un fallo manda sobre lo enviado: es lo que la persona tiene que saber. */
+/** Summarizes for the screen. A failure outranks what was sent: it is what the person needs to know. */
 export const metaSaleOutcome = (summary: SaleEventsSummary): MetaSaleOutcome => {
     const counts = { sent: summary.sent, failed: summary.failed, skipped: summary.skipped };
     if (summary.inactiveReason) return { status: "inactive", ...counts, reason: summary.inactiveReason };
@@ -119,7 +119,7 @@ const mapWithLimit = async <T>(items: readonly T[], limit: number, work: (item: 
     await Promise.all(runners);
 };
 
-/** Agrupa los eventos por conjunto de datos de destino ("" = el principal de la configuración). */
+/** Groups events by destination dataset ("" = the configuration's main one). */
 export const groupByDataset = <T extends { datasetId: string }>(items: readonly T[]): Map<string, T[]> => {
     const groups = new Map<string, T[]>();
     for (const item of items) {
@@ -129,13 +129,13 @@ export const groupByDataset = <T extends { datasetId: string }>(items: readonly 
     return groups;
 };
 
-/** Las ventas sin id de conversación válido no tienen `event_id` estable: no se mandan (y no se inventa uno). */
+/** Sales without a valid conversation id have no stable `event_id`: they are not sent (and none is invented). */
 export const usableSales = (sales: readonly SaleEventInput[]): SaleEventInput[] => {
     const seen = new Set<string>();
     const out: SaleEventInput[] = [];
     for (const sale of sales) {
         const id = cleanText(sale.conversationId);
-        // El `event_id` de una venta es conversación + fecha: la misma persona en dos fechas son dos ventas.
+        // A sale's `event_id` is conversation + date: the same person on two dates is two sales.
         const key = `${id}|${cleanText(sale.saleDate)}`;
         if (!/^-?\d+$/.test(id) || id === "0" || seen.has(key)) continue;
         seen.add(key);
@@ -181,7 +181,7 @@ const CONVERSATION_COLUMNS = [
 
 type ActiveContext = { config: UnknownRecord; accessToken: string; accountId: number };
 
-/** ¿Este negocio manda eventos de venta? Las mismas reglas que el envío de la pantalla y que el bot. */
+/** Does this business send sale events? The same rules as the screen's sender and the bot. */
 const readActiveContext = async (
     supabase: SupabaseClient,
     organizationId: string,
@@ -192,7 +192,7 @@ const readActiveContext = async (
         supabase.schema("cw").from("meta_capi_configs").select("*").eq("organization_id", organizationId).maybeSingle(),
     ]);
     if (access.error || tier.error || configResult.error) throw new Error("No se pudo leer la configuración de Meta CAPI del negocio.");
-    // Prueba gratuita: ningún evento de Meta (docs/business/SL-PMO-011).
+    // Free trial: no Meta events (docs/business/SL-PMO-011).
     if (access.data !== true || tier.data === "trial") return { inactive: "El negocio no tiene el envío comercial habilitado." };
     const config = (configResult.data ?? null) as UnknownRecord | null;
     if (!config || config.enabled === false || !cleanText(config.dataset_id)) return { inactive: "Meta CAPI no está activo para este negocio." };
@@ -214,7 +214,7 @@ const readConversationRows = async (supabase: SupabaseClient, organizationId: st
     return rows;
 };
 
-/** El clic de anuncio de WhatsApp de la conversación, si lo hubo. Una venta manual (id negativo) no tiene. */
+/** The conversation's WhatsApp ad click, if any. A manual sale (negative id) has none. */
 const readAdReferral = async (supabase: SupabaseClient, organizationId: string, conversationId: string): Promise<UnknownRecord> => {
     const numericId = Number(conversationId);
     if (!(numericId > 0)) return {};
@@ -244,8 +244,8 @@ const readAlreadySent = async (supabase: SupabaseClient, organizationId: string,
             .eq("status", "success")
             .eq("test_mode", false)
             .in("event_id", part);
-        // Si la consulta falla se deja pasar el envío: perder una venta es peor que arriesgar un duplicado (el mismo
-        // criterio que `alreadySent` de meta-capi-transport.ts).
+        // If the lookup fails the send goes ahead: losing a sale is worse than risking a duplicate (the same
+        // criterion as `alreadySent` in meta-capi-transport.ts).
         if (error) {
             console.error("Meta CAPI (venta): no se pudo comprobar lo ya enviado:", error.message);
             continue;
@@ -255,11 +255,11 @@ const readAlreadySent = async (supabase: SupabaseClient, organizationId: string,
     return sent;
 };
 
-/** Prefijo del error cuando no se sabe si Meta recibió el evento (no se reenvía solo). */
+/** Error prefix when it is unknown whether Meta received the event (it is never resent automatically). */
 export const UNCONFIRMED_PREFIX = "No se pudo confirmar si Meta recibió la venta; no se reenvía sola para no contarla dos veces. Detalle: ";
 
 interface BuiltSale {
-    /** Posición de la venta en la tanda: decide qué estado queda en la fila si la conversación se repite. */
+    /** Position of the sale in the batch: decides which status the row keeps if the conversation repeats. */
     order: number;
     conversationId: string;
     attempts: number;
@@ -289,7 +289,7 @@ export const sendSaleEvents = async (
 
         const rows = await readConversationRows(supabase, organizationId, sales.map((sale) => Number(sale.conversationId)));
         const logRows: UnknownRecord[] = [];
-        // Un estado por conversación: si se repite en la tanda, gana el de la venta que va más abajo (la de la fila).
+        // One status per conversation: if it repeats in the batch, the later sale wins (the one the row holds).
         const marks = new Map<string, { order: number; patch: UnknownRecord }>();
         const setMark = (conversationId: string, order: number, patch: UnknownRecord) => {
             const current = marks.get(conversationId);
@@ -326,7 +326,7 @@ export const sendSaleEvents = async (
             meta_capi_last_error: null,
         });
 
-        // 1. Construir cada evento con el mismo constructor que el barrido y la pantalla.
+        // 1. Build each event with the same builder as the sweeper and the screen.
         const ready: BuiltSale[] = [];
         for (const [order, sale] of sales.entries()) {
             const conversationId = cleanText(sale.conversationId);
@@ -344,7 +344,7 @@ export const sendSaleEvents = async (
                     phone: cleanText(sale.lead?.phone) || row.celular,
                     city: row.ciudad,
                     channel: normalizeChannel(row.canal || row.channel_type, publicConfig.defaultChannel),
-                    // PSID en Messenger, IGSID en Instagram.
+                    // PSID on Messenger, IGSID on Instagram.
                     channelUserId: row.contact_source_id,
                 },
                 sale: {
@@ -360,7 +360,7 @@ export const sendSaleEvents = async (
                     adSourceUrl: referral.source_url,
                     adHeadline: referral.headline,
                 },
-                // La venta acaba de registrarse: si no trae fecha válida, ocurrió ahora.
+                // The sale was just registered: without a valid date, it happened now.
                 occurredAt: now.toISOString(),
                 now,
             });
@@ -380,7 +380,7 @@ export const sendSaleEvents = async (
             ready.push({ order, conversationId, attempts, built, datasetId: cleanText(built.datasetId) });
         }
 
-        // 2. Lo que ya salió con éxito no se vuelve a mandar.
+        // 2. What was already sent successfully is not sent again.
         const already = await readAlreadySent(supabase, organizationId, ready.map((item) => item.built.eventId));
         const toSend: BuiltSale[] = [];
         for (const item of ready) {
@@ -392,15 +392,15 @@ export const sendSaleEvents = async (
             }
         }
 
-        // 3. Una llamada por conjunto de datos; si Meta rechaza la llamada, evento por evento.
+        // 3. One call per dataset; if Meta rejects the call, event by event.
         const recordSuccess = (item: BuiltSale, response: unknown) => {
             summary.sent += 1;
             log({ conversationId: item.conversationId, built: item.built, status: "success", requestPayload: item.built.payload, responsePayload: response });
             if (rows.has(item.conversationId)) markSent(item);
         };
         const recordFailure = (item: BuiltSale, error: unknown) => {
-            // Rechazo confirmado: Meta contestó con un error, así que el evento no entró y se puede reintentar.
-            // Cualquier otra falla puede haber entrado: se registra y no se reenvía sola.
+            // Confirmed rejection: Meta answered with an error, so the event did not go in and can be retried.
+            // Any other failure may have gone through: it is recorded and never resent automatically.
             const confirmed = metaCapiErrorDetail(error) !== null;
             const message = confirmed
                 ? errorText(error) || "Meta rechazó el evento."
@@ -445,25 +445,25 @@ export const sendSaleEvents = async (
                     response = await sendPayloadToMeta({ ...config, access_token: accessToken }, { data: events }, datasetId);
                 } catch (batchError) {
                     if (metaCapiErrorDetail(batchError) === null) {
-                        // Sin respuesta clara de Meta: el lote pudo haber entrado. Reenviarlo contaría dos veces.
+                        // No clear answer from Meta: the batch may have gone through. Resending it would count twice.
                         console.error("Meta CAPI (venta): el lote falló sin respuesta clara, no se reenvía:", errorText(batchError));
                         for (const item of part) recordFailure(item, batchError);
                         continue;
                     }
-                    // Meta rechazó la llamada entera (un evento inválido tumba el lote): nada entró, así que reenviar
-                    // uno por uno no duplica y deja pasar a los buenos.
+                    // Meta rejected the whole call (one invalid event takes down the batch): nothing went in, so resending
+                    // one by one does not duplicate and lets the valid ones through.
                     console.error("Meta CAPI (venta): Meta rechazó el lote, se manda evento por evento:", errorText(batchError));
                     for (const item of part) await sendOne(item);
                     continue;
                 }
-                // Con 200 no se reenvía nada, aunque cuente menos: no se sabe cuáles entraron y Meta no deduplica.
+                // On 200 nothing is resent, even if fewer were counted: we cannot know which went in and Meta does not deduplicate.
                 const received = Number((response as UnknownRecord)?.events_received);
                 if (received !== part.length) console.error(`Meta CAPI (venta): Meta contó ${received} de ${part.length} eventos del lote.`);
                 for (const item of part) recordSuccess(item, response);
             }
         }
 
-        // 4. Dejar constancia: una sola inserción del registro y el estado de cada conversación.
+        // 4. Record it: a single log insert and each conversation's status.
         if (logRows.length) {
             const { error } = await supabase.schema("cw").from("meta_capi_events").insert(logRows as never);
             if (error) console.error("Meta CAPI (venta): no se pudo registrar el envío:", error.message);

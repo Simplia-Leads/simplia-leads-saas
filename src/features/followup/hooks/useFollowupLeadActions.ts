@@ -47,7 +47,7 @@ type UseFollowupLeadActionsParams = {
     onChanged: () => void | Promise<unknown>;
 };
 
-/** Lo que se hace al terminar bien una acción (cerrar su ventana, el evento de Meta CAPI de una cita…). */
+/** What runs after an action succeeds (closing its dialog, the Meta CAPI event of an appointment…). */
 export type FollowupActionSuccess = (result: LeadActionResult) => void;
 
 type PendingRetry = { request: FollowupActionRequest; onSuccess?: FollowupActionSuccess };
@@ -68,7 +68,7 @@ export const useFollowupLeadActions = ({ onChanged }: UseFollowupLeadActionsPara
         try {
             const result = await leadWorkflowClient.performLeadAction(request.action, request.input);
             toast.success(describeLeadActionResult(request.action, result));
-            // La venta la manda a Meta el servidor; aquí solo se cuenta qué pasó.
+            // The server sends the sale to Meta; here we only report what happened.
             if (result.mode === "direct") showToastNotice(describeMetaSaleOutcome(result.metaSale));
             onSuccess?.(result);
             if (result.mode === "direct") await onChanged();

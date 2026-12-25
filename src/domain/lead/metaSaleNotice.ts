@@ -1,7 +1,7 @@
 /**
- * Qué pasó con el evento «venta» de Meta después de guardar una venta (2026-12-24). El servidor lo manda
- * (`supabase/functions/_shared/meta-capi-sale.ts`) y devuelve este resumen en `metaSale`; la pantalla solo lo cuenta.
- * Sin datos del cliente.
+ * What happened to the Meta «venta» (Purchase) event after a sale was saved (2026-12-24). The server sends it
+ * (`supabase/functions/_shared/meta-capi-sale.ts`) and returns this summary in `metaSale`; the screen only reports it.
+ * No customer data.
  */
 export type MetaSaleStatus = 'sent' | 'already_sent' | 'skipped' | 'failed' | 'inactive';
 
@@ -15,7 +15,7 @@ export interface MetaSaleOutcome {
 
 const STATUSES: readonly MetaSaleStatus[] = ['sent', 'already_sent', 'skipped', 'failed', 'inactive'];
 
-/** Lee lo que llega del servidor; cualquier otra cosa es «no hubo nada que avisar». */
+/** Reads what the server returned; anything else means there is nothing to report. */
 export const readMetaSaleOutcome = (value: unknown): MetaSaleOutcome | null => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const raw = value as Record<string, unknown>;
@@ -38,8 +38,8 @@ export interface MetaSaleNotice {
 const ventas = (count: number) => (count === 1 ? '1 venta' : `${count} ventas`);
 
 /**
- * El aviso para la persona. Nada si el negocio no usa Meta CAPI (o está en prueba gratuita) ni si Meta ya la tenía:
- * no hay nada que hacer con eso.
+ * The notice for the person. Nothing when the business does not use Meta CAPI (or is on the free trial), nor when
+ * Meta already had the sale: there is nothing to act on.
  */
 export const describeMetaSaleOutcome = (outcome: MetaSaleOutcome | null | undefined): MetaSaleNotice | null => {
     if (!outcome) return null;
@@ -74,8 +74,8 @@ export const describeMetaSaleOutcome = (outcome: MetaSaleOutcome | null | undefi
 const PRECEDENCE: readonly MetaSaleStatus[] = ['inactive', 'failed', 'sent', 'skipped', 'already_sent'];
 
 /**
- * Junta lo de varias tandas (la venta por Excel se guarda de 100 en 100) en un solo aviso, con la misma precedencia
- * que el servidor (`metaSaleOutcome`): apagado, después algo falló, después algo salió, después todo omitido.
+ * Merges several batches (the Excel upload saves 100 rows at a time) into a single notice, with the same precedence
+ * as the server (`metaSaleOutcome`): disabled, then something failed, then something was sent, then all skipped.
  */
 export const mergeMetaSaleOutcomes = (outcomes: ReadonlyArray<MetaSaleOutcome | null | undefined>): MetaSaleOutcome | null => {
     const present = outcomes.filter((outcome): outcome is MetaSaleOutcome => Boolean(outcome));

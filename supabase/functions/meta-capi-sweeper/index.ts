@@ -348,7 +348,7 @@ const sweepKind = async (
 
     for (const row of rows) {
         const conversationId = row.chatwoot_conversation_id;
-        // Desde aquí Meta pudo haber recibido el evento: una falla posterior sin respuesta clara no se reenvía sola.
+        // Set right before sending: from then on Meta may have the event, so a later unclear failure is never resent.
         let submitted = false;
 
         try {
@@ -465,11 +465,12 @@ const sweepKind = async (
             const detail = metaCapiErrorDetail(error);
             const tooOld = isTooOldMetaError(error) || isTooOldMetaError(message);
             const attempts = Number(row.meta_capi_attempts ?? 0) || 0;
-            // Una falla ANTES de enviar (leer la base, armar el evento) no llegó a Meta: queda `error_meta`, que se
-            // reencola. Después de enviar, solo un rechazo confirmado de Meta (`detail`) se reencola. Sin respuesta
-            // clara (red cortada, 200 sin eventos, o falló guardar el estado después de que Meta lo aceptó) el evento
-            // pudo haber entrado, y Meta no deduplica la mensajería: queda `error_internal`, que no se reenvía solo
-            // (mismo criterio que `_shared/meta-capi-sale.ts`, revisión de Codex en el PR #145).
+            // A failure BEFORE sending (reading the database, building the event) never reached Meta: it becomes
+            // `error_meta`, which is requeued. After sending, only a confirmed Meta rejection (`detail`) is requeued.
+            // Without a clear answer (network dropped, 200 without events, or saving the status failed after Meta
+            // accepted it) the event may have gone through, and Meta does not deduplicate messaging: it becomes
+            // `error_internal`, which is never resent automatically (same rule as `_shared/meta-capi-sale.ts`, Codex
+            // review on PR #145).
             const retryable = !submitted || detail !== null;
 
             await updateRowStatus(supabase, organizationId, conversationId, {

@@ -272,7 +272,7 @@ const LeadActionQueue = () => {
     const handleSaleResultConfirm = async (form: SaleResultForm) => {
         if (!saleLead) return;
         const { action, input } = buildSaleResultRequest(saleLead.id, form, isLeadAdmin);
-        // La venta la manda a Meta `lead-workflow-api` al guardarla o al aprobarla; el hook avisa cómo le fue.
+        // `lead-workflow-api` sends the sale to Meta when saving or approving it; the hook reports the outcome.
         await perform({ action, input }, () => setSaleLead(null));
     };
 

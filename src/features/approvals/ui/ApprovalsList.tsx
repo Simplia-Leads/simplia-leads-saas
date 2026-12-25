@@ -69,7 +69,7 @@ export const ApprovalsList = ({ category, status }: { category: ApprovalCategory
                     if (result.status === 'obsolete') toast.warning(`Ya no aplica: ${result.reason}`);
                     else if (result.status === 'approved') {
                         toast.success('Solicitud aprobada.');
-                        // Una venta aprobada la manda a Meta el servidor al aprobarla; aquí solo se cuenta qué pasó.
+                        // The server sends an approved sale to Meta when it is approved; here we only report what happened.
                         showToastNotice(describeMetaSaleOutcome(result.metaSale));
                     }
                     else toast.success('Solicitud rechazada.');

@@ -1,14 +1,14 @@
 import { toast } from 'sonner';
 
-/** Un aviso ya decidido: el texto y el tono los arma quien llama (el dominio), aquí solo se muestran. */
+/** A notice that is already decided: the caller (the domain) builds the text and tone; this only displays it. */
 export interface ToastNotice {
     tone: 'success' | 'info' | 'error';
     text: string;
 }
 
 /**
- * Muestra un aviso breve. Presentación pura, sin reglas de negocio: `shared/` no importa del dominio (CLAUDE.md,
- * tabla de capas). Ejemplo: `showToastNotice(describeMetaSaleOutcome(result.metaSale))`. Sin aviso, no hace nada.
+ * Shows a short toast. Pure presentation, no business rules: `shared/` does not import from the domain (CLAUDE.md,
+ * layer table). Example: `showToastNotice(describeMetaSaleOutcome(result.metaSale))`. Without a notice it does nothing.
  */
 export const showToastNotice = (notice: ToastNotice | null | undefined): void => {
     if (!notice) return;

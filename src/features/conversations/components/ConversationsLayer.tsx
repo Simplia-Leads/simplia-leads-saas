@@ -618,8 +618,8 @@ const ConversationsLayer = () => {
                     appointmentTime: input.eventTime ?? getGuayaquilTimeString(),
                 });
             }
-            // La venta no se manda desde aquí: la manda `lead-workflow-api` al guardarla (y al aprobarla), y el
-            // hook avisa cómo le fue (docs/integraciones/META_ADS_Y_CAPI.md, «La venta sale del servidor»).
+            // The sale is not sent from here: `lead-workflow-api` sends it when saving (and approving) it, and the
+            // hook reports the outcome (docs/integraciones/META_ADS_Y_CAPI.md, «La venta sale del servidor»).
             setViewingConv(null);
         }
         return true;

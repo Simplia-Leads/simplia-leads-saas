@@ -183,8 +183,8 @@ export const executeManualSaleRows = async (ports: BulkPorts, rawRows: readonly 
 };
 
 /**
- * Las ventas que quedaron guardadas, listas para mandarlas a Meta con `sendSaleEvents` (`_shared/meta-capi-sale.ts`):
- * solo las filas creadas o actualizadas, con el monto, la fecha y el lugar del cierre de ESA fila.
+ * The sales that were saved, ready to send to Meta with `sendSaleEvents` (`_shared/meta-capi-sale.ts`):
+ * only created or updated rows, with the amount, date and closing place of THAT row.
  */
 export const manualSaleEventInputs = (outcomes: readonly BulkRowOutcome[], rawRows: readonly unknown[]): SaleEventInput[] =>
     outcomes.flatMap((outcome) => {

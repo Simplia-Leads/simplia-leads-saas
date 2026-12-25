@@ -32,7 +32,7 @@ export const useLeadWorkflowActions = () => {
             const result = await leadWorkflowClient.performLeadAction(action, input);
             setActingForRequired(false);
             toast.success(leadActionNotice(action, result));
-            // La venta la manda a Meta el servidor; aquí solo se cuenta qué pasó.
+            // The server sends the sale to Meta; here we only report what happened.
             if (result.mode === "direct") showToastNotice(describeMetaSaleOutcome(result.metaSale));
             return result;
         } catch (error) {

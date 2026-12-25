@@ -102,8 +102,8 @@ type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type UnknownRecord = Record<string, unknown>;
 
 /**
- * Una venta guardada sale a Meta desde aquí (`_shared/meta-capi-sale.ts`): directa, aprobada, manual o por lote.
- * Nunca lanza ni deshace la venta; lo que pasó vuelve en `metaSale` para el aviso de la pantalla y queda en
+ * A saved sale is sent to Meta from here (`_shared/meta-capi-sale.ts`): direct, approved, manual or bulk.
+ * Never throws nor undoes the sale; the outcome comes back in `metaSale` for the screen's notice and is logged in
  * `cw.meta_capi_events`.
  */
 const reportSalesToMeta = async (supabase: SupabaseClient, organizationId: string, sales: SaleEventInput[]) =>
@@ -584,7 +584,7 @@ serve(async (req) => {
                     ? await executeImportRows(ports, rawRows, { defaultCallingCode: callingCode })
                     : await executeManualSaleRows(ports, rawRows);
                 const summary = summarizeBulkOutcomes(outcomes);
-                // Las ventas que quedaron guardadas salen a Meta en una sola llamada (no una por fila).
+                // The saved sales go to Meta in a single call (not one per row).
                 const metaSale = isImport ? null : await reportSalesToMeta(supabase, caller.organizationId, manualSaleEventInputs(outcomes, rawRows));
                 return {
                     response: jsonResponse({ ok: true, mode: "direct", outcomes, summary, ...(metaSale ? { metaSale } : {}) }),
@@ -714,7 +714,7 @@ serve(async (req) => {
                         await db.from("lead_approval_requests")
                             .update({ payload: toJson({ ...payload, result: record }) })
                             .eq("id", request.id);
-                        // Aprobada la venta manual, sale a Meta igual que si la hubiera cargado el administrador.
+                        // Once the manual sale is approved, it goes to Meta just as if the admin had uploaded it.
                         const metaSale = type === "manual_sale"
                             ? await reportSalesToMeta(supabase, caller.organizationId, manualSaleEventInputs(outcomes, bulkRows))
                             : null;
@@ -774,7 +774,7 @@ serve(async (req) => {
                 };
                 try {
                     const result = await executeLeadPlan({ supabase, access, organizationId: caller.organizationId, conversationId, state, plan, actor });
-                    // Una venta aprobada es una venta: sale a Meta con el monto y la fecha que pidió el asesor.
+                    // An approved sale is a sale: it goes to Meta with the amount and date the advisor requested.
                     const metaSale = approvalAction === "register_sale"
                         ? await reportSalesToMeta(supabase, caller.organizationId, [{ conversationId, amount: params.amount, saleDate: params.eventDate }])
                         : null;
@@ -996,8 +996,8 @@ serve(async (req) => {
             const plan = planLeadEffect(action, params);
             try {
                 const result = await executeLeadPlan({ supabase, access, organizationId: caller.organizationId, conversationId, state, plan, actor });
-                // La venta sale a Meta desde aquí, con el monto y la fecha de ESTA venta (la fila de la conversación
-                // todavía tiene los de la anterior hasta que llega el webhook).
+                // The sale goes to Meta from here, with the amount and date of THIS sale (the conversation row
+                // still holds the previous sale's until the webhook arrives).
                 const metaSale = action === "register_sale"
                     ? await reportSalesToMeta(supabase, caller.organizationId, [{ conversationId, amount, saleDate: eventDate }])
                     : null;
