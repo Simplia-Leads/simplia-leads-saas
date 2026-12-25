@@ -240,6 +240,15 @@ Reglas:
   del mismo cliente (la misma fila sintética) salen las dos. La fila de la conversación guarda un solo estado: el de la
   última venta de la tanda, que es la que la fila tiene escrita.
 - **Evento demasiado viejo** (subcódigo `2804003`, más de 7 días): queda `skipped_too_old` y no gasta un intento.
+- **Con qué datos se busca a la persona** (`resolveConversationLeadIdentity`, `_shared/meta-capi-payload.ts`, la misma
+  regla en el barrido): primero los de la venta (una fila de Excel). Si no los trae, se usan los de la conversación:
+  - el nombre y el teléfono del contacto en Chatwoot (`meta.sender`) y, si faltan, los atributos `nombre_completo` y
+    `celular`;
+  - el correo del atributo `correo` y, si falta, el del contacto.
+
+  Es el mismo orden que usaba la pantalla (`getLeadName`, `getLeadEmail`, `getRawLeadPhone`). Hace falta porque el
+  webhook de Chatwoot llena esas tres columnas **solo desde los atributos personalizados**. Antes, un contacto sin
+  atributos quedaba `skipped_no_match` aunque Chatwoot tuviera su teléfono (revisión de Codex en el PR #145).
 - **Una sola inserción** del registro por llamada, y las marcas de la fila de 5 en 5.
 - **Las ventas manuales tienen fila.** `cw.save_manual_sale_v2` escribe en `cw.conversations_current_v2` una fila con
   id negativo determinista, así que también se marcan. No tienen clic de anuncio, porque ese se busca solo con
@@ -281,6 +290,8 @@ Guarda: `tests/features/metaCapiSaleServer.test.mjs` (dentro de `metaSuite`). Co
 - el reintento uno por uno, solo ante un rechazo confirmado;
 - que una falla sin respuesta clara no se reenvía (`error_internal`), ni aquí ni en el barrido;
 - que la misma persona en dos fechas son dos ventas;
+- que sin atributos personalizados el nombre, teléfono y correo del contacto en Chatwoot hacen el match, en el servidor
+  y en el barrido;
 - que con 200 no reenvía;
 - que nunca lanza;
 - los textos del aviso.

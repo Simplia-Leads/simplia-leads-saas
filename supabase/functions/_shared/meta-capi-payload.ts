@@ -40,6 +40,33 @@ export const normalizeNameText = (value: unknown) =>
         .normalize("NFD")
         .replace(/[̀-ͯ]/g, "");
 
+/**
+ * Name, email and phone of a `cw.conversations_current_v2` row for Meta matching. The `nombre_completo`, `correo` and
+ * `celular` columns are filled by the Chatwoot webhook only from custom attributes, so the contact's own fields in
+ * `meta.sender` are the fallback. Same precedence the screen used before the sale moved to the server
+ * (`getLeadName`, `getLeadEmail` and `getRawLeadPhone || getLeadPhone` in src/lib/leadDisplay.ts): the channel name
+ * and phone first, the confirmed email first. Without it, a contact with no custom attributes became
+ * `skipped_no_match` even though Chatwoot had their phone (Codex review on PR #145).
+ */
+export const resolveConversationLeadIdentity = (row: {
+    nombre_completo?: unknown;
+    correo?: unknown;
+    celular?: unknown;
+    meta?: unknown;
+}) => {
+    const meta = row.meta && typeof row.meta === "object" && !Array.isArray(row.meta)
+        ? row.meta as Record<string, unknown>
+        : {};
+    const sender = meta.sender && typeof meta.sender === "object" && !Array.isArray(meta.sender)
+        ? meta.sender as Record<string, unknown>
+        : {};
+    return {
+        fullName: cleanText(sender.name) || cleanText(row.nombre_completo),
+        email: cleanText(row.correo) || cleanText(sender.email),
+        phone: cleanText(sender.phone_number) || cleanText(row.celular),
+    };
+};
+
 export const splitFullName = (value: unknown) => {
     const clean = normalizeNameText(value)
         .replace(/[^a-zñ\s]/g, "")

@@ -19,6 +19,7 @@ import {
     cleanText,
     type MetaEventKind,
     normalizeChannel,
+    resolveConversationLeadIdentity,
 } from "../_shared/meta-capi-payload.ts";
 import {
     isTooOldMetaError,
@@ -135,6 +136,7 @@ const CONVERSATION_COLUMNS = [
     "nombre_completo",
     "celular",
     "correo",
+    "meta",
     "ciudad",
     "canal",
     "channel_type",
@@ -357,6 +359,8 @@ const sweepKind = async (
                 readLabelOccurredAt(supabase, organizationId, conversationId, plan.tags),
             ]);
 
+            // The contact's own name, email and phone (`meta.sender`) back up the custom-attribute columns.
+            const identity = resolveConversationLeadIdentity(row);
             const built = await buildCapiPayload({
                 kind: plan.kind,
                 config: publicConfig,
@@ -364,9 +368,9 @@ const sweepKind = async (
                     conversationId,
                     meetingId: conversationId,
                     identityKey: row.external_lead_id,
-                    fullName: row.nombre_completo,
-                    email: row.correo,
-                    phone: row.celular,
+                    fullName: identity.fullName,
+                    email: identity.email,
+                    phone: identity.phone,
                     city: row.ciudad,
                     channel: normalizeChannel(
                         row.canal || row.channel_type,

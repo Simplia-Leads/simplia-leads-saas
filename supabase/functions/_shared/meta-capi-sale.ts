@@ -32,7 +32,13 @@ import type { Database } from "./database.types.ts";
 import { toJson } from "./db-typing.ts";
 import { resolveStagingMetaTestEventCode } from "./environment.ts";
 import { metaCapiErrorDetail } from "./meta-capi-errors.ts";
-import { buildCapiPayload, cleanText, normalizeChannel, type MetaCapiBuildResult } from "./meta-capi-payload.ts";
+import {
+    buildCapiPayload,
+    cleanText,
+    normalizeChannel,
+    resolveConversationLeadIdentity,
+    type MetaCapiBuildResult,
+} from "./meta-capi-payload.ts";
 import { isTooOldMetaError, normalizeAccessToken, sendPayloadToMeta } from "./meta-capi-transport.ts";
 import { getMetaAccessToken } from "./meta-secrets.ts";
 
@@ -167,6 +173,7 @@ const CONVERSATION_COLUMNS = [
     "nombre_completo",
     "celular",
     "correo",
+    "meta",
     "ciudad",
     "canal",
     "channel_type",
@@ -331,6 +338,7 @@ export const sendSaleEvents = async (
         for (const [order, sale] of sales.entries()) {
             const conversationId = cleanText(sale.conversationId);
             const row = rows.get(conversationId) ?? {};
+            const identity = resolveConversationLeadIdentity(row);
             const referral = await readAdReferral(supabase, organizationId, conversationId);
             const built = await buildCapiPayload({
                 kind: "sale",
@@ -339,9 +347,9 @@ export const sendSaleEvents = async (
                     conversationId,
                     meetingId: conversationId,
                     identityKey: row.external_lead_id,
-                    fullName: cleanText(sale.lead?.fullName) || row.nombre_completo,
-                    email: cleanText(sale.lead?.email) || row.correo,
-                    phone: cleanText(sale.lead?.phone) || row.celular,
+                    fullName: cleanText(sale.lead?.fullName) || identity.fullName,
+                    email: cleanText(sale.lead?.email) || identity.email,
+                    phone: cleanText(sale.lead?.phone) || identity.phone,
                     city: row.ciudad,
                     channel: normalizeChannel(row.canal || row.channel_type, publicConfig.defaultChannel),
                     // PSID on Messenger, IGSID on Instagram.

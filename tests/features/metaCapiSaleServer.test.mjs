@@ -26,6 +26,7 @@ const jiti = createJiti(import.meta.url, { alias: { "@": path.join(root, "src") 
 const sale = jiti("../../supabase/functions/_shared/meta-capi-sale.ts");
 const bulk = jiti("../../supabase/functions/_shared/lead-bulk-executor.ts");
 const notice = jiti("../../src/domain/lead/metaSaleNotice.ts");
+const payload = jiti("../../supabase/functions/_shared/meta-capi-payload.ts");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 
 const test = async (name, fn) => {
@@ -210,6 +211,47 @@ await test("el monto y la fecha de ESTA venta mandan sobre los de la fila", asyn
         assert.equal(event.custom_data.currency, "USD");
         assert.equal(event.event_id, `sale_-201_${today()}`);
     });
+});
+
+await test("sin atributos personalizados, el nombre, teléfono y correo del contacto en Chatwoot hacen el match", async () => {
+    // Revisión de Codex en el PR #145: la pantalla leía `meta.sender`; el servidor solo leía las columnas de atributos.
+    const row = manualRow(651, {
+        nombre_completo: null,
+        celular: null,
+        correo: null,
+        meta: { sender: { name: "Contacto Sintetico", phone_number: "+593990000651", email: "contacto651@example.com" } },
+    });
+    const { db, log } = makeDb({ rows: [row] });
+    await withFakeMeta(accepted, async (calls) => {
+        const summary = await sale.sendSaleEvents(db, { organizationId: ORG, sales: [{ conversationId: 651 }] });
+        assert.equal(calls.length, 1, "no queda skipped_no_match");
+        const [event] = calls[0].body.data;
+        assert.ok(event.user_data.ph?.[0] && event.user_data.em?.[0] && event.user_data.fn?.[0]);
+        assert.equal(summary.sent, 1);
+        assert.equal(log.updates[0].patch.meta_capi_sale_status, "sent");
+    });
+});
+
+await test("resolveConversationLeadIdentity: misma precedencia que la pantalla", () => {
+    const sender = { name: "Canal", phone_number: "+593990000001", email: "canal@example.com" };
+    assert.deepEqual(
+        payload.resolveConversationLeadIdentity({ nombre_completo: "Atributo", celular: "+593990000002", correo: "atributo@example.com", meta: { sender } }),
+        { fullName: "Canal", email: "atributo@example.com", phone: "+593990000001" },
+    );
+    assert.deepEqual(
+        payload.resolveConversationLeadIdentity({ nombre_completo: "Atributo", celular: "+593990000002", correo: null, meta: null }),
+        { fullName: "Atributo", email: "", phone: "+593990000002" },
+    );
+    assert.deepEqual(payload.resolveConversationLeadIdentity({ meta: [] }), { fullName: "", email: "", phone: "" });
+});
+
+await test("el barrido y el servidor leen `meta` y usan la misma regla de identidad", () => {
+    for (const file of ["supabase/functions/meta-capi-sweeper/index.ts", "supabase/functions/_shared/meta-capi-sale.ts"]) {
+        const source = read(file);
+        assert.match(source, /"meta",/, `${file} selecciona la columna meta`);
+        assert.match(source, /const identity = resolveConversationLeadIdentity\(row\);/, file);
+        assert.doesNotMatch(source, /fullName: (?:cleanText\(sale\.lead\?\.fullName\) \|\| )?row\.nombre_completo/, file);
+    }
 });
 
 await test("prueba gratuita, Meta CAPI apagado o sin conjunto de datos: no sale nada", async () => {
