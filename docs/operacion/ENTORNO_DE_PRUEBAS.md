@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.31 · 2026-12-25.**
+**Versión 2.32 · 2026-12-25.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -13,7 +13,9 @@
 - **Lo nuevo en pruebas desde el 2026-12-25, por subir con «a producción»:**
   - la venta a Meta desde el servidor en todos sus caminos (`docs/integraciones/META_ADS_Y_CAPI.md` §4ter);
   - el seguimiento automático encendido en Prodeseg Test, con el flujo `BfQRVzHHHIgcBdvi` activo (`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`);
-  - el recordatorio al asesor por leads sin responder (`docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md` §8).
+  - el recordatorio al asesor por leads sin responder (`docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md` §8): la migración
+    `20261225100000`, sus 5 funciones y la app `0a3538ad`, desplegadas el 2026-12-25, y encendido con 1 hora y los orígenes por
+    defecto en Test 100 y Prodeseg Test.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -1833,6 +1835,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.29 | 2026-12-24 | Fase 4 en producción: Vault `cron_service_key` confirmada por los registros, el navegador con la publicable (PR #138), qué falta del paso 6 (credencial de n8n por la interfaz, worker BRE), cómo ver en los registros quién usa las antiguas (paso 7) y qué pasa con los enlaces de Storage al revocar el HS256 (paso 8). Paso 9 desplegado en pruebas. |
 | 2.30 | 2026-12-24 | Fase 4 terminada en producción salvo el paso 9: credencial de n8n y worker BRE con las llaves nuevas (paso 6), llaves antiguas apagadas a las 15:49 UTC (paso 7), secreto HS256 revocado en Auth y llave de firma de Storage rotada a ES256 (paso 8). Hallazgo: Storage tiene llaves de firma propias, y revocar en Auth no las cambia. |
 | 2.31 | 2026-12-25 | Estado: las fases 4 a 9 del anexo están en pruebas (la línea decía que faltaban). Lo nuevo en pruebas del 2026-12-25: venta a Meta desde el servidor, seguimiento automático en Prodeseg Test y recordatorio al asesor. |
+| 2.32 | 2026-12-25 | El recordatorio al asesor quedó desplegado en pruebas (migración, 5 funciones, app `0a3538ad`) y encendido con 1 hora en Test 100 y Prodeseg Test. |
 | 2.28 | 2026-12-24 | Fase 4, paso 9 construido en `fix/fase4-sin-respaldo-antiguo`: `verifyServiceCaller` acepta solo la llave exacta (§9.2) y `cron_service_headers()` falla si no hay `cron_service_key` (migración `20261224130000`, que se niega a aplicarse sin ella). Los textos que describían el respaldo pasan al estado vigente. |
 | 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
 | 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |

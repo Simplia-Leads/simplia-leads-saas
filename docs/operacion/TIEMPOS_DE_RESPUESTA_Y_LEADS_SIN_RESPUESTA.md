@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Cómo mide Operación al asistente y a cada persona del equipo |
-| Versión | 2.2 |
+| Versión | 2.3 |
 | Fecha | 2026-12-25 |
 | Estado | 🟢 Vigente. Las respuestas de personas se registran desde el 2026-11-26 (`lead_human_replies`); las acciones con nombre, desde el 2026-12-01. El recordatorio al asesor (§8) está **en pruebas, pendiente de «a producción»** |
 | Decisión del dueño | 2026-12-01 (texto y audio tras la reunión con Metrovalores): el tiempo de respuesta sale de Seguimiento y va a **Operación**, después de las 3 tarjetas de arriba y antes de «Desempeño por responsable». Vista **General** (promedio de todos) y **Por asesor**: respondidos, sin responder (incluye lo que solo respondió el asistente) y tiempo promedio desde que se le asigna o se le envía el aviso por correo. Una lista desplegable con los casos que llegan a un asesor **en ese negocio**, armada sola. **Nunca mencionar Chatwoot** en esa tarjeta. «Desempeño por responsable»: primero el asistente, con el nombre del negocio, y después cada miembro invitado |
@@ -17,6 +17,7 @@
 | 2.0 | 2026-12-01 | Rehecho en Operación: un reloj desde la asignación, respondidos / sin responder, casos del negocio y desempeño por persona desde la base |
 | 2.1 | 2026-12-24 | §8 «Recordatorio al asesor»: correo al asesor asignado por un lead sin respuesta tras N horas de su turno, por origen. **En pruebas, pendiente de «a producción»** |
 | 2.2 | 2026-12-25 | §8, tres arreglos de la revisión de Codex (PR #146): el recordatorio se reclama antes de enviar (`sending`), lo que aún no vence se aparta hasta su próxima revisión (`lead_attend_reminder_checks`) y las horas de turno ya no se cortan a 60 días |
+| 2.3 | 2026-12-25 | §9: desplegado en pruebas y encendido con 1 hora en Test 100 y Prodeseg Test; falta la QA |
 
 ## 1. Qué muestra Operación
 
@@ -307,9 +308,12 @@ configuración.
 
 ## 9. Pendiente
 
-- **Recordatorio al asesor (§8): QA en pruebas y «a producción».** Probar en pruebas con un asesor de la lista
-  blanca: encender, derivar un lead, esperar el umbral y comprobar el renglón en `lead_attend_reminders`, el
-  correo y la entrada en Actividad. Al subir: decidir `lead_attend_reminders` y `lead_attend_reminder_checks` en `TABLE_PLAN` (§8.4).
+- **Recordatorio al asesor (§8): QA en pruebas y «a producción».** Desplegado en pruebas el 2026-12-25 (la migración,
+  las 5 funciones de §8.4 y la app `0a3538ad`; la sonda da 401 sin la llave y el ensayo con la llave de servicio da
+  200) y encendido con 1 hora y los orígenes por defecto en Test 100 y Prodeseg Test, por su propietario, con la
+  misma escritura que la pantalla (queda en Actividad). Falta la QA: derivar un lead a un asesor de la lista
+  blanca, esperar 1 hora de su turno y comprobar el renglón `sent` en `lead_attend_reminders`, el correo y el
+  enlace. Al subir: decidir `lead_attend_reminders` y `lead_attend_reminder_checks` en `TABLE_PLAN` (§8.4).
 - **El correo de derivación de n8n NO duplica al del despachador. No lo "arregles".** Existe un segundo emisor en
   los flujos (`have doubts?` → `link id2` → `Send a message2 Fields` → `Send a message2`), pero **no se
   dispara**: la condición compara `runtime_override === true ? 'runtime_handoff' : pipeline_stage` contra
