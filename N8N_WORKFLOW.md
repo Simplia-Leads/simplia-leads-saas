@@ -1154,7 +1154,7 @@ Sin la opción, `offerContact` no llega y nada cambia. Pruebas: `tests/features/
 - el `jsonBody` de `CAPI meta` pasó de `={{ $json }}` a una expresión con un interruptor de pruebas `DRY_RUN = false`, que con `false` envía lo mismo;
 - se agregó la sticky note `STICKY META CAPI`.
 
-Se exportó lo vivo con `n8n_export_workflows.mjs`, que no encontró secretos, y el parche se aplicó encima. La misma comprobación mostró que el flujo de campañas tiene `retryOnFail` puesto a mano en `Claim Due Follow-ups (postgres)` y datos fijados de prueba en `Every 5 Minutes`. Su generador (`scripts/n8n_followup_campaigns_workflow.mjs`) no los conoce: regenerarlo los quitaría. Queda anotado en `PROJECT_STATUS.md`.
+Se exportó lo vivo con `n8n_export_workflows.mjs`, que no encontró secretos, y el parche se aplicó encima. La misma comprobación mostró que el flujo de campañas tenía `retryOnFail` puesto a mano en `Claim Due Follow-ups (postgres)` y datos fijados de prueba en `Every 5 Minutes`. Desde el 2026-12-25 el generador (`scripts/n8n_followup_campaigns_workflow.mjs`) pone el `retryOnFail`, así que regenerar ya no lo quita; los datos fijados no los conoce y se pierden al regenerar, sin cambiar el comportamiento. **Trampa:** el generador no fija los `id` de los nodos, así que después de un `--apply` el `--check` marca DRIFT en `campanas` aunque el comportamiento sea el mismo; compara nodo por nodo antes de concluir que alguien lo cambió a mano.
 
 ## §81 — «Pedir datos antes de pasar al equipo», sin cobro de SQL · 2026-11-18
 

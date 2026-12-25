@@ -156,14 +156,19 @@ export const buildWorkflow = () => ({
             position: [120, 300],
             name: "Every 5 Minutes",
         },
-        postgresNode(
-            CLAIM_NODE,
-            [340, 300],
-            // El tope de 200 mantiene cada ejecución dentro de su ventana. Lo que
-            // sobre lo recoge el tick siguiente: la ventana de gracia de cada
-            // negocio lo hace seguro.
-            "select * from public.claim_due_followups(200);",
-        ),
+        {
+            ...postgresNode(
+                CLAIM_NODE,
+                [340, 300],
+                // El tope de 200 mantiene cada ejecución dentro de su ventana. Lo que
+                // sobre lo recoge el tick siguiente: la ventana de gracia de cada
+                // negocio lo hace seguro.
+                "select * from public.claim_due_followups(200);",
+            ),
+            // Lo tiene el flujo de producción (se puso a mano antes de que el generador lo supiera): un corte
+            // pasajero de Postgres no deja el tick vacío. Sin esto, regenerar lo quitaba (N8N_WORKFLOW.md §80).
+            retryOnFail: true,
+        },
         {
             parameters: {
                 url: `=${claimExpr("url_chatwoot")}conversations/${claimExpr("conversation_id")}?include_contact=1`,
