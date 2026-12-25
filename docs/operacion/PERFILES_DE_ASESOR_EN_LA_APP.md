@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.16 |
-| Fecha | 2026-12-23 |
+| Versión | 1.17 |
+| Fecha | 2026-12-24 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.17 | 2026-12-24 | Recordatorio al asesor por correo cuando un lead de su «Leads por atender» lleva N horas de su turno sin respuesta; lo configura un administrador en Ajustes → Notificaciones. **En pruebas, pendiente de «a producción»** (§1) |
 | 1.16 | 2026-12-23 | Todo con el nombre del grupo: bandejas, Aprobaciones, Rendimiento, el reparto, los desplegables, las plantillas y lo que se escribe en `responsable` dicen «Operador 1», no la persona; Equipo y Actividad son la excepción (§1 quater, §4 ter) |
 | 1.15 | 2026-12-23 | Todos los grupos con el mismo formato «<Rol> N»: la migración `20261215120500` dio grupo a toda membresía sin grupo y renombró los que tenían el nombre de una persona (§1 bis) |
 | 1.14 | 2026-12-23 | Ajustes → Equipo: «Miembros activos» por secciones de rol, «Disponible» en verde y «No disponible» en rojo (la app deja de decir «Ausente»), acciones una por fila con color y ayuda, y la tabla en tres columnas para que quepa en 1366 px (§1 bis) |
@@ -45,6 +46,12 @@ Sin `view` en la URL, el administrador abre el Listado y el asesor su bandeja.
 - **La ventana del lead** tiene dos subpestañas, **Conversación** y **Ficha del lead**. La caja para escribir y
   «Seguimiento manual» solo existen en «Leads por atender». El Listado y el Historial son de solo lectura.
 - **Estado del lead:** **Sin responder** hasta que alguien le responde desde la app, y entonces **Activo**.
+- **Recordatorio al asesor** (**en pruebas, pendiente de «a producción»**): si un lead sigue Sin responder después
+  de N horas **de su turno**, le llega un correo **solo al asesor asignado**, una vez por asignación, con el botón
+  «Abrir conversación». El dueño o un administrador lo enciende en **Ajustes → Notificaciones → Recordatorio al
+  asesor** y elige de qué orígenes (derivado por el asistente, cola de seguimiento, enviado por un administrador,
+  traspaso, tomado por el asesor). No llega a quien está No disponible. Detalle en
+  [`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`](./TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md) §8.
 - **Acciones en «Leads por atender»** (`LeadWorkflowActionsPanel`, que pinta lo que decide
   `resolveLeadViewCapabilities`: las mismas reglas del servidor):
   - **«Resuelto»**: elige `solicita_informacion`, `interesado`, `desinteresado` o `cita_agendada_humano`. Con cita pide

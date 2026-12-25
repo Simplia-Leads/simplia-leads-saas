@@ -364,7 +364,8 @@ export const postgrestPending = (patch, stagingApi) => {
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * Las funciones que llaman los cron (supabase/migrations/20261211120000_cron_service_key.sql). Autorizan al cron en
+ * Las funciones que llaman los cron (supabase/migrations/20261211120000_cron_service_key.sql, más los cron agendados
+ * después: lead-attend-reminder-sweep, 20261225100000). Autorizan al cron en
  * su código con verifyServiceCaller (_shared/service-caller.ts) y corren con verify_jwt = false: la llave secreta
  * nueva (`sb_secret_…`) no es un JWT y el portón verify_jwt la rechazaría. Fuente única para el despliegue, la sonda
  * (scripts/ops/probe-service-caller-auth.mjs) y tests/features/serviceCallerAuth.test.mjs.
@@ -376,6 +377,7 @@ export const SERVICE_CALLER_FUNCTIONS = Object.freeze([
     "chatwoot-sync",
     "cleanup-expired-trials",
     "cron-heartbeat-monitor",
+    "lead-attend-reminder-sweep",
     "lead-file-maintenance-api",
     "marketing-api",
     "meta-capi-sweeper",

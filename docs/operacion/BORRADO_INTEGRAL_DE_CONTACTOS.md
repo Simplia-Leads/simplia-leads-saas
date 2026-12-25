@@ -1,6 +1,6 @@
 # Borrado integral de contactos
 
-**Versión:** 1.4
+**Versión:** 1.5
 
 **Fecha:** 2026-12-24
 
@@ -14,6 +14,7 @@ entero `scripts/ops/purge-all-contacts.mjs` (§10)
 | 1.2 | 2026-10-23 | Borrado directo después del MFA, sin segunda aprobación. |
 | 1.3 | 2026-12-23 | Cubre las tablas nuevas, las ventas manuales y los webhooks crudos del contacto; una sola lista de borrado (`purge_lead_rows`); restos de conversaciones ya borradas (`purge_orphan_lead_data`); prueba de cobertura; borrar todos los contactos de un negocio. |
 | 1.4 | 2026-12-24 | Las conversaciones de restos dejan marca contra la reinserción (fila centinela del contacto 0). |
+| 1.5 | 2026-12-24 | Los recordatorios al asesor (`lead_attend_reminders`, en pruebas) caen en cascada con su asignación. |
 
 ## 1. Objetivo
 
@@ -75,8 +76,8 @@ llaman `purge_contact_data` (un contacto) y `purge_orphan_lead_data` (restos, §
 - contacto, conversaciones y mensajes sincronizados de Chatwoot (los mensajes, etiquetas, historial de atributos y
   `contact_inboxes_v2` caen en cascada);
 - memoria del bot en `public.n8n_*` y su archivo histórico operativo en `cw`;
-- citas, seguimientos, respuestas de calificación, clasificaciones, asignaciones
-  y eventos de estado;
+- citas, seguimientos, respuestas de calificación, clasificaciones, asignaciones (sus recordatorios al asesor,
+  `lead_attend_reminders`, caen en cascada; en pruebas, pendiente de «a producción») y eventos de estado;
 - solicitudes de calificación, handoffs, alertas y archivos privados asociados;
 - entregas al asistente (`bot_event_deliveries`), respuestas humanas (`lead_human_replies`), salidas de «Leads por
   atender» (`lead_attend_outcomes`), avisos al equipo (`lead_team_notices`), incidentes del asistente

@@ -6984,6 +6984,7 @@ export type Database = {
           created_at: string
           id: string
           organization_id: string
+          origin: string | null
           product_value: string | null
           routing_off_shift: boolean | null
           routing_pool: string | null
@@ -7000,6 +7001,7 @@ export type Database = {
           created_at?: string
           id?: string
           organization_id: string
+          origin?: string | null
           product_value?: string | null
           routing_off_shift?: boolean | null
           routing_pool?: string | null
@@ -7016,6 +7018,7 @@ export type Database = {
           created_at?: string
           id?: string
           organization_id?: string
+          origin?: string | null
           product_value?: string | null
           routing_off_shift?: boolean | null
           routing_pool?: string | null
@@ -7069,6 +7072,72 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "lead_attend_outcomes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_attend_reminders: {
+        Row: {
+          advisor_user_id: string | null
+          assigned_at: string
+          assignment_id: string
+          conversation_id: string
+          created_at: string
+          error: string | null
+          id: string
+          in_shift_hours: number
+          organization_id: string
+          origin: string
+          schedule_source: string | null
+          sent_at: string | null
+          status: string
+          threshold_hours: number
+        }
+        Insert: {
+          advisor_user_id?: string | null
+          assigned_at: string
+          assignment_id: string
+          conversation_id: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          in_shift_hours?: number
+          organization_id: string
+          origin: string
+          schedule_source?: string | null
+          sent_at?: string | null
+          status: string
+          threshold_hours: number
+        }
+        Update: {
+          advisor_user_id?: string | null
+          assigned_at?: string
+          assignment_id?: string
+          conversation_id?: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          in_shift_hours?: number
+          organization_id?: string
+          origin?: string
+          schedule_source?: string | null
+          sent_at?: string | null
+          status?: string
+          threshold_hours?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_attend_reminders_assignment_id_fkey"
+            columns: ["assignment_id"]
+            isOneToOne: false
+            referencedRelation: "lead_assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_attend_reminders_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -9657,6 +9726,10 @@ export type Database = {
       }
       organization_notification_settings: {
         Row: {
+          attend_reminder_enabled: boolean
+          attend_reminder_enabled_at: string | null
+          attend_reminder_hours: number
+          attend_reminder_origins: string[]
           bot_events_email: string | null
           cancellation_email: string | null
           copy_business_on_handoff: boolean
@@ -9670,6 +9743,10 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          attend_reminder_enabled?: boolean
+          attend_reminder_enabled_at?: string | null
+          attend_reminder_hours?: number
+          attend_reminder_origins?: string[]
           bot_events_email?: string | null
           cancellation_email?: string | null
           copy_business_on_handoff?: boolean
@@ -9683,6 +9760,10 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          attend_reminder_enabled?: boolean
+          attend_reminder_enabled_at?: string | null
+          attend_reminder_hours?: number
+          attend_reminder_origins?: string[]
           bot_events_email?: string | null
           cancellation_email?: string | null
           copy_business_on_handoff?: boolean
@@ -13090,6 +13171,29 @@ export type Database = {
         }
         Returns: Json
       }
+      attend_reminder_candidates: {
+        Args: { p_limit?: number }
+        Returns: {
+          advisor_email: string
+          advisor_name: string
+          advisor_settings: Json
+          advisor_user_id: string
+          agenda_weekly_hours: Json
+          assigned_at: string
+          assignment_id: string
+          clock_started_at: string
+          contact_attributes: Json
+          conversation_id: string
+          failed_attempts: number
+          lead_name: string
+          organization_id: string
+          organization_name: string
+          origin: string
+          product: string
+          threshold_hours: number
+          timezone: string
+        }[]
+      }
       authorize_qualification_booking: {
         Args: { p_request_id: string }
         Returns: Json
@@ -13833,6 +13937,10 @@ export type Database = {
           open_leads: number
           user_id: string
         }[]
+      }
+      lead_assignment_effective_origin: {
+        Args: { p_assigned_by: string; p_origin: string }
+        Returns: string
       }
       lead_attend_sees_everything: {
         Args: { p_organization_id: string }

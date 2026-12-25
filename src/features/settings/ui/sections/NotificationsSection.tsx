@@ -11,6 +11,7 @@ import {
     fetchNotificationSettings,
     saveNotificationSettings,
 } from '@/infrastructure/supabase/OrganizationSettingsClient';
+import { AttendReminderCard } from './AttendReminderCard';
 
 export const NotificationsSection = () => {
     const { organizationId } = useAuth();
@@ -154,6 +155,8 @@ export const NotificationsSection = () => {
                     )}
                 </CardContent>
             </Card>
+
+            <AttendReminderCard />
 
             <Card>
                 <CardHeader>

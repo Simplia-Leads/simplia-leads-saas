@@ -3,7 +3,7 @@
 // Seis funciones corrían con verify_jwt = false y autorizaban su camino de cron con un JWT que solo
 // DECÍA role = "service_role": nadie comprobaba la firma, así que cualquiera entraba como el cron
 // (en cleanup-expired-trials, hasta borrar un negocio en prueba con su id). Y cuatro con verify_jwt
-// encendido no comprobaban nada: la llave pública del navegador las abría. Ahora las 17 funciones que
+// encendido no comprobaban nada: la llave pública del navegador las abría. Ahora las 18 funciones que
 // llaman los cron (SERVICE_CALLER_FUNCTIONS) usan verifyServiceCaller, que solo acepta la llave exacta
 // del entorno (también la `sb_secret_…` nueva) y no le pregunta nada a nadie: un JWT, aunque Supabase Auth
 // lo aceptara, ya no entra.
@@ -208,7 +208,8 @@ const CLAIM_READING = [
 ];
 
 test("las funciones que llaman los cron autorizan su camino de servicio con verifyServiceCaller", () => {
-    assert.equal(SERVICE_CALLER_FUNCTIONS.length, 17);
+    // 17 del 2026-12-11 + lead-attend-reminder-sweep (recordatorio al asesor, 2026-12-24).
+    assert.equal(SERVICE_CALLER_FUNCTIONS.length, 18);
     for (const name of SERVICE_CALLER_FUNCTIONS) {
         const source = sources.find((file) => file.rel === `${name}/index.ts`)?.code ?? "";
         assert.match(source, /import \{ verifyServiceCaller \} from "\.\.\/_shared\/service-caller\.ts";/, name);
@@ -271,6 +272,11 @@ test("cada cron HTTP llama a una función de la lista, con los encabezados de cr
     const rows = [...text.matchAll(/^\s*\('([a-z0-9-]+)', '([a-z0-9-]+)', '[^']*'::jsonb, \d+, '([a-z_]+)'\)/gm)];
     assert.equal(rows.length, 19, "los 19 jobs HTTP vivos del 2026-12-11");
     const slugs = new Set(rows.map((row) => row[2]));
+    // Más los cron agendados después, que ya nacen con cron_service_headers (la prueba de abajo lo exige).
+    for (const file of migrationFiles.filter((name) => name > CRON_KEY_MIGRATION)) {
+        const later = readFileSync(join(migrationsRoot, file), "utf8");
+        for (const match of later.matchAll(/\/functions\/v1\/([a-z0-9-]+)/g)) slugs.add(match[1]);
+    }
     assert.deepEqual([...slugs].sort(), [...SERVICE_CALLER_FUNCTIONS].sort(), "toda función que llama un cron está en la lista, y nada más");
     assert.match(text, /headers := public\.cron_service_headers\(%L\)/);
     assert.match(text, /headers := public\.cron_service_headers\('provider_status_cron_jwt'\)/);

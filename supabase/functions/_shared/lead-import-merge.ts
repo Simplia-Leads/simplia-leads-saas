@@ -242,6 +242,8 @@ export const createMergePorts = (context: MergeContext): MergePorts => {
                 supabase, access, organizationId, conversationId: realId, state, plan,
                 // El sistema actúa: no hay una persona que haya pulsado nada.
                 actor: { actorUserId: null, creditedUserId: ownerUserId, onBehalfOfUserId: null },
+                // Vino en una importación de Excel (recordatorio al asesor, `_shared/assignment-origin.ts`).
+                assignmentOrigin: "followup_queue",
             });
         },
 

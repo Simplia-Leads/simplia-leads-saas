@@ -56,6 +56,9 @@ const NEVER_PURGED_BY_AGE = [
     // Fase 9 (2026-12-17): inscripciones de leads del Historial en el seguimiento automático. Evidencia de a quién se le
     // escribió y hasta cuándo valía; la vigente (`active`) además bloquea una segunda inscripción.
     "public.followup_enrollments",
+    // Recordatorio al asesor (2026-12-24): un renglón por recordatorio. Es lo que impide un segundo correo de la misma
+    // asignación: purgarlo por antigüedad le volvería a escribir al asesor por un lead que sigue en su bandeja.
+    "public.lead_attend_reminders",
     // Solicitudes para dejar de recibir leads (2026-12-01): la pendiente es estado vivo (bloquea otra) y la resuelta
     // es la evidencia de a quién pasaron los leads de un asesor.
     "public.lead_availability_requests",
