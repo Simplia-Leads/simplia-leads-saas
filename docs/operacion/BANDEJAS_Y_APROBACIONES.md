@@ -3,15 +3,16 @@
 | Campo | Valor |
 |---|---|
 | Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
-| Versión | 0.14 |
-| Fecha | 2026-12-24 |
-| Estado | 🟡 **Todas las fases (1 y 4 a 9) están en `staging` y aplicadas y desplegadas en pruebas** (§8 «Estado en pruebas»), incluido el envío del seguimiento automático desde el Historial (`delivery_enabled = true` en pruebas desde el 2026-12-23). El flujo de campañas de pruebas (`BfQRVzHHHIgcBdvi`) sigue apagado: encenderlo es parte de la prueba del dueño. **Falta:** la prueba del dueño en `pruebas.simplialeads.com` y su «a producción», que sube todo junto (§8). **P-4 ya está implementado** en el dashboard (§9). |
+| Versión | 0.15 |
+| Fecha | 2026-12-25 |
+| Estado | 🟡 **Todas las fases (1 y 4 a 9) están en `staging` y aplicadas y desplegadas en pruebas** (§8 «Estado en pruebas»), incluido el envío del seguimiento automático desde el Historial (`delivery_enabled = true` en pruebas desde el 2026-12-23). El flujo de campañas de pruebas (`BfQRVzHHHIgcBdvi`) está encendido desde el 2026-12-25, con Prodeseg Test como único negocio con seguimiento automático (`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`). **Falta:** la prueba del dueño en `pruebas.simplialeads.com` y su «a producción», que sube todo junto (§8). **P-4 ya está implementado** en el dashboard (§9). |
 | Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
 
 ### Control del documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 0.15 | 2026-12-25 | El flujo de campañas de pruebas `BfQRVzHHHIgcBdvi` quedó encendido, con el seguimiento automático configurado en Prodeseg Test. |
 | 0.14 | 2026-12-24 | Meta CAPI: la venta la manda `lead-workflow-api` en todos sus caminos, también **al aprobarla** y en la venta manual por Excel; las pantallas ya no la mandan y solo avisan (`metaSale`). Detalle en `META_ADS_Y_CAPI.md` §4ter. |
 | 0.13 | 2026-12-23 | Estado real: las fases 7 y 9 ya no son ramas sueltas, están en `staging` y aplicadas en pruebas (migraciones hasta `20261224120000`, local = remoto). Envío desde el Historial encendido en pruebas (§5 «Fase 9»); el flujo de campañas de pruebas sigue apagado. Se borró la rama vieja `feat/una-etiqueta-y-bandejas` (`a7fa8e0a`), superada por `staging`. §8 suma «Estado en pruebas (2026-12-23)». |
 | 0.11 | 2026-12-23 | «Qué llega aquí»: cada pestaña de Aprobaciones, cada vista de Conversaciones y cada sección de Seguimiento dice qué entra, desde una sola fuente (`src/domain/lead/inboxDescriptions.ts`, §5 «Módulo Aprobaciones»). |
@@ -260,7 +261,7 @@ Guarda: `tests/features/followupBandejas.test.mjs` (registrada al final de `foll
   2. «Lead Still Eligible?» en el generador del flujo, que deja pasar `en_historial` solo con `enrolled = true`;
   3. `billing_settings.followup_enrollment.delivery_enabled`, que habilita el botón y deja que el reclamo tome inscripciones.
 
-  **En pruebas** las tres están vivas: el reclamo trae `enrolled` (comprobado dentro de `begin … rollback`), el flujo `BfQRVzHHHIgcBdvi` coincide con el generador nodo por nodo, `verify:n8n -- --env=pruebas` está en verde y la llave está en `true`. Ese flujo sigue **apagado**: hasta que el dueño lo encienda para probar, no sale ningún recordatorio. Procedimiento, humo sin modelo y marcha atrás: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md` «Encendido». No es el flujo «Simplia Waitlist».
+  **En pruebas** las tres están vivas: el reclamo trae `enrolled` (comprobado dentro de `begin … rollback`), el flujo `BfQRVzHHHIgcBdvi` coincide con el generador nodo por nodo, `verify:n8n -- --env=pruebas` está en verde y la llave está en `true`. Ese flujo está **encendido desde el 2026-12-25**; el único negocio de pruebas con seguimiento automático es Prodeseg Test. Procedimiento, humo sin modelo y marcha atrás: `docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md` «Encendido». No es el flujo «Simplia Waitlist».
 - **Tablas fuera de `clone-plan.mjs`:** `followup_enrollments` y las columnas nuevas no están en producción todavía, y `cloneOrganizationsPlan` exige que toda entrada exista en la foto del catálogo; al subirlas a producción hay que decidir `followup_enrollments` en `TABLE_PLAN` (se omite: registro de gestión de clientes reales).
 - **Pruebas:** `leadReentryAndFollowup.test.mjs` (reglas puras, elegibilidad, paridad de ventanas con `channelWindows.ts`, pantalla y guardas de fuente), `followupEnrollmentsSql.test.mjs` y `campaignAdvisorRoutingSql.test.mjs` (las dos migraciones en PGlite: base vacía, idempotencia, disparador, cola, permisos). Las tres se registran al final de `leadHistoryScope.test.mjs`.
 
@@ -342,7 +343,7 @@ Auditoría de solo lectura contra `origin/staging` (`8f0c2507`), más el encendi
 | Funciones | 41 en el repo, 41 desplegadas. Las que salen «atrasadas» por fecha solo cambiaron en tipos de `database.types.ts` o en código de `environment.ts` que no usan; las que sí lo usan se redesplegaron después. `verify_jwt` de las 17 de `SERVICE_CALLER_FUNCTIONS` en `false` |
 | App | el bundle de `pruebas.simplialeads.com` tiene los mismos hashes que `npm run build:staging` de `8f0c2507` |
 | n8n | `citas` y `reuniones` «igual»; `campanas` coincide con su generador nodo por nodo (DRIFT contra lo versionado, que es producción: esperado); `verify:n8n -- --env=pruebas` en verde |
-| Envío desde el Historial | `delivery_enabled = true`; el reclamo trae `enrolled`; el flujo `BfQRVzHHHIgcBdvi` sigue **apagado** |
+| Envío desde el Historial | `delivery_enabled = true`; el reclamo trae `enrolled`; el flujo `BfQRVzHHHIgcBdvi` estaba apagado; **encendido el 2026-12-25** para Prodeseg Test |
 | Rama vieja | `feat/una-etiqueta-y-bandejas` (`a7fa8e0a`) borrada: todo su contenido está en `staging`. En el remoto quedan `main` y `staging` |
 | Humo | **lo hace el dueño** en `pruebas.simplialeads.com`: bandejas, aprobaciones, importar y venta manual, y el seguimiento desde el Historial (encendiendo el flujo de campañas de pruebas, con el humo sin modelo de `CAMPANAS_DE_SEGUIMIENTO.md` «Encendido» paso 4). Una conversación real con el asistente sigue necesitando la plantilla de costo aprobada |
 
