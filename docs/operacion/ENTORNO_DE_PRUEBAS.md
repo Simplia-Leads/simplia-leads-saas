@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.33 · 2026-12-26.**
+**Versión 2.34 · 2026-12-26.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -15,7 +15,9 @@
   - el seguimiento automático encendido en Prodeseg Test, con el flujo `BfQRVzHHHIgcBdvi` activo (`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`);
   - el recordatorio al asesor por leads sin responder (`docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md` §8): la migración
     `20261225100000`, sus 5 funciones y la app `0a3538ad`, desplegadas el 2026-12-25, y encendido con 1 hora y los orígenes por
-    defecto en Test 100 y Prodeseg Test.
+    defecto en Test 100 y Prodeseg Test;
+  - Test 100 y Prodeseg Test configurados de punta a punta el 2026-12-26 (§17): versiones publicadas 5 y 9. Esto es solo de
+    pruebas: esos negocios no existen en producción.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -1870,7 +1872,33 @@ Guarda: `tests/features/negociosDemo.test.mjs`. Comprueba que las dos especifica
 | Operador 4 | Seguro de Hogar, Seguro Corporativo | sin turno |
 | Operador 5 | generalista (lo que llega sin producto) | lunes a viernes 09:00–13:00 |
 
-### 17.4 Escenarios para probar
+### 17.4 Aplicado el 2026-12-26
+
+Con `--env=pruebas --apply` desde `staging` (`655fcfd8`), negocio por negocio. Los embeddings del catálogo los aprobó el dueño («Sí, haz todo de lo que se necesita», 2026-12-25), con `text-embedding-3-small`.
+
+| | Test 100 | Prodeseg Test |
+|---|---|---|
+| Versión publicada | 5 (22:39 UTC) | 9 (22:39 UTC) |
+| Preguntas en la instantánea | 5 | 4 |
+| Catálogo | 10 activos, 10 fragmentos con embedding | 8 activos, 8 fragmentos con embedding |
+| Agenda | 60 min cada 60, 1 cupo, `America/Guayaquil` | 30 min cada 30, 3 cupos, `America/Guayaquil` |
+| Horario del asistente | los 7 días, 00:00–23:59 | los 7 días, 00:00–23:59 |
+
+**Asesores de Prodeseg Test, leídos de la base:** Operadores 1 a 4 con sus productos, peso 1, disponibles y sin turno (`has_schedule = false`); Operador 5 sin productos y con turno de lunes a viernes, 09:00–13:00.
+
+**Ensayo del reparto** (`assign_lead_to_advisor` dentro de una transacción que se deshace; no quedó nada):
+
+| Producto de la derivación | Asesor | `routing_pool` |
+|---|---|---|
+| Seguro Vehicular | Operador 1 | `product` |
+| Seguro Médico Individual / Familiar | Operador 2 | `product` |
+| Seguro de Vida / de Accidentes Personales | Operador 3 | `product` |
+| Seguro de Hogar / Seguro Corporativo | Operador 4 | `product` |
+| sin producto | Operador 5 | `generalist` |
+
+Cada guardado devuelve el aviso de siempre del negocio, «el texto de protección de datos personales sigue pendiente de revisión legal»: ya estaba y la corrida no lo cambia. **Test 100 conserva sus preguntas frecuentes y plantillas**, que vienen del sitio de Prodeseg y dicen «Prodeseg»: la herramienta no toca el contexto del negocio.
+
+### 17.5 Escenarios para probar
 
 **Test 100 (citas):**
 1. **Directo a la rama:** «Quiero cotizar el seguro de mi carro particular» → el motor deduce cotizar → vehicular → uso particular y pregunta directamente la sede. Pide la placa con los demás datos.
@@ -1929,6 +1957,7 @@ Toda conversación real con el asistente se cobra con la clave de QA del negocio
 | 2.31 | 2026-12-25 | Estado: las fases 4 a 9 del anexo están en pruebas (la línea decía que faltaban). Lo nuevo en pruebas del 2026-12-25: venta a Meta desde el servidor, seguimiento automático en Prodeseg Test y recordatorio al asesor. |
 | 2.32 | 2026-12-25 | El recordatorio al asesor quedó desplegado en pruebas (migración, 5 funciones, app `0a3538ad`) y encendido con 1 hora en Test 100 y Prodeseg Test. |
 | 2.33 | 2026-12-26 | §17 nuevo: Test 100 (citas, tres sedes con su horario) y Prodeseg Test (reuniones, cinco asesores por producto) se configuran con `scripts/pruebas/configurar-negocios-demo.mjs`, y la lista de escenarios para probarlos. |
+| 2.34 | 2026-12-26 | §17.4: aplicado en pruebas (Test 100 v5, Prodeseg Test v9), con el ensayo del reparto. |
 | 2.28 | 2026-12-24 | Fase 4, paso 9 construido en `fix/fase4-sin-respaldo-antiguo`: `verifyServiceCaller` acepta solo la llave exacta (§9.2) y `cron_service_headers()` falla si no hay `cron_service_key` (migración `20261224130000`, que se niega a aplicarse sin ella). Los textos que describían el respaldo pasan al estado vigente. |
 | 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
 | 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |

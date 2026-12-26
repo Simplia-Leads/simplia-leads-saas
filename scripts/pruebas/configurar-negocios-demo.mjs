@@ -242,9 +242,15 @@ const advisorUserIds = async (env, organizationId) => {
 const applySpec = async (env, spec) => {
     const log = (text) => console.log(`  ${text}`);
     const call = makeCaller(env, await signInOwner(env, spec.organizationId));
+    // Every save returns the business's standing warnings again: each one is printed once.
+    const warned = new Set();
     const module = async (name, payload) => {
         const result = await call("onboarding-bre-api", { action: "update_bot_settings_module", module: name, payload });
-        for (const warning of result.warnings ?? []) log(`aviso (${name}): ${typeof warning === "string" ? warning : JSON.stringify(warning)}`);
+        for (const warning of result.warnings ?? []) {
+            const text = typeof warning === "string" ? warning : JSON.stringify(warning);
+            if (!warned.has(text)) log(`aviso: ${text}`);
+            warned.add(text);
+        }
         return result;
     };
 
