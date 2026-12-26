@@ -1,0 +1,649 @@
+{
+  "key": "prodeseg-test",
+  "name": "Prodeseg Test",
+  "organizationId": "c4db1264-cb2a-4abe-ad25-df2381ba3dd4",
+  "projectId": "ed0d9ba9-c5d3-4127-b805-d7aeb3024d90",
+  "objective": "meetings",
+  "summary": "Corredora de seguros por reuniones virtuales de 30 minutos, con tres cupos por bloque y cinco asesores repartidos por producto.",
+  "catalog": [
+    {
+      "name": "Seguro Vehicular",
+      "kind": "servicio",
+      "category": "Vehicular",
+      "description": "Todo riesgo para autos, camionetas y motos de uso particular: daños, robo, responsabilidad civil y asistencia 24/7. La reunión revisa el valor a asegurar y las coberturas.",
+      "priceAmount": 400,
+      "priceCurrency": "USD",
+      "priceNote": "Prima anual desde; depende del valor y año del vehículo"
+    },
+    {
+      "name": "Seguro Médico Individual",
+      "kind": "servicio",
+      "category": "Salud",
+      "description": "Plan médico para una persona con red de clínicas, deducible y coaseguro a elección; telemedicina incluida.",
+      "priceAmount": 55,
+      "priceCurrency": "USD",
+      "priceNote": "Mensual desde; depende de la edad"
+    },
+    {
+      "name": "Seguro Médico Familiar",
+      "kind": "servicio",
+      "category": "Salud",
+      "description": "Plan médico para el titular, su cónyuge y sus hijos, con deducible familiar y maternidad desde el segundo año.",
+      "priceAmount": 140,
+      "priceCurrency": "USD",
+      "priceNote": "Mensual desde; depende de las edades del grupo"
+    },
+    {
+      "name": "Seguro de Vida",
+      "kind": "servicio",
+      "category": "Vida",
+      "description": "Vida a término o con ahorro, con cobertura por fallecimiento e invalidez; opcional, enfermedades graves.",
+      "priceAmount": 18,
+      "priceCurrency": "USD",
+      "priceNote": "Mensual desde"
+    },
+    {
+      "name": "Seguro de Accidentes Personales",
+      "kind": "servicio",
+      "category": "Vida",
+      "description": "Muerte accidental, invalidez y gastos médicos por accidente, las 24 horas.",
+      "priceAmount": 10,
+      "priceCurrency": "USD",
+      "priceNote": "Mensual desde"
+    },
+    {
+      "name": "Seguro de Hogar",
+      "kind": "servicio",
+      "category": "Hogar",
+      "description": "Vivienda y contenidos ante incendio, terremoto, robo y daños por agua, con responsabilidad civil familiar.",
+      "priceAmount": 150,
+      "priceCurrency": "USD",
+      "priceNote": "Prima anual desde"
+    },
+    {
+      "name": "Seguro Corporativo",
+      "kind": "servicio",
+      "category": "Empresas",
+      "description": "Vida y salud para empleados, multirriesgo, responsabilidad civil y flotas, armado a medida para cada empresa.",
+      "priceNote": "Según evaluación del asesor"
+    },
+    {
+      "name": "Revisión de pólizas",
+      "kind": "servicio",
+      "category": "Asesoría",
+      "description": "Revisamos tus pólizas actuales: coberturas, exclusiones y si estás pagando de más.",
+      "priceNote": "Sin costo"
+    }
+  ],
+  "qualifying": {
+    "config": {
+      "enabled": true,
+      "maxQuestionsPerConversation": 4
+    },
+    "questions": [
+      {
+        "nodeKey": "intencion_principal",
+        "question": "¿Qué te gustaría hacer hoy?",
+        "helpText": "Distingue entre una cotización y una asesoría antes de dirigir el recorrido.",
+        "isRoot": true,
+        "answerKind": "single_choice",
+        "fallbackOutcome": "handoff",
+        "fallbackCollectDataBeforeHandoff": true,
+        "fallbackHandoffFieldKeys": [
+          "phone"
+        ],
+        "isRequired": false,
+        "options": [
+          {
+            "optionKey": "cotizacion",
+            "label": "Quiero una cotización",
+            "outcome": "continue",
+            "nextQuestionKey": "seguro_cotizacion",
+            "captureVariable": "necesidad_principal",
+            "captureValue": "Solicitar una cotización"
+          },
+          {
+            "optionKey": "asesoria",
+            "label": "Quiero asesoría",
+            "outcome": "continue",
+            "nextQuestionKey": "seguro_asesoria",
+            "captureVariable": "necesidad_principal",
+            "captureValue": "Solicitar asesoría"
+          }
+        ]
+      },
+      {
+        "nodeKey": "seguro_cotizacion",
+        "question": "¿Qué tipo de seguro quieres cotizar?",
+        "helpText": "Permite continuar automáticamente cuando el producto está identificado.",
+        "answerKind": "single_choice",
+        "fallbackOutcome": "handoff",
+        "isRoot": false,
+        "isRequired": false,
+        "options": [
+          {
+            "optionKey": "vehicular",
+            "label": "Seguro Vehicular",
+            "outcome": "qualify",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro Vehicular",
+            "aliases": [
+              "carro",
+              "auto",
+              "vehículo",
+              "moto",
+              "camioneta"
+            ]
+          },
+          {
+            "optionKey": "medico",
+            "label": "Seguro Médico",
+            "outcome": "continue",
+            "nextQuestionKey": "cobertura_medica",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro Médico"
+          },
+          {
+            "optionKey": "vida",
+            "label": "Seguro de Vida",
+            "outcome": "qualify",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro de Vida"
+          },
+          {
+            "optionKey": "hogar",
+            "label": "Seguro de Hogar",
+            "outcome": "qualify",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro de Hogar"
+          },
+          {
+            "optionKey": "accidentes",
+            "label": "Seguro de Accidentes Personales",
+            "outcome": "qualify",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro de Accidentes Personales"
+          },
+          {
+            "optionKey": "empresa",
+            "label": "Seguro para mi empresa",
+            "outcome": "handoff",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro Corporativo",
+            "relatedProductName": "Seguro Corporativo",
+            "collectDataBeforeHandoff": true,
+            "handoffFieldKeys": [
+              "full_name",
+              "phone",
+              "email",
+              "city"
+            ],
+            "aliases": [
+              "empresa",
+              "pyme",
+              "negocio",
+              "empleados"
+            ]
+          },
+          {
+            "optionKey": "otro",
+            "label": "Otro seguro",
+            "outcome": "handoff",
+            "collectDataBeforeHandoff": true,
+            "handoffFieldKeys": [
+              "full_name"
+            ]
+          }
+        ]
+      },
+      {
+        "nodeKey": "seguro_asesoria",
+        "question": "¿Sobre qué tipo de seguro necesitas asesoría?",
+        "helpText": "Identifica el producto antes de derivar la conversación a una persona del equipo.",
+        "answerKind": "single_choice",
+        "fallbackOutcome": "handoff",
+        "isRoot": false,
+        "isRequired": false,
+        "options": [
+          {
+            "optionKey": "vehicular",
+            "label": "Seguro Vehicular",
+            "outcome": "handoff",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro Vehicular",
+            "collectDataBeforeHandoff": true,
+            "relatedProductName": "Seguro Vehicular"
+          },
+          {
+            "optionKey": "medico",
+            "label": "Seguro Médico",
+            "outcome": "handoff",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro Médico",
+            "collectDataBeforeHandoff": true,
+            "relatedProductName": "Seguro Médico Individual"
+          },
+          {
+            "optionKey": "vida",
+            "label": "Seguro de Vida",
+            "outcome": "handoff",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro de Vida",
+            "collectDataBeforeHandoff": true,
+            "relatedProductName": "Seguro de Vida"
+          },
+          {
+            "optionKey": "hogar",
+            "label": "Seguro de Hogar",
+            "outcome": "handoff",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro de Hogar",
+            "collectDataBeforeHandoff": true,
+            "relatedProductName": "Seguro de Hogar"
+          },
+          {
+            "optionKey": "accidentes",
+            "label": "Seguro de Accidentes Personales",
+            "outcome": "handoff",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro de Accidentes Personales",
+            "collectDataBeforeHandoff": true,
+            "relatedProductName": "Seguro de Accidentes Personales"
+          },
+          {
+            "optionKey": "no_seguro",
+            "label": "No estoy seguro",
+            "outcome": "handoff",
+            "collectDataBeforeHandoff": true
+          }
+        ]
+      },
+      {
+        "nodeKey": "cobertura_medica",
+        "question": "¿Para quién buscas el seguro médico?",
+        "helpText": "Define el alcance de la cobertura sin pedir todavía datos personales.",
+        "answerKind": "single_choice",
+        "fallbackOutcome": "handoff",
+        "isRoot": false,
+        "isRequired": false,
+        "options": [
+          {
+            "optionKey": "titular",
+            "label": "Para mí",
+            "outcome": "qualify",
+            "captureVariable": "necesidad_principal",
+            "captureValue": "Seguro Médico para el titular"
+          },
+          {
+            "optionKey": "pareja",
+            "label": "Para mí y mi cónyuge",
+            "outcome": "qualify",
+            "captureVariable": "necesidad_principal",
+            "captureValue": "Seguro Médico para titular y cónyuge"
+          },
+          {
+            "optionKey": "familia",
+            "label": "Para mí y mi familia",
+            "outcome": "qualify",
+            "captureVariable": "necesidad_principal",
+            "captureValue": "Seguro Médico familiar"
+          },
+          {
+            "optionKey": "otra_persona",
+            "label": "Para otra persona",
+            "outcome": "qualify",
+            "captureVariable": "necesidad_principal",
+            "captureValue": "Seguro Médico para otra persona"
+          },
+          {
+            "optionKey": "ya_tengo",
+            "label": "Ya tengo un seguro médico y no busco cambiarlo",
+            "outcome": "disqualify"
+          }
+        ]
+      }
+    ]
+  },
+  "leadFields": [
+    {
+      "fieldKey": "full_name",
+      "label": "Nombre completo",
+      "enabled": true,
+      "required": true,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "phone",
+      "label": "Número Celular",
+      "enabled": true,
+      "required": false,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "email",
+      "label": "Correo Electrónico",
+      "enabled": true,
+      "required": true,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "national_id",
+      "label": "Identificación",
+      "enabled": true,
+      "required": false,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "age",
+      "label": "Edad",
+      "enabled": true,
+      "required": true,
+      "captureTiming": "when_scheduling",
+      "valueType": "number",
+      "conditionExitRefs": [
+        {
+          "questionKey": "seguro_cotizacion",
+          "exit": "option",
+          "optionKey": "vida"
+        },
+        {
+          "questionKey": "seguro_cotizacion",
+          "exit": "option",
+          "optionKey": "accidentes"
+        }
+      ],
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "custom",
+      "customKey": "fecha_nacimiento_titular",
+      "label": "Fecha de nacimiento",
+      "enabled": true,
+      "required": true,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "conditionExitRefs": [
+        {
+          "questionKey": "cobertura_medica",
+          "exit": "option",
+          "optionKey": "titular"
+        }
+      ],
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "city",
+      "label": "Ciudad",
+      "enabled": true,
+      "required": true,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "custom",
+      "customKey": "placa_ramv_vehiculo",
+      "label": "Placa o RAMV del vehículo (si no la tiene: marca, modelo y año)",
+      "enabled": true,
+      "required": true,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "conditionExitRefs": [
+        {
+          "questionKey": "seguro_cotizacion",
+          "exit": "option",
+          "optionKey": "vehicular"
+        }
+      ],
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "custom",
+      "customKey": "cedula_propietario_vehiculo",
+      "label": "Cédula del propietario del vehículo",
+      "enabled": true,
+      "required": false,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "conditionExitRefs": [
+        {
+          "questionKey": "seguro_cotizacion",
+          "exit": "option",
+          "optionKey": "vehicular"
+        }
+      ],
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "custom",
+      "customKey": "valor_aproximado_vehiculo",
+      "label": "Valor aproximado a asegurar del vehículo",
+      "enabled": true,
+      "required": true,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "conditionExitRefs": [
+        {
+          "questionKey": "seguro_cotizacion",
+          "exit": "option",
+          "optionKey": "vehicular"
+        }
+      ],
+      "generalScope": "all"
+    },
+    {
+      "fieldKey": "custom",
+      "customKey": "edades_generos_asegurados",
+      "label": "Fecha de nacimiento, género y parentesco de cada persona a asegurar (ej.: 12/03/1985, femenino, cónyuge)",
+      "enabled": true,
+      "required": true,
+      "captureTiming": "when_scheduling",
+      "valueType": "text",
+      "conditionExitRefs": [
+        {
+          "questionKey": "cobertura_medica",
+          "exit": "option",
+          "optionKey": "pareja"
+        },
+        {
+          "questionKey": "cobertura_medica",
+          "exit": "option",
+          "optionKey": "familia"
+        },
+        {
+          "questionKey": "cobertura_medica",
+          "exit": "option",
+          "optionKey": "otra_persona"
+        }
+      ],
+      "generalScope": "all"
+    }
+  ],
+  "splitLeadRequest": true,
+  "contactOffer": {
+    "offerContactEnabled": true,
+    "offerContactMoment": "booking",
+    "offerContactText": null
+  },
+  "agenda": {
+    "timezone": "America/Guayaquil",
+    "startIntervalMinutes": 30,
+    "durationMinutes": 30,
+    "capacityPerSlot": 3,
+    "weeklyHours": [
+      {
+        "day": "monday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "tuesday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "wednesday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "thursday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "friday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "saturday",
+        "enabled": false,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      },
+      {
+        "day": "sunday",
+        "enabled": false,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      }
+    ],
+    "notes": "Reuniones virtuales de 30 minutos; hasta tres a la misma hora, una por asesor."
+  },
+  "serviceHours": {
+    "timezone": "America/Guayaquil",
+    "monday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "tuesday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "wednesday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "thursday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "friday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "saturday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "sunday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    }
+  },
+  "advisors": [
+    {
+      "group": "Operador 1",
+      "products": [
+        "Seguro Vehicular"
+      ],
+      "weight": 1,
+      "available": true,
+      "schedule": null
+    },
+    {
+      "group": "Operador 2",
+      "products": [
+        "Seguro Médico Individual",
+        "Seguro Médico Familiar"
+      ],
+      "weight": 1,
+      "available": true,
+      "schedule": null
+    },
+    {
+      "group": "Operador 3",
+      "products": [
+        "Seguro de Vida",
+        "Seguro de Accidentes Personales"
+      ],
+      "weight": 1,
+      "available": true,
+      "schedule": null
+    },
+    {
+      "group": "Operador 4",
+      "products": [
+        "Seguro de Hogar",
+        "Seguro Corporativo"
+      ],
+      "weight": 1,
+      "available": true,
+      "schedule": null
+    },
+    {
+      "group": "Operador 5",
+      "products": [],
+      "weight": 1,
+      "available": true,
+      "schedule": {
+        "monday": {
+          "enabled": true,
+          "start": "09:00",
+          "end": "13:00"
+        },
+        "tuesday": {
+          "enabled": true,
+          "start": "09:00",
+          "end": "13:00"
+        },
+        "wednesday": {
+          "enabled": true,
+          "start": "09:00",
+          "end": "13:00"
+        },
+        "thursday": {
+          "enabled": true,
+          "start": "09:00",
+          "end": "13:00"
+        },
+        "friday": {
+          "enabled": true,
+          "start": "09:00",
+          "end": "13:00"
+        },
+        "saturday": {
+          "enabled": false,
+          "start": "09:00",
+          "end": "13:00"
+        },
+        "sunday": {
+          "enabled": false,
+          "start": "09:00",
+          "end": "13:00"
+        }
+      }
+    }
+  ]
+}
