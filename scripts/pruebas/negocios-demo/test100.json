@@ -1,0 +1,682 @@
+{
+  "key": "test100",
+  "name": "Test 100",
+  "organizationId": "d63c8c91-2886-4cde-bf2e-5ab654491e8e",
+  "projectId": "387a1fef-c40c-433b-9a92-8c97f60cba80",
+  "objective": "appointments",
+  "summary": "Corredora de seguros con tres sedes (Quito, Cumbayá y Guayaquil), cada una con su horario. Citas de 60 minutos con un cupo por hora.",
+  "catalog": [
+    {
+      "name": "Seguro Vehicular Particular",
+      "kind": "servicio",
+      "category": "Vehicular",
+      "description": "Cobertura todo riesgo para autos de uso particular: daños propios, robo total y parcial, responsabilidad civil, asistencia en carretera 24/7 y auto sustituto según el plan. Requiere una inspección vehicular antes de emitir la póliza.",
+      "priceAmount": 350,
+      "priceCurrency": "USD",
+      "priceNote": "Prima anual desde; depende del valor, año y uso del vehículo"
+    },
+    {
+      "name": "Seguro Vehicular Comercial",
+      "kind": "servicio",
+      "category": "Vehicular",
+      "description": "Para taxis, vehículos de carga, flotas y autos de plataformas de transporte: daños, responsabilidad civil ampliada y pérdida de ingresos según el plan. Lo cotiza un asesor.",
+      "priceNote": "Según evaluación del asesor"
+    },
+    {
+      "name": "Seguro Médico Individual",
+      "kind": "servicio",
+      "category": "Salud",
+      "description": "Atención ambulatoria y hospitalaria en la red de clínicas del país, con deducible y coaseguro según el plan. Incluye telemedicina y un chequeo preventivo al año.",
+      "priceAmount": 45,
+      "priceCurrency": "USD",
+      "priceNote": "Mensual desde; depende de la edad"
+    },
+    {
+      "name": "Seguro Médico Familiar",
+      "kind": "servicio",
+      "category": "Salud",
+      "description": "El mismo plan médico para el titular, su cónyuge y sus hijos, con un deducible familiar anual y maternidad desde el segundo año.",
+      "priceAmount": 120,
+      "priceCurrency": "USD",
+      "priceNote": "Mensual desde; depende de las edades del grupo"
+    },
+    {
+      "name": "Seguro de Vida",
+      "kind": "servicio",
+      "category": "Vida",
+      "description": "Vida a término con cobertura por fallecimiento e invalidez total y permanente; opcional, enfermedades graves.",
+      "priceAmount": 15,
+      "priceCurrency": "USD",
+      "priceNote": "Mensual desde; depende de la edad y la suma asegurada"
+    },
+    {
+      "name": "Seguro de Hogar",
+      "kind": "servicio",
+      "category": "Hogar",
+      "description": "Protege la vivienda y sus contenidos ante incendio, terremoto, robo y daños por agua, e incluye responsabilidad civil familiar.",
+      "priceAmount": 120,
+      "priceCurrency": "USD",
+      "priceNote": "Prima anual desde"
+    },
+    {
+      "name": "Accidentes Personales",
+      "kind": "servicio",
+      "category": "Vida",
+      "description": "Muerte accidental, invalidez y gastos médicos por accidente, las 24 horas y en cualquier lugar.",
+      "priceAmount": 8,
+      "priceCurrency": "USD",
+      "priceNote": "Mensual desde"
+    },
+    {
+      "name": "Seguro Corporativo Pyme",
+      "kind": "servicio",
+      "category": "Empresas",
+      "description": "Programa para empresas: vida y salud para los empleados, incendio y multirriesgo, responsabilidad civil y vehículos de la empresa. Se arma a medida con un asesor.",
+      "priceNote": "Según evaluación del asesor"
+    },
+    {
+      "name": "Inspección vehicular",
+      "kind": "servicio",
+      "category": "Vehicular",
+      "description": "Revisión del vehículo en una de nuestras sedes, de unos 30 minutos, necesaria para emitir la póliza vehicular. Hay que traer la matrícula y la cédula del propietario.",
+      "priceNote": "Sin costo"
+    },
+    {
+      "name": "Gestión de siniestros",
+      "kind": "servicio",
+      "category": "Servicio al cliente",
+      "description": "Te acompañamos a reportar y dar seguimiento a un siniestro con la aseguradora: choque, robo, hospitalización o daños en el hogar.",
+      "priceNote": "Sin costo para clientes con póliza vigente"
+    }
+  ],
+  "qualifying": {
+    "config": {
+      "enabled": true,
+      "maxQuestionsPerConversation": 5
+    },
+    "questions": [
+      {
+        "nodeKey": "motivo",
+        "question": "¿En qué le podemos ayudar hoy?",
+        "helpText": "Separa la cotización, la inspección y los casos que atiende una persona.",
+        "isRoot": true,
+        "isRequired": false,
+        "answerKind": "single_choice",
+        "fallbackOutcome": "handoff",
+        "options": [
+          {
+            "optionKey": "cotizar",
+            "label": "Cotizar un seguro",
+            "outcome": "continue",
+            "nextQuestionKey": "tipo_seguro",
+            "aliases": [
+              "cotizar",
+              "cotización"
+            ]
+          },
+          {
+            "optionKey": "inspeccion",
+            "label": "Agendar una inspección vehicular",
+            "outcome": "continue",
+            "nextQuestionKey": "sede",
+            "aliases": [
+              "inspección",
+              "inspección vehicular",
+              "revisión del vehículo"
+            ],
+            "captureVariable": "producto_interes",
+            "captureValue": "Inspección vehicular"
+          },
+          {
+            "optionKey": "siniestro",
+            "label": "Reportar un siniestro",
+            "outcome": "handoff",
+            "relatedProductName": "Gestión de siniestros",
+            "collectDataBeforeHandoff": true,
+            "handoffFieldKeys": [
+              "full_name",
+              "phone",
+              "email"
+            ],
+            "aliases": [
+              "siniestro",
+              "choque",
+              "reclamo"
+            ]
+          },
+          {
+            "optionKey": "asesor",
+            "label": "Hablar con un asesor",
+            "outcome": "handoff",
+            "aliases": [
+              "asesor",
+              "una persona"
+            ]
+          }
+        ]
+      },
+      {
+        "nodeKey": "tipo_seguro",
+        "question": "¿Qué seguro le interesa cotizar?",
+        "helpText": "Identifica el producto antes de pedir la sede.",
+        "isRoot": false,
+        "isRequired": false,
+        "answerKind": "single_choice",
+        "fallbackOutcome": "handoff",
+        "options": [
+          {
+            "optionKey": "vehicular",
+            "label": "Seguro vehicular",
+            "outcome": "continue",
+            "nextQuestionKey": "uso_vehiculo",
+            "aliases": [
+              "carro",
+              "auto",
+              "vehículo"
+            ]
+          },
+          {
+            "optionKey": "salud",
+            "label": "Seguro de salud",
+            "outcome": "continue",
+            "nextQuestionKey": "para_quien",
+            "aliases": [
+              "seguro médico",
+              "médico"
+            ]
+          },
+          {
+            "optionKey": "vida",
+            "label": "Seguro de vida",
+            "outcome": "continue",
+            "nextQuestionKey": "sede",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro de Vida",
+            "aliases": [
+              "vida"
+            ]
+          },
+          {
+            "optionKey": "hogar",
+            "label": "Seguro de hogar",
+            "outcome": "continue",
+            "nextQuestionKey": "sede",
+            "aliases": [
+              "casa",
+              "vivienda"
+            ],
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro de Hogar"
+          },
+          {
+            "optionKey": "accidentes",
+            "label": "Accidentes personales",
+            "outcome": "continue",
+            "nextQuestionKey": "sede",
+            "captureVariable": "producto_interes",
+            "captureValue": "Accidentes Personales",
+            "aliases": [
+              "accidentes"
+            ]
+          },
+          {
+            "optionKey": "empresa",
+            "label": "Seguro para mi empresa",
+            "outcome": "handoff",
+            "relatedProductName": "Seguro Corporativo Pyme",
+            "collectDataBeforeHandoff": true,
+            "handoffFieldKeys": [
+              "full_name",
+              "phone",
+              "email"
+            ],
+            "aliases": [
+              "empresa",
+              "pyme",
+              "negocio"
+            ]
+          }
+        ]
+      },
+      {
+        "nodeKey": "uso_vehiculo",
+        "question": "¿El vehículo es de uso particular o comercial?",
+        "helpText": "El uso comercial lo cotiza un asesor; las motos no se aseguran.",
+        "isRoot": false,
+        "isRequired": false,
+        "answerKind": "single_choice",
+        "fallbackOutcome": "handoff",
+        "fallbackRelatedProductName": "Seguro Vehicular Particular",
+        "options": [
+          {
+            "optionKey": "particular",
+            "label": "Uso particular",
+            "outcome": "continue",
+            "nextQuestionKey": "sede",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro Vehicular Particular",
+            "aliases": [
+              "particular",
+              "carro particular",
+              "auto particular",
+              "uso personal"
+            ]
+          },
+          {
+            "optionKey": "comercial",
+            "label": "Uso comercial (taxi, carga o plataformas)",
+            "outcome": "handoff",
+            "relatedProductName": "Seguro Vehicular Comercial",
+            "collectDataBeforeHandoff": true,
+            "handoffFieldKeys": [
+              "full_name",
+              "phone",
+              "email"
+            ],
+            "aliases": [
+              "taxi",
+              "carga",
+              "plataforma"
+            ]
+          },
+          {
+            "optionKey": "moto",
+            "label": "Es una motocicleta",
+            "outcome": "disqualify",
+            "aliases": [
+              "moto",
+              "motocicleta"
+            ]
+          }
+        ]
+      },
+      {
+        "nodeKey": "para_quien",
+        "question": "¿Para quién es el seguro de salud?",
+        "helpText": "Define el plan médico sin pedir todavía datos personales.",
+        "isRoot": false,
+        "isRequired": false,
+        "answerKind": "single_choice",
+        "fallbackOutcome": "handoff",
+        "fallbackRelatedProductName": "Seguro Médico Individual",
+        "options": [
+          {
+            "optionKey": "para_mi",
+            "label": "Solo para mí",
+            "outcome": "continue",
+            "nextQuestionKey": "sede",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro Médico Individual",
+            "aliases": [
+              "solo yo",
+              "individual"
+            ]
+          },
+          {
+            "optionKey": "familia",
+            "label": "Para mí y mi familia",
+            "outcome": "continue",
+            "nextQuestionKey": "sede",
+            "captureVariable": "producto_interes",
+            "captureValue": "Seguro Médico Familiar",
+            "aliases": [
+              "familia",
+              "familiar"
+            ]
+          },
+          {
+            "optionKey": "empleados",
+            "label": "Para los empleados de mi empresa",
+            "outcome": "handoff",
+            "relatedProductName": "Seguro Corporativo Pyme",
+            "collectDataBeforeHandoff": true,
+            "handoffFieldKeys": [
+              "full_name",
+              "phone",
+              "email"
+            ],
+            "aliases": [
+              "empleados",
+              "colaboradores"
+            ]
+          }
+        ]
+      },
+      {
+        "nodeKey": "sede",
+        "question": "¿En qué sede prefiere que le atendamos?",
+        "helpText": "Cada sede tiene su propio horario: la cita solo se agenda dentro de él.",
+        "isRoot": false,
+        "isRequired": true,
+        "answerKind": "single_choice",
+        "options": [
+          {
+            "optionKey": "norte",
+            "label": "Sede Norte (Quito)",
+            "outcome": "qualify",
+            "aliases": [
+              "norte",
+              "quito"
+            ],
+            "location": {
+              "name": "Sede Norte",
+              "address": "Av. de los Shyris N36-120 y Naciones Unidas, oficina 504, Quito",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                }
+              ],
+              "mapsUrl": "https://maps.google.com/?q=Av.+de+los+Shyris+y+Naciones+Unidas,+Quito",
+              "references": "Frente al parque La Carolina; parqueadero de visitas en el subsuelo"
+            }
+          },
+          {
+            "optionKey": "cumbaya",
+            "label": "Sede Cumbayá",
+            "outcome": "qualify",
+            "aliases": [
+              "cumbayá",
+              "cumbaya"
+            ],
+            "location": {
+              "name": "Sede Cumbayá",
+              "address": "Av. Pampite y Chimborazo, Centro Plaza, oficina 209, Cumbayá",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "10:00",
+                  "endTime": "18:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": true,
+                  "startTime": "09:00",
+                  "endTime": "13:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                }
+              ],
+              "mapsUrl": "https://maps.app.goo.gl/sEipFE1wdGHFTHjZA",
+              "references": "Junto al parque central de Cumbayá"
+            }
+          },
+          {
+            "optionKey": "guayaquil",
+            "label": "Sede Guayaquil",
+            "outcome": "qualify",
+            "aliases": [
+              "guayaquil",
+              "gye"
+            ],
+            "location": {
+              "name": "Sede Guayaquil",
+              "address": "Av. Francisco de Orellana y Justino Cornejo, piso 8, Guayaquil",
+              "weeklyHours": [
+                {
+                  "day": "monday",
+                  "enabled": true,
+                  "startTime": "08:00",
+                  "endTime": "13:00"
+                },
+                {
+                  "day": "tuesday",
+                  "enabled": true,
+                  "startTime": "08:00",
+                  "endTime": "13:00"
+                },
+                {
+                  "day": "wednesday",
+                  "enabled": true,
+                  "startTime": "08:00",
+                  "endTime": "13:00"
+                },
+                {
+                  "day": "thursday",
+                  "enabled": true,
+                  "startTime": "08:00",
+                  "endTime": "13:00"
+                },
+                {
+                  "day": "friday",
+                  "enabled": true,
+                  "startTime": "08:00",
+                  "endTime": "13:00"
+                },
+                {
+                  "day": "saturday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                },
+                {
+                  "day": "sunday",
+                  "enabled": false,
+                  "startTime": "09:00",
+                  "endTime": "17:00"
+                }
+              ],
+              "mapsUrl": "https://maps.google.com/?q=Av.+Francisco+de+Orellana+y+Justino+Cornejo,+Guayaquil",
+              "references": "Sector Kennedy Norte"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "leadFields": [
+    {
+      "fieldKey": "full_name",
+      "enabled": true,
+      "required": true
+    },
+    {
+      "fieldKey": "phone",
+      "enabled": true,
+      "required": true
+    },
+    {
+      "fieldKey": "email",
+      "enabled": true,
+      "required": true
+    },
+    {
+      "fieldKey": "national_id",
+      "enabled": true,
+      "required": false
+    },
+    {
+      "fieldKey": "age",
+      "enabled": false,
+      "required": false
+    },
+    {
+      "fieldKey": "city",
+      "enabled": true,
+      "required": true
+    },
+    {
+      "fieldKey": "custom",
+      "enabled": true,
+      "required": true,
+      "customKey": "placa_vehiculo",
+      "label": "Placa del vehículo",
+      "valueType": "text",
+      "conditionExitRefs": [
+        {
+          "questionKey": "motivo",
+          "exit": "option",
+          "optionKey": "inspeccion"
+        },
+        {
+          "questionKey": "uso_vehiculo",
+          "exit": "option",
+          "optionKey": "particular"
+        }
+      ]
+    }
+  ],
+  "splitLeadRequest": false,
+  "contactOffer": {
+    "offerContactEnabled": true,
+    "offerContactMoment": "booking",
+    "offerContactText": null
+  },
+  "agenda": {
+    "timezone": "America/Guayaquil",
+    "startIntervalMinutes": 60,
+    "durationMinutes": 60,
+    "capacityPerSlot": 1,
+    "weeklyHours": [
+      {
+        "day": "monday",
+        "enabled": true,
+        "startTime": "08:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "tuesday",
+        "enabled": true,
+        "startTime": "08:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "wednesday",
+        "enabled": true,
+        "startTime": "08:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "thursday",
+        "enabled": true,
+        "startTime": "08:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "friday",
+        "enabled": true,
+        "startTime": "08:00",
+        "endTime": "18:00"
+      },
+      {
+        "day": "saturday",
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "13:00"
+      },
+      {
+        "day": "sunday",
+        "enabled": false,
+        "startTime": "09:00",
+        "endTime": "17:00"
+      }
+    ],
+    "notes": "Cada sede atiende en su propio horario; la agenda general cubre los horarios de las tres."
+  },
+  "serviceHours": {
+    "timezone": "America/Guayaquil",
+    "monday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "tuesday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "wednesday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "thursday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "friday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "saturday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    },
+    "sunday": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "23:59"
+    }
+  },
+  "advisors": []
+}

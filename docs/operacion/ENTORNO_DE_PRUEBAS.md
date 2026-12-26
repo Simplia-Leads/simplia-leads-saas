@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.32 · 2026-12-25.**
+**Versión 2.33 · 2026-12-26.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -1803,6 +1803,98 @@ La herramienta imprime, solo con lo que falta o no sirve:
 - **Hasta el 2026-12-11 la preparación se detenía con el n8n compartido.** Rechazaba `N8N_BASE_URL` = `n8n-padre`, porque la comprobación era anterior a la decisión del 2026-12-10. La prueba no lo veía: usaba un host ficticio (`n8n-pruebas`) y exigía que `n8n-padre` fallara. Apareció en el primer ensayo real del paso de secretos. Ahora la prueba usa el mismo valor que la herramienta (`STAGING_N8N_BASE_URL`).
 - **Las plantillas de Auth traen el logo desde la app de producción** (`supabase/templates/email/auth-email-templates.mjs`). Es una imagen pública, y en pruebas los correos los arma el gancho, así que no se cambió.
 
+## 17. Negocios de prueba y escenarios (`scripts/pruebas/configurar-negocios-demo.mjs`)
+
+**Pedido del dueño (2026-12-25):** dejar Test 100 y Prodeseg Test completos, de punta a punta, como dos corredoras de seguros profesionales, para probar cada flujo en pruebas antes de decir «a producción». Test 100 es el de **citas** y Prodeseg Test el de **reuniones**.
+
+### 17.1 La herramienta
+
+- **Una especificación por negocio** en `scripts/pruebas/negocios-demo/` (`test100.json`, `prodeseg-test.json`): catálogo, «Qué preguntar antes», datos del lead, «Cómo conversa el asistente», agenda, horario del asistente y productos de cada asesor. Sin correos ni datos personales: el repositorio es público, y la validación lo rechaza.
+- **Guarda con las mismas acciones que la pantalla, como el propietario del negocio** (sesión por enlace mágico generado desde el servidor; no sale ningún correo):
+  - `onboarding-bre-api`: `update_bot_settings_module` (`catalog`, `qualifying_flow`, `lead_messages`, `contact_offer`, `agenda`), después `publish_prompt_version` con el borrador que quedó, y `update_service_hours`;
+  - `invite-organization-member`: `set_member_products` y `set_member_lead_settings` por cada asesor, buscado por su grupo («Operador 1»…).
+
+  Pasa por las mismas validaciones y queda en Actividad. Nunca toca `save_operational_objective`, que borra en cascada y apaga el asistente.
+- **Sin `--apply` es un ensayo:** valida cada especificación en local con los validadores del servidor (`validateQualifyingTreeForSave`, `validateCatalogItems`, `pruneLeadFieldExitRefs`) y lo que el guardado rechazaría (agenda, horarios, correo y ciudad obligatorios en reuniones, datos de cada salida activos, productos de cada asesor en el catálogo y un asesor para cada producto de una derivación). No usa la red.
+- **El catálogo es lo único que llama a un modelo:** calcula los embeddings (`text-embedding-3-small`, con `openai_api_key_app` del negocio o la clave global de pruebas). Por eso solo se guarda si cambió: repetir la corrida no los vuelve a cobrar. Una corrida que cambie el catálogo necesita antes la aprobación de costo (`docs/qa/BATERIA_CONVERSACIONAL.md`). El borrador y su publicación se compilan sin IA.
+- **Solo pruebas:** con otro `--env` se niega antes de tocar nada. Escribir exige la rama `staging` limpia e igual a `origin/staging` (§14.1).
+
+```sh
+node scripts/pruebas/configurar-negocios-demo.mjs                                    # ensayo de los dos
+node scripts/pruebas/configurar-negocios-demo.mjs --env=pruebas --negocio=test100 --apply
+node scripts/pruebas/configurar-negocios-demo.mjs --env=pruebas --apply             # los dos
+```
+
+Guarda: `tests/features/negociosDemo.test.mjs`. Comprueba que las dos especificaciones pasan las reglas del servidor y que el script se niega a escribir en producción. Además corre los escenarios de abajo con el simulador conversacional (el motor real y los nodos de n8n, sin modelo): la sede directa, el cambio de sede, las descalificaciones y el asesor de cada derivación.
+
+### 17.2 Test 100: citas, en `chatwoot-test5`
+
+**Catálogo (10 servicios, USD):** Seguro Vehicular Particular (desde 350 al año), Seguro Vehicular Comercial (según evaluación), Seguro Médico Individual (desde 45 al mes), Seguro Médico Familiar (desde 120 al mes), Seguro de Vida (desde 15 al mes), Seguro de Hogar (desde 120 al año), Accidentes Personales (desde 8 al mes), Seguro Corporativo Pyme (según evaluación), Inspección vehicular (sin costo) y Gestión de siniestros.
+
+**Preguntas** (tope de 5 por conversación; «sin respuesta clara» pasa al equipo):
+
+| Pregunta | Respuestas |
+|---|---|
+| ¿En qué le podemos ayudar? | Cotizar un seguro → tipo de seguro · Agendar una inspección vehicular → sede · Reportar un siniestro → **al equipo**, con «Gestión de siniestros», pide nombre, celular y correo · Hablar con un asesor → **al equipo**, sin producto |
+| ¿Qué seguro le interesa? | Vehicular → uso · Salud → para quién · Vida, Hogar o Accidentes → sede · Para mi empresa → **al equipo**, con «Seguro Corporativo Pyme», pide datos |
+| ¿El vehículo es de uso particular o comercial? | Particular → sede · Comercial (taxi, carga o plataformas) → **al equipo**, con «Seguro Vehicular Comercial», pide datos · Motocicleta → **descalifica** |
+| ¿Para quién es el seguro médico? | Solo para mí o con mi familia → sede · Para los empleados de mi empresa → **al equipo**, con «Seguro Corporativo Pyme» |
+| ¿En qué sede prefiere su cita? (obligatoria) | Sede Norte (Quito): lunes a viernes 09:00–17:00 · Sede Cumbayá: lunes a viernes 10:00–18:00 y sábado 09:00–13:00 · Sede Guayaquil: lunes a viernes 08:00–13:00. Cada una con dirección y sinónimos («norte», «cumbayá», «gye») |
+
+**Datos:** nombre, celular, correo y ciudad obligatorios; cédula opcional; **placa del vehículo obligatoria solo en la ruta vehicular** (inspección o uso particular). Todos en un mensaje. Ofrece «hablar con un asesor sin agendar» al mostrar los horarios.
+
+**Agenda:** citas de 60 minutos cada 60, **un cupo por bloque y por sede**, en el huso de Guayaquil. Manda el horario de cada sede. El asistente responde todos los días a toda hora, para probar a cualquier hora: el horario que se prueba es el de la sede.
+
+**Equipo:** solo el propietario. El dueño agrega a los asesores en Ajustes → Equipo y les asigna productos ahí mismo (o se suman a `advisors` de la especificación y se corre otra vez). Mientras no haya asesores, una derivación queda sin asesor y la ve el administrador.
+
+### 17.3 Prodeseg Test: reuniones, en `chatwoot-test3`
+
+**Catálogo (8):** Seguro Vehicular (desde 400 al año), Seguro Médico Individual (desde 55 al mes), Seguro Médico Familiar (desde 140 al mes), Seguro de Vida (desde 18 al mes), Seguro de Accidentes Personales (desde 10 al mes), Seguro de Hogar (desde 150 al año), Seguro Corporativo (según evaluación) y Revisión de pólizas (sin costo).
+
+**Preguntas:** se conservó el árbol que tenía, con tres cambios:
+- cada respuesta de «Quiero asesoría» pasa al equipo **con su producto** (Vehicular, Médico Individual, Vida, Hogar, Accidentes); «No estoy seguro» va sin producto;
+- en «Quiero una cotización», una respuesta nueva, **«Seguro para mi empresa»** → al equipo con «Seguro Corporativo», pide nombre, celular, correo y ciudad;
+- en el seguro médico, **«Ya tengo un seguro médico y no busco cambiarlo»** → descalifica.
+
+**Datos:** los de siempre, con los de cada ruta (placa, valor del vehículo, edades de los asegurados…); correo y ciudad obligatorios, como en toda reunión. Con «Pedir los datos en varios mensajes» encendido.
+
+**Agenda:** reuniones de 30 minutos cada 30, **3 cupos por bloque**, lunes a viernes 09:00–18:00. Horario del asistente: todos los días, todo el día (se corrigió el de martes y miércoles, que estaba al revés).
+
+**Asesores** (todos con peso 1 y disponibles):
+
+| Grupo | Productos | Turno |
+|---|---|---|
+| Operador 1 | Seguro Vehicular | sin turno (todo el día) |
+| Operador 2 | Seguro Médico Individual, Seguro Médico Familiar | sin turno |
+| Operador 3 | Seguro de Vida, Seguro de Accidentes Personales | sin turno |
+| Operador 4 | Seguro de Hogar, Seguro Corporativo | sin turno |
+| Operador 5 | generalista (lo que llega sin producto) | lunes a viernes 09:00–13:00 |
+
+### 17.4 Escenarios para probar
+
+**Test 100 (citas):**
+1. **Directo a la rama:** «Quiero cotizar el seguro de mi carro particular» → el motor deduce cotizar → vehicular → uso particular y pregunta directamente la sede. Pide la placa con los demás datos.
+2. **Sede que no atiende ese día:** elige Sede Guayaquil y pide el sábado → no agenda: le dice que ese día esa sede no atiende y le ofrece hasta cuatro horas libres de los días más cercanos. Si escribe «mejor en la sede de Cumbayá», cambia de sede («Perfecto, cambiamos a Sede Cumbayá»), y Cumbayá sí atiende el sábado de 09:00 a 13:00. Aunque el modelo confirmara una hora fuera del horario, `authorize_booking` la frena (`outside_branch_hours`).
+3. **Hora fuera del horario de la sede:** Sede Guayaquil a las 15:00 de un martes → igual que el anterior (cierra a las 13:00).
+4. **Bloque lleno:** dos clientes en la misma sede y la misma hora → el segundo recibe otras horas. En otra sede, la misma hora sí está libre (el cupo es por sede).
+5. **Preguntas sobre sedes, sin modelo:** «¿Dónde tienen sedes?», «¿Qué horario tiene la sede de Cumbayá?».
+6. **Descalificación:** vehicular → «es una moto» → mensaje amable y sin cita.
+7. **Al equipo con producto:** uso comercial, empresa o siniestro → pide los datos de esa salida y pasa a «Leads por atender» con su producto. Con asesores que tengan ese producto, le llega a uno de ellos; sin asesores, queda sin asignar.
+8. **Al equipo sin producto:** «Quiero hablar con un asesor», en cualquier momento: deriva de inmediato, sin pedir datos.
+9. **Seguimiento y recordatorio:** el recordatorio al asesor está encendido con 1 hora (§ «Lo nuevo en pruebas»).
+
+**Prodeseg Test (reuniones):**
+1. **Reunión completa:** cotización → Vehicular → datos de la ruta (placa, valor) → horario → invitación con enlace de Meet en el correo.
+2. **3 cupos:** tres clientes pueden tomar la misma hora; el cuarto recibe otras.
+3. **Cada derivación a su asesor:** «Quiero asesoría» con Vehicular → Operador 1; Médico → Operador 2; Vida o Accidentes → Operador 3; Hogar → Operador 4; «Seguro para mi empresa» (en cotización) → Operador 4; «No estoy seguro» o «quiero hablar con un asesor» en cualquier momento → Operador 5 (sin producto: el producto sale solo de la respuesta que lo pasó al equipo, `resolveHandoffProduct`). Se ve en «Leads por atender» con el filtro de asesor y en `lead_assignments.routing_pool`.
+4. **Descalificación:** cotización → Médico → «Ya tengo un seguro médico y no busco cambiarlo».
+5. **Turno del Operador 5:** es el único generalista, así que recibe lo que llega sin producto aunque esté fuera de turno (el turno nunca deja un lead sin asesor). Su recordatorio, en cambio, solo cuenta las horas de su turno: un lead suyo que entra un viernes a las 12:30 se le recuerda el lunes desde las 09:30 (el barrido pasa cada 15 minutos).
+6. **Seguimiento automático:** recordatorio a los 20 minutos, a las 3 horas y paso a seguimiento humano a las 16 horas (`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`).
+7. **Recordatorio al asesor:** un lead asignado sin respuesta durante 1 hora del turno → correo al asesor (solo a correos de la lista blanca de pruebas, §11.3).
+8. **Venta a Meta desde el servidor:** registrar una venta (aprobada, manual o por Excel) deja su evento en `cw.meta_capi_events` (`docs/integraciones/META_ADS_Y_CAPI.md` §4ter). Sin `META_TEST_EVENT_CODE`, cuenta como real (§11.4).
+
+Toda conversación real con el asistente se cobra con la clave de QA del negocio y necesita la plantilla de costo y su «aprobado» (§14.8); el dueño la hace desde el widget o el canal de cada Chatwoot de prueba.
+
 ---
 
 ## Control del documento
@@ -1836,6 +1928,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.30 | 2026-12-24 | Fase 4 terminada en producción salvo el paso 9: credencial de n8n y worker BRE con las llaves nuevas (paso 6), llaves antiguas apagadas a las 15:49 UTC (paso 7), secreto HS256 revocado en Auth y llave de firma de Storage rotada a ES256 (paso 8). Hallazgo: Storage tiene llaves de firma propias, y revocar en Auth no las cambia. |
 | 2.31 | 2026-12-25 | Estado: las fases 4 a 9 del anexo están en pruebas (la línea decía que faltaban). Lo nuevo en pruebas del 2026-12-25: venta a Meta desde el servidor, seguimiento automático en Prodeseg Test y recordatorio al asesor. |
 | 2.32 | 2026-12-25 | El recordatorio al asesor quedó desplegado en pruebas (migración, 5 funciones, app `0a3538ad`) y encendido con 1 hora en Test 100 y Prodeseg Test. |
+| 2.33 | 2026-12-26 | §17 nuevo: Test 100 (citas, tres sedes con su horario) y Prodeseg Test (reuniones, cinco asesores por producto) se configuran con `scripts/pruebas/configurar-negocios-demo.mjs`, y la lista de escenarios para probarlos. |
 | 2.28 | 2026-12-24 | Fase 4, paso 9 construido en `fix/fase4-sin-respaldo-antiguo`: `verifyServiceCaller` acepta solo la llave exacta (§9.2) y `cron_service_headers()` falla si no hay `cron_service_key` (migración `20261224130000`, que se niega a aplicarse sin ella). Los textos que describían el respaldo pasan al estado vigente. |
 | 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
 | 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |
