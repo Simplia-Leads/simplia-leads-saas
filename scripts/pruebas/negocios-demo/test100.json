@@ -535,32 +535,38 @@
     {
       "fieldKey": "full_name",
       "enabled": true,
-      "required": true
+      "required": true,
+      "label": "Nombre completo"
     },
     {
       "fieldKey": "phone",
       "enabled": true,
-      "required": true
+      "required": true,
+      "label": "Número Celular"
     },
     {
       "fieldKey": "email",
       "enabled": true,
-      "required": true
+      "required": true,
+      "label": "Correo Electrónico"
     },
     {
       "fieldKey": "national_id",
       "enabled": true,
-      "required": false
+      "required": false,
+      "label": "Identificación"
     },
     {
       "fieldKey": "age",
       "enabled": false,
-      "required": false
+      "required": false,
+      "label": "Edad"
     },
     {
       "fieldKey": "city",
       "enabled": true,
-      "required": true
+      "required": true,
+      "label": "Ciudad"
     },
     {
       "fieldKey": "custom",

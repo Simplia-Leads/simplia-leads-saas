@@ -37,6 +37,8 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ADVISOR_WEIGHTS = [0.5, 1, 2, 3];
 const MEETING_REQUIRED = ["email", "city"];
+/** The only fields whose label the server fills in by itself (`normalizeLeadFieldLabel`, onboarding-bre-api). */
+const DEFAULT_LABEL_FIELDS = ["full_name", "phone", "email", "national_id"];
 
 export const loadSpecs = (dir = SPEC_DIR) => readdirSync(dir)
     .filter((file) => file.endsWith(".json"))
@@ -71,8 +73,18 @@ const validateWeek = (label, week, { startKey, endKey }) => {
         const start = week[day][startKey];
         const end = week[day][endKey];
         if (!HHMM.test(start ?? "") || !HHMM.test(end ?? "")) errors.push(`${label}, ${day}: horas inválidas.`);
+        else if (start >= end) errors.push(`${label}, ${day}: debe terminar después de iniciar.`);
     }
     return errors;
+};
+
+const isIanaTimezone = (zone) => {
+    try {
+        new Intl.DateTimeFormat("en-US", { timeZone: zone });
+        return typeof zone === "string" && zone.includes("/");
+    } catch {
+        return false;
+    }
 };
 
 /**
@@ -83,6 +95,7 @@ export const validateSpec = (spec) => {
     const { validateQualifyingTreeForSave } = shared("qualifying-tree.ts");
     const { validateCatalogItems } = shared("catalog-summary.ts");
     const { pruneLeadFieldExitRefs } = shared("lead-field-conditions.ts");
+    const { CONTACT_OFFER_TEXT_MAX } = shared("contact-offer.ts");
     const errors = [];
     const where = (text) => `${spec.key ?? "(sin clave)"}: ${text}`;
 
@@ -103,6 +116,12 @@ export const validateSpec = (spec) => {
     if (!enabledKeys.size) errors.push(where("activa al menos un dato del lead."));
     if (enabledKeys.size !== fields.filter((field) => field.enabled).length) errors.push(where("hay dos datos con la misma clave."));
     for (const field of fields) {
+        // Mirrors validateLeadFieldsPayload (onboarding-bre-api), which lives inside the function and can't be imported.
+        const forced = spec.objective === "meetings" && MEETING_REQUIRED.includes(field.fieldKey);
+        if ((field.enabled || forced) && !DEFAULT_LABEL_FIELDS.includes(field.fieldKey) && !String(field.label ?? "").trim()) {
+            errors.push(where(`el dato «${fieldStorageKey(field)}» necesita etiqueta.`));
+        }
+        if (field.enabled && field.valueType === "file") errors.push(where("la recepción de archivos está deshabilitada."));
         if (field.fieldKey === "custom" && field.enabled && !/^[a-z][a-z0-9_]{1,39}$/.test(field.customKey ?? "")) {
             errors.push(where(`la clave «${field.customKey}» no es válida.`));
         }
@@ -121,9 +140,17 @@ export const validateSpec = (spec) => {
         for (const key of list) if (!enabledKeys.has(key)) errors.push(where(`una salida pide «${key}», que no es un dato activo.`));
     }
 
+    const offer = spec.contactOffer ?? {};
+    const offerText = String(offer.offerContactText ?? "").replace(/\s+/g, " ").trim();
+    if (!["booking", "data"].includes(offer.offerContactMoment ?? "booking")) errors.push(where("momento de la oferta de contacto inválido."));
+    if (offerText.length > CONTACT_OFFER_TEXT_MAX || offerText.includes("{{")) errors.push(where("texto de la oferta de contacto inválido."));
+
     const agenda = spec.agenda ?? {};
+    if (!isIanaTimezone(agenda.timezone)) errors.push(where("la agenda necesita una zona horaria IANA."));
+    if (!isIanaTimezone(spec.serviceHours?.timezone)) errors.push(where("el horario del asistente necesita una zona horaria IANA."));
     if (![15, 30, 60].includes(agenda.startIntervalMinutes)) errors.push(where("el intervalo de la agenda debe ser 15, 30 o 60."));
     if (spec.objective === "meetings" && ![15, 30, 60, 120].includes(agenda.durationMinutes)) errors.push(where("duración de reunión inválida."));
+    if (spec.objective === "appointments" && !(agenda.durationMinutes >= 0 && agenda.durationMinutes <= 480)) errors.push(where("duración de cita inválida."));
     if (!(agenda.capacityPerSlot > 0)) errors.push(where("los cupos por bloque deben ser mayores que cero."));
     const agendaWeek = Object.fromEntries((agenda.weeklyHours ?? []).map((item) => [item.day, item]));
     errors.push(...validateWeek(where("agenda"), agendaWeek, { startKey: "startTime", endKey: "endTime" }));

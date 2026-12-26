@@ -95,6 +95,25 @@ test("los validadores rechazan de verdad: un producto relacionado que no está e
     assert.ok(validateSpec(broken).some((error) => error.includes("Seguro Inventado")));
 });
 
+// Codex, PR #148: «ciudad» sin etiqueta pasaba el ensayo y el servidor lo rechazaba a mitad del guardado.
+test("un dato activo sin etiqueta se rechaza en el ensayo, salvo los cuatro que el servidor rellena", () => {
+    const broken = clone(test100);
+    delete broken.leadFields.find((field) => field.fieldKey === "city").label;
+    assert.ok(validateSpec(broken).some((error) => error.includes("«city» necesita etiqueta")));
+    const defaults = clone(test100);
+    for (const field of defaults.leadFields) if (["full_name", "phone", "email", "national_id"].includes(field.fieldKey)) delete field.label;
+    assert.deepEqual(validateSpec(defaults), []);
+});
+
+test("el ensayo rechaza horarios al revés y una agenda sin zona horaria", () => {
+    const broken = clone(prodeseg);
+    broken.serviceHours.tuesday = { enabled: true, start: "23:00", end: "12:00" };
+    delete broken.agenda.timezone;
+    const errors = validateSpec(broken);
+    assert.ok(errors.some((error) => /tuesday: debe terminar/.test(error)));
+    assert.ok(errors.some((error) => /agenda necesita una zona horaria/.test(error)));
+});
+
 test("una especificación con un correo no se acepta (el repositorio es público)", () => {
     const broken = clone(test100);
     broken.summary = "Contacto: alguien@example.com";
