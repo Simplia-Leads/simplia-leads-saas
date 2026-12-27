@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.37 · 2026-12-27.**
+**Versión 2.38 · 2026-12-27.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -170,13 +170,44 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
     - **El servidor de Vultr nunca se apaga**: ahí vive el n8n de los clientes reales.
     - Solo se prende lo que se va a usar: el Chatwoot del negocio que se prueba. `n8n-padre` está siempre prendido, porque es el de los clientes.
 11. **Documentación:** lo que vive solo en pruebas lleva la marca «(solo en pruebas)» hasta que sube.
-12. **«A producción»** sigue siempre la misma lista, desde `main` después de fusionar el pull request de `staging` a `main`:
-    1. migraciones (`db push --remote --yes`);
-    2. funciones, con su `verify_jwt` vivo;
-    3. n8n (`n8n_guarded_deploy`, `verify:n8n` y la exportación);
-    4. la app (ya la publicó Workers Builds al unir; `npm run deploy:prod` lo comprueba);
-    5. los scripts de datos, primero con su ensayo;
-    6. el humo.
+12. **Publicar es un solo comando: `node scripts/publicar.mjs`** (2026-12-27). Compara lo que se publica con lo que
+    el entorno ya tiene y publica solo la diferencia: lo que ya está no se vuelve a tocar, y nada va en una lista a mano.
+    - **Sin `--apply` es la auditoría:** no escribe nada y dice qué falta. Con `--apply` publica y se detiene en el
+      primer fallo. Pruebas exige la rama `staging`; producción, la rama `main`, `--confirmar-produccion` y el «a
+      producción» del dueño (política 1). `--solo=migraciones,funciones,n8n,app,datos,humo` limita los pasos.
+    - **El orden de siempre**, desde la rama del entorno; en producción, enseguida después de unir el PR de `staging`
+      a `main`:
+
+      | Paso | Cómo sabe qué falta | Con `--apply` |
+      |---|---|---|
+      | Respaldo | El último respaldo completo del entorno (Management API, solo lectura) | Sin uno de las últimas 26 h, o PITR, no escribe nada |
+      | Migraciones | Las del repo contra las aplicadas | `db push`, y vuelve a comparar |
+      | Funciones | Las que no existen, las que cambian con lo que se publica y aquellas cuyo código, o lo que importan al correr (sin `import type`), entró en la rama después de su último despliegue | Antes comprueba que el entorno tenga los secretos que leen; despliega 4 a la vez, cada una con su `verify_jwt` (`functionDeployPlan`), y compara lo vivo |
+      | n8n | `citas` y `reuniones`: busca qué versión de git está viva y encadena los parches agregados después, probados en memoria. `campanas` y `soporte-tecnico`: el ensayo de su generador | La cadena pasa por `n8n_guarded_deploy.mjs` (notas intactas, respaldo, relee; §14.10); los generadores con `--apply`; al final, `verify:n8n`. En producción recuerda exportar y abrir el PR |
+      | App | Pruebas: si cambió algo que la compila desde el commit que sirve `/version.json`. Producción: la publica Cloudflare al unir a `main` (~4 min) | Pruebas: `deploy:staging`, y comprueba `/version.json`. Producción: `deploy-production.mjs` comprueba |
+      | Datos | El ensayo de cada paso de la subida (`scripts/lib/release-steps.mjs`): «Nada pendiente.» como última línea de su salida es «hecho». Con migraciones pendientes, espera a que se apliquen | Lo aplica y repite el ensayo. Los pasos a mano se listan al final |
+      | Humo | — | `probe-service-caller-auth.mjs` |
+
+    - **Por qué calcula y no lista.** El 2026-12-27 la auditoría encontró 13 funciones de pruebas con un paquete
+      anterior a `staging`: cambió un archivo de `_shared/` que importan, y la lista hecha a mano de cada PR no las
+      incluyó. Con la regla de la tabla salen solas.
+    - **Un secreto con respaldo** (`fallback` en `FUNCTION_SECRET_PLAN`) no falta si el entorno tiene el respaldo. El
+      código de Microsoft y Meta lee `OAUTH_STATE_SECRET ?? GOOGLE_OAUTH_STATE_SECRET`, y producción solo tiene el
+      segundo (2026-12-27). `publishPlan.test.mjs` comprueba que el código lea de verdad el respaldo declarado.
+    - **Medido el 2026-12-27:** la auditoría de pruebas tarda 36 s y la de producción 11 s. Con migraciones pendientes
+      no ensaya los datos.
+    - **Pasos de datos de esta subida**, en orden (`RELEASE_STEPS`). Un script se queda en la lista después de
+      correr, porque su ensayo dirá «Nada pendiente.»; un paso a mano se borra cuando está hecho en los dos entornos.
+      1. `catalogo-chatwoot`: las etiquetas, los atributos y las descripciones nuevos en el Chatwoot de cada negocio
+         conectado (`scripts/chatwoot_catalog_backfill.mjs`);
+      2. `espejo-historial`: lleva a Chatwoot la etiqueta, `en_historial` y `agente` apagado de las entradas que la
+         migración `20261216110000` pasó al Historial sin espejo (`scripts/sync_history_mirror.mjs`; no manda
+         mensajes y solo resuelve la conversación en una venta);
+      3. `una-etiqueta`: una sola etiqueta de la política en cada conversación, después de n8n;
+      4. a mano y bloqueantes: la QA del dueño en pruebas, y en producción decidir
+         `billing_settings.followup_enrollment.delivery_enabled` (en pruebas se encendió el 2026-12-23);
+      5. a mano: completar con Graph el `campaign_id` de las atribuciones rellenadas hacia atrás, y después de la
+         subida decidir `lead_history_entries` y `lead_approval_requests` en `TABLE_PLAN` (§15).
 
 ---
 
@@ -355,7 +386,7 @@ Se construyó en la rama `feat/entorno-de-pruebas`, que salió de `main`.
    - citas y reuniones, activas por API (solo tienen el disparador webhook, en las rutas de pruebas). Campañas sigue apagada, porque es programada. Soporte técnico no necesita estar activo: n8n ejecuta el flujo de errores aunque esté apagado;
    - **la carpeta no se puede comprobar por la API pública:** el dueño los puso en «Simplia Leads SaaS Pruebas» (2026-12-12);
    - **`binaryMode`:** la API pública lo descarta al crear (`N8N_WORKFLOW.md` §0), y `verify:n8n -- --env=pruebas` fallaba en «settings intactos (binaryMode)» en citas y reuniones. El dueño duplicó en n8n los dos flujos de producción y los movió a la carpeta, y `--adoptar` (§14.2) les puso encima la variante: citas `RIl40Uu1ACNeKWH4` y reuniones `Iu971mi0ZTPIXYcw`, activas y con `"separate"`. Los dos de `--crear` se apagaron antes y se borraron después. Comprobado: `verify:n8n -- --env=pruebas` da 146 OK y ninguna falla, y `export --check` da «igual» en los 4, en pruebas y en producción. Los flujos de producción no cambiaron (su última edición sigue siendo del 2026-12-02).
-   - **PENDIENTE, `soporte-tecnico` de pruebas quedó viejo (visto el 2026-12-13).** `export --check --env=pruebas` lo marca DRIFT: le faltan los 5 nodos de `TEST_CHATWOOT_NODES` (§10.4, en producción desde el 2026-12-13), los correos llevan el dominio viejo (`leads.simpliaconsulting.com/brand/…`, no el de pruebas) y el asunto anterior (`[SimpliaLeads] Error en …` en vez de `[SimpliaLeads][n8n][Error] …`). No es una edición a mano: es la copia de un flujo de producción anterior a ese cambio, y no se le quitó nada. **Consecuencia real:** si se cae un Chatwoot de prueba, el flujo de pruebas avisa igual, que es justo lo que esos nodos evitan. **Su generador se niega a arreglarlo**, porque compara lo vivo con lo versionado antes de generar (`behavior(live) !== behavior(versioned)`) y esa guarda existe para no pisar una edición a mano. **El generador ya lo puede arreglar (2026-12-27):** acepta lo vivo si es exactamente una versión que estuvo en `n8n/workflows/soporte-tecnico.json` (`matchingVersion` sobre `versionedHistory`, que lee la historia de git de ese archivo). La copia de pruebas es la versión del 2026-10-26. Un cambio a mano no coincide con ninguna versión y sigue deteniendo el despliegue. **Aplicado el 2026-12-27** desde `staging`: el ensayo agregó los 5 nodos, cambió 2 (el reporte y el correo) y no quitó nada. `export --check` siguió en DRIFT solo por la identidad de los nodos: los 5 nuevos con un `id` al azar, y el `webhookId` que n8n pone al guardar el correo y WhatsApp, distintos de los de producción. **Hallazgo:** el generador mide comportamiento y lo dio por «verificado»; `export --check` compara también la identidad. Arreglado en el generador: la identidad de cada nodo sale de lo versionado, después de lo vivo y, en un nodo nuevo, de su nombre (`stableNodeId`), así un nodo nuevo nace con el mismo `id` en los dos entornos. Se vuelve a correr con `--apply`, que solo cambia la identidad de 7 nodos, y `export --check` debe dar «igual».
+   - **`soporte-tecnico` de pruebas quedó viejo del 2026-12-13 al 2026-12-27; ya está igual a lo versionado.** `export --check --env=pruebas` lo marcaba DRIFT: le faltan los 5 nodos de `TEST_CHATWOOT_NODES` (§10.4, en producción desde el 2026-12-13), los correos llevan el dominio viejo (`leads.simpliaconsulting.com/brand/…`, no el de pruebas) y el asunto anterior (`[SimpliaLeads] Error en …` en vez de `[SimpliaLeads][n8n][Error] …`). No es una edición a mano: es la copia de un flujo de producción anterior a ese cambio, y no se le quitó nada. **Consecuencia real:** si se cae un Chatwoot de prueba, el flujo de pruebas avisa igual, que es justo lo que esos nodos evitan. **Su generador se niega a arreglarlo**, porque compara lo vivo con lo versionado antes de generar (`behavior(live) !== behavior(versioned)`) y esa guarda existe para no pisar una edición a mano. **El generador ya lo puede arreglar (2026-12-27):** acepta lo vivo si es exactamente una versión que estuvo en `n8n/workflows/soporte-tecnico.json` (`matchingVersion` sobre `versionedHistory`, que lee la historia de git de ese archivo). La copia de pruebas es la versión del 2026-10-26. Un cambio a mano no coincide con ninguna versión y sigue deteniendo el despliegue. **Aplicado el 2026-12-27** desde `staging`: el ensayo agregó los 5 nodos, cambió 2 (el reporte y el correo) y no quitó nada. `export --check` siguió en DRIFT solo por la identidad de los nodos: los 5 nuevos con un `id` al azar, y el `webhookId` que n8n pone al guardar el correo y WhatsApp, distintos de los de producción. **Hallazgo:** el generador mide comportamiento y lo dio por «verificado»; `export --check` compara también la identidad. Arreglado en el generador: la identidad de cada nodo sale de lo versionado, después de lo vivo y, en un nodo nuevo, de su nombre (`stableNodeId`), así un nodo nuevo nace con el mismo `id` en los dos entornos. Se volvió a correr con `--apply`, que solo cambió la identidad de 7 nodos, y `export --check` dio «igual» (2026-12-27, PR #159).
 5. Copiar los negocios (§15.4): primero el ensayo, que se le muestra al dueño, y después `--apply` desde la rama `staging`.
    - **Ensayo del 2026-12-11:** 4 negocios, 10 usuarios (5 miembros, 4 de Simplia y uno que exige `bre.section_answers.answered_by`) y 12 archivos de Storage. Encontró dos cosas, ya resueltas:
      - `service_role` no puede leer `cw.import_batches` ni `cw.import_batch_errors` en producción, y eso detenía la lectura. Se omiten (§15.2);
@@ -1492,14 +1523,19 @@ Se regeneró el flujo de pruebas ese día (`BfQRVzHHHIgcBdvi`, 16 nodos, **sigue
 
 El generador cambió en `fb2a654b` (el encendido del seguimiento desde el Historial, 2026-12-21) y el JSON versionado se quedó en `4a0aa1fd`. Como el versionado tiene forma de producción y **solo se refresca exportando desde producción**, el DRIFT de `campanas` en pruebas es el estado correcto hasta que producción se regenere, con «a producción». **No se arregla a mano**: el generador escribe un respaldo, nunca el archivo versionado.
 
-### 14.5 Cuando pruebas se queda más de un parche atrás (2026-12-22)
+### 14.10 Cuando un entorno se queda más de un parche atrás (2026-12-22)
 
 `n8n_guarded_deploy.mjs` acepta **un solo parche por corrida** y, antes de escribir, exige que **lo vivo + ese parche
 dé exactamente lo versionado**. Es lo que lo hace seguro, y también lo que lo bloquea cuando a un entorno le faltan
 dos parches: aplicar el primero no llega a lo versionado, así que el guardián aborta — con razón.
 
-**La salida no es saltarse el guardián.** Es escribir un `.mjs` temporal que importe los `patchWorkflow` que faltan y
-los encadene en el orden en que se escribieron, y pasarle **ese** al guardián:
+**La salida no es saltarse el guardián.** Es un `.mjs` temporal que importe los `patchWorkflow` que faltan y los
+encadene en el orden en que se escribieron, y pasarle **ese** al guardián. **`scripts/publicar.mjs` lo hace solo**
+(2026-12-27, §4 política 12): busca el commit más nuevo cuyo `citas.json` y `reuniones.json` son iguales a lo vivo,
+toma los parches agregados después (`patchWorkflow` exportado, en el orden en que entraron), comprueba en memoria que
+la cadena dé lo versionado y recién entonces escribe el archivo temporal y llama al guardián. Para producción, el
+2026-12-27 encontró 7 parches desde `ef611c03` y la cadena dio lo versionado en los dos flujos. A mano, el archivo
+es así:
 
 ```js
 import { patchWorkflow as primero } from "./n8n_<el_mas_viejo>.mjs";
@@ -1961,6 +1997,7 @@ Toda conversación real con el asistente se cobra con la clave de QA del negocio
 | 2.35 | 2026-12-27 | Fase 3, paso 4 y §10.6: el generador de soporte técnico actualiza una copia vieja que nadie tocó a mano (la de pruebas, del 2026-10-26); un cambio a mano sigue deteniéndolo. |
 | 2.36 | 2026-12-27 | Fase 3, paso 4: soporte técnico aplicado en pruebas; `export --check` seguía en DRIFT por la identidad de los nodos (`id`, `webhookId`), que ahora sale de lo versionado. |
 | 2.37 | 2026-12-27 | §14.3: el generador de campañas compara con lo vivo, conserva las notas y toma la identidad de lo versionado (antes escribía el flujo entero con ids al azar). |
+| 2.38 | 2026-12-27 | §4 política 12: publicar es un comando (`scripts/publicar.mjs`) que calcula lo que falta en cada entorno, con la lista de pasos de datos de esta subida. Soporte técnico de pruebas, igual a lo versionado. La segunda §14.5 pasa a §14.10, y la cadena de parches la arma `publicar.mjs`. |
 | 2.28 | 2026-12-24 | Fase 4, paso 9 construido en `fix/fase4-sin-respaldo-antiguo`: `verifyServiceCaller` acepta solo la llave exacta (§9.2) y `cron_service_headers()` falla si no hay `cron_service_key` (migración `20261224130000`, que se niega a aplicarse sin ella). Los textos que describían el respaldo pasan al estado vigente. |
 | 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
 | 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |

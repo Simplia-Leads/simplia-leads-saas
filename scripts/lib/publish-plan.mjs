@@ -125,7 +125,7 @@ const PATCH_FILE = /^scripts\/n8n_[\w.-]+\.mjs$/;
 /**
  * Los parches de citas y reuniones que faltan, en el orden en que se escribieron. `added` son los archivos
  * agregados a la rama después de la versión que está viva (`{ file, time, source }`); solo cuenta lo que exporta
- * `patchWorkflow`. Encadenarlos es lo que hace §14.5 de ENTORNO_DE_PRUEBAS.md a mano.
+ * `patchWorkflow`. Encadenarlos es lo que describe §14.10 de ENTORNO_DE_PRUEBAS.md.
  */
 export const pendingPatchFiles = (added) => added
     .filter(({ file, source }) => PATCH_FILE.test(file) && /export\s+(?:const|function|async function)\s+patchWorkflow\b/.test(source ?? ""))

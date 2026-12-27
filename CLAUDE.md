@@ -19,6 +19,8 @@ npm run typecheck:functions  # deno lint supabase/functions (no-undef)
 npm run typecheck:functions:full  # deno check, type ratchet over every Edge Function
 npm run check                # the full pipeline; GitHub «Verificación» runs the same on every PR, split in parallel jobs
 npm run verify:n8n           # rules over the live workflows (production by default; key from the process or .env.qa N8N_API_KEY; `-- --env=pruebas` for staging)
+node scripts/publicar.mjs --env=pruebas      # what staging is missing, read-only; `--apply` publishes it (from the `staging` branch)
+node scripts/publicar.mjs --env=produccion   # the same for production; `--apply --confirmar-produccion` only after «a producción», from `main`
 ```
 
 **Edge Functions are NOT covered by `npm run typecheck`.** They run on Deno, so a missing identifier passes typecheck, tests and build, and only fails as a `ReferenceError` in production. `typecheck:functions` (Deno is a devDependency; `supabase/functions/deno.json` enables `no-undef`) closes that gap. `typecheck:functions:full` (`scripts/typecheck-functions.mjs`) runs the real `deno check`; `PENDIENTES` is empty, so every function is protected. Never add one to it: fix the type.
@@ -430,6 +432,7 @@ Reglas:
   - **Publicar o escribir en un entorno exige su rama**, sin cambios sin confirmar e igual a `origin/<rama>`; pruebas además debe contener `origin/main`.
   - La regla es una sola, `branchProblems` en `scripts/lib/environment.mjs`, y la usan los scripts y `deploy:staging`. `deploy-production.mjs` ya exigía `main`.
   - La rama no cambia la configuración: el comando (`--env`, `deploy:staging`) elige el entorno.
+- **Publicar = `node scripts/publicar.mjs --env=pruebas|produccion`** (`ENTORNO_DE_PRUEBAS.md` §4, política 12): sin `--apply` es una auditoría de solo lectura; con `--apply` publica **solo lo que le falta al entorno**, en orden: respaldo → migraciones → funciones → n8n → app → datos → humo. **Nunca armes a mano la lista de funciones a desplegar:** calcula las que no existen y aquellas cuyo código, o lo que importan al correr (sin `import type`), entró en la rama después de su último despliegue; así encontró 13 que las listas a mano habían olvidado. n8n encadena los parches que faltan desde la versión de git que está viva, probados en memoria, y los pasa por `n8n_guarded_deploy`. **Un paso de datos de una subida va en `RELEASE_STEPS`** (`scripts/lib/release-steps.mjs`): un script con ensayo por defecto, `--apply`, y «Nada pendiente.» como última línea de stdout cuando no queda nada; si no, publicar lo dará siempre por pendiente. Un secreto que el código lee con respaldo (`?? Deno.env.get("OTRO")`) lleva `fallback` en `FUNCTION_SECRET_PLAN`, o publicar lo da por faltante.
 - **Scripts** (`scripts/lib/environment.mjs`, `ENTORNO_DE_PRUEBAS.md` §14):
   - **escribir exige `--env=pruebas|produccion`, y producción además `--confirmar-produccion`**; leer sin `--env` es producción, y lo dice;
   - las llaves de pruebas salen **solo** de `.env.pruebas.local` (ignorado; plantilla `.env.pruebas.example`), nunca de la terminal, y se rechazan si son las de producción;
