@@ -63,12 +63,13 @@ Medido con el PR #153 (1 h 25 min de punta a punta, con una ronda de corrección
 | `deploy:staging` | `npm run check` completo otra vez + dos compilaciones | Sin repetir la verificación si GitHub ya aprobó ese código |
 
 - **Pruebas en paralelo.** `npm run test:unit` corre `scripts/run-tests.mjs`, que lanza cada archivo en su propio
-  proceso, tantos a la vez como núcleos (máximo 8; `--concurrencia=N` o `TEST_CONCURRENCY` lo cambian). Las listas
+  proceso, tantos a la vez como núcleos, hasta 4 (`--concurrencia=N` o `TEST_CONCURRENCY` lo cambian). Las listas
   siguen en `package.json`: `test:unit:secuencial` es la de siempre, el corredor la lee y rechaza cualquier comando
   que no sea `node archivo` o `npm run lista`, para que ninguna prueba se pierda. Cada archivo es independiente
   (PGlite en memoria, carpetas de `mkdtemp`), y la salida de cada uno sale entera al terminar. En una máquina con
-  Windows y 8 núcleos: 28 min una por una, 8 min 36 s de a 8. Lo que más pesa son las pruebas que levantan una base
-  PGlite nueva por caso (unos 4 s cada una).
+  Windows y 8 núcleos lógicos: 28 min una por una, **6 min de a 4** y 8 min 36 s de a 8. Más de 4 empeora, porque
+  las pruebas que levantan una base PGlite nueva por caso (unos 4 s cada una) compiten por el procesador. GitHub
+  tiene 4 núcleos.
 - **`deploy:staging` no repite la verificación** (`scripts/lib/ci-verified.mjs`) si GitHub tiene una «Verificación»
   exitosa del mismo código: el propio HEAD o, si HEAD es el merge de un PR, la punta del PR cuando el merge no
   agregó nada (mismo árbol) y `staging` ya estaba dentro del PR. Ante cualquier duda (sin `gh`, sin ejecución

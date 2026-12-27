@@ -81,10 +81,12 @@ test("el corredor rechaza lo que no sabe correr, lo repetido y lo que no existe"
     assert.throws(() => collectTestFiles({ t: "npm run t" }, "t"), /se llama a sí mismo/);
 });
 
-test("cuántas a la vez: lo pedido, si no los núcleos, entre 1 y 8", () => {
+test("cuántas a la vez: lo pedido, si no los núcleos, entre 1 y 4", () => {
     assert.equal(resolveConcurrency("3", 16), 3);
-    assert.equal(resolveConcurrency(undefined, 16), 8);
-    assert.equal(resolveConcurrency(undefined, 4), 4);
+    assert.equal(resolveConcurrency("8", 4), 8);
+    assert.equal(resolveConcurrency(undefined, 16), 4);
+    assert.equal(resolveConcurrency(undefined, 8), 4);
+    assert.equal(resolveConcurrency(undefined, 3), 3);
     assert.equal(resolveConcurrency("0", 1), 1);
     assert.equal(resolveConcurrency("x", undefined), 2);
     assert.equal(formatSeconds(12_340), "12,3 s");

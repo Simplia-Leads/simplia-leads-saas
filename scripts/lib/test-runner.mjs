@@ -33,12 +33,17 @@ export const collectTestFiles = (scripts, entry) => {
     return files;
 };
 
-/** Cuántas a la vez: lo que pida quien corre, si no los núcleos de la máquina, entre 1 y 8. */
+/**
+ * Cuántas a la vez: lo que pida quien corre; si no, los núcleos de la máquina, hasta 4. Medido el 2026-12-27 en
+ * Windows con 8 núcleos lógicos: 28 min de a 1, 6 min de a 4 y 8 min 36 s de a 8 (las pruebas con PGlite compiten
+ * por el procesador). GitHub tiene 4.
+ */
+export const MAX_DEFAULT_CONCURRENCY = 4;
 export const resolveConcurrency = (requested, cores) => {
     const asked = Number(requested);
     if (Number.isInteger(asked) && asked > 0) return Math.min(asked, 16);
     const available = Number.isInteger(cores) && cores > 0 ? cores : 2;
-    return Math.max(1, Math.min(available, 8));
+    return Math.max(1, Math.min(available, MAX_DEFAULT_CONCURRENCY));
 };
 
 /** «12,3 s» o «2 min 05 s». */

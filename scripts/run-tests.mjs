@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Corre las pruebas en paralelo: cada archivo en su propio proceso, varios a la vez.
+ * Corre las pruebas en paralelo: cada archivo en su propio proceso, hasta 4 a la vez.
  *
  *   node scripts/run-tests.mjs [script] [--concurrencia=N]
  *
