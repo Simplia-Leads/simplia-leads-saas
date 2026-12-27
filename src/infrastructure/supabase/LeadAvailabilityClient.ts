@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
 import type { RedistributionCandidate, RedistributionPlan } from '@/domain/assignment/redistribution';
+import { readLeadNoticeSummary, type LeadNoticeSummary } from '@/domain/lead/leadAssignmentNotice';
 
 /**
  * Disponible / Ausente del asesor (docs/operacion/REPARTO_DE_LEADS_POR_PRODUCTO.md).
@@ -121,19 +122,24 @@ export async function fetchRedistributionPreview(target: { requestId?: string; u
     };
 }
 
-/** Aprueba (o, con `userId`, apaga desde Equipo): mueve los leads según el plan y deja al asesor Ausente. */
+/**
+ * Aprueba (o, con `userId`, apaga desde Equipo): mueve los leads según el plan y deja al asesor Ausente.
+ * `notifyByEmail` es la casilla «Avisarles por correo» (2026-12-26): un correo a cada asesor con sus leads.
+ */
 export async function approveAvailabilityRequest(
     target: { requestId?: string; userId?: string },
     plan: RedistributionPlan,
     note?: string,
-): Promise<{ moved: number }> {
+    notifyByEmail?: boolean,
+): Promise<{ moved: number; emailNotices: LeadNoticeSummary }> {
     const result = ensureOk(
-        await invokeAuthenticatedFunction<ActionResponse & { result?: { moved?: number } }>(FUNCTION_NAME, {
+        await invokeAuthenticatedFunction<ActionResponse & { result?: { moved?: number }; emailNotices?: unknown }>(FUNCTION_NAME, {
             action: 'approve', ...target, plan, note: note ?? '',
+            ...(typeof notifyByEmail === 'boolean' ? { notifyByEmail } : {}),
         }),
         'No se pudo aprobar la solicitud.',
     );
-    return { moved: Number(result.result?.moved ?? 0) };
+    return { moved: Number(result.result?.moved ?? 0), emailNotices: readLeadNoticeSummary(result.emailNotices) };
 }
 
 export async function rejectAvailabilityRequest(requestId: string, note?: string): Promise<void> {

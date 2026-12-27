@@ -22,6 +22,9 @@ import { resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 import { memberGroupNames } from "../_shared/member-group-names.ts";
+import { memberDisplayName } from "../_shared/lead-workflow-executor.ts";
+import { sendLeadAssignedNotice, type LeadNoticeOutcome } from "../_shared/lead-assigned-notice.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 
 const serve = Deno.serve;
 
@@ -105,13 +108,66 @@ const memberNames = async (supabase: SupabaseClient, organizationId: string, use
     return names;
 };
 
-const pendingLeadCount = async (supabase: SupabaseClient, organizationId: string, userId: string): Promise<number> => {
+const attendConversationIds = async (supabase: SupabaseClient, organizationId: string, userId: string): Promise<string[]> => {
     const { data, error } = await supabase.rpc("lead_advisor_attend_conversations", {
         p_organization_id: organizationId,
         p_user_id: userId,
     });
     if (error) throw new Error(error.message);
-    return (data || []).length;
+    return (data || []).map((row) => String(row.conversation_id));
+};
+
+const pendingLeadCount = async (supabase: SupabaseClient, organizationId: string, userId: string): Promise<number> =>
+    (await attendConversationIds(supabase, organizationId, userId)).length;
+
+/**
+ * «Avisarle por correo» en el reparto (2026-12-26): un correo por asesor con los leads que le tocaron. A quién quedó
+ * cada lead se lee de `lead_assignments` después de aprobar, porque la función SQL reparte por cantidades.
+ */
+const notifyRedistribution = async (
+    supabase: SupabaseClient,
+    input: {
+        organizationId: string;
+        senderUserId: string;
+        /** Quien se va: si algún lead suyo no se movió, no se le avisa de su propia bandeja. */
+        departingUserId: string;
+        conversationIds: string[];
+        notifyByEmail: boolean | null;
+    },
+): Promise<Record<string, number>> => {
+    const summary: Record<string, number> = {};
+    if (input.conversationIds.length === 0 || input.notifyByEmail === false) return summary;
+    const { data, error } = await supabase
+        .from("lead_assignments")
+        .select("conversation_id, assigned_user_id")
+        .eq("organization_id", input.organizationId)
+        .eq("status", "open")
+        .in("conversation_id", input.conversationIds);
+    if (error) {
+        console.error("lead-availability-api: leer el reparto para avisar:", error.message);
+        return { failed: 1 };
+    }
+    const byAdvisor = new Map<string, string[]>();
+    for (const row of data || []) {
+        if (!row.assigned_user_id || row.assigned_user_id === input.departingUserId) continue;
+        byAdvisor.set(row.assigned_user_id, [...(byAdvisor.get(row.assigned_user_id) ?? []), String(row.conversation_id)]);
+    }
+    const senderName = await memberDisplayName(supabase, input.organizationId, input.senderUserId).catch(() => null);
+    for (const [advisorUserId, conversationIds] of byAdvisor) {
+        const outcome: LeadNoticeOutcome = await sendLeadAssignedNotice({
+            db: supabase,
+            organizationId: input.organizationId,
+            advisorUserId,
+            senderUserId: input.senderUserId,
+            senderName,
+            conversationIds,
+            notifyByEmail: input.notifyByEmail,
+            reason: "redistributed",
+            dashboardUrl: resolveAppBaseUrl(),
+        });
+        summary[outcome] = (summary[outcome] ?? 0) + 1;
+    }
+    return summary;
 };
 
 const isAvailable = async (supabase: SupabaseClient, organizationId: string, userId: string): Promise<boolean> => {
@@ -324,6 +380,11 @@ serve(async (req) => {
                     }
                 }
                 const note = noteOf(body.note);
+                const notifyByEmail = typeof body.notifyByEmail === "boolean" ? body.notifyByEmail : null;
+                // Los leads que se van a repartir, para avisarle a cada quien de los suyos después.
+                const movingIds = notifyByEmail === false
+                    ? []
+                    : await attendConversationIds(supabase, caller.organizationId, target.userId).catch(() => [] as string[]);
                 const { data, error } = await supabase.rpc("approve_lead_availability_request", {
                     p_request_id: requestId,
                     p_plan: plan as Json,
@@ -340,11 +401,23 @@ serve(async (req) => {
                         errorMessage: error.message,
                     };
                 }
+                // El reparto ya quedó hecho: un correo que falla no lo deshace.
+                const emailNotices = await notifyRedistribution(supabase, {
+                    organizationId: caller.organizationId,
+                    senderUserId: caller.userId,
+                    departingUserId: target.userId,
+                    conversationIds: movingIds,
+                    notifyByEmail,
+                });
                 return {
-                    response: jsonResponse({ ok: true, result: data as Json }),
+                    response: jsonResponse({ ok: true, result: data as Json, emailNotices }),
                     resourceType: "member",
                     resourceId: target.userId,
-                    newValue: { solicitud: requestId, ...(data && typeof data === "object" ? data as UnknownRecord : {}) },
+                    newValue: {
+                        solicitud: requestId,
+                        ...(data && typeof data === "object" ? data as UnknownRecord : {}),
+                        ...(Object.keys(emailNotices).length ? { avisos_por_correo: emailNotices } : {}),
+                    },
                 };
             });
         }

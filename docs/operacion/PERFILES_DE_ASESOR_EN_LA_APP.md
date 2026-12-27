@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.18 |
+| Versión | 1.19 |
 | Fecha | 2026-12-26 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.19 | 2026-12-26 | «Avisarle por correo»: al enviarle un lead a otra persona, una casilla decide si le llega un correo; nunca cuando el asesor pide un lead él mismo |
 | 1.18 | 2026-12-26 | Importar leads y la venta manual vuelven a ser **solo de los administradores** (decisión del dueño): el asesor los ve con candado en la cabecera del Listado y el servidor le responde 403; ya no manda solicitudes (§5) |
 | 1.17 | 2026-12-24 | Recordatorio al asesor por correo cuando un lead de su «Leads por atender» lleva N horas de su turno sin respuesta; lo configura un administrador en Ajustes → Notificaciones. **En pruebas, pendiente de «a producción»** (§1) |
 | 1.16 | 2026-12-23 | Todo con el nombre del grupo: bandejas, Aprobaciones, Rendimiento, el reparto, los desplegables, las plantillas y lo que se escribe en `responsable` dicen «Operador 1», no la persona; Equipo y Actividad son la excepción (§1 quater, §4 ter) |
@@ -59,6 +60,11 @@ Sin `view` en la URL, el administrador abre el Listado y el asesor su bandeja.
     fecha, hora y responsable (prellenado con quien registra y opcional para el asesor; nunca se manda `""`). Es directo.
   - **«Enviar al Listado»** y **«Enviar a otro asesor»**: directos para el administrador; para el asesor quedan **«Enviado a
     aprobación»**, y repetir el clic no duplica la solicitud.
+  - **«Avisarle por correo» (2026-12-26):** cuando el administrador envía o asigna un lead a otra persona, la ventana trae
+    esa casilla (marcada o no según Ajustes → Notificaciones) y, marcada, a quien lo recibe le llega «Tiene un lead
+    nuevo» con el botón a su bandeja. La solicitud de un asesor no trae casilla: al aprobarla manda el ajuste. **Quien
+    pide un lead para sí mismo nunca recibe correo**: ya lo sabe, y el punto verde sale igual. Detalle en
+    [`BANDEJAS_Y_APROBACIONES.md`](BANDEJAS_Y_APROBACIONES.md) §5.
 - **«Cambió de producto» en el Historial** (2026-12-20): si un lead abierto vuelve con otro producto y el reparto lo manda a
   otro asesor, el asesor anterior lo ve en su Historial con esa salida y el producto de antes (filtro «Cambió de producto»).
   Se abre **solo lectura**: ya no es suyo, sin botones de acción. El asesor nuevo lo recibe en «Leads por atender». Detalle en

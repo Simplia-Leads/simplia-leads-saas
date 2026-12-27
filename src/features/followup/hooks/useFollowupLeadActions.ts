@@ -6,6 +6,7 @@ import { leadWorkflowClient } from "@/infrastructure/supabase/LeadWorkflowClient
 import type { LeadActionInput, LeadActionResult } from "@/application/lead-workflow/ports";
 import type { LeadWorkflowAction } from "@/domain/lead/leadWorkflowRules";
 import { describeMetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import { describeLeadNoticeOutcome } from "@/domain/lead/leadAssignmentNotice";
 import { showToastNotice } from "@/shared/ui/toastNotice";
 import {
     describeLeadActionResult,
@@ -70,6 +71,7 @@ export const useFollowupLeadActions = ({ onChanged }: UseFollowupLeadActionsPara
             toast.success(describeLeadActionResult(request.action, result));
             // The server sends the sale to Meta; here we only report what happened.
             if (result.mode === "direct") showToastNotice(describeMetaSaleOutcome(result.metaSale));
+            if (result.mode === "direct") showToastNotice(describeLeadNoticeOutcome(result.emailNotice));
             onSuccess?.(result);
             if (result.mode === "direct") await onChanged();
             void queryClient.invalidateQueries({ queryKey: [PENDING_QUERY_KEY] });

@@ -35,6 +35,7 @@ import {
     type ReminderScheduleSource,
 } from "../_shared/attend-reminder.ts";
 import { buildAttendReminderEmail } from "../_shared/attend-reminder-email.ts";
+import { loadLeadNoticeContext, replyWindowLine } from "../_shared/lead-assigned-notice.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type Candidate = Database["public"]["Functions"]["attend_reminder_candidates"]["Returns"][number];
@@ -265,6 +266,24 @@ const sweep = async (db: SupabaseClient, dryRun: boolean): Promise<SweepResult> 
             const claimed = claim.inserted.map((entry) => entry.lead);
             const claimIds = claim.inserted.map((entry) => entry.id);
 
+            // The 24 h window of each lead (2026-12-26). Without it the reminder still goes out.
+            const windowLines = new Map<string, string>();
+            try {
+                const context = await loadLeadNoticeContext(
+                    db,
+                    first.organization_id,
+                    first.advisor_user_id,
+                    claimed.map((lead) => lead.candidate.conversation_id),
+                );
+                const now = Date.now();
+                for (const lead of context.leads) {
+                    const line = replyWindowLine(lead, now);
+                    if (line) windowLines.set(lead.conversationId, line);
+                }
+            } catch (windowError) {
+                console.error("lead-attend-reminder-sweep: ventana de respuesta (no bloquea):", errorMessage(windowError));
+            }
+
             const email = buildAttendReminderEmail({
                 businessName: text(first.organization_name, 120),
                 advisorName: text(first.advisor_name, 120) || null,
@@ -277,6 +296,7 @@ const sweep = async (db: SupabaseClient, dryRun: boolean): Promise<SweepResult> 
                     waited: formatWaitedTime(lead.inShiftMinutes),
                     schedulePhrase: REMINDER_SCHEDULE_SOURCE_PHRASES[lead.source],
                     product: text(lead.candidate.product, 120) || null,
+                    windowLine: windowLines.get(lead.candidate.conversation_id) ?? null,
                 })),
             });
 

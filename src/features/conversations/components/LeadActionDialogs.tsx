@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { NotifyByEmailCheckbox } from "@/shared/ui/team/NotifyByEmailCheckbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -261,15 +262,26 @@ type AdvisorPickerDialogProps = {
     /** El dueño de hoy no se ofrece: mandárselo a la misma persona no cambia nada. */
     options: ResponsableOption[];
     busy: boolean;
-    onSubmit: (targetUserId: string) => Promise<boolean>;
+    /**
+     * «Avisarle por correo» (2026-12-26): con valor, la casilla aparece marcada o no según Ajustes. Sin valor (una
+     * solicitud que va a aprobación), no aparece: el servidor usa el ajuste del negocio al aprobarla.
+     */
+    notifyDefault?: boolean;
+    onSubmit: (targetUserId: string, notifyByEmail: boolean | undefined) => Promise<boolean>;
 };
 
-export const AdvisorPickerDialog = ({ open, onOpenChange, title, description, submitLabel, options, busy, onSubmit }: AdvisorPickerDialogProps) => {
+export const AdvisorPickerDialog = ({
+    open, onOpenChange, title, description, submitLabel, options, busy, notifyDefault, onSubmit,
+}: AdvisorPickerDialogProps) => {
     const [target, setTarget] = useState("");
+    const [notify, setNotify] = useState(notifyDefault ?? true);
 
     useEffect(() => {
-        if (open) setTarget("");
-    }, [open]);
+        if (open) {
+            setTarget("");
+            setNotify(notifyDefault ?? true);
+        }
+    }, [open, notifyDefault]);
 
     return (
         <DialogShell
@@ -280,7 +292,9 @@ export const AdvisorPickerDialog = ({ open, onOpenChange, title, description, su
             busy={busy}
             submitLabel={submitLabel}
             submitDisabled={!target}
-            onSubmit={() => void (async () => { if (await onSubmit(target)) onOpenChange(false); })()}
+            onSubmit={() => void (async () => {
+                if (await onSubmit(target, notifyDefault === undefined ? undefined : notify)) onOpenChange(false);
+            })()}
         >
             <div className="space-y-2">
                 <Label>Asesor</Label>
@@ -293,6 +307,9 @@ export const AdvisorPickerDialog = ({ open, onOpenChange, title, description, su
                     className="w-full"
                 />
             </div>
+            {notifyDefault !== undefined && (
+                <NotifyByEmailCheckbox id="advisor-picker-notify" checked={notify} onCheckedChange={setNotify} disabled={busy} />
+            )}
         </DialogShell>
     );
 };

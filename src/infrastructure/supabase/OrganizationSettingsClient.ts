@@ -154,3 +154,28 @@ export async function saveAttendReminderSettings(
         );
     if (error) throw new Error(error.message);
 }
+
+/**
+ * «Avisarle por correo» (2026-12-26): si la casilla viene marcada al enviar un lead a un asesor. Sin fila = marcada.
+ * Quien envía la puede cambiar cada vez; el servidor solo manda el correo si llega marcada. Un disparador deja el
+ * cambio en Actividad.
+ */
+export async function fetchAdvisorAssignmentNotice(organizationId: string): Promise<boolean> {
+    const { data, error } = await supabase
+        .from('organization_notification_settings')
+        .select('notify_advisor_on_assignment')
+        .eq('organization_id', organizationId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as { notify_advisor_on_assignment?: unknown } | null)?.notify_advisor_on_assignment !== false;
+}
+
+export async function saveAdvisorAssignmentNotice(organizationId: string, checkedByDefault: boolean): Promise<void> {
+    const { error } = await supabase
+        .from('organization_notification_settings')
+        .upsert(
+            { organization_id: organizationId, notify_advisor_on_assignment: checkedByDefault },
+            { onConflict: 'organization_id' },
+        );
+    if (error) throw new Error(error.message);
+}

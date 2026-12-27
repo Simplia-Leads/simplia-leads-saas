@@ -29,6 +29,8 @@ import { resolveOrganizationChatwootAccess, type ChatwootConversationAccess } fr
 import { ACTING_FOR_HEADER, decideLeadActorForLead, parseActingForHeader } from "../_shared/lead-actor.ts";
 import { enrollFollowup, evaluateFollowupForLead } from "../_shared/followup-enrollment.ts";
 import { assignmentOriginForLeadAction } from "../_shared/attend-reminder.ts";
+import { sendLeadAssignedNotice, type LeadNoticeOutcome } from "../_shared/lead-assigned-notice.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import type { FollowupEligibility } from "../_shared/followup-enrollment-rules.ts";
 import {
     executeLeadPlan,
@@ -730,12 +732,38 @@ serve(async (req) => {
                     const metaSale = approvalAction === "register_sale"
                         ? await reportSalesToMeta(supabase, caller.organizationId, [{ conversationId, amount: params.amount, saleDate: params.eventDate }])
                         : null;
+                    // Un envío a otro asesor aprobado: quien lo recibe no lo pidió. Sin casilla, manda el ajuste del
+                    // negocio (Ajustes → Notificaciones). Quien pide un lead para sí nunca recibe correo.
+                    const emailNotice = (type === "send_to_advisor" || type === "history_send_to_advisor") && targetUserId
+                        ? await sendLeadAssignedNotice({
+                            db: supabase,
+                            organizationId: caller.organizationId,
+                            advisorUserId: targetUserId,
+                            senderUserId: caller.userId,
+                            senderName: await memberDisplayName(supabase, caller.organizationId, caller.userId).catch(() => null),
+                            conversationIds: [conversationId],
+                            notifyByEmail: null,
+                            reason: "sent",
+                            dashboardUrl: resolveAppBaseUrl(),
+                        })
+                        : null;
                     return {
-                        response: jsonResponse({ ok: true, status: "approved", labels: result.labels, assignedUserId: result.assignedUserId, ...(metaSale ? { metaSale } : {}) }),
+                        response: jsonResponse({
+                            ok: true,
+                            status: "approved",
+                            labels: result.labels,
+                            assignedUserId: result.assignedUserId,
+                            ...(metaSale ? { metaSale } : {}),
+                            ...(emailNotice ? { emailNotice } : {}),
+                        }),
                         resourceType: "lead",
                         resourceId: conversationId,
                         onBehalfOfUserId: actor.onBehalfOfUserId,
-                        newValue: settledAuditValue({ etiqueta: plan.label, asesor_destino: result.assignedUserId }),
+                        newValue: settledAuditValue({
+                            etiqueta: plan.label,
+                            asesor_destino: result.assignedUserId,
+                            ...(emailNotice ? { aviso_por_correo: emailNotice } : {}),
+                        }),
                     };
                 } catch (error) {
                     // No se pudo aplicar: vuelve a pendiente para que se pueda reintentar.
@@ -987,10 +1015,27 @@ serve(async (req) => {
                         };
                     }
                 }
+                // «Avisarle por correo» (2026-12-26): solo al asesor que recibe el lead, si quien envía lo dejó
+                // marcada. Un fallo del correo no deshace el envío: se devuelve y la pantalla lo dice.
+                let emailNotice: LeadNoticeOutcome | null = null;
+                if (TARGETED.includes(action) && isUuid(targetUserId)) {
+                    emailNotice = await sendLeadAssignedNotice({
+                        db: supabase,
+                        organizationId: caller.organizationId,
+                        advisorUserId: targetUserId,
+                        senderUserId: caller.userId,
+                        senderName: await memberDisplayName(supabase, caller.organizationId, caller.userId).catch(() => null),
+                        conversationIds: [conversationId],
+                        notifyByEmail: typeof body.notifyByEmail === "boolean" ? body.notifyByEmail : null,
+                        reason: "sent",
+                        dashboardUrl: resolveAppBaseUrl(),
+                    });
+                }
                 return {
                     response: jsonResponse({
                         ok: true,
                         mode: "direct",
+                        ...(emailNotice ? { emailNotice } : {}),
                         ...(followup ? { followup } : {}),
                         ...(metaSale ? { metaSale } : {}),
                         labels: result.labels,
@@ -1011,6 +1056,7 @@ serve(async (req) => {
                         ...(amount !== null ? { monto: amount } : {}),
                         ...(eventDate ? { fecha: eventDate } : {}),
                         ...(followup?.enrolled === true ? { inscrito_en_seguimiento: true } : {}),
+                        ...(emailNotice ? { aviso_por_correo: emailNotice } : {}),
                     },
                 };
             } catch (error) {

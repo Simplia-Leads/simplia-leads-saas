@@ -7,6 +7,7 @@ import { EdgeFunctionError } from "@/infrastructure/supabase/EdgeFunctionClient"
 import { leadWorkflowClient } from "@/infrastructure/supabase/LeadWorkflowClient";
 import { ACTING_FOR_REQUIRED_MESSAGE } from "@/hooks/useActingForMember";
 import { describeMetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import { describeLeadNoticeOutcome } from "@/domain/lead/leadAssignmentNotice";
 import { showToastNotice } from "@/shared/ui/toastNotice";
 
 /** Los códigos con los que `lead-workflow-api` dice que falta (o no vale) a nombre de quién registra Simplia. */
@@ -34,6 +35,8 @@ export const useLeadWorkflowActions = () => {
             toast.success(leadActionNotice(action, result));
             // The server sends the sale to Meta; here we only report what happened.
             if (result.mode === "direct") showToastNotice(describeMetaSaleOutcome(result.metaSale));
+            // «Avisarle por correo»: si el asesor no recibió el aviso, quien lo envió lo sabe.
+            if (result.mode === "direct") showToastNotice(describeLeadNoticeOutcome(result.emailNotice));
             return result;
         } catch (error) {
             if (error instanceof EdgeFunctionError && (error.code === ACTING_FOR_REQUIRED_CODE || error.code === ACTING_FOR_INVALID_CODE)) {

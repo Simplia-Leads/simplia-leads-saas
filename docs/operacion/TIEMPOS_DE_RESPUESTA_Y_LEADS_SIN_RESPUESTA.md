@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Cómo mide Operación al asistente y a cada persona del equipo |
-| Versión | 2.3 |
-| Fecha | 2026-12-25 |
+| Versión | 2.4 |
+| Fecha | 2026-12-26 |
 | Estado | 🟢 Vigente. Las respuestas de personas se registran desde el 2026-11-26 (`lead_human_replies`); las acciones con nombre, desde el 2026-12-01. El recordatorio al asesor (§8) está **en pruebas, pendiente de «a producción»** |
 | Decisión del dueño | 2026-12-01 (texto y audio tras la reunión con Metrovalores): el tiempo de respuesta sale de Seguimiento y va a **Operación**, después de las 3 tarjetas de arriba y antes de «Desempeño por responsable». Vista **General** (promedio de todos) y **Por asesor**: respondidos, sin responder (incluye lo que solo respondió el asistente) y tiempo promedio desde que se le asigna o se le envía el aviso por correo. Una lista desplegable con los casos que llegan a un asesor **en ese negocio**, armada sola. **Nunca mencionar Chatwoot** en esa tarjeta. «Desempeño por responsable»: primero el asistente, con el nombre del negocio, y después cada miembro invitado |
 
@@ -18,6 +18,7 @@
 | 2.1 | 2026-12-24 | §8 «Recordatorio al asesor»: correo al asesor asignado por un lead sin respuesta tras N horas de su turno, por origen. **En pruebas, pendiente de «a producción»** |
 | 2.2 | 2026-12-25 | §8, tres arreglos de la revisión de Codex (PR #146): el recordatorio se reclama antes de enviar (`sending`), lo que aún no vence se aparta hasta su próxima revisión (`lead_attend_reminder_checks`) y las horas de turno ya no se cortan a 60 días |
 | 2.3 | 2026-12-25 | §9: desplegado en pruebas y encendido con 1 hora en Test 100 y Prodeseg Test; falta la QA |
+| 2.4 | 2026-12-26 | §8.3: el recordatorio dice cuánto le queda a la ventana de respuesta del canal, o qué hacer si ya cerró (`replyWindowLine`) |
 
 ## 1. Qué muestra Operación
 
@@ -259,6 +260,14 @@ pruebas solo a la lista blanca). Nunca menciona Chatwoot.
   mandan el mismo recordatorio dos veces. Después del envío queda `sent`; si el envío falla, `failed`, que se
   reintenta en el siguiente barrido hasta 3 veces. Si el barrido se cae entre el reclamo y el cierre, la fila queda
   `sending`: puede o no haber salido, y no se reenvía sola (a lo sumo una vez, como el reclamo de una campaña).
+- **La ventana de respuesta (2026-12-26).** Cada lead suma «Para responder:» (un lead) o una línea más en la lista
+  (varios) con `replyWindowLine` (`_shared/lead-assigned-notice.ts`, la misma del correo «Tiene un lead nuevo»):
+  «La ventana de WhatsApp cierra en 5 h: respóndale antes para no necesitar una plantilla.», o ya cerrada, «solo se
+  le puede escribir con una plantilla aprobada» en WhatsApp y «Meta no permite escribirle hasta que el cliente vuelva
+  a escribir» en Instagram y Facebook. Telegram y el sitio web no tienen ventana: no dicen nada. La regla de canales
+  es la de Campañas (`campaign_channel_kind`/`campaign_channel_window_hours`), contada desde el último mensaje del
+  cliente en `cw.messages_v2`; los datos los trae `public.lead_notice_context`. Si leerlos falla, el recordatorio
+  sale igual, sin esa línea.
 - Asesor sin correo o prueba silenciosa: `skipped`, directo, sin reclamo.
 
 ### 8.4 Dónde vive

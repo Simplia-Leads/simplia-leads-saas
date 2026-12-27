@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ActingForMemberSelect } from "@/components/ActingForMemberSelect";
 import { useActingForMember } from "@/hooks/useActingForMember";
 import { ResponsableSelect, type ResponsableOption } from "@/shared/ui/team/ResponsableSelect";
+import { NotifyByEmailCheckbox } from "@/shared/ui/team/NotifyByEmailCheckbox";
 import {
     SALE_OUTCOME_LABELS,
     validateSaleResultForm,
@@ -36,17 +37,23 @@ type AssignFollowUpDialogProps = {
     lead: LeadSummary | null;
     options: ResponsableOption[];
     busy: boolean;
+    /** «Avisarle por correo» (2026-12-26): marcada o no según Ajustes → Notificaciones. */
+    notifyDefault: boolean;
     onCancel: () => void;
-    onConfirm: (targetUserId: string) => void;
+    onConfirm: (targetUserId: string, notifyByEmail: boolean) => void;
 };
 
 /** «Asignar seguimiento»: el administrador elige a quién le llega el lead en «Leads por atender». */
-export const AssignFollowUpDialog = ({ open, lead, options, busy, onCancel, onConfirm }: AssignFollowUpDialogProps) => {
+export const AssignFollowUpDialog = ({ open, lead, options, busy, notifyDefault, onCancel, onConfirm }: AssignFollowUpDialogProps) => {
     const [targetUserId, setTargetUserId] = useState<string | null>(null);
+    const [notify, setNotify] = useState(notifyDefault);
 
     useEffect(() => {
-        if (open) setTargetUserId(null);
-    }, [open]);
+        if (open) {
+            setTargetUserId(null);
+            setNotify(notifyDefault);
+        }
+    }, [open, notifyDefault]);
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onCancel(); }}>
@@ -69,13 +76,14 @@ export const AssignFollowUpDialog = ({ open, lead, options, busy, onCancel, onCo
                             className="w-full"
                         />
                     </div>
+                    <NotifyByEmailCheckbox id="assign-follow-up-notify" checked={notify} onCheckedChange={setNotify} disabled={busy} />
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
                     <Button
                         className="bg-violet-600 hover:bg-violet-700"
                         disabled={!targetUserId || busy}
-                        onClick={() => targetUserId && onConfirm(targetUserId)}
+                        onClick={() => targetUserId && onConfirm(targetUserId, notify)}
                     >
                         {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         Asignar

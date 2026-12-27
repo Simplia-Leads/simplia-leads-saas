@@ -17,6 +17,7 @@ import type {
 } from '@/application/lead-workflow/ports';
 import type { BulkRowOutcome, BulkSummary } from '@/domain/lead/leadBulkRules';
 import { readMetaSaleOutcome } from '@/domain/lead/metaSaleNotice';
+import { readLeadNoticeOutcome } from '@/domain/lead/leadAssignmentNotice';
 import type { LeadWorkflowAction } from '@/domain/lead/leadWorkflowRules';
 
 /**
@@ -85,6 +86,7 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             conversationReopened: result.conversationReopened === true,
             followup: readFollowup(result.followup),
             metaSale: readMetaSaleOutcome(result.metaSale),
+            emailNotice: readLeadNoticeOutcome(result.emailNotice),
         };
     },
 
@@ -122,6 +124,7 @@ export const leadWorkflowClient: LeadWorkflowPort = {
             assignedUserId: (result.assignedUserId as string | null) ?? null,
             ...(result.summary ? { summary: result.summary as BulkSummary } : {}),
             metaSale: readMetaSaleOutcome(result.metaSale),
+            emailNotice: readLeadNoticeOutcome(result.emailNotice),
         };
     },
 
