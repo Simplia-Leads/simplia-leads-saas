@@ -323,7 +323,7 @@ const pendingN8nPatches = async (variant) => {
 const generatorState = (generator) => {
     const result = runNode(generator.script, [`--env=${target}`], { capture: true });
     if (result.status === 0 && result.output.includes(UP_TO_DATE)) return { state: "al día" };
-    if (result.status === 0 && result.output.includes(DRY_RUN_PLANNED)) return { state: "pendiente", output: result.output };
+    if (result.status === 0 && result.output.includes(DRY_RUN_PLANNED)) return { state: "pendiente", output: result.stdout };
     throw new PublishError(`${generator.script} no aceptó lo vivo (código ${result.status}):\n${indent(lastLines(result.output))}`);
 };
 
