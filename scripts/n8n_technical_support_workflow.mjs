@@ -39,6 +39,7 @@
  *   node scripts/n8n_technical_support_workflow.mjs --restore=scripts/.n8n_backups/x.json --env=<entorno> [...] --apply
  */
 
+import { execFileSync } from "node:child_process";
 import { resolveScriptEnvironment } from "./lib/environment.mjs";
 import {
     environmentWorkflowId,
@@ -527,9 +528,11 @@ export const buildWorkflow = () => ({
 // --- despliegue -------------------------------------------------------------
 //
 // Mismo criterio que scripts/n8n_guarded_deploy.mjs (que solo cubre citas y reuniones): no se escribe
-// sobre algo que no se conoce. Lo vivo tiene que ser igual a n8n/workflows/soporte-tecnico.json; si no,
-// alguien lo cambió a mano o el repo está viejo, y se detiene sin tocar nada. Las sticky notes vivas se
-// conservan tal cual (nunca se editan), hay respaldo antes de escribir y --restore para volver.
+// sobre algo que no se conoce. Lo vivo tiene que ser igual a n8n/workflows/soporte-tecnico.json, o a una
+// versión anterior de ese archivo en la historia de git: una copia vieja que nadie tocó a mano (la de
+// pruebas se quedó en la del 2026-10-26 hasta el 2026-12-27). Cualquier otra diferencia es un cambio a mano
+// o un repo viejo, y se detiene sin tocar nada. Las sticky notes vivas se conservan tal cual (nunca se
+// editan), hay respaldo antes de escribir y --restore para volver.
 
 export const VERSIONED_FILE = "n8n/workflows/soporte-tecnico.json";
 const STICKY_TYPE = "n8n-nodes-base.stickyNote";
@@ -558,6 +561,37 @@ export const behavior = (workflow) => JSON.stringify(sorted({
 export const stickies = (workflow) => JSON.stringify(sorted(
     workflow.nodes.filter((node) => node.type === STICKY_TYPE).sort(byName),
 ));
+
+const gitText = (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
+
+/** Cada versión de VERSIONED_FILE que estuvo en git, de la más nueva a la más vieja: `{ commit, date, workflow }`. */
+export const versionedHistory = (git = gitText) =>
+    git(["log", "--format=%H %ad", "--date=short", "--", VERSIONED_FILE])
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+            const [commit, date] = line.split(" ");
+            return { commit, date, workflow: JSON.parse(git(["show", `${commit}:${VERSIONED_FILE}`])) };
+        });
+
+/**
+ * La versión versionada que tiene exactamente el comportamiento de lo vivo, o null. `toLive` la arma para el
+ * entorno (en pruebas, con la variante); una versión que no se puede armar no es la que está viva.
+ */
+export const matchingVersion = (live, history, toLive = (workflow) => workflow) => {
+    const target = behavior(live);
+    for (const version of history) {
+        let candidate;
+        try {
+            candidate = behavior(toLive(version.workflow));
+        } catch {
+            continue;
+        }
+        if (candidate === target) return version;
+    }
+    return null;
+};
 
 /** Lo que queda en n8n: los nodos del generador con el id que ya tenían, y las sticky notes vivas tal cual. */
 export const desiredFrom = (live, newId = () => crypto.randomUUID()) => {
@@ -661,9 +695,17 @@ const main = async () => {
     const { api, put } = makeClient(environment, workflowId);
     const live = await api(`/workflows/${workflowId}`);
     if (behavior(live) !== behavior(versioned)) {
-        throw new Error(
-            `Lo vivo de ${environment.label} no coincide con ${VERSIONED_FILE}: alguien lo cambió a mano o el repo está viejo. `
-            + `Compara con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check y vuelve a intentar.`,
+        const previous = matchingVersion(live, versionedHistory(), (workflow) => toEnvironment(workflow, variant, SUPPORT_KEY));
+        if (!previous) {
+            throw new Error(
+                `Lo vivo de ${environment.label} no coincide con ${VERSIONED_FILE} ni con ninguna versión anterior suya: `
+                + "alguien lo cambió a mano o el repo está viejo. "
+                + `Compara con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check y vuelve a intentar.`,
+            );
+        }
+        console.log(
+            `Lo vivo de ${environment.label} es la versión de ${VERSIONED_FILE} del ${previous.date} `
+            + `(${previous.commit.slice(0, 8)}), sin cambios a mano: se actualiza a la de hoy.`,
         );
     }
     const desired = desiredIn(live);

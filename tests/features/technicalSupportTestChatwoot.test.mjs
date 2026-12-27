@@ -13,8 +13,10 @@ import {
     VERSIONED_FILE,
     buildWorkflow,
     desiredFrom,
+    matchingVersion,
     planChanges,
     stickies,
+    versionedHistory,
 } from "../../scripts/n8n_technical_support_workflow.mjs";
 
 const jiti = createJiti(import.meta.url);
@@ -190,4 +192,50 @@ test("el flujo versionado ya está desplegado: el generador lo deja igual y cons
     }
     assert.equal(next, 0, "no crea nodos nuevos");
     assert.deepEqual(planChanges(versioned, desired), { added: [], removed: [], changed: [], connectionsChanged: false });
+});
+
+// La copia de pruebas se quedó en la versión del 2026-10-26 (sin los nodos de los Chatwoot de prueba) y la
+// guarda se negaba a actualizarla. Ahora lo vivo se actualiza si es exactamente una versión que estuvo
+// versionada; un cambio a mano no coincide con ninguna y detiene el despliegue, como siempre (2026-12-27).
+test("lo vivo se actualiza solo si es exactamente una versión que estuvo versionada", () => {
+    const current = JSON.parse(read(VERSIONED_FILE));
+    const testNodes = new Set(Object.values(TEST_CHATWOOT_NODES));
+    const old = { ...current, nodes: current.nodes.filter((item) => !testNodes.has(item.name)) };
+    const history = [
+        { commit: "nueva", date: "2026-12-13", workflow: current },
+        { commit: "vieja", date: "2026-10-26", workflow: old },
+    ];
+    // Ids y posiciones distintos no cuentan: es la versión vieja.
+    const live = { ...old, nodes: old.nodes.map((item) => ({ ...item, id: `vivo-${item.name}`, position: [0, 0] })) };
+    assert.equal(matchingVersion(live, history)?.commit, "vieja");
+    assert.equal(matchingVersion(current, history)?.commit, "nueva");
+
+    // Un parámetro cambiado a mano: no es ninguna versión.
+    const touched = structuredClone(live);
+    const edited = touched.nodes.find((item) => item.type !== "n8n-nodes-base.stickyNote");
+    edited.parameters = { ...edited.parameters, cambiadoAMano: true };
+    assert.equal(matchingVersion(touched, history), null);
+
+    // Una versión que no se puede armar para el entorno se salta: no rompe ni coincide.
+    const toLive = (workflow) => {
+        if (workflow === old) throw new Error("no se arma para pruebas");
+        return workflow;
+    };
+    assert.equal(matchingVersion(live, history, toLive), null);
+});
+
+test("la historia sale de git, de la versión más nueva a la más vieja", () => {
+    const calls = [];
+    const saved = { nueva: { nodes: [], connections: {} }, vieja: { nodes: [], connections: { a: {} } } };
+    const git = (args) => {
+        calls.push(args);
+        if (args[0] === "log") return "nueva 2026-12-13\nvieja 2026-10-26\n";
+        if (args[0] === "show") return JSON.stringify(saved[args[1].split(":")[0]]);
+        throw new Error(`git inesperado: ${args.join(" ")}`);
+    };
+    const history = versionedHistory(git);
+    assert.deepEqual(history.map(({ commit, date }) => [commit, date]), [["nueva", "2026-12-13"], ["vieja", "2026-10-26"]]);
+    assert.deepEqual(history[1].workflow, saved.vieja);
+    assert.deepEqual(calls[0], ["log", "--format=%H %ad", "--date=short", "--", VERSIONED_FILE]);
+    assert.deepEqual(calls[1], ["show", `nueva:${VERSIONED_FILE}`]);
 });
