@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw, Search, X } from "lucide-react";
+import { describeLeadChannel } from "@/domain/channels/leadChannel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -237,7 +238,7 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                                             />
                                         </td>
                                         <td className="px-6 py-4">
-                                            {details ? <LeadChannelCell channelName={details.channelName} /> : <span className="text-xs text-muted-foreground">-</span>}
+                                            {details ? <LeadChannelCell channel={describeLeadChannel(details.channelName)} /> : <span className="text-xs text-muted-foreground">-</span>}
                                         </td>
                                         <td className="px-6 py-4 text-xs font-medium text-foreground">{details?.campaign ?? "-"}</td>
                                         <td className="px-6 py-4 text-xs font-medium text-foreground">{lead.product || "-"}</td>

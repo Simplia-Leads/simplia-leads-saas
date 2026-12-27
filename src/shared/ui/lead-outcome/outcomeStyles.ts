@@ -5,7 +5,6 @@
  *
  * Presentation only: Tailwind classes keyed by the label slugs the app already uses. No business rules here.
  */
-import type { LeadHistoryOutcome } from "@/domain/lead/leadCard";
 
 export type OutcomeTone =
     | "appointment"
@@ -49,7 +48,8 @@ export const labelTone = (label: string | null | undefined): OutcomeTone =>
 export const labelBadgeClass = (label: string | null | undefined): string => TONE_BADGE_CLASS[labelTone(label)];
 
 /** The tone of a closed lead in the Historial. A «Resuelto» takes the color of the label it was resolved with. */
-export const historyOutcomeTone = (outcome: LeadHistoryOutcome, exitLabel?: string | null): OutcomeTone => {
+/** `outcome` is a `LeadHistoryOutcome` (src/domain/lead/leadCard.ts); typed as text because `shared/` does not import `domain/`. */
+export const historyOutcomeTone = (outcome: string, exitLabel?: string | null): OutcomeTone => {
     switch (outcome) {
         case "appointment": return "appointment";
         case "sale": return "sale";

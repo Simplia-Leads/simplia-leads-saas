@@ -3,11 +3,12 @@ import { History as HistoryIcon, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { describeLeadChannel } from "@/domain/channels/leadChannel";
 import type { ConversationSurface } from "@/domain/conversation/leadViewActions";
 import type { LeadCardView } from "@/domain/lead/leadCard";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
-import { LeadCardPanel } from "@/shared/ui/lead-card/LeadCardPanel";
+import { LeadCardPanel, LeadSuggestion } from "@/shared/ui/lead-card/LeadCardPanel";
 import type { ConversationMessage } from "@/domain/lead";
 import type { PreviousLead } from "@/features/conversations/hooks/usePreviousLead";
 
@@ -134,12 +135,16 @@ export const LeadConversationDialog = ({
                                 card={card}
                                 loading={cardLoading}
                                 leadName={title}
-                                channelName={channelName}
+                                channel={channelName ? describeLeadChannel(channelName) : null}
                                 suggestion={suggestion}
                                 layout="wide"
                             />
                         ) : (
-                            <p className="px-4 py-6 text-sm text-muted-foreground sm:px-6">Este lead no tiene ficha del asistente.</p>
+                            // Sin ficha del asistente (un negocio sin preguntas filtro), «Qué hacer» igual se muestra.
+                            <div className="space-y-3 px-4 py-4 sm:px-6">
+                                {suggestion && <LeadSuggestion text={suggestion} />}
+                                <p className="text-sm text-muted-foreground">Este lead no tiene ficha del asistente.</p>
+                            </div>
                         )}
                     </ScrollArea>
                 )}

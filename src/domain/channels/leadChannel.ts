@@ -33,3 +33,11 @@ const fold = (value: string): string =>
 
 export const channelSlugFromName = (channelName: string | null | undefined): ChannelSlug =>
     SLUG_BY_CHANNEL_NAME[fold(channelName ?? "")] ?? "otro";
+
+/** What a lead table shows for the channel: the logo and the name for its tooltip and screen readers. */
+export type LeadChannelView = { slug: ChannelSlug; label: string };
+
+export const describeLeadChannel = (channelName: string | null | undefined): LeadChannelView => {
+    const slug = channelSlugFromName(channelName);
+    return { slug, label: (channelName ?? "").trim() || CHANNEL_DISPLAY_NAME[slug] };
+};

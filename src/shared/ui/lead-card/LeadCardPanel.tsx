@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import type { LeadCardField, LeadCardView } from "@/domain/lead/leadCard";
 import { formatDateTime } from "@/lib/leadDisplay";
 import { TONE_BADGE_CLASS, type OutcomeTone } from "@/shared/ui/lead-outcome/outcomeStyles";
-import { LeadChannelCell } from "@/shared/ui/lead-table/LeadTableCells";
+import { LeadChannelCell, type LeadChannelCellValue } from "@/shared/ui/lead-table/LeadTableCells";
 
 /** The stage's color follows the same map as the buttons and the Historial: green done, amber needs someone, red off. */
 const STATUS_TONE: Record<LeadCardView["statusTone"], OutcomeTone> = {
@@ -28,7 +28,8 @@ type LeadCardPanelProps = {
     loading: boolean;
     /** Header of the card. Optional: the narrow column of Seguimiento and Calidad already shows the name above. */
     leadName?: string | null;
-    channelName?: string | null;
+    /** The channel, already resolved by the screen. */
+    channel?: LeadChannelCellValue | null;
     /** «Qué hacer»: the suggested next step of «Leads por atender». */
     suggestion?: string | null;
     /** `wide` lays the blocks out in two columns (the «Ficha del lead» tab); `column` stacks them (420 px side panel). */
@@ -62,7 +63,21 @@ const Block = ({ icon, title, action, className, children }: {
  * qué quedó; «Qué hacer» cuando viene de «Leads por atender»; y bloques separados para el producto, lo que respondió,
  * sus datos y el recorrido.
  */
-export const LeadCardPanel = ({ card, loading, leadName, channelName, suggestion, layout = "column" }: LeadCardPanelProps) => {
+/**
+ * «Qué hacer»: the suggested next step of «Leads por atender». Its own piece because it shows also when the lead has no
+ * assistant card (a business without the qualification engine still gets the suggestion).
+ */
+export const LeadSuggestion = ({ text }: { text: string }) => (
+    <section className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3" aria-label="Qué hacer">
+        <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+        <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">Qué hacer</p>
+            <p className="text-sm text-[#071D4F]">{text}</p>
+        </div>
+    </section>
+);
+
+export const LeadCardPanel = ({ card, loading, leadName, channel, suggestion, layout = "column" }: LeadCardPanelProps) => {
     if (loading) {
         return (
             <div className="flex items-center gap-2 border-b px-4 py-3 text-xs text-muted-foreground sm:px-6">
@@ -93,7 +108,7 @@ export const LeadCardPanel = ({ card, loading, leadName, channelName, suggestion
     return (
         <div className="space-y-4 border-b bg-[#F5F5F8]/60 px-4 py-4 text-sm sm:px-6">
             <header className="flex flex-wrap items-center gap-3 rounded-xl border border-[#CDB8FD] bg-gradient-to-r from-[#F3EEFF] to-white p-4">
-                {channelName && <LeadChannelCell channelName={channelName} />}
+                {channel && <LeadChannelCell channel={channel} />}
                 <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#773AFB]">
                         <ClipboardList className="h-3.5 w-3.5" />
@@ -106,15 +121,7 @@ export const LeadCardPanel = ({ card, loading, leadName, channelName, suggestion
                 </Badge>
             </header>
 
-            {suggestion && (
-                <section className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3" aria-label="Qué hacer">
-                    <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                    <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">Qué hacer</p>
-                        <p className="text-sm text-[#071D4F]">{suggestion}</p>
-                    </div>
-                </section>
-            )}
+            {suggestion && <LeadSuggestion text={suggestion} />}
 
             <div className={wide ? "grid gap-4 lg:grid-cols-2" : "space-y-4"}>
                 <Block icon={<Package className="h-3.5 w-3.5" />} title="Producto">
