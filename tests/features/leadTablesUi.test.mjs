@@ -174,6 +174,13 @@ test("la campaña sale solo de la atribución del anuncio, nunca de `campana` ni
     const results = read("src", "features", "meta-ads", "components", "CampaignLeadResults.tsx");
     assert.match(results, /guayaquilStartOfDayIso\(/);
     assert.doesNotMatch(results, /T00:00:00`\)/);
+    // Un fallo no se pinta como cero leads, y «Actualizar» refresca gasto y conteos juntos (Codex, PR #151).
+    assert.match(results, /const \{ data: outcomes, isLoading, isError \} = useLeadAdCampaignOutcomes\(from, to\);/);
+    assert.match(results, /if \(isError\) \{[\s\S]*No pudimos leer los leads, citas y ventas de cada campaña/);
+    assert.doesNotMatch(results, /data: outcomes = \[\]/, "sin datos no es «ninguno»");
+    const insights = read("src", "features", "meta-ads", "components", "MetaCampaignInsightsTable.tsx");
+    assert.match(insights, /queryClient\.invalidateQueries\(\{ queryKey: \[LEAD_AD_CAMPAIGN_OUTCOMES_QUERY_KEY\] \}\)/);
+    assert.match(insights, /onClick=\{refreshAll\}/);
     assert.doesNotMatch(read("src", "domain", "conversation", "conversationListFilters.ts"), /utm_campaign|conversationCampaign/);
     // El cruce con Meta Ads, en Tendencias, antes del detalle por conjunto de anuncios.
     assert.match(read("src", "features", "meta-ads", "components", "MetaCampaignInsightsTable.tsx"), /<CampaignLeadResults rows=\{rows\}/);
