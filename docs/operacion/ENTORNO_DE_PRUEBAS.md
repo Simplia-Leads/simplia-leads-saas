@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.36 · 2026-12-27.**
+**Versión 2.37 · 2026-12-27.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -1312,7 +1312,7 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 | `n8n_export_workflows.mjs` | Exporta y `--check`, como antes | **Solo `--check`.** Compara comportamiento (nodos, conexiones, `errorWorkflow`) con la variante y lista los restos de producción. Los archivos versionados solo se escriben desde producción |
 | `verify-n8n.mjs` (`npm run verify:n8n -- --env=pruebas`) | Como antes | Primero el aislamiento («FALLA Aislamiento» si queda algo de producción); después, las mismas reglas sobre la inversa |
 | `n8n_technical_support_workflow.mjs` | Como antes | Arma la copia de pruebas, que avisa con el nombre del flujo marcado (§11.5) |
-| `n8n_followup_campaigns_workflow.mjs` | Como antes | Arma la variante del generador |
+| `n8n_followup_campaigns_workflow.mjs` | Como antes | Arma la variante del generador, compara con lo vivo y conserva notas e identidad (`scripts/n8n/generated-workflow.mjs`, como soporte técnico) |
 | `n8n_set_wait_seconds.mjs` | Ver abajo | Ver abajo |
 
 **`n8n_set_wait_seconds.mjs`:**
@@ -1960,6 +1960,7 @@ Toda conversación real con el asistente se cobra con la clave de QA del negocio
 | 2.34 | 2026-12-26 | §17.4: aplicado en pruebas (Test 100 v5, Prodeseg Test v9), con el ensayo del reparto. |
 | 2.35 | 2026-12-27 | Fase 3, paso 4 y §10.6: el generador de soporte técnico actualiza una copia vieja que nadie tocó a mano (la de pruebas, del 2026-10-26); un cambio a mano sigue deteniéndolo. |
 | 2.36 | 2026-12-27 | Fase 3, paso 4: soporte técnico aplicado en pruebas; `export --check` seguía en DRIFT por la identidad de los nodos (`id`, `webhookId`), que ahora sale de lo versionado. |
+| 2.37 | 2026-12-27 | §14.3: el generador de campañas compara con lo vivo, conserva las notas y toma la identidad de lo versionado (antes escribía el flujo entero con ids al azar). |
 | 2.28 | 2026-12-24 | Fase 4, paso 9 construido en `fix/fase4-sin-respaldo-antiguo`: `verifyServiceCaller` acepta solo la llave exacta (§9.2) y `cron_service_headers()` falla si no hay `cron_service_key` (migración `20261224130000`, que se niega a aplicarse sin ella). Los textos que describían el respaldo pasan al estado vigente. |
 | 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
 | 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |

@@ -173,7 +173,7 @@ Guardas: `tests/features/followupDeliveryFromHistorySql.test.mjs` (la migración
    rollback;
    ```
    Debe traer la columna `enrolled` (todas `false`). Después, regenerar tipos con `node scripts/gen-database-types.mjs` (nunca `supabase gen types` a pelo): `claim_due_followups` cambia de forma.
-2. **Flujo de n8n** (inerte hasta el paso 3). `node scripts/n8n_followup_campaigns_workflow.mjs --env=pruebas` (ensayo, no escribe) y después `--env=pruebas --apply`. Busca el flujo **por id** y nunca crea uno; respeta si está activo o no. Luego `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --check --env=pruebas`: `campanas` seguirá en DRIFT contra lo versionado (lo versionado es producción) y es correcto.
+2. **Flujo de n8n** (inerte hasta el paso 3). `node scripts/n8n_followup_campaigns_workflow.mjs --env=pruebas` (ensayo, no escribe: compara con lo vivo y dice «al día» o qué cambiaría) y después `--env=pruebas --apply`. Busca el flujo **por id** y nunca crea uno; respeta si está activo o no. Luego `npm run verify:n8n -- --env=pruebas` y `node scripts/n8n_export_workflows.mjs --check --env=pruebas`: `campanas` seguirá en DRIFT contra lo versionado hasta que producción aplique el generador y se exporte (lo versionado es producción), y es correcto. Lo que dice si pruebas está al día es el ensayo del generador.
 3. **La llave**, en pruebas (Postgres directo de `.env.pruebas.local`, o el editor SQL del proyecto de pruebas, a cargo del dueño):
    ```sql
    update public.billing_settings
@@ -573,11 +573,13 @@ moverlo la primera vez.
 ## 10. Runbook
 
 ```sh
-# Ver qué se desplegaría (no toca nada; sin --apply es un ensayo)
+# Ver qué cambiaría (no toca nada; sin --apply es un ensayo): compara con lo vivo y dice «al día» o el plan
 node scripts/n8n_followup_campaigns_workflow.mjs
 
-# Actualizar los workflows (siempre con respaldo previo en scripts/.n8n_backups/).
-# El generador NUNCA crea un flujo: busca el suyo por id y, si no existe, se detiene.
+# Actualizar los workflows (siempre con respaldo previo en scripts/.n8n_backups/, y --restore=<respaldo> vuelve).
+# El generador NUNCA crea un flujo: busca el suyo por id y, si no existe, se detiene. Se detiene también si lo
+# vivo no es lo versionado, una versión anterior suya o ya lo que arma: eso es un cambio a mano. Conserva las
+# sticky notes, toma el id de cada nodo de lo versionado (scripts/n8n/generated-workflow.mjs) y relee lo escrito.
 # Escribir exige el entorno (docs/operacion/ENTORNO_DE_PRUEBAS.md §14); la llave sale de .env.qa
 # (producción) o de .env.pruebas.local (pruebas).
 node scripts/n8n_followup_campaigns_workflow.mjs --env=pruebas --apply
