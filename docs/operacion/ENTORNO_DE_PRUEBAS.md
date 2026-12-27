@@ -1171,7 +1171,7 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 
 1. Exige la rama `staging`, sin cambios sin confirmar, igual a `origin/staging` y conteniendo `origin/main` (política 1). Lo publicado es exactamente un commit que está en GitHub. El ensayo (`--dry-run`) avisa en vez de detenerse.
 2. Usa la misma regla que los scripts (`branchProblems`, §14.1).
-3. Corre `npm run check`, igual que producción.
+3. Verifica, salvo que la «Verificación» de GitHub ya haya aprobado exactamente ese código: el propio commit o, si es el merge de un PR, la punta del PR cuando el merge no agregó nada (`scripts/lib/ci-verified.mjs`, 2026-12-27). Si no puede probarlo, corre `npm run check:sin-build` (todo `npm run check` menos la compilación de producción, que aquí sobra). `-- --verificar` obliga a verificar. Detalle: [`CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md`](CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md) §3 bis.
 4. Compila con `npm run build:staging`.
 5. Revisa el build: noindex, «[PRUEBAS]», el `robots.txt`, y que el JavaScript lleve el Supabase de pruebas y no el de producción.
 6. Escribe `/version.json` (commit, rama y hora) y publica con `--tag` y `--message` del commit.
