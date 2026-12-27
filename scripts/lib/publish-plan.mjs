@@ -145,7 +145,8 @@ const NOT_REQUIRED_IN_PRODUCTION = new Set(["EMAIL_ALLOWED_RECIPIENTS", "META_TE
 
 /**
  * Los secretos que leen las funciones a desplegar y el entorno no tiene (solo nombres). Cuentan los que el código no
- * trae ni pone la plataforma: `generated` y `local` de FUNCTION_SECRET_PLAN. `planFor(name)` lo clasifica.
+ * trae ni pone la plataforma: `generated` y `local` de FUNCTION_SECRET_PLAN. `planFor(name)` lo clasifica. Uno con
+ * `fallback` no falta si el entorno tiene ese otro (el código lo lee en su lugar).
  */
 export const requiredSecretsMissing = ({ readsByFunction, secretNames, planFor, environment }) => {
     const missing = new Map();
@@ -155,7 +156,7 @@ export const requiredSecretsMissing = ({ readsByFunction, secretNames, planFor, 
             if (!plan || !["generated", "local"].includes(plan.source)) continue;
             if (plan.source === "local" && !plan.required) continue;
             if (environment === "produccion" && NOT_REQUIRED_IN_PRODUCTION.has(name)) continue;
-            if (secretNames.has(name)) continue;
+            if (secretNames.has(name) || (plan.fallback && secretNames.has(plan.fallback))) continue;
             missing.set(name, [...(missing.get(name) ?? []), slug]);
         }
     }

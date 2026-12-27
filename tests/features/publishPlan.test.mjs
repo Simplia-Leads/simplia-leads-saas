@@ -160,6 +160,28 @@ test("faltan los secretos que el código no trae ni pone la plataforma", () => {
     ]);
     // Solo existe en pruebas: a producción no le falta.
     assert.deepEqual(missing("produccion", ["GENERADO", "LOCAL_OBLIGATORIO"]), []);
+    // Con su respaldo presente no falta (2026-12-27: OAUTH_STATE_SECRET en producción, que lee GOOGLE_OAUTH_STATE_SECRET).
+    plans.GENERADO = { source: "generated", fallback: "RESPALDO" };
+    assert.deepEqual(missing("produccion", ["RESPALDO", "LOCAL_OBLIGATORIO"]), []);
+    assert.deepEqual(missing("produccion", ["LOCAL_OBLIGATORIO"]).map((item) => item.name), ["GENERADO"]);
+});
+
+test("un secreto con respaldo en el plan lo lee así en todo el código", async () => {
+    const { FUNCTION_SECRET_PLAN } = await import("../../scripts/pruebas/project-setup-plan.mjs");
+    const { functionSources } = await import("../../scripts/pruebas/preparar-proyecto.mjs");
+    const sources = functionSources(path.join(root, "supabase", "functions"));
+    const withFallback = Object.entries(FUNCTION_SECRET_PLAN).filter(([, plan]) => plan.fallback);
+    assert.ok(withFallback.length >= 1);
+    for (const [name, plan] of withFallback) {
+        let reads = 0;
+        for (const source of sources) {
+            for (const match of source.matchAll(new RegExp(`Deno\\.env\\.get\\("${name}"\\)(.{0,80})`, "g"))) {
+                reads += 1;
+                assert.match(match[1], new RegExp(`^\\s*\\?\\?\\s*Deno\\.env\\.get\\("${plan.fallback}"\\)`), `${name} se lee sin su respaldo ${plan.fallback}`);
+            }
+        }
+        assert.ok(reads > 0, `${name}: nadie lo lee`);
+    }
 });
 
 test("el orden de una publicación", () => {
