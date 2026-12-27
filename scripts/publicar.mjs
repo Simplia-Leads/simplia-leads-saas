@@ -126,7 +126,10 @@ const readRepoFile = (file) => {
 };
 
 const isWindows = process.platform === "win32";
-/** Corre un comando del repo. `capture`: devuelve la salida en vez de mostrarla. */
+/**
+ * Corre un comando del repo. `capture`: devuelve la salida en vez de mostrarla. Las marcas («Nada pendiente.») se
+ * leen de `stdout`: los scripts anuncian el entorno por stderr, y esa línea no puede pasar por la última.
+ */
 const run = (command, args, { env = {}, capture = false } = {}) => {
     const executable = isWindows && (command === "npx" || command === "npm") ? `${command}.cmd` : command;
     const result = spawnSync(executable, args, {
@@ -138,7 +141,8 @@ const run = (command, args, { env = {}, capture = false } = {}) => {
         env: { ...process.env, ...env },
         maxBuffer: 64 * 1024 * 1024,
     });
-    return { status: result.status ?? 1, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
+    const stdout = result.stdout ?? "";
+    return { status: result.status ?? 1, stdout, output: `${stdout}${result.stderr ?? ""}` };
 };
 const runNode = (script, args, options) => run(process.execPath, [script, ...args], options);
 const requireSuccess = (result, what) => {
@@ -433,19 +437,19 @@ const dataStep = async ({ migrationsPending }) => {
         }
         const dryRun = dryRunStep(step);
         if (dryRun.status !== 0) throw new PublishError(`El ensayo de ${step.script} falló (código ${dryRun.status}):\n${indent(lastLines(dryRun.output))}`);
-        if (stepIsDone(dryRun.output)) {
+        if (stepIsDone(dryRun.stdout)) {
             console.log(`  ${step.id}: al día`);
             continue;
         }
         console.log(`  ${step.id}: pendiente — ${step.title}`);
-        console.log(indent(lastLines(dryRun.output, 6)));
+        console.log(indent(lastLines(dryRun.stdout, 10)));
         if (!apply) {
             pending.push(step.id);
             continue;
         }
         const [script, ...args] = scriptStepArgs(step, target, { apply: true });
         requireSuccess(runNode(script, args), step.script);
-        if (!stepIsDone(dryRunStep(step).output)) throw new PublishError(`${step.id}: después de aplicar, su ensayo todavía tiene pendientes.`);
+        if (!stepIsDone(dryRunStep(step).stdout)) throw new PublishError(`${step.id}: después de aplicar, su ensayo todavía tiene pendientes.`);
     }
     for (const step of pendingManualSteps(target)) {
         console.log(`  a mano${step.blocking ? " (antes de dar la subida por terminada)" : ""}: ${step.title}`);

@@ -201,6 +201,10 @@ test("publicar lee las marcas que de verdad imprimen los generadores de n8n", ()
         assert.ok(source.includes("[dry-run] No se escribió nada."), `${script}: falta la marca del ensayo`);
     }
     assert.match(publicar, /UP_TO_DATE = "Ya está al día"/);
+    // La marca de los pasos de datos se lee de stdout: el aviso del entorno sale por stderr (2026-12-27, el primer
+    // ensayo dio «una-etiqueta: pendiente» con «Nada pendiente.» impreso).
+    assert.match(publicar, /stepIsDone\(dryRun\.stdout\)/);
+    assert.doesNotMatch(publicar, /stepIsDone\([^)]*\.output\)/);
     assert.match(publicar, /DRY_RUN_PLANNED = "\[dry-run\] No se escribió nada"/);
     // Escribir pasa por la regla única del entorno y la rama.
     assert.match(publicar, /resolveScriptEnvironment\(\{ writes: apply \}\)/);
