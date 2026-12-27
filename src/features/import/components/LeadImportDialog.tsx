@@ -12,7 +12,6 @@ import { ensureActingForMember } from "@/hooks/useActingForMember";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { getGuayaquilDateString } from "@/lib/guayaquilTime";
 import { IMPORT_CHANNELS, IMPORT_SUMMARY_MAX, describeBulkSummary } from "@/domain/lead/leadBulkRules";
-import { bulkGoesToApproval } from "@/domain/lead/leadBulkSubmit";
 import { ResponsableSelect } from "@/shared/ui/team/ResponsableSelect";
 import { useImportCallingCode } from "../hooks/useImportCallingCode";
 import { leadImportRepository } from "../infrastructure/LeadImportRepository";
@@ -38,13 +37,13 @@ const emptyValues = (advisorUserId: string | null): LeadImportFormValues => ({
 
 /**
  * «Importar leads» (Conversaciones). Sirve para dar seguimiento: cada lead entra a «Leads por atender» del asesor
- * elegido. Un administrador importa al momento; un asesor manda una solicitud que un administrador aprueba.
+ * elegido. Solo lo abren los administradores (y Simplia como el administrador que elige), y siempre guarda al momento:
+ * el camino de aprobación de un asesor se quitó el 2026-12-27.
  */
 export function LeadImportDialog({ onSuccess, trigger }: LeadImportDialogProps) {
-    const { role, isAdminViewingAs } = useAuth();
+    const { isAdminViewingAs } = useAuth();
     const { bulkMembers, responsableOptions } = useOrganizationMembers();
     const { callingCode, setCallingCode } = useImportCallingCode();
-    const goesToApproval = bulkGoesToApproval(role, isAdminViewingAs);
     const [open, setOpen] = useState(false);
     const [mode, setMode] = useState<"single" | "bulk">("single");
     const [saving, setSaving] = useState(false);
@@ -74,12 +73,9 @@ export function LeadImportDialog({ onSuccess, trigger }: LeadImportDialogProps) 
             const response = await leadImportRepository.submit([toLeadImportSubmitRow(values, bulkMembers)], {
                 defaultCallingCode: callingCode || undefined,
             });
-            if (response.mode === "approval") {
-                if (!response.requestId) {
-                    toast.error(response.rejected[0]?.reason || "El servidor no aceptó el lead.", { duration: 8000 });
-                    return;
-                }
-                toast.success("Enviado a aprobación. Un administrador lo revisa en Aprobaciones y, cuando lo apruebe, entra a Leads por atender.", { duration: 8000 });
+            if (response.mode !== "direct") {
+                toast.error("El servidor no guardó el lead.", { duration: 8000 });
+                return;
             } else {
                 const outcome = response.outcomes[0];
                 if (!outcome || outcome.status === "invalid" || outcome.status === "error") {
@@ -151,13 +147,6 @@ export function LeadImportDialog({ onSuccess, trigger }: LeadImportDialogProps) 
                         />
                     </div>
                 </div>
-
-                {goesToApproval && (
-                    <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                        Lo que importes no entra al momento: un administrador lo revisa en Aprobaciones y, cuando lo aprueba, queda en
-                        Leads por atender del asesor elegido.
-                    </p>
-                )}
 
                 {mode === "bulk" && <LeadImportBulkPanel callingCode={callingCode} onSuccess={onSuccess} onClose={() => setOpen(false)} />}
 
@@ -275,7 +264,7 @@ export function LeadImportDialog({ onSuccess, trigger }: LeadImportDialogProps) 
                             </Button>
                             <Button type="submit" disabled={saving} className="gap-2">
                                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                                {goesToApproval ? "Enviar a aprobación" : "Importar lead"}
+                                Importar lead
                             </Button>
                         </div>
                     </form>

@@ -26,17 +26,18 @@ const shell = read("src/components/CustomerAppShell.tsx");
 const wizard = read("src/features/onboarding-bre/ui/ProjectWizard.tsx");
 
 test("el componente limpia el view-as y vuelve a /admin", () => {
-    assert.match(banner, /setAdminViewTarget\(null\)/);
-    assert.match(banner, /setChatwootAccountId\(null\)/);
-    assert.match(banner, /setChatwootBaseUrl\(null\)/);
+    // `exitAdminView()` suelta el negocio y su cuenta de Chatwoot; lo comparte la barra del onboarding (2026-12-27).
+    const context = read("src/lib/adminViewContext.ts");
+    assert.match(context, /export const exitAdminView = \(\) => \{\s*setAdminViewTarget\(null\);\s*setChatwootAccountId\(null\);\s*setChatwootBaseUrl\(null\);/);
+    assert.match(banner, /exitAdminView\(\);/);
     assert.match(banner, /navigate\('\/admin', \{ replace: true \}\)/, "Atrás no debe devolver a la app del negocio");
     assert.match(banner, /Volver al portal/);
     assert.match(banner, /isAdminViewingAs\)\s*return null/, "sin view-as no pinta nada");
 });
 
-test("ProjectWizard monta la banda", () => {
-    assert.match(wizard, /import \{ AdminViewBanner \} from "@\/components\/AdminViewBanner"/);
-    assert.match(wizard, /<AdminViewBanner \/>/);
+test("ProjectWizard monta su propia barra de Simplia, también con «Ver onboarding» (2026-12-27)", () => {
+    assert.match(wizard, /import \{ OnboardingAdminBar \} from "@\/features\/onboarding-bre\/ui\/OnboardingAdminBar"/);
+    assert.match(wizard, /<OnboardingAdminBar organizationId=\{project\.organizationId \?\? null\} \/>/);
 });
 
 test("CustomerAppShell usa el componente y ya no duplica el JSX", () => {

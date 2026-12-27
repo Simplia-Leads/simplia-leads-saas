@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.19 |
-| Fecha | 2026-12-26 |
+| Versión | 1.20 |
+| Fecha | 2026-12-27 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.20 | 2026-12-27 | **Simplia actúa como el administrador que elige** (decisión del dueño): «a nombre de» lista solo Propietario, Administrador y Administrador de proyecto, viene elegido el Propietario y el servidor rechaza a un asesor (403); Aprobaciones y la configuración inicial también quedan a su nombre (§3 bis) |
 | 1.19 | 2026-12-26 | «Avisarle por correo»: al enviarle un lead a otra persona, una casilla decide si le llega un correo; nunca cuando el asesor pide un lead él mismo |
 | 1.18 | 2026-12-26 | Importar leads y la venta manual vuelven a ser **solo de los administradores** (decisión del dueño): el asesor los ve con candado en la cabecera del Listado y el servidor le responde 403; ya no manda solicitudes (§5) |
 | 1.17 | 2026-12-24 | Recordatorio al asesor por correo cuando un lead de su «Leads por atender» lleva N horas de su turno sin respuesta; lo configura un administrador en Ajustes → Notificaciones. **En pruebas, pendiente de «a producción»** (§1) |
@@ -87,9 +88,9 @@ Sin `view` en la URL, el administrador abre el Listado y el asesor su bandeja.
 - **«Consultar citas agendadas de otro asesor»** (solo asesores): busca por nombre, celular, ID o fecha con al menos 3
   caracteres y devuelve como mucho 20 (`public.search_human_appointments`, migración `20261216125000`). Lo único que se
   puede hacer con un resultado es **«Pedir este lead»**.
-- **«A nombre de»:** lo decide el servidor. La pantalla solo muestra `ActingForMemberSelect` a Simplia en view-as y solo
-  cuando `lead-workflow-api` responde `acting_for_required` (un lead sin dueño). Un administrador del negocio nunca ve
-  «Registrar mis cambios a nombre de».
+- **«A nombre de»:** lo decide el servidor. Solo Simplia en view-as ve la banda «Mis cambios quedan a nombre de»,
+  con el Propietario ya elegido (§3 bis); la ventana que lo pide (`acting_for_required`) solo sale si el negocio no
+  tiene ningún administrador. Un administrador del negocio nunca ve ese selector.
 - **Asesores en el equipo:** el desplegable sale de `useOrganizationMembers().responsableOptions`. Con 0 miembros no se pinta.
 - **Enlace de un lead ajeno:** a un asesor no se le abre por `?conversation=`; desde el Listado sí puede abrirlo, en solo lectura.
 
@@ -321,22 +322,42 @@ conversación desde la que se hicieron (`leadConversationId`), así que también
   o le pone asesor a una abierta sin asesor (`assigned_by = 'claim'`). **Nunca le quita el lead a otro
   asesor**: eso queda como `atendio_lead_ajeno`. En Actividad la fila dice `paso_a_ser_suyo`. Un *claim* cuenta
   como carga abierta en el reparto hasta que el lead sale de la cola, igual que una asignación por derivación.
-- **Simplia con «Entrar como administrador» no es del equipo.** Arriba, en la banda, elige «Registrar mis
-  cambios sobre leads a nombre de: [miembro]» (`ActingForMemberSelect`, guardado en memoria en
-  `adminViewContext`).
-  - **Cómo viaja:** el navegador manda `x-acting-for-user` **solo** a `chatwoot-proxy`, `onboarding-bre-api` y
-    `rpc/save_manual_sale_v2`. Otra función rechazaría el preflight de CORS; lo comprueba
+- **Simplia actúa como el administrador que elige** (decisión del dueño, 2026-12-27, TXT «Acciones dentro del
+  sistema»: «igualito que admin del negocio», nada a nombre de Simplia). Simplia no es del equipo, así que arriba,
+  en la banda, dice «Mis cambios quedan a nombre de: [administrador]» (`ActingForMemberSelect`, guardado en memoria
+  en `adminViewContext`).
+  - **A quién lista:** solo **Propietario, Administrador y Administrador de proyecto** activos
+    (`actingForCandidates`, `src/domain/team/actingFor.ts`), por su grupo y con el Propietario primero. Nunca un
+    asesor, marketing ni un lector. El Propietario va porque en los 9 negocios es el único administrador
+    (`BANDEJAS_Y_APROBACIONES.md` §1): sin él, la lista quedaría vacía.
+  - **Viene elegido:** el Propietario, o el primer administrador si no hay (`defaultActingFor`,
+    `useActingForCandidates`). No hace falta tocar la banda para empezar, y nada queda a nombre de Simplia.
+  - **Un negocio a la vez:** el elegido guarda su `organizationId` y el encabezado solo viaja al negocio que se
+    mira: el de la vista o el del onboarding abierto (`setOnboardingAdminScope`). «Volver al portal» lo suelta.
+  - **Sobre un lead de un asesor**, las acciones de las bandejas siguen contando para ese asesor
+    (`decideLeadActorForLead`), igual que cuando lo hace un administrador del negocio.
+  - **Sin aprobaciones ni 2FA dentro:** el servidor trata a Simplia como administrador (`caller.isLeadAdmin`); el
+    código 2FA se pide una sola vez, al entrar.
+  - **Cómo viaja:** el navegador manda `x-acting-for-user` **solo** a `chatwoot-proxy`, `onboarding-bre-api`,
+    `lead-workflow-api` y `rpc/save_manual_sale_v2`. Otra función rechazaría el preflight de CORS; lo comprueba
     `tests/features/actingForHeaderScope.test.mjs`.
   - **Qué hace el servidor:** decide con `_shared/lead-actor.ts`. Sin miembro, una escritura sobre un lead da
-    **409**; un miembro inactivo o un encabezado enviado por quien no es Simplia, **403**. Las lecturas nunca se
-    bloquean. La RPC de venta manual hace lo mismo con `public.lead_acting_for_member`.
+    **409**; un asesor, alguien inactivo o un encabezado enviado por quien no es Simplia, **403** («Elige a un
+    administrador activo del negocio: esa persona no lo es.»). Las funciones filtran por `ACTING_FOR_ROLES`, y las
+    RPC con `public.lead_acting_for_member` (migración `20261227120000`, 42501). Las lecturas nunca se bloquean.
+  - **Aprobaciones:** Simplia decide a nombre del administrador elegido. `decided_by` es ese administrador y quién
+    pulsó queda en `lead_approval_requests.decided_actor_user_id`; lo aprobado sigue contando para quien lo pidió.
+  - **Configuración inicial:** «Ver onboarding» también muestra la barra (`OnboardingAdminBar`, con «Volver al
+    portal»), y cada cambio queda en Actividad «Simplia, en nombre de [administrador]»
+    (`AUDITORIA_ACCIONES_NEGOCIO.md`).
   - **Qué se guarda:** a los dos. Quien pulsó va en `actor_user_id`, y el miembro en `on_behalf_of_user_id`, en
     `lead_human_replies.user_id` (con quien pulsó en `recorded_by_user_id`) y en
     `lead_appointment_status_events.created_by`. Actividad muestra «Simplia, en nombre de Paolo», y las métricas
     cuentan al miembro.
   - **En la pantalla:** el «Responsable» automático también usa ese nombre. Sin elegir, la app avisa antes de
     intentar nada (`ensureActingForMember`).
-  - **Qué no lo pide:** campañas y configuración.
+  - **Qué no lo pide:** campañas, Equipo y Notificaciones, que quedan en Actividad a nombre de Simplia. Lo del
+    asistente (onboarding y «Configuración del asistente») sí, porque pasa por `onboarding-bre-api`.
 - **La venta manual ya no confía en el navegador:** `cw.save_manual_sale_v2` usa `auth.uid()` (o el miembro
   elegido), no el `p_user_id` que manda el cliente, y deja su fila en Actividad. Desde la fase 7 la llama
   `lead-workflow-api` con `service_role` (sin `auth.uid()`), y el `p_user_id` es el responsable al que se le cuenta.

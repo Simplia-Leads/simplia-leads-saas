@@ -245,9 +245,13 @@ export async function listApprovalRequests(status?: ApprovalStatus): Promise<{ r
  * §15). Debe llamarse ANTES de armar el contexto de view-as; si falla, nunca
  * se arma.
  */
-export async function logViewAsAccess(organizationId: string, stepUpChallengeId: string): Promise<void> {
+/**
+ * Registra «Entrar como administrador». `confirmStepUp`: el servidor confirma el reto 2FA en esta misma petición
+ * (`StepUpDialog` con `deferConfirmation`), en vez de una llamada aparte a `confirm_step_up_challenge`.
+ */
+export async function logViewAsAccess(organizationId: string, stepUpChallengeId: string, options: { confirmStepUp?: boolean } = {}): Promise<void> {
     const result = await invokeAuthenticatedFunction<{ ok: boolean; error?: string }>(FUNCTION_NAME, {
-        action: "log_view_as_access", organizationId, stepUpChallengeId,
+        action: "log_view_as_access", organizationId, stepUpChallengeId, confirmStepUp: options.confirmStepUp === true,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo registrar el acceso.");
 }

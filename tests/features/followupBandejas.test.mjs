@@ -148,7 +148,7 @@ test("el aviso distingue acción directa, enviada a aprobación y ya enviada", (
 test("el 409 acting_for_required se reconoce por su código o por el mensaje del servidor", () => {
     assert.equal(isActingForRequiredError(Object.assign(new Error("x"), { code: "acting_for_required" })), true);
     assert.equal(isActingForRequiredError(new Error("Elige arriba a nombre de qué miembro del negocio registras los cambios sobre este lead.")), true);
-    assert.equal(isActingForRequiredError(new Error("Esa persona no es miembro activo de este negocio.")), false);
+    assert.equal(isActingForRequiredError(new Error("Elige a un administrador activo del negocio: esa persona no lo es.")), false);
     assert.equal(isActingForRequiredError(Object.assign(new Error("x"), { code: "acting_for_invalid" })), false);
     assert.equal(isActingForRequiredError(null), false);
     assert.equal(isActingForRequiredError("texto"), false);

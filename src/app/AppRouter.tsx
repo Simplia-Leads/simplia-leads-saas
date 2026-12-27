@@ -6,6 +6,7 @@ import LegacyOnboardingRedirect from "@/app/LegacyOnboardingRedirect";
 import PreservingRedirect from "@/app/PreservingRedirect";
 import AppUpdateWatcher from "@/app/AppUpdateWatcher";
 import { LEGACY_ONBOARDING_PATH, ONBOARDING_PATH } from "@/app/routes";
+import { loadCustomerAppShell, loadDashboardLayout } from "@/app/lazyRoutes";
 import { BrandMonogram } from "@/shared/ui/brand";
 
 const Login = lazy(() => import("@/pages/Login"));
@@ -40,8 +41,9 @@ const SalesAssistantPage = lazy(() => import("@/features/sales-assistant/ui/Sale
     .then((module) => ({ default: module.SalesAssistantPage })));
 const IntegrationsPage = lazy(() => import("@/features/integrations/ui/IntegrationsPage"));
 const CampaignsPage = lazy(() => import("@/features/campaigns/ui/CampaignsPage"));
-const DashboardLayout = lazy(() => import("@/components/DashboardLayout"));
-const CustomerAppShell = lazy(() => import("@/components/CustomerAppShell"));
+// Los mismos cargadores que precarga «Entrar como administrador» (`preloadCustomerApp`).
+const DashboardLayout = lazy(loadDashboardLayout);
+const CustomerAppShell = lazy(loadCustomerAppShell);
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const OnboardingBreRoute = lazy(() => import("@/features/onboarding-bre/ui/OnboardingBreRoute")
     .then((module) => ({ default: module.OnboardingBreRoute })));

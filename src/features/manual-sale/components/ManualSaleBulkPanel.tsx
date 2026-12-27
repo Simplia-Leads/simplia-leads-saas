@@ -46,16 +46,9 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                         </label>
                     </div>
 
-                    {bulk.goesToApproval && (
-                        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                            Estas ventas no se guardan al momento: un administrador las revisa en Aprobaciones y, cuando las
-                            aprueba, quedan registradas.
-                        </p>
-                    )}
-
                     <p className="text-xs text-muted-foreground">
                         Si el negocio tiene Meta CAPI conectado, cada venta guardada se envía a Meta como «venta» al
-                        momento, en un solo envío por tanda (y, si pasa por aprobación, cuando un administrador la aprueba).
+                        momento, en un solo envío por tanda.
                     </p>
                 </div>
             )}
@@ -109,11 +102,9 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                     ) : (
                         <Alert className="border-emerald-200 bg-emerald-50/70">
                             <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-                            <AlertTitle className="text-emerald-900">{bulk.goesToApproval ? "Listo para enviar" : "Listo para guardar"} {bulk.validRows.length} ventas</AlertTitle>
+                            <AlertTitle className="text-emerald-900">Listo para guardar {bulk.validRows.length} ventas</AlertTitle>
                             <AlertDescription className="text-emerald-900">
-                                Las {bulk.invalidRows.length} filas con error no se cargarán. {bulk.goesToApproval
-                                    ? "Se enviarán a aprobación y sumarán al dashboard cuando un administrador las apruebe."
-                                    : "Sumarán directamente al dashboard."}
+                                Las {bulk.invalidRows.length} filas con error no se cargarán. Sumarán directamente al dashboard.
                             </AlertDescription>
                         </Alert>
                     )}
@@ -126,7 +117,7 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                             disabled={bulk.validRows.length === 0}
                             onClick={bulk.handleProcess}
                         >
-                            {bulk.goesToApproval ? "Enviar a aprobación" : "Confirmar y guardar"} {bulk.validRows.length} ventas
+                            Confirmar y guardar {bulk.validRows.length} ventas
                         </Button>
                     </div>
                 </div>
@@ -151,7 +142,6 @@ export function ManualSaleBulkPanel({ onSuccess, onClose }: ManualSaleBulkPanelP
                         </div>
                         <div className="mt-3 flex gap-4 text-xs">
                             {bulk.savedCount > 0 && <span className="text-emerald-700">{bulk.savedCount} guardadas</span>}
-                            {bulk.approvalCount > 0 && <span className="text-amber-700">{bulk.approvalCount} enviadas a aprobación</span>}
                             {bulk.skippedCount > 0 && <span className="text-muted-foreground">{bulk.skippedCount} sin cambios</span>}
                             {bulk.failedCount > 0 && <span className="text-rose-700">{bulk.failedCount} con error</span>}
                         </div>

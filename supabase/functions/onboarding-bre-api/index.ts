@@ -69,8 +69,9 @@ import {
     type LeadPaymentPromptSettings,
 } from "../_shared/lead-payments-prompt-block.ts";
 import { resolveAdminNotificationEmails } from "../_shared/admin-notification-email.ts";
-import { ACTING_FOR_HEADER, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
+import { ACTING_FOR_HEADER, ACTING_FOR_ROLES, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
 import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
+import { ONBOARDING_AUDITED_ACTIONS, onboardingAuditResult } from "../_shared/onboarding-audit.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
@@ -5577,7 +5578,74 @@ const validateManualAnswer = async (
     }
 };
 
+/**
+ * Lo que hace falta para dejar en Actividad la acción de una persona (`_shared/onboarding-audit.ts`, 2026-12-27). Lo
+ * llena el manejador después de autenticar; el worker y las peticiones sin sesión lo dejan vacío.
+ */
+interface OnboardingAuditTrail {
+    actor?: {
+        admin: ReturnType<typeof createClient<Database>>;
+        userId: string;
+        role: string;
+        action: string;
+        projectId: string | null;
+        activeOrganizationId: string | null;
+        actingForHeader: string | null;
+    };
+}
+
+/**
+ * Deja la acción en `organization_action_log`, sin bloquearla nunca. El negocio es el del proyecto (o, en Asistente de
+ * Ventas, el que se está viendo). Si la hizo Simplia, va «a nombre de» el administrador del encabezado, siempre que
+ * sea un administrador activo de ese negocio; si no, queda solo a nombre de Simplia.
+ */
+const recordOnboardingAction = async (trail: OnboardingAuditTrail, response: Response): Promise<void> => {
+    const actor = trail.actor;
+    if (!actor || !ONBOARDING_AUDITED_ACTIONS.has(actor.action)) return;
+    try {
+        let organizationId = actor.activeOrganizationId;
+        if (actor.projectId) {
+            const { data } = await actor.admin.schema("bre").from("projects")
+                .select("organization_id").eq("id", actor.projectId).maybeSingle();
+            organizationId = (data?.organization_id as string | null | undefined) ?? organizationId;
+        }
+        if (!organizationId) return;
+        let onBehalfOfUserId: string | null = null;
+        const actingFor = actor.role === "platform_admin" ? parseActingForHeader(actor.actingForHeader) : null;
+        if (actingFor) {
+            const { data: member } = await actor.admin.from("organization_members")
+                .select("user_id")
+                .eq("organization_id", organizationId)
+                .eq("user_id", actingFor)
+                .eq("status", "active")
+                .in("role", [...ACTING_FOR_ROLES])
+                .maybeSingle();
+            onBehalfOfUserId = member ? actingFor : null;
+        }
+        await logOrgActionEvent(actor.admin, {
+            organizationId,
+            actorUserId: actor.userId,
+            actorRole: actor.role,
+            source: "onboarding-bre-api",
+            action: actor.action,
+            resourceType: actor.projectId ? "project" : "organization",
+            resourceId: actor.projectId ?? organizationId,
+            result: onboardingAuditResult(response.status),
+            onBehalfOfUserId,
+        });
+    } catch (error) {
+        console.error("No se pudo dejar la acción del onboarding en Actividad (no bloqueante):", errorMessage(error));
+    }
+};
+
 serve(async (req) => {
+    const trail: OnboardingAuditTrail = {};
+    const response = await handleOnboardingRequest(req, trail);
+    await recordOnboardingAction(trail, response);
+    return response;
+});
+
+async function handleOnboardingRequest(req: Request, trail: OnboardingAuditTrail): Promise<Response> {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
     try {
@@ -6709,6 +6777,16 @@ serve(async (req) => {
             : null;
         const isAdminViewingAs = Boolean(adminViewOrganizationId);
         const activeOrganizationId = adminViewOrganizationId || String(profile?.current_organization_id || "").trim();
+        // Actividad (2026-12-27): qué hizo esta persona, en qué proyecto y, si es Simplia, a nombre de quién.
+        trail.actor = {
+            admin,
+            userId: user.id,
+            role,
+            action,
+            projectId: String(body?.projectId || "").trim() || null,
+            activeOrganizationId: activeOrganizationId || null,
+            actingForHeader: req.headers.get(ACTING_FOR_HEADER),
+        };
 
         // Marcar completed/no_show a mano desde Seguimiento (DEFINICION_OPERATIVA_SQL_v3.0.md
         // §5): despachada ANTES del assert de abajo a propósito — ese assert es
@@ -6742,23 +6820,25 @@ serve(async (req) => {
             // nombre de un miembro activo; sin elegirlo, 409. Mismo criterio que chatwoot-proxy (_shared/lead-actor.ts).
             const actingForHeader = req.headers.get(ACTING_FOR_HEADER);
             const actingFor = parseActingForHeader(actingForHeader);
-            let actingForIsActiveMember = false;
+            // Solo a nombre de un administrador activo (2026-12-27, `ACTING_FOR_ROLES`).
+            let actingForIsActiveAdmin = false;
             if (actingFor) {
                 const { data: member, error: memberError } = await admin.from("organization_members")
                     .select("user_id")
                     .eq("organization_id", activeOrganizationId)
                     .eq("user_id", actingFor)
                     .eq("status", "active")
+                    .in("role", [...ACTING_FOR_ROLES])
                     .maybeSingle();
                 if (memberError) throw memberError;
-                actingForIsActiveMember = Boolean(member);
+                actingForIsActiveAdmin = Boolean(member);
             }
             const actor = decideLeadActor({
                 realUserId: user.id,
                 isPlatformAdmin: role === "platform_admin",
                 viewingAs: isAdminViewingAs,
                 actingForHeader,
-                actingForIsActiveMember,
+                actingForIsActiveAdmin,
                 isLeadWrite: true,
             });
             if (!actor.ok) {
@@ -6897,6 +6977,8 @@ serve(async (req) => {
                 currentStep: visibleCurrentStep(project.current_step),
                 assignedUserIds: (membersResult.data || []).map((member: any) => member.user_id),
                 updatedAt: project.updated_at,
+                // La barra de Simplia en el onboarding lista a los administradores de este negocio (2026-12-27).
+                organizationId: project.organization_id ?? null,
                 coordinationRequest: coordinationResult.data ? {
                     method: coordinationResult.data.contact_method,
                     countryCode: coordinationResult.data.phone_country_code,
@@ -9278,4 +9360,4 @@ serve(async (req) => {
         const status = Number((error as any)?.status || 400);
         return json({ success: false, error: clientSafeErrorMessage(error) }, status);
     }
-});
+}

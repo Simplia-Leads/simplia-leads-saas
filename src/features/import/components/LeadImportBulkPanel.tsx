@@ -15,7 +15,6 @@ const STATUS_LABEL: Record<string, string> = {
     created: "Nuevo",
     updated: "Actualizado",
     moved: "Pasó a Leads por atender",
-    approval: "En aprobación",
     skipped: "Sin cambios",
     failed: "Con error",
 };
@@ -56,13 +55,6 @@ export function LeadImportBulkPanel({ callingCode, onSuccess, onClose }: LeadImp
                             />
                         </label>
                     </div>
-
-                    {bulk.goesToApproval && (
-                        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                            Estos leads no entran al momento: un administrador los revisa en Aprobaciones y, cuando los aprueba,
-                            quedan en Leads por atender del asesor elegido.
-                        </p>
-                    )}
                 </div>
             )}
 
@@ -116,13 +108,11 @@ export function LeadImportBulkPanel({ callingCode, onSuccess, onClose }: LeadImp
                         <Alert className="border-emerald-200 bg-emerald-50/70">
                             <CheckCircle2 className="h-4 w-4 text-emerald-700" />
                             <AlertTitle className="text-emerald-900">
-                                {bulk.goesToApproval ? "Listo para enviar" : "Listo para importar"} {bulk.validRows.length} leads
+                                Listo para importar {bulk.validRows.length} leads
                             </AlertTitle>
                             <AlertDescription className="text-emerald-900">
                                 Las {bulk.invalidRows.length} filas con error no se cargarán.{" "}
-                                {bulk.goesToApproval
-                                    ? "Se enviarán a aprobación."
-                                    : "Los leads nuevos entran a Leads por atender de su asesor; los que ya existían se reconocen por teléfono o correo y no se duplican."}
+                                Los leads nuevos entran a Leads por atender de su asesor; los que ya existían se reconocen por teléfono o correo y no se duplican.
                             </AlertDescription>
                         </Alert>
                     )}
@@ -130,7 +120,7 @@ export function LeadImportBulkPanel({ callingCode, onSuccess, onClose }: LeadImp
                     <div className="flex justify-end gap-2 border-t pt-4">
                         <Button type="button" variant="outline" onClick={bulk.reset}>Subir otro archivo</Button>
                         <Button type="button" disabled={bulk.validRows.length === 0} onClick={bulk.handleProcess}>
-                            {bulk.goesToApproval ? "Enviar a aprobación" : "Importar"} {bulk.validRows.length} leads
+                            Importar {bulk.validRows.length} leads
                         </Button>
                     </div>
                 </div>
@@ -151,7 +141,6 @@ export function LeadImportBulkPanel({ callingCode, onSuccess, onClose }: LeadImp
                         </div>
                         <div className="mt-3 flex flex-wrap gap-4 text-xs">
                             {bulk.importedCount > 0 && <span className="text-emerald-700">{bulk.importedCount} importados</span>}
-                            {bulk.approvalCount > 0 && <span className="text-amber-700">{bulk.approvalCount} enviados a aprobación</span>}
                             {bulk.skippedCount > 0 && <span className="text-muted-foreground">{bulk.skippedCount} sin cambios</span>}
                             {bulk.failedCount > 0 && <span className="text-rose-700">{bulk.failedCount} con error</span>}
                         </div>

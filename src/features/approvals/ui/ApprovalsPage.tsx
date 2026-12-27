@@ -7,6 +7,7 @@ import { useAuth } from '@/context/useAuth';
 import { approvalCategoryLabel } from '@/domain/lead/leadWorkflowRules';
 import { APPROVALS_INTRO, approvalCategoryDescription } from '@/domain/lead/inboxDescriptions';
 import { useApprovalCounts } from '@/hooks/useApprovals';
+import { useActingForMember } from '@/hooks/useActingForMember';
 import {
     APPROVAL_STATUS_FILTERS,
     APPROVAL_TABS,
@@ -27,6 +28,7 @@ import { AvailabilityApprovalsPanel } from './AvailabilityApprovalsPanel';
  */
 export const ApprovalsPage = () => {
     const { isAdminViewingAs } = useAuth();
+    const actingFor = useActingForMember();
     const [searchParams, setSearchParams] = useSearchParams();
     const tab = parseApprovalTab(searchParams.get(APPROVALS_TAB_PARAM));
     const status = parseApprovalStatusFilter(searchParams.get(APPROVALS_STATUS_PARAM));
@@ -69,8 +71,10 @@ export const ApprovalsPage = () => {
 
             {isAdminViewingAs ? (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    Estás viendo esto como Simplia. Lo que decidas queda registrado a nombre de Simplia, y lo que se aprueba cuenta para quien lo pidió.
-                    La banda de arriba solo hace falta para las acciones directas sobre un lead.
+                    {/* Simplia decide a nombre del administrador elegido en la banda (TXT del dueño, 2026-12-27). */}
+                    Estás viendo esto como Simplia. Lo que decidas queda a nombre de{' '}
+                    <strong>{actingFor?.name ?? 'el administrador que elijas arriba'}</strong>; la auditoría guarda que fuiste tú.
+                    Lo que se aprueba sigue contando para quien lo pidió.
                 </p>
             ) : null}
 

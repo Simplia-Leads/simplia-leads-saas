@@ -1,6 +1,6 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 2.2 (ubica el borrado integral dentro del negocio abierto con view-as)
+**Versión:** 2.4 (view-as en una sola petición, sin pasar por el portal)
 **Fecha:** 2026-10-22
 **Estado:** Fases A, B, C, D, E y F completas y cerradas. No queda ninguna fase pendiente del plan original.
 
@@ -21,6 +21,7 @@
 | 2.0 | 2026-08-28 | Cierre real de `marketing_admin`/`marketing_operator` contra `marketing-api`: 20/20 verificaciones en producción (§20 corregido, §22 nuevo). La v1.9 había dado por hecho ese cierre sin evidencia propia — quedaba solo lo verificado en el manual de Marketing a nivel de motor de aprobación, no por rol. Con esto, los 11 roles internos quedan verificados conductualmente contra al menos una acción real. |
 | 2.1 | 2026-10-22 | `purge_contact` se integra al motor maker/checker: la solicitud exige `manage_operations` o `manage_clients`, MFA fresco y otra persona con `approve_critical_action`; la ejecución se enruta a `organization-integrations-api`. Ver `docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md`. |
 | 2.2 | 2026-10-22 | La superficie se mueve desde Operación global hacia la app del negocio en modo view-as. Listado, búsqueda, ficha y solicitud quedan obligatoriamente aislados a la organización del encabezado administrativo. |
+| 2.4 | 2026-12-27 | «Entrar como administrador» sin pasar por el portal: cerrar la ventana 2FA después de verificar ya no cuenta como «Cancelar», y `log_view_as_access` confirma, exige y consume el reto en una sola petición (§16). |
 | 2.3 | 2026-12-23 | Capacidad nueva `manage_legal_documents` para /admin → Legal (editar y publicar los textos legales con step-up). Solo la tiene `platform_owner` (`ALL_CAPABILITIES`); se puede pedir por break-glass. Ver §24. |
 
 ## 1. Por qué existe
@@ -232,6 +233,7 @@ El §15 dejó dos puntos fuera a propósito. Ambos se cerraron el mismo día:
 
 - Nueva acción `log_view_as_access` en `internal-admin-api` — verifica el reto de step-up (`requireVerifiedStepUp`, atado a `actionType: "view_as_organization"` + el `organizationId` exacto) y solo entonces escribe el evento de auditoría.
 - `AdminOrgDashboardView.tsx` (el componente que resuelve el negocio y arma `adminViewContext.ts`) ya **no arma nada automáticamente al montar**: primero resuelve el estado de Chatwoot del negocio (como antes), pero antes de llamar `setAdminViewTarget(...)` muestra un `StepUpDialog` — solo si `log_view_as_access` responde `ok:true` se arma el contexto y se redirige a `/`. Si la llamada falla (reto vencido, ya usado, etc.), el view-as nunca se arma.
+- **Una sola petición y sin pasar por el portal (2026-12-27, pedido del dueño):** antes, al confirmar el código, la ventana 2FA se cerraba y ese cierre contaba como «Cancelar» (`navigate("/admin")`), así que el portal se veía 2-3 s mientras se registraba el acceso. Ahora solo un cierre sin verificar vuelve al portal (`leaveOnDialogClose`, `src/features/admin/model/viewAsEntry.ts`) y la pantalla queda en «Abriendo {negocio}…». `StepUpDialog` con `deferConfirmation` no llama a `confirm_step_up_challenge`: `log_view_as_access` recibe `confirmStepUp: true` y confirma el reto con las mismas comprobaciones (`aal2`, `amr` reciente) **antes** de `requireVerifiedStepUp`, que lo exige y lo consume como siempre. La app del negocio se descarga mientras se escribe el código (`preloadCustomerApp`). Las demás ventanas 2FA no cambian.
 - El campo `resourceId` del step-up es el `organizationId` exacto, así que un código 2FA obtenido para ver el negocio A no sirve para armar el contexto del negocio B — cada apertura de "Entrar como administrador" exige su propio código, sin importar cuán reciente sea el anterior.
 
 **Verificado en producción** (10/10 verificaciones, usuarios y organización 100% desechables): `admin_create_plan` crea una solicitud pendiente que el propio solicitante no puede autoaprobar y que otra persona sí ejecuta de verdad (plan creado con `display_order` calculado correctamente); `log_view_as_access` rechaza sin `stepUpChallengeId`, acepta con un step-up real, deja la fila exacta en `audit_events`, y **el mismo reto no se puede reusar** para un segundo intento (de un solo uso, igual que cualquier otro step-up del sistema).

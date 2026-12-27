@@ -127,8 +127,32 @@ test("el miembro «a nombre de» no se restaura", () => {
     const tab = makeTab();
     const first = loadWithTab(tab);
     first.context.setAdminViewTarget(TARGET);
-    first.context.setActingForMember({ userId: "00000000-0000-4000-8000-00000000000f", name: "Asesor" });
+    first.context.setActingForMember({ userId: "00000000-0000-4000-8000-00000000000f", name: "Propietario", organizationId: TARGET.organizationId });
     assert.equal(loadWithTab(tab).context.getActingForMember(), null);
+});
+
+test("«a nombre de» vale solo para el negocio que se mira: la vista o el onboarding abierto (2026-12-27)", () => {
+    const { context } = loadWithTab(makeTab());
+    const OWNER = "00000000-0000-4000-8000-0000000000aa";
+    const url = "https://x.supabase.co/functions/v1/onboarding-bre-api";
+    context.setActingForMember({ userId: OWNER, name: "Propietario", organizationId: TARGET.organizationId });
+    assert.equal(context.getActingForMember(), null, "sin negocio a la vista no se manda nada");
+    assert.deepEqual(context.getActingForHeaders(url), {});
+
+    // «Ver onboarding» sin la vista: la barra fija el negocio del proyecto.
+    context.setOnboardingAdminScope(TARGET.organizationId);
+    assert.equal(context.getActingForMember()?.userId, OWNER);
+    assert.deepEqual(context.getActingForHeaders(url), { "x-acting-for-user": OWNER });
+    context.setOnboardingAdminScope("00000000-0000-4000-8000-000000000def");
+    assert.equal(context.getActingForMember(), null, "el elegido de otro negocio no viaja");
+    context.setOnboardingAdminScope(null);
+
+    // Con la vista armada, el negocio es el de la vista.
+    context.setAdminViewTarget(TARGET);
+    context.setActingForMember({ userId: OWNER, name: "Propietario", organizationId: TARGET.organizationId });
+    assert.equal(context.getActingForMember()?.userId, OWNER);
+    context.exitAdminView();
+    assert.equal(context.getActingForMember(), null, "«Volver al portal» suelta al elegido");
 });
 
 test("la vista guardada se borra sin sesión y con un rol que no sea de Simplia", () => {

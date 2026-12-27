@@ -34,6 +34,7 @@ import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import type { FollowupEligibility } from "../_shared/followup-enrollment-rules.ts";
 import {
     executeLeadPlan,
+    isActiveLeadAdmin,
     isActiveMember,
     leadWorkflowDb,
     memberDisplayName,
@@ -84,7 +85,7 @@ import { metaSaleOutcome, sendSaleEvents, type SaleEventInput } from "../_shared
 import { summarizeBulkOutcomes } from "../_shared/lead-bulk-rules.ts";
 import { indexMemberIdentityHistory, memberNameAt } from "../_shared/member-identity.ts";
 import { memberGroupNames } from "../_shared/member-group-names.ts";
-import { auditedAction } from "../_shared/organization-action-log.ts";
+import { auditedAction, type AuditedActionOutcome } from "../_shared/organization-action-log.ts";
 import { hasOperationalOrganizationAccess, resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
@@ -261,9 +262,10 @@ serve(async (req) => {
             actorRole: caller.isPlatformAdmin ? "platform_admin" : caller.role,
         });
 
-        const actingForIsActiveMember = async () => {
+        // Simplia solo registra a nombre de un administrador activo (2026-12-27, `ACTING_FOR_ROLES`).
+        const actingForIsActiveAdmin = async () => {
             const actingFor = parseActingForHeader(actingForHeader);
-            return actingFor ? await isActiveMember(supabase, caller.organizationId, actingFor) : false;
+            return actingFor ? await isActiveLeadAdmin(supabase, caller.organizationId, actingFor) : false;
         };
 
         /** A nombre de quién cuenta lo que se hace sobre este lead (ver `decideLeadActorForLead`). */
@@ -273,7 +275,7 @@ serve(async (req) => {
                 isPlatformAdmin: caller.isPlatformAdmin,
                 viewingAs,
                 actingForHeader,
-                actingForIsActiveMember: await actingForIsActiveMember(),
+                actingForIsActiveAdmin: await actingForIsActiveAdmin(),
                 isLeadWrite: true,
                 callerIsLeadAdmin: caller.isLeadAdmin,
                 leadOwnerUserId: ownerUserId,
@@ -567,12 +569,29 @@ serve(async (req) => {
             const type = isApprovalType(request.type) ? request.type : null;
             const payload = (request.payload ?? {}) as UnknownRecord;
 
+            // Quién decide (decisión del dueño, 2026-12-27; TXT «Acciones dentro del sistema»): Simplia decide a nombre
+            // del administrador que eligió en la banda. `decided_by` es ese administrador y quién pulsó de verdad queda
+            // en `decided_actor_user_id`; Actividad dice «Simplia, en nombre de X». Sin elegir, 409 como cualquier
+            // otra acción; un asesor en el encabezado, 403. Un administrador del negocio decide a su propio nombre.
+            const decider = await decideActor(null);
+            if (!decider.ok) {
+                return fail(decider.status, decider.error, { code: decider.status === 409 ? "acting_for_required" : "acting_for_invalid" });
+            }
+            const decidedBy = decider.creditedUserId;
+            const decidedActorUserId = decider.onBehalfOfUserId ? caller.userId : null;
+            /** El registro de Actividad de la decisión: a nombre del administrador cuando decidió Simplia. */
+            const asDecider = async (run: () => Promise<AuditedActionOutcome>): Promise<AuditedActionOutcome> => {
+                const outcome = await run();
+                return decider.onBehalfOfUserId ? { ...outcome, onBehalfOfUserId: decider.onBehalfOfUserId } : outcome;
+            };
+
             /** `pending → estado`, una sola vez: dos administradores a la vez no la ejecutan dos veces. */
             const settle = async (next: ApprovalStatus, decisionReason: string | null): Promise<boolean> => {
                 const { data: updated, error } = await db.from("lead_approval_requests")
                     .update({
                         status: next,
-                        decided_by: caller.userId,
+                        decided_by: decidedBy,
+                        decided_actor_user_id: decidedActorUserId,
                         decided_at: new Date().toISOString(),
                         decision_reason: decisionReason,
                         updated_at: new Date().toISOString(),
@@ -593,7 +612,7 @@ serve(async (req) => {
             });
 
             if (decision === "reject") {
-                return await auditedAction(audit("lead_approval_rejected"), async () => {
+                return await auditedAction(audit("lead_approval_rejected"), () => asDecider(async () => {
                     if (!(await settle("rejected", reason))) {
                         return { response: fail(409, "Esa solicitud ya se resolvió."), resourceType: "lead", resourceId: request.conversation_id };
                     }
@@ -603,10 +622,10 @@ serve(async (req) => {
                         resourceId: request.conversation_id,
                         newValue: settledAuditValue({ motivo_indicado: Boolean(reason) }),
                     };
-                });
+                }));
             }
 
-            return await auditedAction(audit("lead_approval_decided"), async () => {
+            return await auditedAction(audit("lead_approval_decided"), () => asDecider(async () => {
                 const conversationId = request.conversation_id;
                 const approvalAction = type ? ACTION_OF_APPROVAL[type] : undefined;
                 const markObsolete = async (why: string) => {
@@ -643,7 +662,7 @@ serve(async (req) => {
                     };
                     const revertToPending = async () => {
                         await db.from("lead_approval_requests")
-                            .update({ status: "pending", decided_by: null, decided_at: null, decision_reason: null, updated_at: new Date().toISOString() })
+                            .update({ status: "pending", decided_by: null, decided_actor_user_id: null, decided_at: null, decision_reason: null, updated_at: new Date().toISOString() })
                             .eq("id", request.id)
                             .eq("status", "approved");
                     };
@@ -768,12 +787,12 @@ serve(async (req) => {
                 } catch (error) {
                     // No se pudo aplicar: vuelve a pendiente para que se pueda reintentar.
                     await db.from("lead_approval_requests")
-                        .update({ status: "pending", decided_by: null, decided_at: null, decision_reason: null, updated_at: new Date().toISOString() })
+                        .update({ status: "pending", decided_by: null, decided_actor_user_id: null, decided_at: null, decision_reason: null, updated_at: new Date().toISOString() })
                         .eq("id", request.id)
                         .eq("status", "approved");
                     throw error;
                 }
-            });
+            }));
         }
 
         // ===== Datos migrados: reflejar el Historial en Chatwoot =====================================

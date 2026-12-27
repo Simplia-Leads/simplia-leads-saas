@@ -88,16 +88,21 @@ export const setAdminViewTarget = (target: AdminViewTarget | null) => {
     listeners.forEach((listener) => listener(target));
 };
 
-// --- «Registrar mis cambios sobre leads a nombre de…» (fase 2 del rediseño, 2026-12-01) -------------------
+// --- «Mis cambios quedan a nombre de…» (fase 2 del rediseño, 2026-12-01; solo administradores, 2026-12-27) ----
 //
-// Simplia no es miembro del negocio que mira. Lo importante que haga sobre un lead (responder, cambiar la etapa,
-// una cita, una venta, los datos) se registra a nombre del miembro que elija aquí: el servidor guarda a los dos
-// (actor real + `on_behalf_of_user_id`) y las métricas cuentan al miembro. Sin elegirlo, el servidor responde
-// 409. Vive en memoria, igual que el objetivo de la vista: nunca se persiste.
+// Simplia no es miembro del negocio que mira: actúa como el administrador que elige (`src/domain/team/actingFor.ts`).
+// Lo que haga sobre un lead, una aprobación o la configuración inicial se registra a nombre de ese administrador: el
+// servidor guarda a los dos (actor real + `on_behalf_of_user_id`) y las métricas cuentan al miembro. Vive en memoria:
+// nunca se persiste, y al cargar viene elegido el Propietario (`ActingForMemberSelect`).
+//
+// Vale para UN negocio (`organizationId`): el de «Entrar como administrador» o, sin esa vista, el del proyecto que
+// Simplia abrió con «Ver onboarding» (`setOnboardingAdminScope`). Fuera de ese negocio no se manda.
 
 export interface ActingForMember {
     userId: string;
     name: string;
+    /** El negocio del que es administrador: el encabezado solo sale mientras se mira ese negocio. */
+    organizationId: string;
 }
 
 export const ACTING_FOR_HEADER = 'x-acting-for-user';
@@ -121,14 +126,39 @@ export const shouldAttachActingForHeader = (url: string): boolean =>
     ACTING_FOR_URL_PATTERNS.some((pattern) => pattern.test(url));
 
 let actingFor: ActingForMember | null = null;
+/** El negocio del proyecto que Simplia abrió con «Ver onboarding» sin «Entrar como administrador». */
+let onboardingScopeOrganizationId: string | null = null;
 const actingForListeners = new Set<(member: ActingForMember | null) => void>();
 
-export const setActingForMember = (member: ActingForMember | null) => {
-    actingFor = member;
+/** El negocio sobre el que Simplia está registrando: el de la vista, o el del onboarding abierto. */
+export const getActingForScopeOrganizationId = (): string | null =>
+    currentTarget?.organizationId ?? onboardingScopeOrganizationId;
+
+export const getActingForMember = (): ActingForMember | null => {
+    const scope = getActingForScopeOrganizationId();
+    return scope && actingFor?.organizationId === scope ? actingFor : null;
+};
+
+const notifyActingFor = () => {
+    const member = getActingForMember();
     actingForListeners.forEach((listener) => listener(member));
 };
 
-export const getActingForMember = (): ActingForMember | null => (currentTarget ? actingFor : null);
+export const setActingForMember = (member: ActingForMember | null) => {
+    actingFor = member;
+    notifyActingFor();
+};
+
+/**
+ * «Ver onboarding» desde el portal no arma la vista de un negocio, pero lo que Simplia guarde ahí también queda a
+ * nombre de un administrador (auditoría del onboarding, 2026-12-27). La barra del onboarding fija el negocio del
+ * proyecto al montarse y lo suelta al salir.
+ */
+export const setOnboardingAdminScope = (organizationId: string | null) => {
+    if (onboardingScopeOrganizationId === organizationId) return;
+    onboardingScopeOrganizationId = organizationId;
+    notifyActingFor();
+};
 
 export const subscribeActingForMember = (listener: (member: ActingForMember | null) => void) => {
     actingForListeners.add(listener);
@@ -141,6 +171,16 @@ export const getActingForHeaders = (url: string): Record<string, string> => {
 };
 
 export const getAdminViewTarget = (): AdminViewTarget | null => currentTarget;
+
+/**
+ * «Volver al portal»: suelta el negocio que se estaba viendo (y su cuenta de Chatwoot) antes de ir a /admin. Lo usan
+ * la banda de la app (`AdminViewBanner`) y la barra del onboarding (`OnboardingAdminBar`).
+ */
+export const exitAdminView = () => {
+    setAdminViewTarget(null);
+    setChatwootAccountId(null);
+    setChatwootBaseUrl(null);
+};
 
 export const getAdminViewHeaders = (): Record<string, string> =>
     currentTarget

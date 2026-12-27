@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { ensureActingForMember } from "@/hooks/useActingForMember";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
-import { bulkChunkSize, bulkGoesToApproval, chunkBulkRows } from "@/domain/lead/leadBulkSubmit";
+import { DIRECT_BULK_CHUNK_SIZE, chunkBulkRows } from "@/domain/lead/leadBulkSubmit";
 import type { BulkRowOutcome } from "@/domain/lead/leadBulkRules";
 import { leadImportRepository } from "../infrastructure/LeadImportRepository";
 import { LeadImportFileError, readLeadImportFile } from "../model/leadImportParser";
@@ -13,8 +13,8 @@ import type { LeadImportBulkParseResult, LeadImportBulkRow } from "../domain/lea
 export type LeadImportBulkStep = "upload" | "preview" | "processing" | "done";
 
 export interface LeadImportBulkRowResult extends LeadImportBulkRow {
-    /** `approval` = quedó en Aprobaciones; `skipped` = el lead ya estaba donde tenía que estar. */
-    status: "pending" | "created" | "updated" | "moved" | "approval" | "skipped" | "failed";
+    /** `skipped` = el lead ya estaba donde tenía que estar. */
+    status: "pending" | "created" | "updated" | "moved" | "skipped" | "failed";
     detail?: string;
 }
 
@@ -27,9 +27,10 @@ const outcomeToResult = (row: LeadImportBulkRow, outcome: BulkRowOutcome | undef
 };
 
 export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => void) => {
-    const { role, isAdminViewingAs } = useAuth();
+    // Solo administradores (y Simplia como el administrador que elige) importan, y siempre al momento: el camino de
+    // aprobación se quitó el 2026-12-27 (desde el 2026-12-26 un asesor recibe 403 y no puede pedirlo).
+    const { isAdminViewingAs } = useAuth();
     const { bulkMembers, loading: membersLoading } = useOrganizationMembers();
-    const goesToApproval = bulkGoesToApproval(role, isAdminViewingAs);
     const [step, setStep] = useState<LeadImportBulkStep>("upload");
     const [loadingFile, setLoadingFile] = useState(false);
     const [parsed, setParsed] = useState<LeadImportBulkParseResult | null>(null);
@@ -40,7 +41,6 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
     const invalidRows = parsed?.rows.filter((row) => row.errors.length > 0) ?? [];
     const count = (status: LeadImportBulkRowResult["status"][]) => results.filter((row) => status.includes(row.status)).length;
     const importedCount = count(["created", "updated", "moved"]);
-    const approvalCount = count(["approval"]);
     const skippedCount = count(["skipped"]);
     const failedCount = count(["failed"]);
 
@@ -93,7 +93,7 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
         setResults([...finalResults]);
 
         let offset = 0;
-        for (const batch of chunkBulkRows(validRows, bulkChunkSize(goesToApproval))) {
+        for (const batch of chunkBulkRows(validRows, DIRECT_BULK_CHUNK_SIZE)) {
             try {
                 const response = await leadImportRepository.submit(
                     batch.map((row) => toLeadImportSubmitRow(row.values, bulkMembers)),
@@ -104,12 +104,9 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
                         finalResults[offset + index] = outcomeToResult(row, response.outcomes.find((outcome) => outcome.index === index));
                     });
                 } else {
-                    const rejected = new Map(response.rejected.map((outcome) => [outcome.index, outcome]));
+                    // Ya no hay aprobación para importar: si el servidor no guardó al momento, no se guardó.
                     batch.forEach((row, index) => {
-                        const refused = rejected.get(index);
-                        finalResults[offset + index] = refused
-                            ? { ...row, status: refused.status === "skipped" ? "skipped" : "failed", detail: refused.reason || "El servidor no aceptó esta fila." }
-                            : { ...row, status: "approval" };
+                        finalResults[offset + index] = { ...row, status: "failed", detail: "El servidor no guardó esta tanda." };
                     });
                 }
             } catch (error) {
@@ -125,14 +122,11 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
 
         setStep("done");
         const failed = finalResults.filter((row) => row.status === "failed").length;
-        const sent = finalResults.filter((row) => row.status === "approval").length;
         const done = finalResults.filter((row) => ["created", "updated", "moved"].includes(row.status)).length;
         if (failed === 0) {
-            toast.success(sent > 0
-                ? `${sent} leads enviados a aprobación. Un administrador los revisa en Aprobaciones.`
-                : `${done} leads importados a Leads por atender.`);
+            toast.success(`${done} leads importados a Leads por atender.`);
         } else {
-            toast.error(`${done + sent} listos, ${failed} con error. Revisa el detalle para corregir y volver a subir.`);
+            toast.error(`${done} listos, ${failed} con error. Revisa el detalle para corregir y volver a subir.`);
         }
         await onSuccess?.();
     };
@@ -141,7 +135,6 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
         step,
         loadingFile,
         membersLoading,
-        goesToApproval,
         bulkMembers,
         parsed,
         validRows,
@@ -149,7 +142,6 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
         results,
         processedCount,
         importedCount,
-        approvalCount,
         skippedCount,
         failedCount,
         reset,
