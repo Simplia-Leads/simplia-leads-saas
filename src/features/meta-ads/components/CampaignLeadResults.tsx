@@ -1,10 +1,8 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Target } from "lucide-react";
-import { useAuth } from "@/context/useAuth";
 import { addDaysToDateString, guayaquilStartOfDayIso } from "@/lib/guayaquilTime";
 import { buildCampaignLeadResults } from "@/domain/meta/leadAdAttribution";
-import { leadAdAttributionClient } from "@/infrastructure/supabase/LeadAdAttributionClient";
+import { useLeadAdCampaignOutcomes } from "../hooks/useLeadAdCampaignOutcomes";
 import type { MetaCampaignInsightRow } from "../model/metaAdsInsightsModel";
 
 const formatCurrency = (value: number) =>
@@ -32,20 +30,28 @@ export const CampaignLeadResults = ({
     rows: readonly MetaCampaignInsightRow[];
     range: { since: string; until: string } | null;
 }) => {
-    const { organizationId } = useAuth();
     const from = range?.since ? reportDayStartIso(range.since) : null;
     const to = range?.until ? reportDayStartIso(range.until, 1) : null;
-    const { data: outcomes = [], isLoading } = useQuery({
-        queryKey: ["lead-ad-campaign-outcomes", organizationId, from, to],
-        queryFn: () => leadAdAttributionClient.campaignOutcomes(organizationId as string, { from, to }),
-        enabled: Boolean(organizationId && from && to),
-        staleTime: 5 * 60 * 1000,
-        refetchOnWindowFocus: false,
-    });
-    const results = useMemo(() => buildCampaignLeadResults(rows, outcomes), [rows, outcomes]);
+    const { data: outcomes, isLoading, isError } = useLeadAdCampaignOutcomes(from, to);
+    const results = useMemo(() => buildCampaignLeadResults(rows, outcomes ?? []), [rows, outcomes]);
     const withLeads = results.filter((row) => row.leads > 0);
 
-    if (isLoading || results.length === 0) return null;
+    if (rows.length === 0) return null;
+    // Un fallo no se pinta como «cero leads»: eso sería un resultado comercial falso (revisión de Codex, PR #151).
+    if (isError) {
+        return (
+            <section className="rounded-lg border border-[#DFDDED] bg-[#F5F5F8]/60 p-4" aria-label="Qué trajo cada campaña">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-[#071D4F]">
+                    <Target className="h-4 w-4 text-[#773AFB]" />
+                    Qué trajo cada campaña
+                </h3>
+                <p className="mt-2 text-xs text-[#5F6F8C]">
+                    No pudimos leer los leads, citas y ventas de cada campaña. Vuelve a intentarlo con «Actualizar».
+                </p>
+            </section>
+        );
+    }
+    if (isLoading || !outcomes || results.length === 0) return null;
 
     return (
         <section className="rounded-lg border border-[#DFDDED] bg-[#F5F5F8]/60 p-4" aria-label="Qué trajo cada campaña">
