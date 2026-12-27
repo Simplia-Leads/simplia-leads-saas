@@ -1,0 +1,44 @@
+name: Caché de la Verificación
+
+# Guarda node_modules y la caché de Deno desde staging y main. Un PR solo puede leer la caché de su propia rama o de
+# su rama base; sin esto, cada PR instalaría todo desde cero (npm ci ~54 s) y Deno descargaría cada dependencia.
+# Lo lee .github/workflows/verificacion.yml. docs/operacion/CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md §3
+on:
+  push:
+    branches: [staging, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-verificacion-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cache:
+    name: Guardar la caché
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DENO_DIR: /home/runner/.cache/deno
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/preparar-node
+        with:
+          guardar: "true"
+      - id: deno
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.cache/deno
+          key: deno-${{ runner.os }}-${{ hashFiles('supabase/functions/**', 'package-lock.json') }}
+          restore-keys: deno-${{ runner.os }}-
+      - name: Revisar las funciones (llena la caché de Deno)
+        if: steps.deno.outputs.cache-hit != 'true'
+        run: npm run typecheck:functions:full
+      - name: Guardar la caché de Deno
+        if: steps.deno.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.cache/deno
+          key: ${{ steps.deno.outputs.cache-primary-key }}

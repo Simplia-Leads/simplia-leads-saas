@@ -115,5 +115,3 @@ test('costo: en centavos con coma decimal; desde una unidad, en la moneda', () =
     assert.match(cost.formatCostPerMessage(1.5), /1,50/);
     assert.doesNotMatch(cost.formatCostPerMessage(0.0024), /\$/);
 });
-
-await import('./appIgualOnboardingScreens.test.mjs');

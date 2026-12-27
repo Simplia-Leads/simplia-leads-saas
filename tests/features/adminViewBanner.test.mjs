@@ -47,6 +47,3 @@ test("CustomerAppShell usa el componente y ya no duplica el JSX", () => {
     assert.ok(!shell.includes("setAdminViewTarget"));
     assert.ok(!shell.includes("ActingForMemberSelect"));
 });
-
-// La vista por pestaña y a qué rutas puede entrar Simplia sin ella.
-await import("./adminViewSession.test.mjs");

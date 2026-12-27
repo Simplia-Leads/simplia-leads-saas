@@ -96,12 +96,17 @@ test("el flujo: solo en main, solo con el token de GitHub y sin acciones de terc
     for (const [, action] of flow.matchAll(/uses: ([^\s@]+)@/g)) assert.match(action, /^actions\//, `${action} no es una acción oficial`);
 });
 
-test("la verificación corre npm run check en cada PR a staging y a main, sin secretos", () => {
+test("la verificación corre en cada PR a staging y a main, sin secretos ni acciones de terceros", () => {
     const flow = read(".github/workflows/verificacion.yml");
     assert.match(flow, /pull_request:\n {4}branches: \[staging, main\]/);
     assert.match(flow, /name: Verificación/);
-    assert.match(flow, /npm ci/);
-    assert.match(flow, /npm run check/);
-    assert.doesNotMatch(flow, /secrets\./);
-    for (const [, action] of flow.matchAll(/uses: ([^\s@]+)@/g)) assert.match(action, /^actions\//, `${action} no es una acción oficial`);
+    // Qué corre (lo mismo que npm run check, repartido) lo fija tests/features/ciVerifiedSkip.test.mjs.
+    assert.match(read(".github/actions/preparar-node/action.yml"), /run: npm ci/);
+    for (const file of [".github/workflows/verificacion.yml", ".github/workflows/cache-verificacion.yml", ".github/actions/preparar-node/action.yml"]) {
+        const text = read(file);
+        assert.doesNotMatch(text, /secrets\./, file);
+        for (const [, action] of text.matchAll(/uses: (\S+)/g)) {
+            assert.match(action, /^(actions\/[\w-]+(\/[\w-]+)?@v\d+|\.\/\.github\/actions\/[\w-]+)$/, `${file}: ${action} no es una acción oficial ni del repo`);
+        }
+    }
 });

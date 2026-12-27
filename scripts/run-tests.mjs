@@ -1,32 +1,68 @@
 #!/usr/bin/env node
 /**
- * Corre las pruebas en paralelo: cada archivo en su propio proceso, hasta 4 a la vez.
+ * Corre las pruebas en paralelo: cada archivo en su propio proceso, hasta 4 a la vez, la más larga primero.
  *
- *   node scripts/run-tests.mjs [script] [--concurrencia=N]
+ *   node scripts/run-tests.mjs                          todas las de tests/ (npm run test:unit)
+ *   node scripts/run-tests.mjs --carpeta=tests/domain   solo esa carpeta (npm run test:domain y las demás)
+ *   node scripts/run-tests.mjs --parte=1/2              una de dos partes de duración parecida (GitHub)
+ *   node scripts/run-tests.mjs --listar                 qué correría, sin correr nada
+ *   node scripts/run-tests.mjs --guardar-tiempos        todas, y reescribe tests/tiempos.json (npm run test:tiempos)
+ *   --concurrencia=N (o TEST_CONCURRENCY) cambia cuántas a la vez.
  *
- * `script` (por defecto `test:unit:secuencial`) es la lista de `package.json`, la misma que corre en orden con
- * `npm run`. Hasta el 2026-12-27 `npm run check` las corría una detrás de otra: 8 min de los 10 que tardaba la
- * «Verificación» de GitHub. Cada archivo es independiente (PGlite en memoria, carpetas temporales con `mkdtemp`),
- * así que el resultado es el mismo; la salida de cada uno se imprime entera al terminar, sin mezclarse.
- * Termina con código 1 si alguno falla, y los corre todos para mostrar cada falla de una vez.
+ * Encuentra las pruebas solo: todo `*.test.mjs` bajo `tests/`, sin listas en `package.json` (scripts/lib/test-runner.mjs
+ * cuenta por qué). Cada archivo es independiente (PGlite en memoria, carpetas de `mkdtemp`); la salida de cada uno se
+ * imprime entera al terminar, sin mezclarse. El reparto de `--parte` y el orden salen de tests/tiempos.json, así que
+ * son iguales en cada máquina. Termina con código 1 si alguna falla, y las corre todas para mostrar cada falla de una vez.
  */
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectTestFiles, formatSeconds, resolveConcurrency } from "./lib/test-runner.mjs";
+import {
+    DEFAULT_TEST_FOLDERS,
+    TIMINGS_FILE,
+    discoverTestFiles,
+    expectedDurations,
+    formatSeconds,
+    longestFirst,
+    parsePart,
+    parseTimings,
+    partitionTests,
+    resolveConcurrency,
+    serializeTimings,
+} from "./lib/test-runner.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
-const entry = args.find((arg) => !arg.startsWith("--")) ?? "test:unit:secuencial";
-const requested = args.find((arg) => arg.startsWith("--concurrencia="))?.split("=")[1] ?? process.env.TEST_CONCURRENCY;
+const option = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+const flag = (name) => args.includes(`--${name}`);
+const unknown = args.filter((arg) => !/^--(carpeta|parte|concurrencia)=/.test(arg) && !["--listar", "--guardar-tiempos"].includes(arg));
+if (unknown.length) throw new Error(`Opción desconocida: ${unknown.join(" ")}. Las opciones están al inicio de scripts/run-tests.mjs.`);
+
+const folders = option("carpeta")?.split(",").filter(Boolean) ?? DEFAULT_TEST_FOLDERS;
+const part = parsePart(option("parte"));
+const saveTimings = flag("guardar-tiempos");
+if (saveTimings && (part || option("carpeta"))) {
+    throw new Error("--guardar-tiempos mide todas las pruebas juntas: no va con --parte ni con --carpeta.");
+}
 const FILE_TIMEOUT_MS = 10 * 60 * 1000;
 
-const { scripts } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-const files = collectTestFiles(scripts, entry);
-const concurrency = resolveConcurrency(requested, availableParallelism());
-console.log(`Pruebas: ${files.length} archivos de ${entry}, ${concurrency} a la vez.`);
+const timingsPath = path.join(root, TIMINGS_FILE);
+const timings = existsSync(timingsPath) ? parseTimings(readFileSync(timingsPath, "utf8")) : {};
+const discovered = discoverTestFiles(root, folders);
+const durations = expectedDurations(discovered, timings);
+const selected = part ? partitionTests(discovered, part.total, durations)[part.index - 1].files : discovered;
+const files = longestFirst(selected, durations);
+
+if (flag("listar")) {
+    for (const file of files) console.log(file);
+    process.exit(0);
+}
+
+const concurrency = resolveConcurrency(option("concurrencia") ?? process.env.TEST_CONCURRENCY, availableParallelism());
+const scope = part ? `parte ${part.index} de ${part.total}` : folders.join(", ");
+console.log(`Pruebas: ${files.length} archivos (${scope}), ${concurrency} a la vez.`);
 
 const runFile = (file) => new Promise((resolve) => {
     const started = Date.now();
@@ -71,6 +107,12 @@ if (failed.length) {
     for (const result of failed) {
         console.error(`  ✗ ${result.file} (código ${result.code ?? "-"}${result.signal ? `, ${result.signal}` : ""})`);
     }
+    if (saveTimings) console.error(`No se reescribió ${TIMINGS_FILE}: los tiempos se guardan solo si todas pasan.`);
     process.exit(1);
+}
+if (saveTimings) {
+    const measured = Object.fromEntries(results.map((result) => [result.file, result.ms]));
+    writeFileSync(timingsPath, serializeTimings(measured, new Date().toISOString().slice(0, 10)));
+    console.log(`${TIMINGS_FILE} reescrito con ${results.length} tiempos (${concurrency} a la vez).`);
 }
 console.log("Todas pasaron.");

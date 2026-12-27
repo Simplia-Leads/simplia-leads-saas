@@ -335,7 +335,3 @@ test("el Listado de un asesor no escribe: sin compositor y con «Pedir este lead
     assert.match(rows, /canChangeListadoLabel\(lead\) && \(/, "el botón de etiqueta solo sale si el administrador puede cambiarla");
     assert.match(rows, /BOT_LADDER_LABELS\.map\(/, "solo las etiquetas de la escalera");
 });
-
-// La consulta de citas de otro asesor y las pantallas de las otras vistas se registran aquí porque package.json no se toca.
-await import("./searchHumanAppointmentsSql.test.mjs");
-await import("./leadTablesUi.test.mjs");
