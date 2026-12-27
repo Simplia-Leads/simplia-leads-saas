@@ -7,7 +7,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import {
     CAMPAIGN_NONE,
-    CONVERSATION_STATUS_OPTIONS,
     EMPTY_CONVERSATION_LIST_FILTERS,
     PRODUCT_NONE,
     hasConversationListFilters,
@@ -35,8 +34,9 @@ type ConversationListFilterBarProps = {
 
 /**
  * Filtros del Listado de Conversaciones (2026-12-01), pensados como los de una bandeja de atención: sin
- * respuesta, campaña, etiquetas (alguna / todas / solo estas), producto y estado. Las reglas viven en
- * `domain/conversation/conversationListFilters.ts`; esto solo las pinta.
+ * respuesta, campaña, etiquetas (alguna / todas / solo estas; solo las que traen las filas) y producto. Sin filtro
+ * de estado (decisión del dueño, 2026-12-26). Las reglas viven en `domain/conversation/conversationListFilters.ts`;
+ * esto solo las pinta.
  */
 export const ConversationListFilterBar = ({ filters, options, onChange }: ConversationListFilterBarProps) => {
     const set = (patch: Partial<ConversationListFilters>) => onChange({ ...filters, ...patch });
@@ -102,7 +102,7 @@ export const ConversationListFilterBar = ({ filters, options, onChange }: Conver
                     </div>
                     <div className="max-h-60 space-y-1 overflow-y-auto pr-1">
                         {options.labels.length === 0 ? (
-                            <p className="text-xs text-muted-foreground">No hay etiquetas todavía.</p>
+                            <p className="text-xs text-muted-foreground">Ninguna conversación de esta sección tiene etiquetas.</p>
                         ) : options.labels.map((label) => (
                             <label key={label} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted/50">
                                 <Checkbox checked={filters.labels.includes(label)} onCheckedChange={() => toggleLabel(label)} />
@@ -140,18 +140,6 @@ export const ConversationListFilterBar = ({ filters, options, onChange }: Conver
                     {options.hasWithoutProduct && <SelectItem value={PRODUCT_NONE}>Sin producto</SelectItem>}
                     {options.products.map((product) => (
                         <SelectItem key={product} value={product}>{product}</SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-
-            <Select value={toSelect(filters.status)} onValueChange={(value) => set({ status: fromSelect(value) })}>
-                <SelectTrigger className="h-9 w-44" aria-label="Filtrar por estado de la conversación">
-                    <SelectValue placeholder="Estado" />
-                </SelectTrigger>
-                <SelectContent>
-                    <SelectItem value={ANY}>Todos los estados</SelectItem>
-                    {CONVERSATION_STATUS_OPTIONS.map((status) => (
-                        <SelectItem key={status.value} value={status.value}>{status.label}</SelectItem>
                     ))}
                 </SelectContent>
             </Select>

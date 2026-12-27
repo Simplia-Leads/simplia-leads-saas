@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, MessageSquareText, RefreshCw, Search, UsersRound } from "lucide-react";
+import { Loader2, RefreshCw, Search, UsersRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { buildWindowedListState, WINDOWED_TABLE_MAX_HEIGHT_PX } from "@/lib/windowedList";
 import { TablePaginationControls } from "@/shared/ui/dashboard/TablePaginationControls";
+import {
+    LeadChannelCell,
+    LeadHistoryCell,
+    LeadNameCell,
+    LeadUrlCell,
+    type LeadRowDetails,
+} from "@/shared/ui/lead-table/LeadTableCells";
+import { TONE_BADGE_CLASS, historyOutcomeTone } from "@/shared/ui/lead-outcome/outcomeStyles";
 import { isLeadInAdvisorScope } from "@/domain/followup/advisorScope";
 import {
     LEAD_HISTORY_OUTCOME_LABEL,
     type LeadHistoryEntry,
-    type LeadHistoryOutcome,
 } from "@/domain/lead/leadCard";
 import {
     LEAD_HISTORY_EXIT_FILTERS,
@@ -22,16 +29,6 @@ import { memberNameAt } from "@/domain/team/memberIdentity";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { useMemberIdentityHistory } from "@/hooks/useMemberIdentityHistory";
 import { OtherAdvisorAppointmentsPanel } from "@/features/conversations/components/OtherAdvisorAppointmentsPanel";
-
-const OUTCOME_CLASS: Record<LeadHistoryOutcome, string> = {
-    appointment: "border-violet-300 bg-violet-50 text-violet-700",
-    sale: "border-emerald-300 bg-emerald-50 text-emerald-700",
-    lost: "border-rose-300 bg-rose-50 text-rose-700",
-    resolved: "border-sky-300 bg-sky-50 text-sky-700",
-    migration: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
-    sent_to_history: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
-    product_change: "border-amber-300 bg-amber-50 text-amber-700",
-};
 
 const formatOutcomeDate = (value: string): string => {
     const date = new Date(value);
@@ -57,6 +54,8 @@ type LeadHistoryTableProps = {
     loading: boolean;
     /** El nombre que ya conoce el dashboard, por si el lead nunca se lo dio al asistente. */
     resolveName: (entry: LeadHistoryEntry) => string;
+    /** Canal, campaña y URL que ya conoce el dashboard (la función SQL no los trae). */
+    describeRow: (conversationId: string) => LeadRowDetails | null;
     onOpen: (entry: LeadHistoryEntry) => void;
     onRefresh: () => void;
     /** «Pedir este lead» de la consulta de otro asesor (con aprobación). Solo un asesor la tiene. */
@@ -73,7 +72,7 @@ type LeadHistoryTableProps = {
  * El asesor además puede consultar las citas agendadas de otro asesor y pedirlas (`OtherAdvisorAppointmentsPanel`).
  */
 export const LeadHistoryTable = ({
-    entries, advisorFilter, seesEverything, loading, resolveName, onOpen, onRefresh, onRequestLead, requestBusy,
+    entries, advisorFilter, seesEverything, loading, resolveName, describeRow, onOpen, onRefresh, onRequestLead, requestBusy,
 }: LeadHistoryTableProps) => {
     const [search, setSearch] = useState("");
     const [exit, setExit] = useState<LeadHistoryExitFilter>("all");
@@ -104,7 +103,7 @@ export const LeadHistoryTable = ({
         });
     }, [entries, advisorFilter, exit, search, resolveName, creditedName]);
     const windowed = buildWindowedListState(filtered, page);
-    const columnCount = seesEverything ? 7 : 6;
+    const columnCount = seesEverything ? 9 : 8;
 
     useEffect(() => { setPage(1); }, [search, exit, advisorFilter]);
 
@@ -168,16 +167,19 @@ export const LeadHistoryTable = ({
                     className={windowed.hasVerticalScroll ? "overflow-auto overscroll-contain" : "overflow-x-auto"}
                     style={windowed.hasVerticalScroll ? { maxHeight: `${WINDOWED_TABLE_MAX_HEIGHT_PX}px` } : undefined}
                 >
-                    <table className="w-full min-w-[1000px] border-collapse text-left text-sm">
+                    <table className="w-full min-w-[1280px] border-collapse text-left text-sm">
                         <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/80">
+                            {/* Las mismas columnas de lead que el Listado (dueño, 2026-12-26), más el resultado y quién lo cerró. */}
                             <tr className="border-b text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                                 <th className="px-6 py-4">Nombre del lead</th>
+                                <th className="px-6 py-4">Canal</th>
+                                <th className="px-6 py-4">Campaña</th>
+                                <th className="px-6 py-4">Producto</th>
                                 <th className="px-6 py-4">Resultado</th>
                                 <th className="px-6 py-4">Fecha</th>
                                 {seesEverything && <th className="px-6 py-4">Gestionado por</th>}
-                                <th className="px-6 py-4">Producto</th>
-                                <th className="px-6 py-4">Contacto</th>
                                 <th className="px-6 py-4">Historial de mensajes</th>
+                                <th className="px-6 py-4">URL</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -191,36 +193,44 @@ export const LeadHistoryTable = ({
                                                 : "Todavía no hay leads gestionados en estas fechas."}
                                     </td>
                                 </tr>
-                            ) : windowed.visibleItems.map((entry) => (
-                                <tr key={`${entry.conversationId}:${entry.entryId ?? entry.outcomeAt}`} className="transition-colors hover:bg-muted/20">
-                                    <td className="px-6 py-4">
-                                        <div className="font-semibold text-foreground">{resolveName(entry)}</div>
-                                        <div className="font-mono text-[10px] text-muted-foreground">ID {entry.conversationId}</div>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <Badge variant="outline" className={`whitespace-nowrap text-[10px] font-bold ${OUTCOME_CLASS[entry.outcome]}`}>
-                                            {LEAD_HISTORY_OUTCOME_LABEL[entry.outcome]}
-                                        </Badge>
-                                        <ExitDetail entry={entry} />
-                                    </td>
-                                    <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatOutcomeDate(entry.outcomeAt)}</td>
-                                    {seesEverything && (
-                                        <td className="px-6 py-4 text-xs">{creditedName(entry) || <span className="text-muted-foreground">-</span>}</td>
-                                    )}
-                                    <td className="px-6 py-4 text-xs font-medium text-foreground">{entry.product || "-"}</td>
-                                    <td className="break-words px-6 py-4 text-xs text-muted-foreground">{entry.contact || "-"}</td>
-                                    <td className="px-6 py-4">
-                                        <button
-                                            type="button"
-                                            onClick={() => onOpen(entry)}
-                                            className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
-                                        >
-                                            <MessageSquareText className="h-3.5 w-3.5" />
-                                            Ver historial de conversación
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
+                            ) : windowed.visibleItems.map((entry) => {
+                                const details = describeRow(entry.conversationId);
+                                return (
+                                    <tr key={`${entry.conversationId}:${entry.entryId ?? entry.outcomeAt}`} className="transition-colors hover:bg-muted/20">
+                                        <td className="px-6 py-4">
+                                            <LeadNameCell
+                                                name={resolveName(entry)}
+                                                conversationId={entry.conversationId}
+                                                contact={entry.contact || details?.phone || null}
+                                            />
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            {details ? <LeadChannelCell channelName={details.channelName} /> : <span className="text-xs text-muted-foreground">-</span>}
+                                        </td>
+                                        <td className="px-6 py-4 text-xs font-medium text-foreground">{details?.campaign ?? "-"}</td>
+                                        <td className="px-6 py-4 text-xs font-medium text-foreground">{entry.product || "-"}</td>
+                                        <td className="px-6 py-4">
+                                            <Badge
+                                                variant="outline"
+                                                className={`whitespace-nowrap text-[10px] font-bold ${TONE_BADGE_CLASS[historyOutcomeTone(entry.outcome, entry.exitLabel)]}`}
+                                            >
+                                                {LEAD_HISTORY_OUTCOME_LABEL[entry.outcome]}
+                                            </Badge>
+                                            <ExitDetail entry={entry} />
+                                        </td>
+                                        <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatOutcomeDate(entry.outcomeAt)}</td>
+                                        {seesEverything && (
+                                            <td className="px-6 py-4 text-xs">{creditedName(entry) || <span className="text-muted-foreground">-</span>}</td>
+                                        )}
+                                        <td className="px-6 py-4">
+                                            <LeadHistoryCell onOpen={() => onOpen(entry)} />
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <LeadUrlCell url={details?.externalUrl} />
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>

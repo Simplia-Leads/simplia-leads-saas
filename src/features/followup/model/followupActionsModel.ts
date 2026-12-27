@@ -3,7 +3,7 @@ import type {
     LeadActionInput,
     LeadActionResult,
 } from "../../../application/lead-workflow/ports";
-import { conversationCampaign } from "../../../domain/conversation/conversationListFilters";
+import { NO_CAMPAIGN_LABEL, conversationCampaign } from "../../../domain/conversation/conversationListFilters";
 import {
     isLeadAdminRole,
     isValidIsoDate,
@@ -21,7 +21,11 @@ import {
 
 export type FollowupQueueKind = "cola" | "citas";
 
-/** Las columnas de las dos tablas, en orden. «Número» ya no existe: el teléfono va bajo el nombre y en la URL. */
+/**
+ * Las columnas de las dos tablas, en orden. «Número» ya no existe: el teléfono va bajo el nombre y en la URL.
+ * El orden es el del dueño (2026-12-26): nombre, canal (logo), campaña, producto, historial, URL, fecha de ingreso y
+ * última interacción; los botones van al final, después de los datos.
+ */
 export const FOLLOWUP_QUEUE_COLUMNS = [
     "Nombre del lead",
     "Canal",
@@ -29,13 +33,13 @@ export const FOLLOWUP_QUEUE_COLUMNS = [
     "Producto",
     "Historial de mensajes",
     "URL",
-    "Acciones",
     "Fecha de ingreso",
     "Última interacción",
+    "Acciones",
 ] as const;
 
-/** Lo que dice la columna «Campaña» cuando el lead no trae ninguna. */
-export const NO_CAMPAIGN_LABEL = "Sin campaña";
+/** Lo que dice la columna «Campaña» cuando el lead no trae ninguna (el mismo texto en Conversaciones). */
+export { NO_CAMPAIGN_LABEL };
 
 /** La campaña de un lead: `campana`, luego `utm_campaign` y luego `origen` (el mismo orden que el Listado). */
 export const followupLeadCampaign = (attrs: Record<string, unknown>): string =>

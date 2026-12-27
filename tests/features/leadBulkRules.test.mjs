@@ -26,7 +26,7 @@ const deno = jiti("../../supabase/functions/_shared/lead-bulk-rules.ts");
 const submit = jiti("../../src/domain/lead/leadBulkSubmit.ts");
 const { META_CAPI_SALE_ORIGIN_OPTIONS } = jiti("../../src/domain/meta/metaCapiConfig.ts");
 const { normalizePhoneE164 } = jiti("../../src/domain/phone/phoneNormalization.ts");
-const { canRegisterLeadWork } = jiti("../../src/domain/auth/permissions.ts");
+const { canRegisterLeadWork, showsLockedLeadWork } = jiti("../../src/domain/auth/permissions.ts");
 
 const test = async (name, fn) => {
     try {
@@ -240,9 +240,15 @@ await test("quién pide aprobación en pantalla: solo el asesor; el administrado
     assert.equal(submit.bulkGoesToApproval(null, false), true, "sin rol, lo más prudente es pedir aprobación");
 });
 
-await test("quién ve los botones de importar y de venta manual: quien atiende leads, no marketing ni el lector", () => {
-    for (const role of ["company_owner", "company_admin", "project_admin", "operator"]) assert.equal(canRegisterLeadWork(role), true, role);
-    for (const role of ["marketing", "viewer", null]) assert.equal(canRegisterLeadWork(role), false, String(role));
+await test("importar y la venta manual son solo de los administradores; el asesor los ve con candado (2026-12-26)", () => {
+    for (const role of ["company_owner", "company_admin", "project_admin"]) assert.equal(canRegisterLeadWork(role), true, role);
+    for (const role of ["operator", "marketing", "viewer", null]) assert.equal(canRegisterLeadWork(role), false, String(role));
     assert.equal(canRegisterLeadWork("platform_admin", true), true);
     assert.equal(canRegisterLeadWork("platform_admin", false), false);
+    // El asesor sabe que existen: los ve desactivados, con el texto de a quién pedírselo. Marketing y el lector no.
+    assert.equal(showsLockedLeadWork("operator"), true);
+    for (const role of ["company_owner", "company_admin", "project_admin", "marketing", "viewer", null]) {
+        assert.equal(showsLockedLeadWork(role), false, String(role));
+    }
+    assert.equal(showsLockedLeadWork("operator", true), false, "Simplia en view-as tiene los botones de verdad");
 });

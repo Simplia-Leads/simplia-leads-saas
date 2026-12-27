@@ -60,7 +60,17 @@ administrador y solo de «Leads por atender» e «Historial». «Leads por atend
 [`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md) y el reparto de roles en
 [`PERFILES_DE_ASESOR_EN_LA_APP.md`](../operacion/PERFILES_DE_ASESOR_EN_LA_APP.md) §1.
 
+**Cómo se ven las tablas (2026-12-26):** el canal es un logo (`ChannelLogo`), el nombre lleva «ID 115 · teléfono»
+debajo y las cinco tablas (Listado, Leads por atender, Historial, Cola y Citas Agendadas) usan las mismas celdas
+(`src/shared/ui/lead-table/LeadTableCells.tsx`). Las etiquetas, el resultado del Historial, la insignia de la Ficha y
+los botones comparten un solo mapa de colores (`src/shared/ui/lead-outcome/outcomeStyles.ts`). «Importar leads» y
+«Registrar venta manual» están solo en la cabecera del Listado y son del administrador; el asesor los ve con
+candado. Columnas y detalle: [`BANDEJAS_Y_APROBACIONES.md`](../operacion/BANDEJAS_Y_APROBACIONES.md) §5
+«Presentación».
+
 **La ventana de un lead** (`LeadConversationDialog.tsx`) tiene dos subpestañas, **Conversación** y **Ficha del lead**.
+La Ficha (`LeadCardPanel`) va por bloques: encabezado con logo, nombre y etapa en color; «Qué hacer» en Leads por
+atender; «Producto»; «Lo que respondió»; «Datos del cliente» en grilla con «Copiar datos»; y «Recorrido».
 La caja para escribir y «Seguimiento manual» (`ConversationComposer`) solo aparecen en «Leads por atender»; en el
 Listado y el Historial la conversación es de solo lectura. A la derecha van las acciones de esa vista
 (`LeadWorkflowActionsPanel`), que decide `resolveLeadViewCapabilities` con las mismas reglas del servidor. El botón
@@ -83,10 +93,11 @@ Sin `view=atender` se mantiene el aviso «todavía no está sincronizada».
   - «Solo estas» (exactamente las elegidas, ni una más).
 - **Campaña** (`campana`, si no `utm_campaign`, si no `origen`: el orden de los reportes) y **producto**, los dos
   con «Sin campaña» / «Sin producto».
-- **Estado** de la conversación (abierta, pendiente, pospuesta, resuelta).
 
-Las opciones salen de las conversaciones que hay, no de una lista fija. Arrancan vacíos, «Limpiar filtros» los
-quita todos y cada cambio vuelve a la página 1.
+**No hay filtro de «Estado»** (abierta, pendiente, pospuesta, resuelta): era el estado de Chatwoot y no le decía nada
+al negocio (dueño, 2026-12-26). Las opciones salen de las filas de la sección, no de una lista fija: **una etiqueta
+que ninguna conversación de la sección tiene no se ofrece**. Arrancan vacíos, «Limpiar filtros» los quita todos y
+cada cambio vuelve a la página 1.
 
 **«Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano`** (`manualStageLabels`): las pone el
 sistema. Una persona agenda con `cita_agendada_humano`. Detalle en

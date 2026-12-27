@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { RESOLVE_CHOICE_CLASS, TONE_DOT_CLASS, labelTone } from "@/shared/ui/lead-outcome/outcomeStyles";
 import {
     buildResolveRequest,
     buildSaleRequest,
@@ -123,17 +123,28 @@ export const ResolveLeadDialog = ({
             error={error}
         >
             <div className="space-y-2">
-                <Label htmlFor="resolve-label">¿Cómo quedó el lead?</Label>
-                <Select value={label} onValueChange={(value) => { setLabel(value); setError(null); }}>
-                    <SelectTrigger id="resolve-label" aria-label="Etiqueta con la que se resuelve">
-                        <SelectValue placeholder="Elige una etiqueta" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {resolveLabelOptions().map((option) => (
-                            <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                <Label id="resolve-label">¿Cómo quedó el lead?</Label>
+                {/* Botones con el color de cada resultado (dueño, 2026-12-26): cita verde, venta perdida rojo suave… */}
+                <div role="radiogroup" aria-labelledby="resolve-label" className="grid gap-2 sm:grid-cols-2">
+                    {resolveLabelOptions().map((option) => {
+                        const tone = labelTone(option.value);
+                        const selected = label === option.value;
+                        return (
+                            <button
+                                key={option.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                data-tone={tone}
+                                onClick={() => { setLabel(option.value); setError(null); }}
+                                className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-medium text-[#071D4F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#773AFB]/40 ${selected ? RESOLVE_CHOICE_CLASS[tone].selected : RESOLVE_CHOICE_CLASS[tone].idle}`}
+                            >
+                                <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT_CLASS[tone]}`} aria-hidden="true" />
+                                {option.label}
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
             {offersFollowup && (
                 <section className="space-y-3" aria-label="Seguimiento automático">

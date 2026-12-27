@@ -23,10 +23,11 @@ export const chunkBulkRows = <T>(rows: readonly T[], size: number): T[][] => {
 };
 
 /**
- * ¿Esta persona pide aprobación? Un administrador del negocio (y Simplia mirando el negocio) guarda al momento; un
- * asesor manda la solicitud y un administrador la decide (decisión del dueño, 2026-12-15). Es la misma regla que
- * aplica `lead-workflow-api` con `caller.isLeadAdmin`: el servidor es quien decide de verdad, esto solo adelanta el
- * mensaje y el tamaño de las tandas.
+ * ¿Esta persona pide aprobación? Un administrador del negocio (y Simplia mirando el negocio) guarda al momento.
+ * Desde el 2026-12-26 (decisión del dueño) importar y la venta manual son solo de administradores: los diálogos solo
+ * los abre quien pasa `canRegisterLeadWork`, así que esto da `false` en la práctica, y `lead-workflow-api` responde
+ * 403 a un asesor en vez de crear la solicitud. Pendiente: quitar el camino de aprobación de los dos diálogos
+ * (PROJECT_STATUS.md §«Pendiente y planeado»).
  */
 export const bulkGoesToApproval = (role: string | null | undefined, isAdminViewingAs: boolean): boolean =>
     !(isAdminViewingAs || isLeadAdminRole(role));

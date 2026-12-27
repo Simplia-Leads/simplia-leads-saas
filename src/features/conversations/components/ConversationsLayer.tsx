@@ -26,6 +26,7 @@ import {
 import { conversationsViewDescription } from '@/domain/lead/inboxDescriptions';
 import {
     EMPTY_CONVERSATION_LIST_FILTERS,
+    NO_CAMPAIGN_LABEL,
     collectConversationFilterOptions,
     conversationCampaign,
     matchesConversationListFilters,
@@ -39,6 +40,7 @@ import {
 } from '@/domain/conversation/leadViewActions';
 import {
     EMPTY_LEAD_ATTEND_FILTERS,
+    describeLeadToAttend,
     filterLeadsToAttend,
     leadAttendStatus,
     type LeadHistoryEntry,
@@ -83,20 +85,15 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import {
     AlertCircle,
-    Clock,
-    ExternalLink,
     Loader2,
     MessageSquare,
-    MessageSquareText,
     Search,
-    UserCircle
 } from 'lucide-react';
 import {
     getConversationMessageRole,
     formatDateTime,
     getAttrs,
     getChatwootUrl,
-    getInitials,
     getLeadChannelName,
     getLeadEmail,
     getLeadExternalUrl,
@@ -111,7 +108,16 @@ import {
     normalize
 } from '@/lib/leadDisplay';
 import { formatBusinessLabel } from '@/lib/displayCopy';
-import { canRegisterLeadWork, getVisibleTabs } from '@/domain/auth/permissions';
+import { canRegisterLeadWork, getVisibleTabs, showsLockedLeadWork } from '@/domain/auth/permissions';
+import { LockedLeadWorkActions } from '@/features/conversations/components/LockedLeadWorkActions';
+import {
+    LeadChannelCell,
+    LeadHistoryCell,
+    LeadNameCell,
+    LeadUrlCell,
+    type LeadRowDetails,
+} from '@/shared/ui/lead-table/LeadTableCells';
+import { labelBadgeClass } from '@/shared/ui/lead-outcome/outcomeStyles';
 import { ConversationComposer } from '@/shared/ui/conversation/ConversationComposer';
 import { useLeadCard } from '@/hooks/useLeadCard';
 import { isAgentHandoffEnabled } from '@/shared/conversation/composerModel';
@@ -199,9 +205,10 @@ const ConversationsLayer = () => {
     // despliega esta pestaña — así el permiso no se puede desincronizar de la
     // navegación (hoy: platform_admin, company_owner, company_admin, project_admin, operator).
     const canUseConversationPanel = getVisibleTabs(role).includes('chats');
-    // Importar leads y registrar una venta manual (fase 7, 2026-12-16): los dos botones salen en las tres vistas. El
-    // administrador guarda al momento; el asesor manda una solicitud y un administrador la aprueba (pestaña Aprobaciones).
+    // Importar leads y registrar una venta manual: solo los administradores, y una sola vez, arriba del Listado
+    // (decisión del dueño, 2026-12-26). El asesor ve los dos botones con candado y la ayuda de pedírselo a uno.
     const showLeadWorkActions = canRegisterLeadWork(role, isAdminViewingAs);
+    const showLockedLeadWork = showsLockedLeadWork(role, isAdminViewingAs);
     const {
         conversations,
         inboxes,
@@ -211,7 +218,6 @@ const ConversationsLayer = () => {
         dataSource,
         liveError,
         historicalError,
-        labels: allAvailableLabels,
         replaceConversation,
         refetch: refetchContext,
     } = useDashboardContext();
@@ -272,7 +278,6 @@ const ConversationsLayer = () => {
             lastMessageRole: getConversationMessageRole(getLastMessage(lead)),
             campaign: conversationCampaign(attrs),
             product: typeof product === 'string' || typeof product === 'number' ? String(product).trim() : '',
-            status: String(lead.status || ''),
         };
     }, []);
 
@@ -281,15 +286,32 @@ const ConversationsLayer = () => {
         [conversations, toFilterSubject]
     );
 
+    // Solo las etiquetas que traen las conversaciones (decisión del dueño, 2026-12-26), no todas las del negocio.
     const listFilterOptions = useMemo(
-        () => collectConversationFilterOptions([...filterSubjects.values()], allAvailableLabels),
-        [filterSubjects, allAvailableLabels]
+        () => collectConversationFilterOptions([...filterSubjects.values()]),
+        [filterSubjects]
     );
 
     const conversationById = useMemo(
         () => new Map(conversations.map((lead) => [String(lead.id), lead])),
         [conversations]
     );
+
+    // Canal, campaña, URL y fechas de una conversación de «Leads por atender» o del Historial: esas filas salen de
+    // funciones SQL que no los traen, y el dashboard ya los tiene. Null si la conversación aún no está sincronizada.
+    const describeLeadRow = useCallback((conversationId: string): LeadRowDetails | null => {
+        const lead = conversationById.get(conversationId);
+        if (!lead) return null;
+        const channelName = getChannelName(lead);
+        return {
+            channelName,
+            campaign: conversationCampaign(getAttrs(lead) as Record<string, unknown>) || NO_CAMPAIGN_LABEL,
+            externalUrl: getLeadExternalUrl(lead, channelName),
+            createdAt: formatDateTime(lead.created_at || lead.timestamp),
+            lastInteractionAt: formatDateTime(lead.timestamp || lead.created_at),
+            phone: getLeadPhone(lead, channelName),
+        };
+    }, [conversationById, getChannelName]);
 
     const filteredConversations = useMemo(() => {
         const query = normalize(search);
@@ -731,13 +753,15 @@ const ConversationsLayer = () => {
                             />
                         )}
                         <MyAvailabilityToggle isAdvisor={isRoutedAdvisor} />
-                        {/* Las dos cargas de leads: salen en las tres vistas. El asesor las manda a aprobación. */}
-                        {showLeadWorkActions && (
+                        {/* Las dos cargas de leads: una sola vez, arriba del Listado, y solo para los administradores
+                            (decisión del dueño, 2026-12-26). El asesor las ve con candado y sabe a quién pedírselas. */}
+                        {view === 'listado' && showLeadWorkActions && (
                             <div className="ml-auto flex flex-wrap items-center gap-2">
                                 <LeadImportDialog onSuccess={refreshLeadViews} />
                                 <ManualSaleDialog onSuccess={() => { refetchContext(); refreshLeadViews(); }} />
                             </div>
                         )}
+                        {view === 'listado' && showLockedLeadWork && <LockedLeadWorkActions />}
                     </div>
 
                     {view === 'listado' && (
@@ -753,6 +777,7 @@ const ConversationsLayer = () => {
                             seesEverything={seesEverything}
                             loading={leadsToAttend.loading}
                             resolveName={resolveAttendName}
+                            describeRow={describeLeadRow}
                             onOpen={openLeadToAttend}
                             onRefresh={() => void leadsToAttend.reload()}
                         />
@@ -763,6 +788,7 @@ const ConversationsLayer = () => {
                             seesEverything={seesEverything}
                             loading={leadHistory.loading}
                             resolveName={resolveHistoryName}
+                            describeRow={describeLeadRow}
                             onOpen={openHistoryEntry}
                             onRefresh={() => void leadHistory.reload()}
                             onRequestLead={async (conversationId) => {
@@ -786,10 +812,11 @@ const ConversationsLayer = () => {
                                 >
                                     <table className="w-full min-w-[1480px] text-sm text-left border-collapse">
                                         <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/80">
+                                            {/* Las columnas del dueño (2026-12-26): el teléfono va bajo el nombre y el canal es su logo. */}
                                             <tr className="text-muted-foreground uppercase text-[10px] tracking-wider font-bold border-b">
                                                 <th className="px-6 py-4">Nombre del lead</th>
                                                 <th className="px-6 py-4">Canal</th>
-                                                <th className="px-6 py-4">Numero</th>
+                                                <th className="px-6 py-4">Campaña</th>
                                                 <th className="px-6 py-4">Producto</th>
                                                 <th className="px-6 py-4">Estado</th>
                                                 <th className="px-6 py-4">Historial de mensajes</th>
@@ -810,48 +837,23 @@ const ConversationsLayer = () => {
                                                 </tr>
                                             ) : (
                                                 windowedConversations.visibleItems.map((lead) => {
-                                                    const inbox = getInbox(lead);
-                                                    const displayName = getLeadName(lead);
-                                                    const channelDisplay = getLeadChannelName(lead, inbox);
-                                                    const phoneDisplay = getLeadPhone(lead, channelDisplay);
-                                                    const lastMessage = getMessagePreview(lead);
-                                                    const lastMessageDate = formatDateTime(getMessageTimestamp(lead));
-                                                    const externalUrl = getLeadExternalUrl(lead, channelDisplay);
-                                                    const createdDate = formatDateTime(lead.created_at || lead.timestamp);
-                                                    const lastInteractionDate = formatDateTime(lead.timestamp || lead.created_at);
+                                                    const channelDisplay = getChannelName(lead);
 
                                                     return (
                                                         <tr key={lead.id} className="hover:bg-muted/20 transition-colors">
                                                             <td className="px-6 py-4">
-                                                                <div className="flex items-center gap-3">
-                                                                    <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs uppercase shadow-sm shrink-0">
-                                                                        {getInitials(displayName)}
-                                                                    </div>
-                                                                    <div className="min-w-0">
-                                                                        <div className="font-semibold text-foreground truncate">
-                                                                            {displayName}
-                                                                        </div>
-                                                                        {getLeadNameHint(lead) && (
-                                                                            <div className="text-[10px] text-muted-foreground truncate">
-                                                                                {getLeadNameHint(lead)}
-                                                                            </div>
-                                                                        )}
-                                                                        <div className="text-[10px] text-muted-foreground font-mono truncate">
-                                                                            ID {lead.id}
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
+                                                                <LeadNameCell
+                                                                    name={getLeadName(lead)}
+                                                                    conversationId={lead.id}
+                                                                    contact={getLeadPhone(lead, channelDisplay)}
+                                                                    hint={getLeadNameHint(lead)}
+                                                                />
                                                             </td>
                                                             <td className="px-6 py-4">
-                                                                <Badge variant="secondary" className="px-2 py-0 text-[10px] uppercase font-bold">
-                                                                    {channelDisplay}
-                                                                </Badge>
+                                                                <LeadChannelCell channelName={channelDisplay} />
                                                             </td>
-                                                            <td className="px-6 py-4">
-                                                                <span className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium italic">
-                                                                    <UserCircle className="w-3 h-3" />
-                                                                    {phoneDisplay || 'Sin numero'}
-                                                                </span>
+                                                            <td className="px-6 py-4 text-xs font-medium text-foreground">
+                                                                {filterSubjects.get(lead.id)?.campaign || NO_CAMPAIGN_LABEL}
                                                             </td>
                                                             <td className="px-6 py-4 text-xs font-medium text-foreground">
                                                                 {String(getAttrs(lead).producto || "-")}
@@ -861,7 +863,7 @@ const ConversationsLayer = () => {
                                                                     <div className="flex flex-wrap gap-1">
                                                                         {(lead.labels || []).length > 0 ? (
                                                                             (lead.labels || []).map((label) => (
-                                                                                <Badge key={label} variant="outline" className="text-[10px] font-bold px-2 py-0.5 whitespace-nowrap">
+                                                                                <Badge key={label} variant="outline" className={`text-[10px] font-bold px-2 py-0.5 whitespace-nowrap ${labelBadgeClass(label)}`}>
                                                                                     {formatBusinessLabel(label)}
                                                                                 </Badge>
                                                                             ))
@@ -883,38 +885,17 @@ const ConversationsLayer = () => {
                                                                 </div>
                                                             </td>
                                                             <td className="px-6 py-4">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleOpenHistory(lead)}
-                                                                    className="flex max-w-[360px] flex-col text-left hover:text-primary"
-                                                                >
-                                                                    <span className="text-xs truncate text-foreground font-medium">
-                                                                        {lastMessage}
-                                                                    </span>
-                                                                    <span className="text-[10px] text-muted-foreground flex items-center gap-1 mt-1">
-                                                                        <Clock className="w-3 h-3" />
-                                                                        {lastMessageDate}
-                                                                    </span>
-                                                                    <span className="mt-1.5 inline-flex items-center gap-1 self-start rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-                                                                        <MessageSquareText className="h-3.5 w-3.5" />
-                                                                        Ver historial de conversación
-                                                                    </span>
-                                                                </button>
+                                                                <LeadHistoryCell
+                                                                    onOpen={() => void handleOpenHistory(lead)}
+                                                                    preview={getMessagePreview(lead)}
+                                                                    previewAt={formatDateTime(getMessageTimestamp(lead))}
+                                                                />
                                                             </td>
                                                             <td className="px-6 py-4">
-                                                                {externalUrl ? (
-                                                                    <a href={externalUrl} target="_blank" rel="noreferrer">
-                                                                        <Button size="sm" variant="outline" className="h-8 gap-2 text-xs">
-                                                                            <ExternalLink className="h-3.5 w-3.5" />
-                                                                            Abrir URL
-                                                                        </Button>
-                                                                    </a>
-                                                                ) : (
-                                                                    <span className="text-xs text-muted-foreground">Sin URL</span>
-                                                                )}
+                                                                <LeadUrlCell url={getLeadExternalUrl(lead, channelDisplay)} />
                                                             </td>
-                                                            <td className="px-6 py-4 text-xs text-muted-foreground">{createdDate}</td>
-                                                            <td className="px-6 py-4 text-xs text-muted-foreground">{lastInteractionDate}</td>
+                                                            <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatDateTime(lead.created_at || lead.timestamp)}</td>
+                                                            <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatDateTime(lead.timestamp || lead.created_at)}</td>
                                                         </tr>
                                                     );
                                                 })
@@ -939,6 +920,8 @@ const ConversationsLayer = () => {
                 loadingHistory={loadingHistory}
                 card={leadCard.card}
                 cardLoading={leadCard.loading}
+                channelName={viewingConv ? getChannelName(viewingConv) : null}
+                suggestion={surface === 'atender' && viewingAttendEntry ? describeLeadToAttend(viewingAttendEntry) : null}
                 previousLead={previousLead}
                 canOpenPreviousLead={Boolean(previousLead) && (
                     seesEverything || leadHistory.entries.some((entry) => entry.conversationId === previousLead?.previousConversationId)

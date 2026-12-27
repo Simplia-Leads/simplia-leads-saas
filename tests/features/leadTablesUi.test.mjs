@@ -1,0 +1,121 @@
+/**
+ * Tablas de leads con logos y colores (decisión del dueño, 2026-12-26; docs/conversaciones/PANEL_DE_CONVERSACION.md).
+ *   1. El canal se ve como logo, nunca como texto, y cada nombre que da `getLeadChannelName` tiene su logo: un canal
+ *      nuevo en `leadDisplay.ts` sin logo haría caer la prueba, no la tabla en «Otro».
+ *   2. Un solo mapa de colores para el resultado: cita verde, venta verde intenso, venta perdida rojo suave… el mismo en
+ *      el botón, en la ficha, en el Historial y en el Estado del Listado.
+ *   3. Las cinco tablas usan las mismas celdas (nombre con «ID · contacto», logo, historial y URL).
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import createJiti from "jiti";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..", "..");
+const jiti = createJiti(import.meta.url, { alias: { "@": path.join(root, "src") } });
+const { channelSlugFromName, CHANNEL_DISPLAY_NAME } = jiti("../../src/domain/channels/leadChannel.ts");
+const { CHANNEL_CATALOG, UNKNOWN_CHANNEL_ENTRY } = jiti("../../src/domain/channels/channelCatalog.ts");
+const styles = jiti("../../src/shared/ui/lead-outcome/outcomeStyles.ts");
+const { LEAD_HISTORY_OUTCOME_LABEL } = jiti("../../src/domain/lead/leadCard.ts");
+const { RESOLVE_LABELS } = jiti("../../src/domain/lead/leadWorkflowRules.ts");
+
+const read = (...parts) => fs.readFileSync(path.join(root, ...parts), "utf8").replace(/\r\n/g, "\n");
+
+const test = (name, fn) => {
+    try {
+        fn();
+        console.log(`ok - ${name}`);
+    } catch (error) {
+        console.error(`not ok - ${name}`);
+        console.error(error);
+        process.exitCode = 1;
+    }
+};
+
+test("cada canal que reconoce `getLeadChannelName` tiene su logo; lo demás cae en «otro»", () => {
+    const names = [...read("src", "lib", "leadDisplay.ts").matchAll(/\{ label: "([^"]+)", tokens:/g)].map((match) => match[1]);
+    assert.ok(names.length >= 6, "se leyeron los nombres de canal de leadDisplay.ts");
+    for (const name of names) assert.notEqual(channelSlugFromName(name), "otro", name);
+    assert.equal(channelSlugFromName("Sitio web"), "web_widget");
+    assert.equal(channelSlugFromName("  WHATSAPP "), "whatsapp");
+    for (const value of ["Otro", "", null, undefined, "Correo"]) assert.equal(channelSlugFromName(value), "otro", String(value));
+});
+
+test("el logo cubre todos los canales del catálogo, con su nombre visible", () => {
+    const logo = read("src", "shared", "ui", "channel", "ChannelLogo.tsx");
+    const slugs = [...CHANNEL_CATALOG.map((entry) => entry.slug), UNKNOWN_CHANNEL_ENTRY.slug];
+    for (const slug of slugs) {
+        assert.ok(CHANNEL_DISPLAY_NAME[slug], `${slug}: nombre visible`);
+        if (slug !== "otro") assert.match(logo, new RegExp(`case "${slug}":`), `${slug}: dibujo propio`);
+    }
+    assert.match(logo, /role="img"/);
+    assert.match(logo, /aria-label=\{label\}/);
+});
+
+test("un solo mapa de colores: cita verde, venta verde intenso, venta perdida rojo suave, dudas ámbar", () => {
+    assert.equal(styles.labelTone("cita_agendada"), "appointment");
+    assert.equal(styles.labelTone("cita_agendada_humano"), "appointment");
+    assert.equal(styles.labelTone("venta_exitosa"), "sale");
+    assert.equal(styles.labelTone("venta_perdida"), "lost");
+    assert.equal(styles.labelTone("desinteresado"), "uninterested");
+    assert.equal(styles.labelTone("interesado"), "interested");
+    assert.equal(styles.labelTone("solicita_informacion"), "info");
+    for (const label of ["tiene_dudas", "gestion_humana", "seguimiento_humano"]) assert.equal(styles.labelTone(label), "human", label);
+    assert.equal(styles.labelTone("bienvenida"), "neutral");
+    assert.match(styles.TONE_BADGE_CLASS.appointment, /emerald/);
+    assert.match(styles.TONE_BADGE_CLASS.sale, /bg-emerald-6/, "la venta va rellena, más fuerte que la cita");
+    assert.match(styles.TONE_BADGE_CLASS.lost, /rose-(50|100|200)/, "rojo suave, no rojo fuerte");
+    assert.doesNotMatch(styles.TONE_BADGE_CLASS.lost, /bg-(rose|red)-(5|6|7)00/);
+});
+
+test("cada opción de «Resuelto» y cada resultado del Historial tienen color", () => {
+    for (const label of RESOLVE_LABELS) {
+        const tone = styles.labelTone(label);
+        assert.notEqual(tone, "neutral", label);
+        assert.ok(styles.RESOLVE_CHOICE_CLASS[tone] && styles.TONE_DOT_CLASS[tone], label);
+    }
+    for (const outcome of Object.keys(LEAD_HISTORY_OUTCOME_LABEL)) {
+        assert.ok(styles.TONE_BADGE_CLASS[styles.historyOutcomeTone(outcome, null)], outcome);
+    }
+    assert.equal(styles.historyOutcomeTone("resolved", "desinteresado"), "uninterested", "«Resuelto» toma el color de su etiqueta");
+    for (const tone of ["resolve", "sale", "lost", "to_listado", "to_advisor", "return", "assign", "request"]) {
+        assert.ok(styles.ACTION_BUTTON_CLASS[tone], tone);
+    }
+});
+
+test("las cinco tablas usan las mismas celdas: nombre, logo, historial y URL", () => {
+    const tables = [
+        ["src", "features", "followup", "components", "FollowupQueueTable.tsx"],
+        ["src", "features", "conversations", "components", "ConversationsLayer.tsx"],
+        ["src", "features", "conversations", "components", "LeadsToAttendTable.tsx"],
+        ["src", "features", "conversations", "components", "LeadHistoryTable.tsx"],
+    ];
+    for (const parts of tables) {
+        const source = read(...parts);
+        for (const cell of ["LeadNameCell", "LeadChannelCell", "LeadHistoryCell", "LeadUrlCell"]) {
+            assert.match(source, new RegExp(`<${cell}\\b`), `${parts.at(-1)}: ${cell}`);
+        }
+    }
+    // La columna «Numero» del Listado se fue: el teléfono va debajo del nombre.
+    assert.doesNotMatch(read("src", "features", "conversations", "components", "ConversationsLayer.tsx"), />Numero</);
+    // «Acciones» al final en Seguimiento.
+    const followup = jiti("../../src/features/followup/model/followupActionsModel.ts");
+    assert.equal(followup.FOLLOWUP_QUEUE_COLUMNS.at(-1), "Acciones");
+});
+
+test("la ficha y los botones usan el mapa de colores, y «Resuelto» se elige con botones de color", () => {
+    const card = read("src", "shared", "ui", "lead-card", "LeadCardPanel.tsx");
+    assert.match(card, /TONE_BADGE_CLASS\[STATUS_TONE\[card\.statusTone\]\]/);
+    for (const block of ["Lo que respondió", "Datos del cliente", "Recorrido", "Qué hacer"]) assert.match(card, new RegExp(block), block);
+    assert.match(card, /data-testid="lead-card-related-product"/);
+    const panel = read("src", "features", "conversations", "components", "LeadWorkflowActionsPanel.tsx");
+    assert.match(panel, /title="Cerrar la gestión"/);
+    assert.match(panel, /title="Mover el lead"/);
+    assert.match(panel, /ACTION_BUTTON_CLASS\[tone\]/);
+    const dialogs = read("src", "features", "conversations", "components", "LeadActionDialogs.tsx");
+    assert.match(dialogs, /role="radiogroup"/);
+    assert.match(dialogs, /resolveLabelOptions\(\)\.map/);
+    assert.match(dialogs, /RESOLVE_CHOICE_CLASS\[tone\]/);
+});
