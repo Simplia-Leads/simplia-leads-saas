@@ -360,10 +360,40 @@ test("n8n_guarded_deploy comprueba todos los flujos antes de escribir y acepta -
     const source = readFileSync(path.join(root, "scripts", "n8n_guarded_deploy.mjs"), "utf8");
     const firstPut = source.indexOf("await put(target, patched)");
     const checkLoop = source.indexOf("const checked = [];");
-    const exitWhenDry = source.indexOf("if (!apply) process.exit(0);");
+    const exitWhenDry = source.indexOf("if (!apply) return;");
     assert.ok(checkLoop > 0 && exitWhenDry > checkLoop && firstPut > exitWhenDry,
         "la escritura va después de comprobar todos los flujos");
     assert.match(source, /arg\("solo"\)/);
     const publisher = readFileSync(path.join(root, "scripts", "publicar.mjs"), "utf8");
     assert.match(publisher, /--solo=\$\{group\.keys\.join\(","\)\}/);
+});
+
+test("los scripts que corre publicar no salen con process.exit() después de usar la red", () => {
+    // En Windows, Node 24 aborta al salir si process.exit() llega mientras se cierra una conexión de fetch
+    // («Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)», código 3221226505). El 2026-12-27 el ensayo del
+    // espejo del Historial imprimía «Nada pendiente.» y publicar leía el aborto como un fallo. Se sale fijando
+    // process.exitCode; solo se tolera un código distinto de 0 en un camino de error, donde abortar también es fallar.
+    const publisher = read("scripts/publicar.mjs");
+    const generators = [...publisher.matchAll(/script: "(scripts\/[^"]+\.mjs)"/g)].map((match) => match[1]);
+    assert.ok(generators.length >= 2, "publicar.mjs ya no lista sus generadores como antes: actualiza esta prueba");
+    const scripts = [
+        "scripts/publicar.mjs",
+        "scripts/n8n_guarded_deploy.mjs",
+        "scripts/ops/probe-service-caller-auth.mjs",
+        "scripts/verify-n8n.mjs",
+        "scripts/deploy-staging.mjs",
+        "scripts/deploy-production.mjs",
+        ...generators,
+        ...RELEASE_STEPS.filter((step) => step.kind === "script").map((step) => step.script),
+    ];
+    const withoutComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+    for (const file of scripts) {
+        const source = withoutComments(read(file));
+        const firstAwait = source.search(/\bawait\s/);
+        if (firstAwait < 0) continue;
+        for (const match of source.slice(firstAwait).matchAll(/process\.exit\(([^)]*)\)/g)) {
+            assert.match(match[1].trim(), /^[1-9]\d*$/,
+                `${file}: process.exit(${match[1]}) después de usar la red. Fija process.exitCode y deja que termine solo.`);
+        }
+    }
 });

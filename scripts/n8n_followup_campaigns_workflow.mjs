@@ -605,6 +605,7 @@ const backup = (workflow, label, environment) => saveBackup({ workflow, prefix: 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("n8n_followup_campaigns_workflow.mjs")) {
     main().catch((error) => {
         console.error(error.message);
-        process.exit(1);
+        // Sin process.exit(): en Windows, Node 24 puede abortar al salir con conexiones de fetch cerrándose.
+        process.exitCode = 1;
     });
 }
