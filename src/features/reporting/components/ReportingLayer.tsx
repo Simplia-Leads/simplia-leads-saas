@@ -7,7 +7,7 @@ import { CompanyContextPanel } from "./CompanyContextPanel";
 import { CriticalReportProfiles } from "./CriticalReportProfiles";
 import { ScheduledReportsTable } from "./ScheduledReportsTable";
 import { EditScheduledReportDialog } from "./EditScheduledReportDialog";
-import { type ScheduledReport } from "../domain/reportCatalog";
+import { type ScheduledReport } from "@/domain/report/reportCatalog";
 
 const ReportManagementLayer = ({ isMarketing }: { isMarketing: boolean }) => {
     const {

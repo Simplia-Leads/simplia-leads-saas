@@ -30,7 +30,7 @@ import {
     revokeBreakGlassGrant,
     type BreakGlassGrantAdminRow,
 } from "@/infrastructure/supabase/InternalAdminClient";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 
 const CAPABILITY_LABELS: Record<InternalCapability, string> = {
     manage_internal_staff: "Gestionar personal interno",

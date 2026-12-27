@@ -14,7 +14,7 @@ const {
     CHANNEL_PROVIDER_STALE_AFTER_MS,
     CHANNEL_INACTIVITY_AFTER_MS,
 } = jiti("../../src/domain/channels/channelHealth.ts");
-const { isProviderStatusStale } = jiti("../../src/features/provider-status/model/types.ts");
+const { isProviderStatusStale } = jiti("../../src/domain/ops/providerStatus.ts");
 
 const test = (name, fn) => {
     try {

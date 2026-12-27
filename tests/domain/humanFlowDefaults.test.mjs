@@ -11,7 +11,7 @@ const {
 const {
     DEFAULT_REPORT_COLUMN_FIELDS,
     DEFAULT_CRITICAL_REPORT_PROFILE_CONFIG,
-} = jiti("../../src/features/reporting/domain/reportCatalog.ts");
+} = jiti("../../src/domain/report/reportCatalog.ts");
 
 // Las 10 etiquetas que ensureChatwootLabels aprovisiona en cada activación.
 const PROVISIONED_LABELS = [

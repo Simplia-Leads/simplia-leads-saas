@@ -14,10 +14,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/useAuth";
 import { hasInternalCapability } from "@/domain/auth/internalPermissions";
-import type { AdminContactPurgeCandidate } from "@/features/admin/model/types";
+import type { AdminContactPurgeCandidate } from "@/domain/admin/types";
 import { adminExecuteContactPurge, adminPreviewContactPurge, adminSearchContactPurgeCandidates } from "@/infrastructure/supabase/AdminPortalClient";
 import { getAdminViewTarget } from "@/lib/adminViewContext";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 
 const formatDate = (value: string | null) => value
     ? new Intl.DateTimeFormat("es-EC", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))

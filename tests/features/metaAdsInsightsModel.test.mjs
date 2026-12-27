@@ -13,7 +13,7 @@ const {
     getMetaActionValue,
     normalizeMetaActionMetrics,
     parseMetaNumber,
-} = jiti("../../src/features/meta-ads/model/metaAdsInsightsModel.ts");
+} = jiti("../../src/domain/meta/metaAdsInsightsModel.ts");
 
 const test = (name, fn) => {
     try {

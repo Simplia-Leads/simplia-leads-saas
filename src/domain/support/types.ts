@@ -1,4 +1,4 @@
-import type { UserRole } from '@/context/authContextValue';
+import type { UserRole } from '@/domain/auth/userRole';
 
 export type HelpCategory = 'start' | 'onboarding' | 'integrations' | 'dashboard' | 'zero_data' | 'sql' | 'billing' | 'team' | 'settings' | 'support' | 'campaigns';
 export type HelpContentStatus = 'draft' | 'published' | 'future' | 'archived';

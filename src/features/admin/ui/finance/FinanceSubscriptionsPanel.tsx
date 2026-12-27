@@ -10,7 +10,7 @@ import { KPICard } from "@/shared/ui/dashboard/KPICard";
 import { SectionCard } from "@/shared/ui/dashboard/SectionCard";
 import { getFinanceSubscriptionDistribution, getFinanceTrialFunnel } from "@/infrastructure/supabase/AdminPortalClient";
 import { SUBSCRIPTION_STATUS_LABELS, TRIAL_STATUS_LABELS } from "@/features/admin/model/statusLabels";
-import type { ActivationsSubTab, AdminSubscriptionStatus, CompaniesSubTab, OrgFilter, TrialFunnelStatus } from "@/features/admin/model/types";
+import type { ActivationsSubTab, AdminSubscriptionStatus, CompaniesSubTab, OrgFilter, TrialFunnelStatus } from "@/domain/admin/types";
 
 const COLORS = ["#071D4F", "#1D4ED8", "#773AFB", "#8F64F4", "#A78BFA"];
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });

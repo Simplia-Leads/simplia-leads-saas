@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Coins, Lightbulb, Loader2 } from "lucide-react";
 import { formatCostPerMessage } from "@/domain/bre/costDisplay";
-import { getBotCostEstimate } from "@/infrastructure/supabase/BotCostEstimateClient";
+import type { BotCostEstimate } from "@/domain/bre/botCostEstimate";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -35,13 +35,16 @@ const money = (value: number, currency: string) => new Intl.NumberFormat("es-EC"
  */
 export const BotCostEstimateCard = ({
     projectId,
+    loadEstimate,
 }: {
     projectId?: string;
     objective?: "appointments" | "meetings" | null;
+    /** Quien la usa pasa la consulta (`getBotCostEstimate`): un componente de `shared` no llama a la infraestructura. */
+    loadEstimate: (projectId?: string) => Promise<BotCostEstimate | null>;
 }) => {
     const query = useQuery({
         queryKey: ["bot-cost-estimate", projectId ?? "current"],
-        queryFn: () => getBotCostEstimate(projectId),
+        queryFn: () => loadEstimate(projectId),
         staleTime: 5 * 60_000,
     });
     const [currency, setCurrency] = useState(readCurrency);

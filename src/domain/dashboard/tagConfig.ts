@@ -2,7 +2,7 @@ import {
     DEFAULT_CRITICAL_REPORT_PROFILE_CONFIG,
     DEFAULT_REPORT_COLUMN_FIELDS,
     type CriticalReportProfileConfig,
-} from "@/features/reporting/domain/reportCatalog";
+} from "@/domain/report/reportCatalog";
 import {
     DEFAULT_SCORE_THRESHOLDS,
     normalizeScoreThresholds,

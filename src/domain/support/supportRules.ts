@@ -1,4 +1,4 @@
-import type { UserRole } from '@/context/authContextValue';
+import type { UserRole } from '@/domain/auth/userRole';
 import type { HelpCategory, HelpFaqItem, HelpVideo, SupportTicketCategory, SupportTicketPriority, SupportTicketStatus } from './types';
 
 export const HELP_CATEGORY_LABELS: Record<HelpCategory, string> = {

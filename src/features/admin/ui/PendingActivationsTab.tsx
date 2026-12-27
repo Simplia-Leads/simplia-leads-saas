@@ -30,7 +30,7 @@ import {
     listPendingActivations,
 } from "@/infrastructure/supabase/AdminPortalClient";
 import { supportClient } from "@/infrastructure/supabase/SupportClient";
-import type { OrgFilter, PendingActivationRow } from "@/features/admin/model/types";
+import type { OrgFilter, PendingActivationRow } from "@/domain/admin/types";
 import { REVIEW_STATUS_LABELS, reviewStatusBadgeClassName } from "@/features/admin/model/statusLabels";
 import { resolveChatwootActivationInput, SELF_HOSTED_URL_EXAMPLE } from "@/features/admin/model/chatwootConnectionInput";
 

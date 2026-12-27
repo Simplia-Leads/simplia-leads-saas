@@ -21,7 +21,7 @@ import {
     type ScheduledReport,
     type ReportFileFormat,
     type ReportFrequency,
-} from "../domain/reportCatalog";
+} from "@/domain/report/reportCatalog";
 
 interface EditScheduledReportDialogProps {
     report: ScheduledReport | null;

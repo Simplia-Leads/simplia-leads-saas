@@ -18,7 +18,7 @@ import {
     type AdminSubscriptionRow,
     type AdminSubscriptionStatus,
     type OrgFilter,
-} from "@/features/admin/model/types";
+} from "@/domain/admin/types";
 import { SUBSCRIPTION_STATUS_LABELS, subscriptionStatusVariant } from "@/features/admin/model/statusLabels";
 import { SubscriptionDetailSheet } from "./SubscriptionDetailSheet";
 

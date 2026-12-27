@@ -19,7 +19,7 @@ import { validateTaxId } from '@/domain/billing/taxId';
 import { TaxIdField } from '@/shared/ui/billing/TaxIdField';
 import { useAuth } from '@/context/useAuth';
 import { useBillingProfile } from '@/features/billing/model/useBillingProfile';
-import type { BillingProfileUpdate } from '@/features/billing/domain/types';
+import type { BillingProfileUpdate } from '@/domain/billing/billingProfile';
 
 const EMPTY_FORM: BillingProfileUpdate = {
     taxId: '',

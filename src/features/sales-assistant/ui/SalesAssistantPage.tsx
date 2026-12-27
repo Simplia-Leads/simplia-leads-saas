@@ -15,7 +15,8 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/context/useAuth';
-import { getIntegrationsStatus } from '@/infrastructure/supabase/OrganizationIntegrationsClient';
+import { getIntegrationsStatus, saveBotOpenAiKey } from '@/infrastructure/supabase/OrganizationIntegrationsClient';
+import { getBotCostEstimate } from '@/infrastructure/supabase/BotCostEstimateClient';
 import { PlanLockedOverlay } from '@/shared/ui/PlanLockedOverlay';
 import { PageHeader } from '@/shared/ui/brand';
 import { OpenAiBotKeyCard } from '@/shared/ui/integrations/OpenAiBotKeyCard';
@@ -387,10 +388,10 @@ export const SalesAssistantPage = () => {
                     prueba gratuita.
                 </p>
 
-                <OpenAiBotKeyCard configured={openaiBotConfigured} onSaved={loadOpenAiStatus} />
+                <OpenAiBotKeyCard configured={openaiBotConfigured} saveKey={saveBotOpenAiKey} onSaved={loadOpenAiStatus} />
 
                 {/* En prueba no aplica: la IA de la prueba la paga Simplia, no su OpenAI. */}
-                {!isTrial && <BotCostEstimateCard objective={settings.objective.objective} />}
+                {!isTrial && <BotCostEstimateCard objective={settings.objective.objective} loadEstimate={getBotCostEstimate} />}
 
                 {isTrial ? (
                     // En prueba, «Configuración del asistente» está bloqueada, y un objetivo mal elegido es justo lo que

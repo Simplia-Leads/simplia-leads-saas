@@ -127,7 +127,7 @@ import { labelBadgeClass } from '@/shared/ui/lead-outcome/outcomeStyles';
 import { ConversationComposer } from '@/shared/ui/conversation/ConversationComposer';
 import { useLeadCard } from '@/hooks/useLeadCard';
 import { isAgentHandoffEnabled } from '@/shared/conversation/composerModel';
-import { loadConversationHistory } from '@/shared/conversation/loadConversationHistory';
+import { loadConversationHistory } from '@/infrastructure/conversation/loadConversationHistory';
 import { useLeadConversationActions } from '@/hooks/useLeadConversationActions';
 import { useConversationTemplateSend } from '@/hooks/useConversationTemplateSend';
 import { SendTemplateDialog } from '@/shared/ui/conversation/SendTemplateDialog';

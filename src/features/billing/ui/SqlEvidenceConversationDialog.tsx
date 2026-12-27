@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MessageSquareText } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ConversationMessageList } from '@/shared/ui/conversation/ConversationMessageList';
-import { loadConversationHistory } from '@/shared/conversation/loadConversationHistory';
+import { loadConversationHistory } from '@/infrastructure/conversation/loadConversationHistory';
 import { getChatwootUrl } from '@/lib/leadDisplay';
 import type { ConversationMessage } from '@/domain/lead';
 import { sqlEvidenceRuleText, type SqlEvidenceRow } from '@/domain/billing/sqlEvidence';

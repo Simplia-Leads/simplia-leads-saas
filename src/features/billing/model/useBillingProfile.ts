@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { billingProfileClient } from '@/infrastructure/supabase/BillingProfileClient';
-import type { BillingProfileUpdate } from '@/features/billing/domain/types';
+import type { BillingProfileUpdate } from '@/domain/billing/billingProfile';
 
 const profileKey = (organizationId: string) => ['billing-profile', organizationId] as const;
 

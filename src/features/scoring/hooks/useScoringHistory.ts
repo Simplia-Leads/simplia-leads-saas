@@ -4,7 +4,7 @@ import { getChatwootUrl, getLastMessage } from "@/lib/leadDisplay";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { ConversationMessage } from "@/domain/lead";
 import { useAuth } from "@/context/useAuth";
-import { loadConversationHistory } from "@/shared/conversation/loadConversationHistory";
+import { loadConversationHistory } from "@/infrastructure/conversation/loadConversationHistory";
 
 export const useScoringHistory = () => {
     const { organizationId } = useAuth();

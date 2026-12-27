@@ -1,7 +1,7 @@
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { TagConfig } from "@/domain/dashboard";
 import type { ReportSection } from "@/domain/report";
-import { REPORT_TAB_LABELS, type ReportTabId } from "../domain/reportCatalog";
+import { REPORT_TAB_LABELS, type ReportTabId } from "@/domain/report/reportCatalog";
 import { getLeadName, getLeadPhone, getChatwootUrl, getLeadExternalUrl, getLeadChannelName, getMessagePreview } from "@/lib/leadDisplay";
 import { formatBusinessList, formatFieldLabel } from "@/lib/displayCopy";
 import { formatScoreValue, bucketFromScore, normalizeScoreThresholds, SCORE_BUCKET_COPY, SCORE_BUCKET_ORDER, type ScoreBucket } from "@/lib/leadScoreClassification";
@@ -29,9 +29,9 @@ import {
     safeDivision,
 } from "@/features/reporting/model/reportExportModel";
 import { buildCommercialAuditRows } from "@/lib/commercialFacts";
-import { formatReportDateTime, REPORT_TIME_ZONE } from "@/shared/report/reportFormatting";
+import { formatReportDateTime, REPORT_TIME_ZONE } from "@/domain/report/reportFormatting";
 import { asRecord, asRecordArray } from "@/domain/common/types";
-import { buildMetaCampaignInsightsExportRows, type MetaCampaignInsightRow } from "@/features/meta-ads/model/metaAdsInsightsModel";
+import { buildMetaCampaignInsightsExportRows, type MetaCampaignInsightRow } from "@/domain/meta/metaAdsInsightsModel";
 import type { InboxMap, DashboardReportInput, DashboardReportData } from "../domain/reportTypes";
 import {
     getScoreNumber,

@@ -38,7 +38,7 @@ import {
     SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 import { OrganizationConnectionsSection } from "@/features/admin/ui/OrganizationConnectionsSection";
 import { OrganizationDiscountSection } from "@/features/admin/ui/OrganizationDiscountSection";
 import { OnboardingSecondInstallmentSection } from "@/features/admin/ui/OnboardingSecondInstallmentSection";
@@ -54,7 +54,7 @@ import {
     type AdminSubscriptionRow,
     type AdminSubscriptionStatus,
     type OrgFilter,
-} from "@/features/admin/model/types";
+} from "@/domain/admin/types";
 import { SUBSCRIPTION_STATUS_LABELS, subscriptionStatusVariant } from "@/features/admin/model/statusLabels";
 
 const formatDate = (value: string) =>

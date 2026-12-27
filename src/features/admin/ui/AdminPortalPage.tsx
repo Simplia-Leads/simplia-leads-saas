@@ -12,14 +12,14 @@ import type {
     CompaniesSubTab,
     FinanceSubTab,
     OrgFilter,
-} from "@/features/admin/model/types";
+} from "@/domain/admin/types";
 import { MfaGate } from "./security/MfaGate";
 import { SecurityTab } from "./security/SecurityTab";
 import {
     effectiveProviderStatus,
     PROVIDER_STATUS_LABELS,
     providerStatusClasses,
-} from "@/features/provider-status/model/types";
+} from "@/domain/ops/providerStatus";
 import { getProviderStatusDashboard } from "@/infrastructure/supabase/ProviderStatusClient";
 import { ActivationsTab } from "./ActivationsTab";
 import { InvoicesTab } from "./InvoicesTab";

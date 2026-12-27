@@ -16,7 +16,7 @@ import {
     formatFormatsLabel,
     resolveCriticalProfile,
     type CriticalProfileKey,
-} from "../domain/reportCatalog";
+} from "@/domain/report/reportCatalog";
 
 const PROFILE_ICONS: Record<CriticalProfileKey, typeof BarChart3> = {
     management: BriefcaseBusiness,

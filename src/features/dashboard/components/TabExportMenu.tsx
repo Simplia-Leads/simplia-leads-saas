@@ -42,9 +42,9 @@ import { DEFAULT_TAG_CONFIG } from "@/domain/dashboard";
 import { useDashboardContext } from "@/context/useDashboardContext";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import { useMetaCampaignInsights } from "@/features/meta-ads/hooks/useMetaCampaignInsights";
-import { useAiReportActions, type AiReportDownloadResponse } from "@/application/report/useAiReportActions";
-import { useDashboardReportActions } from "@/application/report/useDashboardReportActions";
-import { useScheduledReportActions, type ScheduledReportFrequency } from "@/application/report/useScheduledReportActions";
+import { downloadBase64File, invokeAiReportFunction, type AiReportDownloadResponse } from "@/infrastructure/report/AiReportClient";
+import { downloadDashboardReport } from "@/infrastructure/report/DashboardReportExporter";
+import { createScheduledReport, type ScheduledReportFrequency } from "@/infrastructure/report/ScheduledReportClient";
 import { formatFieldLabel, friendlyErrorMessage } from "@/lib/displayCopy";
 import {
     DEFAULT_REPORT_COLUMN_FIELDS,
@@ -56,7 +56,7 @@ import {
     type CriticalProfileKey,
     type ReportFileFormat,
     type ReportTabId,
-} from "@/features/reporting/domain/reportCatalog";
+} from "@/domain/report/reportCatalog";
 
 interface TabExportMenuProps {
     tabId?: ReportTabId;
@@ -137,9 +137,6 @@ export function TabExportMenu({
     } = useDashboardContext();
     const { data: dashboardData } = useDashboardData({ ...globalFilters, ...tagSettings });
     const { user, role, organizationId } = useAuth();
-    const { invokeAiReportFunction, downloadBase64File } = useAiReportActions();
-    const { createScheduledReport } = useScheduledReportActions();
-    const { downloadDashboardReport } = useDashboardReportActions();
 
     const profile = profileKey ? resolveCriticalProfile(profileKey, tagSettings.criticalReportProfiles) : null;
     const resolvedTabIds = useMemo<ReportTabId[]>(() => {

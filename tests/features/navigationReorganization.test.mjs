@@ -17,7 +17,7 @@ const {
     ADMIN_PORTAL_TABS,
     COMPANIES_SUB_TABS,
     FINANCE_SUB_TABS,
-} = jiti("../../src/features/admin/model/types.ts");
+} = jiti("../../src/domain/admin/types.ts");
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const test = (name, fn) => {

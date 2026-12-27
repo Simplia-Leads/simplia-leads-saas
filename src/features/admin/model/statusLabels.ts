@@ -6,7 +6,7 @@ import type {
     DiscountType,
     TaxDocumentStatus,
     TrialFunnelStatus,
-} from "@/features/admin/model/types";
+} from "@/domain/admin/types";
 import type { PartnerPublicProfileStatus, PartnerRewardStatus } from "@/features/partners/model/types";
 
 /**

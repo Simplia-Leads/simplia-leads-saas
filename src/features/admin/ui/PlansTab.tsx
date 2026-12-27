@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { listAllPlans } from "@/infrastructure/supabase/AdminPortalClient";
-import type { AdminPlanRow } from "@/features/admin/model/types";
+import type { AdminPlanRow } from "@/domain/admin/types";
 import { PlanEditDialog } from "./PlanEditDialog";
 import { DiscountsPanel } from "./DiscountsPanel";
 import { NotificationSettingsPanel } from "./NotificationSettingsPanel";

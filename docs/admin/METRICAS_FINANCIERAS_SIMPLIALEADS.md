@@ -63,7 +63,7 @@ Las 7 acciones nuevas (`admin_finance_get_mrr_snapshot`, `admin_finance_get_reve
 - `supabase/functions/_shared/finance-metrics.ts` — lógica de cálculo pura (8 funciones), testeada en `tests/features/financeMetrics.test.mjs`.
 - `supabase/functions/organization-integrations-api/index.ts` — 7 acciones nuevas + entradas en el mapa de capacidades.
 - `src/infrastructure/supabase/AdminPortalClient.ts` — 7 métodos cliente (`getFinance*`).
-- `src/features/admin/model/types.ts` — contrato de forma de las 7 respuestas (sin lógica duplicada).
+- `src/domain/admin/types.ts` — contrato de forma de las 7 respuestas (sin lógica duplicada).
 - `src/features/admin/model/statusLabels.ts` — `TRIAL_STATUS_LABELS`, `TAX_DOCUMENT_STATUS_LABELS`.
 - `src/features/admin/ui/finance/` — 6 paneles (`FinanceOverviewPanel`, `FinanceRevenuePanel`, `FinanceCollectionsPanel`, `FinanceSubscriptionsPanel`, `FinanceUsageDiscountsPanel`, `FinanceTaxDocumentsPanel`) + `FinanceReportExportButton`.
 - `src/features/admin/ui/MetricsTab.tsx` — contenedor de las 6 sub-pestañas.

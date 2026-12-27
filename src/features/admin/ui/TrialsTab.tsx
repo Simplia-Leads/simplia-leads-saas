@@ -19,7 +19,7 @@ import {
     adminRetryTrialActivation,
     listTrials,
 } from "@/infrastructure/supabase/AdminPortalClient";
-import type { AdminTrialRow } from "@/features/admin/model/types";
+import type { AdminTrialRow } from "@/domain/admin/types";
 
 const STATUS_LABELS: Record<AdminTrialRow["status"], string> = {
     onboarding: "Onboarding",

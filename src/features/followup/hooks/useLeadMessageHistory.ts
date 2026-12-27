@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import type { ConversationMessage, LeadLike } from "@/domain/lead";
 import { getChatwootUrl, getLastMessage } from "@/lib/leadDisplay";
-import { loadConversationHistory } from "@/shared/conversation/loadConversationHistory";
+import { loadConversationHistory } from "@/infrastructure/conversation/loadConversationHistory";
 
 export type LeadMessageHistoryLead = Partial<LeadLike> & {
     id: number;

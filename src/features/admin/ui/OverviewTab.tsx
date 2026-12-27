@@ -5,7 +5,7 @@ import {
     effectiveProviderStatus,
     PROVIDER_STATUS_LABELS,
     providerStatusClasses,
-} from "@/features/provider-status/model/types";
+} from "@/domain/ops/providerStatus";
 import { getProviderStatusDashboard } from "@/infrastructure/supabase/ProviderStatusClient";
 import { listSubscriptions, listTrials } from "@/infrastructure/supabase/AdminPortalClient";
 import { listApprovalRequests } from "@/infrastructure/supabase/InternalAdminClient";

@@ -48,7 +48,7 @@ import {
     type ProviderIncident,
     type ProviderStatusDashboard,
     type ProviderStatusRecipient,
-} from "@/features/provider-status/model/types";
+} from "@/domain/ops/providerStatus";
 import {
     acknowledgeProviderIncident,
     assignProviderIncident,

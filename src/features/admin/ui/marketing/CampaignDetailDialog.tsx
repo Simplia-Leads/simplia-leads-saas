@@ -27,7 +27,7 @@ import {
     sendTestCampaign,
     type CampaignStatus,
 } from "@/infrastructure/supabase/MarketingClient";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 
 const STATUS_LABELS: Record<CampaignStatus, string> = {
     draft: "Borrador", pending_approval: "Pendiente de aprobación", approved: "Aprobada",

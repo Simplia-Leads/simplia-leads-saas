@@ -46,7 +46,7 @@ export interface ChannelHealth {
     reason: string;
 }
 
-// Espejo exacto de STALE_AFTER_MS en src/features/provider-status/model/types.ts.
+// Espejo exacto de STALE_AFTER_MS en src/domain/ops/providerStatus.ts.
 // No se importa de allí porque domain/ no puede depender de features/ (regla
 // de dependencias del proyecto); tests/domain/channelHealth.test.mjs comprueba
 // que ambos valores siguen coincidiendo.

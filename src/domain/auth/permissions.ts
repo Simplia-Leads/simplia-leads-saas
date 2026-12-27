@@ -1,4 +1,4 @@
-import type { UserRole } from '@/context/authContextValue';
+import type { UserRole } from './userRole';
 
 /** Tab IDs as defined in DashboardLayout */
 export type TabId = 'overview' | 'funnel' | 'operational' | 'followup' 

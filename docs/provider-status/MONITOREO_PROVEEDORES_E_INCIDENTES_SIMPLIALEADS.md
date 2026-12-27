@@ -446,7 +446,7 @@ Contratos centrales:
 
 Ubicación:
 
-`src/features/provider-status/model/types.ts`
+`src/domain/ops/providerStatus.ts`
 
 La infraestructura Supabase se encapsula en:
 
@@ -462,7 +462,7 @@ Los componentes React no ejecutan `supabase.from(...)` directamente.
 | `supabase/migrations/20260729121000_provider_status_cron.sql` | Función idempotente de agenda del cron. |
 | `supabase/functions/provider-status-api/providerStatusModel.ts` | Parser y reglas puras. |
 | `supabase/functions/provider-status-api/index.ts` | API, sync, outbox y seguridad. |
-| `src/features/provider-status/model/types.ts` | Tipos, etiquetas, frescura y orden. |
+| `src/domain/ops/providerStatus.ts` | Tipos, etiquetas, frescura y orden. |
 | `src/infrastructure/supabase/ProviderStatusClient.ts` | Adaptador frontend. |
 | `src/features/admin/ui/operations/OperationsTab.tsx` | Consola interna. |
 | `src/features/provider-status/ui/CustomerServiceNoticeBanner.tsx` | Banner cliente. |
