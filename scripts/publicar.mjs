@@ -526,5 +526,6 @@ const main = async () => {
 
 main().catch((error) => {
     console.error(`\nDETENIDO: ${error instanceof Error ? error.message : String(error)}`);
-    process.exit(1);
+    // Sin process.exit(): en Windows, Node 24 puede abortar al salir con conexiones de fetch cerrándose.
+    process.exitCode = 1;
 });

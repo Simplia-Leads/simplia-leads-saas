@@ -12,6 +12,7 @@
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 0.22 | 2026-12-27 | §8: pruebas al día con `staging` por `scripts/publicar.mjs`: el catálogo de los 4 Chatwoot y las 28 entradas del espejo del Historial, que faltaban. |
 | 0.21 | 2026-12-27 | El espejo del Historial tiene script (`scripts/sync_history_mirror.mjs`, §7) con el mismo módulo que la acción (`_shared/lead-history-mirror.ts`): en pruebas nunca se había corrido y quedaban 28 entradas. La subida a producción la calcula `scripts/publicar.mjs` (§8). |
 | 0.20 | 2026-12-27 | **Simplia actúa como el administrador que elige** (decisión del dueño, TXT «Acciones dentro del sistema»): «a nombre de» lista solo administradores, viene elegido el Propietario y el servidor rechaza a un asesor; en Aprobaciones Simplia decide a nombre de ese administrador (`decided_actor_user_id` guarda quién pulsó). Se borró el camino «Enviar a aprobación» de Importar leads y la venta manual, muerto desde la 0.17. Migración `20261227120000`. |
 | 0.19 | 2026-12-26 | Parte 4 de la presentación (fase 9): «Enviar plantilla» desde la conversación con la ventana de 24 h cerrada, como campaña de un destinatario de origen conversación (§5 «Columna Ventana» y `CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md` §7 ter). Migración `20261226150000`. La parte 3 quedó en pruebas (§8). |
@@ -437,6 +438,20 @@ PR #153 integrado a `staging` (`01b0c611`), con la verificación de GitHub en ve
 | Funciones | `campaigns-api` redesplegada con su `verify_jwt` comprobado |
 | App | `01b0c611 (staging)` en `pruebas.simplialeads.com`, con `npm run check` sin fallas antes de publicar |
 | Humo | lo hace el dueño, y cuesta un mensaje de Meta: en una conversación de WhatsApp con la ventana cerrada, «Enviar plantilla» a un número propio en Prodeseg Test o Test 100; comprobar la nota privada en el chat, el lead en «Activo» y la fila «Desde una conversación» en Campañas → Historial con su costo |
+
+### Pruebas al día con `staging` (2026-12-27)
+
+La primera auditoría con `scripts/publicar.mjs` encontró dos pasos de datos que ninguna lista a mano había corrido en pruebas. Se publicaron con `node scripts/publicar.mjs --env=pruebas --apply` desde `staging` (`c51ee500`, PR #161), en 2 min 29 s:
+
+| Pieza | Resultado |
+|---|---|
+| Funciones | `lead-workflow-api`, la única que cambiaba (usa el módulo nuevo del espejo) |
+| Catálogo de Chatwoot | en los 4 negocios: el atributo `producto_relacionado` creado y la descripción de `campana` puesta al día. Sin etiquetas pendientes, y ningún inbox reabre la conversación resuelta |
+| Espejo del Historial | 28 entradas reflejadas, 0 con error (Prodeseg Test 18, testpayhone 8, Test 100 2; todas `solicita_informacion`, ninguna resolvía conversación) |
+| Una sola etiqueta | ya estaba al día |
+| Humo | la sonda de quién entra como servicio pasó |
+
+Una auditoría posterior dice «pruebas ya tiene todo» (36 s). **Hallazgo:** el ensayo del espejo imprimía «Nada pendiente.» y Node se caía al salir. Pasaba en Windows con Node 24, por un `process.exit()` llamado justo después de una consulta de red. Se arregló en todos los scripts que corre `publicar`, y `publishPlan.test.mjs` lo vigila.
 
 ## 9. Decisiones del dueño (2026-12-08 y siguientes)
 

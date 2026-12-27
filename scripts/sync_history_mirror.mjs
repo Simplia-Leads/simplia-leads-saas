@@ -56,62 +56,66 @@ for (const row of pending) {
 }
 
 console.log(apply ? "REFLEJANDO el Historial en Chatwoot\n" : "ENSAYO (no escribe nada). Usa --apply para reflejar.\n");
-if (!byOrganization.size) {
-    console.log(NOTHING_PENDING);
-    process.exit(0);
-}
 
-const connected = new Map((await organizationsWithChatwoot(onlyOrg)).map((organization) => [organization.organizationId, organization]));
-const names = new Map((await rest(`organizations?select=id,name&id=in.(${[...byOrganization.keys()].join(",")})`)).map((row) => [row.id, row.name]));
-const supabase = apply
-    ? createClient(environment.requireSupabaseUrl(), environment.serviceRoleKey(), { auth: { persistSession: false, autoRefreshToken: false } })
-    : null;
+/** Refleja (o ensaya) negocio por negocio. Devuelve el código de salida. */
+const mirror = async () => {
+    const connected = new Map((await organizationsWithChatwoot(onlyOrg)).map((organization) => [organization.organizationId, organization]));
+    const names = new Map((await rest(`organizations?select=id,name&id=in.(${[...byOrganization.keys()].join(",")})`)).map((row) => [row.id, row.name]));
+    const supabase = apply
+        ? createClient(environment.requireSupabaseUrl(), environment.serviceRoleKey(), { auth: { persistSession: false, autoRefreshToken: false } })
+        : null;
 
-let left = 0;
-let synced = 0;
-const failed = new Map();
-for (const [organizationId, summary] of byOrganization) {
-    const name = names.get(organizationId) || organizationId;
-    const labels = [...summary.labels].map(([label, count]) => `${count} × ${label}`).join(", ");
-    console.log(`■ ${name}: ${summary.total} pendientes (${labels}). Conversaciones que se resolverían: ${summary.resolves}. Sin conversación en Chatwoot (solo se marcan): ${summary.withoutConversation}.`);
-    const organization = connected.get(organizationId);
-    if (!organization) {
-        console.log("  SIN Chatwoot conectado: no se pueden reflejar hasta conectarlo.\n");
-        left += summary.total;
-        continue;
-    }
-    if (!apply) {
-        left += summary.total;
-        console.log("");
-        continue;
-    }
-    try {
-        const access = await withChatwootToken(organization);
-        let remaining = summary.total;
-        // Una entrada que falla sigue pendiente y se reintenta en el lote siguiente: cuentan los errores del último.
-        let lastFailures = [];
-        while (remaining > 0) {
-            const batch = await mirrorPendingHistory({ supabase, access, organizationId, limit: MIRROR_BATCH_MAX, actorUserId: null });
-            synced += batch.synced;
-            lastFailures = batch.failures;
-            console.log(`  → lote: ${batch.synced} reflejadas, ${batch.failed} con error, quedan ${batch.remaining}`);
-            remaining = batch.remaining;
-            // Lo que queda falla siempre: se informa y se sigue con el siguiente negocio.
-            if (batch.synced === 0) break;
+    let left = 0;
+    let synced = 0;
+    const failed = new Map();
+    for (const [organizationId, summary] of byOrganization) {
+        const name = names.get(organizationId) || organizationId;
+        const labels = [...summary.labels].map(([label, count]) => `${count} × ${label}`).join(", ");
+        console.log(`■ ${name}: ${summary.total} pendientes (${labels}). Conversaciones que se resolverían: ${summary.resolves}. Sin conversación en Chatwoot (solo se marcan): ${summary.withoutConversation}.`);
+        const organization = connected.get(organizationId);
+        if (!organization) {
+            console.log("  SIN Chatwoot conectado: no se pueden reflejar hasta conectarlo.\n");
+            left += summary.total;
+            continue;
         }
-        for (const failure of lastFailures) failed.set(`${name} #${failure.conversationId}`, failure.message);
-        left += remaining;
-    } catch (error) {
-        left += summary.total;
-        failed.set(name, error instanceof Error ? error.message : String(error));
+        if (!apply) {
+            left += summary.total;
+            console.log("");
+            continue;
+        }
+        try {
+            const access = await withChatwootToken(organization);
+            let remaining = summary.total;
+            // Una entrada que falla sigue pendiente y se reintenta en el lote siguiente: cuentan los errores del último.
+            let lastFailures = [];
+            while (remaining > 0) {
+                const batch = await mirrorPendingHistory({ supabase, access, organizationId, limit: MIRROR_BATCH_MAX, actorUserId: null });
+                synced += batch.synced;
+                lastFailures = batch.failures;
+                console.log(`  → lote: ${batch.synced} reflejadas, ${batch.failed} con error, quedan ${batch.remaining}`);
+                remaining = batch.remaining;
+                // Lo que queda falla siempre: se informa y se sigue con el siguiente negocio.
+                if (batch.synced === 0) break;
+            }
+            for (const failure of lastFailures) failed.set(`${name} #${failure.conversationId}`, failure.message);
+            left += remaining;
+        } catch (error) {
+            left += summary.total;
+            failed.set(name, error instanceof Error ? error.message : String(error));
+        }
+        console.log("");
     }
-    console.log("");
-}
 
-for (const [where, message] of failed) console.log(`ERROR ${where}: ${message}`);
-console.log(apply
-    ? `Reflejadas: ${synced}. Con error: ${failed.size}. Quedan: ${left}.`
-    : `Pendientes: ${left} en ${byOrganization.size} negocio(s).`);
-if (apply && left === 0 && !failed.size) console.log(NOTHING_PENDING);
-// El ensayo sale bien aunque haya pendientes; al aplicar, lo que queda es un problema.
-process.exit(failed.size || (apply && left > 0) ? 1 : 0);
+    for (const [where, message] of failed) console.log(`ERROR ${where}: ${message}`);
+    console.log(apply
+        ? `Reflejadas: ${synced}. Con error: ${failed.size}. Quedan: ${left}.`
+        : `Pendientes: ${left} en ${byOrganization.size} negocio(s).`);
+    if (apply && left === 0 && !failed.size) console.log(NOTHING_PENDING);
+    // El ensayo sale bien aunque haya pendientes; al aplicar, lo que queda es un problema.
+    return failed.size || (apply && left > 0) ? 1 : 0;
+};
+
+// Sin process.exit(): en Windows, Node 24 aborta («Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)») si se
+// llama mientras se cierra una conexión de fetch, y publicar leía ese aborto como un fallo (2026-12-27).
+if (byOrganization.size) process.exitCode = await mirror();
+else console.log(NOTHING_PENDING);

@@ -640,6 +640,7 @@ const main = async () => {
 if (process.argv[1]?.endsWith("n8n_technical_support_workflow.mjs")) {
     main().catch((error) => {
         console.error(error.message);
-        process.exit(1);
+        // Sin process.exit(): en Windows, Node 24 puede abortar al salir con conexiones de fetch cerrándose.
+        process.exitCode = 1;
     });
 }
