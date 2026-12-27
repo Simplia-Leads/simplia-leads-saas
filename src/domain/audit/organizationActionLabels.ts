@@ -94,6 +94,7 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     set_my_lead_availability: 'Cambió su disponibilidad para recibir leads',
     // Advisor reminder for unanswered leads (2026-12-24): a trigger writes it when Notificaciones is saved.
     set_attend_reminder: 'Cambió el recordatorio al asesor de leads sin responder',
+    set_advisor_assignment_notice: 'Cambió si «Avisarle por correo» viene marcada al enviar un lead',
     // Apagarse con aprobación (2026-12-01, fase B).
     request_lead_unavailability: 'Pidió dejar de recibir leads',
     cancel_lead_unavailability_request: 'Canceló su solicitud para dejar de recibir leads',

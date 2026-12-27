@@ -70,6 +70,11 @@ Decisión del dueño: un asesor no puede dejar sus leads por atender sin dueño.
    (primero a un destino con cupo que cubra su producto; en aleatorio, al azar) con `assigned_by = 'transfer'` y
    `assigned_at = now()`, y deja al asesor **No disponible**. Desde ahí, los que recibieron los leads son los
    responsables. **No aprobar** deja la solicitud `rejected` y el asesor lo ve junto a su interruptor durante 7 días.
+   **«Avisarles por correo» (2026-12-26):** la misma ventana trae esa casilla, marcada o no según Ajustes →
+   Notificaciones. Marcada, `lead-availability-api` lee los leads que se van a mover **antes** de aprobar, y después le
+   manda a cada asesor que recibió leads **un solo correo** con los suyos (`TEAM-LEAD-ASSIGNED`, hasta 15 listados),
+   nunca al que se va. Un correo que falla no deshace el reparto: la pantalla lo dice y queda en Actividad
+   (`avisos_por_correo`). Detalle en `BANDEJAS_Y_APROBACIONES.md` §5 «Avisarle por correo».
 5. **Desde Ajustes → Equipo**, apagar a un asesor guarda el resto (peso, turno) y abre la misma ventana; es la
    aprobación la que lo deja No disponible. Si se cancela, sigue disponible.
 

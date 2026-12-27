@@ -1,5 +1,6 @@
 import type { BulkRowOutcome, BulkSummary, ImportLeadRowInput, ManualSaleRowInput } from "@/domain/lead/leadBulkRules";
 import type { MetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import type { LeadNoticeOutcome } from "@/domain/lead/leadAssignmentNotice";
 import type {
     ApprovalCategory,
     ApprovalStatus,
@@ -18,6 +19,11 @@ export interface LeadActionInput {
     conversationId: string;
     /** `send_to_advisor`, `assign_from_listado` y `assign_follow_up`: a quién se le manda. */
     targetUserId?: string;
+    /**
+     * Las mismas tres acciones: la casilla «Avisarle por correo» (2026-12-26). Sin ella, el servidor usa el ajuste del
+     * negocio; nunca le avisa a uno mismo.
+     */
+    notifyByEmail?: boolean;
     /** `resolve`: la etiqueta con la que sale del trabajo en curso. */
     label?: ResolveLabel;
     /** `YYYY-MM-DD`. Obligatoria al resolver con cita y al registrar una venta. */
@@ -67,6 +73,8 @@ export type LeadActionResult =
         followup: (FollowupEligibilityView & { enrolled: boolean }) | null;
         /** Sales only: what happened to the Meta event, which the server sends. */
         metaSale: MetaSaleOutcome | null;
+        /** Al enviar un lead a un asesor: qué pasó con el correo de aviso. */
+        emailNotice: LeadNoticeOutcome | null;
     }
     | {
         mode: "approval";
@@ -150,7 +158,15 @@ export interface ApprovalCounts {
 export type ApprovalDecision = "approve" | "reject";
 
 export type ApprovalDecisionResult =
-    | { status: "approved"; labels: string[]; assignedUserId: string | null; summary?: BulkSummary; metaSale: MetaSaleOutcome | null }
+    | {
+        status: "approved";
+        labels: string[];
+        assignedUserId: string | null;
+        summary?: BulkSummary;
+        metaSale: MetaSaleOutcome | null;
+        /** Un envío a otro asesor aprobado: qué pasó con el correo de aviso. */
+        emailNotice: LeadNoticeOutcome | null;
+    }
     | { status: "rejected" }
     /** La solicitud ya no aplica (el lead cambió): queda cerrada y se dice por qué. */
     | { status: "obsolete"; reason: string };

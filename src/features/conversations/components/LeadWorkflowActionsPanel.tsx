@@ -12,6 +12,7 @@ import type { ResponsableOption } from "@/shared/ui/team/ResponsableSelect";
 import { FollowupEligibilityNotice } from "@/features/conversations/components/FollowupEligibilityNotice";
 import { useFollowupEligibility } from "@/features/conversations/hooks/useFollowupEligibility";
 import { useFollowupEnrollment } from "@/features/conversations/hooks/useFollowupEnrollment";
+import { useAdvisorAssignmentNoticeDefault } from "@/hooks/useAdvisorAssignmentNotice";
 import {
     AdvisorPickerDialog,
     ConfirmLeadActionDialog,
@@ -115,6 +116,8 @@ export const LeadWorkflowActionsPanel = ({
     const enrollment = useFollowupEnrollment();
     const closeDialog = (open: boolean) => { if (!open) setDialog(null); };
     const otherAdvisors = responsableOptions.filter((option) => option.value !== currentOwnerId);
+    // «Avisarle por correo» viene marcada o no según Ajustes → Notificaciones (2026-12-26).
+    const notifyDefault = useAdvisorAssignmentNoticeDefault();
 
     const available = (action: keyof typeof actions) => {
         const item = actions[action];
@@ -365,7 +368,11 @@ export const LeadWorkflowActionsPanel = ({
                 submitLabel={toAdvisor?.mode === "approval" ? "Pedir el envío" : "Enviar"}
                 options={otherAdvisors}
                 busy={busy}
-                onSubmit={(targetUserId) => onAction("send_to_advisor", { targetUserId })}
+                notifyDefault={toAdvisor?.mode === "approval" ? undefined : notifyDefault}
+                onSubmit={(targetUserId, notifyByEmail) => onAction("send_to_advisor", {
+                    targetUserId,
+                    ...(notifyByEmail === undefined ? {} : { notifyByEmail }),
+                })}
             />
             <AdvisorPickerDialog
                 open={dialog === "assign"}
@@ -375,7 +382,11 @@ export const LeadWorkflowActionsPanel = ({
                 submitLabel="Asignar"
                 options={responsableOptions}
                 busy={busy}
-                onSubmit={(targetUserId) => onAction("assign_from_listado", { targetUserId })}
+                notifyDefault={notifyDefault}
+                onSubmit={(targetUserId, notifyByEmail) => onAction("assign_from_listado", {
+                    targetUserId,
+                    ...(notifyByEmail === undefined ? {} : { notifyByEmail }),
+                })}
             />
             <ConfirmLeadActionDialog
                 open={dialog === "send_listado"}

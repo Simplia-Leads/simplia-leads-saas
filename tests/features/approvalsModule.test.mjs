@@ -221,9 +221,15 @@ test("Simplia elige a nombre de quién actúa en la banda, que cubre también es
 
 test("las solicitudes de apagarse ya no mandan correo", () => {
     const api = stripComments(read("supabase/functions/lead-availability-api/index.ts"));
-    for (const forbidden of ["sendSimpliaEmail", "ses-email", "notifyManagers", "buildAvailabilityRequestEmail", "availability-request-email", "resolveAppBaseUrl"]) {
+    for (const forbidden of ["sendSimpliaEmail", "ses-email", "notifyManagers", "buildAvailabilityRequestEmail", "availability-request-email"]) {
         assert.ok(!api.includes(forbidden), `lead-availability-api ya no usa ${forbidden}`);
     }
+    // El único correo es otro (2026-12-26): «Avisarles por correo» a los asesores que RECIBEN los leads, al aprobar el
+    // reparto. Pedir apagarse sigue sin correo a nadie.
+    assert.equal((api.match(/sendLeadAssignedNotice\(/g) ?? []).length, 1, "solo dentro de notifyRedistribution");
+    assert.equal((api.match(/await notifyRedistribution\(/g) ?? []).length, 1, "solo al aprobar");
+    const approveRpcAt = api.indexOf('supabase.rpc("approve_lead_availability_request"');
+    assert.ok(approveRpcAt > 0 && api.indexOf("await notifyRedistribution(") > approveRpcAt, "después de repartir");
     // El aviso sigue siendo la propia solicitud: se guarda.
     assert.match(api, /from\("lead_availability_requests"\)\s*\.insert\(/);
     assert.ok(!fs.existsSync(path.join(root, "supabase/functions/_shared/availability-request-email.ts")), "la plantilla se borró");

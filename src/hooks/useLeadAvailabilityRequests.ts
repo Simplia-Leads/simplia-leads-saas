@@ -3,6 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/useAuth';
 import { useOrganizationMembers } from '@/hooks/useOrganizationMembers';
 import type { RedistributionPlan } from '@/domain/assignment/redistribution';
+import { describeLeadNoticeSummary } from '@/domain/lead/leadAssignmentNotice';
+import { useAdvisorAssignmentNoticeDefault } from '@/hooks/useAdvisorAssignmentNotice';
+import { showToastNotice } from '@/shared/ui/toastNotice';
 import {
     approveAvailabilityRequest,
     fetchRedistributionPreview,
@@ -71,12 +74,14 @@ export const useLeadRedistribution = (onDone?: (result: { moved: number; approve
         setError(null);
     }, []);
 
-    const approve = useCallback(async (plan: RedistributionPlan, note: string) => {
+    const approve = useCallback(async (plan: RedistributionPlan, note: string, notifyByEmail: boolean) => {
         if (!target) return;
         setBusy(true);
         setError(null);
         try {
-            const result = await approveAvailabilityRequest({ requestId: target.requestId, userId: target.userId }, plan, note);
+            const result = await approveAvailabilityRequest({ requestId: target.requestId, userId: target.userId }, plan, note, notifyByEmail);
+            // «Avisarles por correo»: si a alguno no le llegó el aviso, quien repartió lo sabe.
+            showToastNotice(describeLeadNoticeSummary(result.emailNotices));
             refreshEverything();
             close();
             onDone?.({ moved: result.moved, approved: true });
@@ -103,6 +108,9 @@ export const useLeadRedistribution = (onDone?: (result: { moved: number; approve
         }
     }, [target, refreshEverything, close, onDone]);
 
+    // «Avisarles por correo» viene marcada o no según Ajustes → Notificaciones (2026-12-26).
+    const notifyDefault = useAdvisorAssignmentNoticeDefault();
+
     // El asesor que se va y a quienes se reparten sus leads, por su grupo («Operador 1», 2026-12-23).
     const { memberLabel } = useOrganizationMembers();
     const candidates = useMemo(
@@ -127,7 +135,8 @@ export const useLeadRedistribution = (onDone?: (result: { moved: number; approve
             loading,
             busy,
             error,
-            onApprove: (plan: RedistributionPlan, note: string) => void approve(plan, note),
+            notifyDefault,
+            onApprove: (plan: RedistributionPlan, note: string, notifyByEmail: boolean) => void approve(plan, note, notifyByEmail),
             onReject: target?.requestId ? (note: string) => void reject(note) : undefined,
         },
     };

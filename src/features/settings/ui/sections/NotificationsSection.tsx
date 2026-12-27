@@ -12,6 +12,7 @@ import {
     saveNotificationSettings,
 } from '@/infrastructure/supabase/OrganizationSettingsClient';
 import { AttendReminderCard } from './AttendReminderCard';
+import { AdvisorAssignmentNoticeCard } from './AdvisorAssignmentNoticeCard';
 
 export const NotificationsSection = () => {
     const { organizationId } = useAuth();
@@ -157,6 +158,8 @@ export const NotificationsSection = () => {
             </Card>
 
             <AttendReminderCard />
+
+            <AdvisorAssignmentNoticeCard />
 
             <Card>
                 <CardHeader>

@@ -49,6 +49,7 @@ import { SalesReportPanel } from "./SalesReportPanel";
 import { HumanFlowConfigPanel } from "./HumanFlowConfigPanel";
 import { LeadMessageHistoryDialog } from "./LeadMessageHistoryDialog";
 import { followupSectionDescription } from "@/domain/lead/inboxDescriptions";
+import { useAdvisorAssignmentNoticeDefault } from "@/hooks/useAdvisorAssignmentNotice";
 
 type QueueLead = Omit<DashboardQueueLead, "id" | "labels" | "meta" | "source"> &
     Partial<ResolvedConversation> & {
@@ -252,16 +253,17 @@ const LeadActionQueue = () => {
     const pendingSales = usePendingFollowupApprovals("citas", !isLeadAdmin);
 
     const [assignLead, setAssignLead] = useState<QueueLead | null>(null);
+    const notifyDefault = useAdvisorAssignmentNoticeDefault();
     const [saleLead, setSaleLead] = useState<QueueLead | null>(null);
 
     const leadSummary = useCallback((lead: QueueLead | null) => lead
         ? { name: getLeadName(lead), detail: `ID ${lead.id} - ${getLeadPhone(lead, getChannelName(lead))} - ${getChannelName(lead)}` }
         : null, [getChannelName]);
 
-    const handleAssignConfirm = async (targetUserId: string) => {
+    const handleAssignConfirm = async (targetUserId: string, notifyByEmail: boolean) => {
         if (!assignLead) return;
         await perform(
-            { action: "assign_follow_up", input: { conversationId: String(assignLead.id), targetUserId } },
+            { action: "assign_follow_up", input: { conversationId: String(assignLead.id), targetUserId, notifyByEmail } },
             () => setAssignLead(null),
         );
     };
@@ -394,8 +396,9 @@ const LeadActionQueue = () => {
                 lead={leadSummary(assignLead)}
                 options={responsableOptions}
                 busy={assignLead !== null && busyLeadId === String(assignLead.id)}
+                notifyDefault={notifyDefault}
                 onCancel={() => setAssignLead(null)}
-                onConfirm={(targetUserId) => { void handleAssignConfirm(targetUserId); }}
+                onConfirm={(targetUserId, notifyByEmail) => { void handleAssignConfirm(targetUserId, notifyByEmail); }}
             />
 
             <SaleResultDialog

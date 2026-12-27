@@ -21,6 +21,8 @@ export interface AttendReminderEmailLead {
     /** «de su turno», «del horario de atención del negocio» or «corridas». */
     schedulePhrase: string;
     product?: string | null;
+    /** «La ventana de WhatsApp cierra en 5 h…» (`replyWindowLine`, 2026-12-26), o null si el canal no tiene ventana. */
+    windowLine?: string | null;
 }
 
 export interface AttendReminderEmailInput {
@@ -60,6 +62,7 @@ export const buildAttendReminderEmail = (input: AttendReminderEmailInput) => {
             `<strong>De dónde vino:</strong> ${esc(lead.originLabel)}`,
             `<strong>Esperando:</strong> ${esc(lead.waited)} ${esc(lead.schedulePhrase)}`,
             lead.product?.trim() ? `<strong>Le interesa:</strong> ${esc(lead.product.trim())}` : "",
+            lead.windowLine?.trim() ? `<strong>Para responder:</strong> ${esc(lead.windowLine.trim())}` : "",
             `<strong>ID de la conversación:</strong> ${esc(lead.conversationId)}`,
         ].filter(Boolean).join("<br>");
         const rendered = renderSimpliaEmailV2({
@@ -95,6 +98,7 @@ export const buildAttendReminderEmail = (input: AttendReminderEmailInput) => {
             esc(lead.originLabel),
             `${esc(lead.waited)} ${esc(lead.schedulePhrase)}`,
             lead.product?.trim() ? `le interesa ${esc(lead.product.trim())}` : "",
+            lead.windowLine?.trim() ? esc(lead.windowLine.trim()) : "",
         ].filter(Boolean).join(" · ");
         const link = leadsToAttendLink(input.dashboardUrl, lead.conversationId);
         return `• ${parts} — <a href="${esc(link)}" style="color:#773AFB;font-weight:700;">Abrir conversación</a>`;
