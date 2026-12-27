@@ -141,6 +141,7 @@ const LeadActionQueue = () => {
         savingAgentHandoff,
         sendMessage,
         toggleAgentHandoff,
+        refreshMessages,
     } = useLeadConversationActions({
         reloadMessages: (lead) => loadMessages(lead as QueueLead),
         setMessages: setHistoryMessages,
@@ -431,6 +432,7 @@ const LeadActionQueue = () => {
                 savingHandoff={savingAgentHandoff}
                 onSend={(content) => sendMessage(liveHistoryLead, content)}
                 onToggleAgentHandoff={(enabled) => toggleAgentHandoff(liveHistoryLead, enabled)}
+                onTemplateSent={() => void refreshMessages(liveHistoryLead)}
             />
         </div>
     );

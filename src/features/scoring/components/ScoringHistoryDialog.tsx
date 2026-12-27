@@ -10,6 +10,8 @@ import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMe
 import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
 import { useLeadAuditTrail } from "../hooks/useLeadAuditTrail";
 import { useLeadCard } from "@/hooks/useLeadCard";
+import { useConversationTemplateSend } from "@/hooks/useConversationTemplateSend";
+import { SendTemplateDialog } from "@/shared/ui/conversation/SendTemplateDialog";
 import { LeadCardPanel } from "@/shared/ui/lead-card/LeadCardPanel";
 import { LeadAuditTrailPanel } from "./LeadAuditTrailPanel";
 
@@ -25,19 +27,26 @@ interface ScoringHistoryDialogProps {
     savingHandoff: boolean;
     onSend: (content: string) => Promise<void>;
     onToggleAgentHandoff: (enabled: boolean) => Promise<void>;
+    /** Tras enviar una plantilla con la ventana cerrada: releer el historial. */
+    onTemplateSent?: () => void;
 }
 
 export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
     viewingLead, historyMessages, loadingHistory, closeHistory,
-    planTier, canUseConversationPanel, channelName, sending, savingHandoff, onSend, onToggleAgentHandoff,
+    planTier, canUseConversationPanel, channelName, sending, savingHandoff, onSend, onToggleAgentHandoff, onTemplateSent,
 }) => {
     const { classifications, appointmentEvents, qualifyingAnswers, loading: loadingAuditTrail } = useLeadAuditTrail(
         viewingLead ? Number(viewingLead.id) : null,
     );
     const leadCard = useLeadCard(viewingLead ? Number(viewingLead.id) : null);
     const chatwootUrl = viewingLead ? getChatwootUrl(viewingLead) : "";
+    const templateSend = useConversationTemplateSend({
+        conversationId: viewingLead ? Number(viewingLead.id) : null,
+        onSent: onTemplateSent,
+    });
 
     return (
+        <>
         <Dialog open={!!viewingLead} onOpenChange={(open) => !open && closeHistory()}>
             <DialogContent className="flex h-[92dvh] w-[96vw] max-w-[1600px] flex-col gap-0 overflow-hidden p-0">
                 <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
@@ -85,6 +94,7 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
                                     savingHandoff={savingHandoff}
                                     onSend={onSend}
                                     onToggleAgentHandoff={onToggleAgentHandoff}
+                                    onOpenTemplateSend={templateSend.openDialog}
                                 />
                             )}
                         </ScrollArea>
@@ -98,5 +108,7 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+        <SendTemplateDialog {...templateSend.dialogProps} />
+        </>
     );
 };

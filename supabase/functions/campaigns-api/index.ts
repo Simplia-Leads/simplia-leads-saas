@@ -53,6 +53,11 @@ import {
 } from "../_shared/whatsapp-cloud.ts";
 import { HttpError } from "./http-error.ts";
 import {
+    CONVERSATION_TEMPLATE_ROLES,
+    listConversationTemplates,
+    sendConversationTemplate,
+} from "./conversation-template.ts";
+import {
     addEmailImportRows,
     archiveEmailTemplate,
     createEmailTemplate,
@@ -92,7 +97,7 @@ const jsonResponse = (payload: Record<string, unknown>, status = 200) =>
         headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
 
-const fail = (error: string, status = 400) => jsonResponse({ ok: false, error }, status);
+const fail = (error: string, status = 400, code?: string) => jsonResponse({ ok: false, error, ...(code ? { code } : {}) }, status);
 
 const errorMessage = (error: unknown) => {
     if (error instanceof WhatsappCloudError) return error.userMessage;
@@ -136,6 +141,17 @@ const loadCampaign = async (supabase: SupabaseClient, organizationId: string, ca
     if (error) throw new Error(error.message);
     if (!data) throw new HttpError(404, "La campaña no existe.");
     return data;
+};
+
+/**
+ * Una plantilla enviada desde la conversación (`origin = 'conversation'`, 2026-12-26) es el registro de un envío ya
+ * hecho y de su costo congelado: no se edita, no se relanza y no se borra. `origin` aún no está en
+ * `database.types.ts` (se regenera con «a producción»), por eso se lee con un cast.
+ */
+const assertCampaignOriginEditable = (campaign: CampaignRow) => {
+    if ((campaign as CampaignRow & { origin?: string | null }).origin === "conversation") {
+        throw new HttpError(409, "Un envío desde la conversación no se edita ni se borra: es el registro de ese mensaje y su costo.");
+    }
 };
 
 const templateDraftFromRow = (row: TemplateRow): WhatsappTemplateDraft => ({
@@ -600,6 +616,7 @@ const rescheduleBatches = async (supabase: SupabaseClient, campaignId: string, s
 
 const updateCampaign = async (supabase: SupabaseClient, organizationId: string, userId: string, body: UnknownRecord) => {
     const campaign = await loadCampaign(supabase, organizationId, cleanText(body.campaignId));
+    assertCampaignOriginEditable(campaign);
     if (campaign.deleted_at || !canApplyCampaignAction(campaign.status as CampaignStatus, "edit")) {
         throw new HttpError(409, "Solo se edita una campaña en borrador, programada o pausada.");
     }
@@ -760,6 +777,7 @@ const applyCampaignAction = async (
     body: UnknownRecord,
 ) => {
     const campaign = await loadCampaign(supabase, organizationId, cleanText(body.campaignId));
+    assertCampaignOriginEditable(campaign);
     const status = campaign.status as CampaignStatus;
     if (campaign.deleted_at) throw new HttpError(409, "La campaña ya fue eliminada.");
     if (!canApplyCampaignAction(status, action)) throw new HttpError(409, "Esa acción no aplica al estado actual de la campaña.");
@@ -937,7 +955,13 @@ const ACTIONS: Record<string, string> = {
     archive_email_template: "archive_email_template",
     upload_email_asset: "upload_email_asset",
     send_email_test: "send_email_test",
+    // Plantilla desde la conversación (conversation-template.ts, 2026-12-26).
+    list_conversation_templates: "",
+    send_conversation_template: "send_conversation_template",
 };
+
+/** Las usa quien puede responder en una conversación, no solo quien gestiona campañas. */
+const CONVERSATION_ACTIONS = new Set(["list_conversation_templates", "send_conversation_template"]);
 
 /** Acciones que la prueba gratuita puede usar: solo leer. */
 const TRIAL_ALLOWED_ACTIONS = new Set(["get_limits"]);
@@ -971,7 +995,11 @@ serve(async (req) => {
 
         const action = cleanText(body.action);
         if (!Object.prototype.hasOwnProperty.call(ACTIONS, action)) return fail("Acción desconocida.", 400);
-        if (!profile.isPlatformAdmin && !MANAGER_ROLES.has(profile.role)) {
+        if (CONVERSATION_ACTIONS.has(action)) {
+            if (!profile.isPlatformAdmin && !CONVERSATION_TEMPLATE_ROLES.has(profile.role)) {
+                return fail("Tu rol no puede escribirle a los clientes.", 403);
+            }
+        } else if (!profile.isPlatformAdmin && !MANAGER_ROLES.has(profile.role)) {
             return fail("Solo el dueño o el administrador del negocio gestiona campañas.", 403);
         }
 
@@ -986,6 +1014,25 @@ serve(async (req) => {
             switch (action) {
                 case "get_limits":
                     return { response: jsonResponse({ ok: true, limits: await loadLimits(supabase) }) };
+                case "list_conversation_templates":
+                    return { response: jsonResponse({ ok: true, ...await listConversationTemplates(supabase, organizationId, body) }) };
+                case "send_conversation_template": {
+                    const result = await sendConversationTemplate(supabase, {
+                        organizationId,
+                        userId,
+                        // Simplia entrando como administrador no cuenta como respuesta de un miembro.
+                        creditReply: !profile.isPlatformAdmin,
+                        body,
+                    });
+                    return {
+                        response: jsonResponse({ ok: true, ...result }),
+                        resourceType: "conversation",
+                        resourceId: cleanText(body.conversationId),
+                        newValue: result.duplicate
+                            ? { repetida: true }
+                            : { plantilla: cleanText(body.templateId), campana: result.campaignId, costo_usd: result.costUsd },
+                    };
+                }
                 case "save_whatsapp_config": {
                     const saved = await saveWhatsappConfig(supabase, organizationId, userId, body);
                     return {
@@ -1160,7 +1207,7 @@ serve(async (req) => {
             try {
                 return await run();
             } catch (error) {
-                if (error instanceof HttpError) return { response: fail(error.message, error.status), errorMessage: error.message };
+                if (error instanceof HttpError) return { response: fail(error.message, error.status, error.code), errorMessage: error.message };
                 if (error instanceof WhatsappCloudError) {
                     // Sin esto el fallo quedaba en la auditoría sin detalle y no se podía saber qué rechazó Meta.
                     const detail = `${error.userMessage} [Graph ${error.status} code=${error.code ?? "-"} subcode=${error.subcode ?? "-"}]`;

@@ -59,6 +59,7 @@ const LeadScoringLayer: React.FC = () => {
         savingAgentHandoff,
         sendMessage,
         toggleAgentHandoff,
+        refreshMessages,
     } = useLeadConversationActions({
         reloadMessages: (lead) => scoringHistory.loadMessages(lead as never),
         setMessages: scoringHistory.setHistoryMessages,
@@ -153,6 +154,7 @@ const LeadScoringLayer: React.FC = () => {
                 savingHandoff={savingAgentHandoff}
                 onSend={(content) => sendMessage(liveViewingLead, content)}
                 onToggleAgentHandoff={(enabled) => toggleAgentHandoff(liveViewingLead, enabled)}
+                onTemplateSent={() => void refreshMessages(liveViewingLead)}
             />
         </div>
     );
