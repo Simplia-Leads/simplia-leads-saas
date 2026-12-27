@@ -58,7 +58,7 @@ Medido con el PR #153 (1 h 25 min de punta a punta, con una ronda de corrección
 | Paso | Antes | Ahora |
 |---|---|---|
 | `npm run check` a mano antes de subir | ~6 min | Opcional (ver abajo) |
-| «Verificación» de GitHub | ~10 min, 8 de ellos en pruebas una detrás de otra | Pruebas en paralelo |
+| «Verificación» de GitHub | ~11 min (`npm run check`: 10 min 19 s, 8 de ellos en pruebas una detrás de otra) | ~5 min (`npm run check`: 3 min 55 s, medido en el PR #155) |
 | Codex | 2 a 5 min por revisión | Igual: en el PR #153 encontró un error real |
 | `deploy:staging` | `npm run check` completo otra vez + dos compilaciones | Sin repetir la verificación si GitHub ya aprobó ese código |
 
