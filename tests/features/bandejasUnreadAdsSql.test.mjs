@@ -164,13 +164,26 @@ await test("el punto verde es por persona y un mensaje nuevo lo vuelve a encende
     [lead] = await rows(db, `select unread_count from public.leads_to_attend('${ORG}')`);
     assert.equal(lead.unread_count, 1, "un mensaje nuevo lo vuelve a encender");
 
+    // Hasta donde vio (Codex, PR #151): lo que llegó con la ventana abierta sigue sin leer, y marcar un punto más
+    // viejo nunca retrocede la marca.
+    await as(db, "authenticated", OWNER);
+    await db.query(`select public.mark_lead_read('${ORG}', 50, now() - interval '25 minutes')`);
+    [lead] = await rows(db, `select unread_count from public.leads_to_attend('${ORG}')`);
+    assert.equal(lead.unread_count, 2, "vio el de hace 30 min; quedan el de hace 20 y el nuevo");
+    await db.query(`select public.mark_lead_read('${ORG}', 50, now() - interval '60 minutes')`);
+    [lead] = await rows(db, `select unread_count from public.leads_to_attend('${ORG}')`);
+    assert.equal(lead.unread_count, 2, "una marca más vieja no enciende lo que ya vio");
+    await db.query(`select public.mark_lead_read('${ORG}', 50, now() + interval '1 day')`);
+    [lead] = await rows(db, `select unread_count from public.leads_to_attend('${ORG}')`);
+    assert.equal(lead.unread_count, 1, "nunca más tarde que ahora: el mensaje de dentro de 1 min sigue sin leer");
+
     // Sin sesión no se marca nada.
     await as(db, "service_role");
     await assert.rejects(db.query(`select public.mark_lead_read('${ORG}', 50)`), /No autorizado/);
     // Una conversación que no está en la base no se marca y no falla.
     await as(db, "authenticated", ADV1);
     await db.query(`select public.mark_lead_read('${ORG}', 999)`);
-    assert.equal((await rows(db, "select count(*)::int as n from public.lead_inbox_reads"))[0].n, 1);
+    assert.equal((await rows(db, "select count(*)::int as n from public.lead_inbox_reads"))[0].n, 2, "una fila por persona");
     await db.close();
 });
 

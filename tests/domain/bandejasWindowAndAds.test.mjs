@@ -14,6 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const jiti = createJiti(import.meta.url, { alias: { "@": path.join(here, "..", "..", "src") } });
 const { describeAttendWindow, sortLeadsToAttendByWindow, ATTEND_WINDOW_WARNING_HOURS } = jiti("../../src/domain/lead/attendWindow.ts");
 const ads = jiti("../../src/domain/meta/leadAdAttribution.ts");
+const { latestShownMessageAt } = jiti("../../src/domain/conversation/readMarker.ts");
 
 const test = (name, fn) => {
     try {
@@ -104,4 +105,16 @@ test("cruce con Meta: suma el gasto de los conjuntos de una campaña y no cuenta
     assert.equal(vida.costPerAppointment, 25);
     assert.equal(results[1].costPerLead, null, "sin gasto no hay costo por lead");
     assert.equal(results[2].costPerLead, null, "sin leads no hay costo por lead");
+});
+
+test("leído hasta el último mensaje mostrado: ISO tal cual, segundos cubren su segundo, sin mensajes nada", () => {
+    assert.equal(latestShownMessageAt([]), null, "sin mensajes no se marca");
+    assert.equal(latestShownMessageAt([
+        { created_at_chatwoot: "2026-12-26T10:00:00.123456+00:00" },
+        { created_at_chatwoot: "2026-12-26T09:00:00+00:00" },
+    ]), "2026-12-26T10:00:00.123456+00:00", "la base compara con sus microsegundos");
+    // Chatwoot en vivo: segundos Unix. El mensaje ocurrió dentro de ese segundo.
+    assert.equal(latestShownMessageAt([{ created_at: 1798279200 }]), "2026-12-26T10:00:00.999Z");
+    assert.equal(latestShownMessageAt([{ created_at: "1798279200" }, { timestamp: "no es fecha" }]), "2026-12-26T10:00:00.999Z");
+    assert.equal(latestShownMessageAt([{ content: "sin hora" }]), null);
 });

@@ -14,7 +14,8 @@ import { leadCardClient } from "@/infrastructure/supabase/LeadCardClient";
  *
  * Punto verde (2026-12-26): `refreshKey` es la foto de conversaciones del panel. Cuando cambia (llegó un mensaje), la
  * lista se vuelve a pedir, como mínimo 20 s después de la última vez, para no multiplicar pedidos (CLAUDE.md: una
- * pestaña nunca debe saturar la base). `markRead` apaga el punto en pantalla al instante y lo guarda por persona.
+ * pestaña nunca debe saturar la base). `markRead` apaga el punto en pantalla al instante y lo guarda por persona, hasta
+ * el último mensaje que la ventana mostraba: lo que llegó después sigue sin leer y vuelve con la próxima lectura.
  */
 const RELOAD_MIN_GAP_MS = 20_000;
 
@@ -61,13 +62,15 @@ export const useLeadsToAttend = (refreshKey?: unknown) => {
         return () => window.clearTimeout(timer);
     }, [refreshKey, load]);
 
-    const markRead = useCallback(async (conversationId: string) => {
+    const markRead = useCallback(async (conversationId: string, readUpTo: string | null) => {
+        // Sin mensajes mostrados no hay nada que marcar.
+        if (!readUpTo) return;
         setLeads((current) => current.map((lead) => (
             lead.conversationId === conversationId && (lead.unreadCount ?? 0) > 0 ? { ...lead, unreadCount: 0 } : lead
         )));
         if (!organizationId) return;
         try {
-            await leadCardClient.markRead(organizationId, conversationId);
+            await leadCardClient.markRead(organizationId, conversationId, readUpTo);
         } catch (error) {
             // No bloquea nada: el punto volverá a salir en la próxima lectura y se apagará al abrirla otra vez.
             console.warn("[useLeadsToAttend] No se pudo marcar como leída:", error);

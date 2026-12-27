@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Target } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
+import { addDaysToDateString, guayaquilStartOfDayIso } from "@/lib/guayaquilTime";
 import { buildCampaignLeadResults } from "@/domain/meta/leadAdAttribution";
 import { leadAdAttributionClient } from "@/infrastructure/supabase/LeadAdAttributionClient";
 import type { MetaCampaignInsightRow } from "../model/metaAdsInsightsModel";
@@ -9,12 +10,13 @@ import type { MetaCampaignInsightRow } from "../model/metaAdsInsightsModel";
 const formatCurrency = (value: number) =>
     new Intl.NumberFormat("es-US", { style: "currency", currency: "USD" }).format(value || 0);
 
-/** Medianoche local del día (`YYYY-MM-DD`), y del día siguiente para cerrar el rango. */
-const localDayStartIso = (day: string, addDays = 0): string | null => {
-    const date = new Date(`${day}T00:00:00`);
-    if (Number.isNaN(date.getTime())) return null;
-    date.setDate(date.getDate() + addDays);
-    return date.toISOString();
+/**
+ * Medianoche del día (`YYYY-MM-DD`) en la zona de los reportes, la misma con la que se pide el gasto a Meta
+ * (`getGuayaquilDateString`), y no la del navegador (comentario de Codex en el PR #151).
+ */
+const reportDayStartIso = (day: string, addDays = 0): string | null => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    return guayaquilStartOfDayIso(addDays ? addDaysToDateString(day, addDays) : day);
 };
 
 /**
@@ -31,8 +33,8 @@ export const CampaignLeadResults = ({
     range: { since: string; until: string } | null;
 }) => {
     const { organizationId } = useAuth();
-    const from = range?.since ? localDayStartIso(range.since) : null;
-    const to = range?.until ? localDayStartIso(range.until, 1) : null;
+    const from = range?.since ? reportDayStartIso(range.since) : null;
+    const to = range?.until ? reportDayStartIso(range.until, 1) : null;
     const { data: outcomes = [], isLoading } = useQuery({
         queryKey: ["lead-ad-campaign-outcomes", organizationId, from, to],
         queryFn: () => leadAdAttributionClient.campaignOutcomes(organizationId as string, { from, to }),

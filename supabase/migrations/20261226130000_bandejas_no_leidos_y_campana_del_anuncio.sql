@@ -41,7 +41,13 @@ alter table public.lead_inbox_reads enable row level security;
 revoke all on public.lead_inbox_reads from anon, authenticated;
 grant select, insert, update, delete on public.lead_inbox_reads to service_role;
 
-create or replace function public.mark_lead_read(p_organization_id uuid, p_conversation_id bigint)
+-- `p_read_up_to`: hasta dónde vio la persona (el último mensaje que la ventana mostraba). Lo que llegó después, con la
+-- ventana abierta, sigue sin leer (comentario de Codex en el PR #151). Nunca más tarde que ahora.
+create or replace function public.mark_lead_read(
+    p_organization_id uuid,
+    p_conversation_id bigint,
+    p_read_up_to timestamptz default null
+)
 returns timestamptz
 language plpgsql
 security definer
@@ -49,7 +55,7 @@ set search_path = public
 as $$
 declare
     v_user uuid := auth.uid();
-    v_now timestamptz := clock_timestamp();
+    v_now timestamptz := least(clock_timestamp(), coalesce(p_read_up_to, clock_timestamp()));
 begin
     if v_user is null then
         raise exception 'No autorizado' using errcode = '42501';
@@ -73,8 +79,8 @@ begin
 end;
 $$;
 
-revoke all on function public.mark_lead_read(uuid, bigint) from public, anon;
-grant execute on function public.mark_lead_read(uuid, bigint) to authenticated, service_role;
+revoke all on function public.mark_lead_read(uuid, bigint, timestamptz) from public, anon;
+grant execute on function public.mark_lead_read(uuid, bigint, timestamptz) to authenticated, service_role;
 
 -- 2 ---------------------------------------------------------------------------------------------------------
 create table if not exists public.lead_ad_attributions (

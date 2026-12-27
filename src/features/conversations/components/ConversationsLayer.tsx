@@ -15,6 +15,7 @@ import { AdvisorViewBand } from '@/features/conversations/components/AdvisorView
 import { MyAvailabilityToggle } from '@/features/conversations/components/MyAvailabilityToggle';
 import { AvailabilityRequestsBanner } from '@/features/conversations/components/AvailabilityRequestsBanner';
 import { LeadFilterBar } from '@/shared/ui/lead-filters/LeadFilterBar';
+import { latestShownMessageAt } from '@/domain/conversation/readMarker';
 import {
     CONVERSATIONS_VIEW_LABEL,
     CONVERSATIONS_VIEW_PARAM,
@@ -219,7 +220,7 @@ const ConversationsLayer = () => {
     const leadsToAttendCount = advisorLeadsToAttend.length;
     const leadsToAttendUnread = advisorLeadsToAttend.filter((lead) => (lead.unreadCount ?? 0) > 0).length;
     // Campaña = el anuncio por el que llegó (decisión del dueño, 2026-12-26); productos = los que creó el negocio.
-    const { campaignOf } = useLeadAdCampaigns();
+    const { campaignOf } = useLeadAdCampaigns(conversations);
     const catalogProducts = useCatalogProducts();
     // Cada persona del equipo por su grupo («Operador 1»): la banda «Viendo los leads de» y los desplegables de
     // asesor y de responsable.
@@ -550,13 +551,14 @@ const ConversationsLayer = () => {
 
     const handleOpenHistory = async (lead: MinifiedConversation) => {
         setViewingConv(lead);
-        // Abrirla la marca como leída por esta persona (punto verde de «Leads por atender»).
-        void leadsToAttend.markRead(String(lead.id));
         setMessages([]);
         setLoadingHistory(true);
 
         try {
-            setMessages(await loadConversationMessages(lead));
+            const loaded = await loadConversationMessages(lead);
+            setMessages(loaded);
+            // Abrirla la marca como leída por esta persona, hasta el último mensaje que se le mostró (punto verde).
+            void leadsToAttend.markRead(String(lead.id), latestShownMessageAt(loaded));
         } catch (historyError) {
             console.error('[ChatwootPage] History Error:', historyError);
             toast.error('Error al cargar el historial');
@@ -719,8 +721,8 @@ const ConversationsLayer = () => {
     );
 
     const closeViewing = () => {
-        // Lo que llegó mientras estaba abierta también lo vio.
-        if (viewingConv) void leadsToAttend.markRead(String(viewingConv.id));
+        // Lo que se le mostró mientras estaba abierta (también lo que mandó o recargó), nada más.
+        if (viewingConv) void leadsToAttend.markRead(String(viewingConv.id), latestShownMessageAt(messages));
         setViewingConv(null);
         // Al cerrar, «Leads por atender» refleja lo que se hizo (respondido → Activo).
         if (view === 'atender') void leadsToAttend.reload();

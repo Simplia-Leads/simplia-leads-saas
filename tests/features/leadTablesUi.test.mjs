@@ -162,10 +162,18 @@ test("una sola barra de filtros, presentacional, en las tres vistas y en Seguimi
 test("la campaña sale solo de la atribución del anuncio, nunca de `campana` ni de `origen`", () => {
     const layer = read("src", "features", "conversations", "components", "ConversationsLayer.tsx");
     const followup = read("src", "features", "followup", "components", "FollowupQueueTable.tsx");
-    for (const source of [layer, followup]) {
-        assert.match(source, /useLeadAdCampaigns\(\)/);
-        assert.match(source, /campaignOf\(/);
-    }
+    // Se relee cuando llegan leads (Codex, PR #151), con la foto de la pantalla como llave.
+    assert.match(layer, /useLeadAdCampaigns\(conversations\)/);
+    assert.match(followup, /useLeadAdCampaigns\(leads\)/);
+    for (const source of [layer, followup]) assert.match(source, /campaignOf\(/);
+    const hook = read("src", "hooks", "useLeadAdCampaigns.ts");
+    assert.match(hook, /RELOAD_MIN_GAP_MS = 30_000/);
+    assert.match(hook, /document\.visibilityState === "visible"/);
+    assert.match(hook, /cancelRefetch: false/);
+    // El rango de leads usa la misma zona que el gasto de Meta, no la del navegador (Codex, PR #151).
+    const results = read("src", "features", "meta-ads", "components", "CampaignLeadResults.tsx");
+    assert.match(results, /guayaquilStartOfDayIso\(/);
+    assert.doesNotMatch(results, /T00:00:00`\)/);
     assert.doesNotMatch(read("src", "domain", "conversation", "conversationListFilters.ts"), /utm_campaign|conversationCampaign/);
     // El cruce con Meta Ads, en Tendencias, antes del detalle por conjunto de anuncios.
     assert.match(read("src", "features", "meta-ads", "components", "MetaCampaignInsightsTable.tsx"), /<CampaignLeadResults rows=\{rows\}/);
@@ -179,6 +187,8 @@ test("punto verde por persona: la fila, la pestaña, y se apaga al abrir y al ce
     const layer = read("src", "features", "conversations", "components", "ConversationsLayer.tsx");
     assert.match(layer, /option === 'atender' && leadsToAttendUnread > 0/);
     assert.equal((layer.match(/leadsToAttend\.markRead\(/g) ?? []).length, 2, "al abrir y al cerrar");
+    // Solo hasta lo que se le mostró (Codex, PR #151): lo que llegó con la ventana abierta sigue sin leer.
+    assert.equal((layer.match(/leadsToAttend\.markRead\(String\([\w.]+\), latestShownMessageAt\(/g) ?? []).length, 2);
     const client = read("src", "infrastructure", "supabase", "LeadCardClient.ts");
     assert.match(client, /rpc\("mark_lead_read"/);
     // La bandeja no se recarga más de una vez cada 20 s, y nunca con la pestaña oculta (incidente 2026-12-01).

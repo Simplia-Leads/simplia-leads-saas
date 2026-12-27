@@ -111,15 +111,17 @@ export const leadCardClient = {
     },
 
     /**
-     * Marca la conversación como leída por quien la abrió (punto verde de «Leads por atender»). Es por persona y no
-     * bloquea: si falla, el punto sigue encendido hasta la próxima vez.
+     * Marca la conversación como leída por quien la abrió (punto verde de «Leads por atender»), hasta `readUpTo`: el
+     * último mensaje que la ventana le mostraba (`latestShownMessageAt`). Es por persona y no bloquea: si falla, el
+     * punto sigue encendido hasta la próxima vez.
      */
-    async markRead(organizationId: string, conversationId: string | number): Promise<void> {
+    async markRead(organizationId: string, conversationId: string | number, readUpTo: string): Promise<void> {
         const numeric = Number(conversationId);
         if (!Number.isInteger(numeric) || numeric <= 0) return;
         const { error } = await supabase.rpc("mark_lead_read", {
             p_organization_id: organizationId,
             p_conversation_id: numeric,
+            p_read_up_to: readUpTo,
         });
         if (error) throw error;
     },

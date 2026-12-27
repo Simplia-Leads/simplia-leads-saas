@@ -81,7 +81,7 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
     const [page, setPage] = useState(1);
     const configuredTagsKey = configuredTags.join("|");
     // Campaña = el anuncio por el que llegó (decisión del dueño, 2026-12-26); productos = los que creó el negocio.
-    const { campaignOf } = useLeadAdCampaigns();
+    const { campaignOf } = useLeadAdCampaigns(leads);
     const catalogProducts = useCatalogProducts();
     const [filters, setFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
     const subjectOf = useMemo(() => {
