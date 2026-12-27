@@ -85,6 +85,20 @@ test("la función registra después de responder, sin bloquear, y solo a nombre 
     assert.match(api, /organizationId: project\.organization_id \?\? null/, "el proyecto dice de qué negocio es");
 });
 
+test("el negocio de la fila sale del proyecto ya autorizado, nunca del projectId del cuerpo (Codex, PR #156)", () => {
+    const recorder = api.slice(api.indexOf("const recordOnboardingAction"), api.indexOf("serve(async (req) =>"));
+    assert.doesNotMatch(recorder, /from\("projects"\)/, "el registro no busca el proyecto por su cuenta");
+    assert.match(recorder, /const project = trail\.project \?\? null;/);
+    assert.match(recorder, /: \(actor\.hasOwnOrganization \? actor\.activeOrganizationId : null\);/,
+        "sin proyecto autorizado, el negocio propio (o el de la vista); Simplia sin vista no registra");
+    const actorBlock = api.slice(api.indexOf("trail.actor = {"), api.indexOf("};", api.indexOf("trail.actor = {")));
+    assert.doesNotMatch(actorBlock, /body/, "nada del cuerpo de la petición entra al registro");
+    const access = api.slice(api.indexOf("const assertProjectAccess = async"), api.indexOf("const getProjectDto = async"));
+    const membership = access.indexOf('assert(membership, "No tienes acceso a este proyecto.", 403);');
+    const set = access.indexOf("trail.project = {");
+    assert.ok(membership > 0 && set > membership, "el proyecto se anota después de comprobar el acceso");
+});
+
 test("«Ver onboarding»: Simplia ve «Volver al portal» y «a nombre de», con o sin «Entrar como administrador»", () => {
     const bar = read("src/features/onboarding-bre/ui/OnboardingAdminBar.tsx");
     const wizard = read("src/features/onboarding-bre/ui/ProjectWizard.tsx");

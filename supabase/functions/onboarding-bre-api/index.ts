@@ -5581,6 +5581,9 @@ const validateManualAnswer = async (
 /**
  * Lo que hace falta para dejar en Actividad la acción de una persona (`_shared/onboarding-audit.ts`, 2026-12-27). Lo
  * llena el manejador después de autenticar; el worker y las peticiones sin sesión lo dejan vacío.
+ *
+ * `project` lo pone SOLO `assertProjectAccess`, después de comprobar el acceso: el `projectId` del cuerpo nunca decide
+ * en qué negocio cae la fila (si no, cualquiera podría escribir en la Actividad de otro negocio con un UUID ajeno).
  */
 interface OnboardingAuditTrail {
     actor?: {
@@ -5588,10 +5591,13 @@ interface OnboardingAuditTrail {
         userId: string;
         role: string;
         action: string;
-        projectId: string | null;
+        /** El negocio sobre el que actúan las acciones sin proyecto (Asistente de Ventas): el propio, o el de la vista. */
         activeOrganizationId: string | null;
+        /** Simplia sin «Entrar como administrador» no tiene negocio propio: sin proyecto autorizado no se registra. */
+        hasOwnOrganization: boolean;
         actingForHeader: string | null;
     };
+    project?: { id: string; organizationId: string | null };
 }
 
 /**
@@ -5603,12 +5609,10 @@ const recordOnboardingAction = async (trail: OnboardingAuditTrail, response: Res
     const actor = trail.actor;
     if (!actor || !ONBOARDING_AUDITED_ACTIONS.has(actor.action)) return;
     try {
-        let organizationId = actor.activeOrganizationId;
-        if (actor.projectId) {
-            const { data } = await actor.admin.schema("bre").from("projects")
-                .select("organization_id").eq("id", actor.projectId).maybeSingle();
-            organizationId = (data?.organization_id as string | null | undefined) ?? organizationId;
-        }
+        const project = trail.project ?? null;
+        const organizationId = project
+            ? project.organizationId
+            : (actor.hasOwnOrganization ? actor.activeOrganizationId : null);
         if (!organizationId) return;
         let onBehalfOfUserId: string | null = null;
         const actingFor = actor.role === "platform_admin" ? parseActingForHeader(actor.actingForHeader) : null;
@@ -5628,8 +5632,8 @@ const recordOnboardingAction = async (trail: OnboardingAuditTrail, response: Res
             actorRole: actor.role,
             source: "onboarding-bre-api",
             action: actor.action,
-            resourceType: actor.projectId ? "project" : "organization",
-            resourceId: actor.projectId ?? organizationId,
+            resourceType: project ? "project" : "organization",
+            resourceId: project?.id ?? organizationId,
             result: onboardingAuditResult(response.status),
             onBehalfOfUserId,
         });
@@ -6783,8 +6787,8 @@ async function handleOnboardingRequest(req: Request, trail: OnboardingAuditTrail
             userId: user.id,
             role,
             action,
-            projectId: String(body?.projectId || "").trim() || null,
             activeOrganizationId: activeOrganizationId || null,
+            hasOwnOrganization: role !== "platform_admin" || isAdminViewingAs,
             actingForHeader: req.headers.get(ACTING_FOR_HEADER),
         };
 
@@ -6887,6 +6891,8 @@ async function handleOnboardingRequest(req: Request, trail: OnboardingAuditTrail
                     .select("project_id").eq("project_id", projectId).eq("user_id", user.id).maybeSingle();
                 assert(membership, "No tienes acceso a este proyecto.", 403);
             }
+            // Actividad: el proyecto y su negocio salen de aquí, ya autorizados, nunca del cuerpo de la petición.
+            trail.project = { id: projectId, organizationId: (project?.organization_id as string | null | undefined) ?? null };
             return project;
         };
 
