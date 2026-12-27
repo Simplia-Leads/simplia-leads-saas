@@ -399,6 +399,17 @@ PR #150 integrado a `staging` (`e5ae47a9`), con la verificación de GitHub en ve
 | App | `e5ae47a9 (staging)` en `pruebas.simplialeads.com`, con `npm run check` sin fallas antes de publicar |
 | Humo | lo hace el dueño: logos y columnas en las cinco tablas, la Ficha por bloques, los botones de color, y como Operador 1 los botones de importar y venta con candado |
 
+### Presentación, parte 2, en pruebas (2026-12-26)
+
+PR #151 integrado a `staging` (`8d469f16`), con la verificación de GitHub en verde y Codex sin observaciones en su última revisión (las seis anteriores se corrigieron en la misma rama):
+
+| Pieza | Estado |
+|---|---|
+| Migraciones | `20261226130000_bandejas_no_leidos_y_campana_del_anuncio` aplicada en pruebas (el ensayo listaba solo esa). `lead_ad_attributions` y `lead_inbox_reads` quedan vacías: los negocios de prueba no tienen leads de anuncio que rellenar, y el punto verde se llena al abrir conversaciones |
+| Funciones | `chatwoot-label-webhook` redesplegada con su `verify_jwt` comprobado |
+| App | `8d469f16 (staging)` en `pruebas.simplialeads.com`, con `npm run check` sin fallas antes de publicar |
+| Humo | lo hace el dueño: un mensaje nuevo enciende el punto verde y abrir la conversación lo apaga; la columna «Ventana» en un lead de WhatsApp; los filtros con solo las etiquetas de cada sección. «Qué trajo cada campaña» necesita un lead de anuncio real |
+
 ## 9. Decisiones del dueño (2026-12-08 y siguientes)
 
 - **P-1:** reagendar no cobra otra vez.
