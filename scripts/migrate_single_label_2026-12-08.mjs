@@ -72,4 +72,5 @@ for (const organization of organizations) {
 }
 console.log(`${apply ? "Escritas" : "Se escribirían"}: ${total} conversaciones. Errores: ${failures}.`);
 if (!total && !failures) console.log("Nada pendiente.");
-process.exit(failures ? 1 : 0);
+// Sin process.exit() después de usar la red: en Windows, Node 24 puede abortar al salir (scripts/sync_history_mirror.mjs).
+process.exitCode = failures ? 1 : 0;

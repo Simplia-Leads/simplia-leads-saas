@@ -64,4 +64,5 @@ for (const organization of organizations) {
 }
 // Los inboxes que reabren la conversación resuelta son un aviso, no un cambio pendiente.
 if (!planned && !failures) console.log("Nada pendiente.");
-process.exit(failures ? 1 : 0);
+// Sin process.exit() después de usar la red: en Windows, Node 24 puede abortar al salir (scripts/sync_history_mirror.mjs).
+process.exitCode = failures ? 1 : 0;

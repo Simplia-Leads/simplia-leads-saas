@@ -90,8 +90,8 @@ const exportHint = environment.isProduction
     ? "Corre n8n_export_workflows.mjs y commitea el resultado."
     : `Comprueba con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check.`;
 
-const restoreFile = arg("restore");
-if (restoreFile) {
+/** Vuelve un flujo a un respaldo de scripts/.n8n_backups. */
+const restoreFromBackup = async (restoreFile) => {
     const saved = JSON.parse(await readFile(restoreFile, "utf8"));
     const target = TARGETS.find((item) => item.id === saved.id);
     assert(target, `El respaldo no es de citas ni de reuniones de ${environment.label}`);
@@ -104,36 +104,43 @@ if (restoreFile) {
         assert(verified.active, "el flujo quedó inactivo");
         console.log(`${target.name}: restaurado y activo. ${exportHint}`);
     }
-    process.exit(0);
-}
+};
 
-const patchPath = arg("patch");
-assert(patchPath, "Indica --patch=<script> o --restore=<respaldo>");
-const { patchWorkflow } = await import(pathToFileURL(resolve(patchPath)).href);
-assert(typeof patchWorkflow === "function", "El script no exporta patchWorkflow");
+/** Aplica un parche (o lo ensaya) en citas y reuniones, con todas las guardas. */
+const deployPatch = async (patchPath) => {
+    assert(patchPath, "Indica --patch=<script> o --restore=<respaldo>");
+    const { patchWorkflow } = await import(pathToFileURL(resolve(patchPath)).href);
+    assert(typeof patchWorkflow === "function", "El script no exporta patchWorkflow");
 
-// Primero se comprueban todos: un flujo que no cumple detiene el despliegue antes de escribir el otro.
-const checked = [];
-for (const target of TARGETS) {
-    const remote = await api("GET", target.id);
-    assert(remote.active, `${target.name}: el flujo no está activo`);
-    // El parche se escribe contra la forma de producción: en producción es lo vivo tal cual.
-    const asProduction = fromEnvironment(remote, variant, target.name);
-    const patched = toEnvironment(patchWorkflow(JSON.parse(JSON.stringify(asProduction))), variant, target.name);
-    const local = toEnvironment(readVersionedWorkflow(target.name), variant, target.name);
-    assert.equal(stickies(patched), stickies(remote), `${target.name}: el parche tocaría sticky notes`);
-    assert.equal(shape(patched), shape(local),
-        `${target.name}: lo vivo + el parche no da lo versionado. Revisa si cambió lo vivo o falta un git pull.`);
-    assert.deepEqual(productionLeftovers(patched, variant), [], `${target.name}: quedaría con cosas de producción en ${environment.label}`);
-    console.log(`${target.name}: lo vivo + el parche coincide con lo versionado${apply ? "" : ` (sin aplicar, ${environment.label})`}`);
-    checked.push({ target, remote, patched, local });
-}
-if (!apply) process.exit(0);
+    // Primero se comprueban todos: un flujo que no cumple detiene el despliegue antes de escribir el otro.
+    const checked = [];
+    for (const target of TARGETS) {
+        const remote = await api("GET", target.id);
+        assert(remote.active, `${target.name}: el flujo no está activo`);
+        // El parche se escribe contra la forma de producción: en producción es lo vivo tal cual.
+        const asProduction = fromEnvironment(remote, variant, target.name);
+        const patched = toEnvironment(patchWorkflow(JSON.parse(JSON.stringify(asProduction))), variant, target.name);
+        const local = toEnvironment(readVersionedWorkflow(target.name), variant, target.name);
+        assert.equal(stickies(patched), stickies(remote), `${target.name}: el parche tocaría sticky notes`);
+        assert.equal(shape(patched), shape(local),
+            `${target.name}: lo vivo + el parche no da lo versionado. Revisa si cambió lo vivo o falta un git pull.`);
+        assert.deepEqual(productionLeftovers(patched, variant), [], `${target.name}: quedaría con cosas de producción en ${environment.label}`);
+        console.log(`${target.name}: lo vivo + el parche coincide con lo versionado${apply ? "" : ` (sin aplicar, ${environment.label})`}`);
+        checked.push({ target, remote, patched, local });
+    }
+    if (!apply) return;
 
-for (const { target, remote, patched, local } of checked) {
-    console.log(`${target.name}: respaldo en ${await backup(target, remote, "guarded_deploy")}`);
-    const verified = await put(target, patched);
-    assert.equal(shape(verified), shape(local), `${target.name}: lo aplicado no quedó igual a lo versionado`);
-    assert(verified.active, `${target.name}: el flujo quedó inactivo`);
-    console.log(`${target.name}: desplegado y activo en ${environment.label}`);
-}
+    for (const { target, remote, patched, local } of checked) {
+        console.log(`${target.name}: respaldo en ${await backup(target, remote, "guarded_deploy")}`);
+        const verified = await put(target, patched);
+        assert.equal(shape(verified), shape(local), `${target.name}: lo aplicado no quedó igual a lo versionado`);
+        assert(verified.active, `${target.name}: el flujo quedó inactivo`);
+        console.log(`${target.name}: desplegado y activo en ${environment.label}`);
+    }
+};
+
+// Sin process.exit(): en Windows, Node 24 aborta al salir con conexiones de fetch cerrándose
+// («Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)»), y un ensayo bueno se leía como fallo.
+const restoreFile = arg("restore");
+if (restoreFile) await restoreFromBackup(restoreFile);
+else await deployPatch(arg("patch"));

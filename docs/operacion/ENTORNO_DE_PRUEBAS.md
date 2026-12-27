@@ -1,6 +1,6 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.38 · 2026-12-27.**
+**Versión 2.39 · 2026-12-27.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
@@ -195,7 +195,13 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
       código de Microsoft y Meta lee `OAUTH_STATE_SECRET ?? GOOGLE_OAUTH_STATE_SECRET`, y producción solo tiene el
       segundo (2026-12-27). `publishPlan.test.mjs` comprueba que el código lea de verdad el respaldo declarado.
     - **Medido el 2026-12-27:** la auditoría de pruebas tarda 36 s y la de producción 11 s. Con migraciones pendientes
-      no ensaya los datos.
+      no ensaya los datos. La primera publicación en pruebas con `--apply` tardó 2 min 29 s: una función, el
+      catálogo de los 4 Chatwoot y las 28 entradas del espejo del Historial (`BANDEJAS_Y_APROBACIONES.md` §8).
+    - **Un script que corre `publicar` termina con `process.exitCode`, nunca con `process.exit()` después de usar la
+      red.** En Windows, Node 24 aborta al salir si una conexión de fetch se está cerrando («Assertion failed:
+      !(handle->flags & UV_HANDLE_CLOSING)», código 3221226505), y `publicar` leía como fallo un ensayo que había
+      dicho «Nada pendiente.». Lo vigila `publishPlan.test.mjs`, que toma la lista de `RELEASE_STEPS` y de los
+      generadores.
     - **Pasos de datos de esta subida**, en orden (`RELEASE_STEPS`). Un script se queda en la lista después de
       correr, porque su ensayo dirá «Nada pendiente.»; un paso a mano se borra cuando está hecho en los dos entornos.
       1. `catalogo-chatwoot`: las etiquetas, los atributos y las descripciones nuevos en el Chatwoot de cada negocio
@@ -1998,6 +2004,7 @@ Toda conversación real con el asistente se cobra con la clave de QA del negocio
 | 2.36 | 2026-12-27 | Fase 3, paso 4: soporte técnico aplicado en pruebas; `export --check` seguía en DRIFT por la identidad de los nodos (`id`, `webhookId`), que ahora sale de lo versionado. |
 | 2.37 | 2026-12-27 | §14.3: el generador de campañas compara con lo vivo, conserva las notas y toma la identidad de lo versionado (antes escribía el flujo entero con ids al azar). |
 | 2.38 | 2026-12-27 | §4 política 12: publicar es un comando (`scripts/publicar.mjs`) que calcula lo que falta en cada entorno, con la lista de pasos de datos de esta subida. Soporte técnico de pruebas, igual a lo versionado. La segunda §14.5 pasa a §14.10, y la cadena de parches la arma `publicar.mjs`. |
+| 2.39 | 2026-12-27 | §4 política 12: la primera publicación en pruebas con `publicar.mjs --apply` (2 min 29 s), y la regla de salida de los scripts (`process.exitCode`). |
 | 2.28 | 2026-12-24 | Fase 4, paso 9 construido en `fix/fase4-sin-respaldo-antiguo`: `verifyServiceCaller` acepta solo la llave exacta (§9.2) y `cron_service_headers()` falla si no hay `cron_service_key` (migración `20261224130000`, que se niega a aplicarse sin ella). Los textos que describían el respaldo pasan al estado vigente. |
 | 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
 | 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |
