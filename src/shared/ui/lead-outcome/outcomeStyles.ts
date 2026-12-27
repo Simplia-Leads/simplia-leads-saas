@@ -72,7 +72,7 @@ export const ACTION_BUTTON_CLASS: Readonly<Record<LeadActionTone, string>> = {
     lost: "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
     to_listado: "border border-[#DFDDED] bg-white text-[#071D4F] hover:bg-[#F5F5F8]",
     to_advisor: "border border-amber-300 bg-white text-amber-800 hover:bg-amber-50",
-    return: "border border-indigo-300 bg-white text-indigo-700 hover:bg-indigo-50",
+    return: "border border-[#9AA8C7] bg-white text-[#071D4F] hover:bg-[#EEF1F8]",
     assign: "bg-[#773AFB] text-white hover:bg-[#6a2fe8]",
     request: "bg-[#773AFB] text-white hover:bg-[#6a2fe8]",
 };
