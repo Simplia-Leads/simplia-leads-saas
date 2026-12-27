@@ -7,6 +7,7 @@
 | 1.2 | 2026-12-23 | Builds de otras ramas apagados (§5), dónde está «Production branch» y el paso 3 del ajuste de GitHub («System» → «Actions» sin correo) |
 | 1.3 | 2026-12-27 | §3 bis: cuánto tarda cada paso y qué no se repite. Las pruebas corren en paralelo (`scripts/run-tests.mjs`) y `deploy:staging` no repite la verificación si GitHub ya aprobó exactamente ese código. No hay hook de push |
 | 1.4 | 2026-12-27 | «Verificación» en trabajos paralelos y sin repetir un árbol ya verificado (§3); el corredor encuentra las pruebas solo y ninguna corre dos veces; `deploy:prod` solo comprueba; al unir se borran también la rama local y su carpeta (§1, §2); por qué no «solo las pruebas afectadas» (§8) |
+| 1.5 | 2026-12-27 | §3 bis: «Verificación» medida en el PR #157 (2 min 43 s con la caché vacía) |
 
 Cómo viaja un cambio desde una rama hasta producción, qué lo revisa en el camino y qué avisos llegan. El detalle de
 cada entorno (llaves, Supabase, n8n) está en [`ENTORNO_DE_PRUEBAS.md`](ENTORNO_DE_PRUEBAS.md) §4.
@@ -90,7 +91,7 @@ Medido con el PR #153 (1 h 25 min de punta a punta, con una ronda de corrección
 | Paso | Antes | Ahora |
 |---|---|---|
 | `npm run check` a mano antes de subir | ~6 min | Opcional (ver abajo) |
-| «Verificación» de un PR | 5 min 38 s (PR #156, un solo trabajo: pruebas 3 min 09 s, `npm ci` 54 s, `deno check` una por una 55 s) | ~1,5-2 min estimado, en trabajos paralelos (§3) |
+| «Verificación» de un PR | 5 min 38 s (PR #156, un solo trabajo: pruebas 3 min 09 s, `npm ci` 54 s, `deno check` una por una 55 s) | **2 min 43 s** medido en el PR #157, con la caché vacía: cada trabajo hizo su `npm ci` (54-75 s). Con la caché guardada, ~1,5-2 min estimado (§3) |
 | «Verificación» del PR `staging` → `main` | Lo mismo otra vez | Segundos: es el mismo código que ya pasó |
 | Codex | 2 a 5 min por revisión | Igual |
 | `deploy:staging` | `npm run check` completo otra vez + dos compilaciones | Sin repetir la verificación si GitHub ya aprobó ese código |

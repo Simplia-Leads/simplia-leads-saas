@@ -357,7 +357,7 @@ Solo se cambian con `scripts/n8n_email_brand_v2.mjs`, que no toca credenciales, 
 - Después de registrar, si el pedido que falló iba a uno de los 5 hosts de `public.chatwoot_test_instances` (`request_url`, sacado de `error.context.request.uri`), el flujo sondea `GET /api` en ese momento.
 - Solo calla el aviso si no responde. Cualquier otro destino avisa como siempre, y si la base o la sonda fallan, el aviso sale.
 - No es el filtro por texto que §79 descartó: decide por el destino del pedido y una sonda, nunca por el mensaje.
-- Se despliega con `node scripts/n8n_technical_support_workflow.mjs --env=produccion --confirmar-produccion --apply`, que se detiene si lo vivo no es igual a `n8n/workflows/soporte-tecnico.json`, conserva las sticky notes y guarda un respaldo para `--restore`.
+- Se despliega con `node scripts/n8n_technical_support_workflow.mjs --env=produccion --confirmar-produccion --apply`, que se detiene si lo vivo no es igual a `n8n/workflows/soporte-tecnico.json` ni a una versión anterior suya en git (una copia vieja sin tocar a mano se actualiza), conserva las sticky notes y guarda un respaldo para `--restore`.
 - Detalle: `docs/operacion/ENTORNO_DE_PRUEBAS.md` §10.
 
 ---
