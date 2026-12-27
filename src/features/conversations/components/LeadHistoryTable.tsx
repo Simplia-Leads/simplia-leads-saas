@@ -14,6 +14,7 @@ import {
     type LeadRowDetails,
 } from "@/shared/ui/lead-table/LeadTableCells";
 import { TONE_BADGE_CLASS, historyOutcomeTone } from "@/shared/ui/lead-outcome/outcomeStyles";
+import { describeLeadChannel } from "@/domain/channels/leadChannel";
 import { isLeadInAdvisorScope } from "@/domain/followup/advisorScope";
 import {
     LEAD_HISTORY_OUTCOME_LABEL,
@@ -205,7 +206,7 @@ export const LeadHistoryTable = ({
                                             />
                                         </td>
                                         <td className="px-6 py-4">
-                                            {details ? <LeadChannelCell channelName={details.channelName} /> : <span className="text-xs text-muted-foreground">-</span>}
+                                            {details ? <LeadChannelCell channel={describeLeadChannel(details.channelName)} /> : <span className="text-xs text-muted-foreground">-</span>}
                                         </td>
                                         <td className="px-6 py-4 text-xs font-medium text-foreground">{details?.campaign ?? "-"}</td>
                                         <td className="px-6 py-4 text-xs font-medium text-foreground">{entry.product || "-"}</td>

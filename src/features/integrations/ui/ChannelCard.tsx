@@ -65,7 +65,7 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
             <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                        <ChannelLogo slug={entry.slug} className="h-6 w-6" />
+                        <ChannelLogo slug={entry.slug} label={entry.label} className="h-6 w-6" />
                         <CardTitle>{entry.label}</CardTitle>
                         <ChannelHealthBadge health={health} />
                     </div>

@@ -71,6 +71,7 @@ import {
 } from "@/components/ui/select";
 import { getGuayaquilDateString, getGuayaquilTimeString } from "@/lib/guayaquilTime";
 import { metaCapiClient } from "@/infrastructure/supabase/MetaCapiClient";
+import { describeLeadChannel } from "@/domain/channels/leadChannel";
 import type { MetaCapiEventKind, MetaCapiLeadPayload } from "@/domain/meta/metaCapiConfig";
 import { friendlyErrorMessage } from "@/lib/displayCopy";
 import { ManualSaleDialog } from "@/features/manual-sale/components/ManualSaleDialog";
@@ -850,7 +851,7 @@ const ConversationsLayer = () => {
                                                                 />
                                                             </td>
                                                             <td className="px-6 py-4">
-                                                                <LeadChannelCell channelName={channelDisplay} />
+                                                                <LeadChannelCell channel={describeLeadChannel(channelDisplay)} />
                                                             </td>
                                                             <td className="px-6 py-4 text-xs font-medium text-foreground">
                                                                 {filterSubjects.get(lead.id)?.campaign || NO_CAMPAIGN_LABEL}

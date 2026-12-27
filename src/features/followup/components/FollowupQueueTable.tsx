@@ -7,6 +7,7 @@ import {
     Search,
     UserCircle,
 } from "lucide-react";
+import { describeLeadChannel } from "@/domain/channels/leadChannel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -168,7 +169,7 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                                                 />
                                             </td>
                                             <td className="px-6 py-4">
-                                                <LeadChannelCell channelName={channelDisplay} />
+                                                <LeadChannelCell channel={describeLeadChannel(channelDisplay)} />
                                             </td>
                                             <td className="px-6 py-4 text-xs font-medium text-foreground">{campaign}</td>
                                             <td className="px-6 py-4 text-xs font-medium text-foreground">

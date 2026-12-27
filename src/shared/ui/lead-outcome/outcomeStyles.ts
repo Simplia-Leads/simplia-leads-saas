@@ -5,7 +5,6 @@
  *
  * Presentation only: Tailwind classes keyed by the label slugs the app already uses. No business rules here.
  */
-import type { LeadHistoryOutcome } from "@/domain/lead/leadCard";
 
 export type OutcomeTone =
     | "appointment"
@@ -49,7 +48,8 @@ export const labelTone = (label: string | null | undefined): OutcomeTone =>
 export const labelBadgeClass = (label: string | null | undefined): string => TONE_BADGE_CLASS[labelTone(label)];
 
 /** The tone of a closed lead in the Historial. A «Resuelto» takes the color of the label it was resolved with. */
-export const historyOutcomeTone = (outcome: LeadHistoryOutcome, exitLabel?: string | null): OutcomeTone => {
+/** `outcome` is a `LeadHistoryOutcome` (src/domain/lead/leadCard.ts); typed as text because `shared/` does not import `domain/`. */
+export const historyOutcomeTone = (outcome: string, exitLabel?: string | null): OutcomeTone => {
     switch (outcome) {
         case "appointment": return "appointment";
         case "sale": return "sale";
@@ -72,7 +72,7 @@ export const ACTION_BUTTON_CLASS: Readonly<Record<LeadActionTone, string>> = {
     lost: "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
     to_listado: "border border-[#DFDDED] bg-white text-[#071D4F] hover:bg-[#F5F5F8]",
     to_advisor: "border border-amber-300 bg-white text-amber-800 hover:bg-amber-50",
-    return: "border border-indigo-300 bg-white text-indigo-700 hover:bg-indigo-50",
+    return: "border border-[#9AA8C7] bg-white text-[#071D4F] hover:bg-[#EEF1F8]",
     assign: "bg-[#773AFB] text-white hover:bg-[#6a2fe8]",
     request: "bg-[#773AFB] text-white hover:bg-[#6a2fe8]",
 };

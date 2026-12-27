@@ -119,3 +119,27 @@ test("la ficha y los botones usan el mapa de colores, y «Resuelto» se elige co
     assert.match(dialogs, /resolveLabelOptions\(\)\.map/);
     assert.match(dialogs, /RESOLVE_CHOICE_CLASS\[tone\]/);
 });
+
+test("las piezas compartidas no importan domain/ ni features/: el canal llega resuelto por la pantalla", () => {
+    // Regla de capas de CLAUDE.md (`shared/` no importa `domain`/`features`), comentario de Codex en el PR #150.
+    for (const parts of [
+        ["src", "shared", "ui", "channel", "ChannelLogo.tsx"],
+        ["src", "shared", "ui", "lead-table", "LeadTableCells.tsx"],
+        ["src", "shared", "ui", "lead-outcome", "outcomeStyles.ts"],
+    ]) {
+        assert.doesNotMatch(read(...parts), /from "@\/(domain|features)\//, parts.at(-1));
+    }
+    // El tipo propio del logo es el mismo conjunto que el catálogo de canales.
+    const logo = read("src", "shared", "ui", "channel", "ChannelLogo.tsx");
+    const logoSlugs = [...logo.match(/export type ChannelLogoSlug =([^;]+);/)[1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort();
+    assert.deepEqual(logoSlugs, Object.keys(CHANNEL_DISPLAY_NAME).sort());
+    const { describeLeadChannel } = jiti("../../src/domain/channels/leadChannel.ts");
+    assert.deepEqual(describeLeadChannel("WhatsApp"), { slug: "whatsapp", label: "WhatsApp" });
+    assert.deepEqual(describeLeadChannel(""), { slug: "otro", label: CHANNEL_DISPLAY_NAME.otro });
+});
+
+test("«Qué hacer» se ve aunque el lead no tenga ficha del asistente", () => {
+    const dialog = read("src", "features", "conversations", "components", "LeadConversationDialog.tsx");
+    const noCard = dialog.slice(dialog.indexOf("Este lead no tiene ficha del asistente") - 400, dialog.indexOf("Este lead no tiene ficha del asistente"));
+    assert.match(noCard, /\{suggestion && <LeadSuggestion text=\{suggestion\} \/>\}/);
+});

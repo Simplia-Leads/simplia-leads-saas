@@ -1,12 +1,16 @@
 import { useId } from "react";
-import type { ChannelSlug } from "@/domain/channels/channelCatalog";
-import { CHANNEL_DISPLAY_NAME } from "@/domain/channels/leadChannel";
 import { cn } from "@/lib/utils";
 
+/**
+ * The channels this component can draw. Same values as `ChannelSlug` (src/domain/channels/channelCatalog.ts); repeated
+ * here because `shared/` does not import `domain/` (the layer rule in CLAUDE.md). Anything else shows the generic mark.
+ */
+export type ChannelLogoSlug = "whatsapp" | "telegram" | "web_widget" | "facebook" | "instagram" | "tiktok" | "otro";
+
 type ChannelLogoProps = {
-    slug: ChannelSlug;
-    /** What the tooltip and screen readers say. Defaults to the channel's name. */
-    title?: string;
+    slug: ChannelLogoSlug;
+    /** What the tooltip and screen readers say: the channel's name. */
+    label: string;
     className?: string;
 };
 
@@ -15,10 +19,9 @@ type ChannelLogoProps = {
  * a logo instead of a word (owner's decision). Inline SVG, no image request; the name is the tooltip and the
  * accessible name, so the channel is never lost for someone who does not recognize the mark.
  */
-export const ChannelLogo = ({ slug, title, className }: ChannelLogoProps) => {
+export const ChannelLogo = ({ slug, label, className }: ChannelLogoProps) => {
     // React's ids carry colons, which some browsers reject inside `url(#…)`.
     const gradientId = `channel-logo-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-    const label = title || CHANNEL_DISPLAY_NAME[slug];
     return (
         <svg
             viewBox="0 0 24 24"
@@ -36,7 +39,7 @@ export const ChannelLogo = ({ slug, title, className }: ChannelLogoProps) => {
 const TIKTOK_NOTE =
     "M13.9 5.9h1.95c.12 1.28 1.04 2.4 2.45 2.55v1.98c-.92 0-1.76-.3-2.45-.78v4.05a3.65 3.65 0 1 1-3.65-3.65c.2 0 .4.01.6.05v2.03a1.67 1.67 0 1 0 1.1 1.57z";
 
-const ChannelMark = ({ slug, gradientId }: { slug: ChannelSlug; gradientId: string }) => {
+const ChannelMark = ({ slug, gradientId }: { slug: ChannelLogoSlug; gradientId: string }) => {
     switch (slug) {
         case "whatsapp":
             return (

@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import { Clock, ExternalLink, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { channelSlugFromName } from "@/domain/channels/leadChannel";
 import { getInitials } from "@/lib/leadDisplay";
-import { ChannelLogo } from "@/shared/ui/channel/ChannelLogo";
+import { ChannelLogo, type ChannelLogoSlug } from "@/shared/ui/channel/ChannelLogo";
 
 /**
  * The cells every lead table shares (2026-12-26): the Listado, «Leads por atender», the Historial and the two tables of
@@ -52,11 +51,13 @@ export const LeadNameCell = ({ name, conversationId, contact, hint, extra }: Lea
     </div>
 );
 
+/** The channel, already resolved by the screen (`describeLeadChannel`): the logo and its name. */
+export type LeadChannelCellValue = { slug: ChannelLogoSlug; label: string };
+
 /** The channel as its logo; the name stays as the tooltip and for screen readers. */
-export const LeadChannelCell = ({ channelName }: { channelName: string | null | undefined }) => {
-    const slug = channelSlugFromName(channelName);
-    return <ChannelLogo slug={slug} title={channelName || undefined} className="h-7 w-7" />;
-};
+export const LeadChannelCell = ({ channel }: { channel: LeadChannelCellValue }) => (
+    <ChannelLogo slug={channel.slug} label={channel.label} className="h-7 w-7" />
+);
 
 type LeadHistoryCellProps = {
     onOpen: () => void;
