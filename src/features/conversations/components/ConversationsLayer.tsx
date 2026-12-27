@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQueueAssignments } from '@/hooks/useQueueAssignments';
 import { ADVISOR_SCOPE_ALL } from '@/domain/followup/advisorScope';
@@ -549,22 +549,36 @@ const ConversationsLayer = () => {
         applyLeadWorkflowUpdate,
     });
 
+    // Cada apertura del historial tiene su número; cerrar la ventana (o abrir otra) lo cambia. Una carga que termina
+    // tarde ya no se muestra ni marca nada como leído: la persona no vio esos mensajes (revisión de Codex, PR #151).
+    const historyRequestRef = useRef(0);
+
     const handleOpenHistory = async (lead: MinifiedConversation) => {
+        const request = ++historyRequestRef.current;
         setViewingConv(lead);
         setMessages([]);
         setLoadingHistory(true);
 
         try {
             const loaded = await loadConversationMessages(lead);
+            if (request !== historyRequestRef.current) return;
             setMessages(loaded);
             // Abrirla la marca como leída por esta persona, hasta el último mensaje que se le mostró (punto verde).
             void leadsToAttend.markRead(String(lead.id), latestShownMessageAt(loaded));
         } catch (historyError) {
+            if (request !== historyRequestRef.current) return;
             console.error('[ChatwootPage] History Error:', historyError);
             toast.error('Error al cargar el historial');
         } finally {
-            setLoadingHistory(false);
+            if (request === historyRequestRef.current) setLoadingHistory(false);
         }
+    };
+
+    /** Cierra la ventana del historial y descarta una carga que siga en curso. */
+    const stopViewing = () => {
+        historyRequestRef.current += 1;
+        setLoadingHistory(false);
+        setViewingConv(null);
     };
 
     /**
@@ -699,7 +713,7 @@ const ConversationsLayer = () => {
             }
             // The sale is not sent from here: `lead-workflow-api` sends it when saving (and approving) it, and the
             // hook reports the outcome (docs/integraciones/META_ADS_Y_CAPI.md, «La venta sale del servidor»).
-            setViewingConv(null);
+            stopViewing();
         }
         return true;
     };
@@ -723,7 +737,7 @@ const ConversationsLayer = () => {
     const closeViewing = () => {
         // Lo que se le mostró mientras estaba abierta (también lo que mandó o recargó), nada más.
         if (viewingConv) void leadsToAttend.markRead(String(viewingConv.id), latestShownMessageAt(messages));
-        setViewingConv(null);
+        stopViewing();
         // Al cerrar, «Leads por atender» refleja lo que se hizo (respondido → Activo).
         if (view === 'atender') void leadsToAttend.reload();
     };

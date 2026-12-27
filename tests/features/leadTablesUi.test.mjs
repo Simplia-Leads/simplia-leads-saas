@@ -189,6 +189,18 @@ test("punto verde por persona: la fila, la pestaña, y se apaga al abrir y al ce
     assert.equal((layer.match(/leadsToAttend\.markRead\(/g) ?? []).length, 2, "al abrir y al cerrar");
     // Solo hasta lo que se le mostró (Codex, PR #151): lo que llegó con la ventana abierta sigue sin leer.
     assert.equal((layer.match(/leadsToAttend\.markRead\(String\([\w.]+\), latestShownMessageAt\(/g) ?? []).length, 2);
+    // Una carga que termina después de cerrar (o de abrir otra) no se muestra ni marca nada (Codex, PR #151).
+    const open = layer.slice(layer.indexOf("const handleOpenHistory = async"), layer.indexOf("const stopViewing = () =>"));
+    assert.match(open, /const request = \+\+historyRequestRef\.current;/);
+    const awaitAt = open.indexOf("await loadConversationMessages(lead)");
+    const guardAt = open.indexOf("if (request !== historyRequestRef.current) return;", awaitAt);
+    assert.ok(awaitAt > 0 && guardAt > awaitAt && guardAt < open.indexOf("leadsToAttend.markRead("), "la guarda va antes de marcar");
+    assert.match(layer, /const stopViewing = \(\) => \{\s*historyRequestRef\.current \+= 1;/);
+    assert.equal((layer.match(/setViewingConv\(null\)/g) ?? []).length, 1, "toda salida pasa por stopViewing");
+    // La atribución se pide por páginas con orden fijo: más de mil leads de anuncio no quedan «Sin campaña».
+    const attribution = read("src", "infrastructure", "supabase", "LeadAdAttributionClient.ts");
+    assert.match(attribution, /\.rpc\("lead_ad_attribution_list", \{ p_organization_id: organizationId \}\)\s*\.order\("conversation_id", \{ ascending: true \}\)\s*\.range\(offset, offset \+ PAGE_SIZE - 1\)/);
+    assert.match(attribution, /if \(page\.length < PAGE_SIZE\) break;/);
     const client = read("src", "infrastructure", "supabase", "LeadCardClient.ts");
     assert.match(client, /rpc\("mark_lead_read"/);
     // La bandeja no se recarga más de una vez cada 20 s, y nunca con la pestaña oculta (incidente 2026-12-01).

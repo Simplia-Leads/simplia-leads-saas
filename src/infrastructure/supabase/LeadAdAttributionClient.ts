@@ -25,11 +25,25 @@ type CatalogProductRow = { product: string | null; category: string | null; sour
 
 export type OrganizationCatalogProduct = { name: string; category: string | null; source: "catalog" | "qualifying" };
 
+/** PostgREST devuelve 1000 filas como máximo por petición y NO avisa de que recortó (igual que `LeadAssignmentsClient`). */
+const PAGE_SIZE = 1000;
+
 export const leadAdAttributionClient = {
     async list(organizationId: string): Promise<LeadAdAttribution[]> {
-        const { data, error } = await supabase.rpc("lead_ad_attribution_list", { p_organization_id: organizationId });
-        if (error) throw error;
-        return ((data || []) as AttributionRow[])
+        // Se pagina con un orden fijo: un negocio con más de mil leads de anuncio vería el resto como «Sin campaña»
+        // y los filtros por campaña los dejarían fuera (revisión de Codex en el PR #151).
+        const rows: AttributionRow[] = [];
+        for (let offset = 0; ; offset += PAGE_SIZE) {
+            const { data, error } = await supabase
+                .rpc("lead_ad_attribution_list", { p_organization_id: organizationId })
+                .order("conversation_id", { ascending: true })
+                .range(offset, offset + PAGE_SIZE - 1);
+            if (error) throw error;
+            const page = (data || []) as AttributionRow[];
+            rows.push(...page);
+            if (page.length < PAGE_SIZE) break;
+        }
+        return rows
             .filter((row) => Boolean(row.conversation_id && row.campaign_name))
             .map((row) => ({
                 conversationId: String(row.conversation_id),
