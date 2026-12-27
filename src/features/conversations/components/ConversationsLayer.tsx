@@ -129,6 +129,8 @@ import { useLeadCard } from '@/hooks/useLeadCard';
 import { isAgentHandoffEnabled } from '@/shared/conversation/composerModel';
 import { loadConversationHistory } from '@/shared/conversation/loadConversationHistory';
 import { useLeadConversationActions } from '@/hooks/useLeadConversationActions';
+import { useConversationTemplateSend } from '@/hooks/useConversationTemplateSend';
+import { SendTemplateDialog } from '@/shared/ui/conversation/SendTemplateDialog';
 import { isWhatsappChannel } from '@/lib/leadDisplay';
 import {
     buildWindowedListState,
@@ -542,11 +544,18 @@ const ConversationsLayer = () => {
         savingAgentHandoff,
         sendMessage,
         toggleAgentHandoff,
+        refreshMessages,
     } = useLeadConversationActions({
         reloadMessages: (lead) => loadConversationMessages(lead as MinifiedConversation),
         setMessages,
         replaceMessages: setMessages,
         applyLeadWorkflowUpdate,
+    });
+
+    // «Enviar plantilla» con la ventana de 24 h cerrada (Fase 9, 2026-12-26).
+    const templateSend = useConversationTemplateSend({
+        conversationId: viewingLead ? Number(viewingLead.id) : null,
+        onSent: () => void refreshMessages(viewingLead),
     });
 
     // Cada apertura del historial tiene su número; cerrar la ventana (o abrir otra) lo cambia. Una carga que termina
@@ -1061,9 +1070,12 @@ const ConversationsLayer = () => {
                         savingHandoff={savingAgentHandoff}
                         onSend={(content) => sendMessage(viewingLead, content)}
                         onToggleAgentHandoff={(enabled) => toggleAgentHandoff(viewingLead, enabled)}
+                        onOpenTemplateSend={templateSend.openDialog}
                     />
                 ) : null}
             />
+
+            <SendTemplateDialog {...templateSend.dialogProps} />
 
             <Dialog open={isTagDialogOpen} onOpenChange={setIsTagDialogOpen}>
                 <DialogContent>

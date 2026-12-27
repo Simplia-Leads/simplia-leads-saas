@@ -24,6 +24,7 @@ Dentro del diálogo de historial de cualquier lead, en las **tres** pestañas qu
 | **Responder** | Envía un mensaje al cliente por su canal real (WhatsApp, Telegram, sitio web). `Ctrl/Cmd + Enter` envía. |
 | **Cambiar estado** | Reemplaza la etiqueta del lead (comportamiento de siempre: una sola etiqueta, no multi-etiqueta como Chatwoot). Disponible en Conversaciones y Seguimiento; **no** en Calidad, que no tiene flujo de cambio de estado. |
 | **Seguimiento manual** | Checkbox que activa/desactiva el atributo `agente`: mientras esté marcado, **el bot deja de responderle a ese lead**. |
+| **Enviar plantilla** (2026-12-26) | Con la ventana de 24 h de WhatsApp cerrada, envía una plantilla aprobada por Meta (con costo). Ver §3. |
 
 ### Dónde aparece
 
@@ -210,6 +211,13 @@ del cliente**. Fuera de esa ventana solo se admiten plantillas HSM aprobadas.
   para que un panel abierto mucho rato no ofrezca escribir con la ventana ya vencida.
 - **Ventana cerrada**: el input se deshabilita con la explicación. **Etiquetar y togglear `agente`
   siguen disponibles** — no dependen de la ventana.
+- **Enviar plantilla (2026-12-26):** con la ventana cerrada, el bloque ámbar ofrece **«Enviar plantilla»**
+  (prop `onOpenTemplateSend` del composer). Abre `SendTemplateDialog`: elegir una plantilla aprobada del
+  negocio, llenar sus datos (el nombre del cliente se llena solo), ver lo que recibirá el cliente y su
+  costo de Meta, y enviarla. Sale por `campaigns-api` → `send_conversation_template`, queda como una
+  campaña de un destinatario en Campañas → Historial, deja la nota privada en el chat y pasa el lead a
+  «Activo». En prueba gratuita no aparece (el composer ya está bloqueado) y el servidor responde 403.
+  Detalle: [`CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](../campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §7 ter.
 
 La lógica es pura y está en `src/domain/conversation/messaging.ts`, con pruebas en
 `tests/domain/conversationMessaging.test.mjs` (ventana abierta/cerrada/sin entrantes, borde exacto
@@ -269,7 +277,8 @@ Las tres pantallas comparten implementación. Antes de esto, las burbujas de men
 | `ConversationMessageList.tsx` | `src/shared/ui/conversation/` | Hilo de mensajes + auto-scroll al más reciente. Presentacional. |
 | `composerModel.ts` | `src/shared/conversation/` | Normaliza las múltiples formas de un mensaje (API viva de Chatwoot en unix segundos vs. archivo histórico en ISO) y lee el atributo `agente`. |
 | `messaging.ts` | `src/domain/conversation/` | Reglas puras: ventana de 24 h y permisos del composer. Sin React, sin Supabase, sin `src/lib`. |
-| `useLeadConversationActions.ts` | `src/hooks/` | Enviar + togglear `agente`. Cross-feature (lo usan las 3 pestañas). |
+| `useLeadConversationActions.ts` | `src/hooks/` | Enviar + togglear `agente` + releer el historial tras una plantilla (`refreshMessages`). Cross-feature (lo usan las 3 pestañas). |
+| `SendTemplateDialog.tsx` + `useConversationTemplateSend.ts` (2026-12-26) | `src/shared/ui/conversation/` + `src/hooks/` | «Enviar plantilla» con la ventana cerrada. Reglas en `src/domain/campaigns/conversationTemplate.ts`; cliente en `ConversationTemplateClient.ts`. |
 | `sendMessage()` | `src/infrastructure/chatwoot/ChatwootClient.ts` | `POST /conversations/{id}/messages` con `message_type: "outgoing", private: false`. |
 | `loadConversationHistory.ts` (2026-09-07) | `src/shared/conversation/` | Arma el historial completo: BD (`cw.messages`) primero, Chatwoot en vivo solo para completar. Ver §6.1 abajo. |
 
@@ -422,6 +431,8 @@ guardado propio: reutiliza el que ya usaba el flujo humano de Seguimiento.
 3. **Canal sin ventana**: abrir una conversación de Telegram → el composer nunca se bloquea.
 4. **Ventana cerrada**: con una conversación de WhatsApp cuyo último mensaje entrante tenga más de
    24 h, el input debe estar deshabilitado con la explicación, pero etiquetar debe seguir funcionando.
+   Debe aparecer «Enviar plantilla»; **enviarla cuesta un mensaje de Meta**, así que esa prueba se
+   hace con el visto bueno del dueño y a un número propio.
 5. **Trial (prueba de seguridad)**: llamar a mano
    `POST chatwoot-proxy { method:"POST", path:"/conversations/<id>/messages", data:{...} }` con el JWT
    de un usuario en prueba → debe responder **403**. El candado de UI no basta como prueba.

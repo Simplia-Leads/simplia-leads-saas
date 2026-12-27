@@ -114,6 +114,8 @@ export interface Campaign {
     pauseReason: string | null;
     /** Campaña de asesor: a quién le llegan las respuestas (nulo = campaña normal). */
     advisorUserId: string | null;
+    /** `conversation` = una plantilla enviada desde la conversación (un destinatario, 2026-12-26). */
+    origin: 'campaign' | 'conversation';
     variableMapping: CampaignVariableMapping;
     audienceFilters: CampaignAudienceFilters;
     batchSize: number;
@@ -273,6 +275,7 @@ const mapCampaign = (row: Row): Campaign => ({
     senderName: text(row.sender_name),
     replyTo: text(row.reply_to),
     pauseReason: nullableText(row.pause_reason),
+    origin: text(row.origin) === 'conversation' ? 'conversation' : 'campaign',
     advisorUserId: nullableText(row.advisor_user_id),
     variableMapping: record(row.variable_mapping) as CampaignVariableMapping,
     audienceFilters: mapFilters(row.audience_filters),
