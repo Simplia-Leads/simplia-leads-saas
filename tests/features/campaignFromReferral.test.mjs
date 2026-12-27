@@ -259,6 +259,61 @@ test("Graph rechaza ids que no son de un anuncio y no manda un token vacío", as
     assert.equal(fake.calls[0].headers.Authorization, `Bearer ${TOKEN}`);
 });
 
+// --- de qué anuncio vino el lead (2026-12-26, public.lead_ad_attributions) ---------------------------------
+
+const recorder = (result = true) => {
+    const saved = [];
+    return { saved, recordAttribution: async (attribution) => { saved.push(attribution); return result; } };
+};
+
+test("guarda la atribución con el id y el nombre de la campaña de Graph, aunque el lead ya tenga campana", async () => {
+    const fake = makeFetch({ graph: { campaign: { id: "238000000001", name: "Campaña Real" } } });
+    const rec = recorder();
+    const conCampana = messageBody({ sender: { id: 4242, type: "contact", custom_attributes: { campana: "Importada" } } });
+    assert.deepEqual(await run(conCampana, fake, { recordAttribution: rec.recordAttribution }), { outcome: "has_campaign", attribution: "recorded" });
+    assert.deepEqual(rec.saved, [{ adId: AD_ID, campaignId: "238000000001", campaignName: "Campaña Real", nameSource: "graph" }]);
+    const graph = fake.calls.find((call) => call.url.startsWith("https://graph.facebook.com/"));
+    assert.ok(graph.url.includes(encodeURIComponent("campaign{id,name}")), "pide el id de la campaña, no solo el nombre");
+    assert.ok(!fake.calls.some((call) => call.url.includes("chatwoot.example.test")), "no toca el contacto: ya tiene campana");
+});
+
+test("sin campana: guarda la atribución y escribe campana con una sola llamada a Graph", async () => {
+    const fake = makeFetch({ graph: { campaign: { id: "238000000001", name: "Campaña Real" } } });
+    const rec = recorder();
+    assert.deepEqual(await run(messageBody(), fake, { recordAttribution: rec.recordAttribution }), { outcome: "written", source: "graph", attribution: "recorded" });
+    assert.equal(fake.calls.filter((call) => call.url.startsWith("https://graph.facebook.com/")).length, 1);
+    assert.equal(JSON.parse(fake.calls.find((call) => call.method === "PUT").body).custom_attributes.campana, "Campaña Real");
+});
+
+test("sin Meta o con un id de campaña raro: la atribución queda con el título y sin id de campaña", async () => {
+    const rec = recorder();
+    await run(messageBody(), makeFetch(), { recordAttribution: rec.recordAttribution, getMetaCredential: async () => null });
+    assert.deepEqual(rec.saved[0], { adId: AD_ID, campaignId: null, campaignName: "Oferta de verano", nameSource: "headline" });
+    const raro = recorder();
+    await run(messageBody(), makeFetch({ graph: { campaign: { id: "../x", name: "Campaña" } } }), { recordAttribution: raro.recordAttribution });
+    assert.equal(raro.saved[0].campaignId, null);
+});
+
+test("una publicación no guarda id de anuncio, y un fallo al guardar no impide escribir campana", async () => {
+    const rec = recorder();
+    const post = messageBody({ content_attributes: whatsappReferral({ source_type: "post" }) });
+    await run(post, makeFetch(), { recordAttribution: rec.recordAttribution });
+    assert.equal(rec.saved[0].adId, null);
+
+    const { result, lines } = await silenceConsole(() => run(messageBody(), makeFetch(), {
+        recordAttribution: async () => { throw new Error(`fallo ${TOKEN}`); },
+    }));
+    assert.deepEqual(result, { outcome: "written", source: "graph", attribution: "failed" });
+    assert.ok(lines.every((line) => !line.includes(TOKEN)));
+    assert.deepEqual(await run(messageBody(), makeFetch(), { recordAttribution: async () => false }), { outcome: "written", source: "graph", attribution: "unchanged" });
+});
+
+test("sin referral no guarda nada", async () => {
+    const rec = recorder();
+    assert.deepEqual(await run(messageBody({ content_attributes: {} }), makeFetch(), { recordAttribution: rec.recordAttribution }), { outcome: "not_applicable" });
+    assert.equal(rec.saved.length, 0);
+});
+
 test("ningún console.* de los módulos lleva tokens ni ids", async () => {
     const source = await read("supabase/functions/_shared/campaign-from-ad.ts");
     const consoleCalls = source.match(/console\.\w+\([^;]*\);/gs) || [];
@@ -274,6 +329,10 @@ test("el webhook lo llama con un mensaje entrante, fuera del camino de la respue
     assert.match(source, /readSharedMetaCredential\(supabase, organizationId\)/);
     assert.match(source, /if \(isIncomingMessage\) \{\s*const campaignTask/);
     assert.match(source, /edgeRuntime\.waitUntil\(campaignTask\)/);
+    // Guarda de qué anuncio vino, con el canal que pone la base desde la conversación.
+    assert.match(source, /recordAttribution:/);
+    assert.match(source, /rpc\("record_lead_ad_attribution"/);
+    assert.match(source, /p_channel: null/);
     // Resuelve el negocio por token + cuenta como todo el webhook: ninguna resolución nueva solo por account_id.
     const orgLookups = source.match(/organization_id_for_chatwoot_account/g) || [];
     assert.equal(orgLookups.length, 1);

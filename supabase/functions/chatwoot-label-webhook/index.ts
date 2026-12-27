@@ -21,6 +21,7 @@ import { returnHistoryLeadOnCustomerMessage } from "../_shared/lead-workflow-exe
 import { mergeImportedLeadOnRealConversation, realLeadIdentity } from "../_shared/lead-import-merge.ts";
 import { applyCampaignFromAdReferral } from "../_shared/campaign-from-ad.ts";
 import { readSharedMetaCredential } from "../_shared/meta-credential.ts";
+import { asUntypedRpcClient } from "../_shared/chatwoot-test-instances.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -1069,7 +1070,12 @@ serve(async (req) => {
 
         // `campana` se llena sola cuando el lead entra por un anuncio (2026-12-15): lee el `referral` del
         // mensaje y, si el contacto no tiene campaña, escribe la que devuelve Graph (o el título del anuncio).
+        // Además guarda de qué anuncio y campaña vino (2026-12-26, `lead_ad_attributions`), aunque ya tenga
+        // `campana`: es lo que lee la columna «Campaña» y lo que se cruza con Meta Ads.
         // Va al final y fuera del camino de la respuesta: nunca retrasa la sincronización ni la hace fallar.
+        const attributionConversationId = Number.isInteger(conversationId) && Number(conversationId) > 0
+            ? Number(conversationId)
+            : null;
         if (isIncomingMessage) {
             const campaignTask = applyCampaignFromAdReferral({
                 body,
@@ -1080,8 +1086,25 @@ serve(async (req) => {
                         ? { accessToken: credential.accessToken, graphVersion: credential.graphVersion }
                         : null;
                 },
+                // `record_lead_ad_attribution` aún no está en database.types.ts: se regenera al subir la migración
+                // 20261226130000 a producción. Frontera explícita, con la respuesta validada a mano.
+                recordAttribution: attributionConversationId
+                    ? async (attribution) => {
+                        const { data, error } = await asUntypedRpcClient(supabase).rpc("record_lead_ad_attribution", {
+                            p_organization_id: organizationId,
+                            p_conversation_id: attributionConversationId,
+                            p_channel: null,
+                            p_ad_id: attribution.adId,
+                            p_campaign_id: attribution.campaignId,
+                            p_campaign_name: attribution.campaignName,
+                            p_name_source: attribution.nameSource,
+                        });
+                        if (error) throw new Error("record_lead_ad_attribution");
+                        return data === true;
+                    }
+                    : undefined,
             }).then((result) => {
-                if (result.outcome === "written" || result.outcome === "failed") {
+                if (result.outcome === "written" || result.outcome === "failed" || result.attribution === "failed") {
                     console.log("[campana-anuncio] resultado", result);
                 }
             }).catch(() => undefined);

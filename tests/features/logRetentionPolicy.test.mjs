@@ -59,6 +59,10 @@ const NEVER_PURGED_BY_AGE = [
     // Recordatorio al asesor (2026-12-24): un renglón por recordatorio. Es lo que impide un segundo correo de la misma
     // asignación: purgarlo por antigüedad le volvería a escribir al asesor por un lead que sigue en su bandeja.
     "public.lead_attend_reminders",
+    // Bandejas, parte 2 (2026-12-26): `lead_inbox_reads` es estado vivo (purgarla volvería a encender el punto verde
+    // de conversaciones ya leídas) y `lead_ad_attributions` el origen de cada lead, que alimenta el cruce con Meta Ads.
+    "public.lead_inbox_reads",
+    "public.lead_ad_attributions",
     // Solicitudes para dejar de recibir leads (2026-12-01): la pendiente es estado vivo (bloquea otra) y la resuelta
     // es la evidencia de a quién pasaron los leads de un asesor.
     "public.lead_availability_requests",
