@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.17 |
-| Fecha | 2026-12-24 |
+| Versión | 1.18 |
+| Fecha | 2026-12-26 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.18 | 2026-12-26 | Importar leads y la venta manual vuelven a ser **solo de los administradores** (decisión del dueño): el asesor los ve con candado en la cabecera del Listado y el servidor le responde 403; ya no manda solicitudes (§5) |
 | 1.17 | 2026-12-24 | Recordatorio al asesor por correo cuando un lead de su «Leads por atender» lleva N horas de su turno sin respuesta; lo configura un administrador en Ajustes → Notificaciones. **En pruebas, pendiente de «a producción»** (§1) |
 | 1.16 | 2026-12-23 | Todo con el nombre del grupo: bandejas, Aprobaciones, Rendimiento, el reparto, los desplegables, las plantillas y lo que se escribe en `responsable` dicen «Operador 1», no la persona; Equipo y Actividad son la excepción (§1 quater, §4 ter) |
 | 1.15 | 2026-12-23 | Todos los grupos con el mismo formato «<Rol> N»: la migración `20261215120500` dio grupo a toda membresía sin grupo y renombró los que tenían el nombre de una persona (§1 bis) |
@@ -414,11 +415,14 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
 
 ## 5. Lo que sigue bloqueado
 
-- **Registrar una venta manual e importar leads: el asesor ya puede, con aprobación** (fase 7, 2026-12-16; decisión
-  del dueño). Escriben `monto_operacion` y alimentan Meta CAPI, así que lo que pide un asesor **no se guarda hasta que
-  un administrador lo aprueba** en Aprobaciones (`lead-workflow-api`, acciones `manual_sale` e `import_leads`); un
-  administrador lo guarda al momento. Marketing y el lector siguen sin verlo. Detalle:
-  [`BANDEJAS_Y_APROBACIONES.md`](./BANDEJAS_Y_APROBACIONES.md) §5, «Importar leads y Venta manual».
+- **Registrar una venta manual e importar leads: solo un administrador** (decisión del dueño, 2026-12-26). Escriben
+  `monto_operacion` y alimentan Meta CAPI. El asesor **sabe que existen**: en la cabecera del Listado ve «Importar
+  leads» y «Registrar venta manual» con candado y la línea «Solo un administrador puede importar leads o registrar una
+  venta manual. Si lo necesitas, pídeselo a uno.», pero no abren nada ni crean una solicitud. El servidor lo cumple
+  igual: `lead-workflow-api` (`manual_sale`, `import_leads`) le responde 403 y `cw.save_manual_sale_v2` solo la ejecuta
+  `service_role`. Las solicitudes que un asesor dejó pendientes antes de este cambio se siguen decidiendo en
+  Aprobaciones. Su «Registrar venta» en una cita propia del Historial no cambia. Marketing y el lector no ven nada.
+  Detalle: [`BANDEJAS_Y_APROBACIONES.md`](./BANDEJAS_Y_APROBACIONES.md) §5, «Importar leads y Venta manual».
 - **Prueba gratuita:** responder sigue devolviendo 403 desde el servidor (`chatwoot-proxy`).
 - **Tiempo de respuesta y desempeño por persona:** están en Operación desde el 2026-12-01
   ([`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md`](./TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md)). Miden a

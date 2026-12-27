@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { CheckCircle2, CornerUpLeft, DollarSign, HandHeart, Inbox, Send, ThumbsDown, UserPlus } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { CheckCircle2, CornerUpLeft, DollarSign, HandHeart, Inbox, Send, Tag, ThumbsDown, UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ACTION_BUTTON_CLASS, TONE_BADGE_CLASS, type LeadActionTone } from "@/shared/ui/lead-outcome/outcomeStyles";
 import { ActingForMemberSelect } from "@/components/ActingForMemberSelect";
 import type { LeadActionInput } from "@/application/lead-workflow/ports";
 import type { LeadViewCapabilities, ConversationSurface } from "@/domain/conversation/leadViewActions";
@@ -46,6 +47,39 @@ type OpenDialog = null | "resolve" | "send_listado" | "send_advisor" | "assign" 
 
 const approvalHint = (mode: "direct" | "approval") =>
     mode === "approval" ? "Pasa por aprobación de un administrador." : null;
+
+/** Un grupo de botones con su título y, debajo, qué pasa al pulsarlos. */
+const ActionGroup = ({ title, label, help, children }: { title: string; label: string; help?: ReactNode; children: ReactNode }) => (
+    <section className="space-y-2" aria-label={label}>
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
+        <div className="grid gap-2">{children}</div>
+        {help && <p className="text-[11px] leading-relaxed text-muted-foreground">{help}</p>}
+    </section>
+);
+
+/** Botón de acción con el color de su resultado (`ACTION_BUTTON_CLASS`): el mismo mapa de la ficha y del Historial. */
+const ActionButton = ({ tone, icon, label, hint, disabled, onClick }: {
+    tone: LeadActionTone;
+    icon: ReactNode;
+    label: string;
+    hint?: string;
+    disabled?: boolean;
+    onClick: () => void;
+}) => (
+    <button
+        type="button"
+        data-tone={tone}
+        disabled={disabled}
+        onClick={onClick}
+        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#773AFB]/40 disabled:pointer-events-none disabled:opacity-50 ${ACTION_BUTTON_CLASS[tone]}`}
+    >
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/20 ring-1 ring-inset ring-black/10 [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
+        <span className="min-w-0">
+            <span className="block">{label}</span>
+            {hint && <span className="block text-[11px] font-normal opacity-80">{hint}</span>}
+        </span>
+    </button>
+);
 
 /**
  * Lo que se puede hacer con el lead desde su ventana (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5). Qué botones
@@ -118,9 +152,9 @@ export const LeadWorkflowActionsPanel = ({
                     <div className="flex items-center justify-between gap-2">
                         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Estado del lead</p>
                         {attendStatus === "Activo" ? (
-                            <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-[10px] font-bold text-emerald-700">Activo</Badge>
+                            <Badge variant="outline" className={`text-[10px] font-bold ${TONE_BADGE_CLASS.appointment}`}>Activo</Badge>
                         ) : (
-                            <Badge variant="outline" className="border-rose-300 bg-rose-50 text-[10px] font-bold text-rose-700">Sin responder</Badge>
+                            <Badge variant="outline" className={`text-[10px] font-bold ${TONE_BADGE_CLASS.lost}`}>Sin responder</Badge>
                         )}
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -131,69 +165,94 @@ export const LeadWorkflowActionsPanel = ({
                 </section>
             )}
 
-            {surface === "atender" && (resolve || toListado || toAdvisor) && (
-                <section className="space-y-2" aria-label="Acciones del lead">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Qué hacer con este lead</p>
-                    <div className="grid gap-2">
-                        {resolve && (
-                            <Button type="button" size="sm" className="justify-start gap-2" disabled={busy} onClick={() => setDialog("resolve")}>
-                                <CheckCircle2 className="h-4 w-4" />
-                                Resuelto
-                            </Button>
-                        )}
-                        {toListado && (
-                            <Button type="button" variant="outline" size="sm" className="justify-start gap-2" disabled={busy} onClick={() => setDialog("send_listado")}>
-                                <Inbox className="h-4 w-4" />
-                                Enviar al Listado
-                            </Button>
-                        )}
-                        {toAdvisor && (
-                            <Button type="button" variant="outline" size="sm" className="justify-start gap-2" disabled={busy || otherAdvisors.length === 0} onClick={() => setDialog("send_advisor")}>
-                                <Send className="h-4 w-4" />
-                                Enviar a otro asesor
-                            </Button>
-                        )}
-                    </div>
-                    {(toListado?.mode === "approval" || toAdvisor?.mode === "approval") && (
-                        <p className="text-[11px] text-muted-foreground">
-                            «Enviar al Listado» y «Enviar a otro asesor» pasan por aprobación de un administrador. «Resuelto» es directo.
-                        </p>
-                    )}
-                </section>
+            {/* Dos grupos con color (dueño, 2026-12-26): cerrar la gestión (resultados) y mover el lead (a quién le toca). */}
+            {surface === "atender" && resolve && (
+                <ActionGroup
+                    title="Cerrar la gestión"
+                    label="Cerrar la gestión"
+                    help="Eliges cómo quedó (cita, venta, desinteresado…) y el lead sale a tu Historial de leads."
+                >
+                    <ActionButton
+                        tone="resolve"
+                        icon={<CheckCircle2 />}
+                        label="Resuelto"
+                        hint="Marca el resultado"
+                        disabled={busy}
+                        onClick={() => setDialog("resolve")}
+                    />
+                </ActionGroup>
             )}
 
-            {surface === "listado" && (
-                <section className="space-y-2" aria-label="Acciones del Listado">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Qué hacer con este lead</p>
-                    <div className="grid gap-2">
-                        {capabilities.canChangeLabel && (
-                            <Button type="button" variant="outline" size="sm" className="justify-start gap-2" disabled={busy} onClick={onChangeLabel}>
-                                <Inbox className="h-4 w-4" />
-                                Cambiar etiqueta
-                            </Button>
-                        )}
-                        {assign && (
-                            <Button type="button" size="sm" className="justify-start gap-2" disabled={busy || responsableOptions.length === 0} onClick={() => setDialog("assign")}>
-                                <UserPlus className="h-4 w-4" />
-                                Asignar a un asesor
-                            </Button>
-                        )}
-                        {request && (
-                            <Button type="button" size="sm" className="justify-start gap-2" disabled={busy} onClick={() => void onAction("request_lead", {})}>
-                                <HandHeart className="h-4 w-4" />
-                                Pedir este lead
-                            </Button>
-                        )}
-                    </div>
+            {surface === "atender" && (toListado || toAdvisor) && (
+                <ActionGroup
+                    title="Mover el lead"
+                    label="Mover el lead"
+                    help={(toListado?.mode === "approval" || toAdvisor?.mode === "approval")
+                        ? "«Enviar al Listado» y «Enviar a otro asesor» pasan por aprobación de un administrador. «Resuelto» es directo."
+                        : "Al Listado, lo sigue atendiendo el asistente; a otro asesor, pasa a su bandeja."}
+                >
+                    {toListado && (
+                        <ActionButton
+                            tone="to_listado"
+                            icon={<Inbox />}
+                            label="Enviar al Listado"
+                            hint="Vuelve al asistente"
+                            disabled={busy}
+                            onClick={() => setDialog("send_listado")}
+                        />
+                    )}
+                    {toAdvisor && (
+                        <ActionButton
+                            tone="to_advisor"
+                            icon={<Send />}
+                            label="Enviar a otro asesor"
+                            hint="Pasa a la bandeja de esa persona"
+                            disabled={busy || otherAdvisors.length === 0}
+                            onClick={() => setDialog("send_advisor")}
+                        />
+                    )}
+                </ActionGroup>
+            )}
+
+            {surface === "listado" && (capabilities.canChangeLabel || assign || request) && (
+                <ActionGroup
+                    title="Qué hacer con este lead"
+                    label="Acciones del Listado"
+                    help={request
+                        ? `${approvalHint(request.mode) ?? ""} Mientras tanto, el lead sigue con el asistente.`.trim()
+                        : assign ? "Queda en los leads por atender del asesor (también puedes asignártelo a ti)." : undefined}
+                >
                     {assign && (
-                        <p className="text-[11px] text-muted-foreground">Queda en los leads por atender del asesor (también puedes asignártelo a ti).</p>
+                        <ActionButton
+                            tone="assign"
+                            icon={<UserPlus />}
+                            label="Asignar a un asesor"
+                            hint="Pasa a Leads por atender"
+                            disabled={busy || responsableOptions.length === 0}
+                            onClick={() => setDialog("assign")}
+                        />
                     )}
                     {request && (
-                        <p className="text-[11px] text-muted-foreground">
-                            {approvalHint(request.mode)} Mientras tanto, el lead sigue con el asistente.
-                        </p>
+                        <ActionButton
+                            tone="request"
+                            icon={<HandHeart />}
+                            label="Pedir este lead"
+                            hint="Te lo asignan a ti"
+                            disabled={busy}
+                            onClick={() => void onAction("request_lead", {})}
+                        />
                     )}
-                </section>
+                    {capabilities.canChangeLabel && (
+                        <ActionButton
+                            tone="to_listado"
+                            icon={<Tag />}
+                            label="Cambiar etiqueta"
+                            hint="Solo las del asistente"
+                            disabled={busy}
+                            onClick={onChangeLabel}
+                        />
+                    )}
+                </ActionGroup>
             )}
 
             {followupOffered && (
@@ -218,39 +277,64 @@ export const LeadWorkflowActionsPanel = ({
                 </section>
             )}
 
-            {surface === "historial" && (back || sale || lost || toAdvisor) && (
-                <section className="space-y-2" aria-label="Acciones del Historial">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Qué hacer con este lead</p>
-                    <div className="grid gap-2">
-                        {sale && (
-                            <Button type="button" size="sm" className="justify-start gap-2 bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={() => setDialog("sale")}>
-                                <DollarSign className="h-4 w-4" />
-                                Registrar venta
-                            </Button>
-                        )}
-                        {lost && (
-                            <Button type="button" variant="outline" size="sm" className="justify-start gap-2 border-rose-300 text-rose-700 hover:bg-rose-50" disabled={busy} onClick={() => setDialog("lost")}>
-                                <ThumbsDown className="h-4 w-4" />
-                                Venta perdida
-                            </Button>
-                        )}
-                        {toAdvisor && (
-                            <Button type="button" variant="outline" size="sm" className="justify-start gap-2" disabled={busy || otherAdvisors.length === 0} onClick={() => setDialog("send_advisor")}>
-                                <Send className="h-4 w-4" />
-                                Enviar a otro asesor
-                            </Button>
-                        )}
-                        {back && (
-                            <Button type="button" variant="outline" size="sm" className="justify-start gap-2" disabled={busy} onClick={() => setDialog("return")}>
-                                <CornerUpLeft className="h-4 w-4" />
-                                Regresar a Leads por atender
-                            </Button>
-                        )}
-                    </div>
-                    {toAdvisor?.mode === "approval" && (
-                        <p className="text-[11px] text-muted-foreground">«Enviar a otro asesor» pasa por aprobación de un administrador.</p>
+            {surface === "historial" && (sale || lost) && (
+                <ActionGroup
+                    title="Cerrar la gestión"
+                    label="Cerrar la venta"
+                    help="La cita ya pasó: registra si compró o si se perdió la venta."
+                >
+                    {sale && (
+                        <ActionButton
+                            tone="sale"
+                            icon={<DollarSign />}
+                            label="Registrar venta"
+                            hint="Monto y fecha de la venta"
+                            disabled={busy}
+                            onClick={() => setDialog("sale")}
+                        />
                     )}
-                </section>
+                    {lost && (
+                        <ActionButton
+                            tone="lost"
+                            icon={<ThumbsDown />}
+                            label="Venta perdida"
+                            hint="No compró"
+                            disabled={busy}
+                            onClick={() => setDialog("lost")}
+                        />
+                    )}
+                </ActionGroup>
+            )}
+
+            {surface === "historial" && (back || toAdvisor) && (
+                <ActionGroup
+                    title="Mover el lead"
+                    label="Acciones del Historial"
+                    help={toAdvisor?.mode === "approval"
+                        ? "«Enviar a otro asesor» pasa por aprobación de un administrador."
+                        : "Regresarlo lo devuelve a la bandeja de su asesor para seguir atendiéndolo."}
+                >
+                    {toAdvisor && (
+                        <ActionButton
+                            tone="to_advisor"
+                            icon={<Send />}
+                            label="Enviar a otro asesor"
+                            hint="Pasa a la bandeja de esa persona"
+                            disabled={busy || otherAdvisors.length === 0}
+                            onClick={() => setDialog("send_advisor")}
+                        />
+                    )}
+                    {back && (
+                        <ActionButton
+                            tone="return"
+                            icon={<CornerUpLeft />}
+                            label="Regresar a Leads por atender"
+                            hint="Vuelve a estar pendiente"
+                            disabled={busy}
+                            onClick={() => setDialog("return")}
+                        />
+                    )}
+                </ActionGroup>
             )}
 
             <ResolveLeadDialog

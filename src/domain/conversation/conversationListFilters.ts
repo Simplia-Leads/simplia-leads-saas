@@ -15,6 +15,10 @@
  *   conversación son exactamente las elegidas, ni una más). Con ninguna etiqueta elegida, el filtro no aplica.
  * - **Campaña** sale de `campana`, después `utm_campaign` y después `origen`: el mismo orden que los reportes
  *   (`reportDataExtractors`). `CAMPAIGN_NONE` elige las conversaciones sin ninguna.
+ * - **Las etiquetas que se ofrecen son solo las que tienen las conversaciones de la sección** (decisión del dueño,
+ *   2026-12-26): ofrecer todas las del negocio hacía elegir etiquetas que no traía ninguna fila.
+ * - **No hay filtro de estado** (abierta, pendiente, pospuesta, resuelta): el dueño lo quitó el 2026-12-26 porque no
+ *   dice nada de cómo va el lead; eso lo dicen las etiquetas y las bandejas.
  */
 
 export type ConversationLabelMatchMode = "any" | "all" | "only";
@@ -34,8 +38,6 @@ export type ConversationListFilters = {
     labelMode: ConversationLabelMatchMode;
     /** "" = todos. */
     product: string;
-    /** "" = todos. Los estados son los de la conversación: open, pending, snoozed, resolved. */
-    status: string;
 };
 
 export const EMPTY_CONVERSATION_LIST_FILTERS: ConversationListFilters = {
@@ -45,7 +47,6 @@ export const EMPTY_CONVERSATION_LIST_FILTERS: ConversationListFilters = {
     labels: [],
     labelMode: "any",
     product: "",
-    status: "",
 };
 
 export type ConversationFilterSubject = {
@@ -54,8 +55,10 @@ export type ConversationFilterSubject = {
     lastMessageRole: "incoming" | "outgoing" | null;
     campaign: string;
     product: string;
-    status: string;
 };
+
+/** Lo que dice la columna «Campaña» cuando el lead no trae ninguna. */
+export const NO_CAMPAIGN_LABEL = "Sin campaña";
 
 const text = (value: unknown): string => {
     if (value === null || value === undefined) return "";
@@ -75,8 +78,7 @@ export const hasConversationListFilters = (filters: ConversationListFilters): bo
     || filters.withoutLabel
     || filters.campaign !== ""
     || filters.labels.length > 0
-    || filters.product !== ""
-    || filters.status !== "";
+    || filters.product !== "";
 
 const matchesLabels = (subjectLabels: readonly string[], wanted: readonly string[], mode: ConversationLabelMatchMode) => {
     if (wanted.length === 0) return true;
@@ -101,7 +103,6 @@ export const matchesConversationListFilters = (
     if (filters.withoutLabel && subject.labels.some((label) => fold(label) !== "")) return false;
     if (!matchesOptional(subject.campaign, filters.campaign, CAMPAIGN_NONE)) return false;
     if (!matchesOptional(subject.product, filters.product, PRODUCT_NONE)) return false;
-    if (filters.status !== "" && fold(subject.status) !== fold(filters.status)) return false;
     return matchesLabels(subject.labels, filters.labels, filters.labelMode);
 };
 
@@ -125,23 +126,15 @@ const sortedUnique = (values: Iterable<string>) => {
 };
 
 /**
- * Las opciones salen de las conversaciones que hay, no de una lista fija: una campaña o un producto que
- * nadie trae no se ofrece, y uno nuevo aparece solo.
+ * Las opciones salen de las conversaciones de la sección, no de una lista fija: una campaña, un producto o una
+ * etiqueta que ninguna fila trae no se ofrece, y uno nuevo aparece solo.
  */
 export const collectConversationFilterOptions = (
     subjects: readonly ConversationFilterSubject[],
-    knownLabels: readonly string[] = [],
 ): ConversationFilterOptions => ({
     campaigns: sortedUnique(subjects.map((subject) => subject.campaign)),
     products: sortedUnique(subjects.map((subject) => subject.product)),
-    labels: sortedUnique([...knownLabels, ...subjects.flatMap((subject) => subject.labels)]),
+    labels: sortedUnique(subjects.flatMap((subject) => subject.labels)),
     hasWithoutCampaign: subjects.some((subject) => subject.campaign === ""),
     hasWithoutProduct: subjects.some((subject) => subject.product === ""),
 });
-
-export const CONVERSATION_STATUS_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-    { value: "open", label: "Abierta" },
-    { value: "pending", label: "Pendiente" },
-    { value: "snoozed", label: "Pospuesta" },
-    { value: "resolved", label: "Resuelta" },
-];

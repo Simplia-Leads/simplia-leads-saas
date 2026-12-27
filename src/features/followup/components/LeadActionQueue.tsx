@@ -6,7 +6,7 @@ import { useDashboardContext } from "@/context/useDashboardContext";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { DashboardQueueLead } from "@/application/dashboard";
 import { useAuth } from "@/context/useAuth";
-import { canRegisterLeadWork, getVisibleTabs, isAdmin } from "@/domain/auth/permissions";
+import { getVisibleTabs, isAdmin } from "@/domain/auth/permissions";
 import { useLeadConversationActions } from "@/hooks/useLeadConversationActions";
 import { DateRangePicker } from "@/shared/ui/dashboard/DateRangePicker";
 import { ChannelSelector } from "@/shared/ui/dashboard/ChannelSelector";
@@ -24,7 +24,6 @@ import {
     getLeadPhone,
     getRawLeadPhone,
 } from "@/lib/leadDisplay";
-import { ManualSaleDialog } from "@/features/manual-sale/components/ManualSaleDialog";
 import {
     calculateSalesTotal,
     filterQueueBySearch,
@@ -149,8 +148,6 @@ const LeadActionQueue = () => {
     });
 
     const [followUpSearch, setFollowUpSearch] = useState("");
-    // Mismo criterio que en Conversaciones (fase 7): el administrador guarda la venta al momento y el asesor la manda a aprobación.
-    const canManageLeadSales = canRegisterLeadWork(role, isAdminViewingAs);
     // El administrador de leads decide solo; el asesor pide y un administrador aprueba (fase 6, 2026-12-15).
     const isLeadAdmin = isFollowupLeadAdmin(role, isAdminViewingAs);
     const { responsableOptions } = useOrganizationMembers();
@@ -307,8 +304,8 @@ const LeadActionQueue = () => {
                 </div>
 
                 <div className="flex items-center gap-2 w-full lg:w-auto lg:ml-auto justify-end">
-                    {/* La venta manual la registra quien atiende: un asesor la manda a aprobación (fase 7, 2026-12-16). */}
-                    {canManageLeadSales && <ManualSaleDialog onSuccess={() => refetch()} />}
+                    {/* «Registrar venta manual» e «Importar leads» viven solo en el Listado de Conversaciones y son de los
+                        administradores (decisión del dueño, 2026-12-26): aquí no se repiten. */}
                     <TabExportMenu tabId="followup" compact />
                     <Button variant="outline" size="icon" onClick={refetch} title="Actualizar datos">
                         <RefreshCw className="h-4 w-4" />

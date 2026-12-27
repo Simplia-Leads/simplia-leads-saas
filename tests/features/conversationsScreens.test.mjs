@@ -338,3 +338,4 @@ test("el Listado de un asesor no escribe: sin compositor y con «Pedir este lead
 
 // La consulta de citas de otro asesor y las pantallas de las otras vistas se registran aquí porque package.json no se toca.
 await import("./searchHumanAppointmentsSql.test.mjs");
+await import("./leadTablesUi.test.mjs");

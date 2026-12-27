@@ -2,13 +2,12 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
     CheckCircle2,
-    Clock,
-    ExternalLink,
     ListTodo,
     MessageSquareText,
     Search,
     UserCircle,
 } from "lucide-react";
+import { describeLeadChannel } from "@/domain/channels/leadChannel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +15,6 @@ import { Input } from "@/components/ui/input";
 import {
     formatDateTime,
     getChatwootUrl,
-    getInitials,
     getLeadExternalUrl,
     getLeadName,
     getLeadPhone,
@@ -24,6 +22,7 @@ import {
     getMessageTimestamp,
     getAttrs,
 } from "@/lib/leadDisplay";
+import { LeadChannelCell, LeadHistoryCell, LeadNameCell, LeadUrlCell } from "@/shared/ui/lead-table/LeadTableCells";
 import {
     buildWindowedListState,
     WINDOWED_TABLE_MAX_HEIGHT_PX,
@@ -151,75 +150,43 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                                     const displayName = getLeadName(lead);
                                     const channelDisplay = getChannelName(lead);
                                     const phoneDisplay = getLeadPhone({ ...lead, channel: channelDisplay }, channelDisplay);
-                                    const lastMessage = getMessagePreview(lead);
-                                    const lastMessageDate = formatDateTime(getMessageTimestamp(lead));
-                                    const externalUrl = getLeadExternalUrl(lead, channelDisplay);
                                     const chatwootUrl = getChatwootUrl(lead);
-                                    const createdDate = formatDateTime(lead.created_at || lead.timestamp);
-                                    const lastInteractionDate = formatDateTime(lead.timestamp || lead.created_at);
                                     const campaign = followupLeadCampaign(getAttrs(lead));
 
                                     return (
                                         <tr key={`${title}-${lead.id}`} className="bg-background transition-colors hover:bg-muted/10">
                                             <td className="px-6 py-4">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-bold uppercase text-primary">
-                                                        {getInitials(displayName)}
-                                                    </div>
-                                                    <div className="flex min-w-0 flex-col">
-                                                        <span className="truncate font-semibold text-foreground">{displayName}</span>
-                                                        <span className="text-[10px] text-muted-foreground">
-                                                            ID {lead.id}{phoneDisplay ? ` · ${phoneDisplay}` : ""}
+                                                <LeadNameCell
+                                                    name={displayName}
+                                                    conversationId={lead.id}
+                                                    contact={phoneDisplay}
+                                                    extra={lead.owner ? (
+                                                        <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                                                            <UserCircle className="h-3 w-3" />
+                                                            {lead.owner}
                                                         </span>
-                                                        {lead.owner && (
-                                                            <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                                                                <UserCircle className="h-3 w-3" />
-                                                                {lead.owner}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
+                                                    ) : null}
+                                                />
                                             </td>
                                             <td className="px-6 py-4">
-                                                <Badge variant="secondary" className="px-2 py-0 text-[10px] font-bold uppercase">
-                                                    {channelDisplay}
-                                                </Badge>
+                                                <LeadChannelCell channel={describeLeadChannel(channelDisplay)} />
                                             </td>
                                             <td className="px-6 py-4 text-xs font-medium text-foreground">{campaign}</td>
                                             <td className="px-6 py-4 text-xs font-medium text-foreground">
                                                 {String(getAttrs(lead).producto || "-")}
                                             </td>
                                             <td className="px-6 py-4">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onOpenHistory(lead)}
-                                                    className="flex max-w-[300px] flex-col text-left hover:text-primary"
-                                                >
-                                                    <span className="truncate text-xs font-medium text-foreground">
-                                                        {lastMessage}
-                                                    </span>
-                                                    <span className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground">
-                                                        <Clock className="h-3 w-3" />
-                                                        {lastMessageDate}
-                                                    </span>
-                                                    <span className="mt-1.5 inline-flex items-center gap-1 self-start rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-                                                        <MessageSquareText className="h-3.5 w-3.5" />
-                                                        Ver historial de conversación
-                                                    </span>
-                                                </button>
+                                                <LeadHistoryCell
+                                                    onOpen={() => onOpenHistory(lead)}
+                                                    preview={getMessagePreview(lead)}
+                                                    previewAt={formatDateTime(getMessageTimestamp(lead))}
+                                                />
                                             </td>
                                             <td className="px-6 py-4">
-                                                {externalUrl ? (
-                                                    <a href={externalUrl} target="_blank" rel="noreferrer">
-                                                        <Button size="sm" variant="outline" className="h-8 gap-2 text-xs">
-                                                            <ExternalLink className="h-3.5 w-3.5" />
-                                                            Abrir URL
-                                                        </Button>
-                                                    </a>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">Sin URL</span>
-                                                )}
+                                                <LeadUrlCell url={getLeadExternalUrl(lead, channelDisplay)} />
                                             </td>
+                                            <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatDateTime(lead.created_at || lead.timestamp)}</td>
+                                            <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatDateTime(lead.timestamp || lead.created_at)}</td>
                                             <td className="px-6 py-4 text-right">
                                                 <div className="flex flex-wrap justify-end gap-2">
                                                     {renderRowActions(lead)}
@@ -238,8 +205,6 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 text-xs text-muted-foreground">{createdDate}</td>
-                                            <td className="px-6 py-4 text-xs text-muted-foreground">{lastInteractionDate}</td>
                                         </tr>
                                     );
                                 })}

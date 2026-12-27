@@ -56,12 +56,20 @@ export function isLeadAdminRole(role: string | null | undefined): boolean {
 }
 
 /**
- * Importar leads y registrar una venta manual (fase 7, 2026-12-16): lo hace quien atiende leads. El administrador
- * del negocio (y Simplia mirando el negocio) guarda al momento; el asesor manda una solicitud que un administrador
- * aprueba en la pestaña Aprobaciones. Marketing y el lector no atienden leads: no lo ven.
+ * Importar leads y registrar una venta manual: solo los administradores del negocio (Propietario, Administrador y
+ * Administrador de proyecto) y Simplia mirando el negocio (decisión del dueño, 2026-12-26). Antes el asesor podía
+ * pedirlo con aprobación; ya no: `lead-workflow-api` le responde 403. Marketing y el lector no atienden leads.
  */
 export function canRegisterLeadWork(role: string | null | undefined, isAdminViewingAs = false): boolean {
-  return isAdminViewingAs || isLeadAdminRole(role) || role === 'operator';
+  return isAdminViewingAs || isLeadAdminRole(role);
+}
+
+/**
+ * El asesor ve los dos botones con candado y una ayuda que le dice que se lo pida a un administrador: que sepa que
+ * existen, sin poder usarlos (decisión del dueño, 2026-12-26).
+ */
+export function showsLockedLeadWork(role: string | null | undefined, isAdminViewingAs = false): boolean {
+  return !canRegisterLeadWork(role, isAdminViewingAs) && role === 'operator';
 }
 
 /**

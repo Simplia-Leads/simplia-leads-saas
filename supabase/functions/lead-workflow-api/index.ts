@@ -12,8 +12,8 @@
  *   - de un lead:   send_to_listado · send_to_advisor · assign_from_listado · request_lead · resolve ·
  *                   return_to_attend · register_sale · mark_sale_lost · request_follow_up · assign_follow_up ·
  *                   send_to_my_tray
- *   - cargas:       manual_sale · import_leads (fase 7: un administrador las ejecuta al momento; un asesor las
- *                   pide y `decide_approval` las ejecuta con la carga guardada, con el mismo código)
+ *   - cargas:       manual_sale · import_leads (solo administradores, al momento; un asesor recibe 403. Las
+ *                   solicitudes que ya estaban pendientes las ejecuta `decide_approval` con el mismo código)
  *   - aprobaciones: list_approvals · approval_counts · decide_approval (solo administradores)
  *   - datos migrados: sync_history_mirror (solo administradores)
  *   - seguimiento automático desde el Historial: followup_eligibility · enroll_followup (y `resolve` con
@@ -70,20 +70,16 @@ import {
 import {
     assertBulkSize,
     buildBulkResultRecord,
-    coerceImportLeadRow,
-    coerceManualSaleRow,
     createBulkPorts,
     executeImportRows,
     executeManualSaleRows,
     hasRetryableFailure,
     manualSaleEventInputs,
-    prepareImportRows,
-    prepareManualSaleRows,
     resolveImportCallingCode,
     type BulkResultRecord,
 } from "../_shared/lead-bulk-executor.ts";
 import { metaSaleOutcome, sendSaleEvents, type SaleEventInput } from "../_shared/meta-capi-sale.ts";
-import { summarizeBulkOutcomes, type BulkRowOutcome } from "../_shared/lead-bulk-rules.ts";
+import { summarizeBulkOutcomes } from "../_shared/lead-bulk-rules.ts";
 import { indexMemberIdentityHistory, memberNameAt } from "../_shared/member-identity.ts";
 import { memberGroupNames } from "../_shared/member-group-names.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
@@ -134,6 +130,9 @@ const jsonResponse = (payload: Record<string, unknown>, init?: ResponseInit) =>
 
 const fail = (status: number, error: string, extra: Record<string, unknown> = {}) =>
     jsonResponse({ ok: false, error, ...extra }, { status });
+
+/** Lo mismo que dice la pantalla junto a los botones con candado (`LOCKED_LEAD_WORK_HINT`). */
+const LEAD_WORK_ADMIN_ONLY = "Solo un administrador puede importar leads o registrar una venta manual. Si lo necesitas, pídeselo a uno.";
 
 interface Caller extends LeadWorkflowCaller {
     organizationId: string;
@@ -505,11 +504,12 @@ serve(async (req) => {
         }
 
         // ===== Venta manual e importar leads (fase 7) ==================================================
-        // Un administrador las ejecuta al momento; un asesor las pide (una aprobación con la carga completa) y
-        // `decide_approval` las ejecuta después con el mismo código. Cada fila se valida en el servidor aunque la
-        // pantalla ya lo haya hecho.
+        // Solo un administrador, y al momento (decisión del dueño, 2026-12-26): el asesor ve los botones con candado
+        // y aquí recibe 403, sin guardar ni pedir nada. Las solicitudes que un asesor dejó pendientes antes de ese
+        // cambio las sigue ejecutando `decide_approval` con el mismo código. Cada fila se valida en el servidor
+        // aunque la pantalla ya lo haya hecho.
         if (action === "manual_sale" || action === "import_leads") {
-            if (!caller.isLeadAdmin && !caller.isAdvisor) return fail(403, "Tu rol no puede gestionar leads.");
+            if (!caller.isLeadAdmin) return fail(403, LEAD_WORK_ADMIN_ONLY);
             const isImport = action === "import_leads";
             const rawRows = Array.isArray(body.rows) ? body.rows : [];
             const sizeProblem = assertBulkSize(rawRows);
@@ -529,58 +529,6 @@ serve(async (req) => {
             return await auditedAction(audit(isImport ? "lead_import_leads" : "lead_manual_sale"), async () => {
                 const ports = createBulkPorts({ supabase, access, organizationId: caller.organizationId, actor });
                 const callingCode = isImport ? await resolveImportCallingCode(supabase, caller.organizationId, body.defaultCallingCode) : "";
-
-                // --- Un asesor: se guarda la carga y espera a un administrador ---------------------------
-                if (!caller.isLeadAdmin) {
-                    const activeMemberIds = new Set((await ports.team()).keys());
-                    const rejected: BulkRowOutcome[] = [];
-                    const kept: UnknownRecord[] = [];
-                    if (isImport) {
-                        for (const item of prepareImportRows(rawRows, activeMemberIds, callingCode)) {
-                            if (item.outcome) rejected.push(item.outcome);
-                            else kept.push(coerceImportLeadRow(rawRows[item.index]) as UnknownRecord);
-                        }
-                    } else {
-                        prepareManualSaleRows(rawRows, activeMemberIds).forEach((item, index) => {
-                            if (item.errors.length) rejected.push({ index, status: "invalid", reason: item.errors[0] });
-                            else kept.push(coerceManualSaleRow(rawRows[index]) as UnknownRecord);
-                        });
-                    }
-                    if (kept.length === 0) {
-                        return {
-                            response: jsonResponse({ ok: true, mode: "approval", requestId: null, type: action, alreadyPending: false, rowCount: 0, rejected }),
-                            resourceType: "lead_bulk",
-                        };
-                    }
-                    const totalAmount = isImport ? null : kept.reduce((sum, row) => sum + (typeof row.amount === "number" ? row.amount : 0), 0);
-                    const { data: created, error: insertError } = await db.from("lead_approval_requests")
-                        .insert({
-                            organization_id: caller.organizationId,
-                            type: action,
-                            conversation_id: null,
-                            requester_user_id: actor.creditedUserId,
-                            actor_user_id: actor.actorUserId,
-                            on_behalf_of_user_id: actor.onBehalfOfUserId,
-                            payload: {
-                                rows: kept,
-                                rowCount: kept.length,
-                                responsibleIds: [...new Set(kept.map((row) => cleanText(row.responsibleUserId)).filter(Boolean))],
-                                ...(totalAmount !== null ? { totalAmount: Math.round(totalAmount * 100) / 100 } : {}),
-                                ...(isImport ? { callingCode } : {}),
-                            } as Json,
-                        })
-                        .select("id")
-                        .single();
-                    if (insertError) throw new Error(insertError.message);
-                    return {
-                        response: jsonResponse({ ok: true, mode: "approval", requestId: created?.id ?? null, type: action, alreadyPending: false, rowCount: kept.length, rejected }),
-                        resourceType: "lead_bulk",
-                        onBehalfOfUserId: actor.onBehalfOfUserId,
-                        newValue: { pidio_aprobacion: action, solicitud: created?.id ?? null, filas: kept.length, descartadas: rejected.length },
-                    };
-                }
-
-                // --- Un administrador: directo -----------------------------------------------------------
                 const outcomes = isImport
                     ? await executeImportRows(ports, rawRows, { defaultCallingCode: callingCode })
                     : await executeManualSaleRows(ports, rawRows);

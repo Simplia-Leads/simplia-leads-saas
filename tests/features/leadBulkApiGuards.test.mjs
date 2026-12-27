@@ -1,10 +1,11 @@
 /**
  * Bandejas y aprobaciones, fase 7: lo que no se ve en una prueba de reglas y rompe en producción sin ruido.
- *   1. `lead-workflow-api` tiene las acciones `manual_sale` e `import_leads`; el administrador ejecuta al momento, el
- *      asesor guarda la carga completa en una aprobación, y `decide_approval` la EJECUTA con el mismo código,
- *      una sola vez y reintentable (idempotente), en lugar de marcarla «Ya no aplica».
- *   2. El navegador ya no escribe ventas ni leads: todo pasa por el cliente de `lead-workflow-api`.
- *   3. «Importar leads» ya no vive en Reportes: está en Conversaciones (y la venta manual en las tres vistas).
+ *   1. `lead-workflow-api` tiene las acciones `manual_sale` e `import_leads`, solo para administradores (2026-12-26):
+ *      el administrador ejecuta al momento y el asesor recibe 403. Las solicitudes que ya estaban pendientes las
+ *      EJECUTA `decide_approval` con el mismo código, una sola vez y reintentable (idempotente).
+ *   2. El navegador ya no escribe ventas ni leads: todo pasa por el cliente de `lead-workflow-api`, y la RPC de venta
+ *      manual solo la ejecuta `service_role`.
+ *   3. «Importar leads» y la venta manual viven solo en la cabecera del Listado; el asesor los ve con candado.
  *   4. La plantilla de venta manual exige Responsable y el desplegable del formulario lo exige también.
  *   5. La Aprobaciones muestra el detalle de las dos categorías.
  *   6. La migración se aplica sobre una base vacía, no abre tablas y solo `service_role` ejecuta lo nuevo.
@@ -41,15 +42,32 @@ const api = read("supabase", "functions", "lead-workflow-api", "index.ts");
 const MIGRATION = "20261217140000_bulk_leads_import_and_manual_sale.sql";
 const sql = strip(read("supabase", "migrations", MIGRATION));
 
-test("la función tiene las dos acciones y el administrador ejecuta al momento; el asesor guarda la carga completa", () => {
+test("la función tiene las dos acciones, solo para administradores: el asesor recibe 403 y no deja solicitud (2026-12-26)", () => {
     assert.match(api, /action === "manual_sale" \|\| action === "import_leads"/);
-    assert.match(api, /assertBulkSize\(rawRows\)/);
-    assert.match(api, /if \(!caller\.isLeadAdmin\)\s*\{[\s\S]{0,400}prepareImportRows/);
-    assert.match(api, /type: action,\s*conversation_id: null/);
-    assert.match(api, /mode: "direct"/);
-    assert.match(api, /mode: "approval"/);
-    assert.match(api, /executeImportRows\(ports, rawRows/);
-    assert.match(api, /executeManualSaleRows\(ports, rawRows\)/);
+    const start = api.indexOf('if (action === "manual_sale" || action === "import_leads")');
+    const branch = api.slice(start, api.indexOf("// ===== Decidir una solicitud"));
+    assert.match(branch, /^if \(action === "manual_sale" \|\| action === "import_leads"\) \{\s*if \(!caller\.isLeadAdmin\) return fail\(403, LEAD_WORK_ADMIN_ONLY\);/);
+    assert.doesNotMatch(branch, /lead_approval_requests|mode: "approval"|pidio_aprobacion/, "un asesor ya no guarda la carga para aprobación");
+    assert.match(branch, /assertBulkSize\(rawRows\)/);
+    assert.match(branch, /mode: "direct"/);
+    assert.match(branch, /executeImportRows\(ports, rawRows/);
+    assert.match(branch, /executeManualSaleRows\(ports, rawRows\)/);
+    // El 403 dice lo mismo que la pantalla junto a los botones con candado.
+    const serverText = api.match(/const LEAD_WORK_ADMIN_ONLY = "([^"]+)";/)?.[1];
+    const screenText = read("src/features/conversations/components/LockedLeadWorkActions.tsx").match(/LOCKED_LEAD_WORK_HINT\s*=\s*"([^"]+)"/)?.[1];
+    assert.ok(serverText && screenText, "los dos textos existen");
+    assert.equal(serverText, screenText);
+});
+
+test("la RPC de venta manual solo la ejecuta el servidor: una sesión de asesor no se salta el 403 (2026-12-26)", () => {
+    const revoke = strip(read("supabase", "migrations", "20261226120000_manual_sale_rpc_service_only.sql"));
+    assert.match(revoke, /revoke execute on function cw\.save_manual_sale_v2\([\s\S]*?\) from authenticated, anon, public;/);
+    assert.match(revoke, /grant execute on function cw\.save_manual_sale_v2\([\s\S]*?\) to service_role;/);
+    // Ninguna migración posterior se lo vuelve a dar a `authenticated`.
+    const later = fs.readdirSync(path.join(root, "supabase", "migrations")).filter((file) => file > "20261226120000");
+    for (const file of later) {
+        assert.doesNotMatch(strip(read("supabase", "migrations", file)), /save_manual_sale_v2[\s\S]{0,300}to authenticated/, file);
+    }
 });
 
 test("decide_approval ejecuta las cargas: una vez, con el mismo código y reintentable", () => {
@@ -95,7 +113,7 @@ test("el navegador no escribe ventas ni leads: ni supabase.from ni la RPC de ven
     assert.match(client, /action: ['"]import_leads['"]/);
 });
 
-test("«Importar leads» salió de Reportes y vive en Conversaciones, junto a la venta manual, en las tres vistas", () => {
+test("«Importar leads» y la venta manual viven solo en el Listado de Conversaciones; el asesor los ve con candado", () => {
     assert.ok(!/LeadImportWizard|features\/import/.test(read("src/features/reporting/components/ReportingLayer.tsx")));
     for (const gone of [
         "src/features/import/components/LeadImportWizard",
@@ -107,11 +125,22 @@ test("«Importar leads» salió de Reportes y vive en Conversaciones, junto a la
     const layer = read("src/features/conversations/components/ConversationsLayer.tsx");
     assert.match(layer, /<LeadImportDialog /);
     assert.match(layer, /<ManualSaleDialog /);
-    assert.match(layer, /canRegisterLeadWork\(role, isAdminViewingAs\)/);
-    // El botón ya no se esconde dentro del encabezado del Listado: se pinta una sola vez, fuera de cualquier vista.
+    assert.match(layer, /const showLeadWorkActions = canRegisterLeadWork\(role, isAdminViewingAs\);/);
+    assert.match(layer, /const showLockedLeadWork = showsLockedLeadWork\(role, isAdminViewingAs\);/);
+    // Una sola vez, en la cabecera del Listado (dueño, 2026-12-26: «eso se repite»).
     assert.equal(layer.split("<LeadImportDialog ").length - 1, 1);
     assert.equal(layer.split("<ManualSaleDialog ").length - 1, 1);
-    assert.match(read("src/features/followup/components/LeadActionQueue.tsx"), /canRegisterLeadWork\(role, isAdminViewingAs\)/);
+    assert.match(layer, /view === 'listado' && showLeadWorkActions && \(/);
+    assert.match(layer, /view === 'listado' && showLockedLeadWork && <LockedLeadWorkActions \/>/);
+    // Seguimiento ya no los repite.
+    const queue = read("src/features/followup/components/LeadActionQueue.tsx");
+    assert.doesNotMatch(queue, /<ManualSaleDialog |<LeadImportDialog |canRegisterLeadWork/);
+    // El asesor ve los dos botones desactivados y a quién pedírselo.
+    const locked = read("src/features/conversations/components/LockedLeadWorkActions.tsx");
+    assert.match(locked, /Importar leads/);
+    assert.match(locked, /Registrar venta manual/);
+    assert.match(locked, /<Button [^>]*\bdisabled>/, "los botones están desactivados");
+    assert.doesNotMatch(locked, /onClick|Dialog/, "no abren nada");
 });
 
 test("el diálogo de importar pide asesor, canal en desplegable, y teléfono o correo", () => {
