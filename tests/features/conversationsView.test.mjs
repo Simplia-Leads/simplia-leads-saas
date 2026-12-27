@@ -84,6 +84,3 @@ test("al cambiar de vista, la de siempre de cada quien quita el parámetro y el 
     assert.equal(withConversationsView("tab=chats&view=listado", "atender", false), "tab=chats");
     assert.equal(resolveConversationsView(new URLSearchParams(withConversationsView("tab=chats", "listado", false)).get("view"), false), "listado");
 });
-
-// Fase 5: las pantallas de Conversaciones se registran aquí porque package.json no se toca.
-await import("./conversationsScreens.test.mjs");

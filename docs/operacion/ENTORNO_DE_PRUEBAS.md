@@ -127,15 +127,15 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
 
    - **El camino de todo cambio** (detalle en [`CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md`](CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md)):
      1. rama de trabajo desde `staging`;
-     2. pull request a `staging`, con «Verificación» (`npm run check` en GitHub) en verde; al unirse, la rama se borra sola;
+     2. pull request a `staging`, con «Verificación» (lo mismo que `npm run check`, en trabajos paralelos de GitHub) en verde; al unirse, GitHub borra la rama remota, y la local y su carpeta se borran en ese momento;
      3. se publica en pruebas y se revisa;
      4. «a producción»;
-     5. pull request de `staging` a `main`, con «Verificación» otra vez;
+     5. pull request de `staging` a `main`: su «Verificación» pasa en segundos, porque es el mismo código ya verificado;
      6. **al unirse, Cloudflare Workers Builds publica la app en ~4 min**; migraciones, funciones y n8n van enseguida (política 12).
    - `main` y `staging` no aceptan push directo, force-push ni borrado: todo entra por pull request.
    - **La rama no cambia sola la base ni el n8n:** el código es el mismo en las dos ramas. Lo que apunta a un entorno es el comando:
      - `npm run deploy:staging` o `--env=pruebas`, con las llaves y la configuración de pruebas;
-     - `scripts/deploy-production.mjs` o `--env=produccion --confirmar-produccion`, con las de producción. La app de producción además se publica sola al unir a `main` (Workers Builds); `deploy:prod` comprueba que quedó viva.
+     - `scripts/deploy-production.mjs` o `--env=produccion --confirmar-produccion`, con las de producción. La app de producción además se publica sola al unir a `main` (Workers Builds); `deploy:prod` solo comprueba que quedó viva (`-- --publicar` publica, solo si Cloudflare falló).
    - **Cada comando que publica o escribe exige la rama de su entorno.** Además pide que no haya cambios sin confirmar y que el commit sea el mismo que está en GitHub, así que hay que hacer push antes de publicar.
      - Pruebas exige además contener `origin/main`.
      - La regla vive en un solo lugar: `branchProblems` de `scripts/lib/environment.mjs`. Desde `feat/…` no se puede publicar en ningún entorno.

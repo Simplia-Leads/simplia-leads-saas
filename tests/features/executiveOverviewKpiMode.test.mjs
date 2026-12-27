@@ -107,5 +107,3 @@ test("«Leads calificados» lee los SQL que se cobran, con el acumulado solo com
     assert.match(client, /gte\("first_qualified_at", from\)/);
     assert.match(client, /lt\("first_qualified_at", to\)/);
 });
-await import("./adminViewBanner.test.mjs");
-await import("./qualifyingMapVisible.test.mjs");

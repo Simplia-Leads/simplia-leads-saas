@@ -1,8 +1,15 @@
 name: Verificación
 
-# Cada PR a staging (pruebas) y a main (producción) corre la verificación completa del repo. Unir a main publica
-# producción (Cloudflare Workers Builds), así que esta es la única puerta antes de producción.
-# docs/operacion/CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md
+# Cada PR a staging (pruebas) y a main (producción) pasa por aquí. Unir a main publica producción (Cloudflare Workers
+# Builds), así que esta es la única puerta antes de producción.
+#
+# Corre lo mismo que `npm run check`, repartido en trabajos paralelos (~1,5-2 min en lugar de 5 min 38 s). La regla de
+# GitHub («main y staging: solo por PR con Verificación») exige el último trabajo, «Verificación», que pasa solo si:
+#   · todos los demás pasaron, o
+#   · «Plan» encontró una «Verificación» exitosa de este mismo árbol (scripts/ci/ya-verificado.mjs). Es el PR de
+#     staging a main de cada «a producción»: trae el mismo código que el último PR a staging, ya verificado.
+# Nunca se salta una prueba: o se corren todas, o exactamente este código ya las pasó.
+# docs/operacion/CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md §3
 on:
   pull_request:
     branches: [staging, main]
@@ -16,17 +23,100 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verificacion:
-    name: Verificación
+  plan:
+    name: Plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verificado: ${{ steps.plan.outputs.verificado }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
-      - name: Instalar dependencias
-        run: npm ci
-      - name: npm run check
-        run: npm run check
+          sparse-checkout: scripts
+      - id: plan
+        name: ¿Este mismo código ya pasó la Verificación?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # A mano (workflow_dispatch) siempre verifica completo.
+        run: node scripts/ci/ya-verificado.mjs ${{ github.event_name == 'workflow_dispatch' && '--verificar' || '' }}
+
+  tipos:
+    name: Tipos y compilación
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.verificado != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/preparar-node
+      - run: npm run typecheck
+      - run: npm run build
+
+  funciones:
+    name: Funciones (Deno)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.verificado != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Deno guarda aquí lo que descarga (esm.sh, deno.land) y lo que ya revisó: una función sin cambios no se revisa.
+      DENO_DIR: /home/runner/.cache/deno
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/preparar-node
+      - uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.cache/deno
+          key: deno-${{ runner.os }}-${{ hashFiles('supabase/functions/**', 'package-lock.json') }}
+          restore-keys: deno-${{ runner.os }}-
+      - run: npm run typecheck:functions
+      - run: npm run typecheck:functions:full
+
+  pruebas:
+    name: Pruebas (${{ matrix.parte }}/2)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.verificado != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      # Las dos partes terminan aunque una falle, para ver todas las fallas de una vez.
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/preparar-node
+      # Cada parte, la mitad de tests/ por duración (tests/tiempos.json); juntas, todas, cada una una vez.
+      - run: node scripts/run-tests.mjs --parte=${{ matrix.parte }}/2
+
+  verificacion:
+    name: Verificación
+    needs: [plan, tipos, funciones, pruebas]
+    # Siempre corre: un trabajo saltado cuenta como aprobado para la regla de GitHub, así que este nunca se salta.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Resultado
+        env:
+          PLAN: ${{ needs.plan.result }}
+          VERIFICADO: ${{ needs.plan.outputs.verificado }}
+          TIPOS: ${{ needs.tipos.result }}
+          FUNCIONES: ${{ needs.funciones.result }}
+          PRUEBAS: ${{ needs.pruebas.result }}
+        run: |
+          echo "Plan: $PLAN (ya verificado: ${VERIFICADO:-no}) · Tipos y compilación: $TIPOS · Funciones (Deno): $FUNCIONES · Pruebas: $PRUEBAS"
+          if [ "$PLAN" = success ] && [ "$VERIFICADO" = true ]; then
+            echo "Este mismo código ya pasó la Verificación: no se repitió nada."
+            exit 0
+          fi
+          if [ "$TIPOS" = success ] && [ "$FUNCIONES" = success ] && [ "$PRUEBAS" = success ]; then
+            echo "Todo pasó."
+            exit 0
+          fi
+          echo "::error::La Verificación no pasó: abre el trabajo que falló."
+          exit 1

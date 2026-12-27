@@ -280,7 +280,7 @@ tandas juntas, `mergeMetaSaleOutcomes`) y Aprobaciones al aprobar.
 **En pruebas** el evento sale como real, salvo que se cargue `META_TEST_EVENT_CODE` en las funciones de pruebas (§1 bis).
 Entonces `test_mode=true` en el registro, y ese envío no cuenta como «ya enviado» para la deduplicación de producción.
 
-Guarda: `tests/features/metaCapiSaleServer.test.mjs` (dentro de `metaSuite`). Comprueba:
+Guarda: `tests/features/metaCapiSaleServer.test.mjs`. Comprueba:
 
 - que los cuatro caminos llaman a `reportSalesToMeta`;
 - que ninguna pantalla manda `eventKind: 'sale'`;
@@ -504,7 +504,7 @@ Por eso hay dos salidas del mismo dato: el atributo `campana` (para n8n, reporte
 
 La llamada va **al final del webhook y fuera del camino de la respuesta** (`EdgeRuntime.waitUntil`): la sincronización del mensaje y el asistente nunca esperan a Graph. El negocio se resuelve por token + cuenta como todo el webhook (nunca solo por `account_id`). Los `console.*` del módulo solo llevan el estado HTTP o el resultado, nunca tokens ni ids de anuncio, contacto o conversación.
 
-Reglas puras en `src/domain/meta/campaignFromReferral.ts` ↔ `_shared/campaign-from-referral.ts` (copia exacta, `campaignFromReferralParity`). Guardas: `tests/features/campaignFromReferral.test.mjs` (en `metaSuite`) y, la tabla y sus funciones en PGlite, `tests/features/bandejasUnreadAdsSql.test.mjs`.
+Reglas puras en `src/domain/meta/campaignFromReferral.ts` ↔ `_shared/campaign-from-referral.ts` (copia exacta, `campaignFromReferralParity`). Guardas: `tests/features/campaignFromReferral.test.mjs` y, la tabla y sus funciones en PGlite, `tests/features/bandejasUnreadAdsSql.test.mjs`.
 
 **La tabla en la app** (migración `20261226130000`):
 - **Columna «Campaña» y su filtro** en las tres vistas de Conversaciones y en Seguimiento: leen **solo** `lead_ad_attributions` (`lead_ad_attribution_list` → `useLeadAdCampaigns`), pedida por páginas de 1000 con orden fijo: PostgREST recorta a 1000 filas sin avisar, y un negocio con más leads de anuncio vería el resto como «Sin campaña». Sin atribución, «Sin campaña». Ya no se lee `campana`, `utm_campaign` ni `origen` en esas pantallas.

@@ -37,7 +37,7 @@ import {
     waitForServed,
 } from "./lib/build-environment.mjs";
 import { branchProblems, readGitState, STAGING } from "./lib/environment.mjs";
-import { ciCoverageCandidates, findCiVerification } from "./lib/ci-verified.mjs";
+import { findHeadVerification, ghRunner, gitCoverageFunctions } from "./lib/ci-verified.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dryRun = process.argv.includes("--dry-run");
@@ -57,24 +57,7 @@ const branch = git("branch", "--show-current") || "sin-rama";
 
 const ciVerification = () => {
     if (forceCheck) return { reason: "se pidió --verificar" };
-    const treeOf = (rev) => git("rev-parse", `${rev}^{tree}`);
-    const isAncestor = (ancestor, descendant) => {
-        try {
-            execFileSync("git", ["merge-base", "--is-ancestor", ancestor, descendant], { cwd: root, stdio: "ignore" });
-            return true;
-        } catch {
-            return false;
-        }
-    };
-    const candidates = ciCoverageCandidates({
-        head: commit,
-        headTree: treeOf("HEAD"),
-        parents: git("rev-list", "--parents", "-n", "1", "HEAD").split(/\s+/).slice(1),
-        treeOf,
-        isAncestor,
-    });
-    const runGh = (ghArgs) => execFileSync("gh", ghArgs, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    return findCiVerification({ candidates, runGh });
+    return findHeadVerification({ head: commit, functions: gitCoverageFunctions(root), runGh: ghRunner(root) });
 };
 
 const verified = ciVerification();
