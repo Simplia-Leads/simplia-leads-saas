@@ -36,6 +36,7 @@ import {
     resolvesConversation,
 } from "./lead-workflow-rules.ts";
 import { markAssignmentOrigin } from "./assignment-origin.ts";
+import { ACTING_FOR_ROLES } from "./lead-actor.ts";
 import { effectiveAssignmentOrigin, type AttendReminderOrigin } from "./attend-reminder.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
@@ -116,6 +117,20 @@ export const isActiveMember = async (supabase: SupabaseClient, organizationId: s
         .eq("organization_id", organizationId)
         .eq("user_id", userId)
         .eq("status", "active")
+        .maybeSingle();
+    return Boolean(data);
+};
+
+/** Administrador activo del negocio: a nombre de quién puede registrar Simplia (`ACTING_FOR_ROLES`, 2026-12-27). */
+export const isActiveLeadAdmin = async (supabase: SupabaseClient, organizationId: string, userId: string | null): Promise<boolean> => {
+    if (!userId) return false;
+    const { data } = await supabase
+        .from("organization_members")
+        .select("user_id")
+        .eq("organization_id", organizationId)
+        .eq("user_id", userId)
+        .eq("status", "active")
+        .in("role", [...ACTING_FOR_ROLES])
         .maybeSingle();
     return Boolean(data);
 };

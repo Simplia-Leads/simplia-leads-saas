@@ -828,6 +828,12 @@ Deno.serve(async (req) => {
             const stepUpChallengeId = cleanText(body.stepUpChallengeId);
             if (!targetOrganizationId) throw new Error("Falta la organización.");
             if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+            // La pantalla puede pedir que el reto se confirme aquí mismo (2026-12-27): una petición en vez de dos al
+            // entrar. Son las mismas comprobaciones de `confirm_step_up_challenge` (aal2 con un MFA reciente en ESTE
+            // JWT, reto propio, vigente y sin usar); después se exige y se consume igual que siempre.
+            if (body.confirmStepUp === true) {
+                await confirmStepUpChallenge(supabase, ctx, { challengeId: stepUpChallengeId });
+            }
             await requireVerifiedStepUp(supabase, ctx.userId, stepUpChallengeId, {
                 actionType: "view_as_organization",
                 resourceType: "organization",

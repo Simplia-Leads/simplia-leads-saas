@@ -32,7 +32,6 @@ import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { ensureActingForMember } from "@/hooks/useActingForMember";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
 import { toManualSaleSubmitRow, validateManualSaleRow } from "../model/manualSaleValidation";
-import { bulkGoesToApproval } from "@/domain/lead/leadBulkSubmit";
 import { ResponsableSelect } from "@/shared/ui/team/ResponsableSelect";
 import { ManualSaleBulkPanel } from "./ManualSaleBulkPanel";
 import type { ManualSaleFormValues } from "../domain/manualSaleTypes";
@@ -53,12 +52,12 @@ interface ManualSaleDialogProps {
 }
 
 export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) {
-    const { role, isAdminViewingAs } = useAuth();
+    const { isAdminViewingAs } = useAuth();
     // «Responsable» es obligatorio (decisión del dueño, 2026-12-15) y llega prellenado con quien registra. Nulo si
     // Simplia mira el negocio sin elegir a un miembro.
     const { currentMemberUserId, responsableOptions, bulkMembers } = useOrganizationMembers();
-    // Un asesor no guarda la venta: la manda a aprobación.
-    const goesToApproval = bulkGoesToApproval(role, isAdminViewingAs);
+    // Solo administradores (y Simplia como el administrador que elige) registran, y siempre al momento: el camino de
+    // aprobación de un asesor se quitó el 2026-12-27.
     const [open, setOpen] = useState(false);
     const [mode, setMode] = useState<"single" | "bulk">("single");
     const [step, setStep] = useState<"form" | "confirm" | "saving">("form");
@@ -122,17 +121,9 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
         try {
             const response = await manualSaleRepository.submit([toManualSaleSubmitRow(values, bulkMembers)]);
 
-            if (response.mode === "approval") {
-                if (!response.requestId) {
-                    const refused = response.rejected[0]?.reason || "El servidor no aceptó la venta.";
-                    toast.error(refused, { duration: 8000 });
-                    setStep("confirm");
-                    return;
-                }
-                toast.success("Enviada a aprobación. Un administrador la revisa en Aprobaciones y, cuando la apruebe, queda registrada.", { duration: 8000 });
-                setOpen(false);
-                handleReset();
-                onSuccess?.();
+            if (response.mode !== "direct") {
+                toast.error("El servidor no guardó la venta.", { duration: 8000 });
+                setStep("confirm");
                 return;
             }
 
@@ -407,9 +398,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                         <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 p-3 rounded-lg border border-amber-200 dark:bg-amber-950/20 dark:border-amber-900">
                             <AlertCircle className="w-4 h-4 shrink-0" />
                             <span>
-                                {goesToApproval
-                                    ? "Esta venta no se guarda todavía: un administrador la revisa en Aprobaciones y, cuando la aprueba, queda registrada."
-                                    : "Esta acción creará el registro contable en la BDD y generará el evento de auditoría correspondiente."}
+                                Esta acción creará el registro contable en la BDD y generará el evento de auditoría correspondiente.
                             </span>
                         </div>
 
@@ -429,7 +418,7 @@ export function ManualSaleDialog({ onSuccess, trigger }: ManualSaleDialogProps) 
                                 disabled={step === "saving"}
                             >
                                 {step === "saving" && <Loader2 className="w-4 h-4 animate-spin" />}
-                                {goesToApproval ? "Enviar a aprobación" : "Confirmar y Subir Venta"}
+                                Confirmar y Subir Venta
                             </Button>
                         </DialogFooter>
                     </div>

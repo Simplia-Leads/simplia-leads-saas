@@ -182,3 +182,18 @@ test("el puerto y el cliente no dependen de la pantalla ni del navegador salvo p
     assert.doesNotMatch(client, /from ['"]@\/features/);
     assert.doesNotMatch(client, /\.from\(/, "ningún supabase.from en el cliente");
 });
+
+test("Aprobaciones: Simplia decide a nombre del administrador que eligió y la fila guarda quién pulsó (2026-12-27)", () => {
+    const branch = api.slice(api.indexOf("const decider = await decideActor(null);"));
+    assert.ok(branch.length < api.length, "decide_approval resuelve a nombre de quién decide");
+    assert.match(branch, /if \(!decider\.ok\) \{\s*return fail\(decider\.status, decider\.error, \{ code: decider\.status === 409 \? "acting_for_required" : "acting_for_invalid" \}\);/);
+    assert.match(branch, /const decidedBy = decider\.creditedUserId;\s*const decidedActorUserId = decider\.onBehalfOfUserId \? caller\.userId : null;/);
+    assert.match(branch, /decided_by: decidedBy,\s*decided_actor_user_id: decidedActorUserId,/);
+    // Al deshacer (la ejecución falló) se limpian las dos.
+    assert.equal((api.match(/decided_by: null, decided_actor_user_id: null/g) ?? []).length, 2);
+    // Actividad: «Simplia, en nombre de X» en aprobar y en rechazar.
+    assert.ok((branch.match(/\(\) => asDecider\(async \(\) => \{/g) ?? []).length >= 2, "las dos decisiones se registran a nombre del administrador");
+    const migration = read("supabase", "migrations", "20261227120000_simplia_como_administrador.sql");
+    assert.match(migration, /add column if not exists decided_actor_user_id uuid references auth\.users\(id\) on delete set null/);
+    assert.match(migration, /m\.role in \('company_owner', 'company_admin', 'project_admin'\)/);
+});

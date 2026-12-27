@@ -13,6 +13,13 @@
 
 export const ACTING_FOR_HEADER = "x-acting-for-user";
 
+/**
+ * Simplia solo registra a nombre de un administrador del negocio (decisión del dueño, 2026-12-27): Propietario,
+ * Administrador o Administrador de proyecto. Es la misma lista que `isLeadAdminRole` en el navegador y que
+ * `public.lead_acting_for_member()` en SQL. Quien llama la usa para resolver `actingForIsActiveAdmin`.
+ */
+export const ACTING_FOR_ROLES = ["company_owner", "company_admin", "project_admin"] as const;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface LeadActorInput {
@@ -23,8 +30,11 @@ export interface LeadActorInput {
     viewingAs: boolean;
     /** El valor crudo del encabezado `x-acting-for-user`, o null. */
     actingForHeader: string | null;
-    /** ¿Es el usuario del encabezado un miembro activo de este negocio? Lo resuelve quien llama. */
-    actingForIsActiveMember: boolean;
+    /**
+     * ¿Es el usuario del encabezado un administrador activo de este negocio (`ACTING_FOR_ROLES`)? Lo resuelve quien
+     * llama. Un asesor no vale: Simplia actúa como un administrador.
+     */
+    actingForIsActiveAdmin: boolean;
     /** ¿La petición escribe algo sobre un lead? Las lecturas nunca se bloquean. */
     isLeadWrite: boolean;
 }
@@ -55,8 +65,8 @@ export const decideLeadActor = (input: LeadActorInput): LeadActorDecision => {
         if (!input.isPlatformAdmin) {
             return { ok: false, status: 403, error: "Solo Simplia puede registrar cambios a nombre de otra persona." };
         }
-        if (!input.actingForIsActiveMember) {
-            return { ok: false, status: 403, error: "Esa persona no es miembro activo de este negocio." };
+        if (!input.actingForIsActiveAdmin) {
+            return { ok: false, status: 403, error: "Elige a un administrador activo del negocio: esa persona no lo es." };
         }
         return { ok: true, actorUserId: input.realUserId, creditedUserId: actingFor, onBehalfOfUserId: actingFor };
     }

@@ -1,13 +1,14 @@
 # Auditoría interna de clicks y trazabilidad — Registro de cambios de negocio
 
-**Versión:** 1.0 (Fase 1 del roadmap de confiabilidad/observabilidad/auditoría)
-**Fecha:** 2026-08-28
+**Versión:** 1.1
+**Fecha:** 2026-12-27
 **Estado:** Desplegado en producción y verificado end-to-end (sin navegador, sesión minteada vía Auth Admin API — ver §7).
 
 ## Control de documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 1.1 | 2026-12-27 | `onboarding-bre-api` se audita en un solo punto (§3 bis): 32 acciones que escribe una persona, con «a nombre de» cuando la hace Simplia. Decisión del dueño: Simplia actúa como el administrador que elige, también en la configuración inicial. |
 | 1.0 | 2026-08-28 | Primera versión: tabla `public.organization_action_log`, helper `auditedAction()`, instrumentación de 16 acciones de autoservicio en `organization-integrations-api` y `payments-onboarding-api`, vista cliente `/ajustes/actividad`, vista portal `/admin` → Seguridad → Auditoría → "Negocios". Corrige de paso un bug preexistente en `list_audit_events` (ver §8). |
 
 ## 1. Por qué existe
@@ -42,7 +43,17 @@ Instrumentadas como referencia, **no todas las acciones de autoservicio del proy
 
 **Nota sobre el alcance revisado**: el plan original también proponía instrumentar `create_manual_bank_payment`/`upload_payment_proof`/`submit_payment_for_review`. Al implementar se confirmó que esas tres son parte del flujo **público de checkout pre-registro** (`MEMBER_ACTIONS` no las incluye; operan por `token` de `checkout_intents`, sin `member`/`profile` autenticado) — no encajan en el modelo de `organization_action_log`, que asume un actor autenticado dentro de una organización ya existente. Quedan fuera de la Fase 1 a propósito; si en el futuro se quiere auditar el checkout público, necesita un diseño distinto (actor nulo, organización potencialmente nula).
 
-**Extender a más Edge Functions** (`support-api`, `marketing-api`, `onboarding-bre-api`, el resto de `payments-onboarding-api`) es trabajo de una fase futura — el patrón (`auditedAction()` envolviendo la rama existente) ya es reutilizable, solo falta aplicarlo acción por acción.
+### 3 bis. `onboarding-bre-api`: un solo punto de auditoría (2026-12-27)
+
+Esta función tiene decenas de acciones en un mismo `serve`, así que no se envolvió rama por rama: `serve` llama a `handleOnboardingRequest(req, trail)` y, **después de responder**, a `recordOnboardingAction(trail, response)`.
+
+- **Qué se registra:** solo las acciones de `ONBOARDING_AUDITED_ACTIONS` (`_shared/onboarding-audit.ts`), que son las 32 que escribe una persona: fuentes, objetivo, sedes, agenda, estilo, preguntas, catálogo, campos del lead, opciones de conversación, publicar o revertir el asistente, encenderlo o apagarlo, el horario, y la configuración del asistente.
+- **Qué no:** las lecturas y lo que hace el worker o el sistema van en `ONBOARDING_UNAUDITED_ACTIONS`, cada una con su motivo. `tests/features/onboardingAudit.test.mjs` falla si una acción nueva no está en exactamente una de las dos listas, o si una auditada no tiene su etiqueta en español.
+- **La fila:** `source = 'onboarding-bre-api'`, `action` = el código de la acción, el negocio del proyecto **que `assertProjectAccess` ya autorizó** (`trail.project`; nunca el `projectId` del cuerpo, que dejaría escribir en la Actividad de otro negocio con un UUID ajeno; sin proyecto, el negocio propio o el de la vista, y Simplia sin vista no registra), `resource_type` `project` u `organization` y el resultado según el estado de la respuesta (como `auditedAction()`). **Sin datos crudos**: ni el texto de las preguntas ni el catálogo.
+- **«A nombre de»:** si la hizo Simplia y el encabezado `x-acting-for-user` es un administrador activo de ese negocio (`ACTING_FOR_ROLES`), va en `on_behalf_of_user_id` y Actividad dice «Simplia, en nombre de Propietario». La barra de la configuración inicial (`OnboardingAdminBar`) lo pone también con «Ver onboarding», sin «Entrar como administrador».
+- **Nunca bloquea:** un error al registrar va a `console.error` y la respuesta sale igual.
+
+**Extender a más Edge Functions** (`support-api`, `marketing-api`, el resto de `payments-onboarding-api`) es trabajo de una fase futura — el patrón (`auditedAction()` envolviendo la rama existente) ya es reutilizable, solo falta aplicarlo acción por acción.
 
 ## 4. Vista cliente — `/ajustes/actividad`
 
@@ -76,7 +87,7 @@ Al verificar, se confirmó que **`listAuditEvents` (el panel "Staff" de Auditor�
 
 ## 9. Qué queda fuera de esta fase (backlog)
 
-- Extender `auditedAction()` a las Edge Functions restantes (`support-api`, `marketing-api`, `onboarding-bre-api`, resto de `payments-onboarding-api`).
+- Extender `auditedAction()` a las Edge Functions restantes (`support-api`, `marketing-api`, resto de `payments-onboarding-api`).
 - Exportar/CSV desde el portal.
 - Cruce con `OrgFilter` (click-through desde Suscripciones a la auditoría de esa organización, mismo patrón que Facturas/Activaciones).
 - Retención/purga de `organization_action_log` (hoy crece sin límite, igual que `audit_events`).

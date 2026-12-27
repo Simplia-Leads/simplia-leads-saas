@@ -112,6 +112,11 @@ export interface OnboardingBreProjectSummaryV1 {
     currentStep: string;
     assignedUserIds: string[];
     updatedAt: string;
+    /**
+     * El negocio del proyecto. Lo usa la barra de Simplia en el onboarding para listar a sus administradores y dejar
+     * lo que guarde a nombre de uno (2026-12-27). Opcional: la lista de proyectos no lo trae.
+     */
+    organizationId?: string | null;
 }
 
 export interface OnboardingCoordinationRequestV1 {

@@ -314,7 +314,7 @@ await test("una solicitud se revalida al aprobarla: el lead cambió de bandeja o
 
 await test("a nombre de quién cuenta: un administrador sobre el lead de un asesor cuenta para el asesor", () => {
     const base = {
-        realUserId: ADMIN, isPlatformAdmin: false, viewingAs: false, actingForHeader: null, actingForIsActiveMember: false,
+        realUserId: ADMIN, isPlatformAdmin: false, viewingAs: false, actingForHeader: null, actingForIsActiveAdmin: false,
         isLeadWrite: true, callerIsLeadAdmin: true, leadOwnerUserId: ADVISOR, leadOwnerIsActiveMember: true,
     };
     assert.deepEqual(actor.decideLeadActorForLead(base), { ok: true, actorUserId: ADMIN, creditedUserId: ADVISOR, onBehalfOfUserId: ADVISOR });
@@ -335,7 +335,7 @@ await test("a nombre de quién cuenta: un administrador sobre el lead de un ases
     // Sin dueño, Simplia tiene que elegir miembro (409), y con encabezado lo elige.
     const noOwner = { ...base, realUserId: OTHER, isPlatformAdmin: true, viewingAs: true, leadOwnerUserId: null };
     assert.equal(actor.decideLeadActorForLead(noOwner).status, 409);
-    const chosen = actor.decideLeadActorForLead({ ...noOwner, actingForHeader: ADVISOR, actingForIsActiveMember: true });
+    const chosen = actor.decideLeadActorForLead({ ...noOwner, actingForHeader: ADVISOR, actingForIsActiveAdmin: true });
     assert.deepEqual(chosen, { ok: true, actorUserId: OTHER, creditedUserId: ADVISOR, onBehalfOfUserId: ADVISOR });
     // Un dueño que ya no está activo cae en la regla de siempre.
     assert.equal(actor.decideLeadActorForLead({ ...noOwner, leadOwnerUserId: ADVISOR, leadOwnerIsActiveMember: false }).status, 409);

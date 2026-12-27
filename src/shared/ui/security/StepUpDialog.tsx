@@ -13,6 +13,11 @@ interface StepUpDialogProps {
     title: string;
     description: string;
     onVerified: (challengeId: string) => void;
+    /**
+     * La acción que sigue confirma el reto en el servidor en su misma petición (`log_view_as_access`), así que aquí
+     * no se llama a `confirm_step_up_challenge`: una vuelta menos. Solo para acciones cuyo servidor lo hace.
+     */
+    deferConfirmation?: boolean;
 }
 
 /**
@@ -21,7 +26,7 @@ interface StepUpDialogProps {
  * el código MFA, y solo llama `onVerified` si la verificación fue fresca y
  * el reto quedó confirmado en el backend — nunca confía en el propio cliente.
  */
-export const StepUpDialog = ({ open, onOpenChange, target, title, description, onVerified }: StepUpDialogProps) => {
+export const StepUpDialog = ({ open, onOpenChange, target, title, description, onVerified, deferConfirmation = false }: StepUpDialogProps) => {
     const [factorId, setFactorId] = useState<string | null>(null);
     const [challengeId, setChallengeId] = useState<string | null>(null);
     const [code, setCode] = useState("");
@@ -61,7 +66,7 @@ export const StepUpDialog = ({ open, onOpenChange, target, title, description, o
         try {
             const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
             if (verifyError) throw new Error("Código incorrecto o vencido. Intenta de nuevo.");
-            await confirmStepUpChallenge(challengeId);
+            if (!deferConfirmation) await confirmStepUpChallenge(challengeId);
             onVerified(challengeId);
             onOpenChange(false);
         } catch (err) {

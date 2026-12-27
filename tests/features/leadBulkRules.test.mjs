@@ -222,22 +222,30 @@ await test("el resumen de una carga se lee en una frase", () => {
     assert.equal(web.describeBulkSummary(web.summarizeBulkOutcomes([]), { one: "lead", many: "leads" }), "0 leads: nada que guardar.");
 });
 
-await test("el asesor manda tandas del tamaño que acepta el servidor; el administrador, tandas pequeñas", () => {
-    assert.equal(submit.bulkChunkSize(true), web.LEAD_BULK_MAX_ROWS_PER_REQUEST);
-    assert.ok(submit.bulkChunkSize(false) < web.LEAD_BULK_MAX_ROWS_PER_REQUEST);
+await test("el administrador guarda en tandas pequeñas, por debajo de lo que acepta el servidor", () => {
+    assert.ok(submit.DIRECT_BULK_CHUNK_SIZE < web.LEAD_BULK_MAX_ROWS_PER_REQUEST);
     const rows = Array.from({ length: 230 }, (_, index) => index);
-    const chunks = submit.chunkBulkRows(rows, submit.bulkChunkSize(true));
+    const chunks = submit.chunkBulkRows(rows, 100);
     assert.deepEqual(chunks.map((chunk) => chunk.length), [100, 100, 30]);
     assert.deepEqual(chunks.flat(), rows, "las tandas conservan el orden y no pierden filas");
     assert.deepEqual(submit.chunkBulkRows([], 25), []);
     assert.equal(submit.chunkBulkRows([1, 2, 3], 0).length, 3, "un tamaño inválido no se queda en un bucle");
 });
 
-await test("quién pide aprobación en pantalla: solo el asesor; el administrador y Simplia en view-as guardan", () => {
-    assert.equal(submit.bulkGoesToApproval("operator", false), true);
-    for (const role of ["company_owner", "company_admin", "project_admin"]) assert.equal(submit.bulkGoesToApproval(role, false), false, role);
-    assert.equal(submit.bulkGoesToApproval("platform_admin", true), false);
-    assert.equal(submit.bulkGoesToApproval(null, false), true, "sin rol, lo más prudente es pedir aprobación");
+await test("ya no hay camino de aprobación en pantalla para importar ni para la venta manual (2026-12-27)", () => {
+    assert.equal("bulkGoesToApproval" in submit, false);
+    assert.equal("bulkChunkSize" in submit, false);
+    for (const file of [
+        "src/features/import/components/LeadImportDialog.tsx",
+        "src/features/import/components/LeadImportBulkPanel.tsx",
+        "src/features/import/hooks/useLeadImportBulkUpload.ts",
+        "src/features/manual-sale/components/ManualSaleDialog.tsx",
+        "src/features/manual-sale/components/ManualSaleBulkPanel.tsx",
+        "src/features/manual-sale/hooks/useManualSaleBulkUpload.ts",
+    ]) {
+        const source = fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+        assert.doesNotMatch(source, /goesToApproval|Enviar a aprobación|enviad[oa]s? a aprobación/, file);
+    }
 });
 
 await test("importar y la venta manual son solo de los administradores; el asesor los ve con candado (2026-12-26)", () => {
