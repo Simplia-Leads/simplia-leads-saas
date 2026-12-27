@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
     AlertTriangle,
     ChevronDown,
@@ -32,6 +33,8 @@ import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { useMetaAdsCampaignConfig } from "@/hooks/useMetaAdsCampaignConfig";
 import { useMetaCampaignInsights } from "../hooks/useMetaCampaignInsights";
+import { LEAD_AD_CAMPAIGN_OUTCOMES_QUERY_KEY } from "../hooks/useLeadAdCampaignOutcomes";
+import { CampaignLeadResults } from "./CampaignLeadResults";
 import {
     metaRowMatchesSearch,
     type MetaActionMetric,
@@ -149,6 +152,13 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
     const { data, isLoading, isFetching, error, refetch } = useMetaCampaignInsights(filters, {
         enabled: hasChatwootAccountId,
     });
+    const queryClient = useQueryClient();
+    // «Actualizar» trae el gasto de Meta y, a la vez, los leads, citas y ventas de cada campaña: si no, el costo por
+    // lead mezclaría gasto nuevo con conteos viejos (revisión de Codex en el PR #151).
+    const refreshAll = () => {
+        void refetch();
+        void queryClient.invalidateQueries({ queryKey: [LEAD_AD_CAMPAIGN_OUTCOMES_QUERY_KEY] });
+    };
     // Aquí solo se LEE la configuración, para mostrar de qué cuenta salen los
     // datos. Guardarla y revocar el token vive en /integraciones desde
     // SL-PMO-014: un único lugar donde cambiar Meta, en vez de tres.
@@ -205,7 +215,7 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
                                 </Link>
                             </Button>
                         )}
-                        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching} className="gap-2">
+                        <Button variant="outline" size="sm" onClick={refreshAll} disabled={isFetching} className="gap-2">
                             {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                             Actualizar
                         </Button>
@@ -277,6 +287,8 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
                     </div>
                 ) : (
                     <>
+                        {/* El cruce con los leads de cada campaña (2026-12-26), antes del detalle por conjunto. */}
+                        <CampaignLeadResults rows={rows} range={data?.range ?? null} />
                         <div className="rounded-lg border">
                             <Table>
                                 <TableHeader>

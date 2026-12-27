@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQueueAssignments } from '@/hooks/useQueueAssignments';
 import { ADVISOR_SCOPE_ALL } from '@/domain/followup/advisorScope';
@@ -14,7 +14,8 @@ import { LeadWorkflowActionsPanel } from '@/features/conversations/components/Le
 import { AdvisorViewBand } from '@/features/conversations/components/AdvisorViewBand';
 import { MyAvailabilityToggle } from '@/features/conversations/components/MyAvailabilityToggle';
 import { AvailabilityRequestsBanner } from '@/features/conversations/components/AvailabilityRequestsBanner';
-import { ConversationListFilterBar } from '@/features/conversations/components/ConversationListFilterBar';
+import { LeadFilterBar } from '@/shared/ui/lead-filters/LeadFilterBar';
+import { latestShownMessageAt } from '@/domain/conversation/readMarker';
 import {
     CONVERSATIONS_VIEW_LABEL,
     CONVERSATIONS_VIEW_PARAM,
@@ -28,7 +29,9 @@ import {
     EMPTY_CONVERSATION_LIST_FILTERS,
     NO_CAMPAIGN_LABEL,
     collectConversationFilterOptions,
-    conversationCampaign,
+    filterBarChoices,
+    hasConversationListFilters,
+    type ConversationFilterOptions,
     matchesConversationListFilters,
     type ConversationFilterSubject,
     type ConversationListFilters,
@@ -51,6 +54,8 @@ import type { LeadWorkflowAction } from '@/domain/lead/leadWorkflowRules';
 import type { LeadActionInput } from '@/application/lead-workflow/ports';
 import { useOrganizationMembers } from '@/hooks/useOrganizationMembers';
 import { useActingForMember } from '@/hooks/useActingForMember';
+import { useCatalogProducts, useLeadAdCampaigns } from '@/hooks/useLeadAdCampaigns';
+import { channelSlugFromName } from '@/domain/channels/leadChannel';
 import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import {
     AlertDialog,
@@ -191,25 +196,6 @@ const ConversationsLayer = () => {
         setView(next);
     };
 
-    const leadsToAttend = useLeadsToAttend();
-    // El número del segmento es el de la vista de asesor elegida: es lo que esa persona tiene pendiente.
-    const leadsToAttendCount = useMemo(
-        () => filterLeadsToAttend(leadsToAttend.leads, { ...EMPTY_LEAD_ATTEND_FILTERS, advisor: advisorFilter }).length,
-        [leadsToAttend.leads, advisorFilter],
-    );
-    // Cada persona del equipo por su grupo («Operador 1»): la banda «Viendo los leads de» y los desplegables de
-    // asesor y de responsable.
-    const { responsableOptions } = useOrganizationMembers();
-    const actingFor = useActingForMember();
-    const [listFilters, setListFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
-    // Escribir se habilita exactamente para los roles a los que ya se les
-    // despliega esta pestaña — así el permiso no se puede desincronizar de la
-    // navegación (hoy: platform_admin, company_owner, company_admin, project_admin, operator).
-    const canUseConversationPanel = getVisibleTabs(role).includes('chats');
-    // Importar leads y registrar una venta manual: solo los administradores, y una sola vez, arriba del Listado
-    // (decisión del dueño, 2026-12-26). El asesor ve los dos botones con candado y la ayuda de pedírselo a uno.
-    const showLeadWorkActions = canRegisterLeadWork(role, isAdminViewingAs);
-    const showLockedLeadWork = showsLockedLeadWork(role, isAdminViewingAs);
     const {
         conversations,
         inboxes,
@@ -222,6 +208,36 @@ const ConversationsLayer = () => {
         replaceConversation,
         refetch: refetchContext,
     } = useDashboardContext();
+
+    // La foto de conversaciones cambia cuando llega un mensaje: la bandeja se vuelve a pedir (punto verde).
+    const leadsToAttend = useLeadsToAttend(conversations);
+    // El número del segmento es el de la vista de asesor elegida: es lo que esa persona tiene pendiente. El verde
+    // cuenta cuántos de esos tienen mensajes que esta persona no ha leído.
+    const advisorLeadsToAttend = useMemo(
+        () => filterLeadsToAttend(leadsToAttend.leads, { ...EMPTY_LEAD_ATTEND_FILTERS, advisor: advisorFilter }),
+        [leadsToAttend.leads, advisorFilter],
+    );
+    const leadsToAttendCount = advisorLeadsToAttend.length;
+    const leadsToAttendUnread = advisorLeadsToAttend.filter((lead) => (lead.unreadCount ?? 0) > 0).length;
+    // Campaña = el anuncio por el que llegó (decisión del dueño, 2026-12-26); productos = los que creó el negocio.
+    const { campaignOf } = useLeadAdCampaigns(conversations);
+    const catalogProducts = useCatalogProducts();
+    // Cada persona del equipo por su grupo («Operador 1»): la banda «Viendo los leads de» y los desplegables de
+    // asesor y de responsable.
+    const { responsableOptions } = useOrganizationMembers();
+    const actingFor = useActingForMember();
+    const [listFilters, setListFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
+    // Cada vista guarda sus filtros: cambiar de vista no arrastra los de otra.
+    const [attendFilters, setAttendFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
+    const [historyFilters, setHistoryFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
+    // Escribir se habilita exactamente para los roles a los que ya se les
+    // despliega esta pestaña — así el permiso no se puede desincronizar de la
+    // navegación (hoy: platform_admin, company_owner, company_admin, project_admin, operator).
+    const canUseConversationPanel = getVisibleTabs(role).includes('chats');
+    // Importar leads y registrar una venta manual: solo los administradores, y una sola vez, arriba del Listado
+    // (decisión del dueño, 2026-12-26). El asesor ve los dos botones con candado y la ayuda de pedírselo a uno.
+    const showLeadWorkActions = canRegisterLeadWork(role, isAdminViewingAs);
+    const showLockedLeadWork = showsLockedLeadWork(role, isAdminViewingAs);
 
     // El Historial de leads usa el rango de fechas del dashboard y solo se pide con la vista abierta.
     const leadHistory = useLeadHistory(
@@ -270,27 +286,30 @@ const ConversationsLayer = () => {
         [getInbox]
     );
 
-    // Lo que miran los filtros nuevos del Listado, sacado una vez por conversación.
+    // Lo que miran los filtros de las tres vistas, sacado una vez por conversación. La campaña es solo la del anuncio
+    // (`lead_ad_attributions`) y el canal, el del logo.
     const toFilterSubject = useCallback((lead: MinifiedConversation): ConversationFilterSubject => {
         const attrs = getAttrs(lead) as Record<string, unknown>;
         const product = attrs.producto;
         return {
             labels: lead.labels || [],
             lastMessageRole: getConversationMessageRole(getLastMessage(lead)),
-            campaign: conversationCampaign(attrs),
+            campaign: campaignOf(lead.id),
             product: typeof product === 'string' || typeof product === 'number' ? String(product).trim() : '',
+            channel: channelSlugFromName(getChannelName(lead)),
         };
-    }, []);
+    }, [campaignOf, getChannelName]);
 
     const filterSubjects = useMemo(
         () => new Map(conversations.map((lead) => [lead.id, toFilterSubject(lead)])),
         [conversations, toFilterSubject]
     );
 
-    // Solo las etiquetas que traen las conversaciones (decisión del dueño, 2026-12-26), no todas las del negocio.
+    // Solo las etiquetas, campañas y canales que traen las conversaciones (decisión del dueño, 2026-12-26), no todas
+    // las del negocio. Los productos suman los del catálogo.
     const listFilterOptions = useMemo(
-        () => collectConversationFilterOptions([...filterSubjects.values()]),
-        [filterSubjects]
+        () => collectConversationFilterOptions([...filterSubjects.values()], catalogProducts),
+        [filterSubjects, catalogProducts]
     );
 
     const conversationById = useMemo(
@@ -306,13 +325,47 @@ const ConversationsLayer = () => {
         const channelName = getChannelName(lead);
         return {
             channelName,
-            campaign: conversationCampaign(getAttrs(lead) as Record<string, unknown>) || NO_CAMPAIGN_LABEL,
+            campaign: campaignOf(lead.id) || NO_CAMPAIGN_LABEL,
             externalUrl: getLeadExternalUrl(lead, channelName),
             createdAt: formatDateTime(lead.created_at || lead.timestamp),
             lastInteractionAt: formatDateTime(lead.timestamp || lead.created_at),
             phone: getLeadPhone(lead, channelName),
         };
-    }, [conversationById, getChannelName]);
+    }, [conversationById, getChannelName, campaignOf]);
+
+    // El sujeto de filtro de una fila de «Leads por atender» o del Historial: lo que sabe la foto del panel, con el
+    // producto de la fila (lo que capturó el asistente) cuando lo trae.
+    const subjectForRow = useCallback((conversationId: string, rowProduct: string | null | undefined): ConversationFilterSubject => {
+        const known = filterSubjects.get(Number(conversationId));
+        return {
+            labels: known?.labels ?? [],
+            lastMessageRole: known?.lastMessageRole ?? null,
+            campaign: campaignOf(conversationId),
+            product: (rowProduct ?? '').trim() || known?.product || '',
+            channel: known?.channel ?? '',
+        };
+    }, [filterSubjects, campaignOf]);
+
+    const attendSubjects = useMemo(
+        () => advisorLeadsToAttend.map((lead) => subjectForRow(lead.conversationId, lead.product)),
+        [advisorLeadsToAttend, subjectForRow]
+    );
+    const attendFilterOptions = useMemo(
+        () => collectConversationFilterOptions(attendSubjects, catalogProducts),
+        [attendSubjects, catalogProducts]
+    );
+    const attendLeadsFiltered = useMemo(
+        () => leadsToAttend.leads.filter((lead) => matchesConversationListFilters(subjectForRow(lead.conversationId, lead.product), attendFilters)),
+        [leadsToAttend.leads, subjectForRow, attendFilters]
+    );
+    const historyFilterOptions = useMemo(
+        () => collectConversationFilterOptions(leadHistory.entries.map((entry) => subjectForRow(entry.conversationId, entry.product)), catalogProducts),
+        [leadHistory.entries, subjectForRow, catalogProducts]
+    );
+    const historyEntriesFiltered = useMemo(
+        () => leadHistory.entries.filter((entry) => matchesConversationListFilters(subjectForRow(entry.conversationId, entry.product), historyFilters)),
+        [leadHistory.entries, subjectForRow, historyFilters]
+    );
 
     const filteredConversations = useMemo(() => {
         const query = normalize(search);
@@ -496,19 +549,36 @@ const ConversationsLayer = () => {
         applyLeadWorkflowUpdate,
     });
 
+    // Cada apertura del historial tiene su número; cerrar la ventana (o abrir otra) lo cambia. Una carga que termina
+    // tarde ya no se muestra ni marca nada como leído: la persona no vio esos mensajes (revisión de Codex, PR #151).
+    const historyRequestRef = useRef(0);
+
     const handleOpenHistory = async (lead: MinifiedConversation) => {
+        const request = ++historyRequestRef.current;
         setViewingConv(lead);
         setMessages([]);
         setLoadingHistory(true);
 
         try {
-            setMessages(await loadConversationMessages(lead));
+            const loaded = await loadConversationMessages(lead);
+            if (request !== historyRequestRef.current) return;
+            setMessages(loaded);
+            // Abrirla la marca como leída por esta persona, hasta el último mensaje que se le mostró (punto verde).
+            void leadsToAttend.markRead(String(lead.id), latestShownMessageAt(loaded));
         } catch (historyError) {
+            if (request !== historyRequestRef.current) return;
             console.error('[ChatwootPage] History Error:', historyError);
             toast.error('Error al cargar el historial');
         } finally {
-            setLoadingHistory(false);
+            if (request === historyRequestRef.current) setLoadingHistory(false);
         }
+    };
+
+    /** Cierra la ventana del historial y descarta una carga que siga en curso. */
+    const stopViewing = () => {
+        historyRequestRef.current += 1;
+        setLoadingHistory(false);
+        setViewingConv(null);
     };
 
     /**
@@ -643,13 +713,31 @@ const ConversationsLayer = () => {
             }
             // The sale is not sent from here: `lead-workflow-api` sends it when saving (and approving) it, and the
             // hook reports the outcome (docs/integraciones/META_ADS_Y_CAPI.md, «La venta sale del servidor»).
-            setViewingConv(null);
+            stopViewing();
         }
         return true;
     };
 
+    const renderFilterBar = (
+        filters: ConversationListFilters,
+        setFilters: (next: ConversationListFilters) => void,
+        options: ConversationFilterOptions,
+        showListadoChecks: boolean,
+    ) => (
+        <LeadFilterBar
+            filters={filters}
+            onChange={setFilters}
+            {...filterBarChoices(options)}
+            canClear={hasConversationListFilters(filters)}
+            onClear={() => setFilters(EMPTY_CONVERSATION_LIST_FILTERS)}
+            showListadoChecks={showListadoChecks}
+        />
+    );
+
     const closeViewing = () => {
-        setViewingConv(null);
+        // Lo que se le mostró mientras estaba abierta (también lo que mandó o recargó), nada más.
+        if (viewingConv) void leadsToAttend.markRead(String(viewingConv.id), latestShownMessageAt(messages));
+        stopViewing();
         // Al cerrar, «Leads por atender» refleja lo que se hizo (respondido → Activo).
         if (view === 'atender') void leadsToAttend.reload();
     };
@@ -678,6 +766,16 @@ const ConversationsLayer = () => {
                                     {CONVERSATIONS_VIEW_LABEL[option]}
                                     {option === 'atender' && leadsToAttendCount > 0 && (
                                         <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">{leadsToAttendCount}</Badge>
+                                    )}
+                                    {/* En verde: cuántos tienen mensajes que esta persona no ha leído. */}
+                                    {option === 'atender' && leadsToAttendUnread > 0 && (
+                                        <span
+                                            className="inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white"
+                                            title={`${leadsToAttendUnread} con mensajes nuevos`}
+                                            aria-label={`${leadsToAttendUnread} con mensajes nuevos`}
+                                        >
+                                            {leadsToAttendUnread}
+                                        </span>
                                     )}
                                 </button>
                             );
@@ -765,15 +863,19 @@ const ConversationsLayer = () => {
                         {view === 'listado' && showLockedLeadWork && <LockedLeadWorkActions />}
                     </div>
 
-                    {view === 'listado' && (
-                        <ConversationListFilterBar filters={listFilters} options={listFilterOptions} onChange={setListFilters} />
-                    )}
+                    {/* Una sola barra para las tres vistas (decisión del dueño, 2026-12-26): canal, campaña del anuncio,
+                        producto y etiquetas, con las opciones de las filas de ESA vista. Lo propio de cada una (sin
+                        respuesta, espera, ventana, resultado) va con su tabla. */}
+                    {view === 'listado' && renderFilterBar(listFilters, setListFilters, listFilterOptions, true)}
+                    {view === 'atender' && renderFilterBar(attendFilters, setAttendFilters, attendFilterOptions, false)}
+                    {view === 'historial' && renderFilterBar(historyFilters, setHistoryFilters, historyFilterOptions, false)}
                 </CardHeader>
 
                 <CardContent className="pt-6">
                     {view === 'atender' ? (
                         <LeadsToAttendTable
-                            leads={leadsToAttend.leads}
+                            leads={attendLeadsFiltered}
+                            externalFiltersKey={hasConversationListFilters(attendFilters) ? JSON.stringify(attendFilters) : ''}
                             advisorFilter={seesEverything ? advisorFilter : ADVISOR_SCOPE_ALL}
                             seesEverything={seesEverything}
                             loading={leadsToAttend.loading}
@@ -784,7 +886,8 @@ const ConversationsLayer = () => {
                         />
                     ) : view === 'historial' ? (
                         <LeadHistoryTable
-                            entries={leadHistory.entries}
+                            entries={historyEntriesFiltered}
+                            externalFiltersKey={hasConversationListFilters(historyFilters) ? JSON.stringify(historyFilters) : ''}
                             advisorFilter={seesEverything ? advisorFilter : ADVISOR_SCOPE_ALL}
                             seesEverything={seesEverything}
                             loading={leadHistory.loading}

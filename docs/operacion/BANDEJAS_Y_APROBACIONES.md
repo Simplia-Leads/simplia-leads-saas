@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Etiquetas, bandejas de Conversaciones y Seguimiento, y aprobaciones del administrador |
-| Versión | 0.16 |
+| Versión | 0.17 |
 | Fecha | 2026-12-26 |
 | Estado | 🟡 **Todas las fases (1 y 4 a 9) están en `staging` y aplicadas y desplegadas en pruebas** (§8 «Estado en pruebas»), incluido el envío del seguimiento automático desde el Historial (`delivery_enabled = true` en pruebas desde el 2026-12-23). El flujo de campañas de pruebas (`BfQRVzHHHIgcBdvi`) está encendido desde el 2026-12-25, con Prodeseg Test como único negocio con seguimiento automático (`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`). **Falta:** la prueba del dueño en `pruebas.simplialeads.com` y su «a producción», que sube todo junto (§8). **P-4 ya está implementado** en el dashboard (§9). |
 | Fuentes | Reglas de negocio y «por implementar» del dueño (2026-12-07), y sus decisiones P-1 a P-4 (2026-12-08, §9) |
@@ -12,6 +12,7 @@
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 0.17 | 2026-12-26 | Parte 2 de la presentación: una sola barra de filtros (`LeadFilterBar`) en las tres vistas y en Seguimiento, con canal por logos, campaña **solo del anuncio** (`lead_ad_attributions`), producto del catálogo y etiquetas de la sección; punto verde de no leídos **por persona** (`lead_inbox_reads`, `mark_lead_read`) en la fila y en la pestaña; columna «Ventana» con el orden por cierre y el filtro «Ventana por cerrar» (`leads_to_attend` v5). Migración `20261226130000`. §5 «Presentación» y §9. |
 | 0.16 | 2026-12-26 | Decisión del dueño: «Importar leads» y «Registrar venta manual» son **solo de los administradores** y viven una sola vez, en la cabecera del Listado; el asesor los ve con candado y `lead-workflow-api` le responde 403 (ya no crea la solicitud); `cw.save_manual_sale_v2` solo la ejecuta `service_role` (migración `20261226120000`). Las tablas muestran el canal como logo y las mismas celdas; un solo mapa de colores para resultados y botones; la Ficha por bloques; «Resuelto» con botones de color; los filtros sin «Estado» y con las etiquetas de cada sección. §5 «Presentación» y §9. |
 | 0.15 | 2026-12-25 | El flujo de campañas de pruebas `BfQRVzHHHIgcBdvi` quedó encendido, con el seguimiento automático configurado en Prodeseg Test. |
 | 0.14 | 2026-12-24 | Meta CAPI: la venta la manda `lead-workflow-api` en todos sus caminos, también **al aprobarla** y en la venta manual por Excel; las pantallas ya no la mandan y solo avisan (`metaSale`). Detalle en `META_ADS_Y_CAPI.md` §4ter. |
@@ -159,13 +160,13 @@ Código: `src/features/conversations/` (`ConversationsLayer`, `LeadConversationD
 
 **Presentación (dueño, 2026-12-26; referencia: el HTML de flujo que entregó ese día)**
 - **El canal es un logo**, nunca texto: WhatsApp, Facebook, Instagram, Telegram, TikTok y sitio web (`ChannelLogo`, `src/shared/ui/channel/`), con el nombre al pasar el mouse. El nombre sale de `getLeadChannelName` y `channelSlugFromName` (`src/domain/channels/leadChannel.ts`) lo convierte en el logo, así que nunca se contradicen. Integraciones → Canales usa los mismos logos.
-- **Las mismas celdas en las cinco tablas** (`src/shared/ui/lead-table/LeadTableCells.tsx`): nombre con «ID 115 · teléfono» debajo (la columna «Numero» se fue), logo, «Ver historial de conversación» y «Abrir URL». Leads por atender y el Historial leen canal, campaña, URL y fechas del snapshot del dashboard (`describeLeadRow`), porque sus funciones SQL no los traen.
+- **Las mismas celdas en las cinco tablas** (`src/shared/ui/lead-table/LeadTableCells.tsx`): nombre con «ID 115 · teléfono» debajo (la columna «Numero» se fue), logo, «Ver historial de conversación» y «Abrir URL». Leads por atender y el Historial leen canal, URL y fechas del snapshot del dashboard (`describeLeadRow`), porque sus funciones SQL no los traen; la campaña, de la atribución del anuncio (abajo, «Filtros»).
 - **Columnas:**
 
   | Tabla | Columnas |
   |---|---|
   | Listado | Nombre · Canal · Campaña · Producto · Estado · Historial · URL · Fecha de ingreso · Última interacción |
-  | Leads por atender | Nombre · Canal · Campaña · Producto · Estado (con el motivo) · Espera · Asesor (administradores) · Historial · URL · Fecha de ingreso · Última interacción |
+  | Leads por atender | Nombre · Canal · Campaña · Producto · Estado (con el motivo) · Ventana · Espera · Asesor (administradores) · Historial · URL · Fecha de ingreso · Última interacción |
   | Historial | Nombre · Canal · Campaña · Producto · Resultado · Fecha · Gestionado por (administradores) · Historial · URL |
   | Cola y Citas Agendadas | Nombre · Canal · Campaña · Producto · Historial · URL · Fecha de ingreso · Última interacción · Acciones |
 
@@ -173,7 +174,19 @@ Código: `src/features/conversations/` (`ConversationsLayer`, `LeadConversationD
 - **Un solo mapa de colores** (`src/shared/ui/lead-outcome/outcomeStyles.ts`): cita verde, venta verde intenso relleno, venta perdida rojo suave, desinteresado gris rosado, interesado violeta, solicita información azul, dudas y gestión humana ámbar. El mismo color en las etiquetas del Listado, el Resultado del Historial, la insignia de la Ficha y los botones.
 - **Ficha del lead** (`LeadCardPanel`) por bloques: encabezado con el logo, el nombre y la etapa en color; «Qué hacer» (en Leads por atender, `describeLeadToAttend`); «Producto»; «Lo que respondió»; «Datos del cliente» en grilla, con «Falta», «Prefirió no darlo» y «No lo dio» distinguidos, y «Copiar datos»; y «Recorrido» plegable. En la pestaña «Ficha del lead» va a dos columnas; en la columna angosta de Seguimiento y Calidad, apilada.
 - **Botones** (`LeadWorkflowActionsPanel`) en dos grupos con color y una línea de qué pasa: **«Cerrar la gestión»** (Resuelto; en el Historial, Registrar venta y Venta perdida) y **«Mover el lead»** (Enviar al Listado, Enviar a otro asesor, Regresar a Leads por atender). Las acciones y las reglas por rol no cambiaron.
-- **Filtros** (`ConversationListFilterBar`, `src/domain/conversation/conversationListFilters.ts`): **se quitó «Estado»** (abierta, pendiente, pospuesta, resuelta: era el estado de Chatwoot y no servía), y las etiquetas que se ofrecen son **solo las que tienen las filas de esa sección**, no la lista completa del negocio. Siguen «tiene alguna / todas / solo estas», campaña, producto y «sin respuesta».
+- **Filtros: una sola barra** para el Listado, Leads por atender, el Historial y las dos tablas de Seguimiento (`LeadFilterBar`, `src/shared/ui/lead-filters/`, solo presentación; reglas puras en `src/domain/conversation/conversationListFilters.ts`, `filterBarChoices`). Cada vista guarda sus propios filtros y vuelve a la página 1 al cambiarlos.
+
+  | Filtro | De dónde salen las opciones |
+  |---|---|
+  | Buscar | texto libre |
+  | Canal | los logos de los canales que hay en esa vista, como botones que se encienden y apagan (solo si hay más de uno) |
+  | Campaña | **solo la atribución del anuncio** (`lead_ad_attributions`, `META_ADS_Y_CAPI.md` §11), más «Sin campaña». Ya no se lee `campana`, `utm_campaign` ni `origen` |
+  | Producto | primero el catálogo del negocio y los productos de las preguntas filtro (`organization_catalog_products`, a cualquier miembro), después lo que traen las filas; se compara con el mismo `foldProductValue` del reparto. Más «Sin producto» |
+  | Etiqueta | **solo las que tienen las filas de esa sección**, con «tiene alguna / todas / solo estas». No va en Seguimiento, donde cada tabla ya es una etiqueta |
+
+  **Se quitó «Estado»** (abierta, pendiente, pospuesta, resuelta: era el estado de Chatwoot y no servía). Lo propio de cada vista sigue en su sitio: «Sin respuesta» y «Sin etiqueta» en el Listado, «Ventana por cerrar» en Leads por atender, el resultado en el Historial.
+- **Punto verde de no leídos, por persona.** En la fila (punto sobre el avatar y «N nuevos») y en la pestaña «Leads por atender», con cuántos leads tienen mensajes nuevos. Cuenta los mensajes del cliente (no privados) posteriores a la última vez que **esa persona** abrió la conversación: lo que leyó un asesor no le apaga el punto a otro. El `unread_count` de Chatwoot no sirve, porque todos los salientes llevan el único token del negocio. Tabla `public.lead_inbox_reads` (solo `service_role`), escrita por `mark_lead_read` al abrir (cuando terminan de cargar los mensajes) y al cerrar la conversación, **solo hasta el último mensaje que la ventana mostraba** (`p_read_up_to`, `latestShownMessageAt` en `src/domain/conversation/readMarker.ts`): lo que llega con la ventana abierta y no se pintó sigue sin leer. Si la persona cierra la ventana (o abre otra) antes de que termine de cargar, esa carga se descarta y no marca nada (`historyRequestRef`/`stopViewing` en `ConversationsLayer`). Una marca más vieja nunca retrocede. `leads_to_attend` v5 devuelve `unread_count`. La bandeja se recarga cuando el dashboard trae cambios, como mínimo cada 20 s y nunca con la pestaña oculta (`useLeadsToAttend`, por el incidente del 2026-12-01); la atribución de campañas, como mínimo cada 30 s (`useLeadAdCampaigns`).
+- **Columna «Ventana»** (Leads por atender): cuánto queda para responderle sin plantilla, desde su último mensaje (`leads_to_attend` v5, `last_incoming_at` y `channel_type`). Verde con más de 6 h, ámbar con 6 h o menos, gris «Cerrada», «—» si el canal no tiene ventana. La regla de canales es la de Campañas (`src/domain/campaigns/channelWindows.ts`: WhatsApp, Instagram y Facebook 24 h, TikTok 48 h, Telegram no cierra, el widget no aplica), en `src/domain/lead/attendWindow.ts`. Dentro de la misma prioridad, la que cierra antes va primero; las cerradas, al final. La casilla «Ventana por cerrar» deja solo las ámbar. Enviar una plantilla desde la conversación es la fase 9 del plan del 2026-12-26 (pendiente).
 
 **Listado**
 - Muestra todas las conversaciones del negocio, con el filtro «Sin etiqueta». La conversación es de **solo lectura**, con la Ficha del lead.
@@ -367,6 +380,17 @@ Auditoría de solo lectura contra `origin/staging` (`8f0c2507`), más el encendi
 | Rama vieja | `feat/una-etiqueta-y-bandejas` (`a7fa8e0a`) borrada: todo su contenido está en `staging`. En el remoto quedan `main` y `staging` |
 | Humo | **lo hace el dueño** en `pruebas.simplialeads.com`: bandejas, aprobaciones, importar y venta manual, y el seguimiento desde el Historial (encendiendo el flujo de campañas de pruebas, con el humo sin modelo de `CAMPANAS_DE_SEGUIMIENTO.md` «Encendido» paso 4). Una conversación real con el asistente sigue necesitando la plantilla de costo aprobada |
 
+### Presentación, parte 1, en pruebas (2026-12-26)
+
+PR #150 integrado a `staging` (`e5ae47a9`), con la verificación de GitHub en verde y Codex sin observaciones:
+
+| Pieza | Estado |
+|---|---|
+| Migraciones | `20261226120000_manual_sale_rpc_service_only` aplicada en pruebas (el ensayo listaba solo esa) |
+| Funciones | `lead-workflow-api` redesplegada con su `verify_jwt` comprobado |
+| App | `e5ae47a9 (staging)` en `pruebas.simplialeads.com`, con `npm run check` sin fallas antes de publicar |
+| Humo | lo hace el dueño: logos y columnas en las cinco tablas, la Ficha por bloques, los botones de color, y como Operador 1 los botones de importar y venta con candado |
+
 ## 9. Decisiones del dueño (2026-12-08 y siguientes)
 
 - **P-1:** reagendar no cobra otra vez.
@@ -374,6 +398,7 @@ Auditoría de solo lectura contra `origin/staging` (`8f0c2507`), más el encendi
 - **P-3:** fuera de horario va al Listado con `fuera_de_horario`, y el asistente no responde. Una falla del modelo va al Listado sin etiqueta, igual que con el asistente apagado; el aviso al equipo se mantiene. Ninguno de los dos entra a Leads por atender.
 - **2026-12-26, importar y venta manual:** solo los administradores. El asesor sabe que existen (botones con candado y a quién pedírselo), pero no puede usarlos ni mandar una solicitud. Revierte la parte de la fase 7 que dejaba al asesor pedirlas con aprobación.
 - **2026-12-26, presentación:** Seguimiento conserva su estructura y solo mejora (logos, columnas, «Acciones» al final); Conversaciones sigue el HTML de flujo del dueño. Los filtros no tienen «Estado» y las etiquetas son las de cada sección.
+- **2026-12-26, filtros y avisos:** la campaña sale solo del identificador del anuncio y se cruza con Meta Ads; los productos, de lo que el negocio creó en su catálogo; un punto verde por persona para lo nuevo; la ventana de 24 h se muestra, sube las que están por cerrar y, cerrada, se podrá responder con una plantilla (fase 9, pendiente).
 - **P-4 (✅ implementado, 2026-12-15):** la tarjeta «Leads calificados» sigue siendo `interesado`, acumulada. «Citas agendadas» y «Cierre de ventas» cuentan la etapa actual. Se quitó el selector «Hitos acumulados / Etapa actual» de `ExecutiveOverview.tsx`: cada tarjeta fija su propio modo en `useDashboardData.ts` (`buildDashboardStageCounts` llamado una vez en `cumulative` para calificados y otra en `current_stage` para citas/ventas), en vez de un modo global por selector. Prueba: `tests/features/executiveOverviewKpiMode.test.mjs`.
 
 ## 10. Hallazgos que cambian el «cómo»

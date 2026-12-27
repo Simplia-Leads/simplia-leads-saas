@@ -13,7 +13,6 @@ const {
     buildSaleResultRequest,
     describeLeadActionResult,
     findResponsibleMember,
-    followupLeadCampaign,
     followupRowActions,
     isActingForRequiredError,
     isFollowupLeadAdmin,
@@ -52,12 +51,13 @@ test("las dos tablas tienen Campaña y ya no tienen Número ni Cambiar estado", 
     assert.ok(!FOLLOWUP_QUEUE_COLUMNS.includes("Cambiar estado"));
 });
 
-test("la campaña sale de campana, luego utm_campaign y luego origen, como en el Listado", () => {
-    assert.equal(followupLeadCampaign({ campana: "Black Friday", utm_campaign: "otra", origen: "web" }), "Black Friday");
-    assert.equal(followupLeadCampaign({ utm_campaign: "utm_ads", origen: "web" }), "utm_ads");
-    assert.equal(followupLeadCampaign({ origen: "Referido" }), "Referido");
-    assert.equal(followupLeadCampaign({ campana: "  " }), NO_CAMPAIGN_LABEL);
-    assert.equal(followupLeadCampaign({}), "Sin campaña");
+test("la campaña sale solo del anuncio por el que llegó (2026-12-26), como en Conversaciones", () => {
+    const table = read("src/features/followup/components/FollowupQueueTable.tsx");
+    assert.match(table, /const campaign = campaignOf\(lead\.id\) \|\| NO_CAMPAIGN_LABEL;/);
+    assert.doesNotMatch(table, /getAttrs\(lead\)\.(campana|utm_campaign|origen)/);
+    assert.equal(NO_CAMPAIGN_LABEL, "Sin campaña");
+    // La barra liviana: canal, campaña y producto; sin etiquetas (cada tabla ya es una etiqueta).
+    assert.match(table, /<LeadFilterBar[\s\S]*showListadoChecks=\{false\}[\s\S]*showLabels=\{false\}/);
 });
 
 // --- Acciones por rol -------------------------------------------------------------------------------------
@@ -216,7 +216,7 @@ test("las acciones salen por lead-workflow-api y la tabla no pinta Cambiar estad
     assert.ok(!/applyLeadWorkflowUpdate\(\{/.test(screen), "ninguna etiqueta se cambia desde el navegador");
     const table = read("src/features/followup/components/FollowupQueueTable.tsx");
     assert.ok(!/Cambiar estado|N\\u00famero|Número/.test(table));
-    assert.match(table, /followupLeadCampaign/);
+    assert.match(table, /campaignOf\(lead\.id\)/);
 });
 
 test("el asesor no ve el desplegable de responsable de la venta", () => {

@@ -48,6 +48,10 @@ const CASCADES_FROM = {
     "public.qualification_billing_events": "public.qualification_requests",
     // Recordatorio al asesor (2026-12-24): cuelga de su asignación con ON DELETE CASCADE.
     "public.lead_attend_reminders": "public.lead_assignments",
+    // Bandejas, parte 2 (2026-12-26): quién abrió cada conversación (punto verde) y de qué anuncio vino. Las dos
+    // cuelgan de la conversación con ON DELETE CASCADE (migración 20261226130000).
+    "public.lead_inbox_reads": "cw.conversations_current_v2",
+    "public.lead_ad_attributions": "cw.conversations_current_v2",
 };
 
 /**
