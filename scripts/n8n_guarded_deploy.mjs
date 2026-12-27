@@ -32,6 +32,7 @@ import {
     toEnvironment,
     writablePayload,
 } from "./n8n/environment-variant.mjs";
+import { stickyShape as stickies, workflowShape as shape } from "./n8n/workflow-shape.mjs";
 
 const arg = (name) => process.argv.find((item) => item.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
 const apply = process.argv.includes("--apply");
@@ -65,18 +66,7 @@ const api = async (method, id, payload) => {
     return JSON.parse(body);
 };
 
-// Solo el comportamiento: el orden de las claves o los metadatos de n8n no cuentan como diferencia.
-const sorted = (value) => Array.isArray(value) ? value.map(sorted)
-    : value && typeof value === "object"
-        ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]))
-        : value;
-export const shape = (workflow) => JSON.stringify(sorted({
-    nodes: [...workflow.nodes].sort((a, b) => a.name.localeCompare(b.name)),
-    connections: workflow.connections,
-}));
-const stickies = (workflow) => JSON.stringify(sorted(workflow.nodes
-    .filter((node) => node.type === "n8n-nodes-base.stickyNote")
-    .sort((a, b) => a.name.localeCompare(b.name))));
+// Lo que se compara (nodos y conexiones; las sticky notes aparte): scripts/n8n/workflow-shape.mjs.
 
 const put = async (target, workflow) => {
     // Un PUT que omite binaryMode/availableInMCP los conserva; incluirlos da 400.

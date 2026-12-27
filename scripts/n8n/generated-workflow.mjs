@@ -14,6 +14,9 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 
 import { STICKY_TYPE, writablePayload } from "./environment-variant.mjs";
+import { sorted } from "./workflow-shape.mjs";
+
+export { sorted };
 
 // Solo el comportamiento: posiciones, ids, orden de claves y metadatos de n8n no cuentan.
 export const BEHAVIOR_FIELDS = Object.freeze([
@@ -26,10 +29,6 @@ export const BEHAVIOR_FIELDS = Object.freeze([
 // daba DRIFT aunque el flujo hiciera lo mismo (2026-12-27).
 export const IDENTITY_FIELDS = Object.freeze(["id", "webhookId"]);
 
-export const sorted = (value) => Array.isArray(value) ? value.map(sorted)
-    : value && typeof value === "object"
-        ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]))
-        : value;
 const pickBehavior = (node) => Object.fromEntries(
     BEHAVIOR_FIELDS.filter((field) => node[field] !== undefined).map((field) => [field, node[field]]),
 );

@@ -35,6 +35,7 @@ import {
     WORKFLOW_KEYS,
     writablePayload,
 } from "../../scripts/n8n/environment-variant.mjs";
+import { workflowShape } from "../../scripts/n8n/workflow-shape.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -44,10 +45,7 @@ const sorted = (value) => Array.isArray(value) ? value.map(sorted)
         : value;
 const canonical = (value) => JSON.stringify(sorted(value));
 // Lo que compara n8n_guarded_deploy.mjs: nodos y conexiones.
-const shape = (workflow) => canonical({
-    nodes: [...workflow.nodes].sort((a, b) => a.name.localeCompare(b.name)),
-    connections: workflow.connections,
-});
+const shape = workflowShape;
 const stickies = (nodes) => canonical((nodes ?? []).filter((node) => node.type === STICKY_TYPE));
 
 const versioned = readVersionedWorkflows(root);

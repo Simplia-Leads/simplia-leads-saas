@@ -11,6 +11,7 @@
 //   node scripts/chatwoot_catalog_backfill.mjs --env=pruebas --apply         aplica (rama staging)
 //   node scripts/chatwoot_catalog_backfill.mjs --env=pruebas --org=<uuid>    solo un negocio
 //   Producción: --env=produccion --confirmar-produccion, solo con «a producción» (rama main).
+// Si el catálogo ya está al día en todos, la última línea es «Nada pendiente.» (scripts/publicar.mjs la lee).
 import createJiti from "jiti";
 import { chatwoot, organizationsWithChatwoot, requireServiceContext, withChatwootToken } from "./lib/organization-chatwoot.mjs";
 
@@ -25,6 +26,7 @@ const list = (items) => (items.length ? items.join(", ") : "—");
 const organizations = await organizationsWithChatwoot(onlyOrg);
 console.log(apply ? "APLICANDO el catálogo en cada negocio\n" : "ENSAYO (no escribe nada). Usa --apply para aplicar.\n");
 let failures = 0;
+let planned = 0;
 for (const organization of organizations) {
     try {
         const access = await withChatwootToken(organization);
@@ -34,6 +36,7 @@ for (const organization of organizations) {
             existingAttributes.push(...catalog.toExistingAttributes(await chatwoot(access, `custom_attribute_definitions?attribute_model=${model}`)));
         }
         const attributes = catalog.planAttributeChanges(existingAttributes);
+        planned += labels.create.length + labels.update.length + attributes.create.length + attributes.update.length;
         const locked = catalog.extractArray(await chatwoot(access, "inboxes"))
             .filter((inbox) => inbox.lock_to_single_conversation !== false)
             .map((inbox) => `${inbox.name} (${inbox.channel_type}: ${"lock_to_single_conversation" in inbox ? "sí" : "sin dato"})`);
@@ -59,4 +62,6 @@ for (const organization of organizations) {
     }
     console.log("");
 }
+// Los inboxes que reabren la conversación resuelta son un aviso, no un cambio pendiente.
+if (!planned && !failures) console.log("Nada pendiente.");
 process.exit(failures ? 1 : 0);

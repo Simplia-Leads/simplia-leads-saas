@@ -102,6 +102,16 @@ export const createManagementClient = ({ token, stagingRef, productionRef, fetch
         postgrest: async () => pickPostgrestSettings(await request(ref, "GET", "/postgrest")),
         // Solo los nombres: el valor que devuelve la API (un resumen) nunca sale de aquí.
         secretNames: async () => new Set(((await request(ref, "GET", "/secrets")) ?? []).map((secret) => secret.name)),
+        // Las versiones aplicadas (scripts/publicar.mjs): solo `version`, sin el SQL.
+        migrations: async () => ((await request(ref, "GET", "/database/migrations")) ?? []).map((row) => String(row.version)),
+        // Los respaldos diarios: solo fecha y estado.
+        backups: async () => {
+            const result = (await request(ref, "GET", "/database/backups")) ?? {};
+            return {
+                pitrEnabled: Boolean(result.pitr_enabled),
+                backups: (result.backups ?? []).map((backup) => ({ insertedAt: backup.inserted_at, status: backup.status })),
+            };
+        },
     });
     return Object.freeze({
         production: Object.freeze(reader(productionRef)),
