@@ -328,3 +328,42 @@ test("la acción de la app y el script de la subida usan el mismo espejo", () =>
     assert.match(script, /_shared\/lead-history-mirror\.ts/);
     assert.match(script, /actorUserId: null/);
 });
+
+test("n8n: cada flujo parte de su versión viva y se agrupan los que necesitan la misma cadena", async () => {
+    const { firstReproducingStart, groupWorkflowPlans } = await import("../../scripts/lib/publish-plan.mjs");
+    // La cadena entera, o sin los primeros si ya estaban aplicados; -1 si ninguna da lo versionado.
+    assert.equal(firstReproducingStart(["a", "b", "c"], (chain) => chain.length === 3), 0);
+    assert.equal(firstReproducingStart(["a", "b", "c"], (chain) => chain[0] === "b"), 1);
+    assert.equal(firstReproducingStart(["a", "b"], () => false), -1);
+    assert.equal(firstReproducingStart([], () => true), -1);
+
+    // Lo normal: los dos flujos con la misma cadena, un solo despliegue.
+    const both = groupWorkflowPlans([
+        { key: "citas", base: "c1", files: ["p1", "p2"] },
+        { key: "reuniones", base: "c1", files: ["p1", "p2"] },
+    ]);
+    assert.deepEqual(both, [{ keys: ["citas", "reuniones"], bases: ["c1"], files: ["p1", "p2"] }]);
+
+    // Una corrida anterior escribió citas y falló en reuniones (el hallazgo de Codex en el PR #161): citas ya no
+    // aparece y reuniones retoma su cadena sola.
+    assert.deepEqual(groupWorkflowPlans([{ key: "reuniones", base: "c1", files: ["p1", "p2"] }]),
+        [{ keys: ["reuniones"], bases: ["c1"], files: ["p1", "p2"] }]);
+
+    // Cadenas distintas: un despliegue por flujo.
+    assert.deepEqual(groupWorkflowPlans([
+        { key: "citas", base: "c2", files: ["p2"] },
+        { key: "reuniones", base: "c1", files: ["p1", "p2"] },
+    ]).map((group) => group.keys), [["citas"], ["reuniones"]]);
+});
+
+test("n8n_guarded_deploy comprueba todos los flujos antes de escribir y acepta --solo", () => {
+    const source = readFileSync(path.join(root, "scripts", "n8n_guarded_deploy.mjs"), "utf8");
+    const firstPut = source.indexOf("await put(target, patched)");
+    const checkLoop = source.indexOf("const checked = [];");
+    const exitWhenDry = source.indexOf("if (!apply) process.exit(0);");
+    assert.ok(checkLoop > 0 && exitWhenDry > checkLoop && firstPut > exitWhenDry,
+        "la escritura va después de comprobar todos los flujos");
+    assert.match(source, /arg\("solo"\)/);
+    const publisher = readFileSync(path.join(root, "scripts", "publicar.mjs"), "utf8");
+    assert.match(publisher, /--solo=\$\{group\.keys\.join\(","\)\}/);
+});

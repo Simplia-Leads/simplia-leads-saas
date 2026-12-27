@@ -17,6 +17,9 @@
 //   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs --env=pruebas --apply aplica en pruebas
 //   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs --env=produccion --confirmar-produccion --apply
 //   node scripts/n8n_guarded_deploy.mjs --restore=scripts/.n8n_backups/x.json --env=<entorno> [...] --apply
+//   --solo=citas|reuniones|citas,reuniones   solo esos flujos (scripts/publicar.mjs, cuando uno ya quedó al día)
+//
+// Comprueba todos los flujos antes de escribir el primero: si uno no cumple, no se toca ninguno.
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -40,11 +43,15 @@ const setup = () => {
     try {
         const environment = resolveScriptEnvironment({ writes: apply });
         const variant = loadVariant(environment);
+        const names = ["citas", "reuniones"];
+        const only = arg("solo")?.split(",").map((name) => name.trim()).filter(Boolean) ?? names;
+        const unknown = only.filter((name) => !names.includes(name));
+        if (!only.length || unknown.length) throw new Error(`--solo acepta ${names.join(", ")}; llegó: ${arg("solo")}`);
         return {
             environment,
             variant,
             token: environment.n8nApiKey(),
-            targets: ["citas", "reuniones"].map((name) => ({ name, id: environmentWorkflowId(variant, name) })),
+            targets: names.filter((name) => only.includes(name)).map((name) => ({ name, id: environmentWorkflowId(variant, name) })),
         };
     } catch (error) {
         console.error(error.message);
@@ -105,6 +112,8 @@ assert(patchPath, "Indica --patch=<script> o --restore=<respaldo>");
 const { patchWorkflow } = await import(pathToFileURL(resolve(patchPath)).href);
 assert(typeof patchWorkflow === "function", "El script no exporta patchWorkflow");
 
+// Primero se comprueban todos: un flujo que no cumple detiene el despliegue antes de escribir el otro.
+const checked = [];
 for (const target of TARGETS) {
     const remote = await api("GET", target.id);
     assert(remote.active, `${target.name}: el flujo no está activo`);
@@ -116,10 +125,12 @@ for (const target of TARGETS) {
     assert.equal(shape(patched), shape(local),
         `${target.name}: lo vivo + el parche no da lo versionado. Revisa si cambió lo vivo o falta un git pull.`);
     assert.deepEqual(productionLeftovers(patched, variant), [], `${target.name}: quedaría con cosas de producción en ${environment.label}`);
-    if (!apply) {
-        console.log(`${target.name}: lo vivo + el parche coincide con lo versionado (sin aplicar, ${environment.label})`);
-        continue;
-    }
+    console.log(`${target.name}: lo vivo + el parche coincide con lo versionado${apply ? "" : ` (sin aplicar, ${environment.label})`}`);
+    checked.push({ target, remote, patched, local });
+}
+if (!apply) process.exit(0);
+
+for (const { target, remote, patched, local } of checked) {
     console.log(`${target.name}: respaldo en ${await backup(target, remote, "guarded_deploy")}`);
     const verified = await put(target, patched);
     assert.equal(shape(verified), shape(local), `${target.name}: lo aplicado no quedó igual a lo versionado`);

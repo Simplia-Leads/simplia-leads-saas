@@ -132,6 +132,35 @@ export const pendingPatchFiles = (added) => added
     .sort((a, b) => a.time - b.time || a.file.localeCompare(b.file))
     .map(({ file }) => file);
 
+/**
+ * Desde dónde la cadena de parches da lo versionado: el primer `start` con `reproduces(candidates.slice(start))`.
+ * Normalmente 0, la cadena entera; más si un parche ya estaba aplicado (se exportó antes de versionar el script).
+ * -1 si ninguno.
+ */
+export const firstReproducingStart = (candidates, reproduces) => {
+    for (let start = 0; start < candidates.length; start += 1) {
+        if (reproduces(candidates.slice(start))) return start;
+    }
+    return -1;
+};
+
+/**
+ * Agrupa los flujos que necesitan la misma cadena, para desplegarlos juntos. Lo normal es un grupo con citas y
+ * reuniones; dos grupos solo si una corrida anterior escribió uno y falló en el otro (cada flujo parte de su versión).
+ * `plans`: `[{ key, base, files }]`, en el orden de los flujos.
+ */
+export const groupWorkflowPlans = (plans) => {
+    const groups = new Map();
+    for (const plan of plans) {
+        const id = plan.files.join("\n");
+        if (!groups.has(id)) groups.set(id, { keys: [], bases: [], files: plan.files });
+        const group = groups.get(id);
+        group.keys.push(plan.key);
+        if (!group.bases.includes(plan.base)) group.bases.push(plan.base);
+    }
+    return [...groups.values()];
+};
+
 /** Un módulo que aplica los parches en orden, para pasarlo entero al guardián (`--patch=`). */
 export const chainModuleSource = (fileUrls) => {
     if (!fileUrls.length) throw new Error("No hay parches que encadenar.");

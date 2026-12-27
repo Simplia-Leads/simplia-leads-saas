@@ -35,7 +35,9 @@ import {
     PUBLISH_ORDER,
     appInputsChanged,
     chainModuleSource,
+    firstReproducingStart,
     functionClosure,
+    groupWorkflowPlans,
     packageAffectsApp,
     pendingMigrations,
     pendingPatchFiles,
@@ -265,60 +267,66 @@ const n8nApi = async (suffix) => {
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-/** Lo vivo + la cadena, en la forma del entorno, contra lo versionado: lo mismo que exige n8n_guarded_deploy.mjs. */
-const chainReproduces = (lives, variant, patches) => PATCHED_WORKFLOWS.every((key) => {
+/** Lo vivo de un flujo + la cadena, en la forma del entorno, contra lo versionado: lo que exige n8n_guarded_deploy.mjs. */
+const chainReproduces = (key, live, variant, patches) => {
     try {
-        let workflow = fromEnvironment(clone(lives[key]), variant, key);
+        let workflow = fromEnvironment(clone(live), variant, key);
         for (const patch of patches) workflow = patch(workflow);
         return workflowShape(toEnvironment(workflow, variant, key)) === workflowShape(toEnvironment(readVersionedWorkflow(key), variant, key));
     } catch {
         return false;
     }
-});
+};
 
-/** El commit más nuevo en el que citas y reuniones versionados son, los dos, lo que está vivo. */
-const liveBaseCommit = (lives, variant) => {
-    const files = PATCHED_WORKFLOWS.map((key) => `n8n/workflows/${key}.json`);
-    const commits = (gitOrNull("log", "--format=%H", "HEAD", "--", ...files) ?? "").split("\n").filter(Boolean);
-    const liveShapes = Object.fromEntries(PATCHED_WORKFLOWS.map((key) => [key, workflowShape(lives[key])]));
-    for (const commit of commits) {
-        const matches = PATCHED_WORKFLOWS.every((key) => {
-            const text = gitOrNull("show", `${commit}:n8n/workflows/${key}.json`);
-            return text !== null && workflowShape(toEnvironment(JSON.parse(text), variant, key)) === liveShapes[key];
-        });
-        if (matches) return commit;
+/** El commit más nuevo en el que el flujo versionado es lo que está vivo. */
+const liveBaseCommit = (key, live, variant) => {
+    const file = `n8n/workflows/${key}.json`;
+    const liveShape = workflowShape(live);
+    for (const commit of (gitOrNull("log", "--format=%H", "HEAD", "--", file) ?? "").split("\n").filter(Boolean)) {
+        const text = gitOrNull("show", `${commit}:${file}`);
+        if (text !== null && workflowShape(toEnvironment(JSON.parse(text), variant, key)) === liveShape) return commit;
     }
     return null;
 };
 
-/** Los parches de citas y reuniones que faltan, ya probados en memoria. */
+const patchModule = async (file) => (await import(pathToFileURL(path.join(REPO_ROOT, file)).href)).patchWorkflow;
+
+/**
+ * Los parches que faltan en citas y en reuniones, ya probados en memoria. Cada flujo parte de su propia versión
+ * viva: si una corrida anterior escribió uno y falló en el otro, la siguiente retoma solo lo que falta (lo señaló
+ * Codex en el PR #161). Devuelve `[{ key, base, files }]`, solo de los flujos atrasados.
+ */
 const pendingN8nPatches = async (variant) => {
-    const lives = Object.fromEntries(await Promise.all(PATCHED_WORKFLOWS.map(async (key) =>
-        [key, await n8nApi(`/workflows/${environmentWorkflowId(variant, key)}`)])));
-    if (chainReproduces(lives, variant, [])) return { files: [] };
-    const base = liveBaseCommit(lives, variant);
-    if (!base) {
-        throw new PublishError("citas o reuniones vivos no son ninguna versión de git: alguien los cambió a mano. "
-            + "Revísalo antes de publicar (n8n_guarded_deploy.mjs, «lo vivo + el parche no da lo versionado»).");
+    const plans = [];
+    for (const key of PATCHED_WORKFLOWS) {
+        const live = await n8nApi(`/workflows/${environmentWorkflowId(variant, key)}`);
+        if (chainReproduces(key, live, variant, [])) continue;
+        const base = liveBaseCommit(key, live, variant);
+        if (!base) {
+            throw new PublishError(`${key} vivo no es ninguna versión de git: alguien lo cambió a mano. `
+                + "Revísalo antes de publicar (n8n_guarded_deploy.mjs, «lo vivo + el parche no da lo versionado»).");
+        }
+        const added = (gitOrNull("diff", "--name-only", "--diff-filter=A", base, "HEAD", "--", "scripts") ?? "")
+            .split("\n").filter(Boolean)
+            .map((file) => ({
+                file,
+                time: Number(gitOrNull("log", "-1", "--diff-filter=A", "--format=%ct", "HEAD", "--", file) ?? 0),
+                source: readRepoFile(file),
+            }));
+        const candidates = pendingPatchFiles(added);
+        const modules = await Promise.all(candidates.map(patchModule));
+        const start = firstReproducingStart(modules, (chain) => chainReproduces(key, live, variant, chain));
+        if (start < 0) {
+            throw new PublishError(`${key}: desde su versión viva (${base.slice(0, 8)}), ningún orden de los parches nuevos `
+                + `(${candidates.join(", ") || "ninguno"}) da lo versionado. Revísalo a mano.`);
+        }
+        plans.push({ key, base, files: candidates.slice(start) });
     }
-    const added = (gitOrNull("diff", "--name-only", "--diff-filter=A", base, "HEAD", "--", "scripts") ?? "")
-        .split("\n").filter(Boolean)
-        .map((file) => ({
-            file,
-            time: Number(gitOrNull("log", "-1", "--diff-filter=A", "--format=%ct", "HEAD", "--", file) ?? 0),
-            source: readRepoFile(file),
-        }));
-    const candidates = pendingPatchFiles(added);
-    const modules = [];
-    for (const file of candidates) modules.push((await import(pathToFileURL(path.join(REPO_ROOT, file)).href)).patchWorkflow);
-    // Normalmente la cadena entera; si un parche ya estaba aplicado (se exportó antes de versionar el script), se
-    // prueba sin los primeros.
-    for (let start = 0; start < candidates.length; start += 1) {
-        if (chainReproduces(lives, variant, modules.slice(start))) return { files: candidates.slice(start), base };
-    }
-    throw new PublishError(`Desde la versión viva (${base.slice(0, 8)}), ningún orden de los parches nuevos `
-        + `(${candidates.join(", ") || "ninguno"}) da lo versionado. Revísalo a mano.`);
+    return plans;
 };
+
+const describeGroup = (group) => `${group.keys.join(" y ")}: ${group.files.length} parche(s) desde `
+    + group.bases.map((base) => base.slice(0, 8)).join(" y ");
 
 const generatorState = (generator) => {
     const result = runNode(generator.script, [`--env=${target}`], { capture: true });
@@ -329,14 +337,17 @@ const generatorState = (generator) => {
 
 const n8nStep = async () => {
     const variant = loadVariant(environment);
-    const patches = await pendingN8nPatches(variant);
+    const groups = groupWorkflowPlans(await pendingN8nPatches(variant));
     const generators = GENERATORS.map((generator) => ({ ...generator, ...generatorState(generator) }));
     const pending = [
-        ...(patches.files.length ? [`citas y reuniones: ${patches.files.length} parche(s) desde ${patches.base.slice(0, 8)}`] : []),
+        ...groups.map(describeGroup),
         ...generators.filter((generator) => generator.state !== "al día").map((generator) => `${generator.key}: su generador tiene cambios`),
     ];
-    console.log(`  citas y reuniones: ${patches.files.length ? `faltan ${patches.files.length} parche(s), probados en memoria` : "al día"}`);
-    for (const file of patches.files) console.log(`    ${file}`);
+    if (!groups.length) console.log(`  ${PATCHED_WORKFLOWS.join(" y ")}: al día`);
+    for (const group of groups) {
+        console.log(`  ${group.keys.join(" y ")}: faltan ${group.files.length} parche(s), probados en memoria`);
+        for (const file of group.files) console.log(`    ${file}`);
+    }
     for (const generator of generators) {
         console.log(`  ${generator.key}: ${generator.state}`);
         if (generator.output) console.log(indent(lastLines(generator.output, 6)));
@@ -344,21 +355,25 @@ const n8nStep = async () => {
     if (!pending.length) return { pending: [], summary: "al día" };
     if (!apply) return { pending, summary: pending.join("; ") };
 
-    if (patches.files.length) {
-        let patchFile = path.join(REPO_ROOT, patches.files[0]);
+    for (const group of groups) {
+        let patchFile = path.join(REPO_ROOT, group.files[0]);
         let tempDir = null;
-        if (patches.files.length > 1) {
+        if (group.files.length > 1) {
             tempDir = mkdtempSync(path.join(os.tmpdir(), "simplia-publicar-"));
             patchFile = path.join(tempDir, "cadena-de-parches.mjs");
-            writeFileSync(patchFile, chainModuleSource(patches.files.map((file) => pathToFileURL(path.join(REPO_ROOT, file)).href)), "utf8");
+            writeFileSync(patchFile, chainModuleSource(group.files.map((file) => pathToFileURL(path.join(REPO_ROOT, file)).href)), "utf8");
         }
         try {
-            requireSuccess(runNode("scripts/n8n_guarded_deploy.mjs", [`--patch=${patchFile}`, `--env=${target}`, "--apply", ...confirmFlags]), "n8n_guarded_deploy");
+            requireSuccess(runNode("scripts/n8n_guarded_deploy.mjs", [
+                `--patch=${patchFile}`, `--solo=${group.keys.join(",")}`, `--env=${target}`, "--apply", ...confirmFlags,
+            ]), "n8n_guarded_deploy");
         } finally {
             if (tempDir) rmSync(tempDir, { recursive: true, force: true });
         }
-        const after = await pendingN8nPatches(variant);
-        if (after.files.length) throw new PublishError("citas y reuniones siguen sin quedar como lo versionado.");
+    }
+    if (groups.length) {
+        const left = await pendingN8nPatches(variant);
+        if (left.length) throw new PublishError(`${left.map((plan) => plan.key).join(" y ")} siguen sin quedar como lo versionado.`);
     }
     for (const generator of generators.filter((item) => item.state !== "al día")) {
         requireSuccess(runNode(generator.script, [`--env=${target}`, "--apply", ...confirmFlags]), generator.script);
