@@ -97,7 +97,7 @@ const jsonResponse = (payload: Record<string, unknown>, status = 200) =>
         headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
 
-const fail = (error: string, status = 400) => jsonResponse({ ok: false, error }, status);
+const fail = (error: string, status = 400, code?: string) => jsonResponse({ ok: false, error, ...(code ? { code } : {}) }, status);
 
 const errorMessage = (error: unknown) => {
     if (error instanceof WhatsappCloudError) return error.userMessage;
@@ -1207,7 +1207,7 @@ serve(async (req) => {
             try {
                 return await run();
             } catch (error) {
-                if (error instanceof HttpError) return { response: fail(error.message, error.status), errorMessage: error.message };
+                if (error instanceof HttpError) return { response: fail(error.message, error.status, error.code), errorMessage: error.message };
                 if (error instanceof WhatsappCloudError) {
                     // Sin esto el fallo quedaba en la auditoría sin detalle y no se podía saber qué rechazó Meta.
                     const detail = `${error.userMessage} [Graph ${error.status} code=${error.code ?? "-"} subcode=${error.subcode ?? "-"}]`;

@@ -10,6 +10,7 @@ import {
     TEMPLATE_CATEGORY_TEXT,
 } from "@/domain/campaigns/conversationTemplate";
 import {
+    ConversationTemplateSendError,
     fetchConversationTemplates,
     sendConversationTemplate,
 } from "@/infrastructure/supabase/ConversationTemplateClient";
@@ -82,19 +83,20 @@ export const useConversationTemplateSend = (input: { conversationId: number | nu
         setSending(true);
         setError(null);
         try {
-            const payload = { conversationId, templateId: selected.id, values };
-            let outcome = describeTemplateSendOutcome(await sendConversationTemplate({ ...payload, requestId }));
-            if (outcome.kind === "retry") {
-                // El intento anterior de esta ventana no salió: se reintenta con otra solicitud, una sola vez.
-                const retryId = newRequestId();
-                setRequestId(retryId);
-                outcome = describeTemplateSendOutcome(await sendConversationTemplate({ ...payload, requestId: retryId }));
+            const notice = describeTemplateSendOutcome(
+                await sendConversationTemplate({ conversationId, templateId: selected.id, values, requestId }),
+            );
+            if (!notice.close) {
+                setError(notice.text);
+                return;
             }
-            if (outcome.kind === "retry") throw new Error("No se pudo enviar la plantilla. Vuelve a intentarlo.");
-            showToastNotice({ tone: outcome.tone, text: outcome.text });
+            showToastNotice({ tone: notice.tone, text: notice.text });
             setOpen(false);
             input.onSent?.();
         } catch (sendError) {
+            // Solo si la plantilla seguro no salió se prepara otra solicitud: el próximo clic la vuelve a enviar.
+            // Si Meta no confirmó, la solicitud se conserva y un clic más solo dice cómo quedó, nunca reenvía.
+            if (sendError instanceof ConversationTemplateSendError && sendError.notSent) setRequestId(newRequestId());
             setError(sendError instanceof Error ? sendError.message : "No se pudo enviar la plantilla.");
         } finally {
             setSending(false);

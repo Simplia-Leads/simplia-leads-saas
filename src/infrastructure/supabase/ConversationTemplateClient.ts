@@ -1,4 +1,4 @@
-import { invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
+import { EdgeFunctionError, invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
 import { templateKeys, type ConversationTemplate } from '@/domain/campaigns/conversationTemplate';
 
 /**
@@ -65,13 +65,38 @@ export const fetchConversationTemplates = async (conversationId: number): Promis
     };
 };
 
+/**
+ * Un envío que falló. `notSent` = Meta respondió con un error, la plantilla seguro no salió y se puede reintentar.
+ * Sin `notSent` (Meta no confirmó, o cualquier otro fallo) no se reintenta solo: pudo haber llegado.
+ */
+export class ConversationTemplateSendError extends Error {
+    readonly notSent: boolean;
+    constructor(message: string, notSent: boolean) {
+        super(message);
+        this.name = 'ConversationTemplateSendError';
+        this.notSent = notSent;
+    }
+}
+
+const NOT_SENT_CODES = new Set(['template_not_sent']);
+/** Rechazos del servidor antes de llegar a Meta: tampoco salió nada. */
+const BEFORE_SEND_STATUSES = new Set([400, 403, 404, 409]);
+
 export const sendConversationTemplate = async (input: {
     conversationId: number;
     templateId: string;
     values: Record<string, string>;
     requestId: string;
 }): Promise<ConversationTemplateSendResult> => {
-    const result = await call('send_conversation_template', input);
+    let result: Row;
+    try {
+        result = await call('send_conversation_template', input);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : 'No se pudo enviar la plantilla.';
+        const notSent = error instanceof EdgeFunctionError
+            && (NOT_SENT_CODES.has(error.code ?? '') || BEFORE_SEND_STATUSES.has(error.status ?? 0));
+        throw new ConversationTemplateSendError(message, notSent);
+    }
     const cost = result.costUsd === null || result.costUsd === undefined ? null : Number(result.costUsd);
     return {
         duplicate: result.duplicate === true,

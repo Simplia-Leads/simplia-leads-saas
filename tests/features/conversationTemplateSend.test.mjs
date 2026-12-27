@@ -6,8 +6,10 @@
  *     decirle a quien envía (una solicitud repetida solo se reintenta si la anterior no salió).
  *   · El envío del servidor (`campaigns-api/conversation-template.ts`), con una base y un Graph simulados: solo
  *     WhatsApp; un cliente dado de baja, sin WhatsApp Cloud o con datos faltantes no llega a Graph; un rechazo de Meta
- *     libera el destinatario como `failed`; el éxito lo libera como `sent`, deja la nota privada (sin bloquear si
- *     falla) y cuenta como respuesta de una persona solo si no es Simplia; una solicitud repetida no vuelve a Graph.
+ *     (4xx) queda `failed` con `template_not_sent`, y un tiempo agotado, una red caída o un 5xx quedan `failed` con
+ *     `template_delivery_unknown`, porque pudo haber llegado (revisión de Codex, PR #153); el éxito lo libera como
+ *     `sent`, deja la nota privada (sin bloquear si falla) y cuenta como respuesta de una persona solo si no es
+ *     Simplia; una solicitud repetida no vuelve a Graph.
  *   · La función: roles que pueden escribirle a un cliente (los mismos del panel de atención), el candado de prueba
  *     gratuita intacto y las campañas de origen conversación sin editar, relanzar ni borrar.
  *   · La pantalla: el botón solo con la ventana cerrada, en las tres ventanas de historial, y la ventana
@@ -67,12 +69,18 @@ test("el precio se muestra con 4 decimales o no se muestra", () => {
     assert.equal(domain.formatTemplatePrice(null), null);
 });
 
-test("una solicitud repetida solo se reintenta si la anterior no salió", () => {
-    assert.equal(domain.describeTemplateSendOutcome({ duplicate: false, previousStatus: null, costUsd: 0.025 }).tone, "success");
-    assert.match(domain.describeTemplateSendOutcome({ duplicate: false, previousStatus: null, costUsd: 0.025 }).text, /Costo de Meta/);
-    assert.deepEqual(domain.describeTemplateSendOutcome({ duplicate: true, previousStatus: "failed", costUsd: null }), { kind: "retry" });
+test("una solicitud repetida nunca reenvía: dice cómo quedó la anterior", () => {
+    const sent = domain.describeTemplateSendOutcome({ duplicate: false, previousStatus: null, costUsd: 0.025 });
+    assert.equal(sent.tone, "success");
+    assert.equal(sent.close, true);
+    assert.match(sent.text, /Costo de Meta/);
     assert.match(domain.describeTemplateSendOutcome({ duplicate: true, previousStatus: "claimed", costUsd: null }).text, /se está enviando/);
     assert.match(domain.describeTemplateSendOutcome({ duplicate: true, previousStatus: "sent", costUsd: null }).text, /ya se había enviado/);
+    // Falló sin confirmar: la ventana queda abierta para que revise, sin otro envío.
+    const unknown = domain.describeTemplateSendOutcome({ duplicate: true, previousStatus: "failed", costUsd: null });
+    assert.equal(unknown.close, false);
+    assert.match(unknown.text, /Revisa la conversación/);
+    assert.ok(!("kind" in unknown));
 });
 
 test("el número sale en E.164", () => {
@@ -199,17 +207,52 @@ test("si la nota privada falla, el envío igual termina bien", async () => {
     }
 });
 
-test("un rechazo de Meta libera el destinatario como failed y devuelve el error", async () => {
+const quietly = async (fn) => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+        return await fn();
+    } finally {
+        console.error = original;
+    }
+};
+const releaseErrors = (state) => state.rpcs.filter((call) => call.name === "release_campaign_recipient").map((call) => call.args.p_error ?? "");
+
+test("un rechazo de Meta (4xx) queda failed con template_not_sent: se puede reintentar", () => quietly(async () => {
     const { db, state } = fakeDb();
     const handler = (url) => (url.includes("graph.facebook.com")
         ? json(400, { error: { code: 132000, message: "Number of parameters does not match" } })
         : json(200, {}));
     await withFetch(handler, async (calls) => {
-        await assert.rejects(send(db));
+        await assert.rejects(send(db), (error) => error.status === 502 && error.code === "template_not_sent");
         assert.deepEqual(releases(state), ["failed"]);
         assert.equal(calls.filter((call) => call.url.includes("/messages") && !call.url.includes("graph")).length, 0, "dejó nota de un envío que no salió");
         assert.deepEqual(state.inserts, []);
     });
+}));
+
+const unknownDelivery = (label, handler) => test(`${label}: entrega sin confirmar, nunca template_not_sent`, () => quietly(async () => {
+    const { db, state } = fakeDb();
+    await withFetch(handler, async (calls) => {
+        await assert.rejects(send(db), (error) => error.status === 504 && error.code === "template_delivery_unknown");
+        assert.deepEqual(releases(state), ["failed"]);
+        assert.match(releaseErrors(state)[0], /^Entrega sin confirmar/);
+        assert.equal(calls.filter((call) => call.url.includes("/conversations/")).length, 0, "dejó nota de un envío sin confirmar");
+        assert.deepEqual(state.inserts, []);
+    });
+}));
+unknownDelivery("Meta no responde (red caída o tiempo agotado)", (url) => {
+    if (url.includes("graph.facebook.com")) throw new TypeError("fetch failed");
+    return json(200, {});
+});
+unknownDelivery("Meta responde 5xx", (url) => (url.includes("graph.facebook.com") ? json(503, { error: { message: "Service unavailable" } }) : json(200, {})));
+
+test("solo una respuesta de error de Meta prueba que no salió", () => {
+    const { WhatsappCloudError } = jiti("../../supabase/functions/_shared/whatsapp-cloud.ts");
+    assert.equal(server.isConfirmedRejection(new WhatsappCloudError(400, { error: { code: 132000 } }, "x")), true);
+    assert.equal(server.isConfirmedRejection(new WhatsappCloudError(503, {}, "Meta no respondió a tiempo.")), false);
+    assert.equal(server.isConfirmedRejection(new WhatsappCloudError(500, {}, "x")), false);
+    assert.equal(server.isConfirmedRejection(new Error("x")), false);
 });
 
 test("una solicitud repetida no vuelve a Graph y dice cómo quedó la anterior", async () => {
@@ -276,6 +319,17 @@ test("el composer ofrece la plantilla solo con la ventana cerrada, en las tres v
         assert.match(source, /onOpenTemplateSend=\{templateSend\.openDialog\}/, host);
         assert.match(source, /<SendTemplateDialog \{\.\.\.templateSend\.dialogProps\} \/>/, host);
     }
+});
+
+test("la pantalla solo prepara otra solicitud si la plantilla seguro no salió", () => {
+    const hook = code(read("src/hooks/useConversationTemplateSend.ts"));
+    assert.equal((hook.match(/setRequestId\(newRequestId\(\)\)/g) ?? []).length, 2, "al abrir y tras un rechazo confirmado, nada más");
+    assert.match(hook, /sendError instanceof ConversationTemplateSendError && sendError\.notSent\) setRequestId\(newRequestId\(\)\)/);
+    const client = read("src/infrastructure/supabase/ConversationTemplateClient.ts");
+    assert.match(client, /NOT_SENT_CODES = new Set\(\['template_not_sent'\]\)/);
+    assert.doesNotMatch(client, /template_delivery_unknown/);
+    const index = code(read("supabase/functions/campaigns-api/index.ts"));
+    assert.match(index, /fail\(error\.message, error\.status, error\.code\)/);
 });
 
 test("la ventana es presentacional y Campañas no deja editar un envío desde la conversación", () => {

@@ -49,27 +49,36 @@ export const renderTemplatePreview = (
     ].filter((part) => part.trim()).join("\n\n");
 
 /**
- * Qué decirle a quien envía. Una solicitud repetida (doble clic, o reintentar en la misma ventana) no manda otra
- * plantilla: si la anterior ya salió o se está enviando se avisa; si falló, `retry` pide reintentar con otra solicitud.
+ * Qué decirle a quien envía. Una solicitud repetida (doble clic, o volver a pulsar tras un error) nunca manda otra
+ * plantilla ni reintenta sola: si la anterior falló sin confirmar, pudo haber llegado y reenviarla la cobraría dos
+ * veces (revisión de Codex, PR #153). Solo un rechazo confirmado de Meta deja reintentar, y eso lo decide el hook
+ * con otra solicitud.
  */
-export type TemplateSendOutcome =
-    | { kind: "retry" }
-    | { kind: "done"; tone: "success" | "info"; text: string };
+export interface TemplateSendNotice {
+    tone: "success" | "info";
+    text: string;
+    /** false = la ventana queda abierta con el aviso, para que la persona revise antes de volver a enviar. */
+    close: boolean;
+}
 
 export const describeTemplateSendOutcome = (result: {
     duplicate: boolean;
     previousStatus: string | null;
     costUsd: number | null;
-}): TemplateSendOutcome => {
+}): TemplateSendNotice => {
     if (!result.duplicate) {
         const price = formatTemplatePrice(result.costUsd);
-        return { kind: "done", tone: "success", text: price ? `Plantilla enviada. Costo de Meta: ${price}` : "Plantilla enviada." };
+        return { tone: "success", close: true, text: price ? `Plantilla enviada. Costo de Meta: ${price}` : "Plantilla enviada." };
     }
-    if (result.previousStatus === "failed" || result.previousStatus === "skipped") return { kind: "retry" };
+    if (result.previousStatus === "sent") return { tone: "info", close: true, text: "Esa plantilla ya se había enviado." };
     if (result.previousStatus === "claimed") {
-        return { kind: "done", tone: "info", text: "Esa plantilla se está enviando: en unos segundos aparece en la conversación." };
+        return { tone: "info", close: true, text: "Esa plantilla se está enviando: en unos segundos aparece en la conversación." };
     }
-    return { kind: "done", tone: "info", text: "Esa plantilla ya se había enviado." };
+    return {
+        tone: "info",
+        close: false,
+        text: "No pudimos confirmar ese envío. Revisa la conversación: si no llegó, cierra esta ventana y vuelve a abrir «Enviar plantilla».",
+    };
 };
 
 /** «US$ 0,0250 aprox.» o null si no hay tarifa para ese país. */

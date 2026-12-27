@@ -194,6 +194,17 @@ const release = async (db: Db, recipientId: string, outcome: {
     if (error) console.error("campaigns-api", "release_campaign_recipient", recipientId, error.message);
 };
 
+/** El navegador lee estos códigos: solo `template_not_sent` le deja reintentar con otra solicitud. */
+export const TEMPLATE_NOT_SENT = "template_not_sent";
+export const TEMPLATE_DELIVERY_UNKNOWN = "template_delivery_unknown";
+const DELIVERY_UNKNOWN_NOTE = "Entrega sin confirmar: Meta no respondió y la plantilla pudo haber llegado.";
+const DELIVERY_UNKNOWN_MESSAGE =
+    "Meta no confirmó el envío: puede que la plantilla sí haya llegado. Revisa la conversación en unos minutos antes de volver a enviarla.";
+
+/** Meta respondió con un error (4xx): la plantilla no salió. `graphRequest` convierte un fallo de red en 503. */
+export const isConfirmedRejection = (error: unknown): boolean =>
+    error instanceof WhatsappCloudError && error.status >= 400 && error.status < 500;
+
 /**
  * Envía una plantilla aprobada a la conversación. El costo queda congelado en su destinatario y la respuesta lo trae.
  * `requestId` (lo genera el navegador al abrir la ventana) hace que repetir la solicitud no mande otra plantilla.
@@ -259,10 +270,20 @@ export const sendConversationTemplate = async (
             components: buildTemplateSendComponents({ headerText, bodyText }, values),
         });
     } catch (error) {
-        const userMessage = error instanceof WhatsappCloudError ? error.userMessage : "WhatsApp no aceptó la plantilla.";
-        await release(db, recipientId, { status: "failed", error: errorMessage(error) });
-        if (error instanceof WhatsappCloudError) throw error;
-        throw new HttpError(502, userMessage);
+        // Solo una respuesta de error de Meta (4xx) prueba que la plantilla no salió. Un tiempo agotado, una red caída
+        // o un 5xx no: Meta pudo haberla entregado y perdimos la respuesta. Las dos quedan `failed` (el costo no se
+        // congela), pero solo la primera deja reintentar en la misma ventana: reintentar la segunda podría mandarla
+        // y cobrarla dos veces (revisión de Codex, PR #153).
+        const detail = error instanceof WhatsappCloudError
+            ? `${error.userMessage} [Graph ${error.status} code=${error.code ?? "-"} subcode=${error.subcode ?? "-"}]`
+            : errorMessage(error);
+        console.error("campaigns-api", "send_conversation_template", recipientId, detail);
+        if (isConfirmedRejection(error)) {
+            await release(db, recipientId, { status: "failed", error: errorMessage(error) });
+            throw new HttpError(502, (error as WhatsappCloudError).userMessage, TEMPLATE_NOT_SENT);
+        }
+        await release(db, recipientId, { status: "failed", error: `${DELIVERY_UNKNOWN_NOTE} ${errorMessage(error)}` });
+        throw new HttpError(504, DELIVERY_UNKNOWN_MESSAGE, TEMPLATE_DELIVERY_UNKNOWN);
     }
     await release(db, recipientId, { status: "sent", providerMessageId: messageId, renderedText: rendered });
 

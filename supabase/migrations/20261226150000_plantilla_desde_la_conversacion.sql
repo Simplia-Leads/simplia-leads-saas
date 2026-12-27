@@ -11,8 +11,9 @@
 --   2. public.start_conversation_template_send(...): crea la campaña ya terminada y su destinatario ya reclamado
 --      (`claimed`), en una transacción, para que `campaign-dispatch-worker` nunca lo tome y `campaigns-api` lo libere
 --      con `release_campaign_recipient` después de enviar. Solo service_role. Una solicitud repetida devuelve
---      `duplicate` con el estado del intento anterior (`previousStatus`): `sent` ya salió, `claimed` se está enviando
---      y `failed` no salió, así que la pantalla puede reintentar con otra solicitud sin mandar dos.
+--      `duplicate` con el estado del intento anterior (`previousStatus`: `sent`, `claimed` o `failed`), y nunca manda
+--      otra. Un `failed` puede ser una entrega sin confirmar (Meta no respondió y la plantilla pudo llegar): por eso
+--      solo `campaigns-api` decide si se puede reintentar (`template_not_sent`), no este estado.
 --
 -- Reproducible sobre una base vacía: dos columnas con default, un índice y una función.
 
