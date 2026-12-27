@@ -27,6 +27,10 @@ type LeadToAttendRow = {
     assigned_user_name: string | null;
     last_human_reply_at: string | null;
     assigned_by: string | null;
+    // `leads_to_attend` v5 (migración 20261226130000). Una base sin ella no las manda.
+    last_incoming_at?: string | null;
+    unread_count?: number | null;
+    channel_type?: string | null;
 };
 
 type LeadHistoryRow = {
@@ -100,7 +104,24 @@ export const leadCardClient = {
             assignedUserName: row.assigned_user_name ?? null,
             lastHumanReplyAt: row.last_human_reply_at ?? null,
             assignedBy: parseAssignedBy(row.assigned_by),
+            lastIncomingAt: row.last_incoming_at ?? null,
+            unreadCount: Math.max(0, Number(row.unread_count ?? 0) || 0),
+            channelType: row.channel_type ?? null,
         }));
+    },
+
+    /**
+     * Marca la conversación como leída por quien la abrió (punto verde de «Leads por atender»). Es por persona y no
+     * bloquea: si falla, el punto sigue encendido hasta la próxima vez.
+     */
+    async markRead(organizationId: string, conversationId: string | number): Promise<void> {
+        const numeric = Number(conversationId);
+        if (!Number.isInteger(numeric) || numeric <= 0) return;
+        const { error } = await supabase.rpc("mark_lead_read", {
+            p_organization_id: organizationId,
+            p_conversation_id: numeric,
+        });
+        if (error) throw error;
     },
 
     /**

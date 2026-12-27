@@ -3,7 +3,7 @@ import type {
     LeadActionInput,
     LeadActionResult,
 } from "../../../application/lead-workflow/ports";
-import { NO_CAMPAIGN_LABEL, conversationCampaign } from "../../../domain/conversation/conversationListFilters";
+import { NO_CAMPAIGN_LABEL } from "../../../domain/conversation/conversationListFilters";
 import {
     isLeadAdminRole,
     isValidIsoDate,
@@ -38,12 +38,11 @@ export const FOLLOWUP_QUEUE_COLUMNS = [
     "Acciones",
 ] as const;
 
-/** Lo que dice la columna «Campaña» cuando el lead no trae ninguna (el mismo texto en Conversaciones). */
+/**
+ * Lo que dice la columna «Campaña» cuando el lead no llegó por un anuncio (el mismo texto en Conversaciones). La
+ * campaña sale solo del anuncio (`useLeadAdCampaigns`, decisión del dueño, 2026-12-26).
+ */
 export { NO_CAMPAIGN_LABEL };
-
-/** La campaña de un lead: `campana`, luego `utm_campaign` y luego `origen` (el mismo orden que el Listado). */
-export const followupLeadCampaign = (attrs: Record<string, unknown>): string =>
-    conversationCampaign(attrs) || NO_CAMPAIGN_LABEL;
 
 /** Administrador de leads: Propietario, Administrador y Administrador de proyecto, más Simplia en «Entrar como administrador». */
 export const isFollowupLeadAdmin = (role: string | null | undefined, isAdminViewingAs: boolean): boolean =>

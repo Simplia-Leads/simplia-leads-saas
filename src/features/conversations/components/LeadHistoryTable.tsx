@@ -62,6 +62,11 @@ type LeadHistoryTableProps = {
     /** «Pedir este lead» de la consulta de otro asesor (con aprobación). Solo un asesor la tiene. */
     onRequestLead: (conversationId: string) => Promise<boolean>;
     requestBusy: boolean;
+    /**
+     * Los filtros de la barra común (canal, campaña, producto, etiquetas), ya aplicados antes de llegar aquí. "" = ninguno.
+     * Cambiarlos vuelve a la página 1; una recarga de la lista no.
+     */
+    externalFiltersKey?: string;
 };
 
 /**
@@ -74,6 +79,7 @@ type LeadHistoryTableProps = {
  */
 export const LeadHistoryTable = ({
     entries, advisorFilter, seesEverything, loading, resolveName, describeRow, onOpen, onRefresh, onRequestLead, requestBusy,
+    externalFiltersKey = "",
 }: LeadHistoryTableProps) => {
     const [search, setSearch] = useState("");
     const [exit, setExit] = useState<LeadHistoryExitFilter>("all");
@@ -106,7 +112,7 @@ export const LeadHistoryTable = ({
     const windowed = buildWindowedListState(filtered, page);
     const columnCount = seesEverything ? 9 : 8;
 
-    useEffect(() => { setPage(1); }, [search, exit, advisorFilter]);
+    useEffect(() => { setPage(1); }, [search, exit, advisorFilter, externalFiltersKey]);
 
     return (
         <div className="space-y-4">
@@ -189,7 +195,7 @@ export const LeadHistoryTable = ({
                                     <td colSpan={columnCount} className="px-6 py-16 text-center text-sm text-muted-foreground">
                                         {loading
                                             ? "Cargando..."
-                                            : search.trim() || exit !== "all"
+                                            : search.trim() || exit !== "all" || externalFiltersKey !== ""
                                                 ? "Ningún lead coincide con estos filtros."
                                                 : "Todavía no hay leads gestionados en estas fechas."}
                                     </td>

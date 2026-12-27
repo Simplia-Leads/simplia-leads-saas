@@ -5,6 +5,8 @@
  *   2. Un solo mapa de colores para el resultado: cita verde, venta verde intenso, venta perdida rojo suave… el mismo en
  *      el botón, en la ficha, en el Historial y en el Estado del Listado.
  *   3. Las cinco tablas usan las mismas celdas (nombre con «ID · contacto», logo, historial y URL).
+ *   4. Parte 2: una sola barra de filtros para las tres vistas y Seguimiento, la campaña solo del anuncio, el punto
+ *      verde por persona (se apaga al abrir y al cerrar la conversación) y la columna «Ventana».
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -142,4 +144,54 @@ test("«Qué hacer» se ve aunque el lead no tenga ficha del asistente", () => {
     const dialog = read("src", "features", "conversations", "components", "LeadConversationDialog.tsx");
     const noCard = dialog.slice(dialog.indexOf("Este lead no tiene ficha del asistente") - 400, dialog.indexOf("Este lead no tiene ficha del asistente"));
     assert.match(noCard, /\{suggestion && <LeadSuggestion text=\{suggestion\} \/>\}/);
+});
+
+test("una sola barra de filtros, presentacional, en las tres vistas y en Seguimiento; sin filtro de Estado", () => {
+    const bar = read("src", "shared", "ui", "lead-filters", "LeadFilterBar.tsx");
+    assert.doesNotMatch(bar, /from "@\/(domain|features)\//, "la barra recibe las opciones ya armadas");
+    const layer = read("src", "features", "conversations", "components", "ConversationsLayer.tsx");
+    for (const view of ["listado", "atender", "historial"]) {
+        assert.match(layer, new RegExp(`view === '${view}' && renderFilterBar\\(`), view);
+    }
+    const followup = read("src", "features", "followup", "components", "FollowupQueueTable.tsx");
+    assert.match(followup, /<LeadFilterBar[\s\S]*?showListadoChecks=\{false\}[\s\S]*?showLabels=\{false\}/, "Seguimiento: canal, campaña y producto");
+    assert.equal(fs.existsSync(path.join(root, "src", "features", "conversations", "components", "ConversationListFilterBar.tsx")), false);
+    assert.doesNotMatch(read("src", "domain", "conversation", "conversationListFilters.ts"), /CONVERSATION_STATUS_OPTIONS/);
+});
+
+test("la campaña sale solo de la atribución del anuncio, nunca de `campana` ni de `origen`", () => {
+    const layer = read("src", "features", "conversations", "components", "ConversationsLayer.tsx");
+    const followup = read("src", "features", "followup", "components", "FollowupQueueTable.tsx");
+    for (const source of [layer, followup]) {
+        assert.match(source, /useLeadAdCampaigns\(\)/);
+        assert.match(source, /campaignOf\(/);
+    }
+    assert.doesNotMatch(read("src", "domain", "conversation", "conversationListFilters.ts"), /utm_campaign|conversationCampaign/);
+    // El cruce con Meta Ads, en Tendencias, antes del detalle por conjunto de anuncios.
+    assert.match(read("src", "features", "meta-ads", "components", "MetaCampaignInsightsTable.tsx"), /<CampaignLeadResults rows=\{rows\}/);
+});
+
+test("punto verde por persona: la fila, la pestaña, y se apaga al abrir y al cerrar la conversación", () => {
+    const cells = read("src", "shared", "ui", "lead-table", "LeadTableCells.tsx");
+    assert.match(cells, /unread\?: number/);
+    const table = read("src", "features", "conversations", "components", "LeadsToAttendTable.tsx");
+    assert.match(table, /unread=\{lead\.unreadCount \?\? 0\}/);
+    const layer = read("src", "features", "conversations", "components", "ConversationsLayer.tsx");
+    assert.match(layer, /option === 'atender' && leadsToAttendUnread > 0/);
+    assert.equal((layer.match(/leadsToAttend\.markRead\(/g) ?? []).length, 2, "al abrir y al cerrar");
+    const client = read("src", "infrastructure", "supabase", "LeadCardClient.ts");
+    assert.match(client, /rpc\("mark_lead_read"/);
+    // La bandeja no se recarga más de una vez cada 20 s, y nunca con la pestaña oculta (incidente 2026-12-01).
+    const hook = read("src", "features", "conversations", "hooks", "useLeadsToAttend.ts");
+    assert.match(hook, /RELOAD_MIN_GAP_MS = 20_000/);
+    assert.match(hook, /document\.visibilityState === "visible"/);
+});
+
+test("columna «Ventana» en Leads por atender, con el orden por cierre y el filtro «Ventana por cerrar»", () => {
+    const table = read("src", "features", "conversations", "components", "LeadsToAttendTable.tsx");
+    assert.match(table, />Ventana<\/th>/);
+    assert.match(table, /sortLeadsToAttendByWindow\(/);
+    assert.match(table, /Ventana por cerrar/);
+    // La regla de canales es la de Campañas: una sola fuente.
+    assert.match(read("src", "domain", "lead", "attendWindow.ts"), /from "\.\.\/campaigns\/channelWindows"/);
 });

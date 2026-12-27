@@ -227,6 +227,15 @@ export interface LeadToAttend {
     lastHumanReplyAt: string | null;
     /** Cómo llegó al asesor que lo tiene. Nulo = sin asesor. */
     assignedBy?: LeadAssignedBy | null;
+    /** Último mensaje del cliente: de ahí corre la ventana de 24 h (`leads_to_attend` v5, 2026-12-26). */
+    lastIncomingAt?: string | null;
+    /**
+     * Mensajes del cliente desde la última vez que ESTA persona abrió la conversación (punto verde). Es por persona:
+     * lo que abrió un asesor no se lo apaga a otro.
+     */
+    unreadCount?: number;
+    /** `Channel::Whatsapp`…, para la ventana. */
+    channelType?: string | null;
 }
 
 /**

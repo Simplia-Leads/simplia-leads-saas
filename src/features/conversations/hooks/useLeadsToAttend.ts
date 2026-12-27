@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/useAuth";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import type { LeadToAttend } from "@/domain/lead/leadCard";
@@ -11,12 +11,19 @@ import { leadCardClient } from "@/infrastructure/supabase/LeadCardClient";
  *
  * `loaded` dice si ya hubo al menos una carga: un enlace a una conversación espera a saber si el lead está en la
  * bandeja del asesor antes de abrirlo.
+ *
+ * Punto verde (2026-12-26): `refreshKey` es la foto de conversaciones del panel. Cuando cambia (llegó un mensaje), la
+ * lista se vuelve a pedir, como mínimo 20 s después de la última vez, para no multiplicar pedidos (CLAUDE.md: una
+ * pestaña nunca debe saturar la base). `markRead` apaga el punto en pantalla al instante y lo guarda por persona.
  */
-export const useLeadsToAttend = () => {
+const RELOAD_MIN_GAP_MS = 20_000;
+
+export const useLeadsToAttend = (refreshKey?: unknown) => {
     const { organizationId } = useAuth();
     const [leads, setLeads] = useState<LeadToAttend[]>([]);
     const [loading, setLoading] = useState(false);
     const [loaded, setLoaded] = useState(false);
+    const lastLoadAt = useRef(0);
 
     const load = useCallback(async () => {
         if (!organizationId) {
@@ -24,6 +31,7 @@ export const useLeadsToAttend = () => {
             return;
         }
         setLoading(true);
+        lastLoadAt.current = Date.now();
         try {
             setLeads(await leadCardClient.listToAttend(organizationId));
         } catch (error) {
@@ -39,6 +47,33 @@ export const useLeadsToAttend = () => {
         void load();
     }, [load]);
 
+    // La foto cambió: otra lectura, pero nunca antes de 20 s desde la anterior.
+    const firstKey = useRef(true);
+    useEffect(() => {
+        if (firstKey.current) {
+            firstKey.current = false;
+            return;
+        }
+        const wait = Math.max(0, RELOAD_MIN_GAP_MS - (Date.now() - lastLoadAt.current));
+        const timer = window.setTimeout(() => {
+            if (document.visibilityState === "visible") void load();
+        }, wait);
+        return () => window.clearTimeout(timer);
+    }, [refreshKey, load]);
+
+    const markRead = useCallback(async (conversationId: string) => {
+        setLeads((current) => current.map((lead) => (
+            lead.conversationId === conversationId && (lead.unreadCount ?? 0) > 0 ? { ...lead, unreadCount: 0 } : lead
+        )));
+        if (!organizationId) return;
+        try {
+            await leadCardClient.markRead(organizationId, conversationId);
+        } catch (error) {
+            // No bloquea nada: el punto volverá a salir en la próxima lectura y se apagará al abrirla otra vez.
+            console.warn("[useLeadsToAttend] No se pudo marcar como leída:", error);
+        }
+    }, [organizationId]);
+
     // El asesor se muestra por su grupo («Operador 1», decisión del dueño, 2026-12-23), no por la persona.
     const { memberLabel } = useOrganizationMembers();
     const namedLeads = useMemo(
@@ -46,5 +81,5 @@ export const useLeadsToAttend = () => {
         [leads, memberLabel],
     );
 
-    return { leads: namedLeads, loading, loaded, reload: load };
+    return { leads: namedLeads, loading, loaded, reload: load, markRead };
 };

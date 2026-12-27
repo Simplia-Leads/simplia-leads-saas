@@ -32,15 +32,30 @@ type LeadNameCellProps = {
     hint?: string | null;
     /** Anything else under the ID (e.g. the owner in Seguimiento). */
     extra?: ReactNode;
+    /**
+     * Messages from the customer this person has not read (2026-12-26, «Leads por atender»): a green dot on the
+     * avatar and «2 nuevos» next to the name, like a chat app's notification.
+     */
+    unread?: number;
 };
 
-export const LeadNameCell = ({ name, conversationId, contact, hint, extra }: LeadNameCellProps) => (
+export const LeadNameCell = ({ name, conversationId, contact, hint, extra, unread = 0 }: LeadNameCellProps) => (
     <div className="flex items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold uppercase text-primary shadow-sm">
+        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold uppercase text-primary shadow-sm">
             {getInitials(name)}
+            {unread > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-white" aria-hidden="true" />
+            )}
         </div>
         <div className="min-w-0">
-            <div className="truncate font-semibold text-foreground">{name}</div>
+            <div className="flex items-center gap-2">
+                <span className="truncate font-semibold text-foreground">{name}</span>
+                {unread > 0 && (
+                    <span className="shrink-0 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                        {unread === 1 ? "1 nuevo" : `${unread > 99 ? "99+" : unread} nuevos`}
+                    </span>
+                )}
+            </div>
             {hint && <div className="truncate text-[10px] text-muted-foreground">{hint}</div>}
             {/* «ID 115 · 0991234567»: two conversations of the same person are told apart by their ID. */}
             <div className="truncate font-mono text-[10px] text-muted-foreground">

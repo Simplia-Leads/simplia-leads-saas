@@ -7,7 +7,19 @@ import {
     Search,
     UserCircle,
 } from "lucide-react";
-import { describeLeadChannel } from "@/domain/channels/leadChannel";
+import { channelSlugFromName, describeLeadChannel } from "@/domain/channels/leadChannel";
+import {
+    EMPTY_CONVERSATION_LIST_FILTERS,
+    NO_CAMPAIGN_LABEL,
+    collectConversationFilterOptions,
+    filterBarChoices,
+    hasConversationListFilters,
+    matchesConversationListFilters,
+    type ConversationFilterSubject,
+    type ConversationListFilters,
+} from "@/domain/conversation/conversationListFilters";
+import { useCatalogProducts, useLeadAdCampaigns } from "@/hooks/useLeadAdCampaigns";
+import { LeadFilterBar } from "@/shared/ui/lead-filters/LeadFilterBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +42,7 @@ import {
 import { TablePaginationControls } from "@/shared/ui/dashboard/TablePaginationControls";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { getEmptyQueueMessage } from "../model/leadActionQueueModel";
-import { FOLLOWUP_QUEUE_COLUMNS, followupLeadCampaign } from "../model/followupActionsModel";
+import { FOLLOWUP_QUEUE_COLUMNS } from "../model/followupActionsModel";
 
 type DisplayLead = Parameters<typeof getLeadName>[0];
 
@@ -68,9 +80,36 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
 }: FollowupQueueTableProps<TLead>) => {
     const [page, setPage] = useState(1);
     const configuredTagsKey = configuredTags.join("|");
+    // Campaña = el anuncio por el que llegó (decisión del dueño, 2026-12-26); productos = los que creó el negocio.
+    const { campaignOf } = useLeadAdCampaigns();
+    const catalogProducts = useCatalogProducts();
+    const [filters, setFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
+    const subjectOf = useMemo(() => {
+        const cache = new Map<number, ConversationFilterSubject>();
+        return (lead: TLead): ConversationFilterSubject => {
+            const cached = cache.get(lead.id);
+            if (cached) return cached;
+            const product = getAttrs(lead).producto;
+            const subject: ConversationFilterSubject = {
+                labels: lead.labels || [],
+                lastMessageRole: null,
+                campaign: campaignOf(lead.id),
+                product: typeof product === "string" || typeof product === "number" ? String(product).trim() : "",
+                channel: channelSlugFromName(getChannelName(lead)),
+            };
+            cache.set(lead.id, subject);
+            return subject;
+        };
+    }, [campaignOf, getChannelName]);
+    const filterOptions = useMemo(
+        () => collectConversationFilterOptions(leads.map(subjectOf), catalogProducts),
+        [leads, subjectOf, catalogProducts]
+    );
     const orderedLeads = useMemo(
-        () => [...leads].sort((a, b) => Number(b.timestamp || b.created_at || 0) - Number(a.timestamp || a.created_at || 0)),
-        [leads]
+        () => leads
+            .filter((lead) => matchesConversationListFilters(subjectOf(lead), filters))
+            .sort((a, b) => Number(b.timestamp || b.created_at || 0) - Number(a.timestamp || a.created_at || 0)),
+        [leads, subjectOf, filters]
     );
     const windowedLeads = buildWindowedListState(orderedLeads, page);
     const filteredLabel = `${windowedLeads.total} lead${windowedLeads.total === 1 ? "" : "s"} filtrado${windowedLeads.total === 1 ? "" : "s"}`;
@@ -80,7 +119,7 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
 
     useEffect(() => {
         setPage(1);
-    }, [searchValue, configuredTagsKey]);
+    }, [searchValue, configuredTagsKey, filters]);
 
     useEffect(() => {
         if (page !== windowedLeads.page) setPage(windowedLeads.page);
@@ -128,6 +167,18 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                         </div>
                     </div>
                 </div>
+                {/* Canal, campaña del anuncio y producto (2026-12-26). Sin etiquetas: cada tabla ya es una etiqueta. */}
+                <div className="pt-3">
+                    <LeadFilterBar
+                        filters={filters}
+                        onChange={setFilters}
+                        {...filterBarChoices(filterOptions)}
+                        canClear={hasConversationListFilters(filters)}
+                        onClear={() => setFilters(EMPTY_CONVERSATION_LIST_FILTERS)}
+                        showListadoChecks={false}
+                        showLabels={false}
+                    />
+                </div>
             </CardHeader>
             <CardContent>
                 <div className="relative overflow-hidden rounded-xl border bg-background">
@@ -151,7 +202,7 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                                     const channelDisplay = getChannelName(lead);
                                     const phoneDisplay = getLeadPhone({ ...lead, channel: channelDisplay }, channelDisplay);
                                     const chatwootUrl = getChatwootUrl(lead);
-                                    const campaign = followupLeadCampaign(getAttrs(lead));
+                                    const campaign = campaignOf(lead.id) || NO_CAMPAIGN_LABEL;
 
                                     return (
                                         <tr key={`${title}-${lead.id}`} className="bg-background transition-colors hover:bg-muted/10">

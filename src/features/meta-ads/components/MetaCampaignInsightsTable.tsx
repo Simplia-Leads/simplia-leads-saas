@@ -32,6 +32,7 @@ import { useChatwootAccountId } from "@/hooks/useChatwootAccountId";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { useMetaAdsCampaignConfig } from "@/hooks/useMetaAdsCampaignConfig";
 import { useMetaCampaignInsights } from "../hooks/useMetaCampaignInsights";
+import { CampaignLeadResults } from "./CampaignLeadResults";
 import {
     metaRowMatchesSearch,
     type MetaActionMetric,
@@ -277,6 +278,8 @@ export const MetaCampaignInsightsTable = ({ filters }: { filters: DashboardFilte
                     </div>
                 ) : (
                     <>
+                        {/* El cruce con los leads de cada campaña (2026-12-26), antes del detalle por conjunto. */}
+                        <CampaignLeadResults rows={rows} range={data?.range ?? null} />
                         <div className="rounded-lg border">
                             <Table>
                                 <TableHeader>

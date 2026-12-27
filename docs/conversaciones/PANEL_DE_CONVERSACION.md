@@ -81,8 +81,10 @@ Listado y el Historial la conversación es de solo lectura. A la derecha van las
 el panel carga ficha y mensajes desde la base: esa lista es una cola de 30 días que no depende de las fechas.
 Sin `view=atender` se mantiene el aviso «todavía no está sincronizada».
 
-**Filtros del Listado** (`ConversationListFilterBar.tsx`; reglas puras en
-`src/domain/conversation/conversationListFilters.ts`; guarda `tests/domain/conversationListFilters.test.mjs`):
+**Filtros** — una sola barra para el Listado, Leads por atender, el Historial y Seguimiento
+(`src/shared/ui/lead-filters/LeadFilterBar.tsx`, solo presentación; reglas puras en
+`src/domain/conversation/conversationListFilters.ts`; guarda `tests/domain/conversationListFilters.test.mjs`).
+Detalle por vista en [`BANDEJAS_Y_APROBACIONES.md`](../operacion/BANDEJAS_Y_APROBACIONES.md) §5 «Presentación». En el Listado:
 
 - **Sin etiqueta:** conversaciones que no traen ninguna (las que el asistente todavía no clasificó); excluye al filtro de etiquetas.
 - **Sin respuesta:** el último mensaje visible lo escribió el cliente. Una respuesta del asistente cuenta
@@ -91,8 +93,12 @@ Sin `view=atender` se mantiene el aviso «todavía no está sincronizada».
   - «Tiene alguna» (O);
   - «Tiene todas» (Y; admite otras más);
   - «Solo estas» (exactamente las elegidas, ni una más).
-- **Campaña** (`campana`, si no `utm_campaign`, si no `origen`: el orden de los reportes) y **producto**, los dos
-  con «Sin campaña» / «Sin producto».
+- **Canal:** los logos de los canales de la sección, como botones.
+- **Campaña:** solo la del anuncio por el que entró el lead (`public.lead_ad_attributions`,
+  [`META_ADS_Y_CAPI.md`](../integraciones/META_ADS_Y_CAPI.md) §11), con «Sin campaña». Ya no se lee `campana`,
+  `utm_campaign` ni `origen` en esta pantalla (los reportes y exportaciones siguen con su orden de siempre).
+- **Producto:** el catálogo del negocio (`organization_catalog_products`) más lo que traen las filas, comparado con
+  `foldProductValue`, con «Sin producto».
 
 **No hay filtro de «Estado»** (abierta, pendiente, pospuesta, resuelta): era el estado de Chatwoot y no le decía nada
 al negocio (dueño, 2026-12-26). Las opciones salen de las filas de la sección, no de una lista fija: **una etiqueta

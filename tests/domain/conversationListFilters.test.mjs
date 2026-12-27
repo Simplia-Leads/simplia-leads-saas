@@ -20,7 +20,7 @@ const {
     PRODUCT_NONE,
     EMPTY_CONVERSATION_LIST_FILTERS,
     collectConversationFilterOptions,
-    conversationCampaign,
+    filterBarChoices,
     hasConversationListFilters,
     matchesConversationListFilters,
 } = filtersModule;
@@ -100,17 +100,54 @@ test("los filtros se combinan", () => {
     assert.deepEqual(ids({ unansweredOnly: true, product: "vehicular", campaign: "Black Friday" }), ["1"]);
 });
 
-test("la campaña usa la misma precedencia que los reportes: campana, utm_campaign, origen", () => {
-    assert.equal(conversationCampaign({ campana: " Navidad ", utm_campaign: "x", origen: "y" }), "Navidad");
-    assert.equal(conversationCampaign({ campana: "", utm_campaign: "utm", origen: "y" }), "utm");
-    assert.equal(conversationCampaign({ origen: "Feria" }), "Feria");
-    assert.equal(conversationCampaign({ campana: { raro: true } }), "");
-    assert.equal(conversationCampaign({}), "");
+test("la campaña es solo la del anuncio: la pone la pantalla y el dominio ya no la lee de los atributos", () => {
+    assert.equal(filtersModule.conversationCampaign, undefined);
+});
+
+test("canal: los logos encendidos eligen; ninguno encendido = todos (2026-12-26)", () => {
+    const subjects = [
+        { labels: [], lastMessageRole: null, campaign: "", product: "", channel: "whatsapp" },
+        { labels: [], lastMessageRole: null, campaign: "", product: "", channel: "web_widget" },
+        { labels: [], lastMessageRole: null, campaign: "", product: "", channel: "instagram" },
+    ];
+    const pick = (channels) => subjects
+        .filter((subject) => matchesConversationListFilters(subject, { ...EMPTY_CONVERSATION_LIST_FILTERS, channels }))
+        .map((subject) => subject.channel);
+    assert.deepEqual(pick([]), ["whatsapp", "web_widget", "instagram"]);
+    assert.deepEqual(pick(["whatsapp", "instagram"]), ["whatsapp", "instagram"]);
+    assert.equal(hasConversationListFilters({ ...EMPTY_CONVERSATION_LIST_FILTERS, channels: ["whatsapp"] }), true);
+    // Las opciones siguen el orden fijo de la barra, solo con lo que traen las filas.
+    assert.deepEqual(collectConversationFilterOptions(subjects).channels, ["whatsapp", "instagram", "web_widget"]);
+});
+
+test("producto: los del catálogo primero (su grafía gana) y se comparan sin tildes ni mayúsculas, como el reparto", () => {
+    const subjects = [
+        { labels: [], lastMessageRole: null, campaign: "", product: "seguro de vehiculo", channel: "whatsapp" },
+        { labels: [], lastMessageRole: null, campaign: "", product: "Otro texto libre", channel: "whatsapp" },
+        { labels: [], lastMessageRole: null, campaign: "", product: "", channel: "whatsapp" },
+    ];
+    const options = collectConversationFilterOptions(subjects, ["Seguro de Vehículo", "Seguro de vida"]);
+    assert.deepEqual(options.products, ["Otro texto libre", "Seguro de Vehículo", "Seguro de vida"]);
+    assert.equal(options.hasWithoutProduct, true);
+    const matches = subjects.filter((subject) =>
+        matchesConversationListFilters(subject, { ...EMPTY_CONVERSATION_LIST_FILTERS, product: "Seguro de Vehículo" }));
+    assert.equal(matches.length, 1, "«seguro de vehiculo» es «Seguro de Vehículo»");
+});
+
+test("la barra recibe las opciones ya armadas, con «Sin campaña» y «Sin producto» cuando aplican", () => {
+    const choices = filterBarChoices({
+        campaigns: ["Black Friday"], products: ["Vida"], labels: ["interesado"], channels: ["whatsapp", "raro"],
+        hasWithoutCampaign: true, hasWithoutProduct: false,
+    });
+    assert.deepEqual(choices.channelItems, [{ slug: "whatsapp", label: "WhatsApp" }], "un canal desconocido no se pinta");
+    assert.deepEqual(choices.campaignOptions, [{ value: CAMPAIGN_NONE, label: "Sin campaña" }, { value: "Black Friday", label: "Black Friday" }]);
+    assert.deepEqual(choices.productOptions, [{ value: "Vida", label: "Vida" }]);
+    assert.deepEqual(choices.labelOptions, ["interesado"]);
 });
 
 test("las opciones salen de lo que hay, sin duplicar por mayúsculas, y avisan si hay vacías", () => {
-    // Una etiqueta del negocio que ninguna fila trae («venta_exitosa») ya no se ofrece.
-    const options = collectConversationFilterOptions(rows, ["venta_exitosa"]);
+    // Las etiquetas salen solo de las filas: ya no se recibe la lista del negocio (el segundo argumento es el catálogo).
+    const options = collectConversationFilterOptions(rows);
     assert.deepEqual(options.campaigns, ["Black Friday", "Navidad"]);
     assert.deepEqual(options.products, ["Hogar", "Vehicular"]);
     assert.deepEqual(options.labels, ["interesado", "tiene_dudas"]);

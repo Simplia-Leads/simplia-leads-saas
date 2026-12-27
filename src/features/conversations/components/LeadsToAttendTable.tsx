@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { describeAttendWindow, sortLeadsToAttendByWindow, type AttendWindowTone } from "@/domain/lead/attendWindow";
 import { buildWindowedListState, WINDOWED_TABLE_MAX_HEIGHT_PX } from "@/lib/windowedList";
 import { TablePaginationControls } from "@/shared/ui/dashboard/TablePaginationControls";
 import {
@@ -52,6 +53,24 @@ const PRIORITY_STRIPE_CLASS: Record<LeadAttendPriorityLevel, string> = {
     Baja: "border-l-transparent",
 };
 
+/** La columna «Ventana»: verde con más de 6 h, ámbar con 6 h o menos, gris cerrada (decisión del dueño, 2026-12-26). */
+const WINDOW_CLASS: Record<AttendWindowTone, string> = {
+    open: "border-emerald-300 bg-emerald-50 text-emerald-700",
+    closing: "border-amber-300 bg-amber-50 text-amber-800",
+    closed: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
+    none: "",
+};
+
+/** La hora con la que se mide la ventana; se mueve sola cada minuto. */
+const useMinuteClock = () => {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+        return () => window.clearInterval(timer);
+    }, []);
+    return now;
+};
+
 /** Antigüedad de la espera. No es un rango de calendario a propósito: esto es una cola de trabajo. */
 const WAITING_OPTIONS: Array<{ value: string; label: string; hours: number | null }> = [
     { value: "all", label: "Cualquier espera", hours: null },
@@ -74,6 +93,11 @@ type LeadsToAttendTableProps = {
     describeRow: (conversationId: string) => LeadRowDetails | null;
     onOpen: (lead: LeadToAttend) => void;
     onRefresh: () => void;
+    /**
+     * Los filtros de la barra común (canal, campaña, producto, etiquetas), ya aplicados antes de llegar aquí. "" = ninguno.
+     * Cambiarlos vuelve a la página 1; una recarga de la lista no.
+     */
+    externalFiltersKey?: string;
 };
 
 /**
@@ -83,10 +107,15 @@ type LeadsToAttendTableProps = {
  *
  * Estado: «Sin responder» hasta que una persona le responde desde la app, y entonces «Activo». Sale de aquí al
  * Historial de leads con una cita, una venta o «Enviar al historial» (los tres botones del diálogo).
+ *
+ * Ventana (2026-12-26): cuánto le queda para responderle sin plantilla; dentro de la misma prioridad, la que está por
+ * cerrar va primero (`sortLeadsToAttendByWindow`). Punto verde: mensajes que esta persona no ha leído.
  */
-export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loading, resolveName, describeRow, onOpen, onRefresh }: LeadsToAttendTableProps) => {
+export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loading, resolveName, describeRow, onOpen, onRefresh, externalFiltersKey = "" }: LeadsToAttendTableProps) => {
     const [filters, setFilters] = useState<LeadToAttendFilters>(EMPTY_LEAD_ATTEND_FILTERS);
+    const [onlyClosingWindow, setOnlyClosingWindow] = useState(false);
     const [page, setPage] = useState(1);
+    const now = useMinuteClock();
 
     // Solo los motivos que de verdad hay en la lista: un desplegable con ocho opciones de las que siete no
     // existen en este negocio solo hace perder el tiempo.
@@ -95,16 +124,17 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
         return (Object.keys(LEAD_ATTEND_REASON_LABEL) as LeadAttendReason[]).filter((reason) => present.has(reason));
     }, [leads]);
 
-    const filtered = useMemo(
-        () => filterLeadsToAttend(leads, { ...filters, advisor: advisorFilter }, resolveName),
-        [leads, filters, advisorFilter, resolveName],
-    );
+    const filtered = useMemo(() => {
+        const base = filterLeadsToAttend(leads, { ...filters, advisor: advisorFilter }, resolveName);
+        const narrowed = onlyClosingWindow ? base.filter((lead) => describeAttendWindow(lead, now).tone === "closing") : base;
+        return sortLeadsToAttendByWindow(narrowed, now);
+    }, [leads, filters, advisorFilter, resolveName, onlyClosingWindow, now]);
     const windowed = buildWindowedListState(filtered, page);
-    const filtersActive = hasLeadAttendFilters(filters);
-    const columnCount = seesEverything ? 11 : 10;
+    const filtersActive = hasLeadAttendFilters(filters) || onlyClosingWindow || externalFiltersKey !== "";
+    const columnCount = seesEverything ? 12 : 11;
 
     // Al cambiar un filtro o de asesor, la página 4 puede dejar de existir.
-    useEffect(() => { setPage(1); }, [filters, advisorFilter]);
+    useEffect(() => { setPage(1); }, [filters, advisorFilter, onlyClosingWindow, externalFiltersKey]);
 
     return (
         <div className="space-y-4">
@@ -172,8 +202,22 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                         Solo sin responder
                     </Label>
                 </div>
-                {filtersActive && (
-                    <Button type="button" variant="ghost" size="sm" className="h-9 gap-1 text-xs" onClick={() => setFilters(EMPTY_LEAD_ATTEND_FILTERS)}>
+                <div className="flex h-9 items-center gap-2 rounded-md border px-3">
+                    <Checkbox
+                        id="leads-to-attend-closing-window"
+                        checked={onlyClosingWindow}
+                        onCheckedChange={(checked) => setOnlyClosingWindow(checked === true)}
+                    />
+                    <Label
+                        htmlFor="leads-to-attend-closing-window"
+                        className="cursor-pointer text-sm font-normal"
+                        title="Les quedan 6 horas o menos para responderles sin plantilla."
+                    >
+                        Ventana por cerrar
+                    </Label>
+                </div>
+                {(hasLeadAttendFilters(filters) || onlyClosingWindow) && (
+                    <Button type="button" variant="ghost" size="sm" className="h-9 gap-1 text-xs" onClick={() => { setFilters(EMPTY_LEAD_ATTEND_FILTERS); setOnlyClosingWindow(false); }}>
                         <X className="h-3.5 w-3.5" />
                         Limpiar filtros
                     </Button>
@@ -188,7 +232,7 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                     className={windowed.hasVerticalScroll ? "overflow-auto overscroll-contain" : "overflow-x-auto"}
                     style={windowed.hasVerticalScroll ? { maxHeight: `${WINDOWED_TABLE_MAX_HEIGHT_PX}px` } : undefined}
                 >
-                    <table className="w-full min-w-[1500px] border-collapse text-left text-sm">
+                    <table className="w-full min-w-[1620px] border-collapse text-left text-sm">
                         <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/80">
                             {/* Las mismas columnas que el Listado y Seguimiento (dueño, 2026-12-26), más lo propio de la
                                 bandeja: estado con su motivo, espera y asesor. «Qué hacer» vive en la ficha del lead. */}
@@ -198,6 +242,7 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                                 <th className="px-6 py-4">Campaña</th>
                                 <th className="px-6 py-4">Producto</th>
                                 <th className="px-6 py-4">Estado</th>
+                                <th className="px-6 py-4" title="Cuánto queda para responderle sin plantilla (24 h desde su último mensaje en WhatsApp, Instagram y Facebook).">Ventana</th>
                                 <th className="px-6 py-4">Espera</th>
                                 {seesEverything && <th className="px-6 py-4">Asesor</th>}
                                 <th className="px-6 py-4">Historial de mensajes</th>
@@ -225,6 +270,7 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                                 const level = leadAttendPriorityLevel(lead.priority);
                                 const status = leadAttendStatus(lead);
                                 const details = describeRow(lead.conversationId);
+                                const replyWindow = describeAttendWindow(lead, now);
                                 return (
                                     <tr key={lead.conversationId} className="transition-colors hover:bg-muted/20">
                                         <td
@@ -235,6 +281,7 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                                                 name={resolveName(lead)}
                                                 conversationId={lead.conversationId}
                                                 contact={lead.contact || details?.phone || null}
+                                                unread={lead.unreadCount ?? 0}
                                             />
                                         </td>
                                         <td className="px-6 py-4">
@@ -258,6 +305,15 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                                                     </span>
                                                 )}
                                             </div>
+                                        </td>
+                                        <td className="whitespace-nowrap px-6 py-4 text-xs" title={replyWindow.detail}>
+                                            {replyWindow.tone === "none" ? (
+                                                <span className="text-muted-foreground">—</span>
+                                            ) : (
+                                                <Badge variant="outline" className={`whitespace-nowrap text-[10px] font-bold ${WINDOW_CLASS[replyWindow.tone]}`}>
+                                                    {replyWindow.label}
+                                                </Badge>
+                                            )}
                                         </td>
                                         <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatWaitingTime(lead.waitingSince)}</td>
                                         {seesEverything && (
