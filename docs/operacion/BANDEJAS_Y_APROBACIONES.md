@@ -423,6 +423,17 @@ PR #152 integrado a `staging` (`bd439823`), con la verificación de GitHub en ve
 | App | `bd439823 (staging)` en `pruebas.simplialeads.com`, con `npm run check` sin fallas antes de publicar |
 | Humo | lo hace el dueño: enviar un lead a Operador 1 con la casilla marcada (le llega `TEAM-LEAD-ASSIGNED` con «[PRUEBAS]», si su correo está en `EMAIL_ALLOWED_RECIPIENTS`) y desmarcada (no le llega); el ajuste de Ajustes → Notificaciones cambia si la casilla viene marcada |
 
+### Presentación, parte 4, en pruebas (2026-12-27)
+
+PR #153 integrado a `staging` (`01b0c611`), con la verificación de GitHub en verde. Codex encontró un caso real y se corrigió en la misma rama: una entrega sin confirmar ya no se reenvía sola. Su segunda revisión salió sin observaciones.
+
+| Pieza | Estado |
+|---|---|
+| Migraciones | `20261226150000_plantilla_desde_la_conversacion` aplicada en pruebas (el ensayo listaba solo esa). `campaigns.origin` responde; `start_conversation_template_send` rechaza la llave pública (401) y, con la de servicio, una plantilla inexistente sin escribir nada (`P0001`) |
+| Funciones | `campaigns-api` redesplegada con su `verify_jwt` comprobado |
+| App | `01b0c611 (staging)` en `pruebas.simplialeads.com`, con `npm run check` sin fallas antes de publicar |
+| Humo | lo hace el dueño, y cuesta un mensaje de Meta: en una conversación de WhatsApp con la ventana cerrada, «Enviar plantilla» a un número propio en Prodeseg Test o Test 100; comprobar la nota privada en el chat, el lead en «Activo» y la fila «Desde una conversación» en Campañas → Historial con su costo |
+
 ## 9. Decisiones del dueño (2026-12-08 y siguientes)
 
 - **P-1:** reagendar no cobra otra vez.
