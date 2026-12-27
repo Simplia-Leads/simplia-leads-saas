@@ -15,7 +15,8 @@
  *   - cargas:       manual_sale · import_leads (solo administradores, al momento; un asesor recibe 403. Las
  *                   solicitudes que ya estaban pendientes las ejecuta `decide_approval` con el mismo código)
  *   - aprobaciones: list_approvals · approval_counts · decide_approval (solo administradores)
- *   - datos migrados: sync_history_mirror (solo administradores)
+ *   - datos migrados: sync_history_mirror (solo administradores; la subida a un entorno lo corre con
+ *     scripts/sync_history_mirror.mjs, el mismo código: `_shared/lead-history-mirror.ts`)
  *   - seguimiento automático desde el Historial: followup_eligibility · enroll_followup (y `resolve` con
  *     `enrollFollowup: true`)
  *
@@ -57,7 +58,6 @@ import {
     isLeadWorkflowAction,
     leadInbox,
     parseSaleAmount,
-    planHistoryMirror,
     planLeadEffect,
     resolvesConversation,
     revalidateApproval,
@@ -86,6 +86,7 @@ import { summarizeBulkOutcomes } from "../_shared/lead-bulk-rules.ts";
 import { indexMemberIdentityHistory, memberNameAt } from "../_shared/member-identity.ts";
 import { memberGroupNames } from "../_shared/member-group-names.ts";
 import { auditedAction, type AuditedActionOutcome } from "../_shared/organization-action-log.ts";
+import { MIRROR_BATCH_MAX, mirrorPendingHistory } from "../_shared/lead-history-mirror.ts";
 import { hasOperationalOrganizationAccess, resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 
@@ -113,7 +114,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHATWOOT_CONVERSATION = /^\d+$/;
 const MAX_REASON = 500;
 const PAGE_MAX = 100;
-const MIRROR_BATCH_MAX = 50;
 
 const cleanText = (value: unknown) => String(value ?? "").trim();
 const reasonOf = (value: unknown): string | null => cleanText(value).slice(0, MAX_REASON) || null;
@@ -802,47 +802,14 @@ serve(async (req) => {
             return await auditedAction(audit("lead_sync_history_mirror"), async () => {
                 const access = await chatwootAccess();
                 if (access instanceof Response) return { response: access };
-                const { data: pending, error } = await db.from("lead_history_entries")
-                    .select("id, conversation_id, exit_label")
-                    .eq("organization_id", caller.organizationId)
-                    .is("returned_at", null)
-                    .is("chatwoot_synced_at", null)
-                    .order("closed_at", { ascending: true })
-                    .limit(limit);
-                if (error) throw new Error(error.message);
-                let synced = 0;
-                let failed = 0;
-                const markSynced = async (id: string) => {
-                    await db.from("lead_history_entries").update({ chatwoot_synced_at: new Date().toISOString() }).eq("id", id);
-                };
-                for (const entry of (pending || []) as Array<{ id: string; conversation_id: string; exit_label: string }>) {
-                    try {
-                        // Una conversación sin número real de Chatwoot (venta manual, importación) no tiene nada que reflejar.
-                        if (!CHATWOOT_CONVERSATION.test(entry.conversation_id)) { await markSynced(entry.id); synced += 1; continue; }
-                        const state = await readLeadState(supabase, access, caller.organizationId, entry.conversation_id);
-                        if (state) {
-                            await executeLeadPlan({
-                                supabase, access, organizationId: caller.organizationId, conversationId: entry.conversation_id, state,
-                                plan: planHistoryMirror(entry.exit_label),
-                                actor: { actorUserId: caller.userId, creditedUserId: null, onBehalfOfUserId: null },
-                            });
-                        }
-                        await markSynced(entry.id);
-                        synced += 1;
-                    } catch (entryError) {
-                        failed += 1;
-                        console.error("sync_history_mirror:", entry.conversation_id, errorMessage(entryError));
-                    }
-                }
-                const { count: remaining } = await db.from("lead_history_entries")
-                    .select("id", { count: "exact", head: true })
-                    .eq("organization_id", caller.organizationId)
-                    .is("returned_at", null)
-                    .is("chatwoot_synced_at", null);
+                const { synced, failed, remaining, failures } = await mirrorPendingHistory({
+                    supabase, access, organizationId: caller.organizationId, limit, actorUserId: caller.userId,
+                });
+                for (const failure of failures) console.error("sync_history_mirror:", failure.conversationId, failure.message);
                 return {
-                    response: jsonResponse({ ok: true, synced, failed, remaining: remaining ?? 0 }),
+                    response: jsonResponse({ ok: true, synced, failed, remaining }),
                     resourceType: "lead_history",
-                    newValue: { reflejadas: synced, con_error: failed, pendientes: remaining ?? 0 },
+                    newValue: { reflejadas: synced, con_error: failed, pendientes: remaining },
                 };
             });
         }

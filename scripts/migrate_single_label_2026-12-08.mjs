@@ -14,6 +14,7 @@
 //
 // Se corre DESPUÉS de desplegar el gran cambio (n8n con apply_bot_labels): con el flujo anterior, el
 // asistente volvería a sumar `interesado` en el siguiente turno.
+// Si no hay nada que cambiar, la última línea es «Nada pendiente.» (scripts/publicar.mjs la lee).
 import createJiti from "jiti";
 import { chatwoot, organizationsWithChatwoot, requireServiceContext, rest, withChatwootToken } from "./lib/organization-chatwoot.mjs";
 
@@ -70,4 +71,5 @@ for (const organization of organizations) {
     console.log("");
 }
 console.log(`${apply ? "Escritas" : "Se escribirían"}: ${total} conversaciones. Errores: ${failures}.`);
+if (!total && !failures) console.log("Nada pendiente.");
 process.exit(failures ? 1 : 0);

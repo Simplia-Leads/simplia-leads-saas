@@ -8,6 +8,7 @@
 | 1.3 | 2026-12-27 | §3 bis: cuánto tarda cada paso y qué no se repite. Las pruebas corren en paralelo (`scripts/run-tests.mjs`) y `deploy:staging` no repite la verificación si GitHub ya aprobó exactamente ese código. No hay hook de push |
 | 1.4 | 2026-12-27 | «Verificación» en trabajos paralelos y sin repetir un árbol ya verificado (§3); el corredor encuentra las pruebas solo y ninguna corre dos veces; `deploy:prod` solo comprueba; al unir se borran también la rama local y su carpeta (§1, §2); por qué no «solo las pruebas afectadas» (§8) |
 | 1.5 | 2026-12-27 | §3 bis: «Verificación» medida en el PR #157 (2 min 43 s con la caché vacía) |
+| 1.6 | 2026-12-27 | Publicar es un comando por entorno (`scripts/publicar.mjs`): calcula lo que falta y publica solo eso (§2 y §3 bis). «Verificación» medida con la caché guardada: 1 min 38 s a 2 min 11 s |
 
 Cómo viaja un cambio desde una rama hasta producción, qué lo revisa en el camino y qué avisos llegan. El detalle de
 cada entorno (llaves, Supabase, n8n) está en [`ENTORNO_DE_PRUEBAS.md`](ENTORNO_DE_PRUEBAS.md) §4.
@@ -20,7 +21,7 @@ su propia rama, entra a `staging` por PR y, al unirse, la rama desaparece.
 | Rama | Entorno | Quién la cambia |
 |---|---|---|
 | `main` | Producción (`simplialeads.com`) | Solo un PR. **Unirlo publica la app en ~4 min** (§5) |
-| `staging` | Pruebas (`pruebas.simplialeads.com`) | Solo un PR. Se publica con `npm run deploy:staging` |
+| `staging` | Pruebas (`pruebas.simplialeads.com`) | Solo un PR. Se publica con `node scripts/publicar.mjs --env=pruebas --apply` |
 | `feat/…`, `fix/…`, `docs/…`, `chore/…` | Ninguno | Una por cambio, desde `staging`. **Al unirse se borra entera** (§2, paso 3) |
 
 `main` es la rama que GitHub antes llamaba «master». No se renombra: Cloudflare, la regla de GitHub y los scripts
@@ -36,13 +37,16 @@ de publicación la usan por su nombre.
    branches»); en la máquina se borran la local (`git branch -d`) y su carpeta (`git worktree remove`). Si la carpeta
    tiene `node_modules` enlazado a otra, primero se quita el enlace (`cmd /c rmdir <carpeta>\node_modules`), o
    `worktree remove` borraría el `node_modules` real.
-4. **`npm run deploy:staging`**, más las migraciones y funciones de pruebas que traiga el cambio. Si la
-   «Verificación» del PR ya aprobó exactamente ese código, no la repite (§3 bis).
+4. **`node scripts/publicar.mjs --env=pruebas --apply`**, desde la carpeta de `staging` ya al día
+   (`git merge --ff-only origin/staging`). Publica en pruebas solo lo que le falta: migraciones, funciones, n8n, la
+   app (con `deploy:staging`, que no repite la verificación si GitHub ya aprobó ese código), los pasos de datos y la
+   sonda (`ENTORNO_DE_PRUEBAS.md` §4, política 12). Sin `--apply` solo dice qué falta.
 5. **«a producción»** (lo dice el dueño): PR de `staging` a `main`. Su «Verificación» pasa en segundos, porque es
    el mismo código que ya pasó en el último PR a `staging` (§3), y se une.
 6. **Producción:**
    - Cloudflare publica la app ~4 min después del merge (§5);
-   - enseguida, desde `main`: migraciones, funciones y n8n, con la lista de `ENTORNO_DE_PRUEBAS.md` §4 política 12;
+   - enseguida, desde `main`: `node scripts/publicar.mjs --env=produccion` (la auditoría, sin escribir) y después
+     el mismo comando con `--apply --confirmar-produccion` (`ENTORNO_DE_PRUEBAS.md` §4, política 12);
    - `npm run deploy:prod` comprueba que la versión quedó viva: no publica ni repite las pruebas si GitHub ya las
      pasó. `-- --publicar` publica desde la máquina, solo si Cloudflare falló (§3 bis).
 7. **Llega un correo** con la nota de la publicación (§6).
@@ -91,10 +95,11 @@ Medido con el PR #153 (1 h 25 min de punta a punta, con una ronda de corrección
 | Paso | Antes | Ahora |
 |---|---|---|
 | `npm run check` a mano antes de subir | ~6 min | Opcional (ver abajo) |
-| «Verificación» de un PR | 5 min 38 s (PR #156, un solo trabajo: pruebas 3 min 09 s, `npm ci` 54 s, `deno check` una por una 55 s) | **2 min 43 s** medido en el PR #157, con la caché vacía: cada trabajo hizo su `npm ci` (54-75 s). Con la caché guardada, ~1,5-2 min estimado (§3) |
+| «Verificación» de un PR | 5 min 38 s (PR #156, un solo trabajo: pruebas 3 min 09 s, `npm ci` 54 s, `deno check` una por una 55 s) | **1 min 38 s a 2 min 11 s** con la caché guardada (PR #158 a #160). Con la caché vacía, 2 min 43 s (PR #157: cada trabajo hizo su `npm ci`, 54-75 s) |
 | «Verificación» del PR `staging` → `main` | Lo mismo otra vez | Segundos: es el mismo código que ya pasó |
 | Codex | 2 a 5 min por revisión | Igual |
 | `deploy:staging` | `npm run check` completo otra vez + dos compilaciones | Sin repetir la verificación si GitHub ya aprobó ese código |
+| Publicar en pruebas o en producción | Una lista a mano en cada PR: qué funciones, qué parches, qué scripts | `scripts/publicar.mjs` calcula lo que falta: la auditoría tarda 36 s en pruebas y 11 s en producción, y publica solo eso |
 | `deploy:prod` | `npm run check` completo (~6 min) y volvía a publicar | Compila (~35 s), revisa el bundle y espera a que `simplialeads.com` sirva lo mismo |
 
 - **Ninguna prueba corre dos veces.** Hasta el 2026-12-27 las listas de pruebas vivían en `package.json`, como
@@ -123,6 +128,11 @@ Medido con el PR #153 (1 h 25 min de punta a punta, con una ronda de corrección
   - `deploy:prod`, igual.
 
   `-- --verificar` obliga a verificar en los dos scripts.
+- **Publicar no repite lo que ya está** (`scripts/publicar.mjs`, `ENTORNO_DE_PRUEBAS.md` §4, política 12). Compara
+  cada pieza con lo que el entorno ya tiene: migraciones aplicadas, la hora del último despliegue de cada función
+  contra el último cambio de su código o de lo que importa, la versión viva de cada flujo de n8n, el commit que sirve
+  la app y el ensayo de cada paso de datos. El 2026-12-27 esa regla encontró 13 funciones de pruebas que ninguna
+  lista a mano había vuelto a desplegar.
 - **`deploy:prod` solo comprueba.** Exige `main` limpio e igual a `origin/main`, salta las pruebas si GitHub ya
   aprobó ese código, compila (el build es determinista: `main` compilado en otra máquina dio el mismo
   `index-C3mC5dPg.js` que servía Cloudflare), revisa el bundle y espera hasta 12 min a que `simplialeads.com` sirva
@@ -185,7 +195,8 @@ Settings → Build). Comprobado el 2026-12-23 en la lista de despliegues del Wor
   lo notara. Solo queda `NODE_VERSION = 20`.
 - El token de Cloudflare que guarda Simplia (Workers + Turnstile) puede leer despliegues, pero no la configuración de
   Builds (403): ese ajuste se hace en el panel.
-- Pruebas (`simplia-leads-saas-pruebas`) no está conectado: se publica con `npm run deploy:staging`.
+- Pruebas (`simplia-leads-saas-pruebas`) no está conectado: lo publica `deploy:staging`, al que llama
+  `scripts/publicar.mjs` cuando cambió algo que compila la app.
 
 ## 6. Avisos: un correo por publicación a producción
 

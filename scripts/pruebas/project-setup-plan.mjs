@@ -43,7 +43,8 @@ export const assertStagingProject = ({ environment, productionRef }) => {
 
 const derived = (value, why) => Object.freeze({ source: "derived", value, why });
 const local = (required, why) => Object.freeze({ source: "local", required, why });
-const generated = (why) => Object.freeze({ source: "generated", why });
+// `fallback`: el código lee esa otra variable si esta falta (scripts/publicar.mjs no la da por faltante si la otra está).
+const generated = (why, { fallback } = {}) => Object.freeze({ source: "generated", why, ...(fallback ? { fallback } : {}) });
 const PLATFORM = Object.freeze({ source: "platform", why: "la pone Supabase en cada función (el prefijo SUPABASE_ está reservado)" });
 const codeDefault = (why = "vale lo que trae el código") => Object.freeze({ source: "default", why });
 const off = (why) => Object.freeze({ source: "off", why });
@@ -85,7 +86,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     BRE_WORKER_SECRET: generated("el worker de scraping no corre en pruebas; existe para que la API no falle"),
     CAMPAIGN_UNSUBSCRIBE_SECRET: generated("firma los enlaces de baja de las campañas de pruebas"),
     GOOGLE_OAUTH_STATE_SECRET: generated("firma el estado del OAuth de Google"),
-    OAUTH_STATE_SECRET: generated("firma el estado del OAuth de Microsoft y Meta"),
+    OAUTH_STATE_SECRET: generated("firma el estado del OAuth de Microsoft y Meta", { fallback: "GOOGLE_OAUTH_STATE_SECRET" }),
     LEAD_FILE_LINK_SECRET: generated("firma los enlaces de archivos de leads"),
     MARKETING_UNSUBSCRIBE_SECRET: generated("firma las bajas del marketing interno"),
     TRIAL_IDENTITY_PEPPER: generated("la memoria antiabuso de la prueba gratuita empieza de cero en pruebas"),

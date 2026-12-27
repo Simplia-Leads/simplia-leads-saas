@@ -35,7 +35,9 @@ npm run verify:n8n
 node scripts/n8n_export_workflows.mjs                    # y luego --check
 ```
 
-El despliegue se detiene si lo vivo más el parche no da lo versionado o si tocaría sticky notes, y `--restore=<respaldo> --env=<entorno> --apply` revierte. En pruebas, el parche se escribe igual, contra la forma de producción: el script pasa lo vivo por la inversa de la variante antes de aplicarlo. El parche exporta `patchWorkflow(workflow)`, comprueba que cada texto a reemplazar exista exactamente una vez y usa una función como reemplazo.
+El despliegue se detiene si lo vivo más el parche no da lo versionado o si tocaría sticky notes, y `--restore=<respaldo> --env=<entorno> --apply` revierte. En pruebas, el parche se escribe igual, contra la forma de producción: el script pasa lo vivo por la inversa de la variante antes de aplicarlo. El parche exporta `patchWorkflow(workflow)`, comprueba que cada texto a reemplazar exista exactamente una vez y usa una función como reemplazo. «Igual» se compara con `scripts/n8n/workflow-shape.mjs` (nodos con todos sus campos y conexiones; las notas, aparte), la misma forma que usa `scripts/publicar.mjs`.
+
+**Si a un entorno le faltan varios parches** (el caso normal de «a producción»), `node scripts/publicar.mjs --env=<entorno>` busca qué versión de git está viva, encadena en memoria los parches agregados después y, con `--apply`, le pasa la cadena a `n8n_guarded_deploy` con todas sus guardas (`ENTORNO_DE_PRUEBAS.md` §4 política 12 y §14.10). `n8n_guarded_deploy.mjs` tiene efectos al cargarse: nunca se importa.
 
 **Reglas de la API:**
 
