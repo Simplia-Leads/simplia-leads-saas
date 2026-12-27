@@ -85,9 +85,10 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
     const catalogProducts = useCatalogProducts();
     const [filters, setFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
     const subjectOf = useMemo(() => {
-        const cache = new Map<number, ConversationFilterSubject>();
+        // Por objeto, no por id: cuando llegan datos nuevos el lead es otro objeto y su producto se vuelve a leer.
+        const cache = new WeakMap<TLead, ConversationFilterSubject>();
         return (lead: TLead): ConversationFilterSubject => {
-            const cached = cache.get(lead.id);
+            const cached = cache.get(lead);
             if (cached) return cached;
             const product = getAttrs(lead).producto;
             const subject: ConversationFilterSubject = {
@@ -97,7 +98,7 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                 product: typeof product === "string" || typeof product === "number" ? String(product).trim() : "",
                 channel: channelSlugFromName(getChannelName(lead)),
             };
-            cache.set(lead.id, subject);
+            cache.set(lead, subject);
             return subject;
         };
     }, [campaignOf, getChannelName]);

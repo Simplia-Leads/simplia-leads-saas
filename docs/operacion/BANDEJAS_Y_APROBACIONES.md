@@ -380,6 +380,17 @@ Auditoría de solo lectura contra `origin/staging` (`8f0c2507`), más el encendi
 | Rama vieja | `feat/una-etiqueta-y-bandejas` (`a7fa8e0a`) borrada: todo su contenido está en `staging`. En el remoto quedan `main` y `staging` |
 | Humo | **lo hace el dueño** en `pruebas.simplialeads.com`: bandejas, aprobaciones, importar y venta manual, y el seguimiento desde el Historial (encendiendo el flujo de campañas de pruebas, con el humo sin modelo de `CAMPANAS_DE_SEGUIMIENTO.md` «Encendido» paso 4). Una conversación real con el asistente sigue necesitando la plantilla de costo aprobada |
 
+### Presentación, parte 1, en pruebas (2026-12-26)
+
+PR #150 integrado a `staging` (`e5ae47a9`), con la verificación de GitHub en verde y Codex sin observaciones:
+
+| Pieza | Estado |
+|---|---|
+| Migraciones | `20261226120000_manual_sale_rpc_service_only` aplicada en pruebas (el ensayo listaba solo esa) |
+| Funciones | `lead-workflow-api` redesplegada con su `verify_jwt` comprobado |
+| App | `e5ae47a9 (staging)` en `pruebas.simplialeads.com`, con `npm run check` sin fallas antes de publicar |
+| Humo | lo hace el dueño: logos y columnas en las cinco tablas, la Ficha por bloques, los botones de color, y como Operador 1 los botones de importar y venta con candado |
+
 ## 9. Decisiones del dueño (2026-12-08 y siguientes)
 
 - **P-1:** reagendar no cobra otra vez.
