@@ -91,7 +91,7 @@ Definidas en:
 | `/onboarding-bre` (legacy) | `LegacyOnboardingRedirect` | Redirect permanente a `/configuracion-inicial`, preserva `search`/`hash`; no se elimina porque hay correos ya enviados con esta ruta |
 | `/admin` | Portal interno | `platform_admin` |
 
-`Onboarding` está deliberadamente ausente de la navegación. `src/components/ProtectedRoute.tsx` redirige al flujo cuando no está terminado y evita reabrir la ruta general una vez completado. Las constantes de ruta viven en `src/app/routes.ts` (`ONBOARDING_PATH`, `LEGACY_ONBOARDING_PATH`).
+`Onboarding` está deliberadamente ausente de la navegación. `src/components/ProtectedRoute.tsx` redirige al flujo cuando no está terminado y evita reabrir la ruta general una vez completado. Las constantes de ruta viven en `src/shared/navigation/routes.ts` (`ONBOARDING_PATH`, `LEGACY_ONBOARDING_PATH`).
 
 ## 4. Experiencia de `/ayuda`
 

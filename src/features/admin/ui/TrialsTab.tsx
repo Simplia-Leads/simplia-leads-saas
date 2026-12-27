@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { onboardingProjectPath } from "@/app/routes";
+import { onboardingProjectPath } from "@/shared/navigation/routes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, LayoutDashboard, Loader2, RefreshCw, RotateCcw, Search, TimerReset, Trash2 } from "lucide-react";
 import { TrialDetailSheet } from "@/features/admin/ui/TrialDetailSheet";

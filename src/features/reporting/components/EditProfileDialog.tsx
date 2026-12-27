@@ -18,7 +18,7 @@ import {
     type CriticalProfileKey,
     type ReportTabId,
     type ReportFileFormat,
-} from "@/domain/report/reportCatalog";
+} from "../../../domain/report/reportCatalog";
 
 interface EditProfileDialogProps {
     profileKey: CriticalProfileKey | null;

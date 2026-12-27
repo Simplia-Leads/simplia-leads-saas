@@ -6,7 +6,7 @@ import PaymentRequired from '@/pages/PaymentRequired';
 import TrialPaymentRequired from '@/pages/TrialPaymentRequired';
 import type { UserRole } from '@/domain/auth/userRole';
 import { isSimpliaPortalRoute } from '@/domain/auth/permissions';
-import { ONBOARDING_PATH, isBareOnboardingPath, isOnboardingPath } from '@/app/routes';
+import { ONBOARDING_PATH, isBareOnboardingPath, isOnboardingPath } from '@/shared/navigation/routes';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;

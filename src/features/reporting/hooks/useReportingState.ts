@@ -8,7 +8,7 @@ import {
     type ReportTabId,
     type ReportFileFormat,
     resolveCriticalProfile,
-} from "@/domain/report/reportCatalog";
+} from "../../../domain/report/reportCatalog";
 
 export function useReportingState() {
     const { tagSettings, updateTagSettings, refetch } = useDashboardContext();

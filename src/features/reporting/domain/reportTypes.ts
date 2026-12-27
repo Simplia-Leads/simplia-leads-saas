@@ -2,7 +2,7 @@ import type { Inbox } from "@/domain/lead";
 import type { DashboardFilters, TagConfig } from "@/domain/dashboard";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { UnknownRecord } from "@/domain/common/types";
-import type { ReportTabId } from "@/domain/report/reportCatalog";
+import type { ReportTabId } from "../../../domain/report/reportCatalog";
 import type { CommercialAuditEvent } from "@/lib/commercialFacts";
 
 export type ReportInbox = Inbox & {

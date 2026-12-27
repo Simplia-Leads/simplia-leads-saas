@@ -1,7 +1,7 @@
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { TagConfig } from "@/domain/dashboard";
 import type { ReportSection } from "@/domain/report";
-import { REPORT_TAB_LABELS, type ReportTabId } from "@/domain/report/reportCatalog";
+import { REPORT_TAB_LABELS, type ReportTabId } from "../../../domain/report/reportCatalog";
 import { getLeadName, getLeadPhone, getChatwootUrl, getLeadExternalUrl, getLeadChannelName, getMessagePreview } from "@/lib/leadDisplay";
 import { formatBusinessList, formatFieldLabel } from "@/lib/displayCopy";
 import { formatScoreValue, bucketFromScore, normalizeScoreThresholds, SCORE_BUCKET_COPY, SCORE_BUCKET_ORDER, type ScoreBucket } from "@/lib/leadScoreClassification";

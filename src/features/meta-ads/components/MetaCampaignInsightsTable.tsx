@@ -39,7 +39,7 @@ import {
     metaRowMatchesSearch,
     type MetaActionMetric,
     type MetaCampaignInsightRow,
-} from "@/domain/meta/metaAdsInsightsModel";
+} from "../../../domain/meta/metaAdsInsightsModel";
 
 const PAGE_SIZE = 10;
 

@@ -1,4 +1,4 @@
-import { parseTimestampToUnix } from "@/domain/common/timestamps";
+import { parseTimestampToUnix } from "../../../domain/common/timestamps";
 
 interface ResponseMessage {
     created_at_chatwoot?: unknown;

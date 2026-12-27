@@ -18,7 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ObjectiveOptionCards } from '@/shared/ui/onboarding/ObjectiveOptions';
-import { onboardingProjectPath } from '@/app/routes';
+import { onboardingProjectPath } from '@/shared/navigation/routes';
 import { onboardingBreApiClient } from '@/features/onboarding-bre/infrastructure/OnboardingBreApiClient';
 
 type OperationalObjective = 'appointments' | 'meetings';

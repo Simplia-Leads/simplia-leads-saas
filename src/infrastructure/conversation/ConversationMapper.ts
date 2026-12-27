@@ -1,7 +1,7 @@
 import type { ChatwootConversation, MinifiedConversation } from "../../domain/conversation";
 import type { ConversationMessage } from "../../domain/lead";
 import type { UnknownRecord } from "../../domain/common/types";
-import { parseTimestampToUnix } from "@/domain/common/timestamps";
+import { parseTimestampToUnix } from "../../domain/common/timestamps";
 
 export const parseDateToUnix = parseTimestampToUnix;
 

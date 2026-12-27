@@ -5,7 +5,7 @@ import { DashboardDataProvider } from "@/context/DashboardDataContext";
 import LegacyOnboardingRedirect from "@/app/LegacyOnboardingRedirect";
 import PreservingRedirect from "@/app/PreservingRedirect";
 import AppUpdateWatcher from "@/app/AppUpdateWatcher";
-import { LEGACY_ONBOARDING_PATH, ONBOARDING_PATH } from "@/app/routes";
+import { LEGACY_ONBOARDING_PATH, ONBOARDING_PATH } from "@/shared/navigation/routes";
 import { loadCustomerAppShell, loadDashboardLayout } from "@/app/lazyRoutes";
 import { BrandMonogram } from "@/shared/ui/brand";
 
