@@ -284,7 +284,8 @@ test("deploy-staging: exige la rama staging (con origin/main), pasa por check y 
     // rama staging, sin cambios sin confirmar, igual a origin/staging y conteniendo origin/main.
     assert.match(source, /branchProblems\(STAGING, readGitState\(STAGING, root\)\)/);
     assert.match(source, /if \(!dryRun\) throw new Error/);
-    assert.match(source, /run\("npm run check"\)/);
+    // Verifica salvo que GitHub ya haya aprobado exactamente este código (ciVerifiedSkip.test.mjs).
+    assert.match(source, /if \(verified\.runId\) \{[\s\S]*?\} else \{[\s\S]*?run\("npm run check:sin-build"\);\s*\}/);
     assert.match(source, /run\("npm run build:staging"\)/);
     assert.match(source, /stagingBundleProblems\(/);
     assert.match(source, /version\.json/);

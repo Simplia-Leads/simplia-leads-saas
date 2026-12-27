@@ -17,7 +17,7 @@ npm run lint                 # ESLint
 npm run typecheck            # tsc -p tsconfig.app.json --noEmit — ONLY covers src/
 npm run typecheck:functions  # deno lint supabase/functions (no-undef)
 npm run typecheck:functions:full  # deno check, type ratchet over every Edge Function
-npm run check                # the full pipeline: run it before considering work done
+npm run check                # the full pipeline (GitHub «Verificación» runs it on every PR); tests run in parallel
 npm run verify:n8n           # rules over the live workflows (production by default; key from the process or .env.qa N8N_API_KEY; `-- --env=pruebas` for staging)
 ```
 
@@ -36,7 +36,7 @@ npm run test:conversation    # tests/conversation/*: assistant simulator over ev
 npm run test:unit            # all of the above
 ```
 
-Single file: `node tests/domain/leadRules.test.mjs`. The Python worker has its own pytest suite in `workers/onboarding-bre/tests/`.
+Single file: `node tests/domain/leadRules.test.mjs`. `test:unit` runs `scripts/run-tests.mjs`, which reads the sequential list `test:unit:secuencial` and runs each file in its own process, as many at once as there are cores (max 4: on 8 logical cores, 4 at once took 6 min and 8 took 8.5 min). A new test is still one more `node file` in its `test:*` list; any other command form makes the runner fail. There is no pre-push hook: the gate is «Verificación». `deploy:staging` skips its own check when GitHub already verified the exact same tree (`scripts/lib/ci-verified.mjs`; `-- --verificar` forces it). Timings: `docs/operacion/CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md` §3 bis. The Python worker has its own pytest suite in `workers/onboarding-bre/tests/`.
 
 **`test:features` está partido en `test:features:1|2|3|4` a propósito** (2026-12-21): la cadena llegó a 8 197 caracteres y Windows corta en 8 191 («The command line is too long», `exit=1` **sin ejecutar ni una prueba**). Al agregar una prueba, encadénala al final de un grupo, nunca al de `test:features`, y si un grupo pasa de ~3 000 caracteres, abre otro. El otro recurso ya usado es agrupar varios archivos en un suite que los importa (`tests/features/metaSuite.test.mjs`).
 

@@ -5,6 +5,7 @@
 | 1.0 | 2026-12-23 | Primera versión: ciclo de ramas, verificación en cada PR, reglas de `main` y `staging`, Codex, Cloudflare Workers Builds y un correo por publicación a producción |
 | 1.1 | 2026-12-23 | La nota espera a que Cloudflare publique; «Verificación» corre en Linux: el fin de línea no puede decidir una prueba |
 | 1.2 | 2026-12-23 | Builds de otras ramas apagados (§5), dónde está «Production branch» y el paso 3 del ajuste de GitHub («System» → «Actions» sin correo) |
+| 1.3 | 2026-12-27 | §3 bis: cuánto tarda cada paso y qué no se repite. Las pruebas corren en paralelo (`scripts/run-tests.mjs`) y `deploy:staging` no repite la verificación si GitHub ya aprobó exactamente ese código. No hay hook de push |
 
 Cómo viaja un cambio desde una rama hasta producción, qué lo revisa en el camino y qué avisos llegan. El detalle de
 cada entorno (llaves, Supabase, n8n) está en [`ENTORNO_DE_PRUEBAS.md`](ENTORNO_DE_PRUEBAS.md) §4.
@@ -23,7 +24,8 @@ cada entorno (llaves, Supabase, n8n) está en [`ENTORNO_DE_PRUEBAS.md`](ENTORNO_
 2. **PR a `staging`.** Corre «Verificación» (§3) y Codex deja su revisión (§4). Se leen sus comentarios y se
    corrige lo que sea real antes de unir.
 3. **Se une.** GitHub borra la rama.
-4. **`npm run deploy:staging`**, más las migraciones y funciones de pruebas que traiga el cambio.
+4. **`npm run deploy:staging`**, más las migraciones y funciones de pruebas que traiga el cambio. Si la
+   «Verificación» del PR ya aprobó exactamente ese código, no la repite (§3 bis).
 5. **«a producción»** (lo dice el dueño): PR de `staging` a `main`, «Verificación» otra vez, se une.
 6. **Producción:**
    - Cloudflare publica la app ~4 min después del merge (§5);
@@ -46,6 +48,38 @@ en cada PR a `staging` y a `main`. No usa secretos y solo usa acciones oficiales
 unir (§4): sin ella en verde, GitHub no deja.
 
 Es la única puerta antes de producción, porque Cloudflare publica `main` sin correr pruebas.
+
+## 3 bis. Cuánto tarda y qué no se repite (2026-12-27)
+
+El dueño preguntó por qué publicar tardaba tanto si antes era rápido. Antes del 2026-12-09 un cambio iba directo a
+`main` y Cloudflare lo publicaba en ~2 min, sin pruebas ni revisión. Ahora pasa por «Verificación», Codex y pruebas.
+Medido con el PR #153 (1 h 25 min de punta a punta, con una ronda de corrección de Codex):
+
+| Paso | Antes | Ahora |
+|---|---|---|
+| `npm run check` a mano antes de subir | ~6 min | Opcional (ver abajo) |
+| «Verificación» de GitHub | ~11 min (`npm run check`: 10 min 19 s, 8 de ellos en pruebas una detrás de otra) | ~5 min (`npm run check`: 3 min 55 s, medido en el PR #155) |
+| Codex | 2 a 5 min por revisión | Igual: en el PR #153 encontró un error real |
+| `deploy:staging` | `npm run check` completo otra vez + dos compilaciones | Sin repetir la verificación si GitHub ya aprobó ese código |
+
+- **Pruebas en paralelo.** `npm run test:unit` corre `scripts/run-tests.mjs`, que lanza cada archivo en su propio
+  proceso, tantos a la vez como núcleos, hasta 4 (`--concurrencia=N` o `TEST_CONCURRENCY` lo cambian). Las listas
+  siguen en `package.json`: `test:unit:secuencial` es la de siempre, el corredor la lee y rechaza cualquier comando
+  que no sea `node archivo` o `npm run lista`, para que ninguna prueba se pierda. Cada archivo es independiente
+  (PGlite en memoria, carpetas de `mkdtemp`), y la salida de cada uno sale entera al terminar. En una máquina con
+  Windows y 8 núcleos lógicos: 28 min una por una, **6 min de a 4** y 8 min 36 s de a 8. Más de 4 empeora, porque
+  las pruebas que levantan una base PGlite nueva por caso (unos 4 s cada una) compiten por el procesador. GitHub
+  tiene 4 núcleos.
+- **`deploy:staging` no repite la verificación** (`scripts/lib/ci-verified.mjs`) si GitHub tiene una «Verificación»
+  exitosa del mismo código: el propio HEAD o, si HEAD es el merge de un PR, la punta del PR cuando el merge no
+  agregó nada (mismo árbol) y `staging` ya estaba dentro del PR. Ante cualquier duda (sin `gh`, sin ejecución
+  exitosa, árboles distintos) corre `npm run check:sin-build`, sin la compilación de producción, porque después
+  compila la de pruebas. `-- --verificar` obliga a verificar.
+- **No hay hook de push.** Nada corre al hacer `git push`; la puerta es «Verificación». Correr `npm run check`
+  entero antes de subir es opcional. Lo que conviene correr es lo que toca el cambio: sus pruebas y
+  `npm run typecheck`.
+- **Codex se queda**, aunque agregue minutos: es la revisión que encontró que una plantilla sin confirmar podía
+  reenviarse y cobrarse dos veces (PR #153).
 
 ## 4. Reglas de `main` y `staging`
 
