@@ -40,6 +40,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { resolveScriptEnvironment } from "./lib/environment.mjs";
 import {
     environmentWorkflowId,
@@ -594,16 +595,42 @@ export const matchingVersion = (live, history, toLive = (workflow) => workflow) 
 };
 
 /** Lo que queda en n8n: los nodos del generador con el id que ya tenían, y las sticky notes vivas tal cual. */
-export const desiredFrom = (live, newId = () => crypto.randomUUID()) => {
+/**
+ * El id de un nodo que no existe en ninguna parte: sale de su nombre, así que producción y pruebas le dan el mismo.
+ * Con un id al azar, cada entorno terminaba con otro y `export --check` de pruebas daba DRIFT (2026-12-27).
+ */
+export const stableNodeId = (name) => {
+    const hex = createHash("sha256").update(`${VERSIONED_FILE}#${name}`).digest("hex");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+};
+
+// `id` y `webhookId` son la identidad del nodo en n8n, no su comportamiento: los pone n8n al azar (el `webhookId`,
+// al guardar un nodo de correo o WhatsApp que no lo trae).
+const IDENTITY_FIELDS = ["id", "webhookId"];
+
+/**
+ * Lo que el generador deja vivo, armado sobre `live`. La identidad de cada nodo sale de `reference` (lo versionado),
+ * después de `live` y, si el nodo es nuevo, de su nombre: así pruebas queda igual a lo versionado, nodo por nodo.
+ */
+export const desiredFrom = (live, newId = stableNodeId, reference = null) => {
     const built = buildWorkflow();
     const liveByName = new Map(live.nodes.map((node) => [node.name, node]));
+    const referenceByName = new Map((reference?.nodes ?? []).map((node) => [node.name, node]));
+    const identity = (name) => {
+        const known = [referenceByName.get(name), liveByName.get(name)];
+        const webhookId = known.find((node) => node?.webhookId !== undefined)?.webhookId;
+        return {
+            id: known.find((node) => node?.id !== undefined)?.id ?? newId(name),
+            ...(webhookId === undefined ? {} : { webhookId }),
+        };
+    };
     return {
         ...live,
         nodes: [
             ...live.nodes.filter((node) => node.type === STICKY_TYPE),
             ...built.nodes
                 .filter((node) => node.type !== STICKY_TYPE)
-                .map((node) => ({ ...node, id: liveByName.get(node.name)?.id ?? newId() })),
+                .map((node) => ({ ...node, ...identity(node.name) })),
         ],
         connections: built.connections,
     };
@@ -614,11 +641,14 @@ export const planChanges = (live, desired) => {
     const desiredNodes = new Map(desired.nodes.map((node) => [node.name, node]));
     const differs = (name) =>
         JSON.stringify(sorted(pickBehavior(liveNodes.get(name)))) !== JSON.stringify(sorted(pickBehavior(desiredNodes.get(name))));
+    const identityDiffers = (name) =>
+        IDENTITY_FIELDS.some((field) => liveNodes.get(name)[field] !== desiredNodes.get(name)[field]);
     return {
         added: [...desiredNodes.keys()].filter((name) => !liveNodes.has(name)),
         removed: [...liveNodes.keys()].filter((name) => !desiredNodes.has(name)),
         changed: [...desiredNodes.keys()].filter((name) => liveNodes.has(name) && differs(name)),
         connectionsChanged: JSON.stringify(sorted(live.connections)) !== JSON.stringify(sorted(desired.connections)),
+        identityChanged: [...desiredNodes.keys()].filter((name) => liveNodes.has(name) && identityDiffers(name)),
     };
 };
 
@@ -666,9 +696,14 @@ const main = async () => {
     const afterHint = environment.isProduction
         ? `Corre node scripts/n8n_export_workflows.mjs y commitea ${VERSIONED_FILE}.`
         : `Comprueba con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check.`;
+    // Lo versionado, con la forma de producción: de ahí sale la identidad de cada nodo (desiredFrom).
+    const versionedRaw = JSON.parse(await readFile(VERSIONED_FILE, "utf8"));
     // Lo que el generador deja en el entorno: se arma con la forma de producción y se pasa al entorno.
-    const desiredIn = (live) =>
-        toEnvironment(desiredFrom(fromEnvironment(live, variant, SUPPORT_KEY)), variant, SUPPORT_KEY);
+    const desiredIn = (live) => toEnvironment(
+        desiredFrom(fromEnvironment(live, variant, SUPPORT_KEY), stableNodeId, structuredClone(versionedRaw)),
+        variant,
+        SUPPORT_KEY,
+    );
 
     if (restoreFile) {
         const { api, put } = makeClient(environment, workflowId);
@@ -684,7 +719,7 @@ const main = async () => {
     }
 
     // Lo versionado, armado para el entorno (en producción, tal cual).
-    const versioned = toEnvironment(JSON.parse(await readFile(VERSIONED_FILE, "utf8")), variant, SUPPORT_KEY);
+    const versioned = toEnvironment(structuredClone(versionedRaw), variant, SUPPORT_KEY);
     if (!environment.hasN8nApiKey()) {
         if (apply) environment.n8nApiKey(); // lanza diciendo qué llave falta
         console.log(`[plan, sin llave] contra ${VERSIONED_FILE} (${environment.label}):`);
@@ -714,7 +749,7 @@ const main = async () => {
     const plan = planChanges(live, desired);
     console.log(JSON.stringify(plan, null, 2));
     if (plan.removed.length) throw new Error(`El generador quitaría nodos: ${plan.removed.join(", ")}.`);
-    if (!plan.added.length && !plan.changed.length && !plan.connectionsChanged) {
+    if (!plan.added.length && !plan.changed.length && !plan.connectionsChanged && !plan.identityChanged.length) {
         console.log("Ya está al día: nada que aplicar.");
         return;
     }
