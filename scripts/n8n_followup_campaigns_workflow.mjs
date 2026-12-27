@@ -18,16 +18,39 @@
  *
  * Uso (la llave: N8N_API_KEY o N8N_API_TOKEN del proceso, o N8N_API_KEY de .env.qa; en pruebas, de
  * .env.pruebas.local):
- *   node scripts/n8n_followup_campaigns_workflow.mjs                    resumen, no escribe
+ *   node scripts/n8n_followup_campaigns_workflow.mjs [--env=pruebas]   compara con lo vivo, no escribe («al día» o el plan)
  *   node scripts/n8n_followup_campaigns_workflow.mjs --env=pruebas --apply
  *   node scripts/n8n_followup_campaigns_workflow.mjs --env=produccion --confirmar-produccion --apply
+ *   node scripts/n8n_followup_campaigns_workflow.mjs --restore=scripts/.n8n_backups/<archivo>.json --env=<entorno> [...] --apply
  *
  * NUNCA crea un flujo: si el id no existe, se detiene. Activarlo o desactivarlo es una decisión aparte
- * y manual, y este generador respeta el estado que tenga.
+ * y manual, y este generador respeta el estado que tenga. Conserva las sticky notes vivas, guarda un
+ * respaldo antes de escribir y relee lo escrito (scripts/n8n/generated-workflow.mjs).
  */
 
+import { readFileSync } from "node:fs";
+
 import { resolveScriptEnvironment } from "./lib/environment.mjs";
-import { environmentWorkflowId, loadVariant, productionLeftovers, toEnvironment } from "./n8n/environment-variant.mjs";
+import {
+    environmentWorkflowId,
+    fromEnvironment,
+    loadVariant,
+    productionLeftovers,
+    readVersionedWorkflow,
+    toEnvironment,
+} from "./n8n/environment-variant.mjs";
+import {
+    behavior,
+    desiredFrom as sharedDesiredFrom,
+    hasChanges,
+    makeN8nClient,
+    matchingVersion,
+    planChanges,
+    saveBackup,
+    stableNodeId as sharedStableNodeId,
+    verifyWritten,
+    versionedHistory as sharedVersionedHistory,
+} from "./n8n/generated-workflow.mjs";
 
 /**
  * El nombre vivo del flujo, que tiene que ser el mismo de `n8n/workflows/campanas.json`
@@ -482,39 +505,43 @@ export const buildWorkflow = () => ({
 
 // --- despliegue -------------------------------------------------------------
 
-const makeApi = (environment) => {
-    const token = environment.n8nApiKey();
-    return async (path, init = {}) => {
-        const response = await fetch(`${environment.n8nBaseUrl}/api/v1${path}`, {
-            ...init,
-            headers: { "X-N8N-API-KEY": token, "Content-Type": "application/json", ...(init.headers || {}) },
-        });
-        const text = await response.text();
-        if (!response.ok) throw new Error(`${init.method || "GET"} ${path} -> ${response.status}: ${text.slice(0, 500)}`);
-        return text ? JSON.parse(text) : null;
-    };
-};
+// --- despliegue -------------------------------------------------------------
+//
+// Mismas reglas que el generador de soporte técnico (scripts/n8n/generated-workflow.mjs): se escribe solo sobre
+// algo conocido (lo versionado, una versión anterior suya o ya lo que arma este generador), las sticky notes vivas
+// no se tocan, la identidad de cada nodo sale de lo versionado y se relee lo escrito. Hasta el 2026-12-27 escribía
+// el flujo entero sin mirar lo vivo: los 16 nodos nacían con ids al azar y pruebas nunca quedaba igual a producción.
+
+export const VERSIONED_FILE = "n8n/workflows/campanas.json";
+export const stableNodeId = (name) => sharedStableNodeId(VERSIONED_FILE, name);
+
+/** Lo que el generador deja vivo: sus nodos y conexiones sobre `live`, con las notas vivas y la identidad de `reference`. */
+export const desiredFrom = (live, reference = null) =>
+    sharedDesiredFrom({ live, built: buildWorkflow(), reference, newId: stableNodeId });
 
 const main = async () => {
     const apply = process.argv.includes("--apply");
+    const restoreFile = process.argv.find((item) => item.startsWith("--restore="))?.slice("--restore=".length);
     const environment = resolveScriptEnvironment({ writes: apply });
     const variant = loadVariant(environment);
-    // En producción, tal cual; en otro entorno, con su credencial y su flujo de errores.
-    const workflow = toEnvironment(buildWorkflow(), variant, "campanas");
-    const leftovers = productionLeftovers(workflow, variant);
-    if (leftovers.length) throw new Error(`Quedaría con cosas de producción en ${environment.label}:\n  ${leftovers.join("\n  ")}`);
+    const toLive = (workflow) => toEnvironment(workflow, variant, "campanas");
+    const versionedRaw = readVersionedWorkflow("campanas");
+    const versioned = toLive(structuredClone(versionedRaw));
+    // Se arma con la forma de producción y se pasa al entorno (en pruebas, credencial y flujo de errores propios).
+    const desiredIn = (live) => toLive(desiredFrom(fromEnvironment(live, variant, "campanas"), structuredClone(versionedRaw)));
 
-    if (!apply) {
-        console.log(`[dry-run] "${workflow.name}" (${environment.label}): ${workflow.nodes.length} nodos, ${Object.keys(workflow.connections).length} orígenes de conexión.`);
-        console.log("Añade --apply (con --env) para crearlo/actualizarlo en n8n.");
+    if (!environment.hasN8nApiKey()) {
+        if (apply) environment.n8nApiKey(); // lanza diciendo qué llave falta
+        console.log(`[plan, sin llave] contra ${VERSIONED_FILE} (${environment.label}):`);
+        console.log(JSON.stringify(planChanges(versioned, desiredIn(versioned)), null, 2));
         return;
     }
-    const api = makeApi(environment);
 
     // Por ID, nunca por nombre: ver la trampa de WORKFLOW_NAME. En producción el id sale de
     // n8n/workflows/campanas.json; en pruebas, de n8n/environments/pruebas.json.
     const workflowId = environmentWorkflowId(variant, "campanas");
-    const match = await api(`/workflows/${workflowId}`).catch((error) => {
+    const { api, put } = makeN8nClient(environment, workflowId);
+    const live = await api(`/workflows/${workflowId}`).catch((error) => {
         if (!/-> 404/.test(error.message)) throw error;
         throw new Error(
             `El flujo ${workflowId} no existe en ${environment.label}. Este generador nunca crea uno nuevo: `
@@ -522,24 +549,58 @@ const main = async () => {
             + `en producción revisa el id de n8n/workflows/campanas.json.`,
         );
     });
-    if (match.name !== workflow.name) {
+    const expectedName = toLive(buildWorkflow()).name;
+    if (live.name !== expectedName) {
         throw new Error(
-            `El flujo ${workflowId} de ${environment.label} se llama "${match.name}" y el generador escribiría `
-            + `"${workflow.name}". Alguien lo renombró: actualiza WORKFLOW_NAME y n8n/workflows/campanas.json juntos.`,
+            `El flujo ${workflowId} de ${environment.label} se llama "${live.name}" y el generador escribiría `
+            + `"${expectedName}". Alguien lo renombró: actualiza WORKFLOW_NAME y n8n/workflows/campanas.json juntos.`,
         );
     }
 
-    // Respaldo antes de pisar nada, misma regla que N8N_WORKFLOW.md §0.
-    const { writeFileSync, mkdirSync } = await import("node:fs");
-    mkdirSync("scripts/.n8n_backups", { recursive: true });
-    const prefix = environment.isProduction ? "" : `${environment.name}_`;
-    const backup = `scripts/.n8n_backups/${workflow.name.replace(/\s+/g, "_")}_${prefix}${Date.now()}.json`;
-    writeFileSync(backup, JSON.stringify(match, null, 2));
-    console.log(`Respaldo en ${backup} (${match.nodes.length} nodos, active=${match.active}).`);
+    if (restoreFile) {
+        const saved = JSON.parse(readFileSync(restoreFile, "utf8"));
+        if (saved.id !== workflowId) throw new Error(`El respaldo no es del flujo de campañas de ${environment.label}.`);
+        console.log(behavior(live) === behavior(saved) ? "Ya está igual al respaldo." : "Difiere del respaldo.");
+        if (!apply) return;
+        console.log(`Respaldo de lo actual en ${await backup(live, "restore", environment)}`);
+        verifyWritten(await put(saved), saved, live);
+        console.log("Restaurado y verificado.");
+        return;
+    }
 
-    await api(`/workflows/${workflowId}`, { method: "PUT", body: JSON.stringify(workflow) });
-    console.log(`Actualizado ${workflowId}.`);
+    const desired = desiredIn(live);
+    if (behavior(live) !== behavior(versioned) && behavior(live) !== behavior(desired)) {
+        const previous = matchingVersion(live, sharedVersionedHistory(VERSIONED_FILE), toLive);
+        if (!previous) {
+            throw new Error(
+                `Lo vivo de ${environment.label} no es ${VERSIONED_FILE}, ni una versión anterior suya, ni lo que arma `
+                + "este generador: alguien lo cambió a mano o el repo está viejo. "
+                + `Compara con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check y vuelve a intentar.`,
+            );
+        }
+        console.log(`Lo vivo de ${environment.label} es la versión de ${VERSIONED_FILE} del ${previous.date} (${previous.commit.slice(0, 8)}).`);
+    }
+    const leftovers = productionLeftovers(desired, variant);
+    if (leftovers.length) throw new Error(`Quedaría con cosas de producción en ${environment.label}:\n  ${leftovers.join("\n  ")}`);
+    const plan = planChanges(live, desired);
+    console.log(JSON.stringify(plan, null, 2));
+    if (plan.removed.length) throw new Error(`El generador quitaría nodos: ${plan.removed.join(", ")}.`);
+    if (!hasChanges(plan)) {
+        console.log("Ya está al día: nada que aplicar.");
+        return;
+    }
+    if (!apply) {
+        console.log("[dry-run] No se escribió nada. Con --apply se aplica.");
+        return;
+    }
+    console.log(`Respaldo en ${await backup(live, "deploy", environment)} (${live.nodes.length} nodos, active=${live.active}).`);
+    verifyWritten(await put(desired), desired, live);
+    console.log(environment.isProduction
+        ? `Aplicado y verificado. Corre node scripts/n8n_export_workflows.mjs y commitea ${VERSIONED_FILE}.`
+        : `Aplicado y verificado. Comprueba con node scripts/n8n_followup_campaigns_workflow.mjs --env=${environment.name}.`);
 };
+
+const backup = (workflow, label, environment) => saveBackup({ workflow, prefix: "follow_up_campaigns", label, environment });
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("n8n_followup_campaigns_workflow.mjs")) {
     main().catch((error) => {
