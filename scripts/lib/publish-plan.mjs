@@ -66,7 +66,9 @@ export const staleFunctions = ({ slugs, deployed, lastChange, changing = new Set
  * Lee la salida de scripts/ops/probe-service-caller-auth.mjs (una línea JSON por prueba). `failures`: las líneas que
  * fallaron de verdad, para mostrarlas enteras. `waiting`: las funciones que respondieron 404 y el entorno todavía no
  * tiene (`notDeployed`): en una auditoría no son una falla, se comprueban al desplegarlas. `failed`: cuántas fallaron
- * en total; si la sonda salió con error sin ninguna línea fallida, se cayó, y eso tampoco es un «pasó».
+ * en total. `complete`: la sonda corrió todas sus pruebas; lo dice su última línea (`done`), que cuenta las mismas que
+ * se leyeron. Sin ella se cayó a mitad de camino (un tiempo agotado después de los 404, una llave que no se pudo leer),
+ * y lo que no corrió no puede contar como «pasó» (lo señaló Codex en el PR #164).
  */
 export const probeVerdict = (output, notDeployed = new Set()) => {
     const results = String(output).split(/\r?\n/)
@@ -80,9 +82,12 @@ export const probeVerdict = (output, notDeployed = new Set()) => {
             }
         })
         .filter(Boolean);
-    const failed = results.filter((item) => item.ok === false);
+    const checks = results.filter((item) => typeof item.probe === "string");
+    const done = results.find((item) => item.done === true);
+    const failed = checks.filter((item) => item.ok === false);
     const isWaiting = (item) => item.status === 404 && notDeployed.has(item.name);
     return {
+        complete: Boolean(done) && done.checks === checks.length && done.failed === failed.length,
         failed: failed.length,
         failures: failed.filter((item) => !isWaiting(item)).map((item) => item.line),
         waiting: [...new Set(failed.filter(isWaiting).map((item) => item.name))].sort(),

@@ -481,6 +481,9 @@ const smokeStep = async () => {
     const liveSlugs = new Set((await live.functions()).map((fn) => fn.slug));
     const notDeployed = apply ? new Set() : new Set(SERVICE_CALLER_FUNCTIONS.filter((slug) => !liveSlugs.has(slug)));
     const verdict = probeVerdict(result.output, notDeployed);
+    if (!verdict.complete) {
+        throw new PublishError(`La sonda de quién entra como servicio no terminó:\n${indent([...verdict.failures, ...lastLines(result.output, 8)])}`);
+    }
     if (verdict.failures.length || !verdict.failed) {
         const shown = verdict.failures.length ? verdict.failures : lastLines(result.output, 12);
         throw new PublishError(`La sonda de quién entra como servicio falló:\n${indent(shown)}`);
