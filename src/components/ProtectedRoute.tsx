@@ -2,8 +2,9 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/useAuth';
 import { Loader2 } from 'lucide-react';
 import SubscriptionSuspended from '@/pages/SubscriptionSuspended';
-import PaymentRequired from '@/pages/PaymentRequired';
+import TeamAccessBlocked from '@/pages/TeamAccessBlocked';
 import TrialPaymentRequired from '@/pages/TrialPaymentRequired';
+import { isAccountAccessBlock, resolveBlockScreen } from '@/domain/auth/accessBlock';
 import type { UserRole } from '@/context/authContextValue';
 import { isSimpliaPortalRoute } from '@/domain/auth/permissions';
 import { ONBOARDING_PATH, isBareOnboardingPath, isOnboardingPath } from '@/app/routes';
@@ -24,6 +25,7 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         accessState,
         customerOpenAiKeyRequired,
         isAdminViewingAs,
+        organizationId,
     } = useAuth();
     const location = useLocation();
 
@@ -57,14 +59,6 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         return <Navigate to="/admin" replace />;
     }
 
-    if (allowedRoles && (!role || !allowedRoles.includes(role)) && !(role === 'platform_admin' && isAdminViewingAs)) {
-        return <Navigate to={role === 'platform_admin' ? '/admin' : '/'} replace />;
-    }
-
-    if (role === 'platform_admin') {
-        return <>{children}</>;
-    }
-
     const isHelpRoute = location.pathname.startsWith('/ayuda');
     const isSettingsRoot = location.pathname === '/ajustes' || location.pathname === '/ajustes/';
     const isBillingRoute = location.pathname.startsWith('/ajustes/facturacion')
@@ -73,6 +67,34 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         || location.pathname.startsWith('/team');
     const isActivationPlanRoute = location.pathname.startsWith('/ajustes/elegir-plan')
         || location.pathname.startsWith('/activar-plan');
+
+    // Qué pantalla de bloqueo toca, según quién entra (2026-12-28): quien no paga nunca ve un botón de pago ni el
+    // checkout, y quien perdió su acceso lo sabe, en vez de ver un pago pendiente que no existe.
+    const block = role === 'platform_admin' ? null : resolveBlockScreen({
+        role,
+        isAdminViewingAs,
+        organizationId,
+        accessState,
+        subscriptionStatus,
+        paymentGateSatisfied,
+        route: {
+            isHelp: isHelpRoute,
+            isBilling: isBillingRoute,
+            isSettingsRoot,
+            isActivationPlan: isActivationPlanRoute,
+        },
+    });
+    if (block?.screen === 'team' && isAccountAccessBlock(block)) {
+        return <TeamAccessBlocked reason={block.reason} businessName={accessState?.businessName} />;
+    }
+
+    if (allowedRoles && (!role || !allowedRoles.includes(role)) && !(role === 'platform_admin' && isAdminViewingAs)) {
+        return <Navigate to={role === 'platform_admin' ? '/admin' : '/'} replace />;
+    }
+
+    if (role === 'platform_admin') {
+        return <>{children}</>;
+    }
     // Aceptan también la ruta antigua para que un enlace viejo no rebote antes
     // de que `LegacyOnboardingRedirect` lo traduzca.
     const isOnboardingRoute = isOnboardingPath(location.pathname);
@@ -84,17 +106,24 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         return <Navigate to={`${ONBOARDING_PATH}?paso=activate.openai`} replace />;
     }
 
-    // Ayuda siempre permanece disponible. Facturación también queda abierta
-    // para clientes suspendidos/cancelados, de modo que puedan regularizarse.
+    // Ayuda siempre permanece disponible; Facturación (o elegir plan, en la prueba) queda abierta para quien paga,
+    // de modo que pueda regularizarse. Los demás ven un mensaje simple, sin pagos.
+    if (block?.screen === 'team') {
+        return <TeamAccessBlocked reason={block.reason} businessName={accessState?.businessName} />;
+    }
+    if (block?.screen === 'suspended') {
+        return <SubscriptionSuspended status={block.status} />;
+    }
+    if (block?.screen === 'trial_payment' && accessState) {
+        return <TrialPaymentRequired accessState={accessState} />;
+    }
     if (subscriptionStatus === 'suspended' || subscriptionStatus === 'canceled') {
-        if (isHelpRoute || isBillingRoute || isSettingsRoot) return <>{children}</>;
-        return <SubscriptionSuspended status={subscriptionStatus} />;
+        return <>{children}</>;
     }
 
     if (accessState) {
         if (accessState.status === 'payment_due' || accessState.status === 'payment_review') {
-            if (isHelpRoute || isActivationPlanRoute || isSettingsRoot) return <>{children}</>;
-            return <TrialPaymentRequired accessState={accessState} />;
+            return <>{children}</>;
         }
 
         if (accessState.status === 'onboarding' || accessState.status === 'activation_pending') {
@@ -118,9 +147,6 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
         ) {
             return <Navigate to="/" replace />;
         }
-    } else if (!paymentGateSatisfied) {
-        // Fallback compatible con altas anteriores a la migración.
-        return <PaymentRequired />;
     }
 
     if (!onboardingCompleted && !isOnboardingRoute) {

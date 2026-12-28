@@ -50,7 +50,7 @@ test("las rutas principales del cliente comparten PageHeader", () => {
 
 test("los bloqueos de acceso usan wordmark y decoración Brand V2", () => {
   for (const path of [
-    "src/pages/PaymentRequired.tsx",
+    "src/pages/TeamAccessBlocked.tsx",
     "src/pages/SubscriptionSuspended.tsx",
     "src/pages/TrialPaymentRequired.tsx",
   ]) {

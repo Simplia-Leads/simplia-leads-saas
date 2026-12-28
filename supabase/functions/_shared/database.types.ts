@@ -12208,6 +12208,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_member_invitation: {
+        Args: {
+          p_actor_user_id: string
+          p_organization_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       admin_reopen_payment_review_state: {
         Args: {
           p_payment_intent_id: string
@@ -12704,6 +12712,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_my_pending_invitation: { Args: never; Returns: Json }
       claim_qualification_handoff_labels: {
         Args: { p_limit?: number; p_request_id?: string }
         Returns: {
