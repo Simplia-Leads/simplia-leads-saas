@@ -83,6 +83,9 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     set_member_group: 'Cambió el grupo de una persona',
     replace_group_member: 'Actualizó el contacto de un grupo',
     resend_member_invitation: 'Reenvió la invitación a una persona del equipo',
+    // Miembros reinvitados (2026-12-28).
+    accept_pending_invitation: 'Recuperó su acceso al entrar con su invitación',
+    reinvite_member: 'Invitó otra vez a una persona que ya tenía cuenta',
 };
 
 /** Etiqueta legible por código de acción; si es una acción desconocida, devuelve el código tal cual. */

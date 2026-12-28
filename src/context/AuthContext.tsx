@@ -100,7 +100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
             return;
         }
-        const [secretResult, mappingResult, subscriptionResult, paymentGateResult, resolvedAccessState, openAiRequirementResult] = await Promise.all([
+        const readAccess = () => Promise.all([
             supabase.rpc('has_organization_secret', {
                 p_organization_id: orgId,
                 p_secret_key: 'chatwoot_api_token',
@@ -116,7 +116,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 return data as OrganizationAccessState;
             }),
             supabase.rpc('customer_openai_bot_key_required', { p_organization_id: orgId }),
-        ]);
+        ] as const);
+        let batch = await readAccess();
+        // `get_my_access_state()` acepta al entrar una invitación que había quedado pendiente (2026-12-28): lo demás se
+        // leyó en paralelo, antes de que existiera la membresía, y se vuelve a leer una sola vez con el rol nuevo.
+        if (batch[4]?.invitationAccepted) {
+            const acceptedRole = batch[4].acceptedRole;
+            if (acceptedRole) setRole(acceptedRole as UserRole);
+            batch = await readAccess();
+        }
+        const [secretResult, mappingResult, subscriptionResult, paymentGateResult, resolvedAccessState, openAiRequirementResult] = batch;
         if (secretResult.error) {
             console.error('Error checking onboarding status:', secretResult.error);
             setOnboardingCompleted(false);
