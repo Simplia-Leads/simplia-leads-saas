@@ -530,10 +530,14 @@ const main = async () => {
     console.log(`\n== Resumen (${seconds(started)}) ==`);
     for (const { step, summary, time } of results) console.log(`  ${STEP_TITLES[step].padEnd(12)} ${summary} · ${time}`);
     const pendingCount = results.reduce((total, item) => total + item.pending.length, 0);
+    // Con --solo, «ya tiene todo» vale solo para los pasos que se miraron.
+    const checkedScope = results.length < PUBLISH_ORDER.length
+        ? ` en ${results.map(({ step }) => STEP_TITLES[step].toLowerCase()).join(", ")}`
+        : "";
     if (!apply) {
         console.log(pendingCount
             ? `\nPendiente en ${environment.label}. Para publicarlo: node scripts/publicar.mjs --env=${target} --apply${isProduction ? " --confirmar-produccion" : ""}`
-            : `\n${environment.label} ya tiene todo lo de ${head.slice(0, 8)}.`);
+            : `\n${environment.label} ya tiene todo lo de ${head.slice(0, 8)}${checkedScope}.`);
     }
 };
 
