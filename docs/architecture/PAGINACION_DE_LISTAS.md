@@ -91,6 +91,9 @@ const events = await readAllPages((from, to) => supabase
     .range(from, to));
 ```
 
+**Por qué no subir `max_rows`:** el tope es de todo el proyecto y protege a la base de una consulta sin límite, y
+cualquier número nuevo vuelve a cortar en silencio. Paginar con una llave única funciona con cualquier tamaño.
+
 Lo que se arregló con esta regla el 2026-12-28. Con el código de antes, la prueba falla en cada caso:
 
 | Dónde | Qué pasaba |
