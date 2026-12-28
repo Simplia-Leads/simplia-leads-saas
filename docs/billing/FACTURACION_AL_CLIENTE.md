@@ -246,3 +246,7 @@ después de cada correo existente:
 Ambos puntos son no bloqueantes (`try/catch` con `console.error`, igual que el resto de correos
 best-effort de este archivo): un fallo al generar/enviar el comprobante nunca debe revertir la
 aprobación del pago ya confirmada.
+
+## 12. Segunda cuota del onboarding (2026-12-15)
+
+La segunda cuota de la modalidad «2 pagos» genera su propio `tax_documents` al aprobarse el pago (`tax_documents.one_time_charge_id`, concepto «Onboarding SimpliaLeads - Segunda cuota (entrega de MVP)»). Sigue la misma regla de siempre: «Comprobante de cobro» hasta que se registra el número SRI. No lleva `billing_period_id`, así que `COB-14` («comprobante disponible») no sale para ella; el negocio lo ve en «Facturas» con su estado de pago. Cobro, tarjeta y mora: `docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`.

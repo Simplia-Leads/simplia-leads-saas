@@ -3,6 +3,9 @@ import type { CheckoutState } from "../model/types";
 import {
     cajitaStorageKey,
     cajitaTxStorageKey,
+    isMemberCajitaEntry,
+    memberCajitaEntry,
+    memberCajitaReturnPath,
     resolveStoredCajita,
     type StoredCajita,
 } from "../model/payphoneCajitaStorage";
@@ -91,4 +94,66 @@ export const runPayphoneCajitaConfirm = async (input: {
         authorizationCode,
     });
     return { paymentStatus, checkout, checkoutToken: checkout?.token || checkoutToken };
+};
+
+// ===== Pago con tarjeta de un miembro con sesión (Facturación) =====
+
+const readTxEntry = (clientTransactionId: string): unknown => {
+    try {
+        const raw = sessionStorage.getItem(cajitaTxStorageKey(clientTransactionId));
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
+    }
+};
+
+/** Al preparar la Cajita de un miembro: deja la clave del retorno para confirmar desde este navegador. */
+export const rememberMemberCajita = (cajita: Record<string, unknown>) => {
+    const clientTransactionId = String(cajita.clientTransactionId ?? "");
+    const ppToken = String(cajita.token ?? "");
+    if (!clientTransactionId || !ppToken) return;
+    try {
+        sessionStorage.setItem(cajitaTxStorageKey(clientTransactionId), JSON.stringify(memberCajitaEntry(ppToken)));
+    } catch {
+        /* sessionStorage no disponible: el servidor intentará verificar solo */
+    }
+};
+
+/** ¿Este retorno de PayPhone es de un pago de miembro? (lo decide la entrada guardada al prepararlo) */
+export const isStoredMemberCajita = (clientTransactionId: string) => isMemberCajitaEntry(readTxEntry(clientTransactionId));
+
+export { memberCajitaReturnPath };
+
+const confirmFromBrowser = async (ppToken: string, id: string, clientTransactionId: string) => {
+    let statusCode = 0;
+    let transactionStatus = "";
+    let authorizationCode = "";
+    if (!ppToken) return { statusCode, transactionStatus, authorizationCode };
+    try {
+        const res = await fetch(CAJITA_CONFIRM_URL, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${ppToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ id: Number(id), clientTxId: clientTransactionId }),
+        });
+        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        statusCode = Number(data.statusCode ?? 0);
+        transactionStatus = String(data.transactionStatus ?? "");
+        authorizationCode = String(data.authorizationCode ?? "");
+    } catch {
+        /* si falla, el servidor intentará verificar por su cuenta */
+    }
+    return { statusCode, transactionStatus, authorizationCode };
+};
+
+/** Retorno de la Cajita de un miembro: confirma contra PayPhone desde el navegador y avisa al servidor. */
+export const runMemberCajitaConfirm = async (input: { id: string; clientTransactionId: string }) => {
+    const entry = readTxEntry(input.clientTransactionId);
+    const ppToken = isMemberCajitaEntry(entry) ? entry.ppToken : "";
+    const report = await confirmFromBrowser(ppToken, input.id, input.clientTransactionId);
+    try {
+        sessionStorage.removeItem(cajitaTxStorageKey(input.clientTransactionId));
+    } catch {
+        /* ignore */
+    }
+    return paymentsOnboardingClient.confirmMemberPayphoneCajita({ ...input, ...report });
 };

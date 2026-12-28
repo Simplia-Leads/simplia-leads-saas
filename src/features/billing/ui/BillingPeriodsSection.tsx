@@ -1,17 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CheckCircle2, CreditCard, FileText, Loader2, Mail, Upload } from 'lucide-react';
+import { CheckCircle2, CreditCard, FileText, Loader2, Mail } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     paymentsOnboardingClient,
-    fileToBase64,
     type MyBillingOverview,
     type MyBillingPeriod,
 } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
 import { fmtDate, fmtDateTime, money } from './billingFormat';
+import { BankTransferDetails } from './BankTransferDetails';
+import { MemberPaymentBlock } from './MemberPaymentBlock';
 
 const STATUS_LABELS: Record<string, string> = { pending: 'Pendiente', paid: 'Pagado', waived: 'Sin costo' };
 const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline'> = { pending: 'default', paid: 'secondary', waived: 'outline' };
@@ -34,11 +35,11 @@ const NOTIFICATION_LABELS: Record<string, string> = {
 
 const nextActionLabel = (period: MyBillingPeriod, subscriptionStatus?: string) => {
     if (period.payment_status !== 'pending') return 'Sin acciones pendientes.';
-    if (period.activeHold?.hold_type === 'proof_pending') return 'Próxima acción: Simplia revisará tu comprobante.';
+    if (period.activeHold?.hold_type === 'proof_pending') return 'Próxima acción: Simplia revisará tu pago.';
     if (period.activeHold?.hold_type === 'requires_information') return 'Próxima acción: responde la información solicitada dentro de 48 horas.';
     if (period.activeHold?.hold_type === 'rejected_correction') return 'Próxima acción: corrige el comprobante dentro de 24 horas.';
     if (subscriptionStatus === 'suspended') return 'Próxima acción: envía el pago; reactivaremos al confirmarlo.';
-    return 'Próxima acción: realiza la transferencia y adjunta el comprobante.';
+    return 'Próxima acción: paga con tarjeta, o transfiere y adjunta el comprobante.';
 };
 
 export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, paymentMethods, isLoading, error }: {
@@ -50,37 +51,6 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
     error: Error | null;
 }) => {
     const queryClient = useQueryClient();
-    const [activePeriodId, setActivePeriodId] = useState<string | null>(null);
-    const [files, setFiles] = useState<File[]>([]);
-
-    const payMutation = useMutation({
-        mutationFn: async (period: MyBillingPeriod) => {
-            if (!files.length) throw new Error('Selecciona al menos un comprobante.');
-            if (files.length > 5) throw new Error('Puedes enviar máximo 5 archivos.');
-            const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-            if (files.some((file) => file.size > 10 * 1024 * 1024)) throw new Error('Cada archivo debe pesar máximo 10 MB.');
-            if (totalBytes > 20 * 1024 * 1024) throw new Error('Los archivos no pueden superar 20 MB en total.');
-
-            const { paymentIntentId } = await paymentsOnboardingClient.startRecurringPayment(period.id);
-            for (const file of files) {
-                const dataUrl = await fileToBase64(file);
-                await paymentsOnboardingClient.uploadRecurringProof({
-                    paymentIntentId,
-                    fileName: file.name,
-                    contentType: file.type,
-                    fileBase64: dataUrl.split(',').pop() ?? '',
-                });
-            }
-            await paymentsOnboardingClient.submitRecurringForReview(paymentIntentId);
-        },
-        onSuccess: () => {
-            toast.success('Comprobante recibido. La cobranza quedó pausada mientras Simplia lo revisa.');
-            setActivePeriodId(null);
-            setFiles([]);
-            queryClient.invalidateQueries({ queryKey: ['my-billing-periods'] });
-        },
-        onError: (mutationError) => toast.error(mutationError instanceof Error ? mutationError.message : 'No se pudo enviar el pago.'),
-    });
 
     const payphoneMutation = useMutation({
         mutationFn: (period: MyBillingPeriod) => paymentsOnboardingClient.prepareRecurringPayphonePayment(period.id),
@@ -105,8 +75,11 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
         },
     });
 
+    // El botón de redirección de PayPhone queda solo donde la Cajita con sesión no está encendida.
+    const redirectCardEnabled = paymentMethods.payphoneSingle && !paymentMethods.payphoneBox;
+
     useEffect(() => {
-        if (!paymentMethods.payphoneSingle || confirmPayphoneMutation.isPending) return;
+        if (!redirectCardEnabled || confirmPayphoneMutation.isPending) return;
         const params = new URLSearchParams(window.location.search);
         if (params.get('payphone_return') !== '1') return;
         const id = params.get('id') ?? params.get('transactionId') ?? '';
@@ -116,7 +89,7 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
         }
         // La mutación solo debe dispararse una vez con los parámetros de retorno.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [paymentMethods.payphoneSingle]);
+    }, [redirectCardEnabled]);
 
     return (
         <section className="space-y-4">
@@ -127,24 +100,7 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                 </p>
             </div>
 
-            {bank && (
-                <div className="rounded-lg border bg-muted/40 p-4 text-sm">
-                    <p className="font-semibold text-foreground">Datos para transferencia</p>
-                    <div className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
-                        {[
-                            ['Banco', bank.bank],
-                            ['Tipo', bank.account_type],
-                            ['Cuenta', bank.account_number],
-                            ['Titular', bank.account_holder ?? bank.holder],
-                            ['RUC / ID', bank.tax_id ?? bank.holder_id ?? bank.document_id],
-                            ['Correo', bank.email],
-                            ['Celular', bank.phone],
-                        ]
-                            .filter(([, value]) => value)
-                            .map(([key, value]) => <div key={String(key)}><span className="text-muted-foreground">{String(key)}: </span><span className="font-medium">{String(value)}</span></div>)}
-                    </div>
-                </div>
-            )}
+            {bank && <BankTransferDetails bank={bank} />}
 
             <div className="space-y-3">
                 {isLoading && <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Cargando períodos...</div>}
@@ -211,46 +167,23 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                             )}
 
                             {period.payment_status === 'pending' && (
-                                <div>
-                                    {period.payment?.status === 'pending_review' ? (
-                                        <p className="text-sm text-amber-700">Comprobante en revisión por Simplia. Los avisos y la suspensión están pausados.</p>
-                                    ) : period.payment?.status === 'requires_information' ? (
-                                        <p className="text-sm text-amber-700">Simplia solicitó información adicional. Puedes iniciar una nueva carga o responder el correo recibido.</p>
-                                    ) : activePeriodId === period.id ? (
-                                        <div className="space-y-3 rounded-lg border p-3">
-                                            <input
-                                                type="file"
-                                                multiple
-                                                accept="image/png,image/jpeg,application/pdf"
-                                                onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
-                                                className="block w-full text-sm"
-                                            />
-                                            <p className="text-xs text-muted-foreground">Máximo 5 archivos, 10 MB por archivo y 20 MB en total.</p>
-                                            <div className="flex flex-wrap gap-2">
-                                                <Button size="sm" disabled={!files.length || payMutation.isPending} onClick={() => payMutation.mutate(period)}>
-                                                    {payMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-                                                    Enviar comprobante
-                                                </Button>
-                                                <Button size="sm" variant="outline" disabled={payMutation.isPending} onClick={() => { setActivePeriodId(null); setFiles([]); }}>Cancelar</Button>
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="flex flex-wrap gap-2">
-                                            <Button size="sm" onClick={() => { setActivePeriodId(period.id); setFiles([]); }}>
-                                                <Upload className="mr-2 h-4 w-4" /> Pagar por transferencia
-                                            </Button>
-                                            {paymentMethods.payphoneSingle && (
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    disabled={payphoneMutation.isPending}
-                                                    onClick={() => payphoneMutation.mutate(period)}
-                                                >
-                                                    {payphoneMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}
-                                                    Pagar con tarjeta
-                                                </Button>
-                                            )}
-                                        </div>
+                                <div className="space-y-2">
+                                    <MemberPaymentBlock
+                                        target={{ billingPeriodId: period.id }}
+                                        targetKey={period.id}
+                                        payment={period.payment}
+                                        paymentMethods={paymentMethods}
+                                    />
+                                    {redirectCardEnabled && !period.payment && (
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={payphoneMutation.isPending}
+                                            onClick={() => payphoneMutation.mutate(period)}
+                                        >
+                                            {payphoneMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}
+                                            Pagar con tarjeta
+                                        </Button>
                                     )}
                                 </div>
                             )}

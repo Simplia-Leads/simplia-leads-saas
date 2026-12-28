@@ -9,7 +9,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
-import { renderBillingDunningEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
+import { renderBillingDunningEmail, renderOneTimeChargeEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveAppBaseUrl, resolveBillingReplyDomain } from "../_shared/environment.ts";
@@ -71,6 +71,23 @@ const createReplyToken = async (deliveryId: string, secret: string) =>
 
 const shouldSuppress = async (supabase: SupabaseClient, delivery: UnknownRecord) => {
     const periodId = cleanText(delivery.billing_period_id);
+    const chargeId = cleanText(delivery.one_time_charge_id);
+    if (!periodId && chargeId) {
+        // Cobro único (segunda cuota del onboarding): los avisos transaccionales (recibido, aprobado, rechazado)
+        // se mandan siempre; el recordatorio de mora solo mientras el cobro siga pendiente y sin pausa.
+        const payload = (delivery.payload as UnknownRecord | undefined) ?? {};
+        if (payload.delivery_kind === "transactional") return "";
+        const { data: charge } = await supabase
+            .from("organization_one_time_charges" as never)
+            .select("status, dunning_paused_until")
+            .eq("id", chargeId)
+            .maybeSingle();
+        const row = charge as UnknownRecord | null;
+        if (cleanText(row?.status) !== "pending") return "charge_settled";
+        const pausedUntil = cleanText(row?.dunning_paused_until);
+        if (pausedUntil && new Date(pausedUntil).getTime() > Date.now()) return "charge_paused";
+        return "";
+    }
     if (periodId) {
         const [{ data: period }, { data: hasHold }] = await Promise.all([
             supabase
@@ -279,6 +296,14 @@ serve(async (req) => {
                 : supabase.rpc("enqueue_billing_dunning_events", { p_now: now.toISOString(), p_dry_run: dryRun }),
             supabase.rpc("enqueue_usage_alerts", { p_now: now.toISOString(), p_dry_run: dryRun }),
         ]);
+        // Recordatorios de la segunda cuota del onboarding: un fallo aquí nunca debe frenar el cobro de lo demás.
+        if (!onlyUsageAlerts) {
+            const { error: chargeEnqueueError } = await supabase.rpc(
+                "enqueue_one_time_charge_reminders" as never,
+                { p_now: now.toISOString(), p_dry_run: dryRun } as never,
+            );
+            if (chargeEnqueueError) console.error("send-billing-reminders one-time charge enqueue warning:", chargeEnqueueError.message);
+        }
         if (enqueueError) throw new Error(enqueueError.message);
         if (usageEnqueueError) throw new Error(usageEnqueueError.message);
 
@@ -334,6 +359,14 @@ serve(async (req) => {
                         subject: cleanText(payload.rendered_subject || raw.subject),
                         html: cleanText(payload.rendered_html),
                     }
+                    : templateCode === "COB-15"
+                        ? renderOneTimeChargeEmail({
+                            organizationName: cleanText((organization as UnknownRecord | null)?.name),
+                            totalUsd: payload.total_usd,
+                            dueAt: cleanText(payload.due_at || raw.cycle_due_at),
+                            overdueDays: Number(payload.overdue_days ?? 0),
+                            appBaseUrl,
+                        })
                     : templateCode.startsWith("CON-")
                         ? renderUsageAlertEmail({
                             templateCode,

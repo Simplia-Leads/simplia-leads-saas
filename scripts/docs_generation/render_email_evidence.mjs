@@ -222,13 +222,17 @@ const executablePath = process.env.PLAYWRIGHT_CHROME_PATH || (process.platform =
 const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
 try {
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  // EMAIL_EVIDENCE_ONLY=COB-15,COB-16 renderiza solo esas variantes (una plantilla nueva no reescribe las 79 capturas).
+  const only = new Set((process.env.EMAIL_EVIDENCE_ONLY || "").split(",").map((id) => id.trim()).filter(Boolean));
   for (const entry of EMAIL_CATALOG_ENTRIES) {
+    if (only.size && !only.has(entry.id)) continue;
     await desktop.setContent(htmlFor(entry), { waitUntil: "load" });
     await desktop.screenshot({ path: path.join(evidenceDir, `${entry.id}-desktop.png`), fullPage: true });
   }
   const families = [...new Set(EMAIL_CATALOG_ENTRIES.map((entry) => entry.family))];
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   for (const family of families) {
+    if (only.size) break;
     const entry = EMAIL_CATALOG_ENTRIES.find((candidate) => candidate.family === family);
     await mobile.setContent(htmlFor(entry), { waitUntil: "load" });
     await mobile.screenshot({ path: path.join(evidenceDir, `${family}-mobile.png`), fullPage: true });
@@ -238,7 +242,8 @@ try {
 }
 
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-manifest.entries = manifest.entries.map(markRenderedWithoutDowngrade);
-manifest.mobileFamilies = manifest.mobileFamilies.map(markRenderedWithoutDowngrade);
+const onlyIds = new Set((process.env.EMAIL_EVIDENCE_ONLY || "").split(",").map((id) => id.trim()).filter(Boolean));
+manifest.entries = manifest.entries.map((entry) => (onlyIds.size && !onlyIds.has(entry.templateId) ? entry : markRenderedWithoutDowngrade(entry)));
+if (!onlyIds.size) manifest.mobileFamilies = manifest.mobileFamilies.map(markRenderedWithoutDowngrade);
 await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 console.log(`Evidencia local: ${EMAIL_CATALOG_ENTRIES.length} escritorios y ${manifest.mobileFamilies.length} móviles familiares.`);

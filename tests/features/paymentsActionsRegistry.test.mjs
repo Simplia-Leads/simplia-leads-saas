@@ -26,3 +26,7 @@ test('«Confirmar sin pago» es pública (la usa quien aún no tiene sesión de 
     assert.match(body, /asNumber\(checkout\.total_amount_usd\) > 0 \|\| !code/, 'rechaza si hay monto o no hay código');
     assert.match(body, /Debes aceptar los Términos y Condiciones/, 'exige los términos antes');
 });
+
+await import("./oneTimeChargePure.test.mjs");
+await import("./oneTimeChargeSql.test.mjs");
+await import("./oneTimeChargeUi.test.mjs");

@@ -317,6 +317,8 @@ El primero es `admin@simpliaconsulting.com`.
 
 `platform_admin` abre la app real de un negocio. `src/lib/adminViewContext.ts` guarda el objetivo en memoria y `src/lib/supabase.ts` agrega `x-admin-view-account` y `x-admin-view-organization` solo a `/rest/v1/*` y a las funciones de `ADMIN_VIEW_EDGE_FUNCTIONS`. Una función nueva que respalde una pantalla necesita ese tratamiento, o dará 403 o vacío.
 
+Pendiente de «a producción» (rama `feat/segunda-cuota`): cobro de la segunda cuota del onboarding desde `/admin` y pago con tarjeta de los negocios con sesión (cuota y mensualidades). Falta aplicar la migración `20261215121000`, redesplegar `payments-onboarding-api` y `send-billing-reminders`, y un smoke test con tarjeta real de $1 en un negocio de prueba. Detalle: `docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`.
+
 ### 14.2 Punto único de control
 
 `public.is_member_of_chatwoot_account()`: todas las políticas de `cw.*` pasan por ella, y con el encabezado restringe a esa cuenta.

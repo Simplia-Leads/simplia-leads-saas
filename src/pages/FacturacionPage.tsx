@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { CalendarClock, ShieldAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useAuth } from '@/context/useAuth';
@@ -7,15 +8,23 @@ import { BillingProfileForm } from '@/features/billing/ui/BillingProfileForm';
 import { PlanUsageSection } from '@/features/billing/ui/PlanUsageSection';
 import { QualifiedLeadsEvidenceSection } from '@/features/billing/ui/QualifiedLeadsEvidenceSection';
 import { BillingPeriodsSection } from '@/features/billing/ui/BillingPeriodsSection';
+import { PendingChargesSection } from '@/features/billing/ui/PendingChargesSection';
+import { memberCardReturnMessage } from '@/features/billing/model/memberPaymentNotice';
 import { InvoicesSection } from '@/features/billing/ui/InvoicesSection';
 import { PageHeader } from '@/shared/ui/brand';
 import { money, fmtDate } from '@/features/billing/ui/billingFormat';
 import {
     paymentsOnboardingClient,
     type MyBillingPeriod,
+    type MyOneTimeCharge,
 } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
+import {
+    isStoredMemberCajita,
+    runMemberCajitaConfirm,
+} from '@/features/payments-onboarding/infrastructure/payphoneCajitaReturn';
 
 const EMPTY_BILLING_PERIODS: MyBillingPeriod[] = [];
+const EMPTY_CHARGES: MyOneTimeCharge[] = [];
 
 /**
  * Composition root for /ajustes/facturacion. Split 2026-08-06 (was a single
@@ -27,6 +36,7 @@ const EMPTY_BILLING_PERIODS: MyBillingPeriod[] = [];
  */
 const FacturacionPage = () => {
     const { organizationId } = useAuth();
+    const queryClient = useQueryClient();
     const periodsQuery = useQuery({
         queryKey: ['my-billing-periods'],
         queryFn: () => paymentsOnboardingClient.listMyBillingPeriods(),
@@ -39,7 +49,39 @@ const FacturacionPage = () => {
         manualBank: true,
         payphoneSingle: false,
         payphoneTokenized: false,
+        payphoneBox: false,
     };
+    const charges = periodsQuery.data?.oneTimeCharges ?? EMPTY_CHARGES;
+
+    // Retorno de la Cajita de PayPhone: PayPhone vuelve aquí con ?id=&clientTransactionId=. Solo se confirma si este
+    // navegador preparó ese pago (la entrada guardada), y se limpia la dirección para no repetirlo al recargar.
+    const returnStartedRef = useRef(false);
+    const confirmCardMutation = useMutation({
+        mutationFn: (input: { id: string; clientTransactionId: string }) => runMemberCajitaConfirm(input),
+        onSuccess: ({ paymentStatus }) => {
+            const message = memberCardReturnMessage(paymentStatus);
+            if (message.kind === 'success') toast.success(message.text);
+            else if (message.kind === 'error') toast.error(message.text);
+            else toast.info(message.text);
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : 'No pudimos confirmar tu pago con tarjeta.'),
+        onSettled: () => {
+            void queryClient.invalidateQueries({ queryKey: ['my-billing-periods'] });
+            void queryClient.invalidateQueries({ queryKey: ['my-invoices'] });
+        },
+    });
+    useEffect(() => {
+        if (returnStartedRef.current) return;
+        const params = new URLSearchParams(window.location.search);
+        const id = params.get('id') ?? '';
+        const clientTransactionId = params.get('clientTransactionId') ?? '';
+        if (!id || !clientTransactionId || !isStoredMemberCajita(clientTransactionId)) return;
+        returnStartedRef.current = true;
+        window.history.replaceState({}, '', window.location.pathname);
+        confirmCardMutation.mutate({ id, clientTransactionId });
+        // Se dispara una sola vez con los parámetros de retorno.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const outstandingTotal = useMemo(
         () => periods.filter((period) => period.payment_status === 'pending').reduce((sum, period) => sum + Number(period.total_amount_usd), 0),
@@ -59,6 +101,15 @@ const FacturacionPage = () => {
                 title="Facturación"
                 description="Consulta tu plan, consumo, documentos y pagos; actualiza los datos que aparecerán en futuras facturas."
             />
+            {confirmCardMutation.isPending && (
+                <Alert className="border-primary/30 bg-primary/5">
+                    <AlertTitle>Confirmando tu pago con tarjeta…</AlertTitle>
+                    <AlertDescription>No cierres esta ventana. En un momento verás el resultado.</AlertDescription>
+                </Alert>
+            )}
+
+            <PendingChargesSection charges={charges} bank={bank} paymentMethods={paymentMethods} />
+
             {(subscriptionTone || estimate) && (
                 <Alert variant={subscriptionTone === 'destructive' ? 'destructive' : 'default'} className="border-amber-200 bg-amber-50/70 text-foreground">
                     {subscription?.status === 'suspended'

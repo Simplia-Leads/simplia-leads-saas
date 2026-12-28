@@ -1,0 +1,37 @@
+export const CARD_VERIFYING_MESSAGE = 'Recibimos tu pago con tarjeta. Lo estamos verificando y te avisamos por correo.';
+
+export interface MemberPaymentState {
+    id: string;
+    status: string;
+    provider: string;
+}
+
+/** Qué mensaje corresponde a un pago ya iniciado, o `null` si todavía se puede pagar. */
+export const memberPaymentNotice = (payment: MemberPaymentState | null): string | null => {
+    if (!payment) return null;
+    if (payment.status === 'pending_review') {
+        return payment.provider === 'payphone'
+            ? CARD_VERIFYING_MESSAGE
+            : 'Comprobante en revisión por Simplia. Los avisos y la suspensión están pausados.';
+    }
+    if (payment.status === 'requires_information') {
+        return 'Simplia solicitó información adicional. Puedes iniciar una nueva carga o responder el correo recibido.';
+    }
+    return null;
+};
+
+/** Mensaje al volver de la Cajita, según lo que el servidor pudo comprobar. */
+export const memberCardReturnMessage = (paymentStatus: string): { kind: 'success' | 'info' | 'error'; text: string } => {
+    switch (paymentStatus) {
+        case 'approved':
+            return { kind: 'success', text: 'Pago con tarjeta confirmado. Gracias.' };
+        case 'verifying':
+            return { kind: 'info', text: CARD_VERIFYING_MESSAGE };
+        case 'already_paid':
+            return { kind: 'info', text: 'Este cobro ya estaba pagado.' };
+        case 'canceled':
+            return { kind: 'error', text: 'El pago con tarjeta no se completó. Puedes intentarlo de nuevo o pagar por transferencia.' };
+        default:
+            return { kind: 'info', text: 'Aún no podemos confirmar tu pago con tarjeta. Si te cobraron, lo verificaremos y te avisamos por correo.' };
+    }
+};
