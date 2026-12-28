@@ -20,6 +20,7 @@ import {
     pendingMigrations,
     pendingPatchFiles,
     requiredSecretsMissing,
+    probeVerdict,
     runtimeImports,
     staleFunctions,
 } from "../../scripts/lib/publish-plan.mjs";
@@ -50,6 +51,39 @@ test("solo cuentan los imports que existen al correr: los de tipos se borran al 
     assert.deepEqual(runtimeImports(source).sort(), [
         "./db-typing.ts", "./lazy.ts", "./reexport.ts", "https://esm.sh/@supabase/supabase-js@2",
     ]);
+});
+
+test("la sonda: una función que el entorno aún no tiene espera su despliegue; lo demás es una falla, entera", () => {
+    const line = (name, probe, expected, status) => JSON.stringify({ probe, name, expected, status, summary: "{}", ok: expected === status });
+    const done = (checks, failed) => JSON.stringify({ done: true, checks, failed });
+    const lines = [
+        "Entorno: producción · …",
+        line("send-billing-reminders", "token-inventado", 401, 401),
+        line("lead-attend-reminder-sweep", "token-inventado", 401, 404),
+        line("lead-attend-reminder-sweep", "llave-publica", 401, 404),
+        "{no es json",
+    ];
+    const output = [...lines, done(3, 2)].join("\n");
+    // Auditoría de producción el 2026-12-27: la función nueva respondió 404 y la subida se detuvo sin decir cuál.
+    assert.deepEqual(probeVerdict(output, new Set(["lead-attend-reminder-sweep"])), {
+        complete: true, failed: 2, failures: [], waiting: ["lead-attend-reminder-sweep"],
+    });
+    // Se cayó después de los 404 (Codex, PR #164): sin su última línea, no terminó, aunque nada haya «fallado».
+    const crashed = probeVerdict([...lines, "TypeError: fetch failed"].join("\n"), new Set(["lead-attend-reminder-sweep"]));
+    assert.equal(crashed.complete, false);
+    assert.deepEqual(crashed.failures, []);
+    // Una última línea que no cuadra con lo leído tampoco vale.
+    assert.equal(probeVerdict([...lines, done(35, 2)].join("\n")).complete, false);
+    // Con --apply ya se desplegó: el mismo 404 es una falla, y se muestra la línea, no el final de la salida.
+    const applied = probeVerdict(output, new Set());
+    assert.equal(applied.failures.length, 2);
+    assert.match(applied.failures[0], /lead-attend-reminder-sweep/);
+    // Una función que acepta la llave pública nunca «espera»: es el hallazgo que la sonda existe para ver.
+    const open = probeVerdict([line("send-scheduled-reports", "llave-publica", 401, 200), done(1, 1)].join("\n"), new Set(["send-scheduled-reports"]));
+    assert.equal(open.failures.length, 1);
+    assert.deepEqual(open.waiting, []);
+    // Una sonda que se cayó antes de empezar no tiene líneas fallidas ni la última: no cuenta como «pasó».
+    assert.deepEqual(probeVerdict("Error: fetch failed"), { complete: false, failed: 0, failures: [], waiting: [] });
 });
 
 test("el paquete de una función sigue sus imports relativos, sin lo remoto ni los tipos", () => {

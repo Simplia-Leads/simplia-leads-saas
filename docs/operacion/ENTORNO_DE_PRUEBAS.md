@@ -186,7 +186,7 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
       | n8n | `citas` y `reuniones`: busca qué versión de git está viva y encadena los parches agregados después, probados en memoria. `campanas` y `soporte-tecnico`: el ensayo de su generador | La cadena pasa por `n8n_guarded_deploy.mjs` (notas intactas, respaldo, relee; §14.10); los generadores con `--apply`; al final, `verify:n8n`. En producción recuerda exportar y abrir el PR |
       | App | Pruebas: si cambió algo que la compila desde el commit que sirve `/version.json`. Producción: la publica Cloudflare al unir a `main` (~4 min) | Pruebas: `deploy:staging`, y comprueba `/version.json`. Producción: `deploy-production.mjs` comprueba |
       | Datos | El ensayo de cada paso de la subida (`scripts/lib/release-steps.mjs`): «Nada pendiente.» como última línea de su salida es «hecho». Con migraciones pendientes, espera a que se apliquen | Lo aplica y repite el ensayo. Los pasos a mano se listan al final |
-      | Humo | — | `probe-service-caller-auth.mjs` |
+      | Humo | La sonda de quién entra como servicio (`probe-service-caller-auth.mjs`) contra lo vivo. Una función de los cron que el entorno todavía no tiene responde 404: en la auditoría queda «se comprueba al desplegar», no es una falla. Solo vale si la sonda terminó: su última línea (`done`) cuenta las pruebas que corrió, y una sonda que se cae a mitad de camino no pasa | La misma sonda, después de desplegar: ahí un 404 sí es una falla. Si algo falla, muestra las líneas que fallaron |
 
     - **Por qué calcula y no lista.** El 2026-12-27 la auditoría encontró 13 funciones de pruebas con un paquete
       anterior a `staging`: cambió un archivo de `_shared/` que importan, y la lista hecha a mano de cada PR no las
@@ -197,6 +197,10 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
     - **Medido el 2026-12-27:** la auditoría de pruebas tarda 36 s y la de producción 11 s. Con migraciones pendientes
       no ensaya los datos. La primera publicación en pruebas con `--apply` tardó 2 min 29 s: una función, el
       catálogo de los 4 Chatwoot y las 28 entradas del espejo del Historial (`BANDEJAS_Y_APROBACIONES.md` §8).
+    - **La auditoría de producción se detuvo en el humo sin decir por qué** (2026-12-27): `lead-attend-reminder-sweep`,
+      que la subida despliega por primera vez, respondía 404 a la sonda, y el mensaje mostraba solo las últimas 12 líneas
+      de su salida, todas correctas. Ahora una función que el entorno aún no tiene espera su despliegue, y una falla
+      muestra sus propias líneas (`probeVerdict` en `scripts/lib/publish-plan.mjs`, con su prueba).
     - **Un script que corre `publicar` termina con `process.exitCode`, nunca con `process.exit()` después de usar la
       red.** En Windows, Node 24 aborta al salir si una conexión de fetch se está cerrando («Assertion failed:
       !(handle->flags & UV_HANDLE_CLOSING)», código 3221226505), y `publicar` leía como fallo un ensayo que había

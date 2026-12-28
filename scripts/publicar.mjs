@@ -41,6 +41,7 @@ import {
     packageAffectsApp,
     pendingMigrations,
     pendingPatchFiles,
+    probeVerdict,
     requiredSecretsMissing,
     staleFunctions,
 } from "./lib/publish-plan.mjs";
@@ -474,8 +475,20 @@ const dataStep = async ({ migrationsPending }) => {
 
 const smokeStep = async () => {
     const result = runNode("scripts/ops/probe-service-caller-auth.mjs", [`--env=${target}`], { capture: true });
-    if (result.status !== 0) throw new PublishError(`La sonda de quién entra como servicio falló:\n${indent(lastLines(result.output, 12))}`);
-    return { pending: [], summary: "la sonda pasó" };
+    if (result.status === 0) return { pending: [], summary: "la sonda pasó" };
+    // En una auditoría, una función de los cron que el entorno todavía no tiene responde 404: la sonda la comprueba al
+    // desplegarla. Con --apply ya se desplegó en el paso de funciones, así que ahí un 404 sí es una falla.
+    const liveSlugs = new Set((await live.functions()).map((fn) => fn.slug));
+    const notDeployed = apply ? new Set() : new Set(SERVICE_CALLER_FUNCTIONS.filter((slug) => !liveSlugs.has(slug)));
+    const verdict = probeVerdict(result.output, notDeployed);
+    if (!verdict.complete) {
+        throw new PublishError(`La sonda de quién entra como servicio no terminó:\n${indent([...verdict.failures, ...lastLines(result.output, 8)])}`);
+    }
+    if (verdict.failures.length || !verdict.failed) {
+        const shown = verdict.failures.length ? verdict.failures : lastLines(result.output, 12);
+        throw new PublishError(`La sonda de quién entra como servicio falló:\n${indent(shown)}`);
+    }
+    return { pending: [], summary: `la sonda pasó; ${verdict.waiting.join(", ")} se comprueba(n) al desplegar` };
 };
 
 // ----------------------------------------------------------------------------------------------------------------
@@ -517,10 +530,14 @@ const main = async () => {
     console.log(`\n== Resumen (${seconds(started)}) ==`);
     for (const { step, summary, time } of results) console.log(`  ${STEP_TITLES[step].padEnd(12)} ${summary} · ${time}`);
     const pendingCount = results.reduce((total, item) => total + item.pending.length, 0);
+    // Con --solo, «ya tiene todo» vale solo para los pasos que se miraron.
+    const checkedScope = results.length < PUBLISH_ORDER.length
+        ? ` en ${results.map(({ step }) => STEP_TITLES[step].toLowerCase()).join(", ")}`
+        : "";
     if (!apply) {
         console.log(pendingCount
             ? `\nPendiente en ${environment.label}. Para publicarlo: node scripts/publicar.mjs --env=${target} --apply${isProduction ? " --confirmar-produccion" : ""}`
-            : `\n${environment.label} ya tiene todo lo de ${head.slice(0, 8)}.`);
+            : `\n${environment.label} ya tiene todo lo de ${head.slice(0, 8)}${checkedScope}.`);
     }
 };
 
