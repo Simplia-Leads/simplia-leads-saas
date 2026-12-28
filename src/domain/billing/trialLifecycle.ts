@@ -7,7 +7,10 @@ export type OrganizationAccessStatus =
     | "active"
     | "past_due"
     | "suspended"
-    | "canceled";
+    | "canceled"
+    // La persona no está activa en su negocio (le quitaron el acceso, o su cuenta no es de ese negocio). Antes
+    // `get_my_access_state()` lanzaba un error y la app mostraba «Pago inicial pendiente» (2026-12-28).
+    | "no_access";
 
 export interface OrganizationAccessState {
     status: OrganizationAccessStatus;
@@ -24,6 +27,14 @@ export interface OrganizationAccessState {
     paymentGraceEndsAt?: string | null;
     paymentUnderReview?: boolean;
     cleanupEligible?: boolean;
+    /** Con `no_access`: `member_disabled` si le quitaron el acceso, `not_member` si nunca fue de ese negocio. */
+    reason?: "member_disabled" | "not_member" | null;
+    /**
+     * Se aceptó al entrar una invitación que había quedado pendiente: lo que la app leyó en paralelo es de antes
+     * de la membresía y debe volver a leerse una vez. `acceptedRole` es el rol de esa invitación.
+     */
+    invitationAccepted?: boolean;
+    acceptedRole?: string | null;
 }
 
 export interface TrialLifecycleConfig {

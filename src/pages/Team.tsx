@@ -120,8 +120,21 @@ const Team = () => {
         setInviting(true);
         try {
             const outcome = await inviteTeamMember(inviteEmail.trim().toLowerCase(), inviteRole, inviteName.trim(), inviteGroupId);
-            if (outcome.emailRetainedInStaging) setError(`Se creó la invitación de ${inviteEmail}, pero ${RETAINED_IN_STAGING}`);
-            else setSuccess(`Invitación enviada a ${inviteEmail}.`);
+            // Un correo que ya tenía cuenta en este negocio recupera su acceso (2026-12-28): se dice qué pasó.
+            if (outcome.reactivated && outcome.emailError) {
+                setError(`${inviteEmail} ya tenía cuenta: le devolvimos el acceso, pero no se pudo enviar el correo. `
+                    + 'Usa «Reenviar invitación» en su fila.');
+            } else if (outcome.reactivated && !outcome.emailSent) {
+                setSuccess(`${inviteEmail} ya tenía cuenta: le devolvimos el acceso. Puede entrar con su contraseña de `
+                    + 'siempre o, si no la recuerda, con «¿Olvidaste tu contraseña?».');
+            } else if (outcome.emailRetainedInStaging) {
+                setError(`Se creó la invitación de ${inviteEmail}, pero ${RETAINED_IN_STAGING}`);
+            } else if (outcome.reactivated) {
+                setSuccess(`${inviteEmail} ya tenía cuenta: le devolvimos el acceso y le reenviamos el correo para que `
+                    + 'cree su contraseña.');
+            } else {
+                setSuccess(`Invitación enviada a ${inviteEmail}.`);
+            }
             setInviteEmail('');
             setInviteName('');
             setInviteGroupId('');

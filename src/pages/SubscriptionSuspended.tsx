@@ -28,8 +28,8 @@ const SubscriptionSuspended = ({ status }: SubscriptionSuspendedProps) => {
                     </CardTitle>
                     <CardDescription>
                         {status === 'suspended'
-                            ? 'El acceso al dashboard está pausado temporalmente. Contacta a Simplia Consulting para reactivar tu suscripción.'
-                            : 'Esta suscripción fue cancelada. Contacta a Simplia Consulting si deseas reactivar el servicio.'}
+                            ? 'Mientras tanto, tu asistente no responde a tus clientes y tu equipo (asesores, marketing y demás) no puede entrar a la app. Si tienes un pago pendiente, págalo en Facturación: apenas se confirme, todo vuelve a funcionar.'
+                            : 'Tu asistente no responde a tus clientes y tu equipo no puede entrar a la app. Escríbenos si deseas reactivar el servicio.'}
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">

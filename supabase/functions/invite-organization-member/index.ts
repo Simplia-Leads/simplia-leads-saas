@@ -194,6 +194,55 @@ const checkGroupIsFree = async (
     return { ok: true, name };
 };
 
+/** Una cuenta de SimpliaLeads que ya existe con ese correo, y su membresía en este negocio (null si no tiene). */
+interface ExistingAccount {
+    userId: string;
+    membershipStatus: string | null;
+    /** Ya creó su contraseña o entró alguna vez: no necesita otro enlace (misma regla que «Reenviar invitación»). */
+    hasSignedIn: boolean;
+}
+
+/**
+ * `inviteUserByEmail` solo da de alta cuentas NUEVAS: a una que ya existe le reenvía el correo y nada más, porque
+ * `handle_new_user()` no vuelve a correr. Así quedó atascada una persona de Metrovalores (2026-12-28): membresía
+ * desactivada, invitación pendiente para siempre y, al entrar, «Pago inicial pendiente». Por eso, antes de invitar o
+ * de actualizar un contacto, se mira si el correo ya tiene cuenta.
+ */
+const findExistingAccount = async (
+    supabase: SupabaseClient,
+    organizationId: string,
+    email: string,
+): Promise<ExistingAccount | null> => {
+    const { data: profiles, error } = await supabase
+        .from("user_profiles")
+        .select("id")
+        .eq("email", email)
+        .limit(1);
+    if (error) throw new Error(error.message);
+    const userId = cleanText(((profiles as UnknownRecord[] | null) || [])[0]?.id);
+    if (!userId) return null;
+
+    const [{ data: member, error: memberError }, { data: authUser, error: authError }] = await Promise.all([
+        supabase
+            .from("organization_members")
+            .select("status")
+            .eq("organization_id", organizationId)
+            .eq("user_id", userId)
+            .maybeSingle(),
+        supabase.auth.admin.getUserById(userId),
+    ]);
+    if (memberError) throw new Error(memberError.message);
+    if (authError) throw new Error(authError.message);
+    return {
+        userId,
+        membershipStatus: member ? cleanText((member as UnknownRecord).status) || null : null,
+        hasSignedIn: Boolean(authUser?.user?.email_confirmed_at || authUser?.user?.last_sign_in_at),
+    };
+};
+
+const ACCOUNT_IN_ANOTHER_BUSINESS =
+    "Ese correo ya tiene una cuenta de SimpliaLeads que no es de tu negocio. Usa otro correo para esta persona.";
+
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -430,7 +479,20 @@ serve(async (req) => {
                     error: "Elige el grupo de esta persona. Si no hay ninguno libre, crea uno primero.",
                 }, { status: 400 });
             }
-            const groupCheck = await checkGroupIsFree(supabase, profile.organizationId, groupId, { exceptEmail: email });
+            // Una cuenta que ya existe: si ya está en el equipo o es de otro negocio, se rechaza antes de crear nada; si
+            // tuvo acceso a este negocio, se le devuelve más abajo (`accept_member_invitation`).
+            const existing = await findExistingAccount(supabase, profile.organizationId, email);
+            if (existing?.membershipStatus === "active") {
+                return jsonResponse({ ok: false, error: "Esa persona ya es parte de tu equipo." }, { status: 409 });
+            }
+            if (existing && !existing.membershipStatus) {
+                return jsonResponse({ ok: false, error: ACCOUNT_IN_ANOTHER_BUSINESS }, { status: 409 });
+            }
+
+            const groupCheck = await checkGroupIsFree(supabase, profile.organizationId, groupId, {
+                exceptEmail: email,
+                exceptUserId: existing?.userId,
+            });
             if (!groupCheck.ok) return jsonResponse({ ok: false, error: groupCheck.error }, { status: groupCheck.status });
 
             const { data: orgData } = await supabase
@@ -471,6 +533,36 @@ serve(async (req) => {
             }
             if (recordError) throw new Error(recordError.message);
 
+            if (existing) {
+                // Tuvo acceso a este negocio y se lo quitaron: se le devuelve con el grupo, el rol y el nombre de esta
+                // invitación, en una sola transacción (la misma función que usa el inicio de sesión), y la invitación
+                // queda aceptada. El registro de Actividad lo deja esa función («reinvite_member»).
+                const { data: accepted, error: acceptError } = await supabase.rpc("accept_member_invitation", {
+                    p_organization_id: profile.organizationId,
+                    p_user_id: existing.userId,
+                    p_actor_user_id: profile.userId,
+                });
+                if (acceptError) throw new Error(acceptError.message);
+                if ((accepted as UnknownRecord | null)?.claimed !== true) {
+                    await supabase
+                        .from("organization_invitations")
+                        .delete()
+                        .eq("organization_id", profile.organizationId)
+                        .eq("email", email)
+                        .eq("status", "pending");
+                    const reason = cleanText((accepted as UnknownRecord | null)?.reason);
+                    return jsonResponse({
+                        ok: false,
+                        error: reason === "group_taken"
+                            ? "Ese grupo ya tiene a una persona. Elige otro grupo."
+                            : "No se pudo devolverle el acceso a esa persona. Intenta de nuevo.",
+                    }, { status: 409 });
+                }
+                // Ya creó su contraseña: entra con la de siempre, sin otro correo.
+                if (existing.hasSignedIn) return jsonResponse({ ok: true, reactivated: true, emailSent: false });
+            }
+
+            // Una cuenta nueva se crea aquí; a una que existe y nunca creó su contraseña, el enlace le vuelve a salir.
             const { data: invited, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
                 data: {
                     invited_organization_id: profile.organizationId,
@@ -483,6 +575,10 @@ serve(async (req) => {
                 },
                 redirectTo: cleanText(body.redirectTo) || undefined,
             });
+            if (inviteError && existing) {
+                // Ya tiene su acceso: solo faltó el correo, que se puede reenviar desde Equipo.
+                return jsonResponse({ ok: true, reactivated: true, emailSent: false, emailError: inviteError.message });
+            }
             if (inviteError) {
                 // El correo no salió: se retira la invitación recién creada para
                 // no dejar una fila fantasma que nadie podrá aceptar nunca.
@@ -498,7 +594,7 @@ serve(async (req) => {
             // `inviteUserByEmail` ya creó la membresía (handle_new_user corre en el mismo INSERT de auth.users): se le
             // pone el grupo aquí, para no tocar handle_new_user, que es el alta de todo registro.
             const invitedUserId = cleanText(invited?.user?.id);
-            if (invitedUserId) {
+            if (invitedUserId && !existing) {
                 const { error: groupError } = await supabase
                     .from("organization_members")
                     .update({ group_id: groupId })
@@ -510,7 +606,12 @@ serve(async (req) => {
             }
 
             // En pruebas, Auth da la invitación por enviada aunque la guarda retenga el correo: la pantalla lo avisa.
-            return jsonResponse({ ok: true, emailRetainedInStaging: isRetainedInStaging(email) });
+            return jsonResponse({
+                ok: true,
+                reactivated: Boolean(existing),
+                emailSent: true,
+                emailRetainedInStaging: isRetainedInStaging(email),
+            });
         }
 
         if (action === "revoke_invitation") {
@@ -1005,7 +1106,27 @@ serve(async (req) => {
                 const { data: oldProfile } = await supabase
                     .from("user_profiles").select("email, display_name").eq("id", oldUserId).maybeSingle();
                 const oldEmail = cleanText((oldProfile as UnknownRecord | null)?.email).toLowerCase();
-                if (oldEmail === email) return rejectWith("Ese es el correo de la persona actual. Escribe el de la persona nueva.");
+                if (oldEmail === email) {
+                    return rejectWith(
+                        "Ese es el correo de la persona actual. Si solo quieres corregir su nombre, usa «Cambiar nombre».",
+                    );
+                }
+                // Una cuenta que ya existe no se puede invitar (ver `findExistingAccount`): se rechaza antes de tocar nada.
+                const existing = await findExistingAccount(supabase, profile.organizationId, email);
+                if (existing?.membershipStatus === "active") {
+                    return rejectWith(
+                        "Esa persona ya es parte de tu equipo. Escribe el correo de alguien que aún no tenga cuenta.",
+                        409,
+                    );
+                }
+                if (existing?.membershipStatus) {
+                    return rejectWith(
+                        "Esa persona ya tuvo acceso a tu equipo. Para devolvérselo, quita el acceso a la persona actual "
+                            + "y usa «Devolver acceso» con ella en este grupo.",
+                        409,
+                    );
+                }
+                if (existing) return rejectWith(ACCOUNT_IN_ANOTHER_BUSINESS, 409);
 
                 const check = await checkGroupIsFree(supabase, profile.organizationId, groupId, {
                     exceptUserId: oldUserId,
