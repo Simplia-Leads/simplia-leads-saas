@@ -37,6 +37,8 @@ export async function listMyOrganizationActions(
         .select('id, actor_user_id, actor_role, on_behalf_of_user_id, source, action, resource_type, resource_id, previous_value, new_value, result, created_at', { count: 'exact' })
         .eq('organization_id', organizationId)
         .order('created_at', { ascending: false })
+        // Varias acciones de una misma transacción comparten `created_at`: el id desempata entre páginas.
+        .order('id', { ascending: false })
         .range(offset, offset + limit - 1);
     if (error) throw new Error(error.message);
     return { events: (data ?? []) as OrganizationActionLogRow[], total: count ?? 0 };

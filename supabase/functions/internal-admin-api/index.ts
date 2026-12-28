@@ -408,7 +408,7 @@ async function listAuditEvents(supabase: SupabaseClient, body: UnknownRecord) {
     let query = supabase
         .from("audit_events")
         .select("id, actor_user_id, action, resource_type, resource_id, organization_id, reason, risk_level, result, created_at", { count: "exact" })
-        .order("created_at", { ascending: false })
+        .order("created_at", { ascending: false }).order("id", { ascending: false })
         .range(offset, offset + limit - 1);
     if (actorUserId) query = query.eq("actor_user_id", actorUserId);
     if (action) query = query.eq("action", action);
@@ -439,7 +439,7 @@ async function listOrganizationActionLog(supabase: SupabaseClient, body: Unknown
     let query = supabase
         .from("organization_action_log")
         .select("id, organization_id, actor_user_id, actor_role, source, action, resource_type, resource_id, previous_value, new_value, result, error_message, created_at", { count: "exact" })
-        .order("created_at", { ascending: false })
+        .order("created_at", { ascending: false }).order("id", { ascending: false })
         .range(offset, offset + limit - 1);
     if (organizationId) query = query.eq("organization_id", organizationId);
     if (actorUserId) query = query.eq("actor_user_id", actorUserId);

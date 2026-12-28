@@ -4,6 +4,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { deriveAssignableProducts } from "../_shared/assignable-products.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { readAllPages } from "../_shared/read-all-pages.ts";
 import { BLOCKED_IN_STAGING_ID_PREFIX } from "../_shared/staging-email-guard.ts";
 import { isRetainedForTeam, trustStagingTeamEmail } from "../_shared/staging-team-recipients.ts";
 import { maskEmailAddress, normalizeEmailAddress } from "../_shared/email-address.ts";
@@ -275,11 +276,10 @@ serve(async (req) => {
                 .select("user_id, product_value")
                 .eq("organization_id", profile.organizationId);
 
-            const { data: openAssignments } = await supabase
-                .from("lead_assignments")
-                .select("assigned_user_id")
-                .eq("organization_id", profile.organizationId)
-                .eq("status", "open");
+            // Todas, por páginas (`conversation_id` es único por negocio): sin paginar, el conteo se cortaba en 1000.
+            const openAssignments = await readAllPages((from, to) => supabase.from("lead_assignments").select("assigned_user_id")
+                .eq("organization_id", profile.organizationId).eq("status", "open")
+                .order("conversation_id", { ascending: true }).range(from, to)).catch(() => null);
 
             // Cómo recibe leads cada asesor: peso, disponibilidad y turno (migración 20261130110000).
             const { data: leadSettingsRows } = await supabase

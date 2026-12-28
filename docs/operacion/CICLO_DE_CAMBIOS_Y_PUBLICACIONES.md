@@ -9,6 +9,7 @@
 | 1.4 | 2026-12-27 | «Verificación» en trabajos paralelos y sin repetir un árbol ya verificado (§3); el corredor encuentra las pruebas solo y ninguna corre dos veces; `deploy:prod` solo comprueba; al unir se borran también la rama local y su carpeta (§1, §2); por qué no «solo las pruebas afectadas» (§8) |
 | 1.5 | 2026-12-27 | §3 bis: «Verificación» medida en el PR #157 (2 min 43 s con la caché vacía) |
 | 1.6 | 2026-12-27 | Publicar es un comando por entorno (`scripts/publicar.mjs`): calcula lo que falta y publica solo eso (§2 y §3 bis). «Verificación» medida con la caché guardada: 1 min 38 s a 2 min 11 s |
+| 1.7 | 2026-12-28 | §3 bis: publicar en pruebas medido (36 s sin app, 2 min 43 s con la app) y la auditoría de producción de 11 a 28 s. §4: hallazgos de Codex en los PR #163 y #164 |
 
 Cómo viaja un cambio desde una rama hasta producción, qué lo revisa en el camino y qué avisos llegan. El detalle de
 cada entorno (llaves, Supabase, n8n) está en [`ENTORNO_DE_PRUEBAS.md`](ENTORNO_DE_PRUEBAS.md) §4.
@@ -99,7 +100,7 @@ Medido con el PR #153 (1 h 25 min de punta a punta, con una ronda de corrección
 | «Verificación» del PR `staging` → `main` | Lo mismo otra vez | Segundos: es el mismo código que ya pasó |
 | Codex | 2 a 5 min por revisión | Igual |
 | `deploy:staging` | `npm run check` completo otra vez + dos compilaciones | Sin repetir la verificación si GitHub ya aprobó ese código |
-| Publicar en pruebas o en producción | Una lista a mano en cada PR: qué funciones, qué parches, qué scripts | `scripts/publicar.mjs` calcula lo que falta: la auditoría tarda 36 s en pruebas y 11 s en producción, y publica solo eso |
+| Publicar en pruebas o en producción | Una lista a mano en cada PR: qué funciones, qué parches, qué scripts | `scripts/publicar.mjs` calcula lo que falta: la auditoría tarda 36 s en pruebas y de 11 a 28 s en producción, y publica solo eso. Publicar en pruebas, medido el 2026-12-28: 36 s sin cambios de app y 2 min 43 s con la app |
 | `deploy:prod` | `npm run check` completo (~6 min) y volvía a publicar | Compila (~35 s), revisa el bundle y espera a que `simplialeads.com` sirva lo mismo |
 
 - **Ninguna prueba corre dos veces.** Hasta el 2026-12-27 las listas de pruebas vivían en `package.json`, como
@@ -158,12 +159,14 @@ ChatGPT del dueño: no vive en el repo, y lo que cuesta sale de ese plan, no de 
 comentarios con una insignia de prioridad (P1 grave, P2 importante) y un «Useful? 👍/👎» para calificarlo: ese
 formato es lo que en los correos parecía una marca de agua.
 
-- Desde el 2026-12-10 dejó 42 comentarios en 21 PR.
+- Del 2026-12-10 al 2026-12-27 dejó 42 comentarios en 21 PR; después siguió con el #163 y el #164.
 - Varios eran fallos reales que las pruebas no vieron:
   - #133: «Copiar a / Traer de» de Legal no hacía nada;
   - #145: una venta sin atributos no llegaba a Meta;
   - #153: una plantilla sin confirmar podía reenviarse y cobrarse dos veces;
-  - #156: la auditoría se escribía en otro negocio.
+  - #156: la auditoría se escribía en otro negocio;
+  - #163: la prueba de arquitectura contaba como import uno escrito dentro de un comentario;
+  - #164: la auditoría de pruebas daba por buena una sonda que se cayó a la mitad.
 - **Se queda** (decisión del dueño, 2026-12-27).
 - Sus comentarios se leen antes de unir y se responden en el mismo hilo. «@codex review» pide otra revisión.
 - Los correos que manda: §6.

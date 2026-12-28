@@ -84,9 +84,9 @@ Todo está en las listas de la prueba, con su motivo. El plan está en `PROJECT_
   - `messageTraffic`: depende del huso fijo de Ecuador.
 
   Quedan listados con su salida.
-- **Lecturas sin paginar.** La tendencia histórica, el historial de etiquetas (`LabelEventClient`) y el respaldo de etiquetas de `DashboardDataContext` piden todas las filas en una sola consulta. PostgREST corta cada respuesta en 1 000 filas, así que un negocio que pase de 1 000 vería menos datos, sin ningún error. El historial de etiquetas está ordenado del más viejo al más nuevo: perdería lo más reciente.
+- **Lecturas sin paginar.** La tendencia histórica, el historial de etiquetas (`LabelEventClient`) y el respaldo de etiquetas de `DashboardDataContext` pedían todas las filas en una sola consulta. PostgREST corta cada respuesta en 1 000 filas, así que un negocio que pase de 1 000 vería menos datos, sin ningún error. El historial de etiquetas está ordenado del más viejo al más nuevo: perdería lo más reciente.
   - **Hoy no afecta a nadie.** Producción, leído por PostgREST el 2026-12-27: el negocio más grande tiene 79 conversaciones y 228 eventos de etiqueta.
-  - El arreglo, paginar como `SupabaseDashboardReadClient`, va en su propio PR.
+  - **Arreglado el 2026-12-28** con una regla para todo el código: `readAllPages`, orden con llave única en todo `.range` y la guarda `postgrestReads.test.mjs` ([PAGINACION_DE_LISTAS.md](PAGINACION_DE_LISTAS.md), «Lecturas del servidor»). La búsqueda encontró el mismo origen en 17 lugares más: el propio `SupabaseDashboardReadClient` ordenaba con empates. Encontró también que la tendencia leía una columna que no existe.
 
 ## 7. Cómo repetir la revisión
 

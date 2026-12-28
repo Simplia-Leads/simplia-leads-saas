@@ -147,7 +147,8 @@ const HistoricalTrendLayer = () => {
             }
 
             const lbls = asLabelList(conv.labels);
-            const isContacted = conv.first_reply_created_at || conv.status !== 'new';
+            // Contactada = tuvo primera respuesta. Comparaba contra un estado 'new' que Chatwoot no tiene, y daba 100 %.
+            const isContacted = Boolean(conv.first_reply_created_at);
             if (isContacted) row.contacted++;
 
             if (lbls.some((l) => ['interesado', 'crear_confianza', 'crear_urgencia'].includes(l.toLowerCase()))) {
