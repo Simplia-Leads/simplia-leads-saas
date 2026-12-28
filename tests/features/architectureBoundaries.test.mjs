@@ -30,6 +30,7 @@ import {
     packageViolations,
     supabaseClientViolations,
 } from "../../scripts/lib/architecture.mjs";
+import { moduleImports } from "../../scripts/lib/module-imports.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -288,11 +289,28 @@ test("el lector de imports ve todas las formas y nunca un comentario o un texto"
         'import "./h.css";',
         'const I = lazy(() => import("@/x/i"));',
         '// import j from "@/x/j";',
-        ' * import k from "@/x/k";',
+        '/**\n * import k from "@/x/k";\n */',
         "const text = \"import l from '@/x/l'\";",
         'export const m = "@/x/m";',
+        // Lo que mostró Codex en el PR #163: con la expresión regular de antes, estos tres contaban como dependencias y
+        // `import ("@/x/q")` con espacio no contaba.
+        '// ejemplo: import("react")',
+        '/*\n import n from "@/x/n";\n*/',
+        '/** @type {import("@/x/o").O} */',
+        'const p = `import("@/x/p")`;',
+        'const Q = lazy(() => import ("@/x/q"));',
+        'type R = import("@/x/r").R;',
     ].join("\n");
-    assert.deepEqual(importSpecifiers(sample), ["@/x/a", "../b", "@/x/c", "./e", "./f", "./g", "./h.css", "@/x/i"]);
+    assert.deepEqual(importSpecifiers(sample), ["@/x/a", "../b", "@/x/c", "./e", "./f", "./g", "./h.css", "@/x/i", "@/x/q", "@/x/r"]);
+    // Un .tsx se lee como JSX: un apóstrofo en el texto no se come lo que sigue.
+    const tsx = 'import a from "@/x/a";\nexport const C = () => <p>Don\'t import("@/x/fake")</p>;\nconst L = lazy(() => import("@/x/l"));';
+    assert.deepEqual(importSpecifiers(tsx, "C.tsx"), ["@/x/a", "@/x/l"]);
+    // Las dos lecturas salen del mismo lector: la de capas cuenta los tipos y la de publicación no.
+    assert.deepEqual(moduleImports('import type { T } from "./t";\nimport { type U, v } from "./u";\ntype W = import("./w").W;'), [
+        { specifier: "./t", typeOnly: true },
+        { specifier: "./u", typeOnly: false },
+        { specifier: "./w", typeOnly: true },
+    ]);
 });
 
 test(`ningún archivo nuevo pasa de ${MAX_FILE_LINES} líneas y los que ya pasaban solo se achican`, () => {

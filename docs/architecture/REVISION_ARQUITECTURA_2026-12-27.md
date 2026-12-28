@@ -72,6 +72,11 @@ Todo está en las listas de la prueba, con su motivo. El plan está en `PROJECT_
 ## 6. Hallazgos negativos
 
 - **En el plan dije «cero Supabase dentro de pantallas», y no era cierto.** La búsqueda de texto (`supabase.from(`) no vio `HistoricalTrendLayer`, donde la llamada está partida en varias líneas (`supabase` / `.schema('cw')` / `.from(...)`). Por eso la regla nueva no busca texto: lee los imports del cliente.
+- **La primera versión de la prueba leía los imports con una expresión regular.** Codex lo marcó en el PR #163, y era cierto. Contaba como dependencia un `import("x")` escrito en un comentario, un JSDoc o un texto, y no veía `import ("x")` con espacio. Una línea de documentación habría hecho fallar la prueba sin razón, y un import real con espacio habría pasado sin que nadie lo viera.
+  - Ahora los lee el parser de TypeScript, con el mismo lector que el plan de publicación (`scripts/lib/module-imports.mjs`), así que el código ya no tiene dos lectores distintos.
+  - Sobre el código de hoy, el grafo salió idéntico: 4 841 importaciones, ninguna excepción cambió.
+  - Cuesta ~1,3 s más.
+  - La prueba del lector incluye los casos de Codex, comprobados contra la expresión regular vieja: encontraba 4 imports falsos y perdía el real.
 - **Mover un archivo cambió el estilo de sus imports y rompió 4 pruebas.** El script de mudanza escribía `@/domain/...` donde el archivo usaba una ruta relativa. Las pruebas cargan esos módulos con `jiti`, que no conoce el alias `@/` (un `import type` sí pasa, porque desaparece al compilar). Se volvió al estilo original de cada archivo y quedó como regla en el manual (§8).
 - **No se pudieron mover a `domain/`:**
   - `approvalsModel`: usa `lib/windowedList` y puertos de `application/`;

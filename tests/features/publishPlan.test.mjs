@@ -43,6 +43,9 @@ test("solo cuentan los imports que existen al correr: los de tipos se borran al 
         export type { Row } from "./rows.ts";
         export * from "./reexport.ts";
         const lazy = () => import("./lazy.ts");
+        type Row2 = import("./type-position.ts").Row;
+        // import { gone } from "./commented.ts";
+        const text = "import('./in-a-string.ts')";
     `;
     assert.deepEqual(runtimeImports(source).sort(), [
         "./db-typing.ts", "./lazy.ts", "./reexport.ts", "https://esm.sh/@supabase/supabase-js@2",

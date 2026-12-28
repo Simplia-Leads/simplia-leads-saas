@@ -4,6 +4,7 @@
 // docs/architecture/REVISION_ARQUITECTURA_2026-12-27.md.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { moduleImports } from "./module-imports.mjs";
 
 const toPosix = (value) => value.split(path.sep).join("/");
 
@@ -22,12 +23,12 @@ export const listFiles = (dir, accept) => {
     return found;
 };
 
-// import/export ... from "x", import "x", import("x"). Un `import type` también cuenta: un tipo también es una
-// dependencia, y una capa de abajo no puede conocer los tipos de una de arriba.
-const IMPORT = /(?:^|\n)\s*(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\sfrom\s+)?["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)/g;
-
-/** Lo que importa un archivo, en orden: `from "x"`, `import "x"` e `import("x")`. Nunca lo que dice un comentario o un texto. */
-export const importSpecifiers = (text) => [...text.matchAll(IMPORT)].map((match) => match[1] ?? match[2]);
+/**
+ * Lo que importa un archivo, en orden, también los tipos: un tipo también es una dependencia, y una capa de abajo no
+ * puede conocer los tipos de una de arriba. Lo lee el parser de TypeScript (scripts/lib/module-imports.mjs): nunca lo
+ * que dice un comentario o un texto.
+ */
+export const importSpecifiers = (text, fileName = "index.ts") => moduleImports(text, fileName).map((entry) => entry.specifier);
 
 const resolveInSource = (src, fromFile, spec) => {
     let base;
@@ -49,7 +50,7 @@ export const importGraph = (root) => {
     const edges = [];
     for (const file of listFiles(src, (name) => /\.(ts|tsx)$/.test(name) && !name.endsWith(".d.ts"))) {
         const from = toPosix(path.relative(src, file));
-        for (const spec of importSpecifiers(readFileSync(file, "utf8"))) {
+        for (const spec of importSpecifiers(readFileSync(file, "utf8"), file)) {
             if (!spec.startsWith(".") && !spec.startsWith("@/")) {
                 edges.push({ from, pkg: spec });
                 continue;

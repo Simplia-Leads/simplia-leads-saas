@@ -4,7 +4,7 @@
 // La regla de fondo (pedido del dueño, 2026-12-27): «las cosas que ya se habían hecho ya no se vuelvan a tocar; si es
 // que se tocaron, ahí sí». Cada pieza se compara con lo que ya está en el entorno y solo se sube lo que cambió.
 import path from "node:path";
-import ts from "typescript";
+import { moduleImports } from "./module-imports.mjs";
 
 export const FUNCTIONS_DIR = "supabase/functions";
 
@@ -12,26 +12,12 @@ export const FUNCTIONS_DIR = "supabase/functions";
 export const GLOBAL_FUNCTION_INPUTS = Object.freeze([`${FUNCTIONS_DIR}/deno.lock`]);
 
 /**
- * Los imports de un archivo que existen al correr: sin `import type` ni `export type` (se borran al compilar). Un
- * `import { type A }` cuenta, por si acaso: con verbatimModuleSyntax queda como import vacío.
+ * Los imports de un archivo que existen al correr: sin `import type`, `export type` ni `import("x")` de tipo (se borran
+ * al compilar). Un `import { type A }` cuenta, por si acaso: con verbatimModuleSyntax queda como import vacío.
  */
-export const runtimeImports = (source, fileName = "index.ts") => {
-    const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
-    const found = [];
-    const visit = (node) => {
-        if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-            if (!node.importClause?.isTypeOnly) found.push(node.moduleSpecifier.text);
-        } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-            if (!node.isTypeOnly) found.push(node.moduleSpecifier.text);
-        } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-            const [argument] = node.arguments;
-            if (argument && ts.isStringLiteralLike(argument)) found.push(argument.text);
-        }
-        ts.forEachChild(node, visit);
-    };
-    visit(file);
-    return found;
-};
+export const runtimeImports = (source, fileName = "index.ts") => moduleImports(source, fileName)
+    .filter((entry) => !entry.typeOnly)
+    .map((entry) => entry.specifier);
 
 /**
  * Los archivos del repo que entran en el paquete de una función: su index.ts y todo lo que importa al correr, de
