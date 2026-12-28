@@ -47,6 +47,9 @@ create table auth.users (id uuid primary key, email text, email_confirmed_at tim
 create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
+create function auth.role() returns text language sql stable as $$
+    select nullif(current_setting('request.jwt.claim.role', true), '')
+$$;
 create type public.app_role as enum (
     'platform_admin', 'company_owner', 'company_admin', 'project_admin', 'marketing', 'operator', 'viewer'
 );
@@ -136,7 +139,14 @@ async function incidentDatabase({ confirmed = true, invitationEmail = EMAIL, inv
     return db;
 }
 
-const signIn = (db, userId) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [userId]);
+const signIn = (db, userId) => db.query(
+    "select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)",
+    [userId],
+);
+/** Como la función de Equipo (`invite-organization-member`), que llama con la llave de servicio. */
+const asService = (db) => db.query(
+    "select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', 'service_role', false)",
+);
 const accessState = async (db) => (await db.query("select public.get_my_access_state() as state")).rows[0].state;
 const membership = async (db, userId = GABRIELA) =>
     (await db.query("select role::text, status, group_id from organization_members where organization_id = $1 and user_id = $2", [ORG, userId])).rows[0];
@@ -301,6 +311,7 @@ test("un miembro activo entra igual que antes y no deja registros", async () => 
 test("al reinvitar desde Equipo, la cuenta que ya existía recupera su acceso aunque nunca haya entrado", async () => {
     const db = await incidentDatabase({ confirmed: false });
     await db.exec(NEW_MIGRATION);
+    await asService(db);
     const outcome = (await db.query("select public.accept_member_invitation($1, $2, $3) as result", [ORG, GABRIELA, OWNER])).rows[0].result;
     assert.equal(outcome.claimed, true);
     assert.deepEqual(await membership(db), { role: "operator", status: "active", group_id: GROUP_NEW });
@@ -312,6 +323,27 @@ test("al reinvitar desde Equipo, la cuenta que ya existía recupera su acceso au
         actor_user_id: OWNER,
         actor_role: "company_owner",
     }]);
+});
+
+test("aceptar por otra persona, a nombre de otra o en otro negocio se rechaza dentro de la función, no solo por permisos", async () => {
+    const db = await incidentDatabase();
+    await db.exec(NEW_MIGRATION);
+    const attempt = (organizationId, userId, actorId) =>
+        db.query("select public.accept_member_invitation($1, $2, $3)", [organizationId, userId, actorId]);
+    const rejected = { code: "42501" };
+
+    await signIn(db, OWNER);
+    await assert.rejects(attempt(ORG, GABRIELA, OWNER), rejected, "un miembro no acepta por otra persona");
+    await signIn(db, GABRIELA);
+    await assert.rejects(attempt(ORG, GABRIELA, OWNER), rejected, "ni a nombre de otro actor");
+    await assert.rejects(attempt(OTHER_ORG, GABRIELA, GABRIELA), rejected, "ni en un negocio que no es el suyo");
+    await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', '', false)");
+    await assert.rejects(attempt(ORG, GABRIELA, GABRIELA), rejected, "sin sesión tampoco");
+
+    assert.deepEqual(await membership(db), { role: "operator", status: "disabled", group_id: GROUP_NEW });
+    await signIn(db, GABRIELA);
+    assert.equal((await attempt(ORG, GABRIELA, GABRIELA)).rows.length, 1, "la propia persona sí, en su negocio");
+    assert.equal((await membership(db)).status, "active");
 });
 
 test("solo get_my_access_state se puede llamar desde la app; la aceptación es interna", async () => {

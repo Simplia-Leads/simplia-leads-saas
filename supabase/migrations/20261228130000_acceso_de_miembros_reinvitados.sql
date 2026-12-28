@@ -8,7 +8,8 @@
 --
 -- 1. `accept_member_invitation()` (interna) acepta la invitación pendiente de una cuenta que ya existe, con las mismas
 --    reglas que el alta: el correo de la cuenta, su membresía desactivada o inexistente y el grupo libre («una persona
---    activa por grupo»). La llaman `invite-organization-member` al reinvitar y `claim_my_pending_invitation()`.
+--    activa por grupo»). La llaman `invite-organization-member` al reinvitar (como servicio) y
+--    `claim_my_pending_invitation()` (como la propia persona, solo para sí misma: lo comprueba dentro).
 -- 2. `claim_my_pending_invitation()` acepta al entrar la invitación que quedó atascada: solo la del negocio actual de
 --    la persona y con su correo ya confirmado. Nunca toca otro negocio.
 -- 3. `get_my_access_state()` la llama primero y, si la persona no está activa, devuelve `status: 'no_access'` en vez
@@ -34,6 +35,22 @@ declare
     v_self boolean := p_actor_user_id is not distinct from p_user_id;
     v_actor_role text;
 begin
+    -- Quién puede llamarla (AGENTS.md, «Internal RPC boundary»): además del permiso de ejecución, que solo tiene
+    -- `service_role`, se comprueba aquí dentro. Entra el servicio (`invite-organization-member`, al reinvitar desde
+    -- Equipo) o la propia persona al entrar (`claim_my_pending_invitation`, dentro de `get_my_access_state`). La
+    -- persona solo se acepta a sí misma y en su negocio actual: el destino, el actor y el negocio salen de su sesión,
+    -- nunca de los parámetros.
+    if coalesce(auth.role(), '') <> 'service_role' then
+        if auth.uid() is null
+           or p_user_id is distinct from auth.uid()
+           or p_actor_user_id is distinct from auth.uid()
+           or p_organization_id is distinct from (
+               select up.current_organization_id from public.user_profiles up where up.id = auth.uid()
+           ) then
+            raise exception 'No autorizado para aceptar esta invitación.' using errcode = '42501';
+        end if;
+    end if;
+
     if p_organization_id is null or p_user_id is null then
         return jsonb_build_object('claimed', false, 'reason', 'not_applicable');
     end if;
