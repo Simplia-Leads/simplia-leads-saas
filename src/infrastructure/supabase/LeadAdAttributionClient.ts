@@ -5,6 +5,7 @@ import {
     type LeadAdAttribution,
     type LeadAdCampaignOutcome,
 } from "@/domain/meta/leadAdAttribution";
+import { readAllPages } from "./readAllPages";
 
 /**
  * De qué anuncio vino cada lead y los productos del negocio para los filtros (migración 20261226130000). Las tres
@@ -25,24 +26,15 @@ type CatalogProductRow = { product: string | null; category: string | null; sour
 
 export type OrganizationCatalogProduct = { name: string; category: string | null; source: "catalog" | "qualifying" };
 
-/** PostgREST devuelve 1000 filas como máximo por petición y NO avisa de que recortó (igual que `LeadAssignmentsClient`). */
-const PAGE_SIZE = 1000;
-
 export const leadAdAttributionClient = {
     async list(organizationId: string): Promise<LeadAdAttribution[]> {
         // Se pagina con un orden fijo: un negocio con más de mil leads de anuncio vería el resto como «Sin campaña»
-        // y los filtros por campaña los dejarían fuera (revisión de Codex en el PR #151).
-        const rows: AttributionRow[] = [];
-        for (let offset = 0; ; offset += PAGE_SIZE) {
-            const { data, error } = await supabase
-                .rpc("lead_ad_attribution_list", { p_organization_id: organizationId })
-                .order("conversation_id", { ascending: true })
-                .range(offset, offset + PAGE_SIZE - 1);
-            if (error) throw error;
-            const page = (data || []) as AttributionRow[];
-            rows.push(...page);
-            if (page.length < PAGE_SIZE) break;
-        }
+        // y los filtros por campaña los dejarían fuera (revisión de Codex en el PR #151). Una fila por conversación
+        // (llave `(organization_id, chatwoot_conversation_id)` de `lead_ad_attributions`): el orden es total.
+        const rows = await readAllPages<AttributionRow>((from, to) => supabase
+            .rpc("lead_ad_attribution_list", { p_organization_id: organizationId })
+            .order("conversation_id", { ascending: true })
+            .range(from, to));
         return rows
             .filter((row) => Boolean(row.conversation_id && row.campaign_name))
             .map((row) => ({

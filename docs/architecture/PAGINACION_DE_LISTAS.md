@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Regla de paginación de listas y tablas |
-| Versión | 1.0 |
-| Fecha | 2026-11-26 |
+| Versión | 1.1 |
+| Fecha | 2026-12-28 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-11-26: «no cargar toda la información y que no se vaya así mucho de scroll… esta lógica debe ser una regla global en el sistema de la app en todas las cosas, secciones de dashboard, ayuda, ajustes, etc.» |
 
@@ -58,8 +58,58 @@ se queda en una página que ya no existe y ve una lista vacía sobre datos que s
 | Ajustes → Facturación | **Detalle de SQLs calificados** | Un plan Scale son 450 SQLs al mes |
 | Ayuda → Soporte | **Mis solicitudes** | Los tickets se acumulan para siempre |
 | Ajustes → Actividad | Registro de acciones | Ya paginaba contra el servidor (`limit`/`offset`) |
+| Campañas → WhatsApp y chats | **No contactar** | Cada número que pide no ser contactado |
+| Campañas → Correo | **No contactar por correo** | Cada baja desde un correo |
 
-Las cuatro en negrita se agregaron el 2026-11-26; las demás ya seguían la regla.
+Las cuatro primeras en negrita se agregaron el 2026-11-26 y las dos de Campañas el 2026-12-28; las demás ya
+seguían la regla.
+
+## Lecturas del servidor: completas y en orden fijo
+
+Paginar la pantalla no sirve si la lectura ya vino recortada. **PostgREST devuelve como máximo 1000 filas por
+petición (`max_rows`, igual en los dos entornos) y no avisa de que recortó.** Y con un orden con empates, una fila
+del borde de dos páginas sale dos veces o ninguna. Tres reglas, que vigila `tests/features/postgrestReads.test.mjs`
+leyendo el código con el parser de TypeScript (`scripts/lib/postgrest-reads.mjs`):
+
+1. **Todo `.range(` termina su orden en una llave única** de lo que lee (`UNIQUE_KEYS` de la prueba), en `src/` y en
+   `supabase/functions/`. Una fecha sola no sirve: un Excel entra en un solo `insert` con la misma hora, y varios
+   mensajes comparten el mismo segundo.
+2. **Lo que se lee completo va por `readAllPages`** (`src/infrastructure/supabase/readAllPages.ts`; copia exacta en
+   `supabase/functions/_shared/read-all-pages.ts`). En `src/` no hay bucles de paginación escritos a mano.
+   `readAllPages` rechaza una página de más de 1000 filas, porque volvería recortada y parecería la última.
+3. **Lo que el navegador lee sin límite es algo que no crece** (`BOUNDED_BY_NATURE`, cada uno con su motivo), sea
+   una tabla o una función SQL que devuelve filas, que también se cortan en 1000. Una lectura nueva sin límite
+   hace fallar la prueba hasta que alguien decida: `readAllPages`, páginas de la pantalla, o la lista con su motivo.
+
+```ts
+const events = await readAllPages((from, to) => supabase
+    .schema("cw")
+    .from(CW_DATA_PLANE.labelEvents)
+    .select("id, chatwoot_conversation_id, occurred_at, …")
+    .order("occurred_at", { ascending: true })
+    .order("id", { ascending: true }) // la llave desempata
+    .range(from, to));
+```
+
+Lo que se arregló con esta regla el 2026-12-28. Con el código de antes, la prueba falla en cada caso:
+
+| Dónde | Qué pasaba |
+|---|---|
+| Tendencia histórica (`HistoricalTrendClient`) | Se cortaba en 1000 conversaciones y bajaba el `raw_payload` de cada una. Además leía `first_reply_created_at`, que no existe (la columna es `first_reply_created_at_chatwoot`): la mediana de respuesta salía 0 min y el SLA 100 %. La «Tasa Contacto» también salía 100 %, porque comparaba contra un estado `new` que Chatwoot no tiene; ahora cuenta las conversaciones con primera respuesta |
+| Historial de etiquetas (`LabelEventClient`) | Se cortaba en 1000 eventos ordenados del más viejo al más nuevo: perdía los recientes. Ahora tampoco baja el `raw_payload` |
+| Respaldo de etiquetas del dashboard | Se cortaba en 1000 conversaciones. Ahora es `fetchConversationLabelLists` |
+| Mensajes de una conversación (`getHistoricalMessages`) | Se cortaban en 1000 y se perdían los más nuevos |
+| No contactar (WhatsApp y correo) | Se cortaban en 1000 y se pintaban completas |
+| Tarifas de WhatsApp | `.range(0, 4999)` volvía con 1000 filas, con ~920 tarifas vigentes hoy |
+| Conversaciones y tráfico del dashboard, historial de conversaciones, destinatarios y candidatos de campañas, actividad | Orden con empates. El dashboard pedía además un `count: "exact"` en cada página, que nadie usaba |
+| Funciones: reportes con IA y programados, bitácora y auditoría de `/admin`, aprobaciones, contactos de marketing | Orden con empates |
+| Función `invite-organization-member` (Equipo) | Contaba los leads abiertos de cada asesor con solo las primeras 1000 asignaciones |
+
+Las asignaciones (`LeadAssignmentsClient`) y la atribución de anuncios (`LeadAdAttributionClient`) ya paginaban bien
+con un bucle propio; ahora usan `readAllPages`.
+
+**Por volumen no afectaba a nadie todavía:** el 2026-12-27, el negocio más grande de producción tenía 79
+conversaciones y 228 eventos de etiqueta. Los números de la tendencia sí salían mal para todos.
 
 ## Pendiente
 
@@ -68,6 +118,9 @@ Las cuatro en negrita se agregaron el 2026-11-26; las demás ya seguían la regl
   molestar, y hasta ahora lo hace, pero no escala para siempre. El patrón a seguir cuando toque es el de
   `ActivityLogSection.tsx`: `limit`/`offset` en la consulta. La señal para migrar una pantalla concreta es que
   su carga inicial se note lenta, no el tamaño en abstracto.
+- **Las lecturas sin límite de las funciones del servidor.** La regla 1 ya las cubre; la 3 no, porque el escáner
+  marca 217 candidatas, casi todas acotadas por un id o por un lote. Detalle en `PROJECT_STATUS.md`, «Pendiente y
+  planeado» → Plataforma.
 - `src/features/dashboard/components/OperationalEfficiency.tsx` pinta una fila por responsable
   (`ownerRows`). Está acotado por el tamaño del equipo, así que no se tocó; si algún negocio llega a decenas
   de asesores, entra en la regla.

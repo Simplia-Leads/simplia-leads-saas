@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { formatDateTime } from '@/lib/leadDisplay';
+import { buildWindowedListState } from '@/lib/windowedList';
+import { TablePaginationControls } from '@/shared/ui/dashboard/TablePaginationControls';
 import {
     canCreateEmailCampaigns,
     EMAIL_BLOCK_REASON_LABELS,
@@ -210,6 +212,9 @@ const EmailSuppressionsCard = ({ organizationId, actions, locked }: { organizati
     const [email, setEmail] = useState('');
     const [reason, setReason] = useState('');
     const rows = (suppressions.data ?? []).filter((item) => item.email);
+    // Crece con cada baja: 20 por página (docs/architecture/PAGINACION_DE_LISTAS.md).
+    const [page, setPage] = useState(1);
+    const pageState = buildWindowedListState(rows, page);
     const add = async () => {
         await actions.addSuppression.mutateAsync({ email, reason });
         setEmail('');
@@ -233,8 +238,8 @@ const EmailSuppressionsCard = ({ organizationId, actions, locked }: { organizati
                     <Button type="button" disabled={locked || !email.trim() || actions.addSuppression.isPending} onClick={() => void add()}>Agregar</Button>
                 </div>
                 {rows.length > 0 && (
-                    <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
-                        {rows.map((item) => (
+                    <ul className="divide-y divide-border rounded-xl border border-border">
+                        {pageState.visibleItems.map((item) => (
                             <li key={item.email} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                                 <span className="min-w-0 truncate">
                                     <span className="font-medium">{item.email}</span>
@@ -248,6 +253,7 @@ const EmailSuppressionsCard = ({ organizationId, actions, locked }: { organizati
                         ))}
                     </ul>
                 )}
+                <TablePaginationControls pageState={pageState} onPageChange={setPage} />
             </CardContent>
         </Card>
     );

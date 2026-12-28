@@ -295,7 +295,7 @@ serve(async (req) => {
             let query = db.from("lead_approval_requests")
                 .select("*", { count: "exact" })
                 .eq("organization_id", caller.organizationId)
-                .order("created_at", { ascending: false })
+                .order("created_at", { ascending: false }).order("id", { ascending: false })
                 .range(offset, offset + limit - 1);
             if (statusFilter !== "all") {
                 if (!["pending", "approved", "rejected", "obsolete"].includes(statusFilter)) return fail(400, "Estado inválido.");

@@ -206,8 +206,7 @@ test("punto verde por persona: la fila, la pestaña, y se apaga al abrir y al ce
     assert.equal((layer.match(/setViewingConv\(null\)/g) ?? []).length, 1, "toda salida pasa por stopViewing");
     // La atribución se pide por páginas con orden fijo: más de mil leads de anuncio no quedan «Sin campaña».
     const attribution = read("src", "infrastructure", "supabase", "LeadAdAttributionClient.ts");
-    assert.match(attribution, /\.rpc\("lead_ad_attribution_list", \{ p_organization_id: organizationId \}\)\s*\.order\("conversation_id", \{ ascending: true \}\)\s*\.range\(offset, offset \+ PAGE_SIZE - 1\)/);
-    assert.match(attribution, /if \(page\.length < PAGE_SIZE\) break;/);
+    assert.match(attribution, /readAllPages<AttributionRow>\(\(from, to\) => supabase\s*\.rpc\("lead_ad_attribution_list", \{ p_organization_id: organizationId \}\)\s*\.order\("conversation_id", \{ ascending: true \}\)\s*\.range\(from, to\)\)/);
     const client = read("src", "infrastructure", "supabase", "LeadCardClient.ts");
     assert.match(client, /rpc\("mark_lead_read"/);
     // La bandeja no se recarga más de una vez cada 20 s, y nunca con la pestaña oculta (incidente 2026-12-01).

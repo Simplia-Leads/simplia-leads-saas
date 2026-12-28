@@ -483,7 +483,7 @@ Deno.serve(async (req) => {
         if (action === "list_contacts") {
             const limit = Math.min(200, Math.max(1, Number(body.limit) || 50));
             const offset = Math.max(0, Number(body.offset) || 0);
-            let query = supabase.from("mkt_contacts").select("*, mkt_contact_sources(label)", { count: "exact" }).order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+            let query = supabase.from("mkt_contacts").select("*, mkt_contact_sources(label)", { count: "exact" }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + limit - 1);
             const statusFilter = nullableText(body.status);
             if (statusFilter) query = query.eq("status", statusFilter);
             const sourceFilter = nullableText(body.sourceId);

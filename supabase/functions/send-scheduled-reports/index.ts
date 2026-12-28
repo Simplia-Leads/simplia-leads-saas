@@ -345,7 +345,7 @@ const fetchConversationRows = async (supabase: any, report: any, range: { sinceI
             .eq("chatwoot_account_id", report.chatwoot_account_id)
             .gte("created_at_chatwoot", range.sinceIso)
             .lte("created_at_chatwoot", range.untilIso)
-            .order("created_at_chatwoot", { ascending: false })
+            .order("created_at_chatwoot", { ascending: false }).order("chatwoot_conversation_id", { ascending: false })
             .range(from, to);
 
         if (selectedInboxes.length > 0) {

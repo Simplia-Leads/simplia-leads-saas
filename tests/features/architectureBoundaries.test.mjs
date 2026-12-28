@@ -169,7 +169,7 @@ const OVERSIZED = Object.freeze({
     // El motor de calificación del navegador y el de Deno: mismo cuerpo, solo cambian las rutas de import. Se parten juntos.
     "src/domain/bre/qualifyingRuntime.ts": 1098,
     "supabase/functions/_shared/qualifying-runtime.ts": 1098,
-    "src/infrastructure/supabase/CampaignsClient.ts": 1092,
+    "src/infrastructure/supabase/CampaignsClient.ts": 1090,
     "src/features/onboarding-bre/model/onboardingBreModel.ts": 1078,
     "supabase/functions/lead-workflow-api/index.ts": 1064,
     "supabase/functions/marketing-api/index.ts": 1061,

@@ -94,7 +94,7 @@ const fetchConversationRows = async (
             .eq("chatwoot_account_id", accountId)
             .gte("created_at_chatwoot", range.sinceIso)
             .lte("created_at_chatwoot", range.untilIso)
-            .order("created_at_chatwoot", { ascending: false })
+            .order("created_at_chatwoot", { ascending: false }).order("chatwoot_conversation_id", { ascending: false })
             .range(from, to);
 
         if (selectedInboxes.length > 0) query = query.in("chatwoot_inbox_id", selectedInboxes);

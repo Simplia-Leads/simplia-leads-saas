@@ -213,8 +213,6 @@ export const HybridDashboardService = {
         sinceIso?: string;
         untilIso?: string;
         search?: string;
-        page?: number;
-        pageSize?: number;
         importedOnly?: boolean;
         updatedSinceIso?: string;
     } = {}): Promise<{ payload: MinifiedConversation[]; count: number; maxUpdatedAt: string | null }> {
