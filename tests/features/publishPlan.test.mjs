@@ -20,6 +20,7 @@ import {
     pendingMigrations,
     pendingPatchFiles,
     requiredSecretsMissing,
+    probeVerdict,
     runtimeImports,
     staleFunctions,
 } from "../../scripts/lib/publish-plan.mjs";
@@ -50,6 +51,31 @@ test("solo cuentan los imports que existen al correr: los de tipos se borran al 
     assert.deepEqual(runtimeImports(source).sort(), [
         "./db-typing.ts", "./lazy.ts", "./reexport.ts", "https://esm.sh/@supabase/supabase-js@2",
     ]);
+});
+
+test("la sonda: una función que el entorno aún no tiene espera su despliegue; lo demás es una falla, entera", () => {
+    const line = (name, probe, expected, status) => JSON.stringify({ probe, name, expected, status, summary: "{}", ok: expected === status });
+    const output = [
+        "Entorno: producción · …",
+        line("send-billing-reminders", "token-inventado", 401, 401),
+        line("lead-attend-reminder-sweep", "token-inventado", 401, 404),
+        line("lead-attend-reminder-sweep", "llave-publica", 401, 404),
+        "{no es json",
+    ].join("\n");
+    // Auditoría de producción el 2026-12-27: la función nueva respondió 404 y la subida se detuvo sin decir cuál.
+    assert.deepEqual(probeVerdict(output, new Set(["lead-attend-reminder-sweep"])), {
+        failed: 2, failures: [], waiting: ["lead-attend-reminder-sweep"],
+    });
+    // Con --apply ya se desplegó: el mismo 404 es una falla, y se muestra la línea, no el final de la salida.
+    const applied = probeVerdict(output, new Set());
+    assert.equal(applied.failures.length, 2);
+    assert.match(applied.failures[0], /lead-attend-reminder-sweep/);
+    // Una función que acepta la llave pública nunca «espera»: es el hallazgo que la sonda existe para ver.
+    const open = probeVerdict(line("send-scheduled-reports", "llave-publica", 401, 200), new Set(["send-scheduled-reports"]));
+    assert.equal(open.failures.length, 1);
+    assert.deepEqual(open.waiting, []);
+    // Una sonda que se cayó no tiene líneas fallidas: no cuenta como «pasó».
+    assert.equal(probeVerdict("Error: fetch failed").failed, 0);
 });
 
 test("el paquete de una función sigue sus imports relativos, sin lo remoto ni los tipos", () => {

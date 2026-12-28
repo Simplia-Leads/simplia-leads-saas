@@ -62,6 +62,33 @@ export const staleFunctions = ({ slugs, deployed, lastChange, changing = new Set
     })
     .filter(Boolean);
 
+/**
+ * Lee la salida de scripts/ops/probe-service-caller-auth.mjs (una línea JSON por prueba). `failures`: las líneas que
+ * fallaron de verdad, para mostrarlas enteras. `waiting`: las funciones que respondieron 404 y el entorno todavía no
+ * tiene (`notDeployed`): en una auditoría no son una falla, se comprueban al desplegarlas. `failed`: cuántas fallaron
+ * en total; si la sonda salió con error sin ninguna línea fallida, se cayó, y eso tampoco es un «pasó».
+ */
+export const probeVerdict = (output, notDeployed = new Set()) => {
+    const results = String(output).split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith("{"))
+        .map((line) => {
+            try {
+                return { line, ...JSON.parse(line) };
+            } catch {
+                return null;
+            }
+        })
+        .filter(Boolean);
+    const failed = results.filter((item) => item.ok === false);
+    const isWaiting = (item) => item.status === 404 && notDeployed.has(item.name);
+    return {
+        failed: failed.length,
+        failures: failed.filter((item) => !isWaiting(item)).map((item) => item.line),
+        waiting: [...new Set(failed.filter(isWaiting).map((item) => item.name))].sort(),
+    };
+};
+
 /** Las migraciones del repo que el entorno no tiene, y las que tiene sin archivo (una deriva: se detiene). */
 export const pendingMigrations = ({ local, remote }) => {
     const applied = new Set(remote);
