@@ -18,7 +18,7 @@ import type {
     TaxDocumentStatusResult,
     TrialFunnelResult,
     UsageAndDiscountResult,
-} from "@/features/admin/model/types";
+} from "@/domain/admin/types";
 
 const FUNCTION_NAME = "organization-integrations-api";
 

@@ -280,7 +280,7 @@ Las tres pantallas comparten implementación. Antes de esto, las burbujas de men
 | `useLeadConversationActions.ts` | `src/hooks/` | Enviar + togglear `agente` + releer el historial tras una plantilla (`refreshMessages`). Cross-feature (lo usan las 3 pestañas). |
 | `SendTemplateDialog.tsx` + `useConversationTemplateSend.ts` (2026-12-26) | `src/shared/ui/conversation/` + `src/hooks/` | «Enviar plantilla» con la ventana cerrada. Reglas en `src/domain/campaigns/conversationTemplate.ts`; cliente en `ConversationTemplateClient.ts`. |
 | `sendMessage()` | `src/infrastructure/chatwoot/ChatwootClient.ts` | `POST /conversations/{id}/messages` con `message_type: "outgoing", private: false`. |
-| `loadConversationHistory.ts` (2026-09-07) | `src/shared/conversation/` | Arma el historial completo: BD (`cw.messages`) primero, Chatwoot en vivo solo para completar. Ver §6.1 abajo. |
+| `loadConversationHistory.ts` (2026-09-07) | `src/infrastructure/conversation/` | Arma el historial completo: BD (`cw.messages`) primero, Chatwoot en vivo solo para completar. Ver §6.1 abajo. |
 
 **Envío optimista**: la burbuja se pinta al instante y el hilo se recarga al confirmar. Si falla, se
 retira la burbuja y **se devuelve el texto al textarea** para no perder lo escrito.

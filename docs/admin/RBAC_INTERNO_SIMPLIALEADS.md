@@ -121,7 +121,7 @@ Nueva Edge Function, gate único vía `getInternalAuthContext()` + `requireCapab
 
 Nunca se construyó TOTP/passkey propio — todo pasa por `supabase.auth.mfa` (decisión ya confirmada con el usuario en la Fase A).
 
-**Step-up (reautenticación reforzada) antes de acciones sensibles**, doc §8.2/§9. Tabla `public.step_up_challenges` (vence en 5 min, de un solo uso), atada a `action_type`/`resource_type`/`resource_id`/`payload_hash`. Flujo (`src/shared/ui/security/StepUpDialog.tsx`):
+**Step-up (reautenticación reforzada) antes de acciones sensibles**, doc §8.2/§9. Tabla `public.step_up_challenges` (vence en 5 min, de un solo uso), atada a `action_type`/`resource_type`/`resource_id`/`payload_hash`. Flujo (`src/features/admin/ui/security/StepUpDialog.tsx`):
 1. `create_step_up_challenge` (Edge Function) crea el reto con el hash del payload.
 2. El frontend llama `supabase.auth.mfa.challengeAndVerify` con el código TOTP — esto sube el JWT actual a `aal2` con un `amr` de tipo `totp` con timestamp fresco.
 3. `confirm_step_up_challenge` decodifica ese JWT (`_shared/step-up.ts`, `hasFreshStepUpAssurance`) y exige `aal2` **y** un método `totp` en `amr` de los últimos 5 minutos — `aal2` solo no basta, porque persiste toda la sesión desde el login y no prueba nada "ahora".

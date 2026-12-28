@@ -30,7 +30,7 @@ import {
     type SyncTermsInput,
     type TermsVersionSummary,
 } from "@/infrastructure/supabase/LegalDocumentsAdminClient";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 import { TermsDocumentEditorDialog } from "./TermsDocumentEditorDialog";
 import { TermsDocumentPreview } from "./TermsDocumentPreview";
 

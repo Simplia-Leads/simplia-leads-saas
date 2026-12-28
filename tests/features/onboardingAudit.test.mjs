@@ -124,7 +124,7 @@ test("«Entrar como administrador»: cerrar el 2FA después de verificar no vuel
 
 test("«Entrar como administrador»: el reto 2FA se confirma dentro de log_view_as_access (una petición menos)", () => {
     const view = read("src/features/admin/ui/AdminOrgDashboardView.tsx");
-    const dialog = read("src/shared/ui/security/StepUpDialog.tsx");
+    const dialog = read("src/features/admin/ui/security/StepUpDialog.tsx");
     const server = read("supabase/functions/internal-admin-api/index.ts");
     assert.match(view, /deferConfirmation\s/);
     assert.match(view, /logViewAsAccess\(organizationId, challengeId, \{ confirmStepUp: true \}\)/);

@@ -3,7 +3,7 @@ import { Target } from "lucide-react";
 import { addDaysToDateString, guayaquilStartOfDayIso } from "@/lib/guayaquilTime";
 import { buildCampaignLeadResults } from "@/domain/meta/leadAdAttribution";
 import { useLeadAdCampaignOutcomes } from "../hooks/useLeadAdCampaignOutcomes";
-import type { MetaCampaignInsightRow } from "../model/metaAdsInsightsModel";
+import type { MetaCampaignInsightRow } from "../../../domain/meta/metaAdsInsightsModel";
 
 const formatCurrency = (value: number) =>
     new Intl.NumberFormat("es-US", { style: "currency", currency: "USD" }).format(value || 0);

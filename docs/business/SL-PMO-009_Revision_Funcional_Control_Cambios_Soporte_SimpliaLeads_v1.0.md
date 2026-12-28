@@ -97,7 +97,7 @@ Se dividió el interruptor único en dos (`faqs_enabled` / `videos_enabled`): la
 
 Se reemplazó en texto **y en la ruta**, con redirect permanente:
 
-- Ruta: `/onboarding-bre` → `/configuracion-inicial` (`src/app/routes.ts`), con `LegacyOnboardingRedirect` preservando `search` y `hash` — necesario porque el enlace de confirmación de Google Calendar ya enviado a negocios reales usa la ruta vieja con `?gcal=connected`, y ese redirect nunca debe eliminarse.
+- Ruta: `/onboarding-bre` → `/configuracion-inicial` (`src/shared/navigation/routes.ts`), con `LegacyOnboardingRedirect` preservando `search` y `hash` — necesario porque el enlace de confirmación de Google Calendar ya enviado a negocios reales usa la ruta vieja con `?gcal=connected`, y ese redirect nunca debe eliminarse.
 - 8 textos visibles al cliente reemplazados por "configuración inicial" / "configuración del agente" (`Register.tsx`, `PaymentRequired.tsx`, `CheckoutStatusPage.tsx`, `CheckoutPage.tsx`, `OnboardingBreRoute.tsx`) más 3 mensajes de error de backend que llegaban al toast del cliente.
 - Nueva versión del documento de Términos y Condiciones (`2026-07-p2`) sin la palabra "BRE", sin tocar la versión ya firmada por clientes existentes.
 - `index.html`: título, idioma y metadatos Open Graph en español, sin la marca de la plantilla original del proyecto.

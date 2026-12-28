@@ -1,5 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { ActivationsSubTab, OrgFilter } from "@/features/admin/model/types";
+import type { ActivationsSubTab, OrgFilter } from "@/domain/admin/types";
 import { PaymentsReviewTab } from "./PaymentsReviewTab";
 import { PendingActivationsTab } from "./PendingActivationsTab";
 

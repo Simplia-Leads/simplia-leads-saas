@@ -5,7 +5,7 @@ const jiti = createJiti(import.meta.url);
 const {
     CRITICAL_REPORT_PROFILES,
     resolveCriticalProfile,
-} = jiti("../../src/features/reporting/domain/reportCatalog.ts");
+} = jiti("../../src/domain/report/reportCatalog.ts");
 
 const test = (name, fn) => {
     try {

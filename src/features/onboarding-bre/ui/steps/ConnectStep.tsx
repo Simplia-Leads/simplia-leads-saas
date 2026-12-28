@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { refreshSessionBeforeLeavingApp } from "@/infrastructure/supabase/EdgeFunctionClient";
 import { fetchNotificationSettings, saveNotificationSettings, type OrganizationNotificationSettings } from "@/infrastructure/supabase/OrganizationSettingsClient";
-import { getIntegrationsStatus, requestActivation, saveGoogleCalendarCredential, saveMicrosoftCredential, savePendingMetaAds, savePendingMetaCapi, savePendingTelegram, savePendingWebsite, setIntegrationProviders, type OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
+import { getIntegrationsStatus, requestActivation, saveBotOpenAiKey, saveGoogleCalendarCredential, saveMicrosoftCredential, savePendingMetaAds, savePendingMetaCapi, savePendingTelegram, savePendingWebsite, setIntegrationProviders, type OrganizationIntegrationsStatus } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { MetaWhatsAppAttributionInfo } from "@/components/meta/MetaWhatsAppAttributionInfo";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
 import { SubStepNav } from "@/shared/ui/onboarding/SubStepNav";
@@ -34,6 +34,7 @@ import {
     type OnboardingRouteId,
 } from "@/features/onboarding-bre/model/onboardingJourney";
 import { BotCostEstimateCard } from "@/shared/ui/integrations/BotCostEstimateCard";
+import { getBotCostEstimate } from "@/infrastructure/supabase/BotCostEstimateClient";
 
 export const MetaAdsCard = ({
     configured,
@@ -569,6 +570,7 @@ export const ConnectStep = ({
                     <section aria-label="Configurar API key de OpenAI">
                         <OpenAiBotKeyCard
                             configured={false}
+                            saveKey={saveBotOpenAiKey}
                             prominent
                             submitLabel="Guardar clave y continuar"
                             onSaved={async () => {
@@ -813,7 +815,7 @@ export const ConnectStep = ({
                             </div>
                         </CardHeader>
                     </Card>
-                    <OpenAiBotKeyCard configured={openaiBotConfigured && !customerOpenAiKeyRequired} onSaved={async () => {
+                    <OpenAiBotKeyCard configured={openaiBotConfigured && !customerOpenAiKeyRequired} saveKey={saveBotOpenAiKey} onSaved={async () => {
                         await queryClient.invalidateQueries({ queryKey: statusQueryKey });
                         await refreshOnboardingStatus();
                         if (customerOpenAiKeyRequired) navigate("/", { replace: true });
@@ -890,7 +892,7 @@ export const ConnectStep = ({
 
             {/* Lo primero que se ve después de generar el asistente: cuánto costará en su OpenAI.
                 En prueba no aplica: la IA de la prueba la paga Simplia, no su OpenAI. */}
-            {!isTrial && <BotCostEstimateCard projectId={project.id} objective={objective} />}
+            {!isTrial && <BotCostEstimateCard projectId={project.id} objective={objective} loadEstimate={getBotCostEstimate} />}
 
             <SubStepNav current={routeId} items={navItems} onSelect={(key) => onRouteChange(key as OnboardingRouteId)} />
 

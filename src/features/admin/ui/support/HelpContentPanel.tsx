@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { HELP_CATEGORY_LABELS, HELP_FAQ_MINIMUM_CATEGORIES, HELP_FAQ_MINIMUM_PER_CATEGORY } from '@/domain/support/supportRules';
 import type { HelpCenterSettings, HelpFaqItem, HelpVideo } from '@/domain/support/types';
-import type { UserRole } from '@/context/authContextValue';
+import type { UserRole } from '@/domain/auth/userRole';
 import { supportClient } from '@/infrastructure/supabase/SupportClient';
 
 const ALL_ROLES: UserRole[] = ['company_owner', 'company_admin', 'project_admin', 'marketing', 'operator', 'viewer'];

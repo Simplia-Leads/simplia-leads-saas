@@ -8,7 +8,7 @@ import type {
     TaxDocumentStatusResult,
     TrialFunnelResult,
     UsageAndDiscountResult,
-} from "@/features/admin/model/types";
+} from "@/domain/admin/types";
 
 export interface FinanceReportInput {
     mrrSnapshot: MrrArrSnapshot;

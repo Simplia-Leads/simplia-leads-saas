@@ -2,7 +2,7 @@ import type {
     ActiveCustomerServiceNotice,
     ProviderStatusDashboard,
     ProviderStatusRecipient,
-} from "@/features/provider-status/model/types";
+} from "@/domain/ops/providerStatus";
 import { invokeAuthenticatedFunction } from "./EdgeFunctionClient";
 
 const FUNCTION_NAME = "provider-status-api";

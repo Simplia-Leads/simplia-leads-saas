@@ -4,8 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { onboardingProjectPath } from "@/app/routes";
-import type { AdminTrialRow } from "@/features/admin/model/types";
+import { onboardingProjectPath } from "@/shared/navigation/routes";
+import type { AdminTrialRow } from "@/domain/admin/types";
 import { OrganizationConnectionsSection } from "@/features/admin/ui/OrganizationConnectionsSection";
 import { OrganizationDiscountSection } from "@/features/admin/ui/OrganizationDiscountSection";
 

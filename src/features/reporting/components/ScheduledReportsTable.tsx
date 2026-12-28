@@ -8,7 +8,7 @@ import {
     CRITICAL_REPORT_PROFILES,
     formatFormatsLabel,
     type ScheduledReport,
-} from "../domain/reportCatalog";
+} from "../../../domain/report/reportCatalog";
 
 interface ScheduledReportsTableProps {
     reports: ScheduledReport[];

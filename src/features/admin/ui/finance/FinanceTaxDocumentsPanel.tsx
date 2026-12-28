@@ -8,7 +8,7 @@ import { KPICard } from "@/shared/ui/dashboard/KPICard";
 import { SectionCard } from "@/shared/ui/dashboard/SectionCard";
 import { getFinanceTaxDocumentsStatus } from "@/infrastructure/supabase/AdminPortalClient";
 import { TAX_DOCUMENT_STATUS_LABELS } from "@/features/admin/model/statusLabels";
-import type { TaxDocumentStatus } from "@/features/admin/model/types";
+import type { TaxDocumentStatus } from "@/domain/admin/types";
 
 const COLORS: Record<TaxDocumentStatus, string> = {
     pending_issue: "#f59e0b",

@@ -26,7 +26,7 @@ import {
     refreshSenderDomainStatus,
     type SenderDomainRow,
 } from "@/infrastructure/supabase/MarketingClient";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 
 // Migrado 2026-10-07 (Resend -> Amazon SES, ver docs/email/MIGRACION_RESEND_A_SES.md):
 // ya no existe ninguna API de dominios ni de DNS que consultar — el alta de un

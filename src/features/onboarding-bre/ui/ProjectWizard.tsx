@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ONBOARDING_PATH } from "@/app/routes";
+import { ONBOARDING_PATH } from "@/shared/navigation/routes";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
 import { OnboardingAdminBar } from "@/features/onboarding-bre/ui/OnboardingAdminBar";

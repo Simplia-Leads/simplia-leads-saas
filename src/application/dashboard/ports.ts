@@ -1,7 +1,7 @@
 import type { ContactAttributeDefinition, DashboardFilters } from "@/domain/dashboard";
 import type { TagConfig } from "@/domain/dashboard";
 import type { Inbox } from "@/domain/lead";
-import type { MinifiedConversation } from "@/services/StorageService";
+import type { MinifiedConversation } from "@/domain/conversation";
 
 export interface ConversationRepository {
     fetchHybridConversations(signal?: AbortSignal): Promise<{

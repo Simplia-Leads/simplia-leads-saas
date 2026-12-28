@@ -29,7 +29,7 @@ import {
     revokeInternalRole,
     type InternalStaffRow,
 } from "@/infrastructure/supabase/InternalAdminClient";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 
 const QUERY_KEY = ["admin", "internal-staff"];
 

@@ -1,5 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { ActivationsSubTab, CompaniesSubTab, OrgFilter } from "@/features/admin/model/types";
+import type { ActivationsSubTab, CompaniesSubTab, OrgFilter } from "@/domain/admin/types";
 import { FinanceCollectionsPanel } from "./finance/FinanceCollectionsPanel";
 import { FinanceOverviewPanel } from "./finance/FinanceOverviewPanel";
 import { FinanceReportExportButton } from "./finance/FinanceReportExportButton";

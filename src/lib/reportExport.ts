@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import type { ReportFileFormat } from "@/features/reporting/domain/reportCatalog";
+import type { ReportFileFormat } from "@/domain/report/reportCatalog";
 import { safeFilePart } from "@/features/reporting/model/reportExportModel";
 import {
     exportCsvSections,

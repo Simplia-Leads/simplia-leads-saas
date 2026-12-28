@@ -4,8 +4,8 @@ import type { SubscriptionStatus } from '@/infrastructure/supabase/BillingClient
 import type { OrganizationAccessState } from '@/domain/billing/trialLifecycle';
 import type { PlanTier } from '@/domain/billing/planTier';
 import type { InternalRoleCode } from '@/domain/auth/internalPermissions';
+import type { UserRole } from '@/domain/auth/userRole';
 
-export type UserRole = 'platform_admin' | 'company_owner' | 'company_admin' | 'project_admin' | 'marketing' | 'operator' | 'viewer';
 
 /** Billing fields collected at registration; stored via handle_new_user. */
 export interface SignUpBillingData {

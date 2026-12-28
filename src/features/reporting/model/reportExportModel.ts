@@ -16,7 +16,7 @@ import {
     safeFilePart,
     safeSheetName,
     startOfLocalDay,
-} from "../../../shared/report/reportFormatting";
+} from "../../../domain/report/reportFormatting";
 
 export {
     cleanReportText,
@@ -27,7 +27,7 @@ export {
     safeFilePart,
     safeSheetName,
     startOfLocalDay,
-} from "../../../shared/report/reportFormatting";
+} from "../../../domain/report/reportFormatting";
 
 export const REPORT_STAGE_LABELS: Record<string, string> = {
     sale: "Venta exitosa",

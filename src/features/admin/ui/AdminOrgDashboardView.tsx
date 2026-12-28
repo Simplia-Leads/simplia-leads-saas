@@ -10,7 +10,7 @@ import { getOrganizationStatus } from "@/infrastructure/supabase/AdminPortalClie
 import { logViewAsAccess } from "@/infrastructure/supabase/InternalAdminClient";
 import { setAdminViewTarget } from "@/lib/adminViewContext";
 import { setChatwootAccountId, setChatwootBaseUrl } from "@/lib/chatwootRuntimeConfig";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 
 // "Entrar como administrador" desde /admin: resuelve el negocio, arma el
 // contexto de "Ver dashboard" (view-as — ver adminViewContext.ts + migración

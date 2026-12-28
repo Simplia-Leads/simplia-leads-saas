@@ -297,6 +297,7 @@ const LeadActionQueue = () => {
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-card p-4 rounded-2xl border border-border shadow-card">
                 <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
                     <ChannelSelector
+                        inboxes={inboxes}
                         selectedInboxes={globalFilters.selectedInboxes || []}
                         onChange={handleQueueInboxesChange}
                     />

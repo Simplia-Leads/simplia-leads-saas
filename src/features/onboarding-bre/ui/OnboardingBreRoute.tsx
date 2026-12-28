@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { onboardingProjectPath } from "@/app/routes";
+import { onboardingProjectPath } from "@/shared/navigation/routes";
 import { AlertCircle, Loader2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";

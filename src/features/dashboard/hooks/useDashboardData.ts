@@ -28,7 +28,7 @@ import {
 } from '@/application/dashboard';
 import { cleanText } from '@/domain/common/types';
 import type { Inbox } from '@/domain/lead';
-import { parseTimestampToDate } from '@/shared/time/timestamps';
+import { parseTimestampToDate } from '@/domain/common/timestamps';
 
 const resolveViewModelSource = (source: 'HYBRID' | 'API_ONLY' | 'SUPABASE_ONLY') => {
     if (source === 'HYBRID') return 'hybrid' as const;

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { onboardingProjectPath } from "@/app/routes";
+import { onboardingProjectPath } from "@/shared/navigation/routes";
 import { AlertCircle, Building2, ChevronRight, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";

@@ -30,7 +30,7 @@ import {
     type LegalDocumentEntry,
     type PublishTermsInput,
 } from "@/infrastructure/supabase/LegalDocumentsAdminClient";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 import { formatLines, insertParagraphBreak, toggleBold, type LineFormat, type TextSelection } from "../../model/termsEditorFormatting";
 import { TermsDocumentPreview } from "./TermsDocumentPreview";
 

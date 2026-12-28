@@ -11,7 +11,7 @@ import { KPICard } from "@/shared/ui/dashboard/KPICard";
 import { SectionCard } from "@/shared/ui/dashboard/SectionCard";
 import { getFinanceReceivablesAging } from "@/infrastructure/supabase/AdminPortalClient";
 import { BillingPeriodPaymentDialog } from "@/features/admin/ui/BillingPeriodPaymentDialog";
-import type { ActivationsSubTab, AdminBillingPeriodRow, CompaniesSubTab, OrgFilter } from "@/features/admin/model/types";
+import type { ActivationsSubTab, AdminBillingPeriodRow, CompaniesSubTab, OrgFilter } from "@/domain/admin/types";
 
 const WARM_COLORS = ["#ef4444", "#f97316", "#f43f5e", "#f59e0b", "#dc2626"];
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { computeExtraLeads, formatUsageLabel } = jiti("../../src/features/admin/model/types.ts");
+const { computeExtraLeads, formatUsageLabel } = jiti("../../src/domain/admin/types.ts");
 const { SUBSCRIPTION_STATUS_LABELS, REVIEW_STATUS_LABELS } = jiti("../../src/features/admin/model/statusLabels.ts");
 
 const test = (name, fn) => {

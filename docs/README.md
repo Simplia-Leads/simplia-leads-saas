@@ -268,7 +268,8 @@ humano. Es el submódulo «Campañas Activas de Seguimiento» de la spec de `out
 |---|---|---|
 | `Arquitectura_Dashboard.md` | Arquitectura del dashboard | 📄 |
 | `Arquitectura_Final_Dashboard_SimpliaLeads.docx` | Arquitectura final del dashboard | 📄 |
-| `Manual_Arquitectura_Contrato.md` / `.pdf` | Contrato de arquitectura (reglas de capas) | 🟢 |
+| `Manual_Arquitectura_Contrato.md` | **Contrato de arquitectura (v3.0, 2026-12-27):** las capas de `src/` y qué puede importar cada una, la regla del cliente de Supabase y el tope de 1 000 líneas, todo vigilado por `tests/features/architectureBoundaries.test.mjs`. Patrones con ejemplos del código y por qué se eligió cada cosa | 🟢 ley |
+| `REVISION_ARQUITECTURA_2026-12-27.md` | Revisión con números de antes y después (109 → 71 dependencias que rompían una capa), qué se movió y por qué, lo que queda por grupos y los hallazgos negativos (lecturas sin paginar, imports `@/` que rompen `jiti`) | 🟢 evidencia |
 | `ACTUALIZACION_DE_LA_APP_EN_EL_NAVEGADOR.md` | Una pestaña abierta se entera de una publicación nueva: pregunta por el HTML (solo a la vista, sin Supabase), avisa «Hay una versión nueva» y se recarga sola al cambiar de pantalla. Cómo sirve Cloudflare el HTML (medido) y lo que se descartó (service worker, recarga inmediata) | 🟢 en pruebas |
 | `PAGINACION_DE_LISTAS.md` | Regla global: ninguna lista que crece se pinta completa — 20 filas por página con `buildWindowedListState` + `TablePaginationControls`. Qué NO se pagina (resúmenes «top N», gráficas, exportaciones), dónde está aplicada y el pendiente de paginar contra el servidor | 🟢 |
 | `Decision_Estrategica_Arquitectura_SaaS_SimpliaLeads.md` / `.docx` | Decisión estratégica de arquitectura SaaS | 📄 (implementado — ver `PROJECT_STATUS.md`) |

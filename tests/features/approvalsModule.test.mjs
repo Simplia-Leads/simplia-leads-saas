@@ -144,7 +144,7 @@ test("la ruta está protegida por rol: ni el asesor, ni marketing, ni el lector"
     const route = router.slice(router.indexOf('path="/aprobaciones"'));
     const roles = route.slice(0, route.indexOf("</ProtectedRoute>")).match(/allowedRoles=\{\[([^\]]+)\]\}/)?.[1] ?? "";
     assert.deepEqual(roles.split(",").map((role) => role.trim().replace(/'/g, "")), ["company_owner", "company_admin", "project_admin"]);
-    assert.match(read("src/app/routes.ts") + read("src/features/approvals/model/approvalsModel.ts"), /APPROVALS_PATH = '\/aprobaciones'/);
+    assert.match(read("src/shared/navigation/routes.ts") + read("src/features/approvals/model/approvalsModel.ts"), /APPROVALS_PATH = '\/aprobaciones'/);
 });
 
 test("decide_approval solo lo usa el administrador: en el servidor y en la única pantalla que lo llama", () => {
