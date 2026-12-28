@@ -309,15 +309,15 @@ El primero es `admin@simpliaconsulting.com`.
 
 ### 13.8 PayPhone
 
-**Transferencia manual y tarjeta por PayPhone están activas** (`billing_settings.active_payment_provider`). El panel ya autoriza `simplialeads.com`, y el dueño confirmó un pago real con tarjeta. Antes de tocar PayPhone, lee [`PAYPHONE_GOLIVE_ESTADO.md`](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md).
+**Transferencia manual y tarjeta por PayPhone están activas** (`billing_settings.active_payment_provider`). El panel ya autoriza `simplialeads.com`, y el dueño confirmó un pago real con tarjeta. Antes de tocar PayPhone, lee [`PAYPHONE_GOLIVE_ESTADO.md`](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md)
+
+**Segunda cuota del onboarding y tarjeta con sesión** (en producción desde el 2026-12-28): Simplia envía a cobrar la segunda cuota desde `/admin`, y el negocio paga desde Facturación la cuota y las mensualidades, con tarjeta (Cajita de PayPhone) o por transferencia. Detalle: [`SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`](docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md)..
 
 ---
 
 ## 14. «Entrar como administrador»
 
-`platform_admin` abre la app real de un negocio. `src/lib/adminViewContext.ts` guarda el objetivo en memoria y `src/lib/supabase.ts` agrega `x-admin-view-account` y `x-admin-view-organization` solo a `/rest/v1/*` y a las funciones de `ADMIN_VIEW_EDGE_FUNCTIONS`. Una función nueva que respalde una pantalla necesita ese tratamiento, o dará 403 o vacío.
-
-Pendiente de «a producción» (rama `feat/segunda-cuota`): cobro de la segunda cuota del onboarding desde `/admin` y pago con tarjeta de los negocios con sesión (cuota y mensualidades). Falta aplicar la migración `20261215121000`, redesplegar `payments-onboarding-api` y `send-billing-reminders`, y un smoke test con tarjeta real de $1 en un negocio de prueba. Detalle: `docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`.
+`platform_admin` abre la app real de un negocio. `src/lib/adminViewContext.ts` guarda el objetivo por pestaña (`sessionStorage`, para que la vista sobreviva al volver de PayPhone, Google o Microsoft) y `src/lib/supabase.ts` agrega `x-admin-view-account` y `x-admin-view-organization` solo a `/rest/v1/*` y a las funciones de `ADMIN_VIEW_EDGE_FUNCTIONS`. Una función nueva que respalde una pantalla necesita ese tratamiento, o dará 403 o vacío.
 
 ### 14.2 Punto único de control
 

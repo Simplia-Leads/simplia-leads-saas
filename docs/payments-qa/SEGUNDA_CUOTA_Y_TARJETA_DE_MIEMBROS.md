@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | **En pruebas desde el 2026-12-21** (PR #115); en producción, pendiente de «a producción» |
+| Estado | **En producción desde el 2026-12-28**, por pedido del dueño (la mensualidad de Metrovalores debía poder pagarse con tarjeta), con el arreglo de «entrar como administrador» que sobrevive al viaje a PayPhone. En pruebas desde el 2026-12-21 (PR #115) |
 | Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql` |
 | Función | `payments-onboarding-api` (acciones nuevas) y `send-billing-reminders` (recordatorios COB-15) |
 | Correo | `COB-15` («Segunda cuota de tu onboarding, por entrega de MVP»), catálogo en `docs/email/` |
@@ -95,7 +95,7 @@ Ahora la vista **se guarda por pestaña** (`sessionStorage['sl-admin-view']`, `s
 
 ## 8. Qué NO se hizo y por qué
 
-- **Pagos con tarjeta reales:** no se probó ninguno. Pendiente una prueba con un negocio de prueba y $1 antes de «a producción» (mismo criterio del smoke test de `PAYPHONE_GOLIVE_ESTADO.md`).
+- **Pagos con tarjeta reales:** Simplia no hizo ninguno; el primero en producción lo hace un negocio. La Cajita de producción es la misma del checkout, con el dominio autorizado y un pago real de $1 el 2026-08-19 (`PAYPHONE_GOLIVE_ESTADO.md`). Un pago que el servidor no logra confirmar con PayPhone queda «En verificación» y Simplia lo aprueba en `/admin`. Para apagar la tarjeta: `billing_collection_features.payphone_box_member_enabled = false`, con una migración (Facturación vuelve a ofrecer solo transferencia).
 - **Casos de cobranza de cobros únicos** (días 15 y 30): fuera de alcance.
 - **Recarga tokenizada:** sigue sin existir.
 
