@@ -152,13 +152,14 @@ test("rechazar un pago con tarjeta en revisión avisa de la tarjeta, no de un co
     assert.match(rejectedText, /puedes pagarlo en Facturación, con tarjeta o por transferencia/);
     assert.match(rejectedText, /24 horas/);
 
-    const information = renderBillingTransactionalEmail({ templateCode: "COB-10", cardPayment: true, organizationName: "Empresa Aurora", visibleComment: "Envíanos el comprobante de PayPhone.", appBaseUrl: "https://example.invalid" });
-    assert.equal(information.subject, "Necesitamos información de tu pago con tarjeta");
-    assert.match(plain(information.html), /validar tu pago con tarjeta/);
-    assert.match(plain(information.html), /48 horas/);
-    for (const { subject, html } of [rejected, information]) {
-        assert.doesNotMatch(`${subject} ${plain(html)}`, /\brespond(er|e)\b/i, "pide responder un buzón que no se lee");
-    }
+    assert.doesNotMatch(`${rejected.subject} ${rejectedText}`, /\brespond(er|e)\b/i, "pide responder un buzón que no se lee");
+
+    // COB-10 no tiene versión de tarjeta (Codex, PR #169): pedía «carga en Facturación lo que te pedimos, por ejemplo
+    // el comprobante que te dio PayPhone», y Facturación no tiene cómo adjuntarlo a la tarjeta. A una tarjeta ya no se
+    // le pide información (`reviewPayment` lo rechaza), así que COB-10 siempre habla de un comprobante de transferencia.
+    const information = renderBillingTransactionalEmail({ templateCode: "COB-10", cardPayment: true, organizationName: "Empresa Aurora", visibleComment: "Falta la fecha.", appBaseUrl: "https://example.invalid" });
+    assert.equal(information.subject, "Necesitamos información de tu comprobante");
+    assert.doesNotMatch(plain(information.html), /tarjeta|PayPhone|lo que te pedimos/);
 
     // Una transferencia rechazada sigue hablando de su comprobante.
     assert.equal(renderBillingTransactionalEmail({ templateCode: "COB-11" }).subject, "No pudimos validar tu comprobante");
