@@ -40,3 +40,42 @@ export const cardPaymentReviewNotes = (payment: Record<string, unknown> | null |
     }
     return { unconfirmedCard, transactionId, warnings };
 };
+
+/**
+ * Estados en que una tarjeta con número de transacción quedó fuera de la revisión y «Reabrir revisión» la acepta
+ * (`admin_reopen_payment_review_state`, migración 20261228141000): apartada porque el cobro ya tenía otro pago en
+ * revisión, o sin respuesta de PayPhone (`undetermined`). Cambia los dos juntos.
+ */
+export const CARD_REOPENABLE_STATUSES = ['canceled', 'expired', 'created', 'awaiting_payment'] as const;
+
+/** Tarjeta que PayPhone pudo cobrar y no está en revisión: Simplia la mira en su panel y, si se cobró, la reabre. */
+export const isCardOutsideReview = (payment: Record<string, unknown> | null | undefined): boolean =>
+    Boolean(payment)
+    && text(payment?.provider) === 'payphone'
+    && Boolean(text(payment?.external_transaction_id))
+    && (CARD_REOPENABLE_STATUSES as readonly string[]).includes(text(payment?.status));
+
+/** Pago del mismo cobro (mensualidad o segunda cuota) que acompaña al que se está revisando. */
+export interface RelatedPaymentSummary {
+    id: string;
+    status: string;
+    provider: string;
+    provider_reference?: string | null;
+    external_transaction_id?: string | null;
+    total_amount_usd?: number | string | null;
+    created_at?: string | null;
+}
+
+/**
+ * Lo que Simplia debe saber de otro pago del mismo cobro antes de decidir este (Codex, PR #167): una tarjeta fuera
+ * de la revisión puede estar cobrada, y otro pago en revisión significa que hay dos para el mismo cobro.
+ */
+export const relatedPaymentNote = (payment: RelatedPaymentSummary): string => {
+    if (isCardOutsideReview(payment as unknown as Record<string, unknown>)) {
+        return 'Tarjeta con número de transacción que no está en revisión: puede estar cobrada. Ábrela y mírala en el panel de PayPhone antes de aprobar otro pago de este cobro.';
+    }
+    if (['pending_review', 'proof_uploaded'].includes(text(payment.status))) {
+        return 'También está en revisión: este cobro tiene dos pagos. Aprueba solo uno.';
+    }
+    return '';
+};

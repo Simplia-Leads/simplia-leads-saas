@@ -84,7 +84,7 @@ test("una tarjeta apartada por otro pago en revisión dice qué decidir y se pue
     assert.ok(notes.warnings.some((warning) => /otro pago en revisión \(intento-transferencia\)/.test(warning) && /devuelve esta tarjeta/.test(warning)));
 
     const dialog = readFileSync(new URL("../../src/features/admin/ui/PaymentReviewDialog.tsx", import.meta.url), "utf8");
-    assert.match(dialog, /const isSetAsideCard = \["canceled", "expired", "created", "awaiting_payment"\]\.includes\(paymentStatus\)/);
+    assert.match(dialog, /const isSetAsideCard = isCardOutsideReview\(detail\?\.payment\);/);
     // Codex, PR #167: una tarjeta sin respuesta de PayPhone también dice qué hacer.
     const undetermined = review.cardPaymentReviewNotes({ provider: "payphone", status: "awaiting_payment", external_transaction_id: "55", metadata: { undetermined_return: true } });
     assert.ok(undetermined.warnings.some((warning) => /Nadie recibió la respuesta de PayPhone/.test(warning) && /reabre la revisión/.test(warning)));
@@ -96,6 +96,46 @@ test("una tarjeta apartada por otro pago en revisión dice qué decidir y se pue
     assert.match(server, /case "amount_mismatch":\s*case "verifying": \{[\s\S]*?recordCardPaymentForReview\(/);
     assert.doesNotMatch(server, /writeIntent\(\{\s*status: "pending_review"/);
     assert.match(server, /kind: "competing_review"/);
+});
+
+test("«Reabrir revisión» acepta la misma tarjeta en la ventana y en la base", () => {
+    for (const status of ["canceled", "expired", "created", "awaiting_payment"]) {
+        assert.equal(review.isCardOutsideReview({ provider: "payphone", status, external_transaction_id: "77" }), true, status);
+    }
+    assert.equal(review.isCardOutsideReview({ provider: "payphone", status: "canceled", external_transaction_id: "  " }), false, "sin transacción no hay comprobante");
+    assert.equal(review.isCardOutsideReview({ provider: "bank_transfer", status: "canceled", external_transaction_id: "77" }), false, "una transferencia no");
+    for (const status of ["pending_review", "approved", "proof_uploaded"]) {
+        assert.equal(review.isCardOutsideReview({ provider: "payphone", status, external_transaction_id: "77" }), false, status);
+    }
+    // Paridad con admin_reopen_payment_review_state: si cambia uno, cambia el otro.
+    const migration = readFileSync(new URL("../../supabase/migrations/20261228141000_reabrir_pago_con_tarjeta_apartado.sql", import.meta.url), "utf8");
+    const sqlStatuses = /previous_status in \(([^)]*)\) and card_evidence/.exec(migration)?.[1].split(",").map((value) => value.trim().replace(/'/g, ""));
+    assert.deepEqual(sqlStatuses, [...review.CARD_REOPENABLE_STATUSES]);
+});
+
+test("Simplia abre los dos pagos de un mismo cobro, también en una mensualidad (Codex, PR #167)", () => {
+    // Antes, «Pagos» no listaba mensualidades y Facturas mostraba un intento por período: con una tarjeta apartada
+    // por un comprobante en revisión, uno de los dos quedaba fuera de alcance.
+    const tab = readFileSync(new URL("../../src/features/admin/ui/PaymentsReviewTab.tsx", import.meta.url), "utf8");
+    assert.match(tab, /\["initial", "one_time_charge", "recurring"\]/);
+    const invoices = readFileSync(new URL("../../src/features/admin/ui/InvoicesTab.tsx", import.meta.url), "utf8");
+    for (const [name, source, state] of [["Pagos", tab, "selected"], ["Facturas", invoices, "selectedPayment"]]) {
+        assert.match(source, new RegExp(`key=\\{${state}\\.id\\}`), `${name}: la ventana se rearma al cambiar de pago`);
+        assert.match(source, /onOpenPayment=\{\(paymentIntentId\) => set\w+\(\(current\) => current \? \{ \.\.\.current, id: paymentIntentId \} : current\)\}/, `${name}: abre el otro pago`);
+    }
+    const dialog = readFileSync(new URL("../../src/features/admin/ui/PaymentReviewDialog.tsx", import.meta.url), "utf8");
+    assert.match(dialog, /Otros pagos de este cobro/);
+    assert.match(dialog, /onClick=\{\(\) => onOpenPayment\(related\.id\)\}/);
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    assert.match(server, /\.eq\("billing_period_id", detailPeriodId\)\.neq\("id", paymentIntentId\)/);
+    assert.match(server, /\.eq\("one_time_charge_id" as never, detailChargeId\)\.neq\("id", paymentIntentId\)/);
+    assert.match(server, /relatedPayments: relatedPayments \?\? \[\],/);
+
+    const card = review.relatedPaymentNote({ id: "a", provider: "payphone", status: "canceled", external_transaction_id: "991" });
+    assert.match(card, /puede estar cobrada/);
+    assert.match(review.relatedPaymentNote({ id: "b", provider: "bank_transfer", status: "pending_review" }), /dos pagos/);
+    assert.equal(review.relatedPaymentNote({ id: "c", provider: "bank_transfer", status: "canceled" }), "");
+    assert.equal(review.relatedPaymentNote({ id: "d", provider: "payphone", status: "approved", external_transaction_id: "992" }), "");
 });
 
 test("tras «Enviar a cobrar», un correo que falla no esconde que el cobro quedó creado", () => {
