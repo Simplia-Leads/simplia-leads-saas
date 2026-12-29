@@ -141,6 +141,32 @@ test("si la fila de un lead importado no se puede dejar al día, la acción fall
     });
 });
 
+test("si su fila no se pudo escribir después del Historial, la próxima lectura la repara (Codex, PR #181)", async () => {
+    const db = fakeDb(importedRow());
+    // Un Historial abierto que no quedó reflejado en la fila (la escritura de la fila falló después de guardarlo).
+    const entry = { id: "entrada-1", owner_user_id: "asesor-1", exit_label: "desinteresado", chatwoot_synced_at: null };
+    const realFrom = db.from;
+    db.from = (table) => {
+        const builder = realFrom(table);
+        if (table !== "lead_history_entries") return builder;
+        const original = builder.maybeSingle;
+        builder.maybeSingle = () => original().then(() => ({ data: entry, error: null }));
+        return builder;
+    };
+    let state;
+    const chatwootCalls = await withoutChatwoot(async () => {
+        state = await executor.readLeadState(db, access, ORG, IMPORTED);
+    });
+    assert.deepEqual(chatwootCalls, []);
+    assert.ok(db.row.labels.includes("desinteresado"), "la fila queda con la etiqueta de salida");
+    assert.equal(db.row.custom_attributes.en_historial, true);
+    assert.equal(state.live.enHistorial, true);
+    assert.ok(db.calls.updates.some((update) => update.table === "lead_history_entries" && update.patch.chatwoot_synced_at), "la entrada queda reflejada");
+    // Y al abrir el Historial de un lead importado, la entrada nace sin reflejar: se marca recién con la fila escrita.
+    const executorSource = readFileSync(new URL("../../supabase/functions/_shared/lead-workflow-executor.ts", import.meta.url), "utf8");
+    assert.match(executorSource, /p_mirror_synced: !imported/);
+});
+
 test("lead-workflow-api acepta el id negativo de un lead importado en sus acciones, aprobaciones y nombres", () => {
     const api = readFileSync(new URL("../../supabase/functions/lead-workflow-api/index.ts", import.meta.url), "utf8");
     assert.doesNotMatch(api, /CHATWOOT_CONVERSATION = \/\^\\d\+\$\//, "ya no exige un id de Chatwoot para un lead");

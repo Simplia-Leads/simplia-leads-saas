@@ -129,6 +129,24 @@ export const readLeadState = async (
     const historyEntry = entry
         ? { id: String(entry.id), ownerUserId: (entry.owner_user_id as string | null) ?? null, exitLabel: String(entry.exit_label) }
         : null;
+    // Un lead importado no tiene webhook: si su fila no quedó con el Historial (falló después de guardarlo), se repara al
+    // leerlo, y la entrada se marca reflejada recién entonces (Codex, PR #181).
+    if (historyEntry && isImportedLeadId(conversationId) && !live.enHistorial) {
+        const mirror = planHistoryMirror(historyEntry.exitLabel);
+        const labels = withExplicitLabel(live.labels, mirror.label);
+        const status = mirror.conversation === "resolve" ? "resolved" : null;
+        await patchSnapshotRow(db, organizationId, conversationId, {
+            labels,
+            conversation: { en_historial: true },
+            contact: {},
+            ...(status ? { status } : {}),
+        }, { strict: true });
+        const { error: syncedError } = await db.from("lead_history_entries").update({ chatwoot_synced_at: new Date().toISOString() }).eq("id", historyEntry.id);
+        if (syncedError) throw new Error(syncedError.message);
+        live.labels = labels;
+        live.enHistorial = true;
+        if (status) live.status = status;
+    }
     const assignmentOwner = (assignment?.assigned_user_id as string | null | undefined) ?? null;
     return {
         live,
@@ -277,7 +295,8 @@ export const executeLeadPlan = async (input: ExecuteInput): Promise<ExecuteResul
             p_event_date: history.eventDate,
             p_event_time: history.eventTime,
             p_contact_id: live.contactId,
-            p_mirror_synced: true,
+            // Un lead importado se marca reflejado recién con su fila escrita (abajo): si eso falla, la próxima lectura lo repara.
+            p_mirror_synced: !imported,
         });
         if (error) throw new Error(error.message);
         historyEntryId = data ? String(data) : null;
@@ -321,6 +340,10 @@ export const executeLeadPlan = async (input: ExecuteInput): Promise<ExecuteResul
         contact: contactPatch,
         ...(imported && status ? { status } : {}),
     }, { strict: imported });
+    if (imported && historyEntryId) {
+        const { error } = await db.from("lead_history_entries").update({ chatwoot_synced_at: new Date().toISOString() }).eq("id", historyEntryId);
+        if (error) throw new Error(error.message);
+    }
 
     return { labels, assignedUserId, historyEntryId, chatwootResolved, chatwootReopened };
 };
