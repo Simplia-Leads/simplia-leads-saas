@@ -41,7 +41,7 @@ Fondo `#F5F5F8`, superficie `#FFFFFF`, navy `#071D4F`, violeta `#773AFB/#8F64F4`
 | COB-05 | billing | customer | Ya no se programa desde el 2026-12-28 (su lugar lo ocupa COB-04); se conserva para mostrar y reintentar los envíos anteriores | Tu mensualidad sigue pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-06 | billing | customer | 3 días después del cierre | Tu pago lleva 3 días pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-07 | billing | customer | 5 días después del cierre | Acción requerida: evita la suspensión | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-08 | billing | customer | Día de la suspensión (recurring_dunning.suspend_after_days después del cierre) | Servicio suspendido por pago pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-08 | billing | customer | Cuando la suscripción queda suspendida: desde el día recurring_dunning.suspend_after_days después del cierre, nunca solo por la fecha | Servicio suspendido por pago pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-09 | billing | customer | Comprobante recurrente recibido | Recibimos tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-10 | billing | customer | Información requerida (de un comprobante o de un pago con tarjeta en revisión) | Necesitamos información de tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-11 | billing | customer | Rechazo de un comprobante o de un pago con tarjeta en revisión | No pudimos validar tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
@@ -1325,7 +1325,7 @@ Si el {{suspensionDate}} el pago no está confirmado, se suspende el servicio: t
 
 ### COB-08 — Suscripción suspendida
 
-**Proceso y momento.** Cobranza recurrente. Día de la suspensión (recurring_dunning.suspend_after_days después del cierre).
+**Proceso y momento.** Cobranza recurrente. Cuando la suscripción queda suspendida: desde el día recurring_dunning.suspend_after_days después del cierre, nunca solo por la fecha.
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
