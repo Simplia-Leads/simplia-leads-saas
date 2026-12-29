@@ -105,7 +105,7 @@ test("las pantallas usan estos textos y ya no prometen responder el correo con e
     assert.match(page, /<MonthlyPaymentGuide\b/);
     const shell = read("../../src/components/CustomerAppShell.tsx");
     assert.match(shell, /<PendingPaymentBanner\s*\/>/);
-    const banner = read("../../src/features/billing/ui/PendingPaymentBanner.tsx");
+    const banner = read("../../src/components/PendingPaymentBanner.tsx");
     assert.match(banner, /canManageOrganization\(role\)/, "solo quien paga ve el aviso con «Pagar»");
     assert.match(banner, /queryKey: \['my-billing-periods'\]/, "comparte la consulta con Facturación");
     const usage = read("../../src/features/billing/ui/PlanUsageSection.tsx");
