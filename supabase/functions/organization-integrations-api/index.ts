@@ -59,7 +59,7 @@ import {
     type IntegrationProvider,
 } from "../_shared/scheduling-integration.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
-import { renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
+import { paymentConfirmationTemplate, renderBillingTransactionalEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { normalizeAntiAbuseEmail } from "../_shared/anti-abuse-email.ts";
 import { trialEmailFingerprint } from "../_shared/trial-identity.ts";
@@ -1875,6 +1875,18 @@ registerApprovalExecutor("update_billing_period_payment", async (supabase, { res
             }).eq("billing_period_id", billingPeriodId).in("result", ["scheduled", "processing"]),
         ]);
         await supabase.rpc("suspend_overdue_subscriptions");
+        // «Servicio activo nuevamente» (COB-13) solo si de verdad se reactivó: con otra deuda vencida sigue suspendido.
+        let statusAfter: string | null = null;
+        if (wasDunningSuspended) {
+            const { data: subscriptionAfter, error: statusError } = await supabase
+                .from("organization_subscriptions")
+                .select("status")
+                .eq("organization_id", organizationId)
+                .maybeSingle();
+            if (statusError) console.error("No se pudo leer el estado de la suscripción después de conciliar:", statusError.message);
+            statusAfter = cleanText((subscriptionAfter as UnknownRecord | null)?.status) || null;
+        }
+        const confirmation = paymentConfirmationTemplate(wasDunningSuspended, statusAfter);
 
         if (paymentStatus === "paid" && wasUnpaid) {
             try {
@@ -1891,11 +1903,12 @@ registerApprovalExecutor("update_billing_period_payment", async (supabase, { res
                     const orgName = cleanText(Array.isArray(orgRelation)
                         ? (orgRelation[0] as UnknownRecord | undefined)?.name
                         : (orgRelation as UnknownRecord | null)?.name);
-                    const templateCode = wasDunningSuspended ? "COB-13" : "COB-12";
+                    const templateCode = confirmation.templateCode;
                     const rendered = renderBillingTransactionalEmail({
                         templateCode,
                         organizationName: orgName,
                         amountUsd: (billingPeriod as UnknownRecord).total_amount_usd,
+                        stillSuspended: confirmation.stillSuspended,
                         appBaseUrl: resolveAppBaseUrl(),
                     });
                     await sendAuditedBillingEmail({
@@ -1903,7 +1916,7 @@ registerApprovalExecutor("update_billing_period_payment", async (supabase, { res
                         organizationId,
                         billingPeriodId,
                         cycleDueAt: cleanText((billingPeriod as UnknownRecord).period_end),
-                        eventCode: wasDunningSuspended ? "payment_reactivated" : "payment_confirmed",
+                        eventCode: confirmation.eventCode,
                         templateCode,
                         recipientEmail: recipient,
                         fallbackEmail: ownerEmail,
