@@ -3395,7 +3395,8 @@ const approveRecurringPayment = async (
         idempotencyKey: `billing/payment/${paymentIntentId}/approved`,
     });
 
-    await sendInternalPaymentAlert({
+    // Un segundo retorno del mismo pago no repite el aviso a Simplia (el correo al negocio ya es idempotente).
+    if (result.alreadyApproved !== true) await sendInternalPaymentAlert({
         supabase,
         req: opts.req,
         event: "payment_confirmed",
@@ -3538,13 +3539,17 @@ const confirmRecurringPayphonePayment = async (
     const externalId = cleanText(confirm.transactionId) || transactionId;
     const metadata = toJson({ ...((typed.metadata as UnknownRecord | undefined) ?? {}), payphone_confirm: confirm, verified_by: "server" });
     if (!approved) {
+        // Nunca sobre una aprobación: otro retorno de esta misma transacción pudo aprobarla mientras se esperaba a
+        // PayPhone, y un segundo Confirm no siempre responde «aprobado» (Codex, PR #167).
+        const { data: rejectedRows, error: rejectError } = await supabase.from("payment_intents").update({
+            status: "rejected",
+            rejected_at: new Date().toISOString(),
+            external_transaction_id: externalId,
+            metadata,
+        }).eq("id", cleanText(typed.id)).neq("status", "approved").select("id");
+        if (rejectError) throw new Error(rejectError.message);
+        if (!(rejectedRows ?? []).length) return { ok: true, paymentStatus: "approved", billingPeriodId: period.id };
         await Promise.all([
-            supabase.from("payment_intents").update({
-                status: "rejected",
-                rejected_at: new Date().toISOString(),
-                external_transaction_id: externalId,
-                metadata,
-            }).eq("id", cleanText(typed.id)),
             supabase.from("billing_charge_attempts").upsert({
                 organization_id: member.organizationId,
                 billing_period_id: cleanText(period.id),
@@ -4689,6 +4694,8 @@ const holdTargetForReview = async (
  * intento ocupa el cobro, aplica `cardReviewConflictPlan`: cancela los que no tienen nada pagado y reintenta; si el
  * otro tiene un comprobante en revisión, guarda la evidencia en este intento (que sigue cerrado) y pausa igual, para
  * que Simplia revise ese comprobante primero. Nunca deja una tarjeta cobrada sin evidencia ni sin pausa.
+ * Solo escribe si el intento sigue en `expectedStatus`: si otro retorno de la misma tarjeta lo cambió mientras tanto
+ * (por ejemplo, lo aprobó), no escribe nada y responde `concurrent` para que quien llama lo resuelva (Codex, PR #167).
  */
 const recordCardPaymentForReview = async (
     supabase: SupabaseClient,
@@ -4700,15 +4707,20 @@ const recordCardPaymentForReview = async (
         evidenceMetadata: UnknownRecord;
         period: UnknownRecord | null;
         charge: UnknownRecord | null;
+        expectedStatus: string;
     },
-): Promise<{ recorded: true } | { recorded: false; competingIntentId: string }> => {
-    const write = async (patch: UnknownRecord) =>
-        await supabase.from("payment_intents")
+): Promise<{ recorded: true } | { recorded: false; competingIntentId: string } | { recorded: false; concurrent: true }> => {
+    const write = async (patch: UnknownRecord) => {
+        const { data, error: writeError } = await supabase.from("payment_intents")
             .update({ external_transaction_id: params.transactionId, ...patch } as never)
-            .eq("id", params.paymentIntentId);
+            .eq("id", params.paymentIntentId)
+            .eq("status", params.expectedStatus)
+            .select("id");
+        return { error: writeError, changed: (data ?? []).length > 0 };
+    };
     const hold = () => holdTargetForReview(supabase, member, { period: params.period, charge: params.charge, paymentIntentId: params.paymentIntentId });
 
-    let { error } = await write(params.reviewPatch);
+    let { error, changed } = await write(params.reviewPatch);
     if (error && isUniqueViolation(error)) {
         const originFilter = params.period ? "billing_period_id" : "one_time_charge_id";
         const targetId = cleanText((params.period ?? params.charge)?.id);
@@ -4729,17 +4741,19 @@ const recordCardPaymentForReview = async (
             if (cancelError) throw new Error(cancelError.message);
         }
         if (plan.blocking) {
-            const { error: evidenceError } = await write({
+            const evidence = await write({
                 metadata: toJson({ ...params.evidenceMetadata, competing_payment_intent_id: plan.blocking.id }),
             });
-            if (evidenceError) throw new Error(evidenceError.message);
+            if (evidence.error) throw new Error(evidence.error.message);
+            if (!evidence.changed) return { recorded: false, concurrent: true };
             await hold();
             return { recorded: false, competingIntentId: plan.blocking.id };
         }
-        ({ error } = await write(params.reviewPatch));
+        ({ error, changed } = await write(params.reviewPatch));
     }
     // Si falla, el navegador conserva el retorno y lo reintenta (runMemberCajitaConfirm).
     if (error) throw new Error(error.message);
+    if (!changed) return { recorded: false, concurrent: true };
     await hold();
     return { recorded: true };
 };
@@ -4809,11 +4823,28 @@ const confirmMemberPayphoneCajita = async (
         transaction_id: transactionId,
         confirmed_at: new Date().toISOString(),
     };
-    const writeIntent = async (patch: UnknownRecord) =>
-        await supabase.from("payment_intents").update({
+    /**
+     * Toda escritura exige que el intento siga como se leyó. Dos retornos de la misma tarjeta pueden correr a la vez (una
+     * recarga mientras el primero espera a PayPhone, que además puede rechazar el segundo Confirm): el que no pudo
+     * verificar pisaba con «En verificación» la aprobación que el otro acababa de hacer (Codex, PR #167). Devuelve si
+     * escribió; si no, `afterConcurrentChange` decide.
+     */
+    const readStatus = cleanText(typed.status);
+    const writeIntent = async (patch: UnknownRecord) => {
+        const { data, error: writeError } = await supabase.from("payment_intents").update({
             external_transaction_id: transactionId,
             ...patch,
-        } as never).eq("id", paymentIntentId);
+        } as never).eq("id", paymentIntentId).eq("status", readStatus).select("id");
+        if (writeError) throw new Error(writeError.message);
+        return (data ?? []).length > 0;
+    };
+    /** Otro retorno de esta tarjeta cambió el intento: si lo aprobó, se respeta; si no, el navegador reintenta con lo nuevo. */
+    const afterConcurrentChange = async () => {
+        const { data, error: readError } = await supabase.from("payment_intents").select("status").eq("id", paymentIntentId).maybeSingle();
+        if (readError) throw new Error(readError.message);
+        if (cleanText((data as UnknownRecord | null)?.status) === "approved") return { ok: true, paymentStatus: "approved", ...targetRef };
+        throw Object.assign(new Error("Este pago con tarjeta se está registrando en otra pestaña. Reintenta en unos segundos."), { status: 409 });
+    };
     const alertBase = {
         supabase,
         businessName,
@@ -4827,11 +4858,11 @@ const confirmMemberPayphoneCajita = async (
 
     // La tarjeta se cobró, pero el cobro ya estaba pagado: no se aprueba dos veces, queda marcada y Simplia la devuelve.
     const recordPossibleDoublePayment = async (notify: boolean, baseMetadata: UnknownRecord) => {
-        const { error: doubleError } = await writeIntent({
-            ...(["created", "awaiting_payment"].includes(cleanText(typed.status)) ? { status: "canceled" } : {}),
+        const written = await writeIntent({
+            ...(["created", "awaiting_payment"].includes(readStatus) ? { status: "canceled" } : {}),
             metadata: toJson({ ...baseMetadata, possible_double_payment: true }),
         });
-        if (doubleError) throw new Error(doubleError.message);
+        if (!written) return await afterConcurrentChange();
         if (notify) await cardAlert({ ...alertBase, kind: "double_payment", confirmedUsd: server.reachable ? server.amountCents / 100 : undefined });
         return { ok: true, paymentStatus: "already_paid", ...targetRef };
     };
@@ -4842,8 +4873,7 @@ const confirmMemberPayphoneCajita = async (
         case "approve": {
             const approveMetadata = { ...metadata, ...evidence, verified_by: "server" };
             const mergedMetadata = toJson(approveMetadata);
-            const { error: writeError } = await writeIntent({ metadata: mergedMetadata });
-            if (writeError) throw new Error(writeError.message);
+            if (!(await writeIntent({ metadata: mergedMetadata }))) return await afterConcurrentChange();
             const approvedIntent = { ...typed, external_transaction_id: transactionId, metadata: mergedMetadata };
             const approval = period
                 ? await approveRecurringPayment(supabase, approvedIntent, period, {
@@ -4878,7 +4908,9 @@ const confirmMemberPayphoneCajita = async (
                 evidenceMetadata: { ...reviewMetadata, unverified_card_payment: true },
                 period,
                 charge,
+                expectedStatus: readStatus,
             });
+            if ("concurrent" in review) return await afterConcurrentChange();
             const alertUsd = mismatch ? confirmedUsd : undefined;
             if (!review.recorded) {
                 // Se avisa una vez por cada otro pago: los reintentos del navegador no repiten el correo.
@@ -4893,11 +4925,12 @@ const confirmMemberPayphoneCajita = async (
         case "possible_double_payment":
             return await recordPossibleDoublePayment(decision.notify, { ...metadata, ...evidence });
         case "canceled": {
-            await writeIntent({
+            const written = await writeIntent({
                 status: "canceled",
                 rejected_at: new Date().toISOString(),
                 metadata: toJson({ ...metadata, ...evidence, verified_by: server.reachable ? "server" : "browser" }),
             });
+            if (!written) return await afterConcurrentChange();
             return { ok: true, paymentStatus: "canceled", ...targetRef };
         }
         case "closed":
@@ -4907,10 +4940,10 @@ const confirmMemberPayphoneCajita = async (
             // navegador llegó y solo se perdió la respuesta, la tarjeta ya se cobró: se guarda la evidencia (número de
             // transacción) y se avisa a Simplia una sola vez. El navegador conserva el retorno y reintenta.
             const firstTime = metadata.undetermined_return !== true;
-            const { error: undeterminedError } = await writeIntent({
+            const written = await writeIntent({
                 metadata: toJson({ ...metadata, ...evidence, undetermined_return: true }),
             });
-            if (undeterminedError) throw new Error(undeterminedError.message);
+            if (!written) return await afterConcurrentChange();
             if (firstTime) await cardAlert({ ...alertBase, kind: "undetermined" });
             return { ok: true, paymentStatus: "undetermined", ...targetRef };
         }
