@@ -98,6 +98,36 @@ test("una tarjeta apartada por otro pago en revisión dice qué decidir y se pue
     assert.match(server, /kind: "competing_review"/);
 });
 
+test("una aprobación que ganó otro pago se trata como pago doble, nunca como «aprobado» (Codex, PR #167)", () => {
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    // Los dos aprobadores preguntan antes de mandar «pago confirmado» al negocio o a Simplia.
+    for (const helper of ["approveRecurringPayment", "approveOneTimeChargePayment"]) {
+        const body = server.slice(server.indexOf(`const ${helper} = async (`));
+        const settled = body.indexOf("wasSettledByAnotherPayment(");
+        assert.ok(settled > 0 && settled < body.indexOf("sendBillingBestEffort("), helper);
+    }
+    assert.match(server, /requireApprovedHere\(await approveOneTimeChargePayment\(/, "/admin no responde «aprobado» si no lo aprobó");
+    assert.match(server, /requireApprovedHere\(await approveRecurringPayment\(/);
+    assert.match(server, /if \(approval\?\.paidByAnotherPayment\) return await recordPossibleDoublePayment\(/, "tarjeta del miembro");
+    assert.match(server, /if \(approval\.paidByAnotherPayment\) \{[\s\S]*?kind: "double_payment"[\s\S]*?paymentStatus: "already_paid"/, "Botón de Pago de mensualidades");
+    // La regla en la que se apoya: la mensualidad solo se aprueba mientras está sin pagar (la segunda cuota, en la prueba SQL).
+    const recurring = readFileSync(new URL("../../supabase/migrations/20260808120000_tax_id_contract.sql", import.meta.url), "utf8");
+    assert.match(recurring, /already_approved := payment_row\.status = 'approved' or period_row\.payment_status = 'paid';\s*if not already_approved then/);
+
+    // El negocio nunca recibe «intenta de nuevo» cuando el cobro ya estaba pagado.
+    const section = readFileSync(new URL("../../src/features/billing/ui/BillingPeriodsSection.tsx", import.meta.url), "utf8");
+    assert.match(section, /else if \(paymentStatus === 'already_paid'\) toast\.info\(ALREADY_PAID_CARD_MESSAGE\);/);
+    assert.match(notice.memberCardReturnMessage("already_paid").text, /no se aplicó/);
+});
+
+test("el respaldo de un correo rebotado conserva la segunda cuota (Codex, PR #167)", () => {
+    // Sin el cobro, send-billing-reminders lo trataba como aviso de renovación y lo suprimía (`renewal_changed`).
+    const webhook = readFileSync(new URL("../../supabase/functions/billing-email-webhook/index.ts", import.meta.url), "utf8");
+    assert.match(webhook, /one_time_charge_id: cleanText\(\(typed as UnknownRecord\)\.one_time_charge_id\) \|\| null,/);
+    const reminders = readFileSync(new URL("../../supabase/functions/send-billing-reminders/index.ts", import.meta.url), "utf8");
+    assert.match(reminders, /const chargeId = cleanText\(delivery\.one_time_charge_id\);\s*if \(!periodId && chargeId\)/);
+});
+
 test("«Reabrir revisión» acepta la misma tarjeta en la ventana y en la base", () => {
     for (const status of ["canceled", "expired", "created", "awaiting_payment"]) {
         assert.equal(review.isCardOutsideReview({ provider: "payphone", status, external_transaction_id: "77" }), true, status);
