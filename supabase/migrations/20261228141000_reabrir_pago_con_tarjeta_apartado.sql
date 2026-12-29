@@ -1,11 +1,15 @@
--- «Reabrir revisión» acepta un pago con tarjeta que quedó apartado (2026-12-28).
+-- «Reabrir revisión» acepta un pago con tarjeta que quedó sin decidir (2026-12-28).
 --
--- Si el negocio abre la tarjeta, después empieza otro pago del mismo cobro y al final la primera tarjeta sí se cobra,
--- el retorno no puede pasarla a revisión: los índices `payment_intents_*open*` permiten un solo intento abierto por
--- cobro. `payments-onboarding-api` (recordCardPaymentForReview) cancela los intentos sin nada pagado y la pasa a
--- revisión; si el otro ya tiene un comprobante en revisión, la deja cancelada con su evidencia, pausa la cobranza y
--- avisa a Simplia. Esta versión deja que Simplia la reabra después de decidir ese comprobante:
---   - un intento `canceled` de PayPhone con número de transacción es reabrible, y la transacción hace de comprobante;
+-- Dos casos dejan una tarjeta que PayPhone pudo cobrar fuera de la revisión, con su número de transacción guardado:
+--   - el negocio abre la tarjeta, después empieza otro pago del mismo cobro y al final la primera sí se cobra: los
+--     índices `payment_intents_*open*` permiten un solo intento abierto por cobro. `payments-onboarding-api`
+--     (recordCardPaymentForReview) cancela los intentos sin nada pagado y la pasa a revisión; si el otro ya tiene un
+--     comprobante en revisión, la deja cancelada con su evidencia, pausa la cobranza y avisa a Simplia;
+--   - nadie recibió la respuesta de PayPhone (`undetermined`): el intento queda como estaba (abierto, cancelado o
+--     vencido), con `undetermined_return`, y Simplia recibe un aviso.
+-- Esta versión deja que Simplia la reabra después de mirar la transacción en el panel de PayPhone:
+--   - un intento de PayPhone con número de transacción en `canceled`, `expired`, `created` o `awaiting_payment` es
+--     reabrible, y la transacción hace de comprobante;
 --   - al reabrirlo, los intentos del mismo cobro sin nada pagado se cancelan (como al abrir una ventana de tarjeta);
 --   - si el período ya está pagado, no se reabre: se devuelve la tarjeta;
 --   - si otro pago sigue en revisión, el error lo dice en vez de un 23505 crudo.
@@ -44,12 +48,12 @@ begin
         raise exception 'Payment not found' using errcode = 'P0002';
     end if;
     previous_status := payment_row.status;
-    -- Un pago con tarjeta que PayPhone cobró y quedó apartado porque el cobro ya tenía otro pago en revisión
-    -- (payments-onboarding-api, recordCardPaymentForReview): su comprobante es la transacción de PayPhone.
+    -- Un pago con tarjeta que PayPhone pudo cobrar y quedó fuera de la revisión (otro pago ocupaba el cobro, o nadie
+    -- recibió la respuesta de PayPhone): su comprobante es la transacción de PayPhone.
     card_evidence := payment_row.provider = 'payphone'
         and nullif(btrim(coalesce(payment_row.external_transaction_id, '')), '') is not null;
     if previous_status not in ('requires_information', 'rejected')
-       and not (previous_status = 'canceled' and card_evidence) then
+       and not (previous_status in ('canceled', 'expired', 'created', 'awaiting_payment') and card_evidence) then
         raise exception 'Payment is not reopenable' using errcode = '23514';
     end if;
     if not card_evidence and not exists (

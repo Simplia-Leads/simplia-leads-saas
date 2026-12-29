@@ -84,7 +84,10 @@ test("una tarjeta apartada por otro pago en revisión dice qué decidir y se pue
     assert.ok(notes.warnings.some((warning) => /otro pago en revisión \(intento-transferencia\)/.test(warning) && /devuelve esta tarjeta/.test(warning)));
 
     const dialog = readFileSync(new URL("../../src/features/admin/ui/PaymentReviewDialog.tsx", import.meta.url), "utf8");
-    assert.match(dialog, /const isSetAsideCard = paymentStatus === "canceled"/);
+    assert.match(dialog, /const isSetAsideCard = \["canceled", "expired", "created", "awaiting_payment"\]\.includes\(paymentStatus\)/);
+    // Codex, PR #167: una tarjeta sin respuesta de PayPhone también dice qué hacer.
+    const undetermined = review.cardPaymentReviewNotes({ provider: "payphone", status: "awaiting_payment", external_transaction_id: "55", metadata: { undetermined_return: true } });
+    assert.ok(undetermined.warnings.some((warning) => /Nadie recibió la respuesta de PayPhone/.test(warning) && /reabre la revisión/.test(warning)));
     assert.match(dialog, /\|\| isSetAsideCard;/);
 
     // Los dos caminos que dejan una tarjeta «en revisión» pasan por el mismo ayudante: ninguno ignora el choque con

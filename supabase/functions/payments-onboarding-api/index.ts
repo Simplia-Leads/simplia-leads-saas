@@ -4538,7 +4538,7 @@ const cardAlert = async (params: {
         undetermined: {
             subject: "Pago con tarjeta sin respuesta de PayPhone",
             title: "Revisa esta transacción en tu panel de PayPhone",
-            lead: "Ni el navegador del negocio ni el servidor recibieron respuesta de PayPhone: no sabemos si se cobró. El pago NO está aprobado. La app reintenta cuando el negocio vuelve a Facturación; si PayPhone la cobró, apruébala en /admin.",
+            lead: "Ni el navegador del negocio ni el servidor recibieron respuesta de PayPhone: no sabemos si se cobró. El pago NO está aprobado. La app reintenta cuando el negocio vuelve a Facturación. Si PayPhone la cobró, búscala en /admin (filtra por su estado) y usa «Reabrir revisión» para aprobarla.",
         },
     }[params.kind];
     await sendBestEffortEmail({

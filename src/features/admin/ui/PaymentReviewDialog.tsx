@@ -194,9 +194,10 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
     // rechazados/requires_information permanecen como auditoría; una corrección del
     // cliente crea o actualiza el intent y debe pasar de nuevo por pending_review.
     const isReviewable = paymentStatus === "pending_review";
-    // Una tarjeta que PayPhone cobró y quedó apartada porque el cobro ya tenía un comprobante en revisión
-    // (recordCardPaymentForReview): se reabre después de decidir ese comprobante; la transacción es su comprobante.
-    const isSetAsideCard = paymentStatus === "canceled"
+    // Una tarjeta que PayPhone pudo cobrar y quedó fuera de la revisión, con su número de transacción: el cobro ya
+    // tenía otro pago en revisión (recordCardPaymentForReview) o nadie recibió la respuesta de PayPhone
+    // (`undetermined`). Se reabre después de mirarla en el panel de PayPhone; la transacción es su comprobante.
+    const isSetAsideCard = ["canceled", "expired", "created", "awaiting_payment"].includes(paymentStatus)
         && valueText(detail?.payment, "provider") === "payphone"
         && Boolean(valueText(detail?.payment, "external_transaction_id").trim());
     const canReopenReview = ["requires_information", "rejected"].includes(paymentStatus) || isSetAsideCard;
@@ -486,7 +487,7 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                     {detail && !isReviewable && (
                         <div className="w-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
                             {isSetAsideCard
-                                ? "Este pago con tarjeta quedó apartado porque el cobro ya tenía otro pago en revisión. Si rechazaste ese otro pago y PayPhone sí cobró esta tarjeta (míralo en su panel), reabre la revisión; esto no aprueba el pago. Si aprobaste el otro, devuelve esta tarjeta en PayPhone."
+                                ? "Este pago con tarjeta no quedó en revisión: el cobro ya tenía otro pago en revisión o nadie recibió la respuesta de PayPhone. Mira la transacción en el panel de PayPhone. Si se cobró (y el otro pago, si lo hay, se rechazó), reabre la revisión; esto no aprueba el pago. Si el cobro ya se pagó por otra vía, devuelve esta tarjeta en PayPhone."
                                 : canReopenReview
                                 ? "La revisión quedó detenida por la solicitud de corrección. Si el comprobante existente es suficiente, reabre la revisión; esto no aprueba el pago."
                                 : "Este intento no está pendiente de revisión; se conserva como historial y no admite nuevas acciones."}

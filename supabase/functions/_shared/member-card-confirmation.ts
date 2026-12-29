@@ -84,8 +84,13 @@ export const decideMemberCardConfirmation = (input: {
 
     // El servidor no pudo preguntar.
     // El negocio pudo abrir dos ventanas de pago y pagar en la primera: el intento ya cerrado no es motivo para
-    // perder el dinero. Vuelve a «en verificación» y se avisa una vez, con el número de transacción.
-    if (closed) return client === "approved" ? { outcome: "verifying", notify: true, revive: true } : { outcome: "closed" };
+    // perder el dinero. Vuelve a «en verificación» y se avisa una vez, con el número de transacción. Si tampoco el
+    // navegador tuvo respuesta, nadie sabe si PayPhone cobró: queda indeterminado (evidencia, aviso y reintento),
+    // igual que con un intento abierto. Solo un rechazo de PayPhone al navegador lo deja cerrado (Codex, PR #167).
+    if (closed) {
+        if (client === "approved") return { outcome: "verifying", notify: true, revive: true };
+        return client === "declined" ? { outcome: "closed" } : { outcome: "undetermined" };
+    }
     if (alreadyWaiting) return { outcome: "verifying", notify: false, revive: false };
     if (client === "approved") return { outcome: "verifying", notify: true, revive: false };
     if (client === "declined") return { outcome: "canceled", reason: "client_declined" };

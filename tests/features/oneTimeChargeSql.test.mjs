@@ -426,6 +426,29 @@ test("una tarjeta apartada de una mensualidad ya pagada no se reabre: se devuelv
     assert.match(hold.reason, /tarjeta/);
 });
 
+test("una tarjeta sin respuesta de PayPhone se reabre desde abierta o vencida, pero nunca sin número de transacción", async () => {
+    const db = await buildDatabase();
+    const orgId = await makeOrg(db);
+    const charge = (await issue(db, orgId)).charge;
+    // `undetermined`: el intento quedó como estaba, con la transacción guardada (Codex, PR #167).
+    const open = await addIntent(db, charge.id, orgId, { status: "awaiting_payment", provider: "payphone", metadata: { undetermined_return: true } });
+    await db.query("update public.payment_intents set external_transaction_id = 'tx-sin-respuesta' where id = $1", [open]);
+    assert.equal((await reopen(db, open)).rows[0].r.previousStatus, "awaiting_payment");
+    assert.equal(await intentStatus(db, open), "pending_review");
+
+    const other = (await issue(db, await makeOrg(db))).charge;
+    const expired = await setAsideCard(db, { chargeId: other.id, orgId, transactionId: "tx-vencida" });
+    await db.query("update public.payment_intents set status = 'expired' where id = $1", [expired]);
+    assert.equal((await reopen(db, expired)).rows[0].r.status, "pending_review");
+
+    const third = (await issue(db, await makeOrg(db))).charge;
+    const transferOpen = await addIntent(db, third.id, orgId, { status: "awaiting_payment" });
+    await assert.rejects(() => reopen(db, transferOpen), /not reopenable/, "una transferencia abierta no se reabre");
+    await db.query("update public.payment_intents set status = 'canceled' where id = $1", [transferOpen]);
+    const cardWithoutTransaction = await addIntent(db, third.id, orgId, { status: "awaiting_payment", provider: "payphone" });
+    await assert.rejects(() => reopen(db, cardWithoutTransaction), /not reopenable/, "una ventana de tarjeta sin transacción no se reabre");
+});
+
 test("sin la migración nueva, una tarjeta apartada no se podía reabrir", async () => {
     const db = await buildDatabase({ withReopenCard: false });
     const orgId = await makeOrg(db);
