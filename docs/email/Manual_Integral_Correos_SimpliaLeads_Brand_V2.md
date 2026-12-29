@@ -1,6 +1,6 @@
 # Manual Integral de Correos SimpliaLeads — Brand V2
 
-**Versión:** 2.0 · **Fecha de corte:** 2026-12-21 · **Estado:** fuente viva
+**Versión:** 2.0 · **Fecha de corte:** 2026-12-29 · **Estado:** fuente viva
 
 > Este manual documenta las comunicaciones de producto, Auth, facturación, soporte, reportes, operación y asistente. Todos los ejemplos usan datos sintéticos de “Empresa Aurora”. No contiene tokens, enlaces firmados vigentes, RUC, conversaciones privadas ni correos reales.
 
@@ -34,19 +34,19 @@ Fondo `#F5F5F8`, superficie `#FFFFFF`, navy `#071D4F`, violeta `#773AFB/#8F64F4`
 | AUTH-SEC-MFA-UNENROLLED | auth | customer | Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio | Se eliminó un método de verificación | conditional | supabase/templates/email/auth-email-templates.mjs |
 | AUTH-SEC-PASSWORD-CHANGED | auth | customer | Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio | Tu contraseña fue actualizada | conditional | supabase/templates/email/auth-email-templates.mjs |
 | AUTH-SEC-PHONE-CHANGED | auth | customer | Cuando la notificación de seguridad correspondiente está habilitada y ocurre el cambio | Tu número de teléfono fue actualizado | conditional | supabase/templates/email/auth-email-templates.mjs |
-| COB-01 | billing | customer | D-7 | Tu próxima mensualidad: valor estimado | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-02 | billing | customer | D-3 | Tu renovación es en 3 días | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-03 | billing | customer | D-1 | Tu mensualidad vence mañana | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-04 | billing | customer | D0 | Tu mensualidad está lista para pagar | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-05 | billing | customer | D+1 | Tu pago lleva 1 día pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-06 | billing | customer | D+3 | Tu pago lleva 3 días pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-07 | billing | customer | D+5 | Acción requerida: evita la suspensión | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-08 | billing | customer | D+8 | Servicio suspendido por pago pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-01 | billing | customer | 7 días antes del cierre del mes (primer día de recurring_dunning.preventive_days_before) | Faltan 7 días para el cierre de tu mes | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-02 | billing | customer | 3 días antes del cierre del mes (segundo día de preventive_days_before) | Faltan 3 días para el cierre de tu mes | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-03 | billing | customer | 1 día antes del cierre del mes (tercer día de preventive_days_before) | Tu mes termina mañana: valor aproximado de tu mensualidad | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-04 | billing | customer | Primera corrida después del cierre del mes, una sola vez (hasta el día 2) | Tu mensualidad ya se puede pagar | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-05 | billing | customer | Ya no se programa desde el 2026-12-28 (su lugar lo ocupa COB-04); se conserva para mostrar y reintentar los envíos anteriores | Tu mensualidad sigue pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-06 | billing | customer | 3 días después del cierre | Tu pago lleva 3 días pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-07 | billing | customer | 5 días después del cierre | Acción requerida: evita la suspensión | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-08 | billing | customer | Día de la suspensión (recurring_dunning.suspend_after_days después del cierre) | Servicio suspendido por pago pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-09 | billing | customer | Comprobante recurrente recibido | Recibimos tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-10 | billing | customer | Información requerida | Necesitamos información de tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-11 | billing | customer | Comprobante rechazado | No pudimos validar tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-12 | billing | customer | Pago confirmado | Tu pago fue confirmado | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-13 | billing | customer | Reactivación | Tu pago fue confirmado y el servicio está activo | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-12 | billing | customer | Pago confirmado (también el de un negocio suspendido que sigue suspendido por otra deuda) | Tu pago fue confirmado | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-13 | billing | customer | Reactivación: solo si el pago de verdad reactivó el servicio (paymentConfirmationTemplate) | Tu pago fue confirmado y el servicio está activo | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-14 | billing | customer | Documento generado | Comprobante de cobro {{invoiceNumber}} disponible | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-15 | billing | customer | Segunda cuota del onboarding (emisión y mora) | Segunda cuota de tu onboarding, por entrega de MVP | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | CON-01 | consumption | customer | 90% SQL | Estás cerca de tu cupo de SQLs calificados | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
@@ -1057,27 +1057,31 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 ## 8. Cobranza y facturación
 
-### COB-01 — Revisa el valor estimado de tu próxima mensualidad
+### COB-01 — El valor aproximado de tu próxima mensualidad
 
-**Proceso y momento.** Cobranza recurrente. D-7.
+**Proceso y momento.** Cobranza recurrente. 7 días antes del cierre del mes (primer día de recurring_dunning.preventive_days_before).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** El período vence el {{dueDate}} y el valor estimado es {{amount}}.
+**Motivo.** Tu mes termina el {{cycleEnd}}. El valor aproximado a hoy es {{amount}}.
+
+Es aproximado: el monto final se calcula al cierre. Desde el {{payableFrom}} podrás pagarlo con tarjeta o por transferencia, y tendrás hasta el {{lastPayDate}}.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
 **Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
-**Asunto exacto.** Tu próxima mensualidad: valor estimado
+**Asunto exacto.** Faltan 7 días para el cierre de tu mes
 
-**Preheader.** Revisa el valor estimado de tu próxima mensualidad
+**Preheader.** El valor aproximado de tu próxima mensualidad
 
-**Título.** Revisa el valor estimado de tu próxima mensualidad
+**Título.** El valor aproximado de tu próxima mensualidad
 
-**Contenido completo.** El período vence el {{dueDate}} y el valor estimado es {{amount}}.
+**Contenido completo.** Tu mes termina el {{cycleEnd}}. El valor aproximado a hoy es {{amount}}.
 
-**Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
+Es aproximado: el monto final se calcula al cierre. Desde el {{payableFrom}} podrás pagarlo con tarjeta o por transferencia, y tendrás hasta el {{lastPayDate}}.
+
+**Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
 **CTA.** Ir a Facturación → `/ajustes/facturacion`.
 
@@ -1091,27 +1095,31 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Evidencia.** Escritorio: `docs/email/evidence/COB-01-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
-### COB-02 — Tu renovación se acerca
+### COB-02 — El valor aproximado de tu próxima mensualidad
 
-**Proceso y momento.** Cobranza recurrente. D-3.
+**Proceso y momento.** Cobranza recurrente. 3 días antes del cierre del mes (segundo día de preventive_days_before).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** Faltan 3 días. El monto definitivo se confirma al cierre.
+**Motivo.** Tu mes termina el {{cycleEnd}}. El valor aproximado a hoy es {{amount}}.
+
+Es aproximado: el monto final se calcula al cierre. Desde el {{payableFrom}} podrás pagarlo con tarjeta o por transferencia, y tendrás hasta el {{lastPayDate}}.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
 **Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
-**Asunto exacto.** Tu renovación es en 3 días
+**Asunto exacto.** Faltan 3 días para el cierre de tu mes
 
-**Preheader.** Tu renovación se acerca
+**Preheader.** El valor aproximado de tu próxima mensualidad
 
-**Título.** Tu renovación se acerca
+**Título.** El valor aproximado de tu próxima mensualidad
 
-**Contenido completo.** Faltan 3 días. El monto definitivo se confirma al cierre.
+**Contenido completo.** Tu mes termina el {{cycleEnd}}. El valor aproximado a hoy es {{amount}}.
 
-**Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
+Es aproximado: el monto final se calcula al cierre. Desde el {{payableFrom}} podrás pagarlo con tarjeta o por transferencia, y tendrás hasta el {{lastPayDate}}.
+
+**Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
 **CTA.** Ir a Facturación → `/ajustes/facturacion`.
 
@@ -1125,27 +1133,31 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Evidencia.** Escritorio: `docs/email/evidence/COB-02-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
-### COB-03 — Prepara el pago de tu mensualidad
+### COB-03 — El valor aproximado de tu próxima mensualidad
 
-**Proceso y momento.** Cobranza recurrente. D-1.
+**Proceso y momento.** Cobranza recurrente. 1 día antes del cierre del mes (tercer día de preventive_days_before).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** El valor sigue siendo estimado; el monto definitivo llega mañana.
+**Motivo.** Tu mes termina el {{cycleEnd}}. El valor aproximado a hoy es {{amount}}.
+
+Es aproximado: el monto final se calcula al cierre. Desde el {{payableFrom}} podrás pagarlo con tarjeta o por transferencia, y tendrás hasta el {{lastPayDate}}.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
 **Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
-**Asunto exacto.** Tu mensualidad vence mañana
+**Asunto exacto.** Tu mes termina mañana: valor aproximado de tu mensualidad
 
-**Preheader.** Prepara el pago de tu mensualidad
+**Preheader.** El valor aproximado de tu próxima mensualidad
 
-**Título.** Prepara el pago de tu mensualidad
+**Título.** El valor aproximado de tu próxima mensualidad
 
-**Contenido completo.** El valor sigue siendo estimado; el monto definitivo llega mañana.
+**Contenido completo.** Tu mes termina el {{cycleEnd}}. El valor aproximado a hoy es {{amount}}.
 
-**Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
+Es aproximado: el monto final se calcula al cierre. Desde el {{payableFrom}} podrás pagarlo con tarjeta o por transferencia, y tendrás hasta el {{lastPayDate}}.
+
+**Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
 **CTA.** Ir a Facturación → `/ajustes/facturacion`.
 
@@ -1159,27 +1171,31 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Evidencia.** Escritorio: `docs/email/evidence/COB-03-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
-### COB-04 — Realiza el pago de tu mensualidad
+### COB-04 — Ya puedes pagar tu mensualidad
 
-**Proceso y momento.** Cobranza recurrente. D0.
+**Proceso y momento.** Cobranza recurrente. Primera corrida después del cierre del mes, una sola vez (hasta el día 2).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** El período cerró y el saldo definitivo está pendiente.
+**Motivo.** Tu mes cerró y el monto final es {{amount}}. Puedes pagarlo con tarjeta o por transferencia hasta el {{lastPayDate}}.
+
+Si pagas por transferencia, sube el comprobante en Facturación: mientras lo revisamos, el servicio no se suspende.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
 **Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
-**Asunto exacto.** Tu mensualidad está lista para pagar
+**Asunto exacto.** Tu mensualidad ya se puede pagar
 
-**Preheader.** Realiza el pago de tu mensualidad
+**Preheader.** Ya puedes pagar tu mensualidad
 
-**Título.** Realiza el pago de tu mensualidad
+**Título.** Ya puedes pagar tu mensualidad
 
-**Contenido completo.** El período cerró y el saldo definitivo está pendiente.
+**Contenido completo.** Tu mes cerró y el monto final es {{amount}}. Puedes pagarlo con tarjeta o por transferencia hasta el {{lastPayDate}}.
 
-**Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
+Si pagas por transferencia, sube el comprobante en Facturación: mientras lo revisamos, el servicio no se suspende.
+
+**Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
 **CTA.** Ir a Facturación → `/ajustes/facturacion`.
 
@@ -1195,25 +1211,29 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 ### COB-05 — Regulariza tu mensualidad
 
-**Proceso y momento.** Cobranza recurrente. D+1.
+**Proceso y momento.** Cobranza recurrente. Ya no se programa desde el 2026-12-28 (su lugar lo ocupa COB-04); se conserva para mostrar y reintentar los envíos anteriores.
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** El saldo lleva un día pendiente. Cargar el comprobante pausa la cobranza durante la revisión.
+**Motivo.** Tu mensualidad sigue pendiente. El saldo total es {{amount}} y puedes pagarlo hasta el {{lastPayDate}}.
+
+Si ya transferiste, sube el comprobante en Facturación: mientras lo revisamos, la cobranza se pausa.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
 **Remitente y reply-to.** SimpliaLeads Facturación <facturacion@simplialeads.com>; Dirección tokenizada de recepción de comprobantes; fallback facturacion@simplialeads.com.
 
-**Asunto exacto.** Tu pago lleva 1 día pendiente
+**Asunto exacto.** Tu mensualidad sigue pendiente
 
 **Preheader.** Regulariza tu mensualidad
 
 **Título.** Regulariza tu mensualidad
 
-**Contenido completo.** El saldo lleva un día pendiente. Cargar el comprobante pausa la cobranza durante la revisión.
+**Contenido completo.** Tu mensualidad sigue pendiente. El saldo total es {{amount}} y puedes pagarlo hasta el {{lastPayDate}}.
 
-**Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
+Si ya transferiste, sube el comprobante en Facturación: mientras lo revisamos, la cobranza se pausa.
+
+**Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
 **CTA.** Ir a Facturación → `/ajustes/facturacion`.
 
@@ -1227,13 +1247,15 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Evidencia.** Escritorio: `docs/email/evidence/COB-05-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
-### COB-06 — Necesitamos regularizar tu mensualidad
+### COB-06 — Tu mensualidad sigue pendiente
 
-**Proceso y momento.** Cobranza recurrente. D+3.
+**Proceso y momento.** Cobranza recurrente. 3 días después del cierre.
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** El servicio continúa activo durante esta etapa de gracia.
+**Motivo.** Tu mensualidad lleva 3 días pendiente. El saldo total es {{amount}}.
+
+Tienes hasta el {{lastPayDate}} para pagar; mientras tanto, tu servicio sigue activo.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1241,13 +1263,15 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Asunto exacto.** Tu pago lleva 3 días pendiente
 
-**Preheader.** Necesitamos regularizar tu mensualidad
+**Preheader.** Tu mensualidad sigue pendiente
 
-**Título.** Necesitamos regularizar tu mensualidad
+**Título.** Tu mensualidad sigue pendiente
 
-**Contenido completo.** El servicio continúa activo durante esta etapa de gracia.
+**Contenido completo.** Tu mensualidad lleva 3 días pendiente. El saldo total es {{amount}}.
 
-**Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
+Tienes hasta el {{lastPayDate}} para pagar; mientras tanto, tu servicio sigue activo.
+
+**Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
 **CTA.** Ir a Facturación → `/ajustes/facturacion`.
 
@@ -1261,13 +1285,15 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Evidencia.** Escritorio: `docs/email/evidence/COB-06-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: provider_delivered_payload_captured.
 
-### COB-07 — Evita la suspensión temporal
+### COB-07 — Último aviso antes de la suspensión
 
-**Proceso y momento.** Cobranza recurrente. D+5.
+**Proceso y momento.** Cobranza recurrente. 5 días después del cierre.
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** Si el pago no se confirma, el servicio se suspende en D+8.
+**Motivo.** Tu mensualidad lleva 5 días pendiente. El saldo total es {{amount}}. Tienes hasta el {{lastPayDate}} para pagar.
+
+Si el {{suspensionDate}} el pago no está confirmado, se suspende el servicio: tu asistente deja de responder a tus clientes y tu equipo no puede entrar a la app hasta que se confirme.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1275,13 +1301,15 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Asunto exacto.** Acción requerida: evita la suspensión
 
-**Preheader.** Evita la suspensión temporal
+**Preheader.** Último aviso antes de la suspensión
 
-**Título.** Evita la suspensión temporal
+**Título.** Último aviso antes de la suspensión
 
-**Contenido completo.** Si el pago no se confirma, el servicio se suspende en D+8.
+**Contenido completo.** Tu mensualidad lleva 5 días pendiente. El saldo total es {{amount}}. Tienes hasta el {{lastPayDate}} para pagar.
 
-**Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
+Si el {{suspensionDate}} el pago no está confirmado, se suspende el servicio: tu asistente deja de responder a tus clientes y tu equipo no puede entrar a la app hasta que se confirme.
+
+**Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
 **CTA.** Ir a Facturación → `/ajustes/facturacion`.
 
@@ -1297,11 +1325,13 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 ### COB-08 — Suscripción suspendida
 
-**Proceso y momento.** Cobranza recurrente. D+8.
+**Proceso y momento.** Cobranza recurrente. Día de la suspensión (recurring_dunning.suspend_after_days después del cierre).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** Facturación y Ayuda siguen disponibles; el servicio se reactiva al confirmar el pago.
+**Motivo.** Tu servicio está suspendido desde el {{suspensionDate}} por un saldo pendiente de {{amount}}: tu asistente no responde a tus clientes y tu equipo no puede entrar a la app.
+
+Facturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo pendiente, todo vuelve a funcionar.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1313,9 +1343,11 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Título.** Suscripción suspendida
 
-**Contenido completo.** Facturación y Ayuda siguen disponibles; el servicio se reactiva al confirmar el pago.
+**Contenido completo.** Tu servicio está suspendido desde el {{suspensionDate}} por un saldo pendiente de {{amount}}: tu asistente no responde a tus clientes y tu equipo no puede entrar a la app.
 
-**Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
+Facturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo pendiente, todo vuelve a funcionar.
+
+**Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
 **CTA.** Ir a Facturación → `/ajustes/facturacion`.
 
@@ -1369,7 +1401,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** Responde o carga un nuevo archivo dentro de 48 horas.
+**Motivo.** Carga en Facturación un nuevo comprobante con lo que falta, dentro de 48 horas.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1381,7 +1413,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Título.** Información adicional requerida
 
-**Contenido completo.** Responde o carga un nuevo archivo dentro de 48 horas.
+**Contenido completo.** Carga en Facturación un nuevo comprobante con lo que falta, dentro de 48 horas.
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
@@ -1403,7 +1435,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** Corrige el comprobante dentro de 24 horas antes de retomar la cobranza.
+**Motivo.** Carga en Facturación el comprobante correcto dentro de 24 horas, antes de retomar la cobranza.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1415,7 +1447,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Título.** Comprobante rechazado
 
-**Contenido completo.** Corrige el comprobante dentro de 24 horas antes de retomar la cobranza.
+**Contenido completo.** Carga en Facturación el comprobante correcto dentro de 24 horas, antes de retomar la cobranza.
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
@@ -1433,11 +1465,13 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 ### COB-12 — Pago confirmado
 
-**Proceso y momento.** Cobranza recurrente. Pago confirmado.
+**Proceso y momento.** Cobranza recurrente. Pago confirmado (también el de un negocio suspendido que sigue suspendido por otra deuda).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
 **Motivo.** No quedan acciones pendientes para el período.
+
+Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue suspendido porque todavía tienes otro pago pendiente. Revísalo en Facturación: cuando se confirme todo lo pendiente, el servicio se reactiva.»
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1450,6 +1484,8 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 **Título.** Pago confirmado
 
 **Contenido completo.** No quedan acciones pendientes para el período.
+
+Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue suspendido porque todavía tienes otro pago pendiente. Revísalo en Facturación: cuando se confirme todo lo pendiente, el servicio se reactiva.»
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
@@ -1467,7 +1503,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 ### COB-13 — Tu servicio está activo nuevamente
 
-**Proceso y momento.** Cobranza recurrente. Reactivación.
+**Proceso y momento.** Cobranza recurrente. Reactivación: solo si el pago de verdad reactivó el servicio (paymentConfirmationTemplate).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
@@ -1565,7 +1601,7 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 **Fuente y estado.** `supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts`; active.
 
-**Evidencia.** Escritorio: `docs/email/evidence/COB-15-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: pending_render.
+**Evidencia.** Escritorio: `docs/email/evidence/COB-15-desktop.png`. Móvil familiar: `docs/email/evidence/billing-mobile.png`. Estado: rendered_qa_pending_received_capture.
 
 ## 9. Consumo
 

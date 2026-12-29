@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
-import { renderBillingTransactionalEmail, renderInitialPaymentReceiptEmail, renderInvoiceAvailableEmail, renderOneTimeChargeEmail } from "../_shared/billing-emails.ts";
+import { paymentConfirmationTemplate, renderBillingTransactionalEmail, renderInitialPaymentReceiptEmail, renderInvoiceAvailableEmail, renderOneTimeChargeEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { normalizeAntiAbuseEmail, isDisposableEmailDomain } from "../_shared/anti-abuse-email.ts";
@@ -655,6 +655,7 @@ const sendBillingBestEffort = async (params: {
     amountUsd?: unknown;
     visibleComment?: string;
     oneTimeCharge?: boolean;
+    stillSuspended?: boolean;
     idempotencyKey: string;
 }) => {
     try {
@@ -665,6 +666,7 @@ const sendBillingBestEffort = async (params: {
             amountUsd: params.amountUsd,
             visibleComment: params.visibleComment,
             oneTimeCharge: params.oneTimeCharge ?? Boolean(params.oneTimeChargeId),
+            stillSuspended: params.stillSuspended,
             appBaseUrl: resolveAppBaseUrl(),
         });
         return await sendAuditedBillingEmail({
@@ -686,6 +688,24 @@ const sendBillingBestEffort = async (params: {
         console.error("payments-onboarding-api billing email warning:", errorMessage(error));
         return null;
     }
+};
+
+/**
+ * El estado de la suscripción después de `suspend_overdue_subscriptions`, para decidir si el pago la reactivó
+ * (`paymentConfirmationTemplate`). `null` si no se pudo leer: entonces nunca se promete la reactivación.
+ */
+const subscriptionStatusAfterReconcile = async (supabase: SupabaseClient, organizationId: string): Promise<string | null> => {
+    if (!organizationId) return null;
+    const { data, error } = await supabase
+        .from("organization_subscriptions")
+        .select("status")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+    if (error) {
+        console.error("payments-onboarding-api subscription status warning:", error.message);
+        return null;
+    }
+    return cleanText((data as UnknownRecord | null)?.status) || null;
 };
 
 const checkoutEmailRecipients = (checkout: UnknownRecord) =>
@@ -2922,6 +2942,18 @@ const openRecurringIntentFor = async (supabase: SupabaseClient, billingPeriodId:
     return (data as UnknownRecord | null) ?? null;
 };
 
+/** Lo que la pantalla necesita de `recurring_dunning`, en snake_case como en la fila (lo lee monthlyPaymentPolicyFrom). */
+const pickPaymentPolicy = (raw: unknown) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const value = raw as UnknownRecord;
+    return {
+        timezone: value.timezone ?? null,
+        preventive_days_before: value.preventive_days_before ?? null,
+        past_due_after_days: value.past_due_after_days ?? null,
+        suspend_after_days: value.suspend_after_days ?? null,
+    };
+};
+
 // Lista los períodos del negocio + su intent abierto + datos de transferencia (para /ajustes/facturacion).
 const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organizationId: string }) => {
     const { data: periods, error } = await supabase
@@ -2938,9 +2970,10 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
                 .order("created_at", { ascending: false })
             : Promise.resolve({ data: [] as UnknownRecord[] }),
         supabase.from("billing_notification_deliveries")
-            .select("id,billing_period_id,event_code,template_code,status,scheduled_for,sent_at,delivered_at")
+            .select("id,billing_period_id,cycle_due_at,event_code,template_code,status,scheduled_for,sent_at,delivered_at")
             .eq("organization_id", member.organizationId)
-            .order("scheduled_for", { ascending: false }),
+            .like("template_code", "COB-%")
+            .order("scheduled_for", { ascending: true }),
         ids.length
             ? supabase.from("billing_dunning_holds")
                 .select("id,billing_period_id,hold_type,status,reason,starts_at,expires_at")
@@ -2951,10 +2984,19 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             .select("status,current_period_start,next_renewal_at,discount_snapshot,subscription_plans(code,name,monthly_price_usd,included_qualified_leads,extra_lead_price_usd,included_whatsapp_messages,extra_whatsapp_message_price_usd)")
             .eq("organization_id", member.organizationId)
             .maybeSingle(),
-        getSettings(supabase, ["payment_bank_account_public", "billing_collection_features"]),
+        getSettings(supabase, ["payment_bank_account_public", "billing_collection_features", "recurring_dunning"]),
         getActiveBankAccounts(supabase),
     ]);
     const openStatuses = ["created", "awaiting_payment", "proof_uploaded", "pending_review", "requires_information"];
+    // Los avisos previos al cierre (valor aproximado, COB-01 a COB-03) se encolan antes de que exista el período, sin
+    // `billing_period_id`: se reconocen porque su `cycle_due_at` es justo el fin del período.
+    const PRE_CLOSE_TEMPLATES = ["COB-01", "COB-02", "COB-03"];
+    const deliveryBelongsTo = (delivery: UnknownRecord, period: UnknownRecord) => {
+        if (cleanText(delivery.billing_period_id)) return cleanText(delivery.billing_period_id) === cleanText(period.id);
+        if (!PRE_CLOSE_TEMPLATES.includes(cleanText(delivery.template_code))) return false;
+        const due = new Date(cleanText(delivery.cycle_due_at)).getTime();
+        return Number.isFinite(due) && due === new Date(cleanText(period.period_end)).getTime();
+    };
     const typedSubscription = (subscription as UnknownRecord | null) ?? null;
     const plan = typedSubscription?.subscription_plans as UnknownRecord | undefined;
     let currentEstimate: UnknownRecord | null = null;
@@ -3061,9 +3103,7 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             payment: ((payments ?? []) as UnknownRecord[]).find(
                 (pi) => cleanText(pi.billing_period_id) === cleanText(p.id) && openStatuses.includes(cleanText(pi.status)),
             ) ?? null,
-            notifications: ((deliveries ?? []) as UnknownRecord[]).filter(
-                (delivery) => cleanText(delivery.billing_period_id) === cleanText(p.id),
-            ),
+            notifications: ((deliveries ?? []) as UnknownRecord[]).filter((delivery) => deliveryBelongsTo(delivery, p)),
             activeHold: ((holds ?? []) as UnknownRecord[]).find(
                 (hold) => cleanText(hold.billing_period_id) === cleanText(p.id),
             ) ?? null,
@@ -3072,6 +3112,9 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         bankAccounts,
         subscription: subscription ?? null,
         currentEstimate,
+        // Los días del cobro (avisos previos, mora y suspensión): Facturación arma con ellos el plazo de cada período
+        // y «Cómo funciona tu cobro mensual». Nunca se escriben en la pantalla.
+        paymentPolicy: pickPaymentPolicy(settings.get("recurring_dunning")),
         paymentMethods: {
             manualBank: true,
             payphoneSingle: collectionFeatures.payphone_single_charge_enabled === true,
@@ -3380,6 +3423,11 @@ const approveRecurringPayment = async (
     // Reactiva la suscripción si el cron la había suspendido por morosidad y ya no hay impagos.
     const { error: reconcileError } = await supabase.rpc("suspend_overdue_subscriptions");
     if (reconcileError) throw new Error(reconcileError.message);
+    // «Servicio activo nuevamente» solo si de verdad se reactivó: con otra deuda vencida sigue suspendido.
+    const confirmation = paymentConfirmationTemplate(
+        wasDunningSuspended,
+        wasDunningSuspended ? await subscriptionStatusAfterReconcile(supabase, organizationId) : null,
+    );
 
     const billingContact = await resolveBillingContact(supabase, organizationId);
     await sendBillingBestEffort({
@@ -3389,8 +3437,9 @@ const approveRecurringPayment = async (
         cycleDueAt,
         to: billingContact.email,
         fallbackEmail: billingContact.ownerEmail,
-        templateCode: wasDunningSuspended ? "COB-13" : "COB-12",
-        eventCode: wasDunningSuspended ? "payment_reactivated" : "payment_confirmed",
+        templateCode: confirmation.templateCode,
+        eventCode: confirmation.eventCode,
+        stillSuspended: confirmation.stillSuspended,
         organizationName: billingContact.organizationName,
         amountUsd: result.totalAmountUsd ?? typedPayment.total_amount_usd ?? period.total_amount_usd,
         idempotencyKey: `billing/payment/${paymentIntentId}/approved`,
@@ -4369,6 +4418,11 @@ const approveOneTimeChargePayment = async (
 
     const { error: reconcileError } = await supabase.rpc("suspend_overdue_subscriptions");
     if (reconcileError) throw new Error(reconcileError.message);
+    // «Servicio activo nuevamente» solo si de verdad se reactivó: con una mensualidad pendiente sigue suspendido.
+    const confirmation = paymentConfirmationTemplate(
+        wasDunningSuspended,
+        wasDunningSuspended ? await subscriptionStatusAfterReconcile(supabase, organizationId) : null,
+    );
 
     const billingContact = await resolveBillingContact(supabase, organizationId);
     const amount = result.totalAmountUsd ?? typedPayment.total_amount_usd ?? charge.total_usd;
@@ -4379,8 +4433,9 @@ const approveOneTimeChargePayment = async (
         cycleDueAt: cleanText(charge.due_at),
         to: billingContact.email,
         fallbackEmail: billingContact.ownerEmail,
-        templateCode: wasDunningSuspended ? "COB-13" : "COB-12",
-        eventCode: wasDunningSuspended ? "payment_reactivated" : "payment_confirmed",
+        templateCode: confirmation.templateCode,
+        eventCode: confirmation.eventCode,
+        stillSuspended: confirmation.stillSuspended,
         organizationName: billingContact.organizationName,
         amountUsd: amount,
         oneTimeCharge: true,

@@ -10,6 +10,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { renderBillingDunningEmail, renderOneTimeChargeEmail, renderUsageAlertEmail } from "../_shared/billing-emails.ts";
+import { monthlyPaymentPolicyFrom } from "../_shared/monthly-payment-schedule.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { resolveAppBaseUrl, resolveBillingReplyDomain } from "../_shared/environment.ts";
@@ -320,15 +321,21 @@ serve(async (req) => {
         if (!replySecret) throw new Error("Missing BILLING_REPLY_TOKEN_SECRET.");
         const appBaseUrl = resolveAppBaseUrl();
 
-        const [{ data: bankRow }, { data: deliveries, error: claimError }] = await Promise.all([
+        const [{ data: bankRow }, { data: deliveries, error: claimError }, { data: cobroRows }] = await Promise.all([
             supabase.from("billing_settings").select("value").eq("key", "payment_bank_account_public").maybeSingle(),
             supabase.rpc("claim_billing_notification_deliveries", {
                 p_limit: Math.max(1, Math.min(Number(body.limit ?? 25), 100)),
                 p_now: now.toISOString(),
             }),
+            // Las fechas de los correos (avisos previos, plazo y suspensión) y si se puede pagar con tarjeta.
+            supabase.from("billing_settings").select("key,value").in("key", ["recurring_dunning", "billing_collection_features"]),
         ]);
         if (claimError) throw new Error(claimError.message);
         const bank = ((bankRow as UnknownRecord | null)?.value as UnknownRecord | undefined) ?? null;
+        const cobroSetting = (key: string) =>
+            ((cobroRows ?? []) as UnknownRecord[]).find((row) => cleanText(row.key) === key)?.value as UnknownRecord | undefined;
+        const paymentPolicy = monthlyPaymentPolicyFrom(cobroSetting("recurring_dunning"));
+        const cardEnabled = cobroSetting("billing_collection_features")?.payphone_box_member_enabled === true;
         const internalCaseAlerts = onlyUsageAlerts
             ? []
             : await sendInternalCollectionCaseAlerts(supabase, appBaseUrl)
@@ -381,6 +388,8 @@ serve(async (req) => {
                             payload,
                             bankAccount: bank,
                             appBaseUrl,
+                            policy: paymentPolicy,
+                            cardEnabled,
                         });
                 if (!rendered.subject || !rendered.html) throw new Error("La entrega no contiene una plantilla renderizada válida.");
 

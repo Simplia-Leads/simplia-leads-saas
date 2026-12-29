@@ -281,8 +281,9 @@ El cargo de onboarding está en `billing_settings.onboarding_fee_options`. **La 
 ### 13.2 Cómo se mide
 
 - **SQLs (v2 desde 2026-12-08):** cada cita o reunión que agenda el asistente es un SQL (`billing_qualified_leads.rule_source = 'bot_booking'`, una fila por cita); reagendar antes de la fecha anterior no cobra otra vez. Las filas `legacy_label` (regla v1, «primera vez interesado») se conservan; para borrar una, borra también su evento en `cw.conversation_label_events_v2`, o reaparece en 15 minutos. [Definición v2.0](docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md).
-- **WhatsApp:** `count_whatsapp_messages`, salientes no privados, en vivo. Los mensajes de un humano también cuentan.
+- **WhatsApp:** `count_whatsapp_messages`, salientes no privados, en vivo. Los mensajes de un humano también cuentan. El cierre corre desde pg_cron (`auth.role()` nulo): hasta `20261228150000` la guarda de la función lo rechazaba y **todos los períodos cerrados guardaron 0** (Metrovalores tenía 36). Sin efecto en dinero, porque el mensaje extra cuesta $0; las fotos ya cerradas no se reescriben.
 - **Cierre:** `close_due_billing_periods()` escribe el snapshot del período y su factura.
+- **Cobro mensual** ([SL-PMO-007 v1.2](docs/business/SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.2.md) §2): avisos con el monto aproximado 7, 3 y 1 día antes; el día del cierre «ya puedes pagar», con tarjeta o transferencia; plazo hasta el día 7; suspensión el día 8. Los días salen de `billing_settings.recurring_dunning` y la app y los correos los calculan con `monthlyPaymentSchedule` (copia exacta TS ↔ Deno). Pagar por adelantado quedó descartado (§2.0).
 - **Descuentos recurrentes:** [`CODIGOS_DESCUENTO_INTERNOS.md`](docs/admin/CODIGOS_DESCUENTO_INTERNOS.md). Un neto de 0 nace `waived`.
 
 ### 13.3 Identificación fiscal

@@ -1,8 +1,9 @@
 // Espejo PURO de la política de cobranza recurrente v2.
 //
 // La configuración canónica vive en billing_settings.recurring_dunning y el SQL
-// equivalente en 20260725160000_recurring_dunning_v2.sql. Cualquier cambio de
-// calendario debe modificar ambos lados y tests/domain/recurringDunning.test.mjs.
+// equivalente en enqueue_billing_dunning_events (vigente en 20261228150000_cobro_mensual_claro.sql).
+// Cualquier cambio de calendario debe modificar ambos lados, tests/domain/recurringDunning.test.mjs y
+// tests/features/monthlyBillingNotices.test.mjs (la prueba del SQL en PGlite).
 
 export type RecurringPaymentRail = "manual_bank" | "payphone_single" | "payphone_tokenized";
 export type CardFailureClass = "soft" | "hard" | "unknown" | null;
@@ -17,9 +18,7 @@ export type RecurringDunningStage =
     | "cancellation_review";
 
 export type RecurringDunningEventCode =
-    | "upcoming_d7"
-    | "upcoming_d3"
-    | "upcoming_d1"
+    | `upcoming_d${number}`
     | "due_d0"
     | "overdue_d1"
     | "overdue_d3"
@@ -66,6 +65,11 @@ export interface RecurringDunningInput {
     paymentStatus: string;
     now: string | Date;
     isOnHold?: boolean;
+    /**
+     * Ya salió el primer aviso del cobro de este período: «ya puedes pagar» (COB-04) o, en períodos anteriores al
+     * 2026-12-28, «1 día pendiente» (COB-05). Hasta el día 2 ese primer aviso sale una sola vez.
+     */
+    firstNoticeQueued?: boolean;
     paymentRail?: RecurringPaymentRail;
     cardFailureClass?: CardFailureClass;
 }
@@ -113,22 +117,27 @@ const isSettled = (paymentStatus: string): boolean => {
     return normalized === "paid" || normalized === "waived";
 };
 
-const preventiveEvent = (daysBefore: number): {
+/** Los días de aviso previo, de mayor a menor: el primero manda COB-01, el segundo COB-02 y el resto COB-03. */
+const preventiveEvent = (daysBefore: number, preventiveDaysBefore: number[]): {
     eventCode: RecurringDunningEventCode;
     templateCode: RecurringTemplateCode;
 } | null => {
-    if (daysBefore === 7) return { eventCode: "upcoming_d7", templateCode: "COB-01" };
-    if (daysBefore === 3) return { eventCode: "upcoming_d3", templateCode: "COB-02" };
-    if (daysBefore === 1) return { eventCode: "upcoming_d1", templateCode: "COB-03" };
-    return null;
+    const ordered = [...new Set(preventiveDaysBefore.filter((day) => Number.isInteger(day) && day > 0))].sort((a, b) => b - a);
+    const position = ordered.indexOf(daysBefore);
+    if (position < 0) return null;
+    return { eventCode: `upcoming_d${daysBefore}`, templateCode: position === 0 ? "COB-01" : position === 1 ? "COB-02" : "COB-03" };
 };
 
-const collectionEvent = (daysAfter: number): {
+/**
+ * El período se cierra a las 00:10 del día siguiente a su fin y el barrido de correos corre a las 08:00, así que la
+ * primera corrida ya lo ve con 1 día: hasta el día 2, esa corrida manda «ya puedes pagar» (COB-04) una sola vez, en
+ * el lugar de «1 día pendiente» (COB-05).
+ */
+const collectionEvent = (daysAfter: number, firstNoticeQueued: boolean): {
     eventCode: RecurringDunningEventCode;
     templateCode: RecurringTemplateCode;
 } | null => {
-    if (daysAfter === 0) return { eventCode: "due_d0", templateCode: "COB-04" };
-    if (daysAfter === 1) return { eventCode: "overdue_d1", templateCode: "COB-05" };
+    if (daysAfter < 3) return firstNoticeQueued ? null : { eventCode: "due_d0", templateCode: "COB-04" };
     if (daysAfter === 3) return { eventCode: "overdue_d3", templateCode: "COB-06" };
     if (daysAfter === 5) return { eventCode: "overdue_d5", templateCode: "COB-07" };
     if (daysAfter === 8) return { eventCode: "suspended_d8", templateCode: "COB-08" };
@@ -164,9 +173,9 @@ export const resolveRecurringDunning = (
 
     if (daysFromDue < 0) {
         const daysBefore = Math.abs(daysFromDue);
-        if (config.preventiveDaysBefore.includes(daysBefore)) event = preventiveEvent(daysBefore);
+        event = preventiveEvent(daysBefore, config.preventiveDaysBefore);
     } else {
-        event = collectionEvent(daysFromDue);
+        event = collectionEvent(daysFromDue, Boolean(input.firstNoticeQueued));
         if (daysFromDue >= config.cancellationReviewAfterDays) {
             stage = "cancellation_review";
             event = daysFromDue === config.cancellationReviewAfterDays

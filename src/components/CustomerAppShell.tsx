@@ -25,6 +25,7 @@ import { hasInternalCapability } from '@/domain/auth/internalPermissions';
 import { roleLabel } from '@/domain/auth/roleLabels';
 import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/CustomerServiceNoticeBanner';
 import { UsageAlertsBanner } from '@/features/billing/ui/UsageAlertsBanner';
+import { PendingPaymentBanner } from '@/components/PendingPaymentBanner';
 import { SchedulingModeBanner } from '@/features/integrations/ui/SchedulingModeBanner';
 import { AssistantIncidentBanner } from '@/features/followup/components/AssistantIncidentBanner';
 import { ActingForMemberSelect } from '@/components/ActingForMemberSelect';
@@ -208,6 +209,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                     </div>
                 )}
                 <CustomerServiceNoticeBanner />
+                <PendingPaymentBanner />
                 <UsageAlertsBanner />
                 <SchedulingModeBanner />
                 <AssistantIncidentBanner />
