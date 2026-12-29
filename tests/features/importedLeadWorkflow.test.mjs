@@ -183,6 +183,23 @@ test("un lead importado que salió del Historial (reimportado) no queda marcado 
     assert.equal(db.row.custom_attributes.en_historial, false, "la fila queda reparada");
 });
 
+test("si no se pudo leer su Historial, no se toca la fila: la acción falla (Codex, PR #182)", async () => {
+    const row = importedRow();
+    row.custom_attributes = { ...row.custom_attributes, en_historial: true };
+    const db = fakeDb(row);
+    const realFrom = db.from;
+    db.from = (table) => {
+        const builder = realFrom(table);
+        if (table !== "lead_history_entries") return builder;
+        builder.maybeSingle = () => Promise.resolve({ data: null, error: { message: "statement timeout" } });
+        return builder;
+    };
+    await withoutChatwoot(async () => {
+        await assert.rejects(executor.readLeadState(db, access, ORG, IMPORTED), /statement timeout/);
+    });
+    assert.equal(db.row.custom_attributes.en_historial, true, "una lectura fallida no es «sin entrada»");
+});
+
 test("lead-workflow-api acepta el id negativo de un lead importado en sus acciones, aprobaciones y nombres", () => {
     const api = readFileSync(new URL("../../supabase/functions/lead-workflow-api/index.ts", import.meta.url), "utf8");
     assert.doesNotMatch(api, /CHATWOOT_CONVERSATION = \/\^\\d\+\$\//, "ya no exige un id de Chatwoot para un lead");
