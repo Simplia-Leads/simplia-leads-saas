@@ -284,7 +284,8 @@ La página (`/ajustes/facturacion`) muestra:
   reactivación), en lenguaje simple;
 - saldo pendiente consolidado con el plazo («Tienes hasta el 3 de enero…») y «Ir a pagar»;
 - monto aproximado del próximo cobro y, desde 7 días antes, «Se acerca tu cobro» con desde
-  cuándo y hasta cuándo se paga;
+  cuándo y hasta cuándo se paga. Solo con la suscripción `active` o `past_due`, las únicas a
+  las que `close_due_billing_periods` les cierra el mes;
 - en cada período pendiente, el plazo y su consecuencia (`periodDeadline`): «Tienes hasta…»,
   «Hoy es el último día…» o «El servicio está suspendido desde…»;
 - pagar con tarjeta (Cajita de PayPhone) o por transferencia con comprobante;
@@ -295,8 +296,10 @@ La página (`/ajustes/facturacion`) muestra:
   (`manual_admin`). Una pausa congela la suspensión pero **no reactiva** un servicio ya
   suspendido (`suspend_overdue_subscriptions` solo sube de estado), así que con la suscripción
   `suspended` el texto dice «El servicio sigue suspendido hasta que se confirme el pago», nunca
-  «sigue activo»; con `canceled` no promete nada del servicio. Con la suscripción suspendida por
-  otro cobro vencido, el período no ofrece un plazo que ya no aplica;
+  «sigue activo». Con la suscripción suspendida por otro cobro vencido, el período no ofrece un
+  plazo que ya no aplica. **Una suscripción `canceled` no se reactiva al pagar**
+  (`suspend_overdue_subscriptions` no la toca): lo pendiente se sigue debiendo y se puede pagar,
+  pero el texto dice «pagarla no reactiva el servicio» y remite a Ayuda → Soporte;
 - «Avisos de cobro que te enviamos»: cada correo del ciclo con un nombre claro y su estado
   («Enviado», «Programado», «No hizo falta enviarlo», «No se pudo enviar»), incluidos los
   avisos previos, que el servidor une al período por `cycle_due_at`.

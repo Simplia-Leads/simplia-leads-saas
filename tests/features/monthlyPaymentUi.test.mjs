@@ -151,6 +151,34 @@ test("el aviso de arriba para quien paga: la mensualidad pendiente más antigua 
     assert.equal(notices.pendingPaymentBanner([{ ...PERIOD, payment_status: "paid" }], POLICY, at("2026-12-28T15:00:00Z")), null);
 });
 
+test("cancelada: se puede pagar lo pendiente, pero nunca se promete que eso reactiva el servicio", () => {
+    // Codex, PR #168: con el plazo vencido decía «El servicio está suspendido… Paga… para reactivarlo», y una cancelada
+    // no se reactiva (suspend_overdue_subscriptions no la toca).
+    for (const now of [at("2026-12-28T15:00:00Z"), at("2027-01-10T15:00:00Z")]) {
+        const deadline = notices.periodDeadline(PERIOD, POLICY, now, "canceled");
+        assert.equal(deadline.title, "Tu suscripción está cancelada.");
+        assert.doesNotMatch(`${deadline.title} ${deadline.detail}`, /reactivarlo|se suspende el servicio|Tienes hasta/);
+        assert.match(deadline.detail, /pagarla no reactiva el servicio/);
+        const banner = notices.pendingPaymentBanner([PERIOD], POLICY, now, "canceled");
+        assert.equal(banner.action, "Pagar");
+        assert.match(banner.text, /cancelada.*Pagarla no reactiva el servicio/);
+        assert.doesNotMatch(banner.text, /reactivarlo|puedes pagarla hasta/);
+    }
+});
+
+test("«Próximo pago» solo si el mes se va a cerrar: nunca con la suscripción suspendida o cancelada", () => {
+    const next = "2027-01-27T19:06:26Z";
+    for (const status of ["active", "past_due", undefined]) {
+        assert.ok(notices.upcomingPaymentNote(next, POLICY, at("2027-01-10T15:00:00Z"), status), String(status));
+    }
+    // close_due_billing_periods solo cierra suscripciones activas o con pago vencido.
+    for (const status of ["suspended", "canceled"]) {
+        assert.equal(notices.upcomingPaymentNote(next, POLICY, at("2027-01-10T15:00:00Z"), status), null, status);
+    }
+    const usage = read("../../src/features/billing/ui/PlanUsageSection.tsx");
+    assert.match(usage, /upcomingPaymentNote\(estimate\.next_renewal_at, paymentPolicy, new Date\(\), subscription\?\.status\)/);
+});
+
 test("«Próximo pago»: desde cuándo se podrá pagar, y desde 7 días antes se resalta", () => {
     const next = "2027-01-27T19:06:26Z";
     assert.deepEqual(notices.upcomingPaymentNote(next, POLICY, at("2027-01-10T15:00:00Z")), {

@@ -170,6 +170,20 @@ const daysText = (days: number) => (days === 1 ? "queda 1 día" : `quedan ${days
 const REACTIVATE_DETAIL = "Paga esta mensualidad para reactivarlo: apenas se confirma el pago, tu asistente vuelve a responder y tu equipo vuelve a entrar.";
 
 /**
+ * Una suscripción cancelada no se reactiva al pagar: `suspend_overdue_subscriptions` no la toca y
+ * `close_due_billing_periods` ya no le cierra meses. Lo pendiente se sigue debiendo (permanencia mínima), así que se
+ * puede pagar, pero sin prometer que vuelve el servicio (Codex, PR #168).
+ */
+const CANCELED_MESSAGE: DeadlineMessage = {
+    tone: "warning",
+    title: "Tu suscripción está cancelada.",
+    detail: "Esta mensualidad sigue pendiente de pago, pero pagarla no reactiva el servicio. Si quieres volver a usar SimpliaLeads, escríbenos desde Ayuda → Soporte.",
+};
+
+/** Estados en los que el mes se cierra y se cobra (`close_due_billing_periods`). */
+const BILLED_STATUSES = ["active", "past_due"];
+
+/**
  * Hasta cuándo se paga un período pendiente y qué pasa si no. `null` si no hay nada que decir: el período está pagado o
  * es de la política anterior (v1, otros plazos). Con la cobranza pausada, lo dice `heldPaymentMessage`. Nunca promete
  * un plazo si la suscripción ya está suspendida (por esta mensualidad o por otro cobro vencido).
@@ -185,6 +199,7 @@ export const periodDeadline = (
         const { tone, title, detail } = heldPaymentMessage(period.activeHold, subscriptionStatus, policy.timezone);
         return { tone, title, detail };
     }
+    if (subscriptionStatus === "canceled") return { ...CANCELED_MESSAGE };
     if ((period.dunning_policy_version ?? 2) < 2) return null;
     const { schedule, stage, daysLeftToPay } = monthlyPaymentStatus(period.period_end, now, policy);
     if (stage === "suspended") {
@@ -227,6 +242,13 @@ export const pendingPaymentBanner = (
         const held = heldPaymentMessage(oldest.activeHold, subscriptionStatus, policy.timezone);
         return { tone: held.tone, text: `Mensualidad: ${held.title}${held.detail ? ` ${held.detail}` : ""}`, action: held.action };
     }
+    if (subscriptionStatus === "canceled") {
+        return {
+            tone: "warning",
+            text: "Tu suscripción está cancelada y tienes una mensualidad pendiente de pago. Pagarla no reactiva el servicio: si quieres volver, escríbenos desde Ayuda → Soporte.",
+            action: "Pagar",
+        };
+    }
     if ((oldest.dunning_policy_version ?? 2) < 2) return { tone: "warning", text: "Tienes una mensualidad pendiente de pago.", action: "Pagar" };
     const { schedule, stage, daysLeftToPay } = monthlyPaymentStatus(oldest.period_end, now, policy);
     if (stage === "suspended") {
@@ -247,13 +269,16 @@ export const pendingPaymentBanner = (
 
 /**
  * «Próximo pago»: desde cuándo se podrá pagar el mes en curso y hasta cuándo. `soon` = ya empezaron los avisos con el
- * valor aproximado (por defecto, 7 días antes del cierre).
+ * valor aproximado (por defecto, 7 días antes del cierre). `null` si el mes no se va a cerrar en esa fecha: solo se
+ * cierran las suscripciones activas o con pago vencido (`close_due_billing_periods`), nunca una suspendida o cancelada.
  */
 export const upcomingPaymentNote = (
     nextRenewalAt: string,
     policy: MonthlyPaymentPolicy,
     now: string | Date = new Date(),
-): { soon: boolean; text: string } => {
+    subscriptionStatus?: SubscriptionStatusForNotice,
+): { soon: boolean; text: string } | null => {
+    if (subscriptionStatus && !BILLED_STATUSES.includes(subscriptionStatus)) return null;
     const { schedule } = monthlyPaymentStatus(nextRenewalAt, now, policy);
     const today = localDateKey(now, policy.timezone);
     return {

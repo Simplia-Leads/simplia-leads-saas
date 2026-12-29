@@ -132,7 +132,8 @@ export const PlanUsageSection = ({ subscription, estimate, paymentPolicy }: {
                         Estimado con corte {fmtDateTime(estimate.cutoff_at)}. El monto definitivo se confirma al cerrar el período el {fmtDate(estimate.next_renewal_at)}.
                     </p>
                     {(() => {
-                        const note = upcomingPaymentNote(estimate.next_renewal_at, paymentPolicy);
+                        const note = upcomingPaymentNote(estimate.next_renewal_at, paymentPolicy, new Date(), subscription?.status);
+                        if (!note) return null;
                         return (
                             <p className={`flex items-start gap-2 rounded-md px-3 py-2 text-xs ${note.soon ? 'border border-[#DFDDED] bg-[#F5F5F8] font-medium text-[#071D4F]' : 'text-muted-foreground'}`}>
                                 <CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
