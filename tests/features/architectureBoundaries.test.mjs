@@ -36,7 +36,7 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 /** Las dependencias que hoy rompen una capa. Solo se borran: nunca se agrega una. */
 const KNOWN_EXCEPTIONS = Object.freeze([
-    // --- Entre módulos de features (60). Se resuelven por grupo después de «a producción» ---------------------
+    // --- Entre módulos de features (59). Se resuelven por grupo después de «a producción» ---------------------
     // El cliente y los tipos de cobro viven dentro de payments-onboarding y los usan admin, billing y AuthContext:
     // van a src/infrastructure/payments/ y src/domain/billing/.
     "features/admin/model/statusLabels.ts -> features/payments-onboarding/model/types.ts",
@@ -103,7 +103,6 @@ const KNOWN_EXCEPTIONS = Object.freeze([
     "features/followup/components/LeadActionQueue.tsx -> features/dashboard/components/TabExportMenu.tsx",
     "features/followup/components/LeadActionQueue.tsx -> features/dashboard/hooks/useDashboardData.ts",
     "features/reporting/components/CriticalReportProfiles.tsx -> features/dashboard/components/TabExportMenu.tsx",
-    "features/scoring/components/LeadScoringLayer.tsx -> features/followup/hooks/useLeadWorkflowUpdate.ts",
 
     // --- Capas de transición que importan hacia arriba (10) ------------------------------------------------------
     // Fachadas viejas de lib/ que reexportan la importación y los reportes: se van cuando sus lectores importen

@@ -289,10 +289,13 @@ test("sin solicitud válida", () => rejectsBeforeStart({}, { requestId: "x" }, 4
 // ---------------------------------------------------------------------------------------------------------------
 
 test("pueden enviar los mismos roles que responden desde el panel de atención", () => {
+    // El panel está en Conversaciones y Seguimiento; Calidad solo muestra el historial (2026-12-29), así que
+    // marketing, que solo ve Calidad, no envía.
     const panelRoles = ["company_owner", "company_admin", "project_admin", "marketing", "operator", "viewer"]
-        .filter((role) => getVisibleTabs(role).some((tab) => tab === "chats" || tab === "scoring" || tab === "followup"));
+        .filter((role) => getVisibleTabs(role).some((tab) => tab === "chats" || tab === "followup"));
     assert.deepEqual([...server.CONVERSATION_TEMPLATE_ROLES].sort(), panelRoles.sort());
     assert.ok(!server.CONVERSATION_TEMPLATE_ROLES.has("viewer"));
+    assert.ok(!server.CONVERSATION_TEMPLATE_ROLES.has("marketing"));
 });
 
 test("campaigns-api: rol propio, candado de prueba intacto, Simplia no cuenta como respuesta", () => {
@@ -305,7 +308,7 @@ test("campaigns-api: rol propio, candado de prueba intacto, Simplia no cuenta co
     assert.equal((index.match(/assertCampaignOriginEditable\(campaign\)/g) ?? []).length, 2);
 });
 
-test("el composer ofrece la plantilla solo con la ventana cerrada, en las tres ventanas de historial", () => {
+test("el composer ofrece la plantilla solo con la ventana cerrada, en Conversaciones y Seguimiento, nunca en Calidad", () => {
     const composer = read("src/shared/ui/conversation/ConversationComposer.tsx");
     const closed = composer.slice(composer.indexOf('state.reason === "window_closed" ? ('), composer.indexOf(") : (", composer.indexOf('state.reason === "window_closed" ? (')));
     assert.match(closed, /onOpenTemplateSend &&/);
@@ -313,12 +316,13 @@ test("el composer ofrece la plantilla solo con la ventana cerrada, en las tres v
     for (const host of [
         "src/features/conversations/components/ConversationsLayer.tsx",
         "src/features/followup/components/LeadMessageHistoryDialog.tsx",
-        "src/features/scoring/components/ScoringHistoryDialog.tsx",
     ]) {
         const source = read(host);
         assert.match(source, /onOpenTemplateSend=\{templateSend\.openDialog\}/, host);
         assert.match(source, /<SendTemplateDialog \{\.\.\.templateSend\.dialogProps\} \/>/, host);
     }
+    const scoring = read("src/features/scoring/components/ScoringHistoryDialog.tsx");
+    assert.doesNotMatch(scoring, /SendTemplateDialog|useConversationTemplateSend|onOpenTemplateSend/);
 });
 
 test("la pantalla solo prepara otra solicitud si la plantilla seguro no salió", () => {

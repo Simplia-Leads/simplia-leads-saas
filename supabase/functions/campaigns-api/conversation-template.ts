@@ -27,10 +27,11 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * Quien puede responder en una conversación desde la app: los roles con el panel de atención (`canUseConversationPanel`):
- * Conversaciones y Seguimiento (dueño, administradores y asesor) o Calidad (marketing). `viewer` no responde.
+ * Quien puede responder en una conversación desde la app: los roles con el panel de atención, que está en
+ * Conversaciones y Seguimiento (dueño, administradores y asesor). Calidad solo muestra el historial (decisión del
+ * dueño, 2026-12-29), así que marketing, que solo ve Calidad, ya no envía plantillas. `viewer` no responde.
  */
-export const CONVERSATION_TEMPLATE_ROLES = new Set(["company_owner", "company_admin", "project_admin", "operator", "marketing"]);
+export const CONVERSATION_TEMPLATE_ROLES = new Set(["company_owner", "company_admin", "project_admin", "operator"]);
 
 /** Las variables de una plantilla, en el orden en que aparecen (encabezado y cuerpo), sin repetir. */
 export const conversationTemplateKeys = (headerText: string, bodyText: string): string[] =>
