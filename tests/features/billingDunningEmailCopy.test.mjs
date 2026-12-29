@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { renderBillingDunningEmail } = jiti("../../supabase/functions/_shared/billing-emails.ts");
+const { renderBillingDunningEmail, renderBillingTransactionalEmail } = jiti("../../supabase/functions/_shared/billing-emails.ts");
 const { monthlyPaymentPolicyFrom } = jiti("../../supabase/functions/_shared/monthly-payment-schedule.ts");
 
 let failures = 0;
@@ -41,6 +41,19 @@ test("ningún correo de cobro dice «D+8» ni pide responder el correo", () => {
         const text = `${subject} ${plain(html)}`;
         assert.doesNotMatch(text, /D[+-]\d/, `${code} todavía habla en D+N`);
         assert.doesNotMatch(text, /respond(er|e) (a )?este correo/i, `${code} pide responder un buzón que no se lee`);
+    }
+});
+
+test("los correos de la revisión de un comprobante tampoco piden responder: se carga en Facturación", () => {
+    // COB-10 decía «Tienes 48 horas para responder o cargar un nuevo archivo»: una respuesta se perdía y la pausa
+    // vencía igual (2026-12-29).
+    for (const code of ["COB-09", "COB-10", "COB-11", "COB-12", "COB-13"]) {
+        const { subject, html } = renderBillingTransactionalEmail({ templateCode: code, organizationName: "Negocio QA", appBaseUrl: "https://example.invalid" });
+        assert.doesNotMatch(`${subject} ${plain(html)}`, /\brespond(er|e)\b/i, `${code} pide responder un buzón que no se lee`);
+    }
+    for (const code of ["COB-10", "COB-11"]) {
+        const { html } = renderBillingTransactionalEmail({ templateCode: code, appBaseUrl: "https://example.invalid" });
+        assert.match(plain(html), /cargar en Facturación/, code);
     }
 });
 

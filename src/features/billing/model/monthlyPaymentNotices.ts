@@ -70,44 +70,132 @@ export const billingNoticeTimeline = (notices: BillingNoticeRow[]): BillingNotic
         })
         .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
 
+export interface HoldForMessage {
+    hold_type: string;
+    expires_at?: string | null;
+    reason?: string | null;
+}
+
 export interface PeriodForDeadline {
     period_start?: string;
     period_end: string;
     payment_status: string;
     dunning_policy_version?: number;
-    activeHold?: { hold_type: string } | null;
+    activeHold?: HoldForMessage | null;
 }
 
 export interface DeadlineMessage {
     tone: "info" | "warning" | "danger";
     title: string;
+    /** Vacío cuando no hay nada cierto que agregar (una suscripción cancelada no se reactiva al pagar). */
     detail: string;
 }
+
+/** El estado real de la suscripción (`organization_subscriptions.status`), como lo devuelve el servidor. */
+export type SubscriptionStatusForNotice = string | null | undefined;
+
+const SERVICE_STOPPED =
+    "El servicio sigue suspendido hasta que se confirme el pago: apenas se confirme, tu asistente vuelve a responder y tu equipo vuelve a entrar.";
+
+/** «4 de enero a las 14:06», en el huso del negocio. */
+const formatScheduleMoment = (value: string, timezone: string): string => {
+    const time = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
+    return `${formatScheduleDate(localDateKey(value, timezone))} a las ${time}`;
+};
+
+/**
+ * Qué decir de una mensualidad con la cobranza pausada, y con qué botón. Una pausa congela la suspensión mientras dura,
+ * pero no reactiva un servicio que ya estaba suspendido: `suspend_overdue_subscriptions` solo sube de estado, y la
+ * reactivación llega al confirmarse el pago. Por eso cada texto mira el estado real de la suscripción, y distingue
+ * un pago que revisa Simplia de uno que el negocio tiene que corregir (Codex, PR #168 y #169).
+ */
+export const heldPaymentMessage = (
+    hold: HoldForMessage,
+    subscriptionStatus: SubscriptionStatusForNotice,
+    timezone: string,
+): DeadlineMessage & { action: string } => {
+    const suspended = subscriptionStatus === "suspended";
+    const canceled = subscriptionStatus === "canceled";
+    const until = hold.expires_at ? formatScheduleMoment(hold.expires_at, timezone) : null;
+    // Lo que pasa con el servicio mientras dura la pausa, solo si es cierto.
+    const serviceWhileHeld = (activeText: string) => (suspended ? SERVICE_STOPPED : canceled ? "" : activeText);
+    const ifLate = "Si no lo haces a tiempo, la cobranza sigue su curso y el servicio se puede suspender.";
+
+    switch (hold.hold_type) {
+        case "proof_pending":
+            return {
+                tone: suspended ? "warning" : "info",
+                title: "Estamos revisando tu pago.",
+                detail: serviceWhileHeld("Mientras lo revisamos, el servicio sigue activo y no se suspende. Te avisamos por correo cuando lo confirmemos."),
+                action: "Ver el pago",
+            };
+        case "requires_information":
+            return {
+                tone: suspended ? "danger" : "warning",
+                title: until
+                    ? `Necesitamos más información sobre tu pago: envíala antes del ${until}.`
+                    : "Necesitamos más información sobre tu pago.",
+                detail: ["Revisa el correo que te enviamos y vuelve a cargar el comprobante con lo que falta.",
+                    serviceWhileHeld(`Hasta entonces el servicio no se suspende. ${ifLate}`)].filter(Boolean).join(" "),
+                action: "Enviar",
+            };
+        case "rejected_correction":
+            return {
+                tone: suspended ? "danger" : "warning",
+                title: until
+                    ? `Tu comprobante fue rechazado: corrígelo antes del ${until}.`
+                    : "Tu comprobante fue rechazado.",
+                detail: ["Revisa el motivo en el correo que te enviamos y carga el comprobante correcto.",
+                    serviceWhileHeld(`Hasta entonces el servicio no se suspende. ${ifLate}`)].filter(Boolean).join(" "),
+                action: "Corregir",
+            };
+        default: {
+            // `manual_admin` (o un tipo nuevo): Simplia pausó la cobranza. Su motivo ya se mostraba al negocio.
+            const reason = hold.hold_type === "manual_admin" && hold.reason?.trim() ? ` Motivo: ${hold.reason.trim()}` : "";
+            return {
+                tone: suspended ? "warning" : "info",
+                title: until ? `La cobranza de esta mensualidad está pausada hasta el ${until}.` : "La cobranza de esta mensualidad está pausada.",
+                detail: `${serviceWhileHeld("Mientras dure la pausa, el servicio no se suspende.")}${reason}`.trim(),
+                action: "Ver",
+            };
+        }
+    }
+};
 
 const consequence = (suspensionDate: string) =>
     `Si el ${formatScheduleDate(suspensionDate)} el pago no está confirmado, se suspende el servicio: tu asistente deja de responder a tus clientes y tu equipo (asesores, marketing…) no puede entrar a la app hasta que se confirme. Facturación y Ayuda siguen abiertas.`;
 
 const daysText = (days: number) => (days === 1 ? "queda 1 día" : `quedan ${days} días`);
 
+const REACTIVATE_DETAIL = "Paga esta mensualidad para reactivarlo: apenas se confirma el pago, tu asistente vuelve a responder y tu equipo vuelve a entrar.";
+
 /**
- * Hasta cuándo se paga un período pendiente y qué pasa si no. `null` si no hay nada que decir: el período está pagado,
- * es de la política anterior (v1, otros plazos) o el pago está en revisión (entonces lo dice la pausa de cobranza).
+ * Hasta cuándo se paga un período pendiente y qué pasa si no. `null` si no hay nada que decir: el período está pagado o
+ * es de la política anterior (v1, otros plazos). Con la cobranza pausada, lo dice `heldPaymentMessage`. Nunca promete
+ * un plazo si la suscripción ya está suspendida (por esta mensualidad o por otro cobro vencido).
  */
 export const periodDeadline = (
     period: PeriodForDeadline,
     policy: MonthlyPaymentPolicy,
     now: string | Date = new Date(),
+    subscriptionStatus?: SubscriptionStatusForNotice,
 ): DeadlineMessage | null => {
     if (period.payment_status !== "pending") return null;
+    if (period.activeHold) {
+        const { tone, title, detail } = heldPaymentMessage(period.activeHold, subscriptionStatus, policy.timezone);
+        return { tone, title, detail };
+    }
     if ((period.dunning_policy_version ?? 2) < 2) return null;
-    if (period.activeHold) return null;
     const { schedule, stage, daysLeftToPay } = monthlyPaymentStatus(period.period_end, now, policy);
     if (stage === "suspended") {
         return {
             tone: "danger",
             title: `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}.`,
-            detail: "Paga esta mensualidad para reactivarlo: apenas se confirma el pago, tu asistente vuelve a responder y tu equipo vuelve a entrar.",
+            detail: REACTIVATE_DETAIL,
         };
+    }
+    if (subscriptionStatus === "suspended") {
+        return { tone: "danger", title: "El servicio está suspendido por un pago pendiente.", detail: REACTIVATE_DETAIL };
     }
     if (stage === "last_day") {
         return { tone: "danger", title: "Hoy es el último día para pagar.", detail: consequence(schedule.suspensionDate) };
@@ -119,31 +207,41 @@ export const periodDeadline = (
     };
 };
 
-/** El aviso de arriba de la app para el propietario y los administradores: la mensualidad pendiente más antigua. */
+/**
+ * El aviso de arriba de la app para el propietario y los administradores: la mensualidad pendiente más antigua, con el
+ * texto del botón. `subscriptionStatus` es el estado real (lo trae el servidor con los períodos, también al entrar como
+ * administrador): una pausa no reactiva un servicio suspendido, así que nunca se promete que «sigue activo».
+ */
 export const pendingPaymentBanner = (
     periods: PeriodForDeadline[],
     policy: MonthlyPaymentPolicy,
     now: string | Date = new Date(),
-): { tone: DeadlineMessage["tone"]; text: string } | null => {
+    subscriptionStatus?: SubscriptionStatusForNotice,
+): { tone: DeadlineMessage["tone"]; text: string; action: string } | null => {
     const pending = periods
         .filter((period) => period.payment_status === "pending")
         .sort((a, b) => new Date(a.period_end).getTime() - new Date(b.period_end).getTime());
     const oldest = pending[0];
     if (!oldest) return null;
     if (oldest.activeHold) {
-        return { tone: "info", text: "Estamos revisando tu pago de la mensualidad. Mientras tanto, el servicio sigue activo." };
+        const held = heldPaymentMessage(oldest.activeHold, subscriptionStatus, policy.timezone);
+        return { tone: held.tone, text: `Mensualidad: ${held.title}${held.detail ? ` ${held.detail}` : ""}`, action: held.action };
     }
-    if ((oldest.dunning_policy_version ?? 2) < 2) return { tone: "warning", text: "Tienes una mensualidad pendiente de pago." };
+    if ((oldest.dunning_policy_version ?? 2) < 2) return { tone: "warning", text: "Tienes una mensualidad pendiente de pago.", action: "Pagar" };
     const { schedule, stage, daysLeftToPay } = monthlyPaymentStatus(oldest.period_end, now, policy);
     if (stage === "suspended") {
-        return { tone: "danger", text: `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}. Paga la mensualidad para reactivarlo.` };
+        return { tone: "danger", text: `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}. Paga la mensualidad para reactivarlo.`, action: "Pagar" };
+    }
+    if (subscriptionStatus === "suspended") {
+        return { tone: "danger", text: "El servicio está suspendido por un pago pendiente. Paga en Facturación para reactivarlo.", action: "Pagar" };
     }
     if (stage === "last_day") {
-        return { tone: "danger", text: `Hoy es el último día para pagar tu mensualidad. Si el ${formatScheduleDate(schedule.suspensionDate)} el pago no está confirmado, se suspende el servicio.` };
+        return { tone: "danger", text: `Hoy es el último día para pagar tu mensualidad. Si el ${formatScheduleDate(schedule.suspensionDate)} el pago no está confirmado, se suspende el servicio.`, action: "Pagar" };
     }
     return {
         tone: daysLeftToPay <= 2 ? "warning" : "info",
         text: `Tu mensualidad está pendiente: puedes pagarla hasta el ${formatScheduleDate(schedule.lastDayToPayDate)}, con tarjeta o por transferencia.`,
+        action: "Pagar",
     };
 };
 

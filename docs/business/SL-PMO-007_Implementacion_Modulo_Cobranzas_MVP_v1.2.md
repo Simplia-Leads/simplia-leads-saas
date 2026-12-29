@@ -4,8 +4,8 @@
 |---|---|
 | Código | SL-PMO-007 |
 | Versión | 1.2 |
-| Fecha | 28 de diciembre de 2026 |
-| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas y plazo a la vista |
+| Fecha | 29 de diciembre de 2026 |
+| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas, plazo a la vista y textos de cada pausa según el estado real del servicio |
 | Fuente canónica | Este archivo Markdown |
 | Producto | SimpliaLeads |
 | Zona operativa | `America/Guayaquil` |
@@ -245,6 +245,10 @@ approve | requires_information | reject
 COB-12/13 | COB-10 (48 h) | COB-11 (24 h)
 ```
 
+COB-10 y COB-11 piden **cargar en Facturación** un comprobante nuevo, nunca responder el correo:
+`inbound_proof_enabled = false` y nadie lee el `reply-to`, así que una respuesta se perdía y la
+pausa vencía igual (corregido el 2026-12-29).
+
 Validaciones:
 
 - Hasta 5 archivos.
@@ -284,15 +288,26 @@ La página (`/ajustes/facturacion`) muestra:
 - en cada período pendiente, el plazo y su consecuencia (`periodDeadline`): «Tienes hasta…»,
   «Hoy es el último día…» o «El servicio está suspendido desde…»;
 - pagar con tarjeta (Cajita de PayPhone) o por transferencia con comprobante;
-- estado de revisión y hold;
+- estado de revisión y hold, en el mismo recuadro del plazo (`heldPaymentMessage`). Cada pausa
+  dice lo suyo: «Estamos revisando tu pago» (`proof_pending`), «Necesitamos más información…
+  envíala antes del {día} a las {hora}» (`requires_information`), «Tu comprobante fue rechazado:
+  corrígelo antes del…» (`rejected_correction`) o «La cobranza está pausada» con su motivo
+  (`manual_admin`). Una pausa congela la suspensión pero **no reactiva** un servicio ya
+  suspendido (`suspend_overdue_subscriptions` solo sube de estado), así que con la suscripción
+  `suspended` el texto dice «El servicio sigue suspendido hasta que se confirme el pago», nunca
+  «sigue activo»; con `canceled` no promete nada del servicio. Con la suscripción suspendida por
+  otro cobro vencido, el período no ofrece un plazo que ya no aplica;
 - «Avisos de cobro que te enviamos»: cada correo del ciclo con un nombre claro y su estado
   («Enviado», «Programado», «No hizo falta enviarlo», «No se pudo enviar»), incluidos los
   avisos previos, que el servidor une al período por `cycle_due_at`.
 
 Arriba de toda la app, el propietario y los administradores ven «Tu mensualidad está
-pendiente: puedes pagarla hasta el {día}…» con «Pagar» (`PendingPaymentBanner`). Quien no paga
-nunca ve botones de pago: en una suspensión ve que el propietario o un administrador debe
-pagar (`resolveBlockScreen`).
+pendiente: puedes pagarla hasta el {día}…» con «Pagar» (`PendingPaymentBanner`). Con una pausa
+muestran el texto de esa pausa y su botón («Ver el pago», «Enviar», «Corregir»), con el estado
+de la suscripción que trae el servidor junto con los períodos (también al entrar como
+administrador, donde el de `AuthContext` es el del administrador). Quien no paga nunca ve
+botones de pago: en una suspensión ve que el propietario o un administrador debe pagar
+(`resolveBlockScreen`).
 
 `/facturacion` y `/ayuda` permanecen accesibles durante suspensión. Las rutas operativas
 del dashboard continúan protegidas por `ProtectedRoute`.

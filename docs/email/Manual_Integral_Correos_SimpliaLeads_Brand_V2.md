@@ -1401,7 +1401,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** Responde o carga un nuevo archivo dentro de 48 horas.
+**Motivo.** Carga en Facturación un nuevo comprobante con lo que falta, dentro de 48 horas.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1413,7 +1413,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 **Título.** Información adicional requerida
 
-**Contenido completo.** Responde o carga un nuevo archivo dentro de 48 horas.
+**Contenido completo.** Carga en Facturación un nuevo comprobante con lo que falta, dentro de 48 horas.
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
@@ -1435,7 +1435,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** Corrige el comprobante dentro de 24 horas antes de retomar la cobranza.
+**Motivo.** Carga en Facturación el comprobante correcto dentro de 24 horas, antes de retomar la cobranza.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1447,7 +1447,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 **Título.** Comprobante rechazado
 
-**Contenido completo.** Corrige el comprobante dentro de 24 horas antes de retomar la cobranza.
+**Contenido completo.** Carga en Facturación el comprobante correcto dentro de 24 horas, antes de retomar la cobranza.
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 

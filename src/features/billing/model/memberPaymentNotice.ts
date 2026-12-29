@@ -23,10 +23,11 @@ export const memberPaymentNotice = (payment: MemberPaymentState | null): string 
     if (payment.status === 'pending_review') {
         return payment.provider === 'payphone'
             ? CARD_VERIFYING_MESSAGE
-            : 'Comprobante en revisión por Simplia. Los avisos y la suspensión están pausados.';
+            // Sin prometer nada del servicio: una revisión no reactiva una suscripción ya suspendida (Codex, PR #168).
+            : 'Comprobante en revisión por Simplia. Te avisamos por correo cuando lo confirmemos.';
     }
     if (payment.status === 'requires_information') {
-        return 'Simplia solicitó información adicional. Puedes iniciar una nueva carga o responder el correo recibido.';
+        return 'Simplia te pidió información adicional por correo: vuelve a cargar el comprobante con lo que falta.';
     }
     return null;
 };

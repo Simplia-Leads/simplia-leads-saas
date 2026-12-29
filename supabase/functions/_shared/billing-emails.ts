@@ -296,12 +296,13 @@ export const renderBillingTransactionalEmail = (input: {
         "COB-10": {
             subject: "Necesitamos información de tu comprobante",
             title: "Información adicional requerida",
-            paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago.`, comment, "Tienes 48 horas para responder o cargar un nuevo archivo."],
+            // Nunca «responder»: `inbound_proof_enabled = false` y nadie lee el reply-to (2026-12-29).
+            paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago.`, comment, "Tienes 48 horas para cargar en Facturación un nuevo comprobante con lo que falta."],
         },
         "COB-11": {
             subject: "No pudimos validar tu comprobante",
             title: "Comprobante rechazado",
-            paragraphs: [`Hola${name}, no pudimos confirmar el comprobante enviado.`, comment, "Tienes 24 horas para corregirlo antes de retomar la etapa de cobranza correspondiente."],
+            paragraphs: [`Hola${name}, no pudimos confirmar el comprobante enviado.`, comment, "Tienes 24 horas para cargar en Facturación el comprobante correcto antes de retomar la etapa de cobranza correspondiente."],
         },
         "COB-12": {
             subject: "Tu pago fue confirmado",

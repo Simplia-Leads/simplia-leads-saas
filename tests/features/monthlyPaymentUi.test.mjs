@@ -68,10 +68,74 @@ test("el plazo sigue la política: con 15 días para suspender, la fecha cambia 
     assert.equal(notices.periodDeadline(PERIOD, longer, at("2026-12-28T15:00:00Z")).title, "Tienes hasta el 10 de enero para pagar (quedan 13 días).");
 });
 
-test("sin plazo que mostrar: pagado, en revisión o de la política anterior", () => {
+test("sin plazo que mostrar: pagado o de la política anterior", () => {
     assert.equal(notices.periodDeadline({ ...PERIOD, payment_status: "paid" }, POLICY, at("2026-12-28T15:00:00Z")), null);
-    assert.equal(notices.periodDeadline({ ...PERIOD, activeHold: { hold_type: "proof_pending" } }, POLICY, at("2026-12-28T15:00:00Z")), null);
     assert.equal(notices.periodDeadline({ ...PERIOD, dunning_policy_version: 1 }, POLICY, at("2026-12-28T15:00:00Z")), null);
+});
+
+// Codex, PR #168 y #169: el aviso decía «Estamos revisando tu pago… el servicio sigue activo» para TODA pausa de
+// cobranza. Una pausa por corrección le pide algo al negocio con un plazo, y una pausa no reactiva un servicio que ya
+// estaba suspendido (`suspend_overdue_subscriptions` solo sube de estado).
+const NOW = at("2026-12-29T15:00:00Z");
+// Rechazo a las 14:06 de Ecuador del 29: 24 horas para corregir.
+const REJECTED = { hold_type: "rejected_correction", expires_at: "2026-12-30T19:06:00Z", reason: "Ventana de corrección posterior al rechazo." };
+const INFO = { hold_type: "requires_information", expires_at: "2026-12-31T19:06:00Z", reason: "Información adicional solicitada al cliente." };
+const REVIEW = { hold_type: "proof_pending", expires_at: null, reason: "Comprobante cargado en Facturación y pendiente de revisión." };
+
+test("una pausa por corrección pide la acción con su plazo exacto; no dice «estamos revisando»", () => {
+    const rejected = notices.pendingPaymentBanner([{ ...PERIOD, activeHold: REJECTED }], POLICY, NOW, "past_due");
+    assert.equal(rejected.action, "Corregir");
+    assert.match(rejected.text, /^Mensualidad: Tu comprobante fue rechazado: corrígelo antes del 30 de diciembre a las 14:06\./);
+    assert.doesNotMatch(rejected.text, /revisando/);
+    const info = notices.pendingPaymentBanner([{ ...PERIOD, activeHold: INFO }], POLICY, NOW, "past_due");
+    assert.equal(info.action, "Enviar");
+    assert.match(info.text, /Necesitamos más información sobre tu pago: envíala antes del 31 de diciembre a las 14:06\./);
+    for (const banner of [rejected, info]) {
+        assert.equal(banner.tone, "warning");
+        assert.match(banner.text, /Hasta entonces el servicio no se suspende\. Si no lo haces a tiempo, la cobranza sigue su curso/);
+    }
+    const review = notices.pendingPaymentBanner([{ ...PERIOD, activeHold: REVIEW }], POLICY, NOW, "past_due");
+    assert.deepEqual([review.tone, review.action], ["info", "Ver el pago"]);
+    assert.match(review.text, /^Mensualidad: Estamos revisando tu pago\. Mientras lo revisamos, el servicio sigue activo/);
+});
+
+test("con el servicio ya suspendido, ninguna pausa promete que sigue activo", () => {
+    for (const hold of [REVIEW, REJECTED, INFO, { hold_type: "manual_admin", expires_at: null, reason: "" }]) {
+        const banner = notices.pendingPaymentBanner([{ ...PERIOD, activeHold: hold }], POLICY, NOW, "suspended");
+        assert.doesNotMatch(banner.text, /sigue activo|no se suspende/, hold.hold_type);
+        assert.match(banner.text, /El servicio sigue suspendido hasta que se confirme el pago/, hold.hold_type);
+        assert.notEqual(banner.tone, "info", hold.hold_type);
+        const deadline = notices.periodDeadline({ ...PERIOD, activeHold: hold }, POLICY, NOW, "suspended");
+        assert.match(deadline.detail, /sigue suspendido/, hold.hold_type);
+    }
+    // Una suscripción cancelada no se reactiva al pagar: no se promete nada del servicio.
+    const canceled = notices.pendingPaymentBanner([{ ...PERIOD, activeHold: REVIEW }], POLICY, NOW, "canceled");
+    assert.equal(canceled.text, "Mensualidad: Estamos revisando tu pago.");
+});
+
+test("Facturación dice lo mismo en el recuadro del período, con el motivo de una pausa de Simplia", () => {
+    const rejected = notices.periodDeadline({ ...PERIOD, activeHold: REJECTED }, POLICY, NOW, "active");
+    assert.equal(rejected.title, "Tu comprobante fue rechazado: corrígelo antes del 30 de diciembre a las 14:06.");
+    assert.match(rejected.detail, /^Revisa el motivo en el correo que te enviamos y carga el comprobante correcto\./);
+    const manual = notices.periodDeadline(
+        { ...PERIOD, activeHold: { hold_type: "manual_admin", expires_at: "2027-01-05T05:00:00Z", reason: "Acuerdo de pago con Simplia." } },
+        POLICY, NOW, "past_due",
+    );
+    assert.equal(manual.title, "La cobranza de esta mensualidad está pausada hasta el 5 de enero a las 00:00.");
+    assert.equal(manual.detail, "Mientras dure la pausa, el servicio no se suspende. Motivo: Acuerdo de pago con Simplia.");
+    // El motivo interno de las pausas automáticas no se muestra: lo reemplaza el texto claro.
+    assert.doesNotMatch(rejected.detail, /Ventana de corrección/);
+});
+
+test("suspendido por otro cobro vencido: no se promete un plazo que ya no aplica", () => {
+    // El período recién cerró (plazo hasta el 3 de enero), pero la suscripción ya está suspendida (p. ej., por la
+    // segunda cuota del onboarding vencida).
+    const banner = notices.pendingPaymentBanner([PERIOD], POLICY, at("2026-12-28T15:00:00Z"), "suspended");
+    assert.deepEqual(banner, { tone: "danger", text: "El servicio está suspendido por un pago pendiente. Paga en Facturación para reactivarlo.", action: "Pagar" });
+    const deadline = notices.periodDeadline(PERIOD, POLICY, at("2026-12-28T15:00:00Z"), "suspended");
+    assert.equal(deadline.title, "El servicio está suspendido por un pago pendiente.");
+    // Sin el estado (o activo), el plazo normal.
+    assert.match(notices.periodDeadline(PERIOD, POLICY, at("2026-12-28T15:00:00Z")).title, /^Tienes hasta el 3 de enero/);
 });
 
 test("el aviso de arriba para quien paga: la mensualidad pendiente más antigua y hasta cuándo", () => {
@@ -79,6 +143,7 @@ test("el aviso de arriba para quien paga: la mensualidad pendiente más antigua 
     assert.deepEqual(notices.pendingPaymentBanner([newer, PERIOD], POLICY, at("2026-12-28T15:00:00Z")), {
         tone: "info",
         text: "Tu mensualidad está pendiente: puedes pagarla hasta el 3 de enero, con tarjeta o por transferencia.",
+        action: "Pagar",
     });
     assert.equal(notices.pendingPaymentBanner([PERIOD], POLICY, at("2027-01-03T15:00:00Z")).tone, "danger");
     assert.match(notices.pendingPaymentBanner([PERIOD], POLICY, at("2027-01-04T15:00:00Z")).text, /suspendido desde el 4 de enero/);
@@ -105,8 +170,15 @@ test("las pantallas usan estos textos y ya no prometen responder el correo con e
     assert.match(page, /<MonthlyPaymentGuide\b/);
     const shell = read("../../src/components/CustomerAppShell.tsx");
     assert.match(shell, /<PendingPaymentBanner\s*\/>/);
+    // El estado real de la suscripción llega a los dos textos, y la pausa ya no tiene un recuadro aparte.
+    assert.match(section, /periodDeadline\(period, paymentPolicy, new Date\(\), subscriptionStatus\)/);
+    assert.doesNotMatch(section, /Cobranza pausada:|dentro de (24|48) horas/);
+    const memberNotice = read("../../src/features/billing/model/memberPaymentNotice.ts");
+    assert.doesNotMatch(memberNotice, /suspensión están pausados|responder el correo/);
     const banner = read("../../src/components/PendingPaymentBanner.tsx");
     assert.match(banner, /canManageOrganization\(role\)/, "solo quien paga ve el aviso con «Pagar»");
+    assert.match(banner, /pendingPaymentBanner\(query\.data\.periods, query\.data\.paymentPolicy, new Date\(\), query\.data\.subscription\?\.status\)/);
+    assert.match(banner, /\{banner\.action\}/);
     assert.match(banner, /queryKey: \['my-billing-periods'\]/, "comparte la consulta con Facturación");
     const usage = read("../../src/features/billing/ui/PlanUsageSection.tsx");
     assert.match(usage, /upcomingPaymentNote\(/);
