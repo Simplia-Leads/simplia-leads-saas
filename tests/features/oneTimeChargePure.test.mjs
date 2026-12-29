@@ -163,6 +163,26 @@ test("pasar de tarjeta a transferencia: una ventana de tarjeta sin cobrar se ree
     }
 });
 
+test("una tarjeta cobrada que choca con otro pago abierto: lo sin pagar se reemplaza, un comprobante en revisión no", () => {
+    // Codex, PR #167: el negocio abrió la tarjeta A, empezó otro pago B y al final A sí se cobró. Antes A quedaba
+    // cancelada, sin pausa de la cobranza, y Simplia no tenía cómo aprobarla.
+    assert.deepEqual(card.cardReviewConflictPlan([]), { replace: [], blocking: null });
+    assert.deepEqual(
+        card.cardReviewConflictPlan([
+            { id: "otra-ventana", status: "awaiting_payment" },
+            { id: "transferencia-sin-comprobante", status: "created" },
+            { id: "rechazado", status: "rejected" },
+            { id: "pidieron-info", status: "requires_information" },
+        ]),
+        { replace: ["otra-ventana", "transferencia-sin-comprobante", "rechazado", "pidieron-info"], blocking: null },
+    );
+    for (const status of ["proof_uploaded", "pending_review"]) {
+        const plan = card.cardReviewConflictPlan([{ id: "sin-pagar", status: "awaiting_payment" }, { id: "comprobante", status }]);
+        assert.deepEqual(plan.replace, ["sin-pagar"], status);
+        assert.deepEqual(plan.blocking, { id: "comprobante", status }, status);
+    }
+});
+
 test("el emisor de una factura es el congelado al crearla, en camelCase o snake_case", () => {
     const seller = jiti("../../supabase/functions/_shared/invoice-seller.ts");
     const today = { legalName: "Emisor de Hoy", taxId: "1111111111001", taxIdCountry: "EC", address: "Dirección de hoy", email: "hoy@example.test", phone: null };

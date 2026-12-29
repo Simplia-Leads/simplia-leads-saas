@@ -23,6 +23,7 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.m
 const DUNNING_MIGRATION = read("../../supabase/migrations/20260725160000_recurring_dunning_v2.sql");
 const MIGRATION = read("../../supabase/migrations/20261215121000_onboarding_second_installment_charge.sql");
 const APPROVE_GUARD_MIGRATION = read("../../supabase/migrations/20261228140000_cobro_unico_aprobar_solo_servicio.sql");
+const REOPEN_CARD_MIGRATION = read("../../supabase/migrations/20261228141000_reabrir_pago_con_tarjeta_apartado.sql");
 
 /** Extrae una función completa (de `create or replace function <name>(` hasta su `$$;`). */
 const extractFunction = (sql, signaturePrefix) => {
@@ -113,7 +114,7 @@ const FEATURES = {
 };
 const DUNNING_CFG = { past_due_after_days: 1, suspend_after_days: 8, timezone: "America/Guayaquil", legacy_policy: { past_due_after_days: 5, suspend_after_days: 15 } };
 
-const buildDatabase = async () => {
+const buildDatabase = async ({ withReopenCard = true } = {}) => {
     const db = new PGlite();
     await db.exec(SCAFFOLD);
     await db.exec(extractFunction(DUNNING_MIGRATION, "create or replace function public.billing_has_active_hold("));
@@ -125,6 +126,7 @@ const buildDatabase = async () => {
     ]);
     await db.exec(MIGRATION);
     await db.exec(APPROVE_GUARD_MIGRATION);
+    if (withReopenCard) await db.exec(REOPEN_CARD_MIGRATION);
     return db;
 };
 
@@ -355,6 +357,81 @@ test("reabrir una revisión rechazada de un cobro lo devuelve a «en revisión»
     const row = (await db.query("select status, dunning_paused_until from public.organization_one_time_charges")).rows[0];
     assert.equal(row.status, "in_review");
     assert.equal(row.dunning_paused_until, null);
+});
+
+// Una tarjeta que PayPhone cobró y quedó apartada porque el cobro ya tenía un comprobante en revisión
+// (recordCardPaymentForReview): Simplia la reabre después de decidir ese comprobante.
+const setAsideCard = async (db, { chargeId = null, periodId = null, orgId, transactionId = "tx-tarjeta-1" }) =>
+    (await db.query(
+        `insert into public.payment_intents (one_time_charge_id, billing_period_id, organization_id, provider, status, external_transaction_id, metadata)
+         values ($1, $2, $3, 'payphone', 'canceled', $4, '{"unverified_card_payment": true}'::jsonb) returning id`,
+        [chargeId, periodId, orgId, transactionId],
+    )).rows[0].id;
+const reopen = (db, intentId) =>
+    db.query("select public.admin_reopen_payment_review_state($1, null, 'El comprobante no llegó, la tarjeta sí') as r", [intentId]);
+const intentStatus = async (db, intentId) =>
+    (await db.query("select status from public.payment_intents where id = $1", [intentId])).rows[0].status;
+
+test("una tarjeta cobrada que quedó apartada se reabre cuando el comprobante se rechaza, no antes", async () => {
+    const db = await buildDatabase();
+    const orgId = await makeOrg(db);
+    const charge = (await issue(db, orgId)).charge;
+    const transfer = await addIntent(db, charge.id, orgId, { status: "pending_review" });
+    await db.query("insert into public.payment_proofs (payment_intent_id, status) values ($1, 'under_review')", [transfer]);
+    const card = await setAsideCard(db, { chargeId: charge.id, orgId });
+
+    // Con el comprobante todavía en revisión, el error dice qué hacer (no un 23505 crudo).
+    await assert.rejects(() => reopen(db, card), /otro pago en revisión para este cobro/);
+    assert.equal(await intentStatus(db, card), "canceled");
+    assert.equal(await intentStatus(db, transfer), "pending_review");
+
+    // Simplia rechaza el comprobante: la tarjeta pasa a revisión y el rechazado le cede el lugar.
+    await db.query("update public.payment_intents set status = 'rejected' where id = $1", [transfer]);
+    const result = (await reopen(db, card)).rows[0].r;
+    assert.equal(result.status, "pending_review");
+    assert.equal(result.previousStatus, "canceled");
+    assert.equal(await intentStatus(db, card), "pending_review");
+    assert.equal(await intentStatus(db, transfer), "canceled");
+    assert.equal((await db.query("select status from public.organization_one_time_charges where id = $1", [charge.id])).rows[0].status, "in_review");
+});
+
+test("solo una tarjeta con número de transacción se reabre desde «Cancelado»", async () => {
+    const db = await buildDatabase();
+    const orgId = await makeOrg(db);
+    const charge = (await issue(db, orgId)).charge;
+    const canceledTransfer = await addIntent(db, charge.id, orgId, { status: "canceled" });
+    await db.query("insert into public.payment_proofs (payment_intent_id, status) values ($1, 'uploaded')", [canceledTransfer]);
+    await assert.rejects(() => reopen(db, canceledTransfer), /not reopenable/);
+    const cardWithoutTransaction = await setAsideCard(db, { chargeId: charge.id, orgId, transactionId: null });
+    await assert.rejects(() => reopen(db, cardWithoutTransaction), /not reopenable/);
+    const blankTransaction = await setAsideCard(db, { chargeId: charge.id, orgId, transactionId: "   " });
+    await assert.rejects(() => reopen(db, blankTransaction), /not reopenable/);
+});
+
+test("una tarjeta apartada de una mensualidad ya pagada no se reabre: se devuelve", async () => {
+    const db = await buildDatabase();
+    const orgId = await makeOrg(db);
+    const { rows } = await db.query(
+        "insert into public.organization_billing_periods (organization_id, period_start, period_end, total_amount_usd, payment_status) values ($1, now() - interval '31 days', now() - interval '1 day', 126.65, 'paid') returning id",
+        [orgId],
+    );
+    const card = await setAsideCard(db, { periodId: rows[0].id, orgId });
+    await assert.rejects(() => reopen(db, card), /already paid/);
+    assert.equal(await intentStatus(db, card), "canceled");
+
+    await db.query("update public.organization_billing_periods set payment_status = 'pending' where id = $1", [rows[0].id]);
+    assert.equal((await reopen(db, card)).rows[0].r.status, "pending_review");
+    const hold = (await db.query("select hold_type, reason from public.billing_dunning_holds where billing_period_id = $1 and status = 'active'", [rows[0].id])).rows[0];
+    assert.equal(hold.hold_type, "proof_pending", "la cobranza queda en pausa mientras Simplia la revisa");
+    assert.match(hold.reason, /tarjeta/);
+});
+
+test("sin la migración nueva, una tarjeta apartada no se podía reabrir", async () => {
+    const db = await buildDatabase({ withReopenCard: false });
+    const orgId = await makeOrg(db);
+    const charge = (await issue(db, orgId)).charge;
+    const card = await setAsideCard(db, { chargeId: charge.id, orgId });
+    await assert.rejects(() => reopen(db, card), /not reopenable/);
 });
 
 test("mora: día 0 activa, días 1 y 7 en mora, día 8 suspendida", async () => {

@@ -73,6 +73,28 @@ test("avisos de monto distinto y de posible pago doble se ven al revisar", () =>
     assert.ok(notes.warnings.some((warning) => /pago doble/i.test(warning)));
 });
 
+test("una tarjeta apartada por otro pago en revisión dice qué decidir y se puede reabrir desde /admin", () => {
+    const notes = review.cardPaymentReviewNotes({
+        provider: "payphone",
+        status: "canceled",
+        external_transaction_id: "4321",
+        metadata: { verified_by: "browser", unverified_card_payment: true, competing_payment_intent_id: "intento-transferencia" },
+    });
+    assert.equal(notes.transactionId, "4321");
+    assert.ok(notes.warnings.some((warning) => /otro pago en revisión \(intento-transferencia\)/.test(warning) && /devuelve esta tarjeta/.test(warning)));
+
+    const dialog = readFileSync(new URL("../../src/features/admin/ui/PaymentReviewDialog.tsx", import.meta.url), "utf8");
+    assert.match(dialog, /const isSetAsideCard = paymentStatus === "canceled"/);
+    assert.match(dialog, /\|\| isSetAsideCard;/);
+
+    // Los dos caminos que dejan una tarjeta «en revisión» pasan por el mismo ayudante: ninguno ignora el choque con
+    // otro intento abierto (el de monto distinto lo ignoraba en silencio).
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    assert.match(server, /case "amount_mismatch":\s*case "verifying": \{[\s\S]*?recordCardPaymentForReview\(/);
+    assert.doesNotMatch(server, /writeIntent\(\{\s*status: "pending_review"/);
+    assert.match(server, /kind: "competing_review"/);
+});
+
 test("tras «Enviar a cobrar», un correo que falla no esconde que el cobro quedó creado", () => {
     assert.equal(second.secondInstallmentEmailNotice({ created: true, alreadyIssued: false, emailStatus: "sent", recipientEmail: "facturacion@ejemplo.test" }).ok, true);
     const failed = second.secondInstallmentEmailNotice({ created: true, alreadyIssued: false, emailStatus: "failed" });

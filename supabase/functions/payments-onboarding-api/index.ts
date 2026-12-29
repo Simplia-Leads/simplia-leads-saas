@@ -34,6 +34,7 @@ import {
     clientCardReportFrom,
     serverCardCheckFrom,
     decideMemberCardConfirmation,
+    cardReviewConflictPlan,
     transferStartPlan,
     UNPAID_CARD_INTENT_STATUSES,
     type CardIntentStatus,
@@ -4475,7 +4476,7 @@ const escapeEmailText = (value: unknown) => cleanText(value).slice(0, 120)
 
 const cardAlert = async (params: {
     supabase: SupabaseClient;
-    kind: "verifying" | "amount_mismatch" | "double_payment" | "undetermined";
+    kind: "verifying" | "amount_mismatch" | "double_payment" | "undetermined" | "competing_review";
     businessName: string;
     label: string;
     amountUsd: unknown;
@@ -4484,6 +4485,8 @@ const cardAlert = async (params: {
     transactionId: string;
     expectedUsd: unknown;
     confirmedUsd?: unknown;
+    /** El otro intento que tiene el cobro en revisión (solo `competing_review`). */
+    competingIntentId?: string;
 }) => {
     const recipients = await resolveAdminNotificationEmails(params.supabase);
     if (!recipients.length) return;
@@ -4504,6 +4507,11 @@ const cardAlert = async (params: {
             title: "Posible pago doble: devuelve la tarjeta",
             lead: "El negocio pagó con tarjeta algo que ya estaba pagado. No se aprobó una segunda vez.",
         },
+        competing_review: {
+            subject: "Pago con tarjeta y comprobante a la vez",
+            title: "Este cobro tiene dos pagos: revisa primero el comprobante",
+            lead: "El negocio pagó con tarjeta un cobro que ya tenía un comprobante de transferencia en revisión. El pago con tarjeta NO está aprobado y la cobranza de ese cobro está en pausa. Revisa primero el comprobante: si lo apruebas, devuelve este pago con tarjeta en PayPhone; si lo rechazas, busca este pago en /admin (estado «Cancelado») y usa «Reabrir revisión» para revisarlo y aprobarlo.",
+        },
         undetermined: {
             subject: "Pago con tarjeta sin respuesta de PayPhone",
             title: "Revisa esta transacción en tu panel de PayPhone",
@@ -4523,6 +4531,9 @@ const cardAlert = async (params: {
             `<strong>${escapeEmailText(params.businessName) || "Negocio sin nombre"}</strong>: ${copy.lead}`,
             `Pago de: <strong>${cleanText(params.label)}</strong>. Monto esperado: <strong>$${asNumber(params.expectedUsd).toFixed(2)}</strong>${params.confirmedUsd === undefined ? "" : `; PayPhone confirmó <strong>$${asNumber(params.confirmedUsd).toFixed(2)}</strong>`}.`,
             `Transacción de PayPhone: <strong>${escapeEmailText(params.transactionId) || "sin número"}</strong>. Referencia interna: <strong>${cleanText(params.providerReference)}</strong>. Payment intent: <strong>${cleanText(params.paymentIntentId)}</strong>.`,
+            ...(params.competingIntentId
+                ? [`Comprobante en revisión (el otro pago): <strong>${cleanText(params.competingIntentId)}</strong>.`]
+                : []),
         ],
         ...(appBaseUrl ? { cta: { label: "Revisar en /admin", url: `${appBaseUrl}/admin` } } : {}),
     });
@@ -4550,7 +4561,7 @@ const prepareMemberPayphoneCajita = async (
     await supabase.from("payment_intents")
         .update({ status: "canceled" })
         .eq(originFilter as never, target.id)
-        .in("status", ["created", "awaiting_payment", "requires_information", "rejected"]);
+        .in("status", [...UNPAID_CARD_INTENT_STATUSES]);
 
     const intent = await insertTargetIntent(supabase, member, target, {
         provider: "payphone",
@@ -4604,6 +4615,66 @@ const holdTargetForReview = async (
             metadata: { payment_intent_id: params.paymentIntentId, source: "member_card" },
         });
     }
+};
+
+/**
+ * Pasa a revisión un pago con tarjeta que PayPhone pudo haber cobrado y pausa la cobranza de ese cobro. Si otro
+ * intento ocupa el cobro, aplica `cardReviewConflictPlan`: cancela los que no tienen nada pagado y reintenta; si el
+ * otro tiene un comprobante en revisión, guarda la evidencia en este intento (que sigue cerrado) y pausa igual, para
+ * que Simplia revise ese comprobante primero. Nunca deja una tarjeta cobrada sin evidencia ni sin pausa.
+ */
+const recordCardPaymentForReview = async (
+    supabase: SupabaseClient,
+    member: MemberContext,
+    params: {
+        paymentIntentId: string;
+        transactionId: string;
+        reviewPatch: UnknownRecord;
+        evidenceMetadata: UnknownRecord;
+        period: UnknownRecord | null;
+        charge: UnknownRecord | null;
+    },
+): Promise<{ recorded: true } | { recorded: false; competingIntentId: string }> => {
+    const write = async (patch: UnknownRecord) =>
+        await supabase.from("payment_intents")
+            .update({ external_transaction_id: params.transactionId, ...patch } as never)
+            .eq("id", params.paymentIntentId);
+    const hold = () => holdTargetForReview(supabase, member, { period: params.period, charge: params.charge, paymentIntentId: params.paymentIntentId });
+
+    let { error } = await write(params.reviewPatch);
+    if (error && isUniqueViolation(error)) {
+        const originFilter = params.period ? "billing_period_id" : "one_time_charge_id";
+        const targetId = cleanText((params.period ?? params.charge)?.id);
+        const { data: competitors, error: competitorsError } = await supabase
+            .from("payment_intents").select("id,status")
+            .eq(originFilter as never, targetId)
+            .neq("id", params.paymentIntentId)
+            .in("status", OPEN_INTENT_STATUSES);
+        if (competitorsError) throw new Error(competitorsError.message);
+        const plan = cardReviewConflictPlan(
+            ((competitors ?? []) as unknown as UnknownRecord[]).map((row) => ({ id: cleanText(row.id), status: cleanText(row.status) })),
+        );
+        if (plan.replace.length) {
+            const { error: cancelError } = await supabase.from("payment_intents")
+                .update({ status: "canceled" } as never)
+                .in("id", plan.replace)
+                .in("status", [...UNPAID_CARD_INTENT_STATUSES]);
+            if (cancelError) throw new Error(cancelError.message);
+        }
+        if (plan.blocking) {
+            const { error: evidenceError } = await write({
+                metadata: toJson({ ...params.evidenceMetadata, competing_payment_intent_id: plan.blocking.id }),
+            });
+            if (evidenceError) throw new Error(evidenceError.message);
+            await hold();
+            return { recorded: false, competingIntentId: plan.blocking.id };
+        }
+        ({ error } = await write(params.reviewPatch));
+    }
+    // Si falla, el navegador conserva el retorno y lo reintenta (runMemberCajitaConfirm).
+    if (error) throw new Error(error.message);
+    await hold();
+    return { recorded: true };
 };
 
 const confirmMemberPayphoneCajita = async (
@@ -4711,32 +4782,30 @@ const confirmMemberPayphoneCajita = async (
             }
             return { ok: true, paymentStatus: "approved", ...targetRef };
         }
-        case "amount_mismatch": {
-            const confirmedUsd = server.reachable ? server.amountCents / 100 : undefined;
-            await writeIntent({
-                status: "pending_review",
-                metadata: toJson({ ...metadata, ...evidence, verified_by: "none", amount_mismatch: true, confirmed_amount_cents: server.reachable ? server.amountCents : null }),
-            });
-            await holdTargetForReview(supabase, member, { period, charge, paymentIntentId });
-            if (decision.notify) await cardAlert({ ...alertBase, kind: "amount_mismatch", confirmedUsd });
-            return { ok: true, paymentStatus: "verifying", ...targetRef };
-        }
+        case "amount_mismatch":
         case "verifying": {
-            const patch = {
-                status: "pending_review",
-                rejected_at: null,
-                metadata: toJson({ ...metadata, ...evidence, verified_by: "browser", ...(decision.revive ? { revived_from: cleanText(typed.status) } : {}) }),
-            };
-            let recorded = true;
-            const { error: writeError } = await writeIntent(patch);
-            if (writeError) {
-                if (!isUniqueViolation(writeError)) throw new Error(writeError.message);
-                // Hay otro intento abierto sobre el mismo cobro: el pago queda anotado en este, que sigue cerrado.
-                recorded = false;
-                await writeIntent({ metadata: toJson({ ...metadata, ...evidence, verified_by: "browser", unverified_card_payment: true }) });
+            const mismatch = decision.outcome === "amount_mismatch";
+            const confirmedUsd = server.reachable ? server.amountCents / 100 : undefined;
+            const reviewMetadata = mismatch
+                ? { ...metadata, ...evidence, verified_by: "none", amount_mismatch: true, confirmed_amount_cents: server.reachable ? server.amountCents : null }
+                : { ...metadata, ...evidence, verified_by: "browser", ...(decision.revive ? { revived_from: cleanText(typed.status) } : {}) };
+            const review = await recordCardPaymentForReview(supabase, member, {
+                paymentIntentId,
+                transactionId,
+                reviewPatch: { status: "pending_review", rejected_at: null, metadata: toJson(reviewMetadata) },
+                evidenceMetadata: { ...reviewMetadata, unverified_card_payment: true },
+                period,
+                charge,
+            });
+            const alertUsd = mismatch ? confirmedUsd : undefined;
+            if (!review.recorded) {
+                // Se avisa una vez por cada otro pago: los reintentos del navegador no repiten el correo.
+                if (cleanText(metadata.competing_payment_intent_id) !== review.competingIntentId) {
+                    await cardAlert({ ...alertBase, kind: "competing_review", competingIntentId: review.competingIntentId, confirmedUsd: alertUsd });
+                }
+            } else if (decision.notify) {
+                await cardAlert({ ...alertBase, kind: mismatch ? "amount_mismatch" : "verifying", confirmedUsd: alertUsd });
             }
-            if (recorded) await holdTargetForReview(supabase, member, { period, charge, paymentIntentId });
-            if (decision.notify) await cardAlert({ ...alertBase, kind: "verifying" });
             return { ok: true, paymentStatus: "verifying", ...targetRef };
         }
         case "possible_double_payment": {

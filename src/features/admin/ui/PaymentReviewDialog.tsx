@@ -194,7 +194,12 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
     // rechazados/requires_information permanecen como auditoría; una corrección del
     // cliente crea o actualiza el intent y debe pasar de nuevo por pending_review.
     const isReviewable = paymentStatus === "pending_review";
-    const canReopenReview = ["requires_information", "rejected"].includes(paymentStatus);
+    // Una tarjeta que PayPhone cobró y quedó apartada porque el cobro ya tenía un comprobante en revisión
+    // (recordCardPaymentForReview): se reabre después de decidir ese comprobante; la transacción es su comprobante.
+    const isSetAsideCard = paymentStatus === "canceled"
+        && valueText(detail?.payment, "provider") === "payphone"
+        && Boolean(valueText(detail?.payment, "external_transaction_id").trim());
+    const canReopenReview = ["requires_information", "rejected"].includes(paymentStatus) || isSetAsideCard;
 
     // Aprobar/rechazar mueven dinero real (o cierran definitivamente un
     // intento de pago) y pasan por maker/checker — un solo admin ya no
@@ -480,7 +485,9 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                 <DialogFooter className="gap-2 sm:flex-col sm:items-end">
                     {detail && !isReviewable && (
                         <div className="w-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                            {canReopenReview
+                            {isSetAsideCard
+                                ? "Este pago con tarjeta quedó apartado porque el cobro ya tenía otro pago en revisión. Si rechazaste ese otro pago y PayPhone sí cobró esta tarjeta (míralo en su panel), reabre la revisión; esto no aprueba el pago. Si aprobaste el otro, devuelve esta tarjeta en PayPhone."
+                                : canReopenReview
                                 ? "La revisión quedó detenida por la solicitud de corrección. Si el comprobante existente es suficiente, reabre la revisión; esto no aprueba el pago."
                                 : "Este intento no está pendiente de revisión; se conserva como historial y no admite nuevas acciones."}
                         </div>

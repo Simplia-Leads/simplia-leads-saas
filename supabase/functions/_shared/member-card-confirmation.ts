@@ -137,3 +137,26 @@ export const transferStartPlan = (open: { provider?: unknown; status?: unknown }
     if (String(open.provider ?? "") === "manual_bank") return "reuse_transfer";
     return (UNPAID_CARD_INTENT_STATUSES as readonly string[]).includes(String(open.status ?? "")) ? "replace_card" : "card_in_review";
 };
+
+/**
+ * Un pago con tarjeta que PayPhone pudo haber cobrado no pudo pasar a revisión porque otro intento ocupa ese cobro
+ * (los índices únicos `payment_intents_*open*` permiten uno abierto por cobro). Pasa cuando el negocio abrió la tarjeta,
+ * después empezó otro pago (otra ventana o una transferencia) y al final la primera tarjeta sí se cobró.
+ *   - Los intentos sin nada pagado (los mismos que reemplaza una ventana de tarjeta nueva) se cancelan y la tarjeta
+ *     cobrada pasa a revisión.
+ *   - Un intento con un comprobante en revisión (`proof_uploaded`/`pending_review`) no se toca: lo decide Simplia.
+ *     La tarjeta guarda su evidencia, el cobro queda en pausa y, si Simplia rechaza ese comprobante, reabre la
+ *     tarjeta desde /admin («Reabrir revisión», `admin_reopen_payment_review_state`).
+ */
+export interface CompetingIntent {
+    id: string;
+    status: string;
+}
+
+export const cardReviewConflictPlan = (competitors: readonly CompetingIntent[]) => {
+    const replaceable = UNPAID_CARD_INTENT_STATUSES as readonly string[];
+    return {
+        replace: competitors.filter((intent) => replaceable.includes(intent.status)).map((intent) => intent.id),
+        blocking: competitors.find((intent) => !replaceable.includes(intent.status)) ?? null,
+    };
+};

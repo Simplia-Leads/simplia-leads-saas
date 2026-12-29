@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Estado | **En producción desde el 2026-12-28**, por pedido del dueño (la mensualidad de Metrovalores debía poder pagarse con tarjeta), con el arreglo de «entrar como administrador» que sobrevive al viaje a PayPhone. En pruebas desde el 2026-12-21 (PR #115) |
-| Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql` y `20261228140000_cobro_unico_aprobar_solo_servicio.sql` (la guarda de `service_role` dentro de la aprobación y el emisor congelado en la factura) |
+| Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql`, `20261228140000_cobro_unico_aprobar_solo_servicio.sql` (la guarda de `service_role` dentro de la aprobación y el emisor congelado en la factura) y `20261228141000_reabrir_pago_con_tarjeta_apartado.sql` («Reabrir revisión» acepta una tarjeta cobrada que quedó apartada) |
 | Función | `payments-onboarding-api` (acciones nuevas) y `send-billing-reminders` (recordatorios COB-15) |
 | Correo | `COB-15` («Segunda cuota de tu onboarding, por entrega de MVP»), catálogo en `docs/email/` |
 | Relacionado | `PAYPHONE_GOLIVE_ESTADO.md`, `docs/billing/FACTURACION_AL_CLIENTE.md`, `docs/admin/METRICAS_FINANCIERAS_SIMPLIALEADS.md` |
@@ -64,6 +64,13 @@ Si la Url de respuesta estática del panel de PayPhone (`/checkout/status`) reci
 
 **Cuando nadie sabe si se cobró** (`undetermined`: ni el navegador ni el servidor recibieron respuesta de PayPhone), el servidor guarda la evidencia en el intento (número de transacción, `undetermined_return`) y avisa a Simplia una sola vez («Pago con tarjeta sin respuesta de PayPhone»), y el navegador **conserva** el retorno (`keepsCardReturnForRetry`): Facturación muestra «Todavía no sabemos si PayPhone cobró tu tarjeta… No vuelvas a pagar» con «Reintentar». Si el Confirm del navegador llegó a PayPhone y solo se perdió la respuesta, la tarjeta ya se cobró y el reintento lo registra; si no llegó, PayPhone reversa sola a los 5 minutos.
 
+**Cuando la tarjeta cobrada choca con otro pago del mismo cobro.** El negocio abre la tarjeta (A), después empieza otro pago (otra ventana de tarjeta o una transferencia, B) y al final A sí se cobra. Solo puede haber un intento abierto por cobro (índices `payment_intents_*open*`), así que A no puede pasar a revisión mientras B ocupe el lugar. `recordCardPaymentForReview` lo resuelve igual en los dos caminos que dejan una tarjeta «en revisión» (`verifying` y `amount_mismatch`), con la regla pura `cardReviewConflictPlan`:
+
+- si B no tiene nada pagado (`created`, `awaiting_payment`, `requires_information`, `rejected`, los mismos que reemplaza una ventana de tarjeta nueva), B se cancela y A pasa a revisión con la cobranza en pausa;
+- si B ya tiene un comprobante en revisión (`proof_uploaded`, `pending_review`), B no se toca. A guarda su evidencia (`competing_payment_intent_id`) y queda cancelada, la cobranza queda en pausa igual y Simplia recibe una sola vez «Pago con tarjeta y comprobante a la vez». Simplia decide B primero. Si lo aprueba, devuelve la tarjeta en PayPhone. Si lo rechaza, abre A en /admin (estado «Cancelado») y usa «Reabrir revisión». Desde `20261228141000`, `admin_reopen_payment_review_state` acepta una tarjeta cancelada con número de transacción (la transacción hace de comprobante), cancela lo que quede sin pagar en ese cobro y no la reabre si la mensualidad ya está pagada.
+
+Hasta el 2026-12-28, A quedaba cancelada sin pausa de la cobranza, el navegador borraba su retorno y Simplia no tenía cómo aprobarla: una tarjeta cobrada no saldaba la deuda (Codex, PR #167). El camino del monto distinto, además, ignoraba el error y dejaba A sin evidencia.
+
 ### El retorno entrando como administrador de Simplia (2026-12-21)
 
 **PayPhone recarga la página**, así que el retorno es una carga nueva de la app. Hasta el 2026-12-21 «Entrar como administrador» vivía solo en memoria: al volver ya no había negocio, la confirmación salía sin los encabezados `x-admin-view-*` y la app del cliente se pintaba vacía (menú de 3 módulos), con el cobro intacto y el intento caducando a la hora. Se vio en Test 4: tres intentos seguidos, los tres `canceled`, ninguna transacción reportada por PayPhone.
@@ -94,9 +101,9 @@ Ahora la vista **se guarda por pestaña** (`sessionStorage['sl-admin-view']`, `s
 
 ## 7. Pruebas
 
-- `tests/features/oneTimeChargeSql.test.mjs` (PGlite): emisión idempotente y concurrente, CHECK de tres orígenes, un intento abierto por cobro, aprobación idempotente y solo por el servidor, emisor congelado en la factura, anulación, mora a los días 0/1/7/8/20, reactivación solo sin deuda vencida, recordatorios y negocios sin cobros idénticos a la función original.
-- `tests/features/oneTimeChargePure.test.mjs`: cálculo de la cuota y decisiones de la confirmación con tarjeta (incluido revivir un intento cerrado y el posible pago doble), el paso de tarjeta a transferencia (`transferStartPlan`) y la lectura del emisor congelado en sus dos formas (`sellerFromSnapshot`).
-- `tests/features/oneTimeChargeUi.test.mjs`: textos y reglas de las pantallas, que el step-up de /admin coincida con el del servidor y que la respuesta de PayPhone se conserve hasta que el servidor registra el pago.
+- `tests/features/oneTimeChargeSql.test.mjs` (PGlite): emisión idempotente y concurrente, CHECK de tres orígenes, un intento abierto por cobro, aprobación idempotente y solo por el servidor, emisor congelado en la factura, anulación, reabrir una tarjeta apartada (solo después de decidir el comprobante, solo con número de transacción y nunca con la mensualidad pagada), mora a los días 0/1/7/8/20, reactivación solo sin deuda vencida, recordatorios y negocios sin cobros idénticos a la función original.
+- `tests/features/oneTimeChargePure.test.mjs`: cálculo de la cuota y decisiones de la confirmación con tarjeta (incluido revivir un intento cerrado y el posible pago doble), el paso de tarjeta a transferencia (`transferStartPlan`), el choque de una tarjeta cobrada con otro pago abierto (`cardReviewConflictPlan`) y la lectura del emisor congelado en sus dos formas (`sellerFromSnapshot`).
+- `tests/features/oneTimeChargeUi.test.mjs`: textos y reglas de las pantallas, que el step-up de /admin coincida con el del servidor, que la respuesta de PayPhone se conserve hasta que el servidor registra el pago, y que /admin explique y deje reabrir una tarjeta apartada.
 - Se ejecutan desde `paymentsActionsRegistry.test.mjs`, que ya está en `npm run test:features`.
 
 ## 8. Qué NO se hizo y por qué
