@@ -3536,7 +3536,8 @@ const confirmRecurringPayphonePayment = async (
     member: { organizationId: string },
     body: UnknownRecord,
 ) => {
-    await requireCollectionFeature(supabase, "payphone_single_charge_enabled");
+    // Sin el interruptor `payphone_single_charge_enabled`: frena los pagos nuevos (prepare), no la confirmación de uno
+    // ya pagado, que PayPhone reversaría a los 5 minutos (Codex, PR #167).
     if (!cleanText(Deno.env.get("PAYPHONE_PROXY_URL")) || !cleanText(Deno.env.get("PAYPHONE_PROXY_SECRET"))) {
         throw Object.assign(new Error("No se puede confirmar PayPhone sin el proxy ecuatoriano."), { status: 503 });
     }
@@ -4800,7 +4801,9 @@ const confirmMemberPayphoneCajita = async (
     member: MemberContext,
     body: UnknownRecord,
 ) => {
-    await requireCollectionFeature(supabase, "payphone_box_member_enabled");
+    // Sin el interruptor `payphone_box_member_enabled`: frena los pagos nuevos (prepare), nunca el registro de una
+    // Cajita que ya estaba abierta. El navegador ya confirmó con PayPhone y el webhook no registra pagos de miembros:
+    // rechazar aquí dejaba la tarjeta cobrada sin rastro (Codex, PR #167).
     await requireBillingManager(supabase, member);
     const transactionId = cleanText(body.id ?? body.transactionId);
     const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);

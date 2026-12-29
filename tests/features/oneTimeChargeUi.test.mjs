@@ -205,6 +205,28 @@ test("un intento sin terminar no esconde «Pagar con tarjeta»: solo un pago en 
     assert.match(cajita, /\(CARD_START_BLOCKING_STATUSES as readonly string\[\]\)\.includes\(cleanText\(open\.status\)\)/);
 });
 
+test("apagar la tarjeta frena los pagos nuevos, nunca el registro de uno ya hecho (Codex, PR #167)", () => {
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const body = (name) => {
+        const start = server.indexOf(`const ${name} = async (`);
+        assert.ok(start > 0, name);
+        return server.slice(start, server.indexOf("\nconst ", start + 10));
+    };
+    // Cada interruptor está al empezar su pago.
+    assert.match(body("prepareMemberPayphoneCajita"), /await requireCollectionFeature\(supabase, "payphone_box_member_enabled"\);/);
+    assert.match(body("prepareRecurringPayphonePayment"), /await requireCollectionFeature\(supabase, "payphone_single_charge_enabled"\);/);
+    // Ninguna confirmación lo mira. Con la Cajita, el navegador ya confirmó con PayPhone y la tarjeta está cobrada (el
+    // webhook no registra pagos de miembros); con la redirección, rechazarla haría que PayPhone reverse un pago hecho.
+    const confirms = [...server.matchAll(/^const (confirm\w*Payphone\w*) = async \(/gm)].map((match) => match[1]);
+    for (const name of ["confirmMemberPayphoneCajita", "confirmRecurringPayphonePayment"]) assert.ok(confirms.includes(name), name);
+    for (const name of confirms) assert.doesNotMatch(body(name), /requireCollectionFeature\(/, name);
+    // El navegador tampoco deja de avisar con la Cajita apagada.
+    const page = readFileSync(new URL("../../src/pages/FacturacionPage.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const start = page.indexOf("if (returnStartedRef.current) return;");
+    assert.ok(start > 0, "efecto del retorno de la Cajita");
+    assert.doesNotMatch(page.slice(start, page.indexOf("}, []);", start)), /paymentMethods|payphoneBox/);
+});
+
 test("dos retornos de la misma tarjeta a la vez: ninguno pisa una aprobación (Codex, PR #167)", () => {
     const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
     const section = (name) => {
