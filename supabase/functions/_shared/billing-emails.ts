@@ -1,4 +1,10 @@
 import { renderSimpliaEmail } from "./ses-email.ts";
+import {
+    DEFAULT_MONTHLY_PAYMENT_POLICY,
+    formatScheduleDate,
+    monthlyPaymentSchedule,
+    type MonthlyPaymentPolicy,
+} from "./monthly-payment-schedule.ts";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -16,6 +22,10 @@ export interface BillingEmailRenderInput {
     payload: UnknownRecord;
     bankAccount?: UnknownRecord | null;
     appBaseUrl?: string;
+    /** Días del cobro (billing_settings.recurring_dunning, leído con monthlyPaymentPolicyFrom): de ahí salen las fechas. */
+    policy?: MonthlyPaymentPolicy;
+    /** Se puede pagar con tarjeta desde Facturación (billing_collection_features.payphone_box_member_enabled). */
+    cardEnabled?: boolean;
 }
 
 export interface BillingEmailRenderResult {
@@ -74,63 +84,74 @@ const periodsBlock = (payload: UnknownRecord) => {
     return `<table role="presentation" width="100%" style="margin:8px 0 16px;border-collapse:collapse;font-size:14px;color:#071D4F;">${rows}</table>`;
 };
 
-const templateCopy = (templateCode: string, amount: string, dueDate: string) => {
+interface CopyDates {
+    /** Día en que termina el mes («27 de diciembre»). */
+    cycleEnd: string;
+    /** Día desde el que se puede pagar el monto final. */
+    payableFrom: string;
+    /** Último día para pagar sin suspensión. */
+    lastDay: string;
+    /** Día en que se suspende si el pago no está confirmado. */
+    suspension: string;
+    /** «con tarjeta o por transferencia» o «por transferencia». */
+    howToPay: string;
+}
+
+const daysWord = (days: number) => (days === 1 ? "1 día" : `${days} días`);
+
+// Los textos dicen fechas, nunca «D+8» (pedido del dueño, 2026-12-28: «que se entienda»). Las fechas salen de la
+// política del cobro con monthlyPaymentSchedule, la misma función que arma el plazo en Facturación.
+const templateCopy = (templateCode: string, amount: string, dates: CopyDates, payload: UnknownRecord) => {
+    const daysBefore = asNumber(payload.days_before);
+    const overdueDays = asNumber(payload.overdue_days);
+    const suspensionNote = `Si el ${dates.suspension} el pago no está confirmado, se suspende el servicio: tu asistente deja de responder a tus clientes y tu equipo no puede entrar a la app hasta que se confirme.`;
     switch (templateCode) {
         case "COB-01":
-            return {
-                subject: "Tu próxima mensualidad: valor estimado",
-                title: "Revisa el valor estimado de tu próxima mensualidad",
-                lead: `Tu próximo período vence el <strong>${dueDate}</strong>. El valor estimado a la fecha es <strong>${amount}</strong>.`,
-                note: "Este valor es estimado y puede variar con el uso hasta el cierre del período.",
-            };
         case "COB-02":
+        case "COB-03": {
+            const fallback = templateCode === "COB-01" ? 7 : templateCode === "COB-02" ? 3 : 1;
+            const days = daysBefore > 0 ? daysBefore : fallback;
             return {
-                subject: "Tu renovación es en 3 días",
-                title: "Tu renovación se acerca",
-                lead: `Faltan 3 días para tu renovación. El valor estimado a la fecha es <strong>${amount}</strong>.`,
-                note: "El monto definitivo se confirmará al cerrar el período.",
+                subject: days === 1 ? "Tu mes termina mañana: valor aproximado de tu mensualidad" : `Faltan ${daysWord(days)} para el cierre de tu mes`,
+                title: "El valor aproximado de tu próxima mensualidad",
+                lead: `Tu mes termina el <strong>${dates.cycleEnd}</strong>. El valor aproximado a hoy es <strong>${amount}</strong>.`,
+                note: `Es aproximado: el monto final se calcula al cierre. Desde el ${dates.payableFrom} podrás pagarlo ${dates.howToPay}, y tendrás hasta el ${dates.lastDay}.`,
             };
-        case "COB-03":
-            return {
-                subject: "Tu mensualidad vence mañana",
-                title: "Prepara el pago de tu mensualidad",
-                lead: `Tu mensualidad vence mañana. El valor estimado a la fecha es <strong>${amount}</strong>.`,
-                note: "Puedes preparar la transferencia; mañana recibirás el monto definitivo.",
-            };
+        }
         case "COB-04":
             return {
-                subject: "Tu mensualidad está lista para pagar",
-                title: "Realiza el pago de tu mensualidad",
-                lead: `Tu período cerró y el monto definitivo pendiente es <strong>${amount}</strong>.`,
-                note: "Puedes cargar el comprobante en Facturación o responder este correo adjuntándolo.",
+                subject: "Tu mensualidad ya se puede pagar",
+                title: "Ya puedes pagar tu mensualidad",
+                lead: `Tu mes cerró y el monto final es <strong>${amount}</strong>. Puedes pagarlo ${dates.howToPay} hasta el <strong>${dates.lastDay}</strong>.`,
+                note: "Si pagas por transferencia, sube el comprobante en Facturación: mientras lo revisamos, el servicio no se suspende.",
             };
         case "COB-05":
             return {
-                subject: "Tu pago lleva 1 día pendiente",
+                subject: "Tu mensualidad sigue pendiente",
                 title: "Regulariza tu mensualidad",
-                lead: `Tu mensualidad lleva 1 día pendiente. El saldo total es <strong>${amount}</strong>.`,
-                note: "Si ya transferiste, carga o responde con el comprobante para pausar la cobranza mientras lo revisamos.",
+                lead: `Tu mensualidad sigue pendiente. El saldo total es <strong>${amount}</strong> y puedes pagarlo hasta el <strong>${dates.lastDay}</strong>.`,
+                note: "Si ya transferiste, sube el comprobante en Facturación: mientras lo revisamos, la cobranza se pausa.",
             };
         case "COB-06":
             return {
-                subject: "Tu pago lleva 3 días pendiente",
-                title: "Necesitamos regularizar tu mensualidad",
-                lead: `Tu mensualidad lleva 3 días pendiente. El saldo total es <strong>${amount}</strong>.`,
-                note: "Tu servicio continúa activo durante esta etapa de gracia.",
+                subject: `Tu pago lleva ${daysWord(overdueDays > 0 ? overdueDays : 3)} pendiente`,
+                title: "Tu mensualidad sigue pendiente",
+                lead: `Tu mensualidad lleva <strong>${daysWord(overdueDays > 0 ? overdueDays : 3)}</strong> pendiente. El saldo total es <strong>${amount}</strong>.`,
+                note: `Tienes hasta el ${dates.lastDay} para pagar; mientras tanto, tu servicio sigue activo.`,
             };
         case "COB-07":
             return {
                 subject: "Acción requerida: evita la suspensión",
-                title: "Evita la suspensión temporal",
-                lead: `Tu mensualidad lleva 5 días pendiente. El saldo total es <strong>${amount}</strong>.`,
-                note: "Si el pago no se confirma, el servicio se suspenderá temporalmente en D+8.",
+                title: "Último aviso antes de la suspensión",
+                lead: `Tu mensualidad lleva <strong>${daysWord(overdueDays > 0 ? overdueDays : 5)}</strong> pendiente. El saldo total es <strong>${amount}</strong>. Tienes hasta el <strong>${dates.lastDay}</strong> para pagar.`,
+                note: suspensionNote,
             };
         case "COB-08":
             return {
                 subject: "Servicio suspendido por pago pendiente",
                 title: "Suscripción suspendida",
-                lead: `Tu servicio fue pausado por un saldo pendiente de <strong>${amount}</strong>.`,
-                note: "Facturación y Ayuda siguen disponibles. Reactivaremos el servicio al aprobar o confirmar el pago.",
+                lead: `Tu servicio está suspendido desde el <strong>${dates.suspension}</strong> por un saldo pendiente de <strong>${amount}</strong>: tu asistente no responde a tus clientes y tu equipo no puede entrar a la app.`,
+                note: "Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve a funcionar.",
             };
         default:
             return {
@@ -142,6 +163,23 @@ const templateCopy = (templateCode: string, amount: string, dueDate: string) => 
     }
 };
 
+/** Las fechas del correo; si `cycleDueAt` no es una fecha válida, las dice sin día en vez de inventarlo. */
+const copyDates = (cycleDueAt: string, policy: MonthlyPaymentPolicy, cardEnabled: boolean): CopyDates => {
+    const howToPay = cardEnabled ? "con tarjeta o por transferencia" : "por transferencia";
+    try {
+        const schedule = monthlyPaymentSchedule(cycleDueAt, policy);
+        return {
+            cycleEnd: formatScheduleDate(schedule.cycleEndDate),
+            payableFrom: formatScheduleDate(schedule.payableFromDate),
+            lastDay: formatScheduleDate(schedule.lastDayToPayDate),
+            suspension: formatScheduleDate(schedule.suspensionDate),
+            howToPay,
+        };
+    } catch {
+        return { cycleEnd: "el cierre", payableFrom: "el cierre", lastDay: "la fecha indicada en Facturación", suspension: "el día siguiente", howToPay };
+    }
+};
+
 export const renderBillingDunningEmail = ({
     templateCode,
     organizationName,
@@ -149,10 +187,12 @@ export const renderBillingDunningEmail = ({
     payload,
     bankAccount,
     appBaseUrl = "",
+    policy = DEFAULT_MONTHLY_PAYMENT_POLICY,
+    cardEnabled = false,
 }: BillingEmailRenderInput): BillingEmailRenderResult => {
     const estimated = Boolean(payload.is_estimate);
     const amountValue = estimated ? payload.estimated_amount_usd : payload.outstanding_total_usd;
-    const copy = templateCopy(templateCode, money(amountValue), date(cycleDueAt));
+    const copy = templateCopy(templateCode, money(amountValue), copyDates(cycleDueAt, policy, cardEnabled), payload);
     const greeting = organizationName
         ? `Hola <strong>${escapeHtml(organizationName)}</strong>,`
         : "Hola,";
@@ -172,14 +212,16 @@ export const renderBillingDunningEmail = ({
                 copy.lead,
                 periodsBlock(payload),
                 bankAccount
-                    ? `Puedes transferir a:${bankBlock(bankAccount)}`
+                    ? `${cardEnabled ? "Puedes pagar con tarjeta en Facturación, o transferir a:" : "Puedes transferir a:"}${bankBlock(bankAccount)}`
                     : "Consulta los datos vigentes de transferencia en Facturación.",
                 escapeHtml(copy.note),
             ].filter(Boolean),
             ...(appBaseUrl
                 ? { cta: { label: "Ir a Facturación", url: `${appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
                 : {}),
-            footnote: "También puedes responder este correo con el comprobante en PNG, JPG o PDF.",
+            // Este buzón no recibe respuestas (billing_collection_features.inbound_proof_enabled = false): el comprobante
+            // se sube en Facturación.
+            footnote: "Para pagar o subir tu comprobante (PNG, JPG o PDF), entra a Facturación. Si tienes dudas, escríbenos desde Ayuda.",
             supportEmail: "facturacion@simplialeads.com",
         }),
     };

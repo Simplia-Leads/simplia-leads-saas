@@ -9,6 +9,9 @@ import { BillingProfileForm } from '@/features/billing/ui/BillingProfileForm';
 import { PlanUsageSection } from '@/features/billing/ui/PlanUsageSection';
 import { QualifiedLeadsEvidenceSection } from '@/features/billing/ui/QualifiedLeadsEvidenceSection';
 import { BillingPeriodsSection } from '@/features/billing/ui/BillingPeriodsSection';
+import { MonthlyPaymentGuide } from '@/features/billing/ui/MonthlyPaymentGuide';
+import { periodDeadline } from '@/features/billing/model/monthlyPaymentNotices';
+import { DEFAULT_MONTHLY_PAYMENT_POLICY } from '@/domain/billing/monthlyPaymentSchedule';
 import { PendingChargesSection } from '@/features/billing/ui/PendingChargesSection';
 import { memberCardReturnMessage } from '@/features/billing/model/memberPaymentNotice';
 import { keepsCardReturnForRetry } from '@/features/payments-onboarding/model/payphoneCajitaStorage';
@@ -48,6 +51,7 @@ const FacturacionPage = () => {
     const periods = periodsQuery.data?.periods ?? EMPTY_BILLING_PERIODS;
     const subscription = periodsQuery.data?.subscription ?? null;
     const estimate = periodsQuery.data?.currentEstimate ?? null;
+    const paymentPolicy = periodsQuery.data?.paymentPolicy ?? DEFAULT_MONTHLY_PAYMENT_POLICY;
     const paymentMethods = periodsQuery.data?.paymentMethods ?? {
         manualBank: true,
         payphoneSingle: false,
@@ -110,6 +114,14 @@ const FacturacionPage = () => {
         () => periods.filter((period) => period.payment_status === 'pending').reduce((sum, period) => sum + Number(period.total_amount_usd), 0),
         [periods],
     );
+    // La mensualidad pendiente más antigua manda: su plazo es el que suspende el servicio.
+    const oldestPending = useMemo(
+        () => [...periods]
+            .filter((period) => period.payment_status === 'pending')
+            .sort((a, b) => new Date(a.period_end).getTime() - new Date(b.period_end).getTime())[0] ?? null,
+        [periods],
+    );
+    const oldestDeadline = oldestPending ? periodDeadline(oldestPending, paymentPolicy) : null;
 
     const subscriptionTone = subscription?.status === 'suspended'
         ? 'destructive'
@@ -166,7 +178,7 @@ const FacturacionPage = () => {
                     </AlertTitle>
                     <AlertDescription>
                         {outstandingTotal > 0
-                            ? `Saldo pendiente: ${money.format(outstandingTotal)}. Facturación y Ayuda permanecen disponibles para regularizarlo.`
+                            ? <>Saldo pendiente: {money.format(outstandingTotal)}.{oldestDeadline ? ` ${oldestDeadline.title}` : ''} <a href="#pagos" className="font-semibold underline underline-offset-2">Ir a pagar</a></>
                             : estimate
                                 ? `Próxima renovación: ${fmtDate(estimate.next_renewal_at)}. Revisa el desglose completo más abajo.`
                                 : 'Tu suscripción está al día.'}
@@ -174,7 +186,13 @@ const FacturacionPage = () => {
                 </Alert>
             )}
 
-            <PlanUsageSection subscription={subscription} estimate={estimate} />
+            <MonthlyPaymentGuide
+                policy={paymentPolicy}
+                pendingPeriodEnd={oldestPending?.period_end ?? null}
+                nextRenewalAt={estimate?.next_renewal_at ?? subscription?.next_renewal_at ?? null}
+            />
+
+            <PlanUsageSection subscription={subscription} estimate={estimate} paymentPolicy={paymentPolicy} />
 
             <QualifiedLeadsEvidenceSection
                 organizationId={organizationId}
@@ -199,6 +217,7 @@ const FacturacionPage = () => {
                 bank={bank}
                 subscriptionStatus={subscription?.status}
                 paymentMethods={paymentMethods}
+                paymentPolicy={paymentPolicy}
                 isLoading={periodsQuery.isLoading}
                 error={periodsQuery.isError ? (periodsQuery.error as Error) : null}
             />

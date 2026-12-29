@@ -2909,6 +2909,18 @@ const openRecurringIntentFor = async (supabase: SupabaseClient, billingPeriodId:
     return (data as UnknownRecord | null) ?? null;
 };
 
+/** Lo que la pantalla necesita de `recurring_dunning`, en snake_case como en la fila (lo lee monthlyPaymentPolicyFrom). */
+const pickPaymentPolicy = (raw: unknown) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const value = raw as UnknownRecord;
+    return {
+        timezone: value.timezone ?? null,
+        preventive_days_before: value.preventive_days_before ?? null,
+        past_due_after_days: value.past_due_after_days ?? null,
+        suspend_after_days: value.suspend_after_days ?? null,
+    };
+};
+
 // Lista los períodos del negocio + su intent abierto + datos de transferencia (para /ajustes/facturacion).
 const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organizationId: string }) => {
     const { data: periods, error } = await supabase
@@ -2925,9 +2937,10 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
                 .order("created_at", { ascending: false })
             : Promise.resolve({ data: [] as UnknownRecord[] }),
         supabase.from("billing_notification_deliveries")
-            .select("id,billing_period_id,event_code,template_code,status,scheduled_for,sent_at,delivered_at")
+            .select("id,billing_period_id,cycle_due_at,event_code,template_code,status,scheduled_for,sent_at,delivered_at")
             .eq("organization_id", member.organizationId)
-            .order("scheduled_for", { ascending: false }),
+            .like("template_code", "COB-%")
+            .order("scheduled_for", { ascending: true }),
         ids.length
             ? supabase.from("billing_dunning_holds")
                 .select("id,billing_period_id,hold_type,status,reason,starts_at,expires_at")
@@ -2938,10 +2951,19 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             .select("status,current_period_start,next_renewal_at,discount_snapshot,subscription_plans(code,name,monthly_price_usd,included_qualified_leads,extra_lead_price_usd,included_whatsapp_messages,extra_whatsapp_message_price_usd)")
             .eq("organization_id", member.organizationId)
             .maybeSingle(),
-        getSettings(supabase, ["payment_bank_account_public", "billing_collection_features"]),
+        getSettings(supabase, ["payment_bank_account_public", "billing_collection_features", "recurring_dunning"]),
         getActiveBankAccounts(supabase),
     ]);
     const openStatuses = ["created", "awaiting_payment", "proof_uploaded", "pending_review", "requires_information"];
+    // Los avisos previos al cierre (valor aproximado, COB-01 a COB-03) se encolan antes de que exista el período, sin
+    // `billing_period_id`: se reconocen porque su `cycle_due_at` es justo el fin del período.
+    const PRE_CLOSE_TEMPLATES = ["COB-01", "COB-02", "COB-03"];
+    const deliveryBelongsTo = (delivery: UnknownRecord, period: UnknownRecord) => {
+        if (cleanText(delivery.billing_period_id)) return cleanText(delivery.billing_period_id) === cleanText(period.id);
+        if (!PRE_CLOSE_TEMPLATES.includes(cleanText(delivery.template_code))) return false;
+        const due = new Date(cleanText(delivery.cycle_due_at)).getTime();
+        return Number.isFinite(due) && due === new Date(cleanText(period.period_end)).getTime();
+    };
     const typedSubscription = (subscription as UnknownRecord | null) ?? null;
     const plan = typedSubscription?.subscription_plans as UnknownRecord | undefined;
     let currentEstimate: UnknownRecord | null = null;
@@ -3048,9 +3070,7 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             payment: ((payments ?? []) as UnknownRecord[]).find(
                 (pi) => cleanText(pi.billing_period_id) === cleanText(p.id) && openStatuses.includes(cleanText(pi.status)),
             ) ?? null,
-            notifications: ((deliveries ?? []) as UnknownRecord[]).filter(
-                (delivery) => cleanText(delivery.billing_period_id) === cleanText(p.id),
-            ),
+            notifications: ((deliveries ?? []) as UnknownRecord[]).filter((delivery) => deliveryBelongsTo(delivery, p)),
             activeHold: ((holds ?? []) as UnknownRecord[]).find(
                 (hold) => cleanText(hold.billing_period_id) === cleanText(p.id),
             ) ?? null,
@@ -3059,6 +3079,9 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         bankAccounts,
         subscription: subscription ?? null,
         currentEstimate,
+        // Los días del cobro (avisos previos, mora y suspensión): Facturación arma con ellos el plazo de cada período
+        // y «Cómo funciona tu cobro mensual». Nunca se escriben en la pantalla.
+        paymentPolicy: pickPaymentPolicy(settings.get("recurring_dunning")),
         paymentMethods: {
             manualBank: true,
             payphoneSingle: collectionFeatures.payphone_single_charge_enabled === true,

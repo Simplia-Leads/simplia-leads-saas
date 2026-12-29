@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CheckCircle2, CreditCard, FileText, Loader2, Mail } from 'lucide-react';
+import { CalendarClock, CheckCircle2, CreditCard, FileText, Loader2, Mail } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,27 +10,24 @@ import {
     type MyBillingOverview,
     type MyBillingPeriod,
 } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
+import type { MonthlyPaymentPolicy } from '@/domain/billing/monthlyPaymentSchedule';
+import { billingNoticeTimeline, periodDeadline, type BillingNoticeTone, type DeadlineMessage } from '../model/monthlyPaymentNotices';
 import { fmtDate, fmtDateTime, money } from './billingFormat';
 import { BankTransferDetails } from './BankTransferDetails';
 import { MemberPaymentBlock } from './MemberPaymentBlock';
 
 const STATUS_LABELS: Record<string, string> = { pending: 'Pendiente', paid: 'Pagado', waived: 'Sin costo' };
 const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline'> = { pending: 'default', paid: 'secondary', waived: 'outline' };
-const NOTIFICATION_LABELS: Record<string, string> = {
-    COB01: 'Aviso D-7',
-    COB02: 'Aviso D-3',
-    COB03: 'Aviso D-1',
-    COB04: 'Vencimiento',
-    COB05: 'Recordatorio D+1',
-    COB06: 'Recordatorio D+3',
-    COB07: 'Aviso final D+5',
-    COB08: 'Suspensión D+8',
-    COB09: 'Comprobante recibido',
-    COB10: 'Información requerida',
-    COB11: 'Comprobante rechazado',
-    COB12: 'Pago confirmado',
-    COB13: 'Pago y reactivación',
-    COB14: 'Comprobante de cobro disponible',
+const NOTICE_TONE_CLASSES: Record<BillingNoticeTone, string> = {
+    sent: 'text-emerald-700',
+    scheduled: 'text-muted-foreground',
+    failed: 'text-destructive',
+    skipped: 'text-muted-foreground',
+};
+const DEADLINE_CLASSES: Record<DeadlineMessage['tone'], string> = {
+    info: 'border-[#DFDDED] bg-[#F5F5F8] text-[#071D4F]',
+    warning: 'border-amber-200 bg-amber-50 text-amber-900',
+    danger: 'border-red-200 bg-red-50 text-red-900',
 };
 
 const nextActionLabel = (period: MyBillingPeriod, subscriptionStatus?: string) => {
@@ -42,11 +39,12 @@ const nextActionLabel = (period: MyBillingPeriod, subscriptionStatus?: string) =
     return 'Próxima acción: paga con tarjeta, o transfiere y adjunta el comprobante.';
 };
 
-export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, paymentMethods, isLoading, error }: {
+export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, paymentMethods, paymentPolicy, isLoading, error }: {
     periods: MyBillingPeriod[];
     bank: Record<string, unknown> | null;
     subscriptionStatus?: string;
     paymentMethods: MyBillingOverview['paymentMethods'];
+    paymentPolicy: MonthlyPaymentPolicy;
     isLoading: boolean;
     error: Error | null;
 }) => {
@@ -92,11 +90,13 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
     }, [redirectCardEnabled]);
 
     return (
-        <section className="space-y-4">
+        <section id="pagos" className="scroll-mt-20 space-y-4">
             <div>
                 <h2 className="font-display text-xl font-bold text-[#071D4F]">Pagos e historial</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Paga por transferencia y carga hasta cinco comprobantes, o responde al correo de Facturación adjuntando PNG, JPG o PDF.
+                    {paymentMethods.payphoneBox
+                        ? 'Paga cada mensualidad con tarjeta, o por transferencia subiendo el comprobante aquí (hasta cinco archivos PNG, JPG o PDF).'
+                        : 'Paga cada mensualidad por transferencia y sube el comprobante aquí (hasta cinco archivos PNG, JPG o PDF).'}
                 </p>
             </div>
 
@@ -111,7 +111,10 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                         <FileText className="h-5 w-5" /> Aún no tienes períodos de facturación cerrados.
                     </div>
                 )}
-                {periods.map((period) => (
+                {periods.map((period) => {
+                    const deadline = periodDeadline(period, paymentPolicy);
+                    const timeline = billingNoticeTimeline(period.notifications);
+                    return (
                     <Card key={period.id}>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-base">{fmtDate(period.period_start)} – {fmtDate(period.period_end)}</CardTitle>
@@ -140,6 +143,16 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                 <p className="mt-1 text-xs font-medium text-foreground">{nextActionLabel(period, subscriptionStatus)}</p>
                             </div>
 
+                            {deadline && (
+                                <div className={`flex gap-2 rounded-md border px-3 py-2 text-sm ${DEADLINE_CLASSES[deadline.tone]}`} role={deadline.tone === 'danger' ? 'alert' : undefined}>
+                                    <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
+                                    <div>
+                                        <p className="font-semibold">{deadline.title}</p>
+                                        <p className="mt-0.5 text-xs">{deadline.detail}</p>
+                                    </div>
+                                </div>
+                            )}
+
                             {period.activeHold && (
                                 <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
                                     Cobranza pausada: {period.activeHold.reason}
@@ -147,16 +160,16 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                 </div>
                             )}
 
-                            {period.notifications.length > 0 && (
+                            {timeline.length > 0 && (
                                 <div className="space-y-1">
-                                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Línea de tiempo</p>
-                                    {period.notifications.slice(0, 4).map((notification) => (
-                                        <div key={notification.id} className="flex items-center justify-between rounded bg-muted/40 px-3 py-2 text-xs">
+                                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Avisos de cobro que te enviamos</p>
+                                    {timeline.map((item) => (
+                                        <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded bg-muted/40 px-3 py-2 text-xs">
                                             <span className="flex items-center gap-2">
-                                                <Mail className="h-3.5 w-3.5" />
-                                                {NOTIFICATION_LABELS[notification.template_code.replace('-', '')] ?? notification.template_code}
+                                                <Mail className="h-3.5 w-3.5 shrink-0" />
+                                                {item.label}
                                             </span>
-                                            <span className="text-muted-foreground">{notification.status} · {fmtDateTime(notification.scheduled_for)}</span>
+                                            <span><span className={`font-medium ${NOTICE_TONE_CLASSES[item.tone]}`}>{item.statusText}</span><span className="text-muted-foreground"> · {fmtDateTime(item.at)}</span></span>
                                         </div>
                                     ))}
                                 </div>
@@ -189,7 +202,8 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                             )}
                         </CardContent>
                     </Card>
-                ))}
+                    );
+                })}
             </div>
         </section>
     );

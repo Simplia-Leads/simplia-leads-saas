@@ -1,0 +1,113 @@
+/**
+ * Cobro mensual en pantalla (Fase 3 del plan de Metrovalores, 2026-12-28): la línea de tiempo de avisos con nombres
+ * que se entienden, el plazo de cada mensualidad pendiente con lo que pasa si no se paga, y el aviso de arriba de la
+ * app para quien paga. Las fechas salen de la política (billing_settings.recurring_dunning), nunca del código.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import createJiti from "jiti";
+
+const jiti = createJiti(import.meta.url);
+const notices = jiti("../../src/features/billing/model/monthlyPaymentNotices.ts");
+const schedule = jiti("../../src/domain/billing/monthlyPaymentSchedule.ts");
+const read = (relative) => readFileSync(new URL(relative, import.meta.url), "utf8");
+
+const POLICY = schedule.monthlyPaymentPolicyFrom({
+    timezone: "America/Guayaquil",
+    preventive_days_before: [7, 3, 1],
+    past_due_after_days: 1,
+    suspend_after_days: 8,
+});
+// Metrovalores: el mes terminó el 27 de diciembre a las 14:06 de Ecuador.
+const PERIOD = { period_start: "2026-11-27T19:06:26Z", period_end: "2026-12-27T19:06:26Z", payment_status: "pending", dunning_policy_version: 2, activeHold: null };
+const at = (iso) => new Date(iso);
+
+test("la línea de tiempo usa nombres claros, nunca «D+1» ni el estado en inglés", () => {
+    const rows = [
+        { id: "5", event_code: "overdue_d3", template_code: "COB-06", status: "queued", scheduled_for: "2026-12-30T13:00:00Z", sent_at: null, delivered_at: null },
+        { id: "1", event_code: "upcoming_d7", template_code: "COB-01", status: "delivered", scheduled_for: "2026-12-20T13:00:00Z", sent_at: "2026-12-20T13:00:05Z", delivered_at: "2026-12-20T13:00:09Z" },
+        { id: "3", event_code: "upcoming_d1", template_code: "COB-03", status: "sent", scheduled_for: "2026-12-26T13:00:00Z", sent_at: "2026-12-26T13:00:04Z", delivered_at: null },
+        { id: "4", event_code: "due_d0", template_code: "COB-04", status: "bounced", scheduled_for: "2026-12-28T13:00:00Z", sent_at: "2026-12-28T13:00:03Z", delivered_at: null },
+        { id: "2", event_code: "upcoming_d3", template_code: "COB-02", status: "suppressed", scheduled_for: "2026-12-24T13:00:00Z", sent_at: null, delivered_at: null },
+    ];
+    const timeline = notices.billingNoticeTimeline(rows);
+    assert.deepEqual(timeline.map((item) => item.id), ["1", "2", "3", "4", "5"], "del primero al último");
+    assert.deepEqual(timeline.map((item) => item.label), [
+        "Aviso: faltan 7 días (valor aproximado)",
+        "Aviso: faltan 3 días (valor aproximado)",
+        "Aviso: falta 1 día (valor aproximado)",
+        "Tu mensualidad ya se puede pagar",
+        "Recordatorio: 3 días de atraso",
+    ]);
+    assert.deepEqual(timeline.map((item) => item.statusText), ["Enviado", "No hizo falta enviarlo", "Enviado", "No se pudo enviar", "Programado"]);
+    for (const item of timeline) assert.doesNotMatch(`${item.label} ${item.statusText}`, /D[+-]\d|delivered|queued|COB-/);
+    assert.equal(notices.billingNoticeLabel({ event_code: "suspended_d8", template_code: "COB-08" }), "Servicio suspendido");
+    assert.equal(notices.billingNoticeLabel({ event_code: "x", template_code: "COB-14" }), "Comprobante de cobro disponible");
+});
+
+test("el plazo de Metrovalores: hasta el 3 de enero, y el 4 se suspende con lo que eso significa", () => {
+    const deadline = notices.periodDeadline(PERIOD, POLICY, at("2026-12-28T15:00:00Z"));
+    assert.equal(deadline.tone, "info");
+    assert.equal(deadline.title, "Tienes hasta el 3 de enero para pagar (quedan 6 días).");
+    assert.match(deadline.detail, /^Si el 4 de enero el pago no está confirmado, se suspende el servicio/);
+    assert.match(deadline.detail, /tu asistente deja de responder a tus clientes/);
+    assert.match(deadline.detail, /tu equipo \(asesores, marketing…\) no puede entrar a la app/);
+    assert.match(deadline.detail, /Facturación y Ayuda siguen abiertas/);
+
+    assert.equal(notices.periodDeadline(PERIOD, POLICY, at("2027-01-02T15:00:00Z")).tone, "warning");
+    assert.match(notices.periodDeadline(PERIOD, POLICY, at("2027-01-02T15:00:00Z")).title, /quedan 1 día|queda 1 día/);
+    const lastDay = notices.periodDeadline(PERIOD, POLICY, at("2027-01-03T15:00:00Z"));
+    assert.deepEqual([lastDay.tone, lastDay.title], ["danger", "Hoy es el último día para pagar."]);
+    const suspended = notices.periodDeadline(PERIOD, POLICY, at("2027-01-04T15:00:00Z"));
+    assert.deepEqual([suspended.tone, suspended.title], ["danger", "El servicio está suspendido desde el 4 de enero."]);
+});
+
+test("el plazo sigue la política: con 15 días para suspender, la fecha cambia sola", () => {
+    const longer = { ...POLICY, suspendAfterDays: 15 };
+    assert.equal(notices.periodDeadline(PERIOD, longer, at("2026-12-28T15:00:00Z")).title, "Tienes hasta el 10 de enero para pagar (quedan 13 días).");
+});
+
+test("sin plazo que mostrar: pagado, en revisión o de la política anterior", () => {
+    assert.equal(notices.periodDeadline({ ...PERIOD, payment_status: "paid" }, POLICY, at("2026-12-28T15:00:00Z")), null);
+    assert.equal(notices.periodDeadline({ ...PERIOD, activeHold: { hold_type: "proof_pending" } }, POLICY, at("2026-12-28T15:00:00Z")), null);
+    assert.equal(notices.periodDeadline({ ...PERIOD, dunning_policy_version: 1 }, POLICY, at("2026-12-28T15:00:00Z")), null);
+});
+
+test("el aviso de arriba para quien paga: la mensualidad pendiente más antigua y hasta cuándo", () => {
+    const newer = { ...PERIOD, period_start: PERIOD.period_end, period_end: "2027-01-27T19:06:26Z" };
+    assert.deepEqual(notices.pendingPaymentBanner([newer, PERIOD], POLICY, at("2026-12-28T15:00:00Z")), {
+        tone: "info",
+        text: "Tu mensualidad está pendiente: puedes pagarla hasta el 3 de enero, con tarjeta o por transferencia.",
+    });
+    assert.equal(notices.pendingPaymentBanner([PERIOD], POLICY, at("2027-01-03T15:00:00Z")).tone, "danger");
+    assert.match(notices.pendingPaymentBanner([PERIOD], POLICY, at("2027-01-04T15:00:00Z")).text, /suspendido desde el 4 de enero/);
+    assert.match(notices.pendingPaymentBanner([{ ...PERIOD, activeHold: { hold_type: "proof_pending" } }], POLICY, at("2026-12-28T15:00:00Z")).text, /revisando tu pago/);
+    assert.equal(notices.pendingPaymentBanner([{ ...PERIOD, payment_status: "paid" }], POLICY, at("2026-12-28T15:00:00Z")), null);
+});
+
+test("«Próximo pago»: desde cuándo se podrá pagar, y desde 7 días antes se resalta", () => {
+    const next = "2027-01-27T19:06:26Z";
+    assert.deepEqual(notices.upcomingPaymentNote(next, POLICY, at("2027-01-10T15:00:00Z")), {
+        soon: false,
+        text: "Se podrá pagar desde el 28 de enero, con tarjeta o por transferencia, y tendrás hasta el 3 de febrero.",
+    });
+    assert.equal(notices.upcomingPaymentNote(next, POLICY, at("2027-01-20T15:00:00Z")).soon, true, "desde el primer aviso (7 días antes)");
+});
+
+test("las pantallas usan estos textos y ya no prometen responder el correo con el comprobante", () => {
+    const section = read("../../src/features/billing/ui/BillingPeriodsSection.tsx");
+    assert.match(section, /billingNoticeTimeline\(/);
+    assert.match(section, /periodDeadline\(/);
+    assert.doesNotMatch(section, /NOTIFICATION_LABELS|Aviso D-7|Recordatorio D\+1|slice\(0, 4\)/);
+    assert.doesNotMatch(section, /responde al correo/i);
+    const page = read("../../src/pages/FacturacionPage.tsx");
+    assert.match(page, /<MonthlyPaymentGuide\b/);
+    const shell = read("../../src/components/CustomerAppShell.tsx");
+    assert.match(shell, /<PendingPaymentBanner\s*\/>/);
+    const banner = read("../../src/features/billing/ui/PendingPaymentBanner.tsx");
+    assert.match(banner, /canManageOrganization\(role\)/, "solo quien paga ve el aviso con «Pagar»");
+    assert.match(banner, /queryKey: \['my-billing-periods'\]/, "comparte la consulta con Facturación");
+    const usage = read("../../src/features/billing/ui/PlanUsageSection.tsx");
+    assert.match(usage, /upcomingPaymentNote\(/);
+});
