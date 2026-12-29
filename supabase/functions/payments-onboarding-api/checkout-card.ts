@@ -342,8 +342,18 @@ export const settleCheckoutCardPayment = async (
                 ...(trialConversion && organizationId ? { organization_id: organizationId } : {}),
             });
             if (!written) return await afterConcurrentChange();
-            if (readStatus !== "pending_review") await holdCheckoutForCardReview(supabase, checkout, paymentIntentId);
+            // El aviso a Simplia sale antes de dejar el checkout en revisión, y la marca `card_review_held` se escribe solo
+            // cuando quedó hecho: si eso falla, Simplia ya sabe del pago y el reintento repara el checkout. Antes el
+            // reintento lo saltaba porque el pago ya estaba «en revisión» (Codex, PR #179).
             if (decision.notify) await alert(decision.outcome, mismatch || closedCheckout ? confirmedUsd : undefined);
+            if (metadata.card_review_held !== true) {
+                await holdCheckoutForCardReview(supabase, checkout, paymentIntentId);
+                const { error: heldError } = await supabase.from("payment_intents")
+                    .update({ metadata: toJson({ ...reviewMetadata, card_review_held: true }) } as never)
+                    .eq("id", paymentIntentId)
+                    .eq("status", "pending_review");
+                if (heldError) throw new Error(heldError.message);
+            }
             return "verifying";
         }
         case "possible_double_payment":

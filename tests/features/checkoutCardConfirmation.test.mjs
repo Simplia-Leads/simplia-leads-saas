@@ -142,6 +142,18 @@ test("el registro del pago con tarjeta del checkout usa la regla y escribe solo 
     assert.match(settle, /origin: "checkout"/);
 });
 
+test("un reintento repara un paso a revisión que quedó a medias: el aviso sale primero y la marca solo cuando el checkout quedó en revisión (Codex, PR #179)", () => {
+    const settle = section("settleCheckoutCardPayment");
+    const review = settle.slice(settle.indexOf('case "amount_mismatch":'), settle.indexOf('case "possible_double_payment":'));
+    const alerted = review.indexOf("if (decision.notify) await alert(");
+    const held = review.indexOf("await holdCheckoutForCardReview(");
+    const marked = review.indexOf("card_review_held: true");
+    assert.ok(alerted > 0 && held > alerted, "el aviso a Simplia sale antes de dejar el checkout en revisión");
+    assert.ok(marked > held, "la marca se escribe solo después de dejar el checkout en revisión");
+    assert.match(review, /if \(metadata\.card_review_held !== true\) \{/, "un reintento vuelve a dejar el checkout en revisión si quedó a medias");
+    assert.doesNotMatch(review, /if \(readStatus !== "pending_review"\) await holdCheckoutForCardReview/);
+});
+
 test("la reconciliación con PayPhone (aviso automático y /admin) usa la misma regla y avisa un «no aprobado» tardío", () => {
     const reconcile = section("reconcilePayphoneTransaction");
     assert.match(reconcile, /settleCheckoutCardPayment\(/);
