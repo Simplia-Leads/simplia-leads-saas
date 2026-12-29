@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "17.1"
+    PostgrestVersion: "14.5"
   }
   bre: {
     Tables: {
@@ -5966,6 +5966,7 @@ export type Database = {
           batch_size: number
           cancelled_at: string | null
           completed_at: string | null
+          conversation_request_id: string | null
           created_at: string
           created_by: string | null
           deleted_at: string | null
@@ -5977,6 +5978,7 @@ export type Database = {
           message_text: string
           name: string
           organization_id: string
+          origin: string
           pause_reason: string | null
           paused_at: string | null
           reply_to: string
@@ -5997,6 +5999,7 @@ export type Database = {
           batch_size?: number
           cancelled_at?: string | null
           completed_at?: string | null
+          conversation_request_id?: string | null
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
@@ -6008,6 +6011,7 @@ export type Database = {
           message_text?: string
           name: string
           organization_id: string
+          origin?: string
           pause_reason?: string | null
           paused_at?: string | null
           reply_to?: string
@@ -6028,6 +6032,7 @@ export type Database = {
           batch_size?: number
           cancelled_at?: string | null
           completed_at?: string | null
+          conversation_request_id?: string | null
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
@@ -6039,6 +6044,7 @@ export type Database = {
           message_text?: string
           name?: string
           organization_id?: string
+          origin?: string
           pause_reason?: string | null
           paused_at?: string | null
           reply_to?: string
@@ -6873,6 +6879,50 @@ export type Database = {
         }
         Relationships: []
       }
+      lead_ad_attributions: {
+        Row: {
+          ad_id: string | null
+          campaign_id: string | null
+          campaign_name: string
+          channel: string
+          chatwoot_conversation_id: number
+          first_seen_at: string
+          last_seen_at: string
+          name_source: string
+          organization_id: string
+        }
+        Insert: {
+          ad_id?: string | null
+          campaign_id?: string | null
+          campaign_name: string
+          channel?: string
+          chatwoot_conversation_id: number
+          first_seen_at?: string
+          last_seen_at?: string
+          name_source: string
+          organization_id: string
+        }
+        Update: {
+          ad_id?: string | null
+          campaign_id?: string | null
+          campaign_name?: string
+          channel?: string
+          chatwoot_conversation_id?: number
+          first_seen_at?: string
+          last_seen_at?: string
+          name_source?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_ad_attributions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_appointment_status_events: {
         Row: {
           appointment_status: string
@@ -6919,6 +6969,7 @@ export type Database = {
           actor_user_id: string | null
           conversation_id: string | null
           created_at: string
+          decided_actor_user_id: string | null
           decided_at: string | null
           decided_by: string | null
           decision_reason: string | null
@@ -6935,6 +6986,7 @@ export type Database = {
           actor_user_id?: string | null
           conversation_id?: string | null
           created_at?: string
+          decided_actor_user_id?: string | null
           decided_at?: string | null
           decided_by?: string | null
           decision_reason?: string | null
@@ -6951,6 +7003,7 @@ export type Database = {
           actor_user_id?: string | null
           conversation_id?: string | null
           created_at?: string
+          decided_actor_user_id?: string | null
           decided_at?: string | null
           decided_by?: string | null
           decision_reason?: string | null
@@ -7369,6 +7422,35 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "lead_human_replies_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_inbox_reads: {
+        Row: {
+          chatwoot_conversation_id: number
+          last_read_at: string
+          organization_id: string
+          user_id: string
+        }
+        Insert: {
+          chatwoot_conversation_id: number
+          last_read_at?: string
+          organization_id: string
+          user_id: string
+        }
+        Update: {
+          chatwoot_conversation_id?: number
+          last_read_at?: string
+          organization_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_inbox_reads_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -9778,6 +9860,7 @@ export type Database = {
           created_at: string
           doubts_email: string | null
           error_email: string | null
+          notify_advisor_on_assignment: boolean
           notify_appointments: boolean
           notify_doubts: boolean
           organization_id: string
@@ -9795,6 +9878,7 @@ export type Database = {
           created_at?: string
           doubts_email?: string | null
           error_email?: string | null
+          notify_advisor_on_assignment?: boolean
           notify_appointments?: boolean
           notify_doubts?: boolean
           organization_id: string
@@ -9812,6 +9896,7 @@ export type Database = {
           created_at?: string
           doubts_email?: string | null
           error_email?: string | null
+          notify_advisor_on_assignment?: boolean
           notify_appointments?: boolean
           notify_doubts?: boolean
           organization_id?: string
@@ -11946,6 +12031,38 @@ export type Database = {
           },
         ]
       }
+      staging_team_email_recipients: {
+        Row: {
+          added_by: string | null
+          created_at: string
+          email: string
+          organization_id: string | null
+          source: string
+        }
+        Insert: {
+          added_by?: string | null
+          created_at?: string
+          email: string
+          organization_id?: string | null
+          source: string
+        }
+        Update: {
+          added_by?: string | null
+          created_at?: string
+          email?: string
+          organization_id?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staging_team_email_recipients_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       step_up_challenges: {
         Row: {
           action_type: string
@@ -13110,6 +13227,19 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_publish_terms_document: {
+        Args: {
+          p_actor: string
+          p_base_document_id: string
+          p_code: string
+          p_content_md: string
+          p_origin?: Json
+          p_reason: string
+          p_title: string
+          p_version: string
+        }
+        Returns: Json
+      }
       admin_reopen_payment_review_state: {
         Args: {
           p_payment_intent_id: string
@@ -13973,6 +14103,28 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: string
       }
+      lead_ad_attribution_list: {
+        Args: { p_organization_id: string }
+        Returns: {
+          ad_id: string
+          campaign_id: string
+          campaign_name: string
+          channel: string
+          conversation_id: string
+          first_seen_at: string
+          name_source: string
+        }[]
+      }
+      lead_ad_campaign_outcomes: {
+        Args: { p_from?: string; p_organization_id: string; p_to?: string }
+        Returns: {
+          appointments: number
+          campaign_id: string
+          campaign_name: string
+          leads: number
+          sales: number
+        }[]
+      }
       lead_advisor_attend_conversations: {
         Args: { p_organization_id: string; p_user_id: string }
         Returns: {
@@ -14050,6 +14202,14 @@ export type Database = {
           p_synthetic_conversation_id: number
         }
         Returns: boolean
+      }
+      lead_notice_context: {
+        Args: {
+          p_advisor_user_id: string
+          p_conversation_ids: string[]
+          p_organization_id: string
+        }
+        Returns: Json
       }
       lead_previous_lead: {
         Args: { p_conversation_id: string; p_organization_id: string }
@@ -14147,14 +14307,17 @@ export type Database = {
           assigned_by: string
           assigned_user_id: string
           assigned_user_name: string
+          channel_type: string
           contact: string
           conversation_id: string
           last_human_reply_at: string
+          last_incoming_at: string
           lead_name: string
           missing_fields: string[]
           priority: number
           product: string
           reason: string
+          unread_count: number
           waiting_since: string
         }[]
       }
@@ -14189,6 +14352,14 @@ export type Database = {
       mark_cron_heartbeat_alerted: {
         Args: { p_job_name: string }
         Returns: undefined
+      }
+      mark_lead_read: {
+        Args: {
+          p_conversation_id: number
+          p_organization_id: string
+          p_read_up_to?: string
+        }
+        Returns: string
       }
       mark_trial_activation_requested: {
         Args: { p_organization_id: string }
@@ -14228,6 +14399,14 @@ export type Database = {
           p_project_id: string
         }
         Returns: Json
+      }
+      organization_catalog_products: {
+        Args: { p_organization_id: string }
+        Returns: {
+          category: string
+          product: string
+          source: string
+        }[]
       }
       organization_chatwoot_available: {
         Args: { p_organization_id: string }
@@ -14331,12 +14510,28 @@ export type Database = {
         }
         Returns: Json
       }
+      purge_lead_rows: {
+        Args: {
+          p_contact_ids: number[]
+          p_conversation_ids: number[]
+          p_organization_id: string
+        }
+        Returns: Json
+      }
       purge_organization_data: {
         Args: { p_organization_id: string }
         Returns: Json
       }
       purge_organization_data_legacy_20260820: {
         Args: { p_organization_id: string }
+        Returns: Json
+      }
+      purge_orphan_lead_data: {
+        Args: {
+          p_contact_ids: number[]
+          p_conversation_ids: number[]
+          p_organization_id: string
+        }
         Returns: Json
       }
       qualification_field_condition_matches: {
@@ -14451,6 +14646,18 @@ export type Database = {
           p_success: boolean
         }
         Returns: undefined
+      }
+      record_lead_ad_attribution: {
+        Args: {
+          p_ad_id: string
+          p_campaign_id: string
+          p_campaign_name: string
+          p_channel: string
+          p_conversation_id: number
+          p_name_source: string
+          p_organization_id: string
+        }
+        Returns: boolean
       }
       record_qualification_field_turn: {
         Args: {
@@ -14656,6 +14863,20 @@ export type Database = {
         Returns: Json
       }
       slugify: { Args: { value: string }; Returns: string }
+      start_conversation_template_send: {
+        Args: {
+          p_contact_id: number
+          p_conversation_id: number
+          p_display_name: string
+          p_organization_id: string
+          p_phone_e164: string
+          p_request_id: string
+          p_template_id: string
+          p_user_id: string
+          p_values: Json
+        }
+        Returns: Json
+      }
       start_organization_trial: {
         Args: { p_organization_id: string }
         Returns: Json

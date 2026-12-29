@@ -4,7 +4,7 @@ Paquete documental canónico de la configuración del cliente. Desde el 5 de ago
 
 **Fecha de corte:** 29 de diciembre de 2026
 
-**Estado general:** en producción, salvo los módulos de cada sección (2026-12-28), que están en el entorno de pruebas hasta «a producción»
+**Estado general:** en producción, también los módulos de cada sección (2026-12-28; en producción desde el 2026-12-29)
 
 **Rutas cliente:** `/ajustes/*` y `/asistente-de-ventas`
 

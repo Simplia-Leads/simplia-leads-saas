@@ -2,7 +2,7 @@
   "active": true,
   "activeVersion": {
     "authors": "Gerencia Simplia",
-    "autosaved": true,
+    "autosaved": false,
     "connections": {
       "Apply Human Handover Label": {
         "main": [
@@ -154,8 +154,8 @@
         ]
       }
     },
-    "description": "",
-    "name": "Version 4ba59ce8",
+    "description": null,
+    "name": null,
     "nodeGroups": [],
     "nodes": [
       {
@@ -180,14 +180,15 @@
           "rule": {
             "interval": [
               {
-                "field": "minutes"
+                "field": "minutes",
+                "minutesInterval": 5
               }
             ]
           }
         },
         "position": [
-          128,
-          304
+          120,
+          300
         ],
         "type": "n8n-nodes-base.scheduleTrigger",
         "typeVersion": 1.2
@@ -207,8 +208,8 @@
           "query": "select * from public.claim_due_followups(200);"
         },
         "position": [
-          352,
-          304
+          340,
+          300
         ],
         "retryOnFail": true,
         "type": "n8n-nodes-base.postgres",
@@ -241,7 +242,7 @@
         },
         "position": [
           560,
-          304
+          300
         ],
         "type": "n8n-nodes-base.httpRequest",
         "typeVersion": 4.2
@@ -275,8 +276,8 @@
           "options": {}
         },
         "position": [
-          784,
-          304
+          780,
+          300
         ],
         "type": "n8n-nodes-base.if",
         "typeVersion": 2.2
@@ -290,7 +291,7 @@
             "conditions": [
               {
                 "id": "still-eligible",
-                "leftValue": "={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => [\"cita_agendada\",\"cita_agendada_humano\",\"venta_exitosa\",\"desinteresado\",\"seguimiento_humano\"].includes(label))) }}",
+                "leftValue": "={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => [\"cita_agendada\",\"cita_agendada_humano\",\"venta_exitosa\",\"venta_perdida\",\"desinteresado\",\"seguimiento_humano\",\"tiene_dudas\",\"gestion_humana\"].includes(label))) && ($('Claim Due Follow-ups').item.json.enrolled === true || !(($json.body.custom_attributes?.en_historial ?? false) === true || ($json.body.custom_attributes?.en_historial ?? '') === 'true')) }}",
                 "operator": {
                   "operation": "true",
                   "singleValue": true,
@@ -310,8 +311,8 @@
           "options": {}
         },
         "position": [
-          1008,
-          224
+          1000,
+          220
         ],
         "type": "n8n-nodes-base.if",
         "typeVersion": 2.2
@@ -345,8 +346,8 @@
           "options": {}
         },
         "position": [
-          1008,
-          448
+          1000,
+          440
         ],
         "type": "n8n-nodes-base.if",
         "typeVersion": 2.2
@@ -410,7 +411,7 @@
           }
         },
         "position": [
-          1232,
+          1220,
           160
         ],
         "type": "n8n-nodes-base.switch",
@@ -469,7 +470,7 @@
         },
         "position": [
           1440,
-          272
+          260
         ],
         "type": "n8n-nodes-base.httpRequest",
         "typeVersion": 4.2
@@ -491,8 +492,8 @@
           "query": "update public.n8n_chat_histories\nset pipeline_stage = 'seguimiento_humano'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;"
         },
         "position": [
-          1664,
-          272
+          1660,
+          260
         ],
         "type": "n8n-nodes-base.postgres",
         "typeVersion": 2.6
@@ -514,7 +515,7 @@
           "query": "select public.release_followup_claim($1::uuid, 'sent');"
         },
         "position": [
-          1888,
+          1880,
           160
         ],
         "type": "n8n-nodes-base.postgres",
@@ -537,8 +538,8 @@
           "query": "select public.release_followup_claim($1::uuid, 'skipped', $2);"
         },
         "position": [
-          1232,
-          384
+          1220,
+          380
         ],
         "type": "n8n-nodes-base.postgres",
         "typeVersion": 2.6
@@ -560,8 +561,8 @@
           "query": "update public.n8n_chat_histories\nset pipeline_stage = 'conversation_missing'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;"
         },
         "position": [
-          1232,
-          544
+          1220,
+          540
         ],
         "type": "n8n-nodes-base.postgres",
         "typeVersion": 2.6
@@ -584,7 +585,7 @@
         },
         "position": [
           1440,
-          544
+          540
         ],
         "type": "n8n-nodes-base.postgres",
         "typeVersion": 2.6
@@ -606,8 +607,8 @@
           "query": "select public.release_followup_claim($1::uuid, 'failed', $2);"
         },
         "position": [
-          1232,
-          704
+          1220,
+          700
         ],
         "type": "n8n-nodes-base.postgres",
         "typeVersion": 2.6
@@ -617,13 +618,13 @@
     "workflowPublishHistory": [
       {
         "event": "activated",
-        "id": 1844,
+        "id": 1956,
         "userId": "f8b9e9bb-6918-40f2-a49c-27bd721a7e8a",
         "workflowId": "ATNXwyxqaiQCwUWG"
       }
     ]
   },
-  "activeVersionId": "4ba59ce8-ac31-40f6-b9a6-e8def22610e1",
+  "activeVersionId": "c3b81b27-bb13-429c-953c-d49ebf780c90",
   "connections": {
     "Apply Human Handover Label": {
       "main": [
@@ -804,14 +805,15 @@
         "rule": {
           "interval": [
             {
-              "field": "minutes"
+              "field": "minutes",
+              "minutesInterval": 5
             }
           ]
         }
       },
       "position": [
-        128,
-        304
+        120,
+        300
       ],
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2
@@ -831,8 +833,8 @@
         "query": "select * from public.claim_due_followups(200);"
       },
       "position": [
-        352,
-        304
+        340,
+        300
       ],
       "retryOnFail": true,
       "type": "n8n-nodes-base.postgres",
@@ -865,7 +867,7 @@
       },
       "position": [
         560,
-        304
+        300
       ],
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2
@@ -899,8 +901,8 @@
         "options": {}
       },
       "position": [
-        784,
-        304
+        780,
+        300
       ],
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2
@@ -914,7 +916,7 @@
           "conditions": [
             {
               "id": "still-eligible",
-              "leftValue": "={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => [\"cita_agendada\",\"cita_agendada_humano\",\"venta_exitosa\",\"desinteresado\",\"seguimiento_humano\"].includes(label))) }}",
+              "leftValue": "={{ (($json.body.meta?.sender?.custom_attributes?.agente ?? false) === false) && !(($json.body.labels ?? []).some(label => [\"cita_agendada\",\"cita_agendada_humano\",\"venta_exitosa\",\"venta_perdida\",\"desinteresado\",\"seguimiento_humano\",\"tiene_dudas\",\"gestion_humana\"].includes(label))) && ($('Claim Due Follow-ups').item.json.enrolled === true || !(($json.body.custom_attributes?.en_historial ?? false) === true || ($json.body.custom_attributes?.en_historial ?? '') === 'true')) }}",
               "operator": {
                 "operation": "true",
                 "singleValue": true,
@@ -934,8 +936,8 @@
         "options": {}
       },
       "position": [
-        1008,
-        224
+        1000,
+        220
       ],
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2
@@ -969,8 +971,8 @@
         "options": {}
       },
       "position": [
-        1008,
-        448
+        1000,
+        440
       ],
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2
@@ -1034,7 +1036,7 @@
         }
       },
       "position": [
-        1232,
+        1220,
         160
       ],
       "type": "n8n-nodes-base.switch",
@@ -1093,7 +1095,7 @@
       },
       "position": [
         1440,
-        272
+        260
       ],
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2
@@ -1115,8 +1117,8 @@
         "query": "update public.n8n_chat_histories\nset pipeline_stage = 'seguimiento_humano'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;"
       },
       "position": [
-        1664,
-        272
+        1660,
+        260
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1138,7 +1140,7 @@
         "query": "select public.release_followup_claim($1::uuid, 'sent');"
       },
       "position": [
-        1888,
+        1880,
         160
       ],
       "type": "n8n-nodes-base.postgres",
@@ -1161,8 +1163,8 @@
         "query": "select public.release_followup_claim($1::uuid, 'skipped', $2);"
       },
       "position": [
-        1232,
-        384
+        1220,
+        380
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1184,8 +1186,8 @@
         "query": "update public.n8n_chat_histories\nset pipeline_stage = 'conversation_missing'\nwhere bre_project_id = $1::uuid\n  and conversation_id = $2;"
       },
       "position": [
-        1232,
-        544
+        1220,
+        540
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1208,7 +1210,7 @@
       },
       "position": [
         1440,
-        544
+        540
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1230,8 +1232,8 @@
         "query": "select public.release_followup_claim($1::uuid, 'failed', $2);"
       },
       "position": [
-        1232,
-        704
+        1220,
+        700
       ],
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6
@@ -1277,5 +1279,5 @@
     }
   },
   "tags": [],
-  "versionCounter": 7
+  "versionCounter": 8
 }

@@ -59,7 +59,7 @@ import {
 import { createProductionReader, withoutSslParams } from "../../scripts/pruebas/clonar-negocios.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const PRODUCTION_SIGNATURES = JSON.parse(readFileSync(join(ROOT, "tests", "features", "cloneCatalog.2026-12-09.json"), "utf8"))
+const PRODUCTION_SIGNATURES = JSON.parse(readFileSync(join(ROOT, "tests", "features", "cloneCatalog.2026-12-29.json"), "utf8"))
     .tables.map(parseSignatureLine);
 
 // ── 1. A quién y hacia dónde ─────────────────────────────────────────────────────────────────────────────
@@ -98,11 +98,11 @@ test("cada tabla del plan existe en producción (no hay entradas viejas)", () =>
 test("una tabla nueva de un negocio, o colgada de una copiada, detiene la copia", () => {
     const withNew = [
         ...PRODUCTION_SIGNATURES,
-        { table: "public.lead_history_entries", keys: ["organization_id"], parents: ["public.organizations"] },
+        { table: "public.lead_new_register", keys: ["organization_id"], parents: ["public.organizations"] },
         { table: "public.qualification_new_child", keys: [], parents: ["public.qualification_requests"] },
         { table: "public.child_of_skipped", keys: [], parents: ["public.bot_event_deliveries"] },
     ];
-    assert.deepEqual(unclassifiedTables(withNew), ["public.lead_history_entries", "public.qualification_new_child"]);
+    assert.deepEqual(unclassifiedTables(withNew), ["public.lead_new_register", "public.qualification_new_child"]);
 });
 
 test("nunca viajan secretos, colas de envío, audiencias ni tokens", () => {
@@ -110,6 +110,7 @@ test("nunca viajan secretos, colas de envío, audiencias ni tokens", () => {
         "public.organization_integration_secrets",
         "public.organization_pending_meta_configs",
         "public.organization_invitations",
+        "public.organization_member_email_changes",
         "public.checkout_access_tokens",
         "public.bot_event_deliveries",
         "public.qualification_handoff_notifications",
