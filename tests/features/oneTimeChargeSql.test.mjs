@@ -22,6 +22,7 @@ import { PGlite } from "@electric-sql/pglite";
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
 const DUNNING_MIGRATION = read("../../supabase/migrations/20260725160000_recurring_dunning_v2.sql");
 const MIGRATION = read("../../supabase/migrations/20261215121000_onboarding_second_installment_charge.sql");
+const APPROVE_GUARD_MIGRATION = read("../../supabase/migrations/20261228140000_cobro_unico_aprobar_solo_servicio.sql");
 
 /** Extrae una función completa (de `create or replace function <name>(` hasta su `$$;`). */
 const extractFunction = (sql, signaturePrefix) => {
@@ -36,7 +37,7 @@ const SCAFFOLD = `
 create role anon; create role authenticated; create role service_role;
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text);
-create function auth.role() returns text language sql as $$ select 'service_role'::text $$;
+create function auth.role() returns text language sql as $$ select coalesce(nullif(current_setting('test.role', true), ''), 'service_role') $$;
 create type public.app_role as enum ('company_owner','company_admin','project_admin','marketing','operator','viewer');
 create function public.update_updated_at() returns trigger language plpgsql as $$ begin new.updated_at = now(); return new; end; $$;
 create function public.has_organization_role(o uuid, r public.app_role[]) returns boolean language sql as $$ select false $$;
@@ -123,6 +124,7 @@ const buildDatabase = async () => {
         JSON.stringify(DUNNING_CFG),
     ]);
     await db.exec(MIGRATION);
+    await db.exec(APPROVE_GUARD_MIGRATION);
     return db;
 };
 
@@ -264,6 +266,29 @@ test("una tarjeta confirmada por el servidor se aprueba sin revisión manual; si
     const result = (await db.query("select public.approve_one_time_charge_payment($1, null, null, 'payphone_member_card') as r", [unverified])).rows[0].r;
     assert.equal(result.alreadyApproved, false);
     assert.equal((await db.query("select status from public.organization_one_time_charges")).rows[0].status, "paid");
+});
+
+test("aprobar el pago de un cobro solo lo hace el servidor, aunque alguien vuelva a conceder EXECUTE", async () => {
+    // Codex, PR #167: la función no comprobaba auth.role() en el cuerpo, a diferencia de sus vecinas.
+    const db = await buildDatabase();
+    const orgId = await makeOrg(db);
+    const charge = (await issue(db, orgId)).charge;
+    const intentId = await addIntent(db, charge.id, orgId);
+    for (const role of ["authenticated", "anon"]) {
+        await db.query("select set_config('test.role', $1, false)", [role]);
+        await assert.rejects(
+            () => db.query("select public.approve_one_time_charge_payment($1)", [intentId]),
+            (error) => error.code === "42501",
+            `${role} no aprueba`,
+        );
+    }
+    await db.query("select set_config('test.role', '', false)");
+    assert.equal((await db.query("select status from public.organization_one_time_charges")).rows[0].status, "pending");
+    const result = (await db.query("select public.approve_one_time_charge_payment($1) as r", [intentId])).rows[0].r;
+    assert.equal(result.alreadyApproved, false, "el servidor sí aprueba");
+    assert.equal((await db.query("select status from public.organization_one_time_charges")).rows[0].status, "paid");
+    assert.match(APPROVE_GUARD_MIGRATION, /revoke execute on function public\.approve_one_time_charge_payment\(uuid, uuid, text, text\)\s+from public, anon, authenticated;/);
+    assert.doesNotMatch(APPROVE_GUARD_MIGRATION, /grant execute[^;]*to (anon|authenticated)/i);
 });
 
 test("anular: solo si no está pagado, cancela los intentos abiertos y no tira una tarjeta en verificación", async () => {

@@ -120,3 +120,20 @@ export const clientCardReportFrom = (input: { statusCode?: unknown; transactionS
     }
     return "unknown";
 };
+
+/**
+ * El negocio elige «Pagar por transferencia» con un pago ya abierto para ese cobro:
+ *   - una transferencia abierta se reusa;
+ *   - una ventana de tarjeta que nunca se cobró se cancela y la reemplaza la transferencia (si no, el comprobante
+ *     quedaría colgado de un pago con tarjeta y se rechazaría; si la tarjeta se pagó igual, su retorno la rescata);
+ *   - un pago con tarjeta en verificación bloquea la transferencia hasta que Simplia lo revise.
+ */
+export type TransferStartPlan = "create" | "reuse_transfer" | "replace_card" | "card_in_review";
+
+export const UNPAID_CARD_INTENT_STATUSES: readonly CardIntentStatus[] = ["created", "awaiting_payment", "requires_information", "rejected"];
+
+export const transferStartPlan = (open: { provider?: unknown; status?: unknown } | null): TransferStartPlan => {
+    if (!open) return "create";
+    if (String(open.provider ?? "") === "manual_bank") return "reuse_transfer";
+    return (UNPAID_CARD_INTENT_STATUSES as readonly string[]).includes(String(open.status ?? "")) ? "replace_card" : "card_in_review";
+};

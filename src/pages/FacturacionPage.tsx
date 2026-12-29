@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CalendarClock, ShieldAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/useAuth';
 import { BillingProfileForm } from '@/features/billing/ui/BillingProfileForm';
 import { PlanUsageSection } from '@/features/billing/ui/PlanUsageSection';
@@ -20,6 +21,7 @@ import {
 } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
 import {
     isStoredMemberCajita,
+    pendingMemberCajitaReports,
     runMemberCajitaConfirm,
 } from '@/features/payments-onboarding/infrastructure/payphoneCajitaReturn';
 
@@ -54,17 +56,24 @@ const FacturacionPage = () => {
     const charges = periodsQuery.data?.oneTimeCharges ?? EMPTY_CHARGES;
 
     // Retorno de la Cajita de PayPhone: PayPhone vuelve aquí con ?id=&clientTransactionId=. Solo se confirma si este
-    // navegador preparó ese pago (la entrada guardada), y se limpia la dirección para no repetirlo al recargar.
+    // navegador preparó ese pago (la entrada guardada), y se limpia la dirección para no repetirlo al recargar. Si el
+    // registro falla, la respuesta de PayPhone queda guardada en la pestaña: al volver a Facturación se reintenta sola,
+    // y mientras tanto la pantalla ofrece «Reintentar» (el cobro a la tarjeta ya pudo hacerse).
     const returnStartedRef = useRef(false);
+    const [cardReportToRetry, setCardReportToRetry] = useState<{ id: string; clientTransactionId: string } | null>(null);
     const confirmCardMutation = useMutation({
         mutationFn: (input: { id: string; clientTransactionId: string }) => runMemberCajitaConfirm(input),
         onSuccess: ({ paymentStatus }) => {
+            setCardReportToRetry(null);
             const message = memberCardReturnMessage(paymentStatus);
             if (message.kind === 'success') toast.success(message.text);
             else if (message.kind === 'error') toast.error(message.text);
             else toast.info(message.text);
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : 'No pudimos confirmar tu pago con tarjeta.'),
+        onError: (error, input) => {
+            setCardReportToRetry(input);
+            toast.error(error instanceof Error ? error.message : 'No pudimos registrar tu pago con tarjeta.');
+        },
         onSettled: () => {
             void queryClient.invalidateQueries({ queryKey: ['my-billing-periods'] });
             void queryClient.invalidateQueries({ queryKey: ['my-invoices'] });
@@ -75,10 +84,19 @@ const FacturacionPage = () => {
         const params = new URLSearchParams(window.location.search);
         const id = params.get('id') ?? '';
         const clientTransactionId = params.get('clientTransactionId') ?? '';
-        if (!id || !clientTransactionId || !isStoredMemberCajita(clientTransactionId)) return;
-        returnStartedRef.current = true;
-        window.history.replaceState({}, '', window.location.pathname);
-        confirmCardMutation.mutate({ id, clientTransactionId });
+        if (id && clientTransactionId && isStoredMemberCajita(clientTransactionId)) {
+            returnStartedRef.current = true;
+            window.history.replaceState({}, '', window.location.pathname);
+            confirmCardMutation.mutate({ id, clientTransactionId });
+            return;
+        }
+        // Un pago con tarjeta que volvió de PayPhone y no se pudo registrar antes: la dirección ya no trae sus datos,
+        // pero la respuesta quedó guardada en la pestaña.
+        const pending = pendingMemberCajitaReports()[0];
+        if (pending) {
+            returnStartedRef.current = true;
+            confirmCardMutation.mutate(pending);
+        }
         // Se dispara una sola vez con los parámetros de retorno.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -105,6 +123,17 @@ const FacturacionPage = () => {
                 <Alert className="border-primary/30 bg-primary/5">
                     <AlertTitle>Confirmando tu pago con tarjeta…</AlertTitle>
                     <AlertDescription>No cierres esta ventana. En un momento verás el resultado.</AlertDescription>
+                </Alert>
+            )}
+            {cardReportToRetry && !confirmCardMutation.isPending && (
+                <Alert variant="destructive" role="alert">
+                    <AlertTitle>No pudimos registrar tu pago con tarjeta</AlertTitle>
+                    <AlertDescription className="space-y-3">
+                        <p>PayPhone ya respondió, así que no vuelvas a pagar. Reintenta el registro; si sigue fallando, escríbenos desde Ayuda con la hora del pago.</p>
+                        <Button type="button" size="sm" variant="outline" onClick={() => confirmCardMutation.mutate(cardReportToRetry)}>
+                            Reintentar el registro del pago
+                        </Button>
+                    </AlertDescription>
                 </Alert>
             )}
 

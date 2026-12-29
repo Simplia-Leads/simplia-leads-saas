@@ -34,6 +34,8 @@ import {
     clientCardReportFrom,
     serverCardCheckFrom,
     decideMemberCardConfirmation,
+    transferStartPlan,
+    UNPAID_CARD_INTENT_STATUSES,
     type CardIntentStatus,
     type ServerCardCheck,
 } from "../_shared/member-card-confirmation.ts";
@@ -3072,7 +3074,21 @@ const startRecurringPayment = async (supabase: SupabaseClient, member: MemberCon
     if (!target.payable) throw new Error(target.kind === "billing_period" ? "Este período ya no requiere pago." : "Este cobro ya no requiere pago.");
 
     const existing = await openIntentForTarget(supabase, target);
-    if (existing) return { ok: true, paymentIntentId: cleanText(existing.id), status: cleanText(existing.status) };
+    const plan = transferStartPlan(existing);
+    if (existing && plan === "reuse_transfer") {
+        return { ok: true, paymentIntentId: cleanText(existing.id), status: cleanText(existing.status) };
+    }
+    if (plan === "card_in_review") {
+        throw new Error("Ya hay un pago con tarjeta en verificación para este cobro. Espera a que lo revisemos.");
+    }
+    if (existing && plan === "replace_card") {
+        // Una ventana de tarjeta que se cerró sin pagar (regla en transferStartPlan).
+        const { error: cancelError } = await supabase.from("payment_intents")
+            .update({ status: "canceled" } as never)
+            .eq("id", cleanText(existing.id))
+            .in("status", [...UNPAID_CARD_INTENT_STATUSES]);
+        if (cancelError) throw new Error(cancelError.message);
+    }
 
     const created = await insertTargetIntent(supabase, member, target, {
         provider: "manual_bank",
@@ -3093,10 +3109,9 @@ const uploadRecurringProof = async (supabase: SupabaseClient, member: MemberCont
     const typed = payment as UnknownRecord;
     const proofChargeId = cleanText(typed.one_time_charge_id);
     if (!cleanText(typed.billing_period_id) && !proofChargeId) throw new Error("Este pago no es de una mensualidad ni de la segunda cuota.");
-    if (proofChargeId) {
-        await requireBillingManager(supabase, member);
-        if (cleanText(typed.provider) !== "manual_bank") throw new Error("Este pago es con tarjeta; no admite comprobantes.");
-    }
+    if (proofChargeId) await requireBillingManager(supabase, member);
+    // Un comprobante solo cuelga de una transferencia, sea mensualidad o cuota: un pago con tarjeta se verifica con PayPhone.
+    if (cleanText(typed.provider) !== "manual_bank") throw new Error("Este pago es con tarjeta; no admite comprobantes.");
     if (!["awaiting_payment", "proof_uploaded", "requires_information", "rejected"].includes(cleanText(typed.status))) {
         throw new Error("Este pago no admite comprobantes.");
     }

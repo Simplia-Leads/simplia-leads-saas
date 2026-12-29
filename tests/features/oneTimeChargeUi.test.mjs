@@ -89,6 +89,45 @@ test("el retorno de la Cajita distingue un pago de miembro y vuelve a Facturaci�
     assert.equal(storage.memberCajitaReturnPath("12", "ref-1"), "/ajustes/facturacion?id=12&clientTransactionId=ref-1");
 });
 
+test("la respuesta de PayPhone se conserva hasta que el servidor registra el pago con tarjeta", () => {
+    const report = { id: "777", statusCode: 3, transactionStatus: "Approved", authorizationCode: "A1" };
+    const entry = { ...storage.memberCajitaEntry("tok"), report };
+    // Se reusa la respuesta de esa misma transacción, sin volver a preguntar a PayPhone.
+    assert.deepEqual(storage.reusableMemberCardReport(entry, "777"), report);
+    assert.equal(storage.reusableMemberCardReport(entry, "778"), null, "otra transacción no reusa la respuesta");
+    // Si el navegador no logró preguntar (código 0), al reintentar se vuelve a preguntar.
+    assert.equal(storage.reusableMemberCardReport({ ...entry, report: { ...report, statusCode: 0 } }, "777"), null);
+    assert.equal(storage.reusableMemberCardReport(storage.memberCajitaEntry("tok"), "777"), null);
+    assert.equal(storage.isMemberCajitaEntry(entry), true);
+
+    // Al volver a Facturación sin datos en la dirección, se reintenta lo que quedó pendiente en la pestaña.
+    assert.deepEqual(
+        storage.pendingMemberCardReports([
+            [storage.cajitaTxStorageKey("ref-1"), entry],
+            [storage.cajitaTxStorageKey("ref-2"), storage.memberCajitaEntry("tok2")],
+            [storage.cajitaTxStorageKey("ref-3"), { ppToken: "x", checkoutToken: "y" }],
+            ["otra-clave", entry],
+        ]),
+        [{ id: "777", clientTransactionId: "ref-1" }],
+    );
+});
+
+test("la entrada del pago con tarjeta se borra solo después de que el servidor responde", () => {
+    const source = readFileSync(new URL("../../src/features/payments-onboarding/infrastructure/payphoneCajitaReturn.ts", import.meta.url), "utf8");
+    const block = source.slice(source.indexOf("export const runMemberCajitaConfirm"), source.indexOf("export const pendingMemberCajitaReports"));
+    assert.ok(block.length > 100);
+    const saved = block.indexOf("writeTxEntry(");
+    const confirmed = block.indexOf("confirmMemberPayphoneCajita(");
+    const removed = block.indexOf("removeItem(");
+    assert.ok(saved >= 0 && confirmed > saved, "la respuesta se guarda antes de avisar al servidor");
+    assert.ok(removed > confirmed, "la entrada se borra después de que el servidor respondió");
+
+    const page = readFileSync(new URL("../../src/pages/FacturacionPage.tsx", import.meta.url), "utf8");
+    assert.match(page, /pendingMemberCajitaReports\(\)/, "Facturación reintenta un registro pendiente");
+    assert.match(page, /Reintentar el registro del pago/);
+    assert.match(page, /no vuelvas a pagar/);
+});
+
 test("lo que /admin firma en el step-up es exactamente lo que el servidor verifica", () => {
     const section = readFileSync(new URL("../../src/features/admin/ui/OnboardingSecondInstallmentSection.tsx", import.meta.url), "utf8");
     const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");

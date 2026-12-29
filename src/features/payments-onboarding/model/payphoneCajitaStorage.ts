@@ -39,9 +39,55 @@ export const resolveStoredCajita = (
 export interface MemberCajitaEntry {
     ppToken: string;
     kind: "member";
+    /**
+     * Lo que PayPhone le respondió al navegador al volver. Se guarda ANTES de avisar al servidor y la entrada se borra
+     * solo cuando el servidor lo registró: el cobro ya se hizo, y si el aviso falla (red, sesión vencida) hay que poder
+     * repetirlo sin perder la transacción. El webhook de PayPhone no registra pagos de miembros (2026-12-28).
+     */
+    report?: MemberCardReport;
+}
+
+/** La respuesta del Confirm de PayPhone en el navegador, con la transacción a la que pertenece. */
+export interface MemberCardReport {
+    id: string;
+    statusCode: number;
+    transactionStatus: string;
+    authorizationCode: string;
 }
 
 export const memberCajitaEntry = (ppToken: string): MemberCajitaEntry => ({ ppToken, kind: "member" });
+
+const isMemberCardReport = (value: unknown): value is MemberCardReport => {
+    if (typeof value !== "object" || value === null) return false;
+    const report = value as Record<string, unknown>;
+    return typeof report.id === "string" && report.id !== ""
+        && typeof report.statusCode === "number"
+        && typeof report.transactionStatus === "string"
+        && typeof report.authorizationCode === "string";
+};
+
+/**
+ * ¿Se puede reusar lo que PayPhone ya respondió para esta transacción? Solo si fue una respuesta de verdad (código
+ * distinto de 0): si el navegador no logró preguntar, se vuelve a preguntar al reintentar.
+ */
+export const reusableMemberCardReport = (entry: unknown, transactionId: string): MemberCardReport | null => {
+    if (!isMemberCajitaEntry(entry) || !isMemberCardReport(entry.report)) return null;
+    return entry.report.id === transactionId && entry.report.statusCode !== 0 ? entry.report : null;
+};
+
+/**
+ * Pagos con tarjeta que volvieron de PayPhone y el servidor todavía no registró: las entradas de miembro que ya
+ * tienen la respuesta guardada. Recibe los pares clave/valor de sessionStorage ya leídos.
+ */
+export const pendingMemberCardReports = (
+    entries: Array<[string, unknown]>,
+): Array<{ id: string; clientTransactionId: string }> => {
+    const prefix = cajitaTxStorageKey("");
+    return entries.flatMap(([key, value]) => {
+        if (!key.startsWith(prefix) || !isMemberCajitaEntry(value) || !isMemberCardReport(value.report)) return [];
+        return [{ id: value.report.id, clientTransactionId: key.slice(prefix.length) }];
+    });
+};
 
 export const isMemberCajitaEntry = (entry: unknown): entry is MemberCajitaEntry =>
     typeof entry === "object" && entry !== null && (entry as { kind?: unknown }).kind === "member";

@@ -148,3 +148,17 @@ test("una transacción aprobada de otro pago no puede pagar este", () => {
     // PayPhone puede no devolver la referencia: entonces decide el estado y el monto, como en el checkout.
     assert.equal(card.serverCardCheckFrom({ statusCode: 3, amount: 100 }, "SL-ESTE").approved, true);
 });
+
+test("pasar de tarjeta a transferencia: una ventana de tarjeta sin cobrar se reemplaza; una en verificación bloquea", () => {
+    assert.equal(card.transferStartPlan(null), "create");
+    assert.equal(card.transferStartPlan({ provider: "manual_bank", status: "awaiting_payment" }), "reuse_transfer");
+    assert.equal(card.transferStartPlan({ provider: "manual_bank", status: "rejected" }), "reuse_transfer");
+    // Codex, PR #167: el negocio cerró la Cajita sin pagar y eligió transferencia; antes se reusaba el intento de
+    // tarjeta y el comprobante se rechazaba («Este pago es con tarjeta; no admite comprobantes»).
+    for (const status of ["created", "awaiting_payment", "requires_information", "rejected"]) {
+        assert.equal(card.transferStartPlan({ provider: "payphone", status }), "replace_card", status);
+    }
+    for (const status of ["proof_uploaded", "pending_review"]) {
+        assert.equal(card.transferStartPlan({ provider: "payphone", status }), "card_in_review", status);
+    }
+});

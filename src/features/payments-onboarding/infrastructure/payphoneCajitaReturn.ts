@@ -6,7 +6,10 @@ import {
     isMemberCajitaEntry,
     memberCajitaEntry,
     memberCajitaReturnPath,
+    pendingMemberCardReports,
     resolveStoredCajita,
+    reusableMemberCardReport,
+    type MemberCajitaEntry,
     type StoredCajita,
 } from "../model/payphoneCajitaStorage";
 
@@ -145,15 +148,58 @@ const confirmFromBrowser = async (ppToken: string, id: string, clientTransaction
     return { statusCode, transactionStatus, authorizationCode };
 };
 
-/** Retorno de la Cajita de un miembro: confirma contra PayPhone desde el navegador y avisa al servidor. */
+const writeTxEntry = (clientTransactionId: string, entry: MemberCajitaEntry) => {
+    try {
+        sessionStorage.setItem(cajitaTxStorageKey(clientTransactionId), JSON.stringify(entry));
+    } catch {
+        /* sessionStorage no disponible */
+    }
+};
+
+/**
+ * Retorno de la Cajita de un miembro: confirma contra PayPhone desde el navegador y avisa al servidor.
+ *
+ * Cuando PayPhone vuelve, el cobro a la tarjeta ya se hizo y solo este aviso lo registra (el webhook no registra pagos
+ * de miembros). Por eso la respuesta de PayPhone se guarda antes de avisar y la entrada se borra solo cuando el
+ * servidor respondió: si el aviso falla, recargar Facturación o «Reintentar» lo repite con la misma transacción. El
+ * servidor decide igual ante la repetición (`decideMemberCardConfirmation`): no duplica avisos ni aprobaciones.
+ */
 export const runMemberCajitaConfirm = async (input: { id: string; clientTransactionId: string }) => {
     const entry = readTxEntry(input.clientTransactionId);
-    const ppToken = isMemberCajitaEntry(entry) ? entry.ppToken : "";
-    const report = await confirmFromBrowser(ppToken, input.id, input.clientTransactionId);
+    const member = isMemberCajitaEntry(entry) ? entry : memberCajitaEntry("");
+    const report = reusableMemberCardReport(entry, input.id)
+        ?? { id: input.id, ...(await confirmFromBrowser(member.ppToken, input.id, input.clientTransactionId)) };
+    writeTxEntry(input.clientTransactionId, { ...member, report });
+    const result = await paymentsOnboardingClient.confirmMemberPayphoneCajita({
+        id: input.id,
+        clientTransactionId: input.clientTransactionId,
+        statusCode: report.statusCode,
+        transactionStatus: report.transactionStatus,
+        authorizationCode: report.authorizationCode,
+    });
     try {
         sessionStorage.removeItem(cajitaTxStorageKey(input.clientTransactionId));
     } catch {
         /* ignore */
     }
-    return paymentsOnboardingClient.confirmMemberPayphoneCajita({ ...input, ...report });
+    return result;
+};
+
+/** Pagos con tarjeta que volvieron de PayPhone en esta pestaña y el servidor todavía no registró. */
+export const pendingMemberCajitaReports = (): Array<{ id: string; clientTransactionId: string }> => {
+    const entries: Array<[string, unknown]> = [];
+    try {
+        for (let index = 0; index < sessionStorage.length; index += 1) {
+            const key = sessionStorage.key(index);
+            if (!key || !key.startsWith(cajitaTxStorageKey(""))) continue;
+            try {
+                entries.push([key, JSON.parse(sessionStorage.getItem(key) ?? "null")]);
+            } catch {
+                /* entrada ilegible: se ignora */
+            }
+        }
+    } catch {
+        return [];
+    }
+    return pendingMemberCardReports(entries);
 };
