@@ -36,6 +36,7 @@ import {
     decideMemberCardConfirmation,
     cardReviewConflictPlan,
     transferStartPlan,
+    CARD_START_BLOCKING_STATUSES,
     UNPAID_CARD_INTENT_STATUSES,
     type CardIntentStatus,
     type ServerCardCheck,
@@ -3444,13 +3445,10 @@ const prepareRecurringPayphonePayment = async (
     if (!period || cleanText((period as UnknownRecord).payment_status) !== "pending") {
         throw new Error("El período no existe o ya está pagado.");
     }
-    const { data: openPayment } = await supabase
-        .from("payment_intents")
-        .select("id,status,provider")
-        .eq("billing_period_id", billingPeriodId)
-        .in("status", ["created", "awaiting_payment", "proof_uploaded", "pending_review"])
-        .maybeSingle();
-    if (openPayment && ["proof_uploaded", "pending_review"].includes(cleanText((openPayment as UnknownRecord).status))) {
+    // La misma regla que la Cajita: un pago en revisión bloquea; cualquier otro abierto se reemplaza. Se buscan todos
+    // los abiertos del índice único: sin `requires_information` ni `rejected`, el alta chocaba con él (Codex, PR #167).
+    const openPayment = await openRecurringIntentFor(supabase, billingPeriodId);
+    if (openPayment && (CARD_START_BLOCKING_STATUSES as readonly string[]).includes(cleanText(openPayment.status))) {
         throw new Error("Ya existe un comprobante en proceso para este período.");
     }
 
@@ -3474,11 +3472,12 @@ const prepareRecurringPayphonePayment = async (
     const redirectUrl = cleanText(prepared.payWithCard) || cleanText(prepared.payWithPayPhone);
     if (!redirectUrl) throw new Error("PayPhone no devolvió una URL de pago.");
 
-    if (openPayment) {
-        await supabase.from("payment_intents")
-            .update({ status: "canceled" })
-            .eq("id", cleanText((openPayment as UnknownRecord).id));
-    }
+    // Solo se cancela lo que sigue sin pagar: si el intento anterior se aprobó mientras tanto, no se pisa.
+    const { error: cancelError } = await supabase.from("payment_intents")
+        .update({ status: "canceled" })
+        .eq("billing_period_id", billingPeriodId)
+        .in("status", [...UNPAID_CARD_INTENT_STATUSES]);
+    if (cancelError) throw new Error(cancelError.message);
     const { data: created, error } = await supabase.from("payment_intents").insert({
         billing_period_id: billingPeriodId,
         organization_id: member.organizationId,
@@ -3496,7 +3495,10 @@ const prepareRecurringPayphonePayment = async (
             server_confirmation_required: true,
         },
     }).select("id").single();
-    if (error) throw new Error(error.message);
+    if (error) {
+        if (isUniqueViolation(error)) throw new Error("Ya hay un pago abierto para este cobro. Actualiza la página e inténtalo de nuevo.");
+        throw new Error(error.message);
+    }
     return {
         ok: true,
         paymentIntentId: cleanText((created as UnknownRecord).id),
@@ -4629,7 +4631,7 @@ const prepareMemberPayphoneCajita = async (
     if (!target.payable) throw new Error(target.paid ? "Este cobro ya está pagado." : "Este cobro ya no requiere pago.");
 
     const open = await openIntentForTarget(supabase, target);
-    if (open && ["proof_uploaded", "pending_review"].includes(cleanText(open.status))) {
+    if (open && (CARD_START_BLOCKING_STATUSES as readonly string[]).includes(cleanText(open.status))) {
         throw new Error("Ya hay un pago en revisión para este cobro. Espera a que lo revisemos.");
     }
     // Una ventana de pago nueva reemplaza a las anteriores sin pagar; si una de ellas se pagó igual, el retorno

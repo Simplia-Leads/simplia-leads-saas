@@ -11,7 +11,7 @@ import {
 } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
 import { rememberMemberCajita } from '@/features/payments-onboarding/infrastructure/payphoneCajitaReturn';
 import { PayphoneCajitaBox } from '@/shared/ui/payments/PayphoneCajitaBox';
-import { memberPaymentNotice, type MemberPaymentState } from '../model/memberPaymentNotice';
+import { blocksNewCardPayment, memberPaymentNotice, type MemberPaymentState } from '../model/memberPaymentNotice';
 
 const MAX_FILES = 5;
 
@@ -82,7 +82,8 @@ export const MemberPaymentBlock = ({ target, targetKey, payment, paymentMethods,
         return <p className="text-sm text-amber-700">{notice}</p>;
     }
 
-    const cardAvailable = paymentMethods.payphoneBox;
+    // Con un comprobante subido sin enviar, el servidor rechazaría la tarjeta: se termina por transferencia.
+    const cardAvailable = paymentMethods.payphoneBox && !blocksNewCardPayment(payment);
 
     return (
         <div className="space-y-3">

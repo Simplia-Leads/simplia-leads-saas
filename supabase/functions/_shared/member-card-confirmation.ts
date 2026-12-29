@@ -150,6 +150,15 @@ export type TransferStartPlan = "create" | "reuse_transfer" | "replace_card" | "
 
 export const UNPAID_CARD_INTENT_STATUSES: readonly CardIntentStatus[] = ["created", "awaiting_payment", "requires_information", "rejected"];
 
+/**
+ * Un pago ya en revisión (un comprobante o una tarjeta sin confirmar) impide empezar otro con tarjeta: lo decide Simplia.
+ * Cualquier otro intento abierto (`UNPAID_CARD_INTENT_STATUSES`) lo cancela y lo reemplaza la tarjeta nueva; las dos
+ * listas cubren todos los estados abiertos del índice único de un pago por cobro. La pantalla repite esta lista
+ * (`blocksNewCardPayment`, src/features/billing/model/memberPaymentNotice.ts) para no esconder un botón que el servidor
+ * acepta ni ofrecer uno que rechaza (Codex, PR #167).
+ */
+export const CARD_START_BLOCKING_STATUSES: readonly CardIntentStatus[] = ["proof_uploaded", "pending_review"];
+
 export const transferStartPlan = (open: { provider?: unknown; status?: unknown } | null): TransferStartPlan => {
     if (!open) return "create";
     if (String(open.provider ?? "") === "manual_bank") return "reuse_transfer";

@@ -7,6 +7,7 @@
  *   - repetir el retorno no cambia nada ni repite avisos.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import createJiti from "jiti";
 
@@ -183,6 +184,18 @@ test("pasar de tarjeta a transferencia: una ventana de tarjeta sin cobrar se ree
     for (const status of ["proof_uploaded", "pending_review"]) {
         assert.equal(card.transferStartPlan({ provider: "payphone", status }), "card_in_review", status);
     }
+});
+
+test("cada estado abierto de un pago tiene su regla al pagar con tarjeta: se reemplaza o bloquea (Codex, PR #167)", () => {
+    // Abiertos son los del índice único que deja un solo pago abierto por período.
+    const migration = readFileSync(new URL("../../supabase/migrations/20260725160000_recurring_dunning_v2.sql", import.meta.url), "utf8");
+    const index = migration.match(/payment_intents_one_open_recurring_uidx[\s\S]*?status in \(([\s\S]*?)\);/);
+    assert.ok(index, "índice de un pago abierto por período");
+    const open = [...index[1].matchAll(/'([a-z_]+)'/g)].map((match) => match[1]).sort();
+    const replace = [...card.UNPAID_CARD_INTENT_STATUSES];
+    const block = [...card.CARD_START_BLOCKING_STATUSES];
+    assert.deepEqual([...replace, ...block].sort(), open, "cada estado abierto se reemplaza o bloquea");
+    assert.equal(replace.filter((status) => block.includes(status)).length, 0, "ninguno está en las dos listas");
 });
 
 test("una tarjeta cobrada que choca con otro pago abierto: lo sin pagar se reemplaza, un comprobante en revisión no", () => {

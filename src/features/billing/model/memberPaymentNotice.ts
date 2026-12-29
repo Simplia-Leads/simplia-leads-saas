@@ -6,6 +6,17 @@ export interface MemberPaymentState {
     provider: string;
 }
 
+/**
+ * Estados de un pago abierto que impiden empezar otro con tarjeta: está en revisión y lo decide Simplia. Copia exacta de
+ * `CARD_START_BLOCKING_STATUSES` (supabase/functions/_shared/member-card-confirmation.ts), comparada en
+ * oneTimeChargeUi.test.mjs. Un intento sin terminar (una ventana de PayPhone cerrada, una transferencia sin enviar) no
+ * bloquea: el servidor lo reemplaza.
+ */
+export const CARD_START_BLOCKING_STATUSES: readonly string[] = ['proof_uploaded', 'pending_review'];
+
+export const blocksNewCardPayment = (payment: MemberPaymentState | null): boolean =>
+    payment !== null && CARD_START_BLOCKING_STATUSES.includes(payment.status);
+
 /** Qué mensaje corresponde a un pago ya iniciado, o `null` si todavía se puede pagar. */
 export const memberPaymentNotice = (payment: MemberPaymentState | null): string | null => {
     if (!payment) return null;

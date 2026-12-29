@@ -13,7 +13,7 @@ import {
 import { fmtDate, fmtDateTime, money } from './billingFormat';
 import { BankTransferDetails } from './BankTransferDetails';
 import { MemberPaymentBlock } from './MemberPaymentBlock';
-import { ALREADY_PAID_CARD_MESSAGE } from '../model/memberPaymentNotice';
+import { ALREADY_PAID_CARD_MESSAGE, blocksNewCardPayment } from '../model/memberPaymentNotice';
 
 const STATUS_LABELS: Record<string, string> = { pending: 'Pendiente', paid: 'Pagado', waived: 'Sin costo' };
 const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline'> = { pending: 'default', paid: 'secondary', waived: 'outline' };
@@ -181,7 +181,8 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                         payment={period.payment}
                                         paymentMethods={paymentMethods}
                                     />
-                                    {redirectCardEnabled && !period.payment && (
+                                    {/* Solo un pago en revisión lo esconde: un intento sin terminar se reemplaza (Codex, PR #167). */}
+                                    {redirectCardEnabled && !blocksNewCardPayment(period.payment) && (
                                         <Button
                                             size="sm"
                                             variant="outline"
