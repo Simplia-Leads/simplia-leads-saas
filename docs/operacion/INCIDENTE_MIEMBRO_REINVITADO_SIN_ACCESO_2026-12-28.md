@@ -2,7 +2,7 @@
 
 **Estado:** en producción desde el 2026-12-28, como arreglo urgente por decisión del dueño (PR #166): migración `20261228130000_acceso_de_miembros_reinvitados.sql` aplicada, `invite-organization-member` desplegada (versión 65, `verify_jwt` sin cambios) y la app publicada. Comprobado solo leyendo: las tres funciones existen y la invitación atascada sigue pendiente con su grupo libre, así que la asesora queda activa sola en cuanto vuelva a entrar. Falta llevarlo a pruebas (integrar `main` en `staging`).
 
-**Arreglo posterior (2026-12-29, revisión de Codex del PR #169):** quitar el acceso revoca las invitaciones pendientes de esa persona (§5 bis, migración `20261228145000_quitar_acceso_revoca_invitaciones.sql`).
+**Arreglo posterior (2026-12-29, revisión de Codex del PR #169):** quitar el acceso revoca las invitaciones pendientes de esa persona (§5 bis, migración `20261228145000_quitar_acceso_revoca_invitaciones.sql`). En producción desde el 2026-12-29 (PR #170, solo la migración). Comprobado solo leyendo: la invitación de la asesora sigue pendiente y vigente.
 
 ## 1. Qué vio el negocio
 
