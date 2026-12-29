@@ -247,6 +247,7 @@ export const settleCheckoutCardPayment = async (
         knownAmountMismatch: metadata.amount_mismatch === true,
         knownDoublePayment: metadata.possible_double_payment === true,
         knownDeclinedInReview: metadata.payphone_declined_in_review === true,
+        knownClosedCheckoutCapture: metadata.closed_checkout_capture === true,
     });
 
     const evidence = { ...params.evidence, transaction_id: transactionId, confirmed_at: new Date().toISOString() };
@@ -397,16 +398,24 @@ export const otherApprovedCheckoutPayment = async (supabase: SupabaseClient, che
 
 /**
  * Pagar por transferencia con un pago con tarjeta abierto (C5). Una tarjeta en verificación la decide Simplia primero:
- * pagar también por transferencia sería pagar dos veces. Una ventana de tarjeta que nunca se cobró le cede el lugar a la
- * transferencia: antes la transferencia la reusaba y el comprobante quedaba colgado de un pago con tarjeta (si la tarjeta
- * se cobró igual, su retorno la rescata). Devuelve si el pago abierto era una tarjeta.
+ * pagar también por transferencia sería pagar dos veces. Cuenta cualquier tarjeta del checkout, no solo la última: una
+ * ventana vieja que sí se cobró vuelve a revisión aunque después se haya abierto otra (Codex, PR #179). Una ventana de
+ * tarjeta que nunca se cobró le cede el lugar a la transferencia: antes la transferencia la reusaba y el comprobante
+ * quedaba colgado de un pago con tarjeta (si la tarjeta se cobró igual, su retorno la rescata). Devuelve si el pago
+ * abierto, el más nuevo, era una tarjeta.
  */
-export const releaseCardForTransfer = async (supabase: SupabaseClient, current: UnknownRecord | null) => {
-    if (!current || cleanText(current.provider) !== "payphone") return false;
-    const currentStatus = cleanText(current.status);
-    if ((CARD_START_BLOCKING_STATUSES as readonly string[]).includes(currentStatus)) {
+export const releaseCardForTransfer = async (supabase: SupabaseClient, checkoutId: string, current: UnknownRecord | null) => {
+    const { data: inReview, error: reviewError } = await supabase.from("payment_intents").select("id")
+        .eq("checkout_intent_id", checkoutId)
+        .eq("provider", "payphone")
+        .in("status", [...CARD_START_BLOCKING_STATUSES])
+        .limit(1);
+    if (reviewError) throw new Error(reviewError.message);
+    if ((inReview ?? []).length) {
         throw new Error("Tu pago con tarjeta está en verificación. Espera a que lo revisemos antes de pagar por transferencia: te avisamos por correo.");
     }
+    if (!current || cleanText(current.provider) !== "payphone") return false;
+    const currentStatus = cleanText(current.status);
     if (["created", "awaiting_payment"].includes(currentStatus)) {
         const { error } = await supabase.from("payment_intents")
             .update({ status: "canceled" })

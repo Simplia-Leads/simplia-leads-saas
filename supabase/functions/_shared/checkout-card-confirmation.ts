@@ -53,6 +53,12 @@ export const decideCheckoutCardConfirmation = (input: {
     knownDoublePayment?: boolean;
     /** Ya se avisó que PayPhone dice que esta tarjeta en verificación no se cobró. */
     knownDeclinedInReview?: boolean;
+    /**
+     * El intento ya quedó marcado `closed_checkout_capture`: PayPhone lo cobró con el checkout cerrado. Al pasarlo a
+     * revisión el checkout quedó «en revisión», así que un reintento ya no lo ve cerrado; la marca lo sostiene hasta que
+     * Simplia decida (Codex, PR #179).
+     */
+    knownClosedCheckoutCapture?: boolean;
 }): CheckoutCardOutcome => {
     const { intentStatus } = input;
     const paidElsewhere = input.otherPaymentApproved
@@ -73,8 +79,8 @@ export const decideCheckoutCardConfirmation = (input: {
     if (intentStatus === "rejected" && (decision.outcome === "verifying" || decision.outcome === "amount_mismatch")) {
         return { outcome: "closed" };
     }
-    if (decision.outcome === "approve" && CLOSED_CHECKOUT_STATUSES.includes(input.checkoutStatus)) {
-        return { outcome: "closed_checkout", notify: intentStatus !== "pending_review" };
+    if (decision.outcome === "approve" && (CLOSED_CHECKOUT_STATUSES.includes(input.checkoutStatus) || input.knownClosedCheckoutCapture)) {
+        return { outcome: "closed_checkout", notify: intentStatus !== "pending_review" && !input.knownClosedCheckoutCapture };
     }
     if (decision.outcome === "canceled" && intentStatus === "pending_review") {
         return { outcome: "declined_in_review", notify: !input.knownDeclinedInReview };

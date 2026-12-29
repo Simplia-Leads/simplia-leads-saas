@@ -76,6 +76,8 @@ test("solo se aprueba sola la tarjeta que el servidor confirmó por el monto exa
 test("un checkout cancelado o vencido no se aprueba solo aunque PayPhone confirme: lo decide Simplia", () => {
     assert.deepEqual(decide({ checkoutStatus: "expired" }), { outcome: "closed_checkout", notify: true });
     assert.deepEqual(decide({ checkoutStatus: "canceled", intentStatus: "pending_review" }), { outcome: "closed_checkout", notify: false });
+    // Un reintento no la aprueba sola: el checkout ya quedó «en revisión», pero la marca dice que estaba cerrado (Codex, PR #179).
+    assert.deepEqual(decide({ checkoutStatus: "pending_review", intentStatus: "pending_review", knownClosedCheckoutCapture: true }), { outcome: "closed_checkout", notify: false });
     // Si el servidor no pudo comprobarlo, es una verificación como cualquier otra.
     assert.deepEqual(decide({ checkoutStatus: "expired", server: { reachable: false } }), { outcome: "verifying", notify: true, revive: false });
 });
@@ -125,6 +127,7 @@ test("C2: el retorno de la Cajita ya no aprueba con lo que dice el navegador", (
 test("el registro del pago con tarjeta del checkout usa la regla y escribe solo si el pago sigue como se leyó", () => {
     const settle = section("settleCheckoutCardPayment");
     assert.match(settle, /decideCheckoutCardConfirmation\(/);
+    assert.match(settle, /knownClosedCheckoutCapture: metadata\.closed_checkout_capture === true/);
     assert.match(settle, /\.eq\("status", readStatus\)/, "C5: cada escritura exige el estado que se leyó");
     for (const outcome of ["already_approved", "approve", "amount_mismatch", "verifying", "closed_checkout", "possible_double_payment", "declined_in_review", "canceled", "closed", "undetermined"]) {
         assert.match(settle, new RegExp(`case "${outcome}"`), `falta el caso ${outcome}`);
@@ -155,10 +158,12 @@ test("C5: tarjeta y transferencia no conviven en revisión ni se aprueban las do
     assert.match(section("assertNoCheckoutPaymentInReview"), /CARD_START_BLOCKING_STATUSES/);
     assert.match(section("preparePayphoneCajita"), /assertNoCheckoutPaymentInReview\(/);
     assert.match(section("preparePayphonePayment"), /assertNoCheckoutPaymentInReview\(/);
-    assert.match(section("createManualBankPayment"), /releaseCardForTransfer\(supabase, current\)/, "la transferencia no reusa un pago con tarjeta");
+    assert.match(section("createManualBankPayment"), /releaseCardForTransfer\(supabase, cleanText\(checkout\.id\), current\)/, "la transferencia no reusa un pago con tarjeta");
     const release = section("releaseCardForTransfer");
     assert.match(release, /provider\) !== "payphone"/);
     assert.match(release, /en verificación/);
+    // Cualquier tarjeta del checkout en verificación la bloquea, no solo la última (Codex, PR #179).
+    assert.match(release, /\.eq\("checkout_intent_id", checkoutId\)\s*\.eq\("provider", "payphone"\)\s*\.in\("status", \[\.\.\.CARD_START_BLOCKING_STATUSES\]\)/);
     const upload = section("uploadPaymentProof");
     assert.match(upload, /provider\) === "payphone"/, "un comprobante nunca cuelga de un pago con tarjeta");
     const review = section("reviewPayment");

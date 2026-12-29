@@ -1202,7 +1202,7 @@ const createManualBankPayment = async (supabase: SupabaseClient, body: UnknownRe
 
     const current = await latestPaymentForCheckout(supabase, cleanText(checkout.id));
     // C5: la transferencia no reusa un pago con tarjeta (checkout-card.ts).
-    if (!(await releaseCardForTransfer(supabase, current)) && current && !["rejected", "requires_information", "canceled", "expired"].includes(cleanText(current.status))) {
+    if (!(await releaseCardForTransfer(supabase, cleanText(checkout.id), current)) && current && !["rejected", "requires_information", "canceled", "expired"].includes(cleanText(current.status))) {
         return { ok: true, checkout: await buildCheckoutDto(supabase, checkout, token) };
     }
 
