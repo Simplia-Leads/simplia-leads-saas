@@ -100,7 +100,7 @@ test("si PayPhone dice que no se cobró se cancela y el negocio puede reintentar
 test("repetir el retorno no cambia nada", () => {
     assert.deepEqual(decide({ intentStatus: "approved" }), { outcome: "already_approved" });
     assert.deepEqual(decide({ intentStatus: "approved", server: { reachable: false }, client: "declined" }), { outcome: "already_approved" });
-    assert.deepEqual(decide({ intentStatus: "canceled", server: { reachable: false }, client: "unknown" }), { outcome: "closed" });
+    assert.deepEqual(decide({ intentStatus: "canceled", server: { reachable: false }, client: "declined" }), { outcome: "closed" });
 });
 
 test("un cobro que PayPhone sí capturó se aprueba aunque el intento haya expirado", () => {
@@ -115,9 +115,13 @@ test("pagó en una ventana cuyo intento ya estaba cerrado: no se pierde el diner
     }
     // Revivido queda en pending_review: el siguiente retorno ya no avisa.
     assert.deepEqual(decide({ intentStatus: "pending_review", server: down }), { outcome: "verifying", notify: false, revive: false });
-    // Sin que el navegador diga «aprobado» no hay nada que rescatar.
-    assert.deepEqual(decide({ intentStatus: "canceled", server: down, client: "unknown" }), { outcome: "closed" });
+    // Si PayPhone le dijo al navegador que no se cobró, no hay nada que rescatar.
     assert.deepEqual(decide({ intentStatus: "canceled", server: down, client: "declined" }), { outcome: "closed" });
+    // Codex, PR #167: si nadie tuvo respuesta, PayPhone pudo cobrar igual. Antes quedaba «cerrado», sin evidencia, y el
+    // navegador borraba el retorno; ahora queda indeterminado (evidencia, aviso a Simplia y reintento).
+    for (const intentStatus of ["canceled", "expired", "rejected"]) {
+        assert.deepEqual(decide({ intentStatus, server: down, client: "unknown" }), { outcome: "undetermined" }, intentStatus);
+    }
 });
 
 test("si el cobro ya estaba pagado, la tarjeta cobrada no se aprueba dos veces: posible pago doble", () => {
