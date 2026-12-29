@@ -108,7 +108,7 @@ test("una aprobación que ganó otro pago se trata como pago doble, nunca como �
     }
     assert.match(server, /requireApprovedHere\(await approveOneTimeChargePayment\(/, "/admin no responde «aprobado» si no lo aprobó");
     assert.match(server, /requireApprovedHere\(await approveRecurringPayment\(/);
-    assert.match(server, /if \(approval\?\.paidByAnotherPayment\) return await recordPossibleDoublePayment\(/, "tarjeta del miembro");
+    assert.match(server, /if \(approval\?\.paidByAnotherPayment\) return await recordUnappliedCapture\("double_payment", /, "tarjeta del miembro");
     assert.match(server, /if \(approval\.paidByAnotherPayment\) \{[\s\S]*?kind: "double_payment"[\s\S]*?paymentStatus: "already_paid"/, "Botón de Pago de mensualidades");
     // La regla en la que se apoya: la mensualidad solo se aprueba mientras está sin pagar (la segunda cuota, en la prueba SQL).
     const recurring = readFileSync(new URL("../../supabase/migrations/20260808120000_tax_id_contract.sql", import.meta.url), "utf8");
@@ -126,6 +126,28 @@ test("el respaldo de un correo rebotado conserva la segunda cuota (Codex, PR #16
     assert.match(webhook, /one_time_charge_id: cleanText\(\(typed as UnknownRecord\)\.one_time_charge_id\) \|\| null,/);
     const reminders = readFileSync(new URL("../../supabase/functions/send-billing-reminders/index.ts", import.meta.url), "utf8");
     assert.match(reminders, /const chargeId = cleanText\(delivery\.one_time_charge_id\);\s*if \(!periodId && chargeId\)/);
+});
+
+test("una tarjeta cobrada de una cuota anulada se devuelve, nunca queda reintentando (Codex, PR #167)", () => {
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    assert.match(server, /const targetVoided = !period && cleanText\(charge\?\.status\) === "void";/);
+    assert.match(server, /targetVoided,\s*knownVoidedCapture: metadata\.voided_target_payment === true,/);
+    assert.match(server, /case "voided_target":\s*return await recordUnappliedCapture\("voided_charge", decision\.notify, /);
+    assert.match(server, /voided_charge: \{ flag: "voided_target_payment", paymentStatus: "charge_voided" \}/);
+    assert.match(server, /voided_charge: \{\s*subject: "Pago con tarjeta de un cobro anulado",/);
+    // Por qué no puede ir a revisión: la base no aprueba ni reabre un cobro anulado.
+    const approve = readFileSync(new URL("../../supabase/migrations/20261228140000_cobro_unico_aprobar_solo_servicio.sql", import.meta.url), "utf8");
+    assert.match(approve, /if charge_row\.status = 'void' then/);
+    const reopen = readFileSync(new URL("../../supabase/migrations/20261228141000_reabrir_pago_con_tarjeta_apartado.sql", import.meta.url), "utf8");
+    assert.match(reopen, /if charge_row\.status in \('paid', 'void'\) then/);
+    // El navegador lo da por terminado: no guarda el retorno ni lo reintenta.
+    assert.equal(storage.keepsCardReturnForRetry("charge_voided"), false);
+    assert.match(notice.memberCardReturnMessage("charge_voided").text, /fue anulado[\s\S]*Simplia te lo devuelve/);
+    // /admin lo explica y no ofrece «Reabrir revisión».
+    const voidedCard = { provider: "payphone", status: "canceled", external_transaction_id: "tx-1", metadata: { voided_target_payment: true } };
+    assert.equal(review.isCardOutsideReview(voidedCard), false);
+    assert.equal(review.isCardOutsideReview({ ...voidedCard, metadata: {} }), true);
+    assert.ok(review.cardPaymentReviewNotes(voidedCard).warnings.some((warning) => /Cobro anulado[\s\S]*devuelve el dinero/.test(warning)));
 });
 
 test("dos retornos de la misma tarjeta a la vez: ninguno pisa una aprobación (Codex, PR #167)", () => {

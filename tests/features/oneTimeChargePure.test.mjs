@@ -135,6 +135,24 @@ test("si el cobro ya estaba pagado, la tarjeta cobrada no se aprueba dos veces: 
     assert.deepEqual(decide({ ...paid, intentStatus: "approved" }), { outcome: "already_approved" });
 });
 
+test("una cuota anulada nunca aprueba la tarjeta: si se cobró igual, se avisa una vez para devolverla (Codex, PR #167)", () => {
+    const voided = { targetVoided: true, intentStatus: "canceled" };
+    assert.deepEqual(decide({ ...voided }), { outcome: "voided_target", notify: true }, "el servidor confirma el cobro");
+    assert.deepEqual(decide({ ...voided, knownVoidedCapture: true }), { outcome: "voided_target", notify: false }, "una sola vez");
+    assert.deepEqual(decide({ ...voided, server: { reachable: true, approved: true, amountCents: 100 } }), { outcome: "voided_target", notify: true }, "aunque el monto no coincida");
+    assert.deepEqual(decide({ ...voided, knownAmountMismatch: true }), { outcome: "voided_target", notify: true });
+    assert.deepEqual(decide({ ...voided, server: { reachable: false } }), { outcome: "voided_target", notify: true }, "solo el navegador dice aprobado");
+    assert.deepEqual(decide({ ...voided, server: { reachable: false }, client: "unknown" }), { outcome: "undetermined" }, "nadie sabe: evidencia y reintento");
+    assert.deepEqual(decide({ ...voided, server: { reachable: true, approved: false, amountCents: 0 } }), { outcome: "closed" }, "PayPhone no cobró");
+    assert.deepEqual(decide({ ...voided, server: { reachable: false }, client: "declined" }), { outcome: "closed" });
+    assert.deepEqual(
+        decide({ targetVoided: true, server: { reachable: true, approved: false, amountCents: 0 } }),
+        { outcome: "canceled", reason: "payphone_declined" },
+    );
+    assert.deepEqual(decide({ ...voided, intentStatus: "approved" }), { outcome: "already_approved" });
+    assert.deepEqual(decide({ intentStatus: "canceled" }), { outcome: "approve" }, "sin anular, lo de siempre");
+});
+
 test("lo que reporta el navegador se interpreta con el código de PayPhone", () => {
     assert.equal(card.clientCardReportFrom({ statusCode: 3 }), "approved");
     assert.equal(card.clientCardReportFrom({ transactionStatus: "Approved" }), "approved");

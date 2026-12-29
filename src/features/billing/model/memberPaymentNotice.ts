@@ -23,6 +23,9 @@ export const memberPaymentNotice = (payment: MemberPaymentState | null): string 
 /** El cobro ya estaba pagado cuando llegó la tarjeta: no se aplica dos veces y Simplia devuelve lo cobrado. */
 export const ALREADY_PAID_CARD_MESSAGE = 'Este cobro ya estaba pagado, así que este pago con tarjeta no se aplicó. Si PayPhone te lo cobró, Simplia te lo devuelve.';
 
+/** Simplia anuló el cobro mientras el formulario de PayPhone seguía abierto: no se aplica y Simplia devuelve lo cobrado. */
+export const VOIDED_CHARGE_CARD_MESSAGE = 'Este cobro fue anulado, así que este pago con tarjeta no se aplicó. Si PayPhone te lo cobró, Simplia te lo devuelve.';
+
 /** Mensaje al volver de la Cajita, según lo que el servidor pudo comprobar. */
 export const memberCardReturnMessage = (paymentStatus: string): { kind: 'success' | 'info' | 'error'; text: string } => {
     switch (paymentStatus) {
@@ -32,6 +35,8 @@ export const memberCardReturnMessage = (paymentStatus: string): { kind: 'success
             return { kind: 'info', text: CARD_VERIFYING_MESSAGE };
         case 'already_paid':
             return { kind: 'info', text: ALREADY_PAID_CARD_MESSAGE };
+        case 'charge_voided':
+            return { kind: 'info', text: VOIDED_CHARGE_CARD_MESSAGE };
         case 'canceled':
             return { kind: 'error', text: 'El pago con tarjeta no se completó. Puedes intentarlo de nuevo o pagar por transferencia.' };
         default:

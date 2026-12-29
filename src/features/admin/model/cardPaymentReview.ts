@@ -30,6 +30,9 @@ export const cardPaymentReviewNotes = (payment: Record<string, unknown> | null |
     if (metadata.possible_double_payment === true) {
         warnings.push('Posible pago doble: el cobro ya estaba pagado cuando llegó esta tarjeta. Revisa si hay que devolver el dinero.');
     }
+    if (metadata.voided_target_payment === true) {
+        warnings.push('Cobro anulado: el negocio pagó con tarjeta después de que se anuló este cobro. No se puede aprobar ni reabrir; devuelve el dinero en tu panel de PayPhone.');
+    }
     if (metadata.undetermined_return === true) {
         warnings.push('Nadie recibió la respuesta de PayPhone: mira esta transacción en su panel. Si se cobró, reabre la revisión y apruébala; si no, PayPhone la reversa sola.');
     }
@@ -48,12 +51,18 @@ export const cardPaymentReviewNotes = (payment: Record<string, unknown> | null |
  */
 export const CARD_REOPENABLE_STATUSES = ['canceled', 'expired', 'created', 'awaiting_payment'] as const;
 
-/** Tarjeta que PayPhone pudo cobrar y no está en revisión: Simplia la mira en su panel y, si se cobró, la reabre. */
-export const isCardOutsideReview = (payment: Record<string, unknown> | null | undefined): boolean =>
-    Boolean(payment)
-    && text(payment?.provider) === 'payphone'
-    && Boolean(text(payment?.external_transaction_id))
-    && (CARD_REOPENABLE_STATUSES as readonly string[]).includes(text(payment?.status));
+/**
+ * Tarjeta que PayPhone pudo cobrar y no está en revisión: Simplia la mira en su panel y, si se cobró, la reabre. La de
+ * un cobro anulado no: la base no la reabre, se devuelve (`voided_target_payment`).
+ */
+export const isCardOutsideReview = (payment: Record<string, unknown> | null | undefined): boolean => {
+    const metadata = payment?.metadata && typeof payment.metadata === 'object' ? payment.metadata as Record<string, unknown> : {};
+    return Boolean(payment)
+        && text(payment?.provider) === 'payphone'
+        && Boolean(text(payment?.external_transaction_id))
+        && (CARD_REOPENABLE_STATUSES as readonly string[]).includes(text(payment?.status))
+        && metadata.voided_target_payment !== true;
+};
 
 /** Pago del mismo cobro (mensualidad o segunda cuota) que acompaña al que se está revisando. */
 export interface RelatedPaymentSummary {
