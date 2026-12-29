@@ -729,14 +729,14 @@ Cada ficha contiene la narracion completa y la accion que debe verse en pantalla
 - **Audiencia:** Gerencia y administradores de negocio
 - **Objetivo:** Explicar el arbol de preguntas de calificacion antes de agendar.
 - **Descripcion:** Cubre preguntas condicionales, opciones numeradas, la casilla bloqueante y el tope de preguntas.
-- **Pantalla o flujo:** Pestana Preguntas filtro dentro de Configuracion del asistente, editor de arbol y ejemplo de conversacion.
-- **Nota de precision (7 de septiembre de 2026):** verificado contra la pantalla real: existe una pestana vecina llamada solo "Filtros", con reglas tecnicas en texto libre (identificadores en ingles, sin numerar) — es un editor mas avanzado, distinto de "Preguntas filtro". El guion aclara la diferencia para que el cliente no abra la pestana equivocada.
+- **Pantalla o flujo:** Pestaña «Qué preguntar antes» dentro de Configuracion del asistente, editor de arbol y ejemplo de conversacion.
+- **Nota de precision (29 de diciembre de 2026):** la pestaña se llama «Qué preguntar antes» desde el 2026-12-21, y la vecina «Filtros» ya no existe (2026-12-28): sus reglas las arma el sistema solo. Grabar con esos nombres.
 
 #### Guion con timestamps
 
 | Tiempo | Voz en off | Pantalla / accion |
 | --- | --- | --- |
-| 0:00-0:25 | Preguntas filtro te permite definir que debe preguntar el asistente antes de agendar una cita o reunion, para llegar con un lead mejor calificado. Es la pestaña "Preguntas filtro"; la vecina "Filtros" es un editor mas tecnico que no necesitas para esto. | Mostrar el modulo Preguntas filtro, distinguiéndolo de la pestaña Filtros. |
+| 0:00-0:25 | «Qué preguntar antes» te permite definir que debe preguntar el asistente antes de agendar una cita o reunion, para llegar con un lead mejor calificado. | Mostrar la pestaña «Qué preguntar antes» dentro de Configuracion del asistente. |
 | 0:25-1:10 | Cada pregunta ofrece opciones numeradas; el lead puede responder con el numero o con sus propias palabras, y el asistente reconoce la intencion en ambos casos. Puedes encadenar preguntas segun la respuesta anterior. | Mostrar una pregunta con opciones numeradas y su ramificacion. |
 | 1:10-2:00 | La casilla Bloqueante decide que pasa si el lead no responde algo reconocible: bloqueante repite la pregunta hasta obtener una respuesta valida antes de continuar; no bloqueante sigue con el agendamiento sin insistir. | Mostrar la casilla y explicar ambos comportamientos. |
 | 2:00-2:45 | Tambien defines cuantas preguntas hace el asistente como maximo, o si debe hacerlas todas. Si el tope se alcanza antes de llegar a una pregunta bloqueante, esa pregunta deja de bloquear: el agendamiento nunca se queda trabado esperando una pregunta que ya no se va a hacer. | Mostrar el control de tope de preguntas. |

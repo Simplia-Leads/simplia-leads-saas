@@ -5,7 +5,6 @@ import { supabase } from '@/lib/supabase';
 import type { InternalBusinessData } from '@/domain/business/internalBusinessData';
 import type {
     BotAgendaConfig,
-    BotFilterRule,
     BotLeadField,
     BotLocation,
     BotServiceHours,
@@ -47,7 +46,6 @@ export type BotSettingsModulePayload =
     | { module: 'faqs'; payload: { faqs: string } }
     | { module: 'restrictions'; payload: { restrictions: string } }
     | { module: 'business_context'; payload: { fields: Array<{ fieldKey: string; value: unknown }> } }
-    | { module: 'filters'; payload: { filters: BotFilterRule[] } }
     | { module: 'catalog'; payload: { items: CatalogItem[] } }
     | { module: 'qualifying'; payload: { qualifying: QualifyingTree } }
     | { module: 'lead_fields'; payload: { fields: BotLeadField[] } }

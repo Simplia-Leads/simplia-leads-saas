@@ -28,14 +28,17 @@ const PAGE_SIZE_DEFAULT = 50;
 
 export async function listMyOrganizationActions(
     organizationId: string,
-    params?: { limit?: number; offset?: number },
+    /** `actions`: solo esas acciones (un tema de Ajustes → Actividad); sin ella, todas. */
+    params?: { limit?: number; offset?: number; actions?: readonly string[] },
 ): Promise<{ events: OrganizationActionLogRow[]; total: number }> {
     const limit = params?.limit ?? PAGE_SIZE_DEFAULT;
     const offset = params?.offset ?? 0;
-    const { data, error, count } = await supabase
+    let query = supabase
         .from('organization_action_log')
         .select('id, actor_user_id, actor_role, on_behalf_of_user_id, source, action, resource_type, resource_id, previous_value, new_value, result, created_at', { count: 'exact' })
-        .eq('organization_id', organizationId)
+        .eq('organization_id', organizationId);
+    if (params?.actions?.length) query = query.in('action', [...params.actions]);
+    const { data, error, count } = await query
         .order('created_at', { ascending: false })
         // Varias acciones de una misma transacción comparten `created_at`: el id desempata entre páginas.
         .order('id', { ascending: false })

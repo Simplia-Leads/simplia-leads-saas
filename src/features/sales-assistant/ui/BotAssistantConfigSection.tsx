@@ -10,7 +10,7 @@ import {
     type BotSettings,
     type BotSettingsModuleKey,
 } from '../domain/botSettings';
-import { BehaviorForm, FaqsForm, RestrictionsForm, TemplatesForm, FiltersForm } from './BotTextForms';
+import { BehaviorForm, FaqsForm, RestrictionsForm, TemplatesForm } from './BotTextForms';
 import { AgendaForm, LeadFieldsForm } from './BotStructuredForms';
 import { LeadMessagesForm } from './LeadMessagesForm';
 import { ContactOfferForm } from './ContactOfferForm';
@@ -18,7 +18,6 @@ import { BusinessDataForm } from './BusinessDataForm';
 import { BusinessContextForm } from './BusinessContextForm';
 import { ObjectiveSwitchCard } from './ObjectiveSwitchCard';
 import { CatalogForm, QualifyingForm } from './BotCatalogForms';
-import { useAuth } from '@/context/useAuth';
 
 /**
  * Orden de «Configuración del asistente» (decisión del dueño, 2026-12-21): el mismo recorrido y los mismos nombres que
@@ -35,17 +34,15 @@ const CONFIG_MODULES = [
     { key: 'restrictions', label: 'Restricciones' },
     { key: 'faqs', label: 'FAQs' },
     { key: 'templates', label: 'Plantillas' },
-    { key: 'filters', label: 'Filtros' },
     { key: 'lead_fields', label: 'Datos del lead' },
 ] as const;
 /**
- * «Filtros» solo lo ve Simplia en «Entrar como administrador» (decisión del dueño, 2026-12-22): son reglas técnicas que
- * el sistema arma solo desde «Qué preguntar antes» y «Datos del lead», y al negocio lo confundían. Ocultarlo no borra
- * nada: `bre.filter_rules` se conserva y `filters_block` se sigue compilando en el prompt.
+ * «Filtros» ya no es una pestaña, para nadie (decisión del dueño, 2026-12-28; desde el 2026-12-22 solo la veía Simplia):
+ * son reglas que el sistema arma solo al generar el asistente, desde «Qué preguntar antes» y «Datos del lead», y
+ * editarlas a mano podía romperlas. Por dentro no cambia nada: `bre.filter_rules` se regenera, `filters_block` se sigue
+ * compilando en el prompt y la acción `filters` de onboarding-bre-api sigue existiendo. Un `?modulo=filters` viejo abre
+ * el primer módulo.
  */
-const SIMPLIA_ONLY_MODULES: readonly string[] = ['filters'];
-const visibleModules = (isAdminViewingAs: boolean) =>
-    CONFIG_MODULES.filter((module) => isAdminViewingAs || !SIMPLIA_ONLY_MODULES.includes(module.key));
 
 interface SaveFeedback {
     changedBlocks: string[];
@@ -83,14 +80,13 @@ export const BotAssistantConfigSection = ({
     onReloadSettings,
     requestedModule,
 }: BotAssistantConfigSectionProps) => {
-    const { isAdminViewingAs } = useAuth();
-    const modules = visibleModules(isAdminViewingAs);
+    const modules = CONFIG_MODULES;
     const moduleKeys: string[] = modules.map((module) => module.key);
     // Controlado: «Qué preguntar antes» lleva a «Productos» cuando una respuesta necesita relacionar uno.
     const [tab, setTab] = useState(requestedModule && moduleKeys.includes(requestedModule) ? requestedModule : 'business_context');
     useEffect(() => {
         if (requestedModule && moduleKeys.includes(requestedModule)) setTab(requestedModule);
-        // moduleKeys solo cambia al entrar o salir de «Entrar como administrador», que recarga la página.
+        // moduleKeys no cambia: solo importa el módulo pedido.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [requestedModule]);
     return (
@@ -220,11 +216,6 @@ export const BotAssistantConfigSection = ({
             <TabsContent value="catalog">
                 <CatalogForm settings={settings} saving={saving} onSave={onModuleSave} onDocumentsChanged={onReloadSettings} />
             </TabsContent>
-            {isAdminViewingAs ? (
-                <TabsContent value="filters">
-                    <FiltersForm filters={settings.filters} saving={saving} onSave={onModuleSave} />
-                </TabsContent>
-            ) : null}
             <TabsContent value="qualifying">
                 <QualifyingForm settings={settings} saving={saving} onSave={onModuleSave} onOpenProducts={() => setTab('catalog')} />
             </TabsContent>

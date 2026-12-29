@@ -15,6 +15,9 @@ for (const folder of [
   "src/features/help-center",
   "src/features/billing",
   "src/features/provider-status",
+  // Las piezas compartidas de Ajustes por módulos y del editor de plantillas (2026-12-28).
+  "src/shared/ui/navigation",
+  "src/shared/ui/forms",
 ]) {
   const walk = (path) => {
     for (const entry of readdirSync(new URL(path, root))) {
@@ -59,6 +62,14 @@ test("los bloqueos de acceso usan wordmark y decoración Brand V2", () => {
     assert.match(source, /BrandPattern/, `${path} debe usar decoración compartida`);
     assert.doesNotMatch(source, /hsl\(45,\s*93%/, `${path} no debe conservar el amarillo de marca`);
   }
+});
+
+test("los módulos de Ajustes usan la marca V2 y caben en móvil", () => {
+  const modules = read("src/shared/ui/navigation/SectionModules.tsx");
+  assert.match(modules, /text-\[#071D4F\]/, "el título de la sección en navy V2");
+  assert.match(modules, /bg-\[#773AFB\]/, "el número de pendientes en violeta V2");
+  assert.match(modules, /flex-wrap/, "las pestañas bajan de línea en vez de cortarse");
+  assert.match(modules, /min-h-11/, "pestañas de al menos 44 px de alto en móvil");
 });
 
 test("tabs principales se adaptan a móvil sin anchos rígidos", () => {

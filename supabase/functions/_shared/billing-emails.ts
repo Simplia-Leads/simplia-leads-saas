@@ -219,7 +219,7 @@ export const renderBillingDunningEmail = ({
                 escapeHtml(copy.note),
             ].filter(Boolean),
             ...(appBaseUrl
-                ? { cta: { label: "Ir a Facturación", url: `${appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
+                ? { cta: { label: "Ir a Facturación", url: `${appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion?modulo=pagos` } }
                 : {}),
             // Este buzón no recibe respuestas (billing_collection_features.inbound_proof_enabled = false): el comprobante
             // se sube en Facturación.
@@ -269,7 +269,7 @@ export const renderUsageAlertEmail = (input: {
             title,
             paragraphsHtml: [lead, "Puedes revisar el detalle en Facturación."],
             ...(input.appBaseUrl
-                ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
+                ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion?modulo=plan` } }
                 : {}),
             supportEmail: "facturacion@simplialeads.com",
         }),
@@ -369,7 +369,7 @@ export const renderBillingTransactionalEmail = (input: {
             title: copy.title,
             paragraphsHtml: copy.paragraphs.filter(Boolean),
             ...(input.appBaseUrl
-                ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
+                ? { cta: { label: "Ir a Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion?modulo=pagos` } }
                 : {}),
             supportEmail: "facturacion@simplialeads.com",
         }),
@@ -406,7 +406,7 @@ export const renderInvoiceAvailableEmail = (input: {
                 "Puedes revisarlo y descargarlo en cualquier momento desde Facturación.",
             ],
             ...(input.appBaseUrl
-                ? { cta: { label: "Ver comprobante", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
+                ? { cta: { label: "Ver comprobante", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion?modulo=facturas` } }
                 : {}),
             supportEmail: "facturacion@simplialeads.com",
         }),
@@ -450,7 +450,7 @@ export const renderOneTimeChargeEmail = (input: {
             title: overdue ? "Segunda cuota vencida" : "Segunda cuota de tu onboarding",
             paragraphsHtml: paragraphs,
             ...(input.appBaseUrl
-                ? { cta: { label: "Pagar en Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion` } }
+                ? { cta: { label: "Pagar en Facturación", url: `${input.appBaseUrl.replace(/\/$/, "")}/ajustes/facturacion?modulo=pagos` } }
                 : {}),
             supportEmail: "facturacion@simplialeads.com",
         }),

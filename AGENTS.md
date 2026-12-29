@@ -53,16 +53,20 @@ src/
 └── services/       → StorageService (IndexedDB), ChatwootService
 ```
 
-### Golden rule: dependencies only flow downward
+### Golden rule: dependencies only flow downward — enforced by a test
 
-| Layer | Can import from | Cannot import from |
-|---|---|---|
-| `domain/` | nothing external (TS types only) | features, app, infrastructure, React |
-| `application/` | `domain/` | features, infrastructure, React |
-| `infrastructure/` | `domain/`, `application/` | features, React components |
-| `features/` | `domain/`, `application/`, `infrastructure/`, `shared/` | other features (except via ports) |
-| `shared/` | no business logic | domain, features |
-| `app/` | everything | — |
+`tests/features/architectureBoundaries.test.mjs` fails on any new violation. The rule is data in `scripts/lib/architecture.mjs` (`LAYER_RULES`), and the contract with examples is `docs/architecture/Manual_Arquitectura_Contrato.md`. Review imports against those, which this table mirrors.
+
+| Layer | Can import from |
+|---|---|
+| `domain/` | `domain/` only, **no packages** (no React, no Supabase) |
+| `application/` | `domain/`, `application/`, **no packages** |
+| `infrastructure/` | `domain/`, `application/`, `infrastructure/`, `lib/`, `services/`, `config.ts` — never a screen or `shared/` |
+| `shared/` | `domain/` (pure rules and types), `shared/`, the UI kit, `lib/`, `config.ts` — never `infrastructure/`, `context/`, `hooks/` or `features/`: it gets data and clients **via props**. It holds what several modules use; a piece that only one module uses lives in that module |
+| `components/ui/` (UI kit) | itself, `lib/utils.ts`, `hooks/use-toast.ts`, `hooks/use-mobile.tsx` |
+| `features/<x>/` | everything below; **never another feature**, `app/` or `pages/` |
+| `lib/`, `hooks/`, `context/`, `services/` | downward only; never `features/`, `pages/`, `app/` |
+| `app/`, `pages/`, `components/` (shell) | everything: this is where modules are composed |
 
 UI components render view models and dispatch intents; they do not own integration details. `supabase.from(...)` calls must never appear directly in UI components — UI calls hooks (`application/`), which call services (`infrastructure/`).
 

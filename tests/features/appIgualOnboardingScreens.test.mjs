@@ -22,19 +22,25 @@ test('Configuración del asistente: el orden y los nombres son los del onboardin
     const labels = [...block.matchAll(/label: '([^']+)'/g)].map((m) => m[1]);
     assert.deepEqual(labels, [
         'Datos del negocio', 'Tus números de venta', 'Productos', 'Objetivo operativo', 'Reglas de tiempo',
-        'Tono y emojis', 'Qué preguntar antes', 'Restricciones', 'FAQs', 'Plantillas', 'Filtros', 'Datos del lead',
+        'Tono y emojis', 'Qué preguntar antes', 'Restricciones', 'FAQs', 'Plantillas', 'Datos del lead',
     ]);
     assert.doesNotMatch(config, /Comportamiento/);
 });
 
-// Decisión del dueño (2026-12-22): «Filtros» lo ve solo Simplia en «Entrar como administrador». Se oculta la pestaña
-// y su contenido; los datos y el bloque del prompt no se tocan.
-test('«Filtros» solo aparece en «Entrar como administrador»', () => {
-    assert.match(config, /const SIMPLIA_ONLY_MODULES: readonly string\[\] = \['filters'\]/);
-    assert.match(config, /const \{ isAdminViewingAs \} = useAuth\(\)/);
+// Decisión del dueño (2026-12-28): «Filtros» ya no aparece para nadie, tampoco para Simplia en «Entrar como
+// administrador» (desde el 2026-12-22 solo la veía Simplia). Lo arma el sistema desde «Qué preguntar antes» y editarlo
+// a mano podía romperlo. Por dentro sigue igual: la acción del servidor y el bloque del prompt no se tocan.
+test('«Filtros» no aparece para nadie y por dentro sigue igual', () => {
+    assert.doesNotMatch(config, /key: 'filters'|value="filters"|FiltersForm|SIMPLIA_ONLY_MODULES|isAdminViewingAs/);
     assert.match(config, /\{modules\.map\(\(module\) =>/);
-    assert.match(config, /\{isAdminViewingAs \? \(\s*<TabsContent value="filters">/);
-    assert.doesNotMatch(config, /MODULES\.map/, 'la barra de pestañas usa la lista ya filtrada');
+    const forms = read('src/features/sales-assistant/ui/BotTextForms.tsx');
+    assert.doesNotMatch(forms, /FiltersForm|Filtros y validaciones|Agregar filtro/);
+    const client = read('src/features/sales-assistant/infrastructure/BotSettingsClient.ts');
+    assert.doesNotMatch(client, /module: 'filters'/, 'la app ya no guarda filtros');
+    const api = read('supabase/functions/onboarding-bre-api/index.ts');
+    assert.match(api, /if \(moduleKey === "filters"\)/, 'el servidor conserva la acción');
+    assert.match(api, /filters_block/, 'las reglas siguen entrando al prompt');
+    assert.match(read('src/features/sales-assistant/domain/botSettings.ts'), /filters_block: 'Reglas automáticas del asistente'/);
 });
 
 test('el objetivo se cambia en Configuración del asistente; «Cuenta» conserva la clave y el costo, y ?tab=cuenta sigue abriendo', () => {

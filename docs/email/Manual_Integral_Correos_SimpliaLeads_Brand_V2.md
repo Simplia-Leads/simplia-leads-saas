@@ -1083,7 +1083,7 @@ Es aproximado: el monto final se calcula al cierre. Desde el {{payableFrom}} pod
 
 **Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1121,7 +1121,7 @@ Es aproximado: el monto final se calcula al cierre. Desde el {{payableFrom}} pod
 
 **Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1159,7 +1159,7 @@ Es aproximado: el monto final se calcula al cierre. Desde el {{payableFrom}} pod
 
 **Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1197,7 +1197,7 @@ Si pagas por transferencia, sube el comprobante en Facturación: mientras lo rev
 
 **Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1235,7 +1235,7 @@ Si ya transferiste, sube el comprobante en Facturación: mientras lo revisamos, 
 
 **Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1273,7 +1273,7 @@ Tienes hasta el {{lastPayDate}} para pagar; mientras tanto, tu servicio sigue ac
 
 **Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1311,7 +1311,7 @@ Si el {{suspensionDate}} el pago no está confirmado, se suspende el servicio: t
 
 **Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1349,7 +1349,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo p
 
 **Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1383,7 +1383,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo p
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1417,7 +1417,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo p
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1455,7 +1455,7 @@ Si era un pago con tarjeta: asunto «No pudimos aprobar tu pago con tarjeta», t
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1493,7 +1493,7 @@ Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue susp
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1527,7 +1527,7 @@ Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue susp
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1561,7 +1561,7 @@ Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue susp
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ver comprobante → `/ajustes/facturacion`.
+**CTA.** Ver comprobante → `/ajustes/facturacion?modulo=facturas`.
 
 **Adjuntos.** Ninguno.
 
@@ -1595,7 +1595,7 @@ Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue susp
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Pagar en Facturación → `/ajustes/facturacion?modulo=pagos`.
 
 **Adjuntos.** Ninguno.
 
@@ -1631,7 +1631,7 @@ Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue susp
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=plan`.
 
 **Adjuntos.** Ninguno.
 
@@ -1665,7 +1665,7 @@ Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue susp
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=plan`.
 
 **Adjuntos.** Ninguno.
 
@@ -1699,7 +1699,7 @@ Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue susp
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=plan`.
 
 **Adjuntos.** Ninguno.
 
@@ -1733,7 +1733,7 @@ Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue susp
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
-**CTA.** Ir a Facturación → `/ajustes/facturacion`.
+**CTA.** Ir a Facturación → `/ajustes/facturacion?modulo=plan`.
 
 **Adjuntos.** Ninguno.
 
