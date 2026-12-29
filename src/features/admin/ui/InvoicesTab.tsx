@@ -400,10 +400,13 @@ export const InvoicesTab = ({ orgFilter, onClearOrgFilter }: InvoicesTabProps) =
 
             {selectedPayment && (
                 <PaymentReviewDialog
+                    key={selectedPayment.id}
                     payment={selectedPayment}
                     detail={detailQuery.data ?? null}
                     open={Boolean(selectedPayment)}
                     onOpenChange={(open) => { if (!open) setSelectedPayment(null); }}
+                    // Facturas muestra un intento por período; desde la ventana se abren los demás del mismo cobro.
+                    onOpenPayment={(paymentIntentId) => setSelectedPayment((current) => current ? { ...current, id: paymentIntentId } : current)}
                     onSaved={() => {
                         void queryClient.invalidateQueries({ queryKey: paymentsQueryKey });
                         void queryClient.invalidateQueries({ queryKey: billingPeriodsQueryKey });
